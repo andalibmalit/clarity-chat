@@ -86,7 +86,12 @@ def records(session: Session, kind: str) -> list[dict[str, Any]]:
 
 
 def view(session: Session) -> Any:
-    return settings_view(session).get("label_set", "missing")
+    """/settings' label_set without P2's `sets` and `problem`, the file's, read each time."""
+    found = settings_view(session).get("label_set", "missing")
+    return found if found == "missing" else {k: found[k] for k in found if k not in FILE_KEYS}
+
+
+FILE_KEYS = ("sets", "problem")
 
 
 def setting(session: Session, text: str) -> BaseException | None:
@@ -352,7 +357,8 @@ def test_no_call_holds_the_set_and_the_prompt_is_the_same(text_chat):
         assert "label_set" not in json.dumps(call["request"])
 
 
-def test_settings_reads_no_file(text_chat):
+def test_settings_reads_the_set_in_force_from_no_file(text_chat):
+    """Only P2's `sets` and `problem` come from the file (decision 11)."""
     session, _ = text_chat
     assert setting(session, "label_set weather") is None
     before = view(session)
