@@ -4,8 +4,9 @@ models.toml, then the placeholder prompts)."""
 
 from __future__ import annotations
 
+import os
 import shutil
-import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -102,9 +103,31 @@ def test_no_shipped_profile_names_a_label_set(path):
     assert getattr(profile, "label_set", "missing") is None
 
 
+# Folders that aren't shipped (.gitignore's, and git's own), skipped by name at any depth.
+# The walk needs no git checkout, so it holds in a `git archive` copy or an sdist too.
+NOT_SHIPPED = {
+    "local", "logs", "runs", "notes", "models", "vendor", "build", "dist",
+    ".git", ".venv", ".pytest_cache", ".ruff_cache", ".hypothesis", "__pycache__",
+}  # fmt: skip
+
+
+def labels_files(root: Path) -> list[str]:
+    """Every labels.toml under root outside the folders that aren't shipped."""
+    found = []
+    for folder, names, files in os.walk(root):
+        names[:] = [n for n in names if n not in NOT_SHIPPED]
+        if "labels.toml" in files:
+            found.append((Path(folder) / "labels.toml").relative_to(root).as_posix())
+    return found
+
+
 def test_clarity_ships_no_labels_toml():
     """v0.4.8 S1: local/labels.toml is yours alone. A guard, green before S1."""
-    tracked = subprocess.run(
-        ["git", "-C", str(REPO), "ls-files"], check=True, capture_output=True, text=True
-    ).stdout.splitlines()
-    assert [name for name in tracked if name.endswith("labels.toml")] == []
+    assert labels_files(REPO) == []
+
+
+def test_the_walk_finds_a_labels_toml_outside_local(tmp_path):
+    for where in ("local", "docs", "src/pkg", "logs", ".venv/lib"):
+        (tmp_path / where).mkdir(parents=True)
+        (tmp_path / where / "labels.toml").write_text('[made_up]\na = ""\n', encoding="utf-8")
+    assert sorted(labels_files(tmp_path)) == ["docs/labels.toml", "src/pkg/labels.toml"]
