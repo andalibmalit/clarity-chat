@@ -560,6 +560,7 @@ def run_session(root: Path, out: Path, init: bool) -> int:
     session = qa_session()
     why, code = f"it stopped on an error or a signal; see {folder / 'run.log'}", 1
     try:
+        stop_on_signals()  # first: a signal from here on still writes `ended`
         try:
             session.prepare_root(root, init=init)
             file = create(out / "transcript.txt", "x")
@@ -569,7 +570,6 @@ def run_session(root: Path, out: Path, init: bool) -> int:
         with file:
             log = Transcript(file)
             log.write(f"$ clarity --root {root} ui\n")
-            stop_on_signals()
             with clarity_ui(root, log) as started:
                 if started is None:
                     why = "clarity ui didn't start; see the transcript"
@@ -720,6 +720,7 @@ def report(label: str, reply: dict[str, Any]) -> str:
 
 def start_session(root: Path, out: Path, init: bool) -> int:
     """Start the session in the background, and return once it shows the first screen."""
+    stop_on_signals()  # so a timeout's SIGTERM still runs the `finally` that stops it
     out.mkdir(parents=True, exist_ok=True)
     folder = out / SESSION
     if os.path.lexists(out / "transcript.txt") or os.path.lexists(folder):
