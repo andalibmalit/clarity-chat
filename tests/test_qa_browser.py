@@ -5,6 +5,8 @@ needed here; the driver imports it only to drive."""
 from __future__ import annotations
 
 import importlib.util
+import io
+import signal
 import sys
 from pathlib import Path
 
@@ -128,6 +130,46 @@ def test_a_shot_never_writes_through_a_link_planted_in_dir(tmp_path, name):
     with pytest.raises(FileExistsError):
         qa.run_step(FakePage(), "shot", "a", out, 1)
     assert outside.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_a_stop_signal_during_clarity_s_cleanup_doesn_t_cut_it_short(tmp_path, monkeypatch, name):
+    """Driver batch 2 S1: `start`'s SIGTERM, or a second signal in step-list mode, landing
+    while the driver waits for Clarity to stop raised there, so the kill fallback was
+    skipped and Clarity and llama-server stayed up, unseen from the sandbox."""
+    handlers: dict[int, object] = {}
+    monkeypatch.setattr(
+        qa.signal, "signal", lambda signum, handler: handlers.update({signum: handler})
+    )
+    qa.stop_on_signals()  # as the session and step-list mode do first
+
+    class Clarity:
+        stdout = io.StringIO(f"Clarity is at {qa.CLARITY}#key=made-up\n")
+        returncode = None
+
+        def send_signal(self, signum):
+            pass
+
+        def wait(self, timeout=None):
+            handler = handlers[getattr(signal, name)]
+            if callable(handler):  # the signal lands now
+                handler(getattr(signal, name), None)
+            self.returncode = 0
+            return 0
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(qa.subprocess, "Popen", lambda *args, **kwargs: Clarity())
+    path = tmp_path / "transcript.txt"
+    stopped = None
+    try:
+        with path.open("w", encoding="utf-8") as file, qa.clarity_ui(tmp_path, qa.Transcript(file)):
+            pass
+    except SystemExit as e:
+        stopped = e.code
+    assert stopped is None
+    assert "[qa: clarity ui exited with status 0]" in path.read_text(encoding="utf-8")
 
 
 def started(*args, **kwargs):
