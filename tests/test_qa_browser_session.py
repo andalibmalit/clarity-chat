@@ -45,6 +45,7 @@ class FakePage:
 
     def goto(self, url):
         self.done.append(("goto", url))
+        time.sleep(self.world.goto_s)
         if self.world.goto_fails:  # as Playwright's error names the address
             raise FakeError(f"net::ERR_CONNECTION_REFUSED at {url}")
 
@@ -125,6 +126,7 @@ class Child:
     def __init__(self, argv):
         self.code = None
         self.pid = 4242
+        self.terminated = False
         self.thread = threading.Thread(target=self.run, args=(argv,), daemon=True)
         self.thread.start()
 
@@ -133,6 +135,9 @@ class Child:
 
     def poll(self):
         return None if self.thread.is_alive() else self.code
+
+    def terminate(self):  # SIGTERM, which the session unwinds as it does `stop`
+        self.terminated = True
 
 
 class World:
@@ -149,6 +154,7 @@ class World:
             "Ctrl-C stops Clarity.\n"
         )
         self.goto_fails = False
+        self.goto_s = 0.0  # how long the first load takes
 
     def popen(self, argv, **kwargs):
         if Path(argv[0]).name == "clarity":
@@ -505,3 +511,35 @@ def test_a_session_ends_after_its_step_limit(world, monkeypatch, capsys):
     assert world.ended()
     assert step(world, "press Escape") == 2
     assert world.page.done[1:] == [("press", "Escape")] * 2
+
+
+# --- a failed start stops its session (the v0.4.8 safety read's should 5) ---------------
+
+
+def no_first_screen(world, monkeypatch):
+    monkeypatch.setattr(qa, "START_S", 0.3)
+    world.goto_s = 1.0
+
+
+def unreadable_reply(world, monkeypatch):
+    def refused(folder, names, wait_s, alive=lambda: True):
+        raise qa.Refused(f"{folder / names[-1]} isn't a session's reply")  # made up
+
+    monkeypatch.setattr(qa, "await_files", refused)
+
+
+def first_load_fails(world, monkeypatch):
+    world.goto_fails = True
+
+
+@pytest.mark.parametrize("fail", [no_first_screen, unreadable_reply, first_load_fails])
+def test_a_failed_start_stops_its_session(world, monkeypatch, fail):
+    """The session is detached and a sandboxed command can't see or signal it, so a start
+    that fails (its own time limit, a reply it can't read, a failed first load) must stop
+    the session itself: it writes `stop` and sends SIGTERM."""
+    fail(world, monkeypatch)
+    assert start(world) != 0
+    _, _, child = world.children[0]
+    assert os.path.lexists(world.out / "session" / "stop")
+    assert child.terminated
+    assert world.ended()
