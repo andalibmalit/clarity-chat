@@ -471,3 +471,37 @@ def test_a_dir_swapped_during_a_step_list_stops_the_run_before_the_next_step(wor
     assert world.page.done == [("goto", LINK), ("click", "#swap")]
     assert not list(world.elsewhere.glob("0[23]-*"))
     assert code == 1
+
+
+# --- a session's upper limits (the v0.4.8 safety read's should 4) ----------------------
+
+
+def test_a_session_ends_at_its_time_limit_however_often_it_gets_steps(world, monkeypatch, capsys):
+    """Each step resets the idle clock, and a sandboxed command can't see or stop the
+    detached session, so it needs a limit of its own: 2 hours, here 1 s."""
+    monkeypatch.setattr(qa, "SESSION_S", 1.0, raising=False)
+    assert start(world) == 0
+    began = time.monotonic()
+    for _ in range(30):  # a step every 0.2 s for up to 6 s
+        if (code := step(world, "press Escape")) != 0:
+            break
+        time.sleep(0.2)
+    printed = capsys.readouterr().out
+    assert "time limit" in printed, printed[-300:]
+    assert code in (1, 2) and time.monotonic() - began < 4
+    assert world.ended()
+
+
+def test_a_session_ends_after_its_step_limit(world, monkeypatch, capsys):
+    """500 steps, here 3; a refused step counts too. The last step's reply says so."""
+    monkeypatch.setattr(qa, "MAX_STEPS", 3, raising=False)
+    assert start(world) == 0
+    assert step(world, "press Escape") == 0
+    assert step(world, "goto https://example.com") == 2
+    capsys.readouterr()
+    assert step(world, "press Escape") == 0
+    printed = capsys.readouterr().out
+    assert "the session has ended: it reached its limit of 3 steps" in printed, printed
+    assert world.ended()
+    assert step(world, "press Escape") == 2
+    assert world.page.done[1:] == [("press", "Escape")] * 2
