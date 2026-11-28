@@ -87,6 +87,7 @@ class Refused(Exception):
 
 FOLDER_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)  # nor wait on a pipe
+READ_MAX = 1 << 20  # Folder.read's limit: local/clarity.json is a few hundred bytes
 
 
 class Folder:
@@ -169,12 +170,24 @@ class Folder:
             os.unlink(name, dir_fd=self.fd)
 
     def read(self, name: str) -> str:
+        """The plain file at `name`, of at most READ_MAX bytes, as UTF-8 text."""
         try:
             fd = os.open(name, os.O_RDONLY | NO_FOLLOW, dir_fd=self.fd)
         except OSError as e:
             raise Refused(f"{self.path / name} can't be read as a file: {e.strerror}") from e
+        odd = Refused(f"{self.path / name} isn't a plain file of at most {READ_MAX} bytes")
+        info = os.fstat(fd)  # before fdopen, which itself refuses a folder with an OSError
+        if not stat.S_ISREG(info.st_mode) or info.st_size > READ_MAX:
+            os.close(fd)
+            raise odd
         with os.fdopen(fd, "rb") as f:
-            return f.read().decode("utf-8")
+            data = f.read(READ_MAX + 1)  # it may have grown since
+        if len(data) > READ_MAX:
+            raise odd
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise Refused(f"{self.path / name} isn't UTF-8 text: {e}") from e
 
     def sha256(self, name: str) -> str | None:
         """The sha256 of the plain file at `name`; None when there is none."""
@@ -210,16 +223,20 @@ class Folder:
 
 def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
     """Make `root`, a folder below `repo`, a scratch project that can load SmolLM2 and bge-m3
-    only (see the module docstring)."""
-    with Folder.reach(repo, root) as top:  # every check, deletion and write goes through it
-        for name in ("profiles", "models", "prompts"):  # an older layout linked to the checkout
-            if (info := top.lstat(name)) is not None and stat.S_ISLNK(info.st_mode):
-                os.unlink(name, dir_fd=top.fd)
-        no_links(top)
-        left_server(top)
-        no_local_models(top)
-        fill_root(top, repo, init)
-        left_server(top)  # again, last: a record written while the root was prepared (should 1)
+    only (see the module docstring). An OSError on the way is a refusal too: it names the
+    root, and the drivers stop with status 2 rather than a traceback."""
+    try:
+        with Folder.reach(repo, root) as top:  # every check, deletion and write goes through it
+            for name in ("profiles", "models", "prompts"):  # an older layout linked to the checkout
+                if (info := top.lstat(name)) is not None and stat.S_ISLNK(info.st_mode):
+                    os.unlink(name, dir_fd=top.fd)
+            no_links(top)
+            left_server(top)
+            no_local_models(top)
+            fill_root(top, repo, init)
+            left_server(top)  # again, last: a record written while it was prepared (should 1)
+    except OSError as e:
+        raise Refused(f"{root} couldn't be prepared: {e}") from e
 
 
 def fill_root(top: Folder, repo: Path, init: bool) -> None:
@@ -246,6 +263,17 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     # checkout's. Checked by hash each run: Clarity checks only size and time, which can be
     # set by hand.
     files = {name: Path(entry["gguf"]["path"]) for name, entry in entries.items()}
+    for name, weights in files.items():  # nothing else may reach Folder.sub (could 3)
+        parts = weights.parts
+        if (
+            weights.is_absolute()
+            or len(parts) != 3
+            or parts[:2] != ("models", name)
+            or parts[2] == ".."
+        ):
+            raise Refused(
+                f"{repo / 'models.lock'} puts {name}'s weights at {weights}, not models/{name}/FILE"
+            )
     with top.sub("models") as models:
         for name in models.names():
             if name not in {weights.parts[1] for weights in files.values()}:
