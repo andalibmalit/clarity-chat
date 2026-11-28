@@ -743,3 +743,27 @@ def test_clarity_mark_refuses_a_log_whose_set_isnt_as_clarity_writes_it(
     error = raised(lambda: cmd_annotate(path, "mark", call_id, "sunny"))
     assert str(error).startswith(f"Can't read the records of {path}"), error
     assert path.read_bytes() == before
+
+
+# --- a definition reaches the terminal escaped (checkpoint 1, should 3)
+
+HOSTILE = "\x1b[2Jx\u202e"  # clears the screen, then reverses the text after it
+
+
+def test_a_definition_reaches_the_terminal_escaped_from_the_file_and_from_a_log(
+    fetched_root, tiny_tokenizer
+):
+    labels(fetched_root, '[weather]\nsunny = "\\u001b[2Jx\\u202e"\n')  # TOML's escapes
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    assert records(session, "conversation")[0]["label_set"]["labels"][0]["definition"] == HOSTILE
+    said = {"/set": terminal(session, "/set label_set weather")}
+    session.say("Hi")
+    assert session.conversation is not None
+    labels(fetched_root)  # the log alone now holds the hostile definition
+    fresh, _, error = resumed(fetched_root, tiny_tokenizer, session.conversation.log.path)
+    assert error is None, error
+    said["/settings after resume"] = terminal(fresh, "/settings")
+    for where, text in said.items():
+        assert "\x1b" not in text and "\u202e" not in text, where
+        assert r"\x1b[2Jx\u202e" in text, where

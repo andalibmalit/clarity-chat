@@ -16,7 +16,6 @@ Made-up text only.
 from __future__ import annotations
 
 import ast
-import contextlib
 import json
 import re
 from html.parser import HTMLParser
@@ -140,8 +139,7 @@ def scripted_chat(session: Session, tmp_path: Path) -> None:
         '[weather]\nsunny = "Made up."\n', encoding="utf-8"
     )
     session.new_conversation("chat")
-    with contextlib.suppress(ConfigError):  # refused: no row to drop, and its row fails
-        session.set_setting("label_set", "weather")
+    session.set_setting("label_set", "weather")
     session.set_search(["birds"])
     session.say("Tell me about the wren")  # found: a part added
     session.say("The wren again")  # found: that part left out, already in the chat

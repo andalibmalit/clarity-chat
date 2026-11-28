@@ -160,6 +160,13 @@ def test_bad_toml_gives_tomls_own_reason(tmp_path):
     assert got.endswith(".") and not got.endswith(".."), got
 
 
+def test_a_file_nested_too_deeply_is_refused(tmp_path):
+    """tomllib recurses once per level: past Python's limit it raises RecursionError."""
+    write(tmp_path, f"a = {'[' * 2000}{']' * 2000}\n")
+    got = refusal(tmp_path)
+    assert got.startswith(unreadable("")) and "recursion" in got, got
+
+
 def test_a_name_with_control_characters_is_shown_escaped(tmp_path):
     write(tmp_path, '["\\u001b[31mred"]\nsunny = ""\n')
     assert refusal(tmp_path) == unreadable(f"\\x1b[31mred: {RULE}")
