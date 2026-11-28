@@ -300,13 +300,12 @@ def test_a_step_of_many_slashes_is_judged_without_crashing(root, line, refused):
 def test_a_file_gone_between_the_listing_and_its_check_is_skipped(root, monkeypatch):
     """no_links runs again while Clarity runs, and Clarity removes files of its own."""
     (root / "docs" / "away.md").unlink()
-    real_walk = os.walk
+    real_names = qa.Folder.names
 
-    def walk(top, followlinks=False):
-        yield str(root), [], ["gone-by-now.txt"]  # listed, then removed before the lstat
-        yield from real_walk(top, followlinks=followlinks)
+    def names(self):
+        return ["gone-by-now.txt", *real_names(self)]  # listed, then removed before the lstat
 
-    monkeypatch.setattr(qa.os, "walk", walk)
+    monkeypatch.setattr(qa.Folder, "names", names)
     assert refusal(lambda: qa.no_links(root)) is None
 
 

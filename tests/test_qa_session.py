@@ -54,8 +54,8 @@ def repo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def root(tmp_path: Path, repo: Path) -> Path:
-    scratch = tmp_path / "scratch"
+def root(repo: Path) -> Path:
+    scratch = repo / "scratch"  # reached from the checkout, as notes/qa's roots are
     qa.prepare_root(scratch, repo, init=True)
     return scratch
 
@@ -149,7 +149,7 @@ def test_a_checkout_without_bge_m3_fetched_is_refused_naming_the_fetch(tmp_path,
     del lock["models"][BGE]
     (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
     try:
-        qa.prepare_root(tmp_path / "fresh", repo, init=False)
+        qa.prepare_root(repo / "fresh", repo, init=False)
         refused = None
     except Exception as e:
         refused = e
@@ -158,13 +158,66 @@ def test_a_checkout_without_bge_m3_fetched_is_refused_naming_the_fetch(tmp_path,
 
 
 def test_an_old_root_with_links_is_rebuilt(tmp_path, repo):
-    scratch = tmp_path / "old"
+    scratch = repo / "old"
     scratch.mkdir()
     for name in ("profiles", "models"):
         (scratch / name).symlink_to(repo / name, target_is_directory=True)
     qa.prepare_root(scratch, repo, init=False)
     assert not (scratch / "profiles").is_symlink() and not (scratch / "models").is_symlink()
     assert (repo / "profiles" / "1a-stock.toml").exists()  # the link went, not its target
+
+
+def outcome(call) -> object:
+    """What `call` raised, or None: so a test fails on its own assertion, whatever it is."""
+    try:
+        call()
+    except Exception as e:
+        return e
+    return None
+
+
+def test_a_parent_of_the_root_that_is_a_link_is_refused_and_nothing_goes_through_it(tmp_path, repo):
+    """Driver batch 2 S2: the driver checks that the root is below notes/qa with links
+    followed, then prepares it. A parent swapped for a link in between sent mkdir, the
+    older layout's unlinks and every write wherever it led."""
+    outside = tmp_path / "outside"
+    (outside / "scratch").mkdir(parents=True)
+    (outside / "scratch" / "profiles").symlink_to(repo / "profiles", target_is_directory=True)
+    (repo / "qa").symlink_to(outside, target_is_directory=True)
+    got = outcome(lambda: qa.prepare_root(repo / "qa" / "scratch", repo, init=True))
+    assert isinstance(got, qa.Refused), repr(got)
+    assert [p.name for p in (outside / "scratch").iterdir()] == ["profiles"]
+    assert (outside / "scratch" / "profiles").is_symlink()  # the older layout's link stays
+
+
+def test_a_root_outside_the_checkout_is_refused(tmp_path, repo):
+    """It is reached from the checkout one folder at a time, so it must be below it."""
+    got = outcome(lambda: qa.prepare_root(tmp_path / "elsewhere", repo, init=True))
+    assert isinstance(got, qa.Refused), repr(got)
+    assert not (tmp_path / "elsewhere").exists()
+
+
+@pytest.mark.parametrize("planted", ["a link", "a server record", "local/models.toml"])
+def test_the_root_checks_read_the_folder_opened_not_the_path(root, tmp_path, planted):
+    """Driver batch 2 S2: prepare_root writes through the root's descriptor, so its checks
+    read through it too. Here the root moves after it was opened, a clean folder is left at
+    its path, and the planted file is in the root the descriptor holds."""
+    check = {"a link": qa.no_links, "a server record": qa.left_server}.get(
+        planted, qa.no_local_models
+    )
+    moved = tmp_path / "moved"
+    with qa.Folder.open(root) as top:
+        root.rename(moved)
+        root.mkdir()
+        if planted == "a link":
+            (moved / "planted.txt").symlink_to(tmp_path / "secret.txt")
+        elif planted == "a server record":
+            info = {"server": {"pid": 1, "port": 1, "api_key": "k", "model_path": "m"}}
+            (moved / "local" / "clarity.json").write_text(json.dumps(info), encoding="utf-8")
+        else:
+            (moved / "local" / "models.toml").write_text("", encoding="utf-8")
+        got = outcome(lambda: check(top))
+    assert isinstance(got, qa.Refused), repr(got)
 
 
 # --- Clarity's arguments -------------------------------------------------------------
@@ -414,6 +467,7 @@ def test_a_record_written_while_the_root_is_prepared_is_refused(root, repo, monk
 
     def then_a_record(at):
         original(at)
+        at = getattr(at, "path", at)  # the root's Folder, or its path
         (at / "local").mkdir(exist_ok=True)
         info = {"embedder": {"pid": 1, "port": 1, "api_key": "k", "model_path": "m"}}
         (at / "local" / "clarity.json").write_text(json.dumps(info), encoding="utf-8")
@@ -433,7 +487,7 @@ def after_the_check(monkeypatch, plant) -> None:
 
     def then_plant(at):
         original(at)
-        plant(at)
+        plant(getattr(at, "path", at))  # the root's Folder, or its path
 
     monkeypatch.setattr(qa, "no_local_models", then_plant)
 
