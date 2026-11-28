@@ -3,13 +3,13 @@ checked after every step (v0.4.7 M2, a trial: `notes/plans/v0.4.7.md`'s side lan
 
 Hypothesis writes the sequences: start a chat; send a message that works, fails, is
 cancelled before or during the reply, or finds the server stopped; regenerate, edit, undo,
-switch; set a setting or the context size, with a start that works or is refused; title,
-mark, note, replay, resume; replace the weights file; and run /state, /settings or /cancel
-while a reply is written. After every step it checks the eight guarantees frozen in
-`notes/qa/v0.4.7/machine-guarantees.md`, each only as far as its sentence says: it replays
-the calls the step added, and resumes a copy of the log. A second machine sets the steering
-strength on the real llama.cpp backend over the fake llama-server, since `FakeBackend.start`
-ignores steering.
+switch; set a setting or the label set; set the context size, with a start that works or is
+refused; title, mark, note, replay, resume; replace the weights file; and run /state,
+/settings or /cancel while a reply is written. After every step it checks the eight
+guarantees frozen in `notes/qa/v0.4.7/machine-guarantees.md`, each only as far as its
+sentence says: it replays the calls the step added, and resumes a copy of the log. A second
+machine sets the steering strength on the real llama.cpp backend over the fake
+llama-server, since `FakeBackend.start` ignores steering.
 
 It reaches sequence bugs in the session, the command table and resume, such as E1, E11, E12
 and v0.4.4's G3 (the size changed before its start worked). It doesn't reach E27, E34 or
@@ -101,6 +101,7 @@ RULES = {
     "switch": ("switch",),
     "set_setting": ("set",),
     "set_ctx": ("set",),
+    "set_label": ("set",),
     "title": ("title",),
     "annotate": ("mark", "unmark", "note"),
     "replay": ("replay",),
@@ -123,6 +124,7 @@ NOT_RULES = {
 UNREADABLE = "Can't read this chat's records"
 TEXTS = ("Hi.", "Tell me about kettles.", "Why?", "Say it again, shorter.")
 BYTES = b"GGUF fake weights"  # fake_fetch's
+LABELS = '[weather]\nsunny = "No cloud."\nrainy = ""\n\n[tone]\nwarm = "Kind words."\n'  # made up
 OTHER_BYTES = b"GGUF faKe weights"  # the same size, not the same bytes
 
 fired: Counter[str] = Counter()  # each rule's steps that changed what it should
@@ -153,6 +155,7 @@ def project(at: Path) -> Path:
     chat_toml = CHAT_PROFILE + WORD_SEARCH
     (at / "profiles" / "chat.toml").write_text(chat_toml, encoding="utf-8", newline="\n")
     fake_fetch(at)
+    (at / "local" / "labels.toml").write_text(LABELS, encoding="utf-8")  # v0.4.8 S1
     entry = read_lock(at)["models"]["tiny"]
     entry["gguf"]["sha256"] = hashlib.sha256(BYTES).hexdigest()
     write_lock_entry(at, "tiny", entry)
@@ -243,6 +246,7 @@ class Machine(RuleBasedStateMachine):
             assert (resumed.head, resumed.unanswered) == (chat.head, chat.unanswered)
             assert resumed.settings == chat.settings
             assert resumed.ctx_size.value == chat.ctx_size.value
+            assert resumed.label_set == chat.label_set  # v0.4.8 S1: the logged set
 
     def replays_identical(self, backend: Any, call: dict[str, Any]) -> None:
         """4. Replay, by a backend that returns the logged output, says Identical."""
@@ -350,6 +354,8 @@ class Chat(Machine):
     title = command("title", "title", st.sampled_from(["Kettles", "A short chat"]))
     settings = st.sampled_from(["temperature 0.2", "temperature", "top_k 5", "top_k"])
     set_setting = command("set_setting", "set", settings)
+    label_sets = st.sampled_from(["label_set weather", "label_set tone", "label_set"])
+    set_label = command("set_label", "set", label_sets)  # v0.4.8 S1
 
     @precondition(lambda self: self.chat is not None and self.chat.turns)
     @rule(i=st.integers(0, 40))
@@ -483,6 +489,7 @@ class Chat(Machine):
         try:
             other = session.new_conversation(str(chat.profile.path))
             assert (chat.settings, chat.ctx_size) == (other.settings, other.ctx_size)
+            assert chat.label_set == other.label_set  # v0.4.8 S1
             assert chat.chat_settings == {}
         finally:
             session.close()
