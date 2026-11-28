@@ -52,7 +52,8 @@ Session mode (v0.4.8) runs the same steps one per command, so each can be chosen
 reading the screen before it. `start` prepares ROOT and starts Clarity and Chrome as a
 run does, and returns once the page has loaded, printing the paths of its shot
 (DIR/00-start.png, .txt and .aria.yml); the session itself (`--session run`, which only
-`start` should run) goes on in the background. Each `step` runs one step line and shoots
+`start` should run) goes on in the background. A `start` that fails stops its session.
+Each `step` runs one step line and shoots
 the screen after it as DIR/NN-step (NN-failed when it failed), then prints the shot's
 paths, the page's errors since the last step and the URLs it blocked. It exits 0 when the
 step ran, 1 when it failed (the session stays up), 2 when it was refused. `stop` stops
@@ -711,6 +712,21 @@ def start_session(root: Path, out: Path, init: bool) -> int:
             stderr=subprocess.STDOUT,
             start_new_session=True,  # not stopped with the shell that ran `start`
         )
+    code = 1
+    try:
+        code = first_screen(folder, out, child)
+        return code
+    finally:
+        # A sandboxed command can't see or signal the detached session, so a start that
+        # fails in any way, an error included, stops it here: `stop`, then SIGTERM.
+        if code != 0:
+            with contextlib.suppress(OSError):  # asked already, or DIR is gone
+                new_file(folder / "stop", "")
+            child.terminate()
+
+
+def first_screen(folder: Path, out: Path, child: subprocess.Popen) -> int:
+    """Wait for the session's first screen and print it: 0 when it loaded."""
     got = await_files(folder, ["00.reply", ENDED], START_S, alive=lambda: child.poll() is None)
     if got is None:
         say(f"the session showed no first screen; its output is in {folder / 'run.log'}")
