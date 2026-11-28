@@ -124,6 +124,7 @@ PROFILE_KEYS_COMMON = {
     "ctx_size",
     "steering",
     "documents",
+    "label_set",
 }
 DOCUMENTS_KEYS = {
     "framing",
@@ -295,6 +296,52 @@ def label_in_set(labels: list[dict[str, str]], label: str) -> bool:
     return any(entry["label"] == label for entry in labels)
 
 
+def check_label_set_name(value: object, where: str) -> str:
+    """A profile's or a log's `label_set`: a set's name by the rule (state 7)."""
+    if not isinstance(value, str) or not LIBRARY_NAME.fullmatch(value):
+        raise ConfigError(f"{where}: label_set must be a set's name. {LABEL_RULE}")
+    return value
+
+
+def label_set_snapshot(root: Path, name: str, where: str) -> dict[str, Any]:
+    """The set `name` from root's local/labels.toml, as a log holds it (decision 4), or
+    state 4's refusal naming the sets the file has."""
+    sets = label_sets(root, where)
+    if name not in sets:
+        raise ConfigError(
+            f"{where}: label_set {shown(name)} isn't a set in {LABELS_FILE.as_posix()}. "
+            f"Its sets: {', '.join(sets)}."
+        )
+    return {"name": name, "labels": sets[name]}
+
+
+def check_label_snapshot(value: object, where: str) -> dict[str, Any] | None:
+    """A logged set, checked as untrusted input: null, or decision 4's shape with every name
+    and label by the rule. A TypeError says it isn't one Clarity writes."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"name", "labels"}:
+        raise TypeError(f"{where}: a label_set that isn't a name and its labels")
+    labels = value["labels"]
+    if not (isinstance(value["name"], str) and LIBRARY_NAME.fullmatch(value["name"])):
+        raise TypeError(f"{where}: a label_set whose name is off the rule")
+    if not isinstance(labels, list) or not labels:
+        raise TypeError(f"{where}: a label_set without a list of labels")
+    for entry in labels:
+        if not isinstance(entry, dict) or set(entry) != {"label", "definition"}:
+            raise TypeError(f"{where}: a label_set entry that isn't a label and a definition")
+        label, definition = entry["label"], entry["definition"]
+        if (
+            not isinstance(label, str)
+            or not LIBRARY_NAME.fullmatch(label)
+            or CALL_ID.fullmatch(label)
+        ):
+            raise TypeError(f"{where}: a label_set label off the rule")
+        if not isinstance(definition, str) or definition.splitlines() not in ([], [definition]):
+            raise TypeError(f"{where}: a label_set definition that isn't one line of text")
+    return value
+
+
 def find_root(start: Path | None = None) -> Path:
     """The project folder: the nearest one (from `start` upwards) holding defaults.toml."""
     here = (start or Path.cwd()).resolve()
@@ -404,6 +451,10 @@ SETTING_HELP = {
     "ctx_size": (
         "The context size in tokens: the prompt and the reply together must fit in it. A larger "
         "context usually takes more memory."
+    ),
+    "label_set": (
+        "The label set this chat offers when you mark a reply: a named list of labels, each with "
+        "a one-line definition, from local/labels.toml."
     ),
 }
 
@@ -516,12 +567,14 @@ def parse_setting(name: str, text: str, where: str) -> Any:
 
 
 def check_chat_setting(name: str, value: object, where: str) -> Any:
-    """A value a chat set with /set: a search key as [documents] checks it, ctx_size as a
-    profile's, else a setting."""
+    """A value a chat set with /set: a search key as [documents] checks it, ctx_size and
+    label_set as a profile's, else a setting."""
     if name in CHAT_KEYS:
         return check_chat_key(name, value, f"{where}:")
     if name == "ctx_size":
         return check_ctx_size(value, where)
+    if name == "label_set":
+        return check_label_set_name(value, where)
     return check_setting(name, value, where)
 
 
@@ -575,6 +628,7 @@ class Profile:
     use_recommended: bool = False  # fill unset settings from the model's generation_config.json
     device: str | None = None  # Transformers backend only: mps (default), cpu or cuda
     ctx_size: int | None = None  # None: server.toml's ctx-size
+    label_set: str | None = None  # a set's name in local/labels.toml, read when a chat starts
     steering: SteeringTable | None = None  # the [steering] table, on either backend
     # [documents]: None means Clarity's default; "" means none (no framing or marker line)
     framing: str | None = None
@@ -863,6 +917,9 @@ def load_profile(
     ctx_size = data.get("ctx_size")
     if ctx_size is not None:
         check_ctx_size(ctx_size, where)
+    label_set = data.get("label_set")
+    if label_set is not None:
+        check_label_set_name(label_set, where)
     use_recommended = data.get("use_recommended", False)
     if not isinstance(use_recommended, bool):
         raise ConfigError(f"{where}: use_recommended must be true or false.")
@@ -886,6 +943,7 @@ def load_profile(
         use_recommended=use_recommended,
         device=device,
         ctx_size=ctx_size,
+        label_set=label_set,
         steering=steering,
         framing=documents_table.framing,
         excerpt_marker=documents_table.excerpt_marker,

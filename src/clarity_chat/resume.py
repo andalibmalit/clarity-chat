@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import ConfigError, check_label_snapshot
 
 
 @dataclass
@@ -28,6 +28,7 @@ class Rebuilt:
     last_call: dict[str, Any] | None = None  # the last call that has a reply
     unanswered: dict[str, Any] | None = None  # the last message, if it got no reply
     failed_call: dict[str, Any] | None = None  # that message's failed call, if logged
+    label_set: dict[str, Any] | None = None  # the set in force at the end (v0.4.8 decision 4)
 
 
 def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
@@ -43,6 +44,7 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
         )
         raise ConfigError(f"{where} starts with {first}, not a conversation record.{hint}")
     out = Rebuilt(records[0])
+    out.label_set = check_label_snapshot(out.start.get("label_set"), where)
     roles: dict[str, dict[str, Any]] = {}
     failed: dict[str, dict[str, Any]] = {}  # calls with no reply, by ID
     resumed = moved_after_resume = False
@@ -72,6 +74,8 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
             failed[record["call_id"]] = out.calls[record["call_id"]] = record
         elif kind == "settings":
             out.chat_settings = record["chat_settings"]
+            if record["name"] == "label_set":  # a KeyError without its set: refused
+                out.label_set = check_label_snapshot(record["label_set"], where)
         elif kind == "search":
             names = record["documents"]
             if not isinstance(names, list):

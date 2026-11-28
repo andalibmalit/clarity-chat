@@ -160,6 +160,15 @@ def format_prompt(record: dict[str, Any] | None, as_repr: bool) -> str:
     return "\n".join(lines)
 
 
+def label_lines(labels: list[dict[str, str]]) -> list[str]:
+    """A label set's labels, each with its definition, as /set and /settings print them."""
+    width = max((len(shown(entry["label"])) for entry in labels), default=0)
+    return [
+        f"  {shown(entry['label']):<{width}}  {shown(entry['definition'])}".rstrip()
+        for entry in labels
+    ]
+
+
 def format_settings(view: dict[str, Any]) -> str:
     profile = view["profile"]
     lines = [f"profile {profile['name']} ({profile['mode']} mode, model {profile['model']})"]
@@ -207,6 +216,10 @@ def format_settings(view: dict[str, Any]) -> str:
     lines.append(f"context {ctx['value']} tokens ({ctx['origin']}); stop {view['stop']!r}")
     if memory := view.get("memory"):  # measured at the start, on Metal (decision 8)
         lines.append(f"  {memory['text']}")
+    label_set = view["label_set"]
+    name = "none" if label_set["value"] is None else repr(label_set["value"])
+    lines.append(f"label_set {name} ({label_set['origin']})")
+    lines += label_lines(label_set["labels"])
     return "\n".join(lines)
 
 
@@ -747,10 +760,14 @@ class ChatLoop:
         elif name == "set":
             record = result["record"]
             now = result["setting"]
-            if record["value"] is None:
+            if record["name"] == "label_set" and now["value"] is None:  # state 2
+                self.write("label_set is back to none: this chat has no label set.\n")
+            elif record["value"] is None:
                 self.write(f"{record['name']} is back to {now['value']!r} ({now['origin']}).\n")
             else:
                 self.write(f"{record['name']} = {record['value']!r} for this chat.\n")
+            for line in label_lines(result.get("labels", [])):  # state 1
+                self.write(line + "\n")
             for w in result.get("warnings", []):  # meaning without bge-m3 (state 12)
                 self.write(f"! {problem_words(w, True, 'chat', False)}\n")
             if memory := result.get("memory"):  # what the new size uses (state 20)

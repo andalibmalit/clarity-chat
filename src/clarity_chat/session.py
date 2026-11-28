@@ -97,6 +97,7 @@ from clarity_chat.profiles import (
     check_server_flags,
     check_setting,
     fetch_hint,
+    label_set_snapshot,
     library_name_problem,
     load_defaults,
     load_models,
@@ -259,6 +260,9 @@ class CallOutcome:
     warnings: list[str] = field(default_factory=list)
 
 
+NO_SET = Setting(None, "default")  # a chat with no label set
+
+
 @dataclass
 class Conversation:
     conversation_id: str
@@ -266,6 +270,10 @@ class Conversation:
     log: LogFile
     ctx_size: Setting  # the context size it runs at
     ctx_base: Setting  # what `/set ctx_size` goes back to (decision 16)
+    # v0.4.8: the label set in force, a snapshot as logged or None, and what `/set label_set`
+    # goes back to: the set the chat started with (decision 5)
+    label_set: Setting = NO_SET
+    label_base: Setting = NO_SET
     turns: dict[str, Turn] = field(default_factory=dict)
     head: str | None = None
     run: dict[str, Any] | None = None  # set for a batch run's conversations
@@ -811,6 +819,7 @@ class Session:
         # session changes, so a bad /new leaves the current conversation usable.
         prepared = profile if isinstance(profile, Prepared) else self.prepare(profile, recheck=True)
         self._profile_documents(prepared.profile)
+        label_set = self.profile_label_set(prepared.profile)
         model = prepared.model
         ctx_size = self.ctx_size_for(prepared.profile)
         self._free_embedder(prepared.profile.search_method or SEARCH_METHOD)
@@ -826,6 +835,8 @@ class Session:
             started_server=started,
             ctx_size=ctx_size,
             ctx_base=ctx_size,
+            label_set=label_set,
+            label_base=label_set,
             searching=list(prepared.profile.search),
         )
         conversation.warnings += self._profile_warnings(prepared)
@@ -837,6 +848,7 @@ class Session:
                 "profile": prepared.profile.to_json(),
                 "settings": {k: s.to_json() for k, s in prepared.profile.settings.items()},
                 "ctx_size": ctx_size.to_json(),
+                "label_set": label_set.value,
                 "model": model.to_json(),
                 "client": client_git(),
                 "machine": machine(),
@@ -846,6 +858,14 @@ class Session:
         self.conversation = conversation
         self._log_server_start()
         return conversation
+
+    def profile_label_set(self, profile: Profile) -> Setting:
+        """A new chat's label set: the profile's, read from local/labels.toml now, or none
+        (decision 6)."""
+        if profile.label_set is None:
+            return NO_SET
+        snapshot = label_set_snapshot(self.root, profile.label_set, str(profile.path))
+        return Setting(snapshot, "profile")
 
     @staticmethod
     def _profile_warnings(prepared: Prepared) -> list[str]:
@@ -1800,20 +1820,22 @@ class Session:
         calling `on_start` once the vector's checks pass too, just before the old server
         stops: a value refused before any start says none (QA finding 1)."""
         conversation = self._require_conversation()
-        if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size"):
-            known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size"]
+        if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
+            known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
             raise ConfigError(f"/set: unknown setting {name!r}. Known: {known}.")
         if name in CHAT_KEYS and conversation.profile.mode != "chat":  # state 9
             raise ConfigError(
                 SENTENCES["text_mode_search"].format(profile=conversation.profile.name)
             )
         chat = dict(conversation.chat_settings)
-        if text:
-            chat[name] = parse_setting(name, text, "/set")
+        if text:  # a set's name as typed (v0.4.8 decision 3): no TOML read
+            chat[name] = text if name == "label_set" else parse_setting(name, text, "/set")
         elif name in chat:
             del chat[name]
         else:
             raise ConfigError(f"{name} isn't set in this chat. Usage: /set NAME VALUE")
+        if name == "label_set":
+            return self._set_label_set(conversation, chat)
         trial = {**conversation.profile.settings}
         trial.update({k: Setting(v, "chat") for k, v in chat.items() if k in SETTING_NAMES})
         check_samplers(trial, "/set")
@@ -1839,6 +1861,26 @@ class Session:
                 "name": name,
                 "value": chat.get(name),
                 "chat_settings": chat,
+            }
+        )
+
+    def _set_label_set(self, conversation: Conversation, chat: dict[str, Any]) -> dict[str, Any]:
+        """`/set label_set NAME`: the set as the file has it now. With no name, back to the
+        set the chat started with, as logged (decision 5). The record carries the set now in
+        force (decision 4)."""
+        if "label_set" in chat:
+            label_set = Setting(label_set_snapshot(self.root, chat["label_set"], "/set"), "chat")
+        else:
+            label_set = conversation.label_base
+        conversation.label_set, conversation.chat_settings = label_set, chat
+        return conversation.log.append(
+            {
+                "type": "settings",
+                "conversation_id": conversation.conversation_id,
+                "name": "label_set",
+                "value": chat.get("label_set"),
+                "chat_settings": chat,
+                "label_set": label_set.value,
             }
         )
 
@@ -2466,6 +2508,15 @@ class Session:
         chat = {k: check_chat_setting(k, v, where) for k, v in state.chat_settings.items()}
         if prepared.profile.mode != "chat" and set(chat) & set(CHAT_KEYS):  # state 9
             raise TypeError("a text-mode chat's search setting isn't one Clarity writes")
+        # v0.4.8 decisions 4 and 7: the sets as logged (rebuild checked their shape), never
+        # today's file. chat_settings' name must be the set in force's (state 16).
+        start_set = start.get("label_set")
+        label_base = Setting(start_set, "log") if start_set is not None else NO_SET
+        chosen = chat.get("label_set", start_set and start_set["name"])
+        if chosen != (state.label_set and state.label_set["name"]):
+            raise TypeError("chat_settings' label_set isn't the set its records hold")
+        origin = "chat" if "label_set" in chat else label_base.origin
+        label_set = Setting(state.label_set, origin)
         ctx_size = Setting(chat["ctx_size"], "chat") if "ctx_size" in chat else base
         sampling = {k: Setting(v, "chat") for k, v in chat.items() if k in SETTING_NAMES}
         merged = {**prepared.profile.settings, **sampling}
@@ -2485,6 +2536,8 @@ class Session:
             chat_settings=chat,
             ctx_size=ctx_size,
             ctx_base=base,
+            label_set=label_set,
+            label_base=label_base,
             resumed=True,
             # The settings are the logged ones, so their source is too.
             # Failed calls too: a chat whose only call failed still logged them.

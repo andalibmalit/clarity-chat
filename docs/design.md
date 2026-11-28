@@ -165,6 +165,9 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - A new chat takes its settings from its profile, not from the chat before it.
 - A batch run's `calls.jsonl` can't be resumed: each of its calls is a conversation of its own.
 
+**A chat logs its label set, not only its name.** `local/labels.toml` is yours, and it changes; a mark means what its label meant when you made it. So the `conversation` record and each `/set label_set` record hold the set's labels and definitions, and every reader takes the set in force from the log by one rule: the latest earlier record that has it. Resume uses the logged set, never the file, and a reset goes back to the logged start, so an edit reaches a chat only when you choose the set again.
+- Cost: each `/set label_set` repeats the whole set in the log. Other `/set` records don't carry it, so a reader needs the `conversation` record too.
+
 **Batch runs are blind, checked first and kept apart.**
 - Before any model loads, every opening is rendered against every profile. Unequal `max_tokens` stops the run, because reply length would give a setup away. The cost: all profiles in a run share one `max_tokens`.
 - Seeds come from the run, starting at 42 like the default seed, so two runs with the same profiles are comparable, and `--seeds N` shows a setup's spread rather than one sample.

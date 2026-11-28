@@ -359,8 +359,8 @@ def test_a_resumed_chat_has_the_live_chat_s_set_whatever_the_file(
     path = session.conversation.log.path
     if file == "changed":
         labels(fetched_root, LABELS.replace("Lowest.", "Changed.").replace("Air", "Changed"))
-    elif file == "deleted":
-        shutil.rmtree(fetched_root / "local")
+    elif file == "deleted":  # the file only: local/ holds the fetched model's lock too
+        (fetched_root / "local" / "labels.toml").unlink()
     elif file == "broken":
         labels(fetched_root, "[weather\n")
     fresh, _, error = resumed(fetched_root, tiny_tokenizer, path)

@@ -112,11 +112,14 @@ def check_run(
     session: Session, profile_names: list[str], openings: list[str], n_seeds: int
 ) -> list[Prepared]:
     """Everything that can be checked before a model loads: the profiles load, are distinct
-    and share max_tokens, every opening fits every profile's context, and every document a
-    profile searches is ready and can be searched for every opening."""
+    and share max_tokens, every opening fits every profile's context, every document a
+    profile searches is ready and can be searched for every opening, and every profile's label
+    set can be read."""
     if n_seeds < 1 or FIRST_SEED + n_seeds - 1 > SEED_MAX:
         raise ConfigError(f"--seeds must be from 1 to {SEED_MAX - FIRST_SEED + 1}.")
     prepared = [session.prepare(name) for name in profile_names]
+    for p in prepared:  # each profile's label set is in local/labels.toml (v0.4.8 decision 6)
+        session.profile_label_set(p.profile)
     files = [p.profile.path.resolve() for p in prepared]
     if len(set(files)) != len(files):
         raise ConfigError(f"A profile is listed twice: {profile_names} name {files}.")

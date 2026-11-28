@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Added
+- Label sets: named lists of labels for marking replies, each with a one-line definition, in `local/labels.toml`, which Clarity only reads. A profile names one with `label_set`, `/set label_set NAME` chooses one for a chat, and `/settings` shows it with its labels. The chat logs the set's labels and definitions in its `conversation` record and in each `/set label_set` record, and a resumed chat uses the logged set, not today's file. The set changes nothing a call sends.
+
 ## [0.4.7] - 2026-11-28
 
 Live tests on an M2 Max (macOS), 2026-11-27, every tier at commit `e1ee1a1` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 200 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 30 passed (none skipped, the four Gemma 4 tests among them), `-m olmo` 14 passed and `-m llama` 5 passed.

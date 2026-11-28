@@ -33,7 +33,7 @@ from clarity_chat.documents import (
     summaries,
 )
 from clarity_chat.logs import LOG_NAME, list_chats, unreadable
-from clarity_chat.profiles import CALL_ID, CHAT_KEYS, ConfigError, profile_path
+from clarity_chat.profiles import CALL_ID, CHAT_KEYS, ConfigError, Setting, profile_path
 from clarity_chat.session import (
     CallOutcome,
     CancelledBeforeReply,
@@ -722,6 +722,11 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     name, _, value = needs(args, "/set NAME [VALUE]").partition(" ")
     if name == "ctx_size":
         return _set_ctx_size(c, value.strip(), emit)
+    if name == "label_set":  # its own kind: no start, and the set's labels said (state 1)
+        record = c.session.set_setting(name, value.strip())
+        view = label_set_view(c.session)
+        setting = {"value": view["value"], "origin": view["origin"]}
+        return {"record": record, "setting": setting, "labels": view["labels"]}
     record = set_said_as_a_start(c, name, value.strip(), emit)
     conversation = c.session.conversation
     assert conversation is not None
@@ -1260,6 +1265,23 @@ def not_applied_now(backend: str, settings: dict[str, Any]) -> list[dict[str, An
     return not_applied({name: s.value for name, s in settings.items()})
 
 
+def _named(setting: Setting) -> dict[str, Any]:
+    """A label set as /settings names it: its name, not its labels, and its origin."""
+    return {"value": setting.value and setting.value["name"], "origin": setting.origin}
+
+
+def label_set_view(session: Session) -> dict[str, Any]:
+    """The chat's label set as /settings has it (state 9), from its own state: no file read."""
+    conversation = session.conversation
+    assert conversation is not None
+    in_force = conversation.label_set
+    return {
+        **_named(in_force),
+        "base": _named(conversation.label_base),
+        "labels": in_force.value["labels"] if in_force.value else [],
+    }
+
+
 def settings_view(session: Session) -> dict[str, Any]:
     """Everything /settings shows, as data: each value with its origin."""
     conversation = session.conversation
@@ -1315,6 +1337,7 @@ def settings_view(session: Session) -> dict[str, Any]:
         else None,
         # The size in use and the base its row's Back to returns to (v0.4.4 B3b).
         "ctx_size": {**conversation.ctx_size.to_json(), "base": conversation.ctx_base.to_json()},
+        "label_set": label_set_view(session),
         "memory": memory_view(session),
         "stop": profile.stop,
         "steering": {
