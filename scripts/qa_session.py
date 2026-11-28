@@ -39,7 +39,8 @@ message or in `--json`) are judged by the same rule; `/documents add` is judged 
 and with its last word taken as the name, as Clarity may read it. A batch run's openings
 (`clarity run --openings FILE`) and a vector's pairs file (v0.4.5: `clarity vector make
 PAIRS`, which prints the first pair, the description and the author) are judged by the
-same rule, and `--profiles` must be names.
+same rule, and `--profiles` must be names. So must each word of the first line of a
+`/pairs` or `/vector` step (v0.4.9: they name files in local/pairs/ by name).
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, and the root
 scanned for links and your own model entries again, just before it's typed; a step over
@@ -79,6 +80,7 @@ QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedde
 QA_PROFILES = ("smol-chat", "smol-text")
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
+NAMES = {"pairs", "vector"}  # v0.4.9: each word of the first line is a name or subcommand
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
 QUIET_S = 2.0  # output silent this long means the program is waiting for input
 STEP_TIMEOUT_S = 600.0
@@ -616,6 +618,8 @@ def check_command(where: str, line: str, root: Path | None) -> None:
             raise Refused(f"{where}: a format character in the command's name")
         if name in NAMED and arg.strip() and not ID.fullmatch(arg.strip()):
             raise Refused(f"{where}: /{name} takes a name or ID here, not {arg!r}")
+        if name in NAMES and not names_only(arg):
+            raise Refused(f"{where}: /{name} takes names here, not {arg!r}")
         if attaches(name):
             check_attach_step(where, arg, root)
         if adds_documents(name):
@@ -663,11 +667,22 @@ def check_json_step(where: str, line: str, root: Path | None = None) -> None:
             raise Refused(f"{where}: documents takes text, not {arg!r}")
         check_documents_step(where, arg, root)
         return
+    if step["command"] in NAMES:
+        arg = step.get("args", "")
+        if not isinstance(arg, str) or not names_only(arg):
+            raise Refused(f"{where}: {step['command']} takes names here, not {arg!r}")
+        return
     if step["command"] not in NAMED:
         return
     arg = step.get("args", "")
     if not isinstance(arg, str) or (arg.strip() and not ID.fullmatch(arg.strip())):
         raise Refused(f"{where}: {step['command']} takes a name or ID here, not {arg!r}")
+
+
+def names_only(arg: str) -> bool:
+    """Whether each word of `arg`'s first line is a name: `/pairs save NAME`'s text, after
+    it, is the pairs themselves."""
+    return all(ID.fullmatch(word) for word in arg.split("\n", 1)[0].split())
 
 
 # --- running -------------------------------------------------------------------------
