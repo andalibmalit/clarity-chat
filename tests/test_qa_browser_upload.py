@@ -55,7 +55,8 @@ def test_an_upload_inside_the_root_parses_and_gives_the_page_that_file(root):
     (root / "docs" / "away.md").unlink()
     page = FakePage()
     qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
-    assert page.files == [("#attach-file", root.resolve() / "docs" / "notes.md")]
+    payload = {"name": "notes.md", "mimeType": "text/markdown", "buffer": b"made-up notes\n"}
+    assert page.files == [("#attach-file", payload)]  # the bytes, read by the driver (S6)
 
 
 @pytest.mark.parametrize(
@@ -104,3 +105,48 @@ def test_a_path_the_guard_cant_judge_or_with_dot_dot_is_refused(root, path):
     except Exception as e:  # a crash is what the driver did, not what it should
         got = e
     assert isinstance(got, qa.Refused), got
+
+
+# --- driver batch 3 S6: the page gets the bytes the driver read, not a path -----------------
+
+
+class PlaywrightPage(FakePage):
+    """set_input_files as Playwright's: a path it opens itself, links followed."""
+
+    def set_input_files(self, selector, files):
+        got = files["buffer"] if isinstance(files, dict) else Path(files).read_bytes()
+        self.files.append((selector, got))
+
+
+def test_a_link_planted_after_the_upload_s_check_isnt_followed(root, tmp_path, monkeypatch):
+    """upload_file judged the file, then the page got its path, which Playwright opens
+    outside the sandbox, following a link planted at it since."""
+    (root / "docs" / "away.md").unlink()
+    real_upload_file = qa.upload_file
+
+    def upload_file(where, arg, root):
+        path = real_upload_file(where, arg, root)
+        path.unlink()
+        path.symlink_to(tmp_path / "secret.txt")  # just after the check
+        return path
+
+    monkeypatch.setattr(qa, "upload_file", upload_file)
+    page = PlaywrightPage()
+    try:
+        qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
+    except qa.Refused:
+        pass
+    assert not any(b"not for the page" in got for _, got in page.files), page.files
+
+
+def test_an_upload_over_the_limit_is_refused(root, monkeypatch):
+    """Playwright refuses a buffer of 50 MiB or more; the driver says so first."""
+    (root / "docs" / "away.md").unlink()
+    monkeypatch.setattr(qa, "UPLOAD_MAX", len(b"made-up notes\n") - 1, raising=False)
+    page = FakePage()
+    try:
+        qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
+        got = None
+    except qa.Refused as e:
+        got = e
+    assert isinstance(got, qa.Refused) and page.files == [], (got, page.files)
