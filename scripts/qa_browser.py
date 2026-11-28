@@ -396,7 +396,8 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
     finally:
         # A stop signal from here on would raise inside the wait below and skip the kill,
         # leaving Clarity and llama-server up: this is the cleanup the signal asks for.
-        for name in ("SIGTERM", "SIGHUP"):  # Windows has no SIGHUP
+        # Ctrl-C too: its handler raises KeyboardInterrupt (batch 3 could 8).
+        for name in ("SIGTERM", "SIGHUP", "SIGINT"):  # Windows has no SIGHUP
             if (signum := getattr(signal, name, None)) is not None:
                 signal.signal(signum, signal.SIG_IGN)
         clarity.send_signal(signal.SIGINT)  # as Ctrl-C in its terminal
@@ -729,22 +730,22 @@ def start_session(root: Path, out: Path, init: bool) -> int:
     folder.mkdir()
     command = [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "--out"]
     command += [str(out), "--session", "run", *(["--init"] if init else [])]
-    with create(folder / "run.log", "x") as output:  # the session's own output
-        child = subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,  # not stopped with the shell that ran `start`
-        )
-    code = 1
-    try:
+    code, child = 1, None
+    try:  # from before the session starts, so a signal just after still stops it (could 9)
+        with create(folder / "run.log", "x") as output:  # the session's own output
+            child = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,  # not stopped with the shell that ran `start`
+            )
         code = first_screen(folder, out, child)
         return code
     finally:
         # A sandboxed command can't see or signal the detached session, so a start that
         # fails in any way, an error included, stops it here: `stop`, then SIGTERM.
-        if code != 0:
+        if code != 0 and child is not None:
             with contextlib.suppress(OSError):  # asked already, or DIR is gone
                 new_file(folder / "stop", "")
             child.terminate()
