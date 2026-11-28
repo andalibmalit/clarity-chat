@@ -1505,3 +1505,30 @@ def test_an_empty_partial_is_setup_s_and_fetched_over(root):
     made(root, run=run, says=says).go()
     assert "Deleting vendor/llama.cpp.partial, left by a setup that didn't finish." in says.lines
     assert run.of("git") == git_argvs(root)
+
+
+# --- v0.4.8 driver batch 3, could 7
+
+
+def test_server_toml_rewritten_after_its_check_is_held_to_the_required_folder(root, monkeypatch):
+    """setup reads server.toml twice: load_server_config, which checks
+    CLARITY_REQUIRE_LLAMA_CPP_DIR, then the file as written, which names the folder it
+    builds and runs from. A file rewritten between the two reads chose that folder. The fake
+    load_server_config gives the first read; the file on disk is the second."""
+    checked = load_server_config(root)
+    run = FakeRunner()  # before the variable: it reads the checkout's own server.toml
+    state = states(root, partial={"commit": checked.llama_cpp_commit, "dirty": False})
+    monkeypatch.setenv("CLARITY_REQUIRE_LLAMA_CPP_DIR", str(checked.llama_cpp_dir))
+    made(root, run=run, state=state)  # the folder the variable allows passes
+    monkeypatch.setattr(clarity_setup, "load_server_config", lambda root: checked)
+    server = root / "server.toml"
+    text = server.read_text(encoding="utf-8")
+    rewritten = text.replace('llama_cpp_dir = "vendor/llama.cpp"', 'llama_cpp_dir = "made-up"')
+    assert rewritten != text
+    server.write_text(rewritten, encoding="utf-8")
+    try:
+        made(root, run=run, state=state)
+        got = None
+    except ConfigError as e:
+        got = e
+    assert got is not None and "CLARITY_REQUIRE_LLAMA_CPP_DIR" in str(got), got
