@@ -16,10 +16,11 @@ from typing import Any
 import pytest
 
 from clarity_chat.batch import run_batch
-from clarity_chat.cli import ChatLoop, format_settings
-from clarity_chat.commands import settings_view
+from clarity_chat.cli import ChatLoop, format_resume, format_settings
+from clarity_chat.commands import Commands, settings_view
 from clarity_chat.logs import read_records
-from clarity_chat.profiles import ConfigError, profile_path
+from clarity_chat.profiles import ConfigError, label_sets, profile_path
+from clarity_chat.resume import what_differs
 from clarity_chat.session import Session
 from tests.conftest import TEXT_PROFILE
 from tests.fakes import FakeBackend
@@ -450,3 +451,101 @@ def test_a_log_whose_set_isnt_as_clarity_writes_it_is_refused(fetched_root, tiny
     fresh, backend, error = resumed(fetched_root, tiny_tokenizer, path)
     assert str(error).startswith(f"Can't read the records of {path}"), error
     assert backend.started == [] and fresh.conversation is None
+
+
+# --- resume compares the logged set with the file (S2)
+
+CHANGED = (
+    "The label set {name} has changed in local/labels.toml since this chat took it. The chat "
+    "keeps the labels it logged; set label_set to {name} again to use the file's."
+)
+GONE = (
+    "local/labels.toml has no set {name} that Clarity can read today. The chat keeps the "
+    "labels it logged."
+)
+REORDERED = LABELS.replace(
+    'sunny = "No cloud in the made-up sky."\ncloudy = ""\n',
+    'cloudy = ""\nsunny = "No cloud in the made-up sky."\n',
+).replace('1 = "Lowest."\n2 = "Highest."\n', '2 = "Highest."\n1 = "Lowest."\n')
+FILES = {  # the file at resume: its text (None: as logged; "": no file), the field, the line
+    "unchanged": (None, "same", None),
+    "changed": (
+        LABELS.replace("Lowest.", "Changed.").replace("Air", "Changed"),
+        "changed",
+        CHANGED,
+    ),
+    "reordered": (REORDERED, "changed", CHANGED),
+    "deleted": ("", "missing", GONE),
+    "without the set": ('[other]\nyes = ""\n', "missing", GONE),
+    "broken": ("[weather\n", "unreadable", GONE),
+    "too big": (LABELS + "#" * (64 * 1024) + "\n", "unreadable", GONE),
+}
+
+
+def resume_command(root: Path, tokenizer: Any, path: Path) -> tuple[Session, dict[str, Any]]:
+    """`/resume` as the terminal runs it (`--resume`, a path)."""
+    backend = FakeBackend([" R."], tokenizer=tokenizer)
+    fresh = Session(root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    result = Commands(fresh).run("resume", str(path), lambda event: None, paths=True)
+    return fresh, result
+
+
+@pytest.mark.parametrize("file", list(FILES))
+@pytest.mark.parametrize("chose", [True, False])
+def test_resume_compares_the_set_in_force_with_the_file_and_says_a_change_once(
+    fetched_root, tiny_tokenizer, file, chose
+):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    name = "rating" if chose else "weather"
+    if chose:
+        assert setting(session, "label_set rating") is None
+    session.say("Hi")
+    live = view(session)
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    text, field, line = FILES[file]
+    if text == "":
+        (fetched_root / "local" / "labels.toml").unlink()
+    elif text is not None:
+        labels(fetched_root, text)
+    fresh, result = resume_command(fetched_root, tiny_tokenizer, path)
+    assert result["resume"].get("label_set_file", "absent") == field
+    said = [item for item in result["differ"]["items"] if "label" in item["text"]]
+    expected = [] if line is None else [{"text": line.format(name=name), "count": 1}]
+    assert said == expected
+    others = sum(item["count"] for item in result["differ"]["items"] if item not in said)
+    assert result["differ"]["count"] == others + len(expected)
+    printed = format_resume(result)
+    assert [s for s in printed.splitlines() if "label" in s] == [f"! {s['text']}" for s in said]
+    assert view(fresh)["labels"] == live["labels"]  # the chat keeps the labels it logged
+    if field in ("same", "changed"):  # choosing the set again takes the file's
+        assert setting(fresh, f"label_set {name}") is None
+        assert view(fresh)["labels"] == label_sets(fetched_root, "test")[name]
+
+
+@pytest.mark.parametrize("how", ["never set", "set, then reset to none"])
+def test_resume_of_a_chat_with_no_set_compares_nothing(text_chat, tiny_tokenizer, how):
+    session, _ = text_chat
+    if how != "never set":
+        assert setting(session, "label_set rating") is None
+        assert setting(session, "label_set") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    (session.root / "local" / "labels.toml").unlink()
+    _, result = resume_command(session.root, tiny_tokenizer, session.conversation.log.path)
+    assert result["resume"].get("label_set_file", "absent") is None
+    assert not [item for item in result["differ"]["items"] if "label" in item["text"]]
+
+
+def test_a_resume_record_from_before_label_sets_adds_no_line():
+    record = {
+        "profile_file": "same",
+        "ctx_size": {"value": 8192, "origin": "log"},
+        "model_entry": [],
+        "settings_differ_today": [],
+        "differences": [],
+        "render": None,
+    }  # no label_set_file
+    assert what_differs(record) == []
