@@ -13,6 +13,7 @@ import importlib.util
 import io
 import json
 import os
+import signal
 import threading
 import time
 from pathlib import Path
@@ -490,6 +491,73 @@ def test_a_dir_swapped_during_a_step_list_stops_the_run_before_the_next_step(wor
     assert world.page.done == [("goto", LINK), ("click", "#swap")]
     assert not list(world.elsewhere.glob("0[23]-*"))
     assert code == 1
+
+
+# --- a stop signal at any point still ends cleanly (driver batch 2 coulds 1 and 2) ------
+
+
+@pytest.fixture
+def handlers(monkeypatch):
+    """The signal handlers the driver installs. As with the real call, only the main
+    thread can install one: the session runs as a thread here."""
+    installed = {}
+
+    def install(signum, handler):
+        if threading.current_thread() is threading.main_thread():
+            installed[signum] = handler
+
+    monkeypatch.setattr(qa.signal, "signal", install)
+    return installed
+
+
+def signal_now(handlers, seen):
+    """SIGTERM lands here: what is installed runs, as the process would; with no handler
+    the process would die on the spot, its `finally` skipped."""
+    handler = handlers.get(signal.SIGTERM)
+    seen.append(handler)
+    if callable(handler):
+        handler(signal.SIGTERM, None)
+
+
+def test_a_start_stopped_by_a_signal_stops_its_session(world, monkeypatch, handlers):
+    """Bash's 120 s timeout sends SIGTERM; with no handler, `start` died without its
+    cleanup and left the session running to its idle limit, unseen from the sandbox."""
+    seen = []
+
+    def waits(folder, names, wait_s, alive=lambda: True):
+        signal_now(handlers, seen)
+        return None
+
+    monkeypatch.setattr(qa, "await_files", waits)
+    code = start(world)
+    _, _, child = world.children[0]
+    assert seen == [qa.stop]
+    assert (code, child.terminated) == (128 + signal.SIGTERM, True)
+    assert os.path.lexists(world.out / "session" / "stop")
+
+
+def test_a_session_stopped_by_a_signal_while_it_prepares_says_how_it_ended(
+    world, monkeypatch, handlers
+):
+    """A SIGTERM before Clarity started killed the session with no `ended`, so a later
+    `step` waited its full 150 s for a reply."""
+    seen = []
+
+    def prepare_root(root, init=False):
+        signal_now(handlers, seen)
+        if not callable(handlers.get(signal.SIGTERM)):  # the process is gone; end it here
+            raise FakeSession.Refused("made up: no handler, so the process died here")
+
+    monkeypatch.setattr(FakeSession, "prepare_root", staticmethod(prepare_root))
+    (world.out / "session").mkdir(parents=True)
+    stopped = None
+    try:
+        qa.run_session(world.root, world.out, False)
+    except SystemExit as e:
+        stopped = e.code
+    assert (seen, stopped) == ([qa.stop], 128 + signal.SIGTERM)
+    ended = json.loads((world.out / "session" / qa.ENDED).read_text(encoding="utf-8"))
+    assert ended["reason"].startswith("it stopped on an error or a signal")
 
 
 # --- a session's upper limits (the v0.4.8 safety read's should 4) ----------------------
