@@ -43,9 +43,10 @@ same rule, and `--profiles` must be names.
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, and the root
 scanned for links and your own model entries again, just before it's typed; a step over
-1,000 bytes is refused. `--init` also resets server.toml. Arguments are parsed with
-Clarity's own parser and steps with its own command splitter, so they are checked as
-Clarity will read them.
+1,000 bytes is refused. The transcript's folder is reached from notes/ the same way and the
+transcript made new: an earlier file or a link at its place is unlinked first. `--init`
+also resets server.toml. Arguments are parsed with Clarity's own parser and steps with its
+own command splitter, so they are checked as Clarity will read them.
 """
 
 from __future__ import annotations
@@ -693,17 +694,19 @@ def main() -> int:
             parser.error(f"{path} must be inside {QA_DIR}")
     # One path from here on (M2): after a link, `..` names one folder by text and another
     # on disk, so the check, prepare_root, Clarity and the chdir all get the resolved one.
+    # The transcript's own name isn't resolved: it's replaced, never followed (M3).
     root = args.root.resolve()
+    out = args.out.parent.resolve() / args.out.name
     try:
         clarity = check_clarity_args(root, clarity_args)
         json_mode = bool(getattr(clarity, "json", False))  # parsed: --js counts too
         steps = parse_steps(args.steps, json_mode, root) if args.steps else []
         prepare_root(root, init=args.init)
+        log = open_transcript(out, QA_DIR.parent)
     except Refused as e:
         parser.error(str(e))
     program = Path(sys.executable).parent / "clarity"
     argv = [str(program), "--root", str(root), *clarity_args]
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     import pty  # POSIX only; the checks above also run in the tests on Windows
 
     # pty.fork: the child leads its own session with the pty as its terminal, so Ctrl-C
@@ -723,8 +726,8 @@ def main() -> int:
             "PROMPT_TOOLKIT_NO_CPR": "1",
             "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
         }
-        os.execve(argv[0], argv, env)
-    with args.out.open("wb") as log:
+        os.execve(argv[0], argv, env)  # which closes the transcript's descriptor (PEP 446)
+    with log:
         log.write(f"$ clarity --root {args.root} {' '.join(clarity_args)}\n".encode())
         read_until_quiet(primary, log, STEP_TIMEOUT_S)
         for n, step in enumerate(steps, 1):
@@ -758,6 +761,21 @@ def main() -> int:
         log.write(f"\n[qa exit status {status}]\n".encode())
     os.close(primary)
     return status  # Clarity's own, so `echo $?` shows it
+
+
+def open_transcript(out: Path, base: Path) -> BinaryIO:
+    """A new, empty transcript at `out`, its folder reached from `base` one part at a time
+    and made if it's missing (see Folder.reach), the file made through that folder's
+    descriptor: an earlier file or a link at its place is unlinked, never written through."""
+    try:
+        with Folder.reach(base, out.parent) as folder:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(out.name, dir_fd=folder.fd)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | NO_FOLLOW
+            fd = os.open(out.name, flags, 0o666, dir_fd=folder.fd)
+    except OSError as e:
+        raise Refused(f"{out} can't be written as the transcript: {e}") from e
+    return os.fdopen(fd, "wb")
 
 
 def send(fd: int, log: BinaryIO, data: bytes) -> None:
