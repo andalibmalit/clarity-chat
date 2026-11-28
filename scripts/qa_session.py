@@ -22,10 +22,12 @@ differs from the checkout's in its flags only, that both weights match models.lo
 sha256, that nothing in the root is a link (Clarity and the driver follow links, so one
 could reach a private folder), and that the root has no local/models.toml or
 local/models.lock (Clarity merges your own model entries from them, which a run doesn't
-rewrite). It reaches the root from the checkout one folder at a time, makes it if it's
-missing, and checks, deletes and writes in it through folders opened without following a
-link. It writes each file beside its place, then renames it over it: a link planted after
-the check is refused at a folder's place and replaced at a file's, never followed. An
+rewrite). It resolves the root once and uses that path throughout, reaches it from the
+checkout one folder at a time (refusing a path that is another folder with links followed),
+makes it if it's missing, and checks, deletes and writes in it through folders opened
+without following a link. It writes each file beside its place, then renames it over it:
+a link planted after the check is refused at a folder's place and replaced at a file's,
+never followed. An
 attachment (`--attach PATH`, a `/attach PATH` step, `attach` in `--json`, or a message
 such as `//attach PATH` that a cancel would put back as that command; each step is judged
 alone, see check_command) must name a file in the root: the path as given and as
@@ -110,7 +112,11 @@ class Folder:
     @classmethod
     def reach(cls, base: Path, path: Path) -> Folder:
         """The folder at `path`, below `base`, reached from `base` one part at a time and
-        made if it's missing (see sub): a parent that is a link is refused, not followed."""
+        made if it's missing (see sub): a parent that is a link is refused, not followed.
+        So is a path that names another folder with links followed: after a link, `..`
+        names one folder by text, which this walks, and another on disk (driver batch 3 M2)."""
+        if os.path.realpath(path) != os.path.abspath(path):
+            raise Refused(f"{path} must name its folder without a link or a `..` after one")
         try:
             relative = Path(os.path.abspath(path)).relative_to(os.path.abspath(base))
         except ValueError:
@@ -685,15 +691,17 @@ def main() -> int:
     for path in (args.root, args.out, args.steps):
         if path is not None and not path.resolve().is_relative_to(QA_DIR):
             parser.error(f"{path} must be inside {QA_DIR}")
+    # One path from here on (M2): after a link, `..` names one folder by text and another
+    # on disk, so the check, prepare_root, Clarity and the chdir all get the resolved one.
+    root = args.root.resolve()
     try:
-        clarity = check_clarity_args(args.root, clarity_args)
+        clarity = check_clarity_args(root, clarity_args)
         json_mode = bool(getattr(clarity, "json", False))  # parsed: --js counts too
-        steps = parse_steps(args.steps, json_mode, args.root) if args.steps else []
-        prepare_root(args.root, init=args.init)
+        steps = parse_steps(args.steps, json_mode, root) if args.steps else []
+        prepare_root(root, init=args.init)
     except Refused as e:
         parser.error(str(e))
     program = Path(sys.executable).parent / "clarity"
-    root = args.root.resolve()
     argv = [str(program), "--root", str(root), *clarity_args]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     import pty  # POSIX only; the checks above also run in the tests on Windows
