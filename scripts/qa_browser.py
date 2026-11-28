@@ -60,7 +60,8 @@ Clarity as Ctrl-C does and closes Chrome. A session also stops after 15 minutes 
 step, when Clarity exits, and when a step finds a link or local model entries in the root.
 The commands and the session talk only through files in DIR/session/ (NN.step, NN.reply,
 stop, ended, and run.log for the session's own output), never a port, and none of those
-files is read through a link.
+files is read through a link. Before each step, a run or a session ends if DIR or
+DIR/session no longer resolves to where it did at the start (a folder swapped for a link).
 
 Not driven here; these stay in the owner's by-hand script, so report them as not
 covered: a second tab and "Use it here", Enter in the terminal, a closed terminal,
@@ -435,6 +436,16 @@ def failed(page: Page, out: Path, log: Transcript, n: int, error: Exception) -> 
         return []
 
 
+def moved(*paths: Path) -> str | None:
+    """Why one of `paths`, each resolved at the start, now resolves elsewhere (a folder
+    swapped for a link, which would send the next writes outside DIR); None when none has.
+    A stopgap: a swap during a step isn't caught until the next."""
+    for path in paths:
+        if os.path.realpath(path) != str(path):
+            return f"{path} was moved or replaced by a link"
+    return None
+
+
 def stop(signum: int, frame: object) -> None:
     raise SystemExit(128 + signum)  # so the cleanup in `finally` runs and frees port 8765
 
@@ -475,6 +486,9 @@ def drive(link: str, steps: list[tuple[str, str]], out: Path, log: Transcript, r
         try:
             load(page, link)
             for n, (verb, arg) in enumerate(steps, 1):
+                if (why := moved(out)) is not None:  # no failure shot: it would go there too
+                    log.write(f"[qa: step {n} not run: {why}]\n")
+                    return 1
                 log.write(f"[qa step {n}: {verb} {arg}]\n" if arg else f"[qa step {n}: {verb}]\n")
                 run_step(page, verb, arg, out, n, root)
         except (page_error(), OSError, Refused) as e:
@@ -540,7 +554,11 @@ def run_session(root: Path, out: Path, init: bool) -> int:
             log.write(f"[qa: session ended: {why}]\n")
         return code
     finally:
-        publish(folder / ENDED, scrub(json.dumps({"reason": why, "refused": code == 2})))
+        ended = scrub(json.dumps({"reason": why, "refused": code == 2}))
+        if (gone := moved(out, folder)) is None:
+            publish(folder / ENDED, ended)
+        else:  # not through the link: to run.log, which `start` opened
+            print(f"ended not written ({gone}): {ended}", flush=True)
 
 
 def serve(
@@ -553,6 +571,8 @@ def serve(
     def answer(n: int, reply: dict[str, Any]) -> str | None:
         # Scrubbed whole: no field may carry the key. JSON escapes none of its characters.
         text = scrub(json.dumps({**reply, **log.take()}, default=str))
+        if (why := moved(out, folder)) is not None:
+            return f"step {n}'s reply not written: {why}"
         try:
             publish(folder / f"{n:02d}.reply", text)
         except OSError as e:
@@ -567,6 +587,8 @@ def serve(
         first["ended"] = "the first load failed"
     n, last, ended = 1, time.monotonic(), answer(0, first)
     while ended is None:
+        if (why := moved(out, folder)) is not None:  # before anything else is read or written
+            return why
         if os.path.lexists(folder / "stop"):
             return "stopped"
         if not running():
