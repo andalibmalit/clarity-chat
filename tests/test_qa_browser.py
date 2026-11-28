@@ -182,12 +182,13 @@ def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path, monkeypat
     assert "no failure screenshot" in (tmp_path / "transcript.txt").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP", "SIGINT"])
 def test_a_stop_signal_during_clarity_s_cleanup_doesn_t_cut_it_short(tmp_path, monkeypatch, name):
     """Driver batch 2 S1: `start`'s SIGTERM, or a second signal in step-list mode, landing
     while the driver waits for Clarity to stop raised there, so the kill fallback was
-    skipped and Clarity and llama-server stayed up, unseen from the sandbox."""
-    handlers: dict[int, object] = {}
+    skipped and Clarity and llama-server stayed up, unseen from the sandbox. Batch 3 could
+    8: Ctrl-C too, whose handler, Python's own, raises KeyboardInterrupt."""
+    handlers: dict[int, object] = {signal.SIGINT: signal.default_int_handler}
     monkeypatch.setattr(
         qa.signal, "signal", lambda signum, handler: handlers.update({signum: handler})
     )
@@ -216,10 +217,50 @@ def test_a_stop_signal_during_clarity_s_cleanup_doesn_t_cut_it_short(tmp_path, m
     try:
         with path.open("w", encoding="utf-8") as file, qa.clarity_ui(tmp_path, qa.Transcript(file)):
             pass
-    except SystemExit as e:
-        stopped = e.code
-    assert stopped is None
+    except (SystemExit, KeyboardInterrupt) as e:
+        stopped = e
+    assert stopped is None, repr(stopped)
     assert "[qa: clarity ui exited with status 0]" in path.read_text(encoding="utf-8")
+
+
+def test_a_stop_signal_just_after_the_session_starts_still_stops_it(tmp_path, monkeypatch):
+    """Driver batch 3 could 9: start_session started the session, then entered the `try`
+    whose `finally` stops it. A signal in between, here as run.log closes, left the
+    detached session running, unseen from the sandbox."""
+    stopped: list[str] = []
+
+    class Session:
+        def terminate(self):
+            stopped.append("terminated")
+
+        def poll(self):
+            return None
+
+    real_create = qa.create
+
+    def create(path, mode):
+        opened = real_create(path, mode)
+        if path.name != "run.log":
+            return opened
+
+        class SignalOnClose:
+            def __enter__(self):
+                return opened
+
+            def __exit__(self, *exc):
+                opened.close()
+                raise SystemExit(143)  # what stop() raises for SIGTERM
+
+        return SignalOnClose()
+
+    monkeypatch.setattr(qa, "stop_on_signals", lambda: None)
+    monkeypatch.setattr(qa, "create", create)
+    monkeypatch.setattr(qa.subprocess, "Popen", lambda *args, **kwargs: Session())
+    try:
+        qa.start_session(tmp_path / "root", tmp_path / "out", init=False)
+    except SystemExit:
+        pass
+    assert stopped == ["terminated"]
 
 
 def started(*args, **kwargs):
