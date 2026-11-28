@@ -29,12 +29,15 @@ LONG = "a-made-up-set-name-longer-than-a-phone-is-wide-with-no-spaces-at"  # 64,
 
 def open_settings(page) -> None:
     page.click("#composer-row [data-action=settings]")
-    page.wait_for_selector(f"#panel:not([hidden]) {ROW}")
+    page.wait_for_selector("#panel:not([hidden]) [data-setting=label_set]")
 
 
 def popover_labels(page) -> list[str]:
-    """The toggles the last reply's popover offers, then the popover closed again."""
-    page.click("#panel [data-action=panel-close]")
+    """The toggles the last reply's popover offers, Settings closed first if it's open, then
+    the popover closed again."""
+    if page.is_visible("#panel"):
+        page.click("#panel [data-action=panel-close]")
+        page.wait_for_selector("#panel", state="hidden")
     page.click(".reply.last .bm")
     page.wait_for_selector(OPEN)
     found = page.eval_on_selector_all(f"{OPEN} .ltog", "ts => ts.map(t => t.dataset.label)")
