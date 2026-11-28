@@ -12,6 +12,8 @@ each step, since Clarity reads the root while it runs), starts
 `clarity --root ROOT ui` with no browser of its own, opens its link in Chrome through
 Playwright, and runs STEPS, one per line. SELECTOR is a Playwright selector: CSS, or
 `text=Regenerate` and `role=button[name="Copy"]` (none of its engines runs script).
+Chrome loads the link Clarity printed, and only if it is Clarity's own address with a key;
+never the redirect file Clarity writes, which the agent could overwrite first.
 
     click SELECTOR          click the element (the rest of the line)
     fill SELECTOR :: TEXT   put TEXT in a text box; `fill SELECTOR ::` empties it
@@ -32,17 +34,19 @@ Playwright, and runs STEPS, one per line. SELECTOR is a Playwright selector: CSS
 
 Lines starting with `#` are skipped. Everything happens through the page, as a user's
 clicks and keys: no script runs in it, and the web interface takes no file paths. The
-browser may load only Clarity (http://127.0.0.1:8765/) and local files: any other
-request is aborted and written to the transcript as `[qa: blocked URL]`, so a link's
-address is evidence without being fetched. To test Ctrl-C mid-reply, end the steps right
-after the send: the driver then stops Clarity as Ctrl-C does, while the reply streams.
+browser may load only Clarity (http://127.0.0.1:8765/) and data:, blob: and about: URLs;
+no file: URL. Any other request is aborted and written to the transcript as
+`[qa: blocked URL]`, so a link's address is evidence without being fetched. To test
+Ctrl-C mid-reply, end the steps right after the send: the driver then stops Clarity as
+Ctrl-C does, while the reply streams.
 
-DIR/transcript.txt gets each step, what Clarity printed as it printed it (with the link's
-secret cut), the page's JavaScript and console errors, what was blocked, and a failure
-whole, with DIR/NN-failed.png, .txt and .aria.yml. The exit status is 0 when every step
-ran, 1 when one failed (the rest are skipped), 2 when the root, the paths or the steps
-are refused. Every file is created new: DIR must not hold an earlier run, and nothing is
-written through a link.
+DIR/transcript.txt gets each step, what Clarity printed as it printed it, the page's
+JavaScript and console errors, what was blocked, and a failure whole, with
+DIR/NN-failed.png, .txt and .aria.yml. The link's key is cut from everything the driver
+writes or prints: the transcript, a session's replies and its commands' output. The exit
+status is 0 when every step ran, 1 when one failed (the rest are skipped), 2 when the
+root, the paths or the steps are refused. Every file is created new: DIR must not hold an
+earlier run, and nothing is written through a link.
 
 Session mode (v0.4.8) runs the same steps one per command, so each can be chosen after
 reading the screen before it. `start` prepares ROOT and starts Clarity and Chrome as a
@@ -111,6 +115,8 @@ POLL_S = 0.1
 LINE_MAX = 1000  # bytes in a step line, as qa_session.py allows
 REPLY_MAX = 1_000_000
 STEP_FILE = re.compile(r"([0-9]{2,})\.step")
+KEY_TEXT = re.compile(r"#key=[A-Za-z0-9_-]+")  # the link's secret, as web.py makes it
+LINK = re.compile(re.escape(CLARITY) + KEY_TEXT.pattern)
 SESSION, ENDED = "session", "ended"  # DIR/session/, and the file saying how it ended
 
 
@@ -120,6 +126,12 @@ class Refused(Exception):
 
 class RootChanged(Refused):
     """The root gained a link or local model entries while Clarity ran: the run ends."""
+
+
+def scrub(text: str) -> str:
+    """`text` with the link's key cut, for anything the agent reads: a Playwright error names
+    the address it was loading."""
+    return KEY_TEXT.sub("#key=…", text)
 
 
 class Transcript:
@@ -133,7 +145,7 @@ class Transcript:
 
     def write(self, text: str) -> None:
         with self.lock:
-            self.file.write(text)
+            self.file.write(scrub(text))
             self.file.flush()
 
     def error(self, text: str) -> None:
@@ -249,9 +261,10 @@ def upload_file(where: str, arg: str, root: Path | None) -> Path:
 
 
 def allowed(url: str) -> bool:
-    """Whether the browser may load `url`: Clarity's own address, or anything not on the
-    network (the redirect file, data: and blob: URLs)."""
-    return url.startswith(CLARITY) or not url.startswith(("http://", "https://"))
+    """Whether the browser may load `url`: Clarity's own address, or a data:, blob: or about:
+    URL. No file: URL: the agent can write files that Chrome, outside the sandbox, would run
+    as a page able to read other local files (the v0.4.8 safety read's must 1)."""
+    return url.startswith((CLARITY, "data:", "blob:", "about:"))
 
 
 def shot(page: Page, out: Path, stem: str) -> list[Path]:
@@ -303,27 +316,31 @@ def cut(line: str) -> str:
     return line.split("#key=")[0] + "#key=…\n" if "#key=" in line else line
 
 
-def copy_output(
-    stream: IO[str], log: Transcript, linked: threading.Event, ready: threading.Event
-) -> None:
-    """Copy Clarity's output to the transcript as it comes, so the pipe never fills.
-    `ready` is set once Clarity prints its link (`linked` too) or exits."""
+SAYS_LINK = "Clarity is at "
+
+
+def copy_output(stream: IO[str], log: Transcript, links: list[str], ready: threading.Event) -> None:
+    """Copy Clarity's output to the transcript as it comes, so the pipe never fills. The
+    first link Clarity prints goes in `links`, uncut, before the line is cut for the
+    transcript. `ready` is set once Clarity prints its link or exits."""
     for line in stream:
-        log.write(cut(line))
-        if "Clarity is at" in line:
-            linked.set()
+        if SAYS_LINK in line and not links:
+            links.append(line.split(SAYS_LINK, 1)[1].strip())
             ready.set()
+        log.write(cut(line))
     ready.set()
 
 
 @contextlib.contextmanager
-def clarity_ui(root: Path, log: Transcript) -> Iterator[subprocess.Popen[str] | None]:
-    """`clarity --root ROOT ui`, yielded once it has printed its link (None, with why in the
-    transcript, when it didn't), then stopped as Ctrl-C does."""
+def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[str], str] | None]:
+    """`clarity --root ROOT ui` and the link it printed, yielded once it has printed one that
+    is Clarity's own address with a key (None, with why in the transcript, when it didn't),
+    then stopped as Ctrl-C does."""
     program = Path(sys.executable).parent / "clarity"
-    # BROWSER=true: `clarity ui` opens its redirect file with a command that does nothing,
-    # and the driver opens it in Playwright's browser instead. No downloads: SmolLM2 is
-    # fetched already. PYTHONUNBUFFERED: whatever Clarity prints reaches the transcript at once.
+    # BROWSER=true: `clarity ui` opens its redirect file with a command that does nothing.
+    # The driver never loads that file (the agent can overwrite it first): it loads the link
+    # Clarity printed. No downloads: SmolLM2 is fetched already. PYTHONUNBUFFERED: whatever
+    # Clarity prints reaches the transcript at once.
     env = {**os.environ, "BROWSER": "true", "HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
     clarity = subprocess.Popen(
         [str(program), "--root", str(root), "ui"],
@@ -335,9 +352,10 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[subprocess.Popen[str] | 
         text=True,
     )
     assert clarity.stdout is not None
-    linked, ready = threading.Event(), threading.Event()
+    links: list[str] = []
+    ready = threading.Event()
     reader = threading.Thread(
-        target=copy_output, args=(clarity.stdout, log, linked, ready), daemon=True
+        target=copy_output, args=(clarity.stdout, log, links, ready), daemon=True
     )
     reader.start()
     try:
@@ -345,11 +363,14 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[subprocess.Popen[str] | 
         if not ready.wait(LINK_S):
             log.write(f"[qa: clarity ui printed no link in {LINK_S} s]\n")
             yield None
-        elif not linked.is_set():
+        elif not links:
             log.write("[qa: clarity ui didn't print its link]\n")
             yield None
+        elif not LINK.fullmatch(links[0]):
+            log.write(f"[qa: clarity ui's link isn't {CLARITY} with a key; not loaded]\n")
+            yield None
         else:
-            yield clarity
+            yield clarity, links[0]
     finally:
         clarity.send_signal(signal.SIGINT)  # as Ctrl-C in its terminal
         try:
@@ -396,8 +417,11 @@ def page_error() -> type[Exception]:
     return Error
 
 
-def load(page: Page, redirect: Path) -> None:
-    page.goto(redirect.as_uri())
+def load(page: Page, link: str) -> None:
+    """Open the link Clarity printed, checked again here: Clarity's address and a key only."""
+    if not LINK.fullmatch(link):
+        raise Refused(f"the link isn't {CLARITY} with a key; not loaded")
+    page.goto(link)
     page.wait_for_selector("body[data-page=ready]", timeout=WAIT_MS)
 
 
@@ -439,19 +463,17 @@ def run_steps(root: Path, out: Path, steps_path: Path, init: bool, given_root: P
         log = Transcript(file)
         log.write(f"$ clarity --root {given_root} ui\n")
         stop_on_signals()
-        with clarity_ui(root, log) as clarity:
-            if clarity is None:
+        with clarity_ui(root, log) as started:
+            if started is None:
                 return 1
-            return drive(root / "local" / "clarity-open.html", steps, out, log, root)
+            return drive(started[1], steps, out, log, root)
 
 
-def drive(
-    redirect: Path, steps: list[tuple[str, str]], out: Path, log: Transcript, root: Path
-) -> int:
+def drive(link: str, steps: list[tuple[str, str]], out: Path, log: Transcript, root: Path) -> int:
     with chrome(log) as page:
         n = 0
         try:
-            load(page, redirect)
+            load(page, link)
             for n, (verb, arg) in enumerate(steps, 1):
                 log.write(f"[qa step {n}: {verb} {arg}]\n" if arg else f"[qa step {n}: {verb}]\n")
                 run_step(page, verb, arg, out, n, root)
@@ -507,38 +529,40 @@ def run_session(root: Path, out: Path, init: bool) -> int:
             log = Transcript(file)
             log.write(f"$ clarity --root {root} ui\n")
             stop_on_signals()
-            with clarity_ui(root, log) as clarity:
-                if clarity is None:
+            with clarity_ui(root, log) as started:
+                if started is None:
                     why = "clarity ui didn't start; see the transcript"
                 else:
-                    redirect = root / "local" / "clarity-open.html"
+                    clarity, link = started
                     with chrome(log) as page:
-                        why = serve(page, redirect, out, log, root, lambda: clarity.poll() is None)
+                        why = serve(page, link, out, log, root, lambda: clarity.poll() is None)
                     code = 0
             log.write(f"[qa: session ended: {why}]\n")
         return code
     finally:
-        publish(folder / ENDED, json.dumps({"reason": why, "refused": code == 2}))
+        publish(folder / ENDED, scrub(json.dumps({"reason": why, "refused": code == 2})))
 
 
 def serve(
-    page: Page, redirect: Path, out: Path, log: Transcript, root: Path, running: Callable[[], bool]
+    page: Page, link: str, out: Path, log: Transcript, root: Path, running: Callable[[], bool]
 ) -> str:
     """The first screen as step 0, then each step DIR/session/NN.step holds, in order, each
     answered in NN.reply. Returns why the session ended."""
     folder = out / SESSION
 
     def answer(n: int, reply: dict[str, Any]) -> str | None:
+        # Scrubbed whole: no field may carry the key. JSON escapes none of its characters.
+        text = scrub(json.dumps({**reply, **log.take()}, default=str))
         try:
-            publish(folder / f"{n:02d}.reply", json.dumps({**reply, **log.take()}, default=str))
+            publish(folder / f"{n:02d}.reply", text)
         except OSError as e:
             return f"step {n}'s reply can't be written: {e}"
         return reply.get("ended")
 
     try:
-        load(page, redirect)
+        load(page, link)
         first: dict[str, Any] = {"status": "ran", "shot": shot(page, out, "00-start")}
-    except (page_error(), OSError) as e:
+    except (page_error(), OSError, Refused) as e:
         first = {"status": "failed", "message": str(e), "shot": failed(page, out, log, 0, e)}
         first["ended"] = "the first load failed"
     n, last, ended = 1, time.monotonic(), answer(0, first)
@@ -619,6 +643,11 @@ def await_files(
         time.sleep(POLL_S)
 
 
+def say(text: str) -> None:
+    """Print what a command shows the agent, with the link's key cut."""
+    print(scrub(text))
+
+
 def report(label: str, reply: dict[str, Any]) -> str:
     """A reply as the commands print it."""
     message = f": {reply['message']}" if reply.get("message") else ""
@@ -650,16 +679,16 @@ def start_session(root: Path, out: Path, init: bool) -> int:
         )
     got = await_files(folder, ["00.reply", ENDED], START_S, alive=lambda: child.poll() is None)
     if got is None:
-        print(f"the session showed no first screen; its output is in {folder / 'run.log'}")
+        say(f"the session showed no first screen; its output is in {folder / 'run.log'}")
         return 1
     name, reply = got
     if name == ENDED:
-        print(f"the session didn't start: {reply['reason']}")
+        say(f"the session didn't start: {reply['reason']}")
         return 2 if reply.get("refused") else 1
-    print(report("step 0 (the first screen)", reply))
+    say(report("step 0 (the first screen)", reply))
     if reply["status"] != "ran":
         return 1
-    print(f"session {child.pid} is up; send each step with --out {out} --session step 'STEP'")
+    say(f"session {child.pid} is up; send each step with --out {out} --session step 'STEP'")
     return 0
 
 
@@ -667,7 +696,7 @@ def send_step(out: Path, line: str) -> int:
     """Send one step to the session in DIR and print its reply: 0 ran, 1 failed, 2 refused."""
     folder = session_folder(out)
     if os.path.lexists(folder / ENDED):
-        print(f"the session has ended: {read_json(folder / ENDED)['reason']}")
+        say(f"the session has ended: {read_json(folder / ENDED)['reason']}")
         return 2
     sent = sorted(int(m[1]) for path in folder.iterdir() if (m := STEP_FILE.fullmatch(path.name)))
     if sent and not os.path.lexists(folder / f"{sent[-1]:02d}.reply"):
@@ -679,13 +708,13 @@ def send_step(out: Path, line: str) -> int:
         raise Refused(f"another step is being sent ({e.filename})") from e
     got = await_files(folder, [f"{n:02d}.reply", ENDED], STEP_S)
     if got is None:
-        print(f"step {n}: no reply in {STEP_S:g} s; it may still be running")
+        say(f"step {n}: no reply in {STEP_S:g} s; it may still be running")
         return 1
     name, reply = got
     if name == ENDED:
-        print(f"the session ended before step {n} ran: {reply['reason']}")
+        say(f"the session ended before step {n} ran: {reply['reason']}")
         return 1
-    print(report(f"step {n}", reply))
+    say(report(f"step {n}", reply))
     return {"ran": 0, "failed": 1}.get(reply["status"], 2)
 
 
@@ -696,9 +725,9 @@ def send_stop(out: Path) -> int:
         new_file(folder / "stop", "")
     got = await_files(folder, [ENDED], STOP_S)
     if got is None:
-        print(f"the session didn't stop in {STOP_S:g} s")
+        say(f"the session didn't stop in {STOP_S:g} s")
         return 1
-    print(f"the session has ended: {got[1]['reason']}\ntranscript: {out / 'transcript.txt'}")
+    say(f"the session has ended: {got[1]['reason']}\ntranscript: {out / 'transcript.txt'}")
     return 0
 
 
@@ -737,7 +766,7 @@ def main(argv: list[str] | None = None) -> int:
             return run_session(root, out, args.init)
         return run_steps(root, out, args.steps.resolve(), args.init, args.root)
     except Refused as e:
-        parser.error(str(e))
+        parser.error(scrub(str(e)))
 
 
 if __name__ == "__main__":
