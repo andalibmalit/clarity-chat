@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -189,7 +190,13 @@ def test_new_reads_the_file_again(fetched_root, tiny_tokenizer):
     assert records(session, "conversation")[0].get("label_set", "missing") == hail
 
 
-def batch(root: Path, tokenizer: Any, names: list[str]) -> tuple[Any, FakeBackend, Path]:
+def batch(
+    root: Path,
+    tokenizer: Any,
+    names: list[str],
+    write: Callable[[str], None] = lambda _: None,
+    n_seeds: int = 1,
+) -> tuple[Any, FakeBackend, Path]:
     (root / "openings.txt").write_text("A made-up opening.\n", encoding="utf-8")
     backend = FakeBackend([" R."] * 4, tokenizer=tokenizer)
     run_dir = root / "runs" / "run-test"
@@ -198,7 +205,7 @@ def batch(root: Path, tokenizer: Any, names: list[str]) -> tuple[Any, FakeBacken
     )
     error = raised(
         lambda: run_batch(
-            session, "run-test", run_dir, root / "openings.txt", names, 1, lambda _: None
+            session, "run-test", run_dir, root / "openings.txt", names, n_seeds, write
         )
     )
     return error, backend, run_dir
@@ -224,6 +231,25 @@ def test_a_run_logs_each_profile_s_set(fetched_root, tiny_tokenizer):
     starts = [r for r in read_records(run_dir / "calls.jsonl") if r["type"] == "conversation"]
     got = {r["profile"]["name"]: r.get("label_set", "missing") for r in starts}
     assert got == {"text-a": WEATHER, "text-b": None}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [LABELS.replace("Air moving fast.", "Changed since."), "[weather\n"],
+    ids=["edited", "broken"],
+)
+def test_a_run_logs_the_set_it_checked_in_every_conversation(fetched_root, tiny_tokenizer, text):
+    labels(fetched_root)
+    profile(fetched_root, "text-a", 'label_set = "weather"\n' + TEXT_PROFILE)
+
+    def edit_once_started(line: str) -> None:  # after the check, before any conversation
+        if line.startswith("Run "):
+            labels(fetched_root, text)
+
+    error, _, run_dir = batch(fetched_root, tiny_tokenizer, ["text-a"], edit_once_started, 2)
+    assert error is None, error
+    starts = [r for r in read_records(run_dir / "calls.jsonl") if r["type"] == "conversation"]
+    assert [r.get("label_set", "missing") for r in starts] == [WEATHER, WEATHER]
 
 
 def test_a_reset_goes_back_to_the_logged_set_after_the_file_changed(fetched_root, tiny_tokenizer):
