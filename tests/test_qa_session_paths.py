@@ -6,6 +6,7 @@ link (M3, and the --steps read). The terminal is faked, so Clarity never starts.
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -78,3 +79,67 @@ def test_main_gives_one_resolved_root_to_the_check_prepare_root_clarity_and_chdi
     got["clarity"] = Path(argv[argv.index("--root") + 1])
     want = qa_dir / "local"
     assert got == {"checked": want, "prepared": want, "chdir": want, "clarity": want}
+
+
+# --- the transcript (M3) -------------------------------------------------------------------
+
+
+@pytest.fixture
+def parent(qa_dir, monkeypatch) -> Path:
+    """main() as the parent, with a root: Clarity "starts" and ends at once, nothing is
+    typed and the root isn't prepared (each test sets its own prepare_root)."""
+    read_fd, write_fd = os.pipe()
+    os.close(write_fd)
+    monkeypatch.setitem(sys.modules, "pty", types.SimpleNamespace(fork=lambda: (4242, read_fd)))
+    monkeypatch.setattr(qa, "send", lambda fd, log, data: None)
+    monkeypatch.setattr(qa, "wait", lambda pid: 0)
+    monkeypatch.setattr(qa, "read_until_quiet", lambda fd, log, timeout, quiet=0.0: None)
+    (qa_dir / "root").mkdir()
+    return qa_dir / "root"
+
+
+def test_a_link_planted_at_the_transcript_s_place_is_replaced_not_written_through(
+    parent, qa_dir, tmp_path, monkeypatch
+):
+    """M3: main checked --out, then opened it by path, following a link planted since."""
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"made up, not a transcript")
+    out = qa_dir / "out.txt"
+    out.write_bytes(b"an earlier transcript")
+    monkeypatch.setattr(qa, "prepare_root", lambda path, init=False: plant(out, outside))
+    got = run_main(monkeypatch, "--root", str(parent), "--out", str(out), "--", "chats")
+    assert outside.read_bytes() == b"made up, not a transcript"
+    assert not out.is_symlink()
+    assert out.read_bytes().startswith(b"$ clarity --root "), out.read_bytes()
+    assert got is None, got
+
+
+def plant(at: Path, target: Path) -> None:
+    """A link at `at`'s place, to `target`: a file is unlinked, a folder removed."""
+    if at.is_dir():
+        at.rmdir()
+    else:
+        at.unlink()
+    at.symlink_to(target)
+
+
+def test_the_transcript_s_folder_swapped_for_a_link_is_refused(
+    parent, qa_dir, tmp_path, monkeypatch
+):
+    """M3: `mkdir(parents=True, exist_ok=True)` and open() both follow a link at a folder."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (qa_dir / "o").mkdir()
+    monkeypatch.setattr(qa, "prepare_root", lambda path, init=False: plant(qa_dir / "o", outside))
+    out = qa_dir / "o" / "out.txt"
+    got = run_main(monkeypatch, "--root", str(parent), "--out", str(out), "--", "chats")
+    assert list(outside.iterdir()) == []
+    assert isinstance(got, SystemExit) and got.code == 2, got
+
+
+def test_the_transcript_s_missing_folders_are_made(parent, qa_dir, monkeypatch):
+    monkeypatch.setattr(qa, "prepare_root", lambda path, init=False: None)
+    out = qa_dir / "new" / "deep" / "out.txt"
+    got = run_main(monkeypatch, "--root", str(parent), "--out", str(out), "--", "chats")
+    assert got is None, got
+    assert out.read_bytes().startswith(b"$ clarity --root "), out.read_bytes()
