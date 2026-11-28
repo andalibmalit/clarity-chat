@@ -296,7 +296,9 @@ def test_each_compare_card_has_the_thread_s_bookmark(chat):
     for reply in (first, second):
         call = reply["call_id"]
         assert f'aria-controls="cpop-{call}" data-action="marks"' in fragment
-        pop = re.search(rf'<div class="pop" id="cpop-{call}".*?</form>', fragment, re.S)
+        pop = re.search(
+            rf'<div class="pop" id="cpop-{call}".*?<form data-note.*?</form>', fragment, re.S
+        )
         assert pop, call
         words = re.sub(r"<[^>]+>", "", pop.group(0))  # the label sits in its own span
         assert ("Marked: interesting" if reply is first else "Mark as interesting") in words
