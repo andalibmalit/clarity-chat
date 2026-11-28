@@ -51,6 +51,7 @@ from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.commands import (
     CALL_ID,
+    COMMANDS,
     READS,
     REPLY_COMMANDS,
     UPLOAD_ID,
@@ -269,6 +270,25 @@ class Refused(Exception):
         self.status = status
 
 
+# Where a command's control is on the page (states 31 and 32); the others name no place.
+PLACES = {"mark": "box_marks", "unmark": "box_marks", "note": "box_marks"} | {
+    "set": "box_settings", "settings": "box_settings"
+}  # fmt: skip
+
+
+def from_the_box(text: str) -> tuple[str, str | None]:
+    """A message from the page's box (decision 12): "//" sends it with one slash removed; a
+    first word that is "/" and a command's name isn't sent, and the refusal says where that
+    control is. Not --json's rule: it names its commands, so nothing there can be misread."""
+    if text.startswith("//"):
+        return text[1:], None
+    first = re.match(r"/([^ \n\t]*)", text)  # the terminal's first word (cli.split_command)
+    if first is None or first[1] not in COMMANDS:
+        return text, None
+    place = PLACES.get(first[1])
+    return text, SENTENCES["box_command"].format(place=f" {SENTENCES[place]}" if place else "")
+
+
 async def read_json(request: Request, is_command: bool = True) -> dict[str, Any]:
     """The request's JSON object, by --json's rules for a command."""
     limit = MAX_COMMAND if is_command else MAX_BODY
@@ -366,7 +386,14 @@ def make_app(
             live(tab)
         except Refused as e:
             return PlainTextResponse(str(e), e.status)
-        answer = await worker.ask(parsed["command"], parsed.get("args", ""))
+        args = parsed.get("args", "")
+        if parsed["command"] == "say":
+            args, refusal = from_the_box(args)
+            if refusal:  # the page puts the text back in the box and shows the sentence
+                return json_response(
+                    {"id": parsed.get("id"), "error": refusal, "type": "ConfigError"}
+                )
+        answer = await worker.ask(parsed["command"], args)
         response = json_response({"id": parsed.get("id"), **answer})
         if parsed["command"] == "quit" and "result" in answer:  # Quit Clarity, from the page
             response.background = BackgroundTask(lambda: app.state.quit())

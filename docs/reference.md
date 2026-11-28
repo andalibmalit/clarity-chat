@@ -193,6 +193,8 @@ Appearance (in the Clarity menu) sets the theme (Notebook, Neutral, Sky, Space o
 
 The keyboard: Enter sends and Shift+Enter starts a new line (not while an input method is composing). Picking a profile, or New chat, puts the focus in the message box as soon as it takes text. While a model starts, Send waits: Enter or Send shows "Waits until the model has started." beside Send and keeps the text, and the line goes once the model is ready. So does Enter while a reply is written ("Waits until the reply is done.") or a Replay runs ("Waits until the command is done."). A reply's toolbar and the replies pop-out's rows are one Tab stop each; the arrow keys move inside, and Tab comes back to the control last used. Sent from the message box, a reply leaves the focus there; started from a toolbar or the pop-out, the focus goes to Stop, then to the button that started it on the new reply, and "Reply finished" is announced. Below 1,100 px wide, a side panel opens over the thread; below 760 px, Branches shows as its icon and count.
 
+The message box sends messages, with one rule `--json` doesn't have, since its commands are named: a message whose first word is `/` and a command's name (`/mark sunny`, say) isn't sent. The text stays in the box, and the line above it says where that control is on the page: the bookmark beside each reply for `mark`, `unmark` and `note`, the Settings button for `set` and `settings`. Two slashes send the message with one removed, as in the terminal: `//mark sunny` sends "/mark sunny". Any other text goes as typed, `/usr/bin` and the terminal's `/exit` and `/q` included. The rule is `POST /command`'s, for `say`: a script that posts a `say` there gets it too. A message given back to the box after a resume, one that wasn't answered, comes back with one more `/` when it starts with one, so sending it sends the same message.
+
 Quit Clarity in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does; it doesn't cancel anything itself. "Help and docs" opens these docs on GitHub at the running commit (or at the version's tag, outside a git checkout), so it needs the network. A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds and keeps trying every 2 seconds; once Clarity answers, it loads the page again. "Clarity has stopped" is for Quit, or a Clarity that stopped after an unexpected error.
 
 ## Profile keys
@@ -296,6 +298,9 @@ The page, the terminal and this list share these sentences and phrases, from one
 - `slow_read`: A long file can take a minute to read. Clarity stops reading at {seconds} seconds.
 - `empty_message`: Type a message to send.
 - `empty_with_attachments`: Type a message to send with {names}.
+- `box_command`: The message box sends messages, and this one starts with a command's name.{place} To send it as a message, add one more / in front.
+- `box_marks`: Marks and notes are on the bookmark beside each reply.
+- `box_settings`: Settings are under the Settings button below the message box.
 - `stopped_counting`: Stopped counting {name}.
 - `empty_excerpt`: {Units} {first} to {last} of {name} have no text Clarity can read.
 - `left_search`: That leaves {left} tokens for your messages, the parts search adds, and the replies.

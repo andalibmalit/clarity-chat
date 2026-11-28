@@ -380,7 +380,9 @@ async function draw(number) {
   countBranches(chat);
   if (state.unanswered && clarity.filled !== state.unanswered.turn_id) {
     clarity.filled = state.unanswered.turn_id; // your failed message, back in the box once
-    if (!$("message").value) $("message").value = state.unanswered.text;
+    // One that starts with "/" goes back with one more, as the terminal's give_back does,
+    // so sending the draft sends the same message (decision 13).
+    if (!$("message").value) $("message").value = state.unanswered.text.replace(/^\//, "//");
   }
   clearTimeout(clarity.poll);
   if (changing(state.running) && !clarity.sending) clarity.poll = setTimeout(waitForEnd, 1000);

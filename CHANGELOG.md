@@ -15,6 +15,9 @@ Two headings are Clarity's own, used when they apply:
 - A Clarity older than v0.4.8 can't resume a chat that used `label_set`, and refuses a profile that names one. A chat with no set still resumes there.
 - `CLARITY_REQUIRE_LLAMA_CPP_DIR`: when set, Clarity refuses a `server.toml` whose `llama_cpp_dir` isn't that folder, links followed. The QA drivers set it to the checkout's `vendor/llama.cpp`, so a `server.toml` rewritten after their check can't choose the `llama-server` Clarity runs.
 
+### Changed
+- The page's message box doesn't send a message whose first word is `/` and a command's name, such as `/mark sunny`: the text stays in the box, and the line above it says where that control is on the page. `//` sends the message with one slash removed, as in the terminal. Other text, `/exit` and `/q` included, is sent as typed. `--json` is unchanged.
+
 ## [0.4.7] - 2026-11-28
 
 Live tests on an M2 Max (macOS), 2026-11-27, every tier at commit `e1ee1a1` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 200 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 30 passed (none skipped, the four Gemma 4 tests among them), `-m olmo` 14 passed and `-m llama` 5 passed.

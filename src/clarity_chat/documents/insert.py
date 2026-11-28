@@ -104,6 +104,11 @@ SENTENCES = {
     # An empty /say, on the page and in the terminal (the whole-branch review's could 17).
     "empty_message": "Type a message to send.",
     "empty_with_attachments": "Type a message to send with {names}.",
+    # The page's message box, given a command's name (v0.4.8 M1): where that control is.
+    "box_command": "The message box sends messages, and this one starts with a command's "
+    "name.{place} To send it as a message, add one more / in front.",
+    "box_marks": "Marks and notes are on the bookmark beside each reply.",
+    "box_settings": "Settings are under the Settings button below the message box.",
     "stopped_counting": "Stopped counting {name}.",
     # A range of a file with no text in it: refused, never sent empty (the records finder, 3).
     "empty_excerpt": "{Units} {first} to {last} of {name} have no text Clarity can read.",
