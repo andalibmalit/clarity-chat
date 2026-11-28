@@ -225,6 +225,49 @@ def test_server_config_requires_explicit_values(root, old, new, message):
         load_server_config(root)
 
 
+REQUIRE = "CLARITY_REQUIRE_LLAMA_CPP_DIR"
+
+
+def test_server_config_refuses_a_llama_cpp_dir_the_environment_doesn_t_allow(
+    root, tmp_path_factory, monkeypatch
+):
+    """The QA drivers run Clarity outside the sandbox and check server.toml first; an agent
+    could rewrite it between the check and Clarity's read, and Clarity runs
+    `llama_cpp_dir`/build/bin/llama-server. The variable names the one folder allowed."""
+    allowed = tmp_path_factory.mktemp("checkout") / "vendor" / "llama.cpp"
+    monkeypatch.setenv(REQUIRE, str(allowed))
+    with pytest.raises(ConfigError) as caught:
+        load_server_config(root)
+    message = str(caught.value)
+    assert str(root / "vendor" / "llama.cpp") in message
+    assert str(allowed) in message
+    assert REQUIRE in message
+
+
+def test_server_config_allows_the_required_dir_however_a_link_reaches_it(
+    root, tmp_path_factory, monkeypatch
+):
+    real = root / "vendor" / "llama.cpp"
+    real.mkdir(parents=True)
+    link = tmp_path_factory.mktemp("elsewhere") / "llama.cpp"
+    link.symlink_to(real, target_is_directory=True)
+    monkeypatch.setenv(REQUIRE, str(link))  # links followed, both sides
+    assert load_server_config(root).llama_cpp_dir == real.resolve()
+
+
+@pytest.mark.parametrize("value", ["", "vendor/llama.cpp"])
+def test_the_required_dir_must_be_an_absolute_path(root, monkeypatch, value):
+    """Relative to what would be a guess: the folder Clarity started in, or the root."""
+    monkeypatch.setenv(REQUIRE, value)
+    with pytest.raises(ConfigError, match=f"{REQUIRE} must be an absolute path"):
+        load_server_config(root)
+
+
+def test_server_config_is_unchanged_without_the_variable(root, monkeypatch):
+    monkeypatch.delenv(REQUIRE, raising=False)
+    assert load_server_config(root).llama_cpp_dir == (root / "vendor" / "llama.cpp").resolve()
+
+
 @pytest.mark.parametrize("line", ["temperature = nan", "presence_penalty = inf", "top_p = -inf"])
 def test_non_finite_numbers_are_rejected(root, line):
     write_profile(root, "p", BASE + f"[settings]\n{line}\n")

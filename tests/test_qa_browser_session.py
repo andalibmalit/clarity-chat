@@ -153,12 +153,14 @@ class World:
             f"Clarity is at {LINK}\n(the link works until Clarity stops). Enter opens it again; "
             "Ctrl-C stops Clarity.\n"
         )
+        self.clarity_env = None
         self.goto_fails = False
         self.goto_s = 0.0  # how long the first load takes
 
     def popen(self, argv, **kwargs):
         if Path(argv[0]).name == "clarity":
             assert argv[1:] == ["--root", str(self.root.resolve()), "ui"], argv
+            self.clarity_env = kwargs.get("env")
             return FakeClarity(self)
         script, *rest = argv[1:]
         assert Path(script) == REPO / "scripts" / "qa_browser.py", argv  # only the session
@@ -231,6 +233,17 @@ def test_start_returns_once_the_page_has_loaded_and_prints_the_first_screen(worl
     assert world.page.done == [("goto", LINK)]  # the link Clarity printed
     assert stop(world) == 0
     assert world.ended()
+
+
+def test_clarity_may_run_only_the_checkout_s_llama_cpp(world, tmp_path, monkeypatch):
+    """Driver batch 2 M1: an agent can rewrite ROOT/server.toml after the driver checks it;
+    the variable makes Clarity refuse any llama_cpp_dir but the checkout's, even one the
+    agent's own environment names."""
+    monkeypatch.setenv("CLARITY_REQUIRE_LLAMA_CPP_DIR", str(tmp_path))
+    assert start(world) == 0
+    want = str(REPO / "vendor" / "llama.cpp")
+    assert world.clarity_env["CLARITY_REQUIRE_LLAMA_CPP_DIR"] == want
+    assert stop(world) == 0
 
 
 def test_a_step_runs_a_failing_step_leaves_the_session_up_and_stop_ends_it(world, capsys):

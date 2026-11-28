@@ -258,6 +258,32 @@ def test_a_link_planted_after_the_start_is_caught_before_its_step_is_typed(drive
     assert "[qa:" in transcript and "not typed" in transcript, transcript
 
 
+class Exec(Exception):
+    """Stands in for os.execve, carrying the environment Clarity would have started with."""
+
+
+def test_clarity_may_run_only_the_checkout_s_llama_cpp(root, tmp_path, monkeypatch):
+    """Driver batch 2 M1: an agent can rewrite ROOT/server.toml after the driver checks it;
+    the variable makes Clarity refuse any llama_cpp_dir but the checkout's, even one the
+    agent's own environment names."""
+    monkeypatch.setenv("CLARITY_REQUIRE_LLAMA_CPP_DIR", str(tmp_path))
+
+    def execve(path, argv, env):
+        raise Exec(env)
+
+    monkeypatch.setitem(sys.modules, "pty", types.SimpleNamespace(fork=lambda: (0, -1)))
+    monkeypatch.setattr(qa, "QA_DIR", tmp_path)
+    monkeypatch.setattr(qa, "prepare_root", lambda path, init=False: None)
+    monkeypatch.setattr(qa.os, "chdir", lambda path: None)
+    monkeypatch.setattr(qa.os, "execve", execve)
+    argv = ["qa_session.py", "--root", str(root), "--out", str(tmp_path / "out.txt")]
+    monkeypatch.setattr(sys, "argv", [*argv, "--", "chat", "--profile", "smol-chat"])
+    with pytest.raises(Exec) as caught:
+        qa.main()
+    want = str(REPO / "vendor" / "llama.cpp")
+    assert caught.value.args[0]["CLARITY_REQUIRE_LLAMA_CPP_DIR"] == want
+
+
 # --- the reviewer's confirmation: two coulds -----------------------------------------------
 
 
