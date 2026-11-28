@@ -421,3 +421,77 @@ def test_a_record_written_while_the_root_is_prepared_is_refused(root, repo, monk
     monkeypatch.setattr(qa, "no_local_models", then_a_record)
     with pytest.raises(qa.Refused, match="records an embedder"):
         qa.prepare_root(root, repo, init=False)
+
+
+# --- a link planted after the root's check (the v0.4.8 safety read's should 6) ----------
+
+
+def after_the_check(monkeypatch, plant) -> None:
+    """Run `plant` on the root just after prepare_root's link check, as an agent's
+    background loop could."""
+    original = qa.no_local_models
+
+    def then_plant(at):
+        original(at)
+        plant(at)
+
+    monkeypatch.setattr(qa, "no_local_models", then_plant)
+
+
+def test_models_swapped_for_a_link_after_the_check_deletes_nothing_outside(
+    root, repo, tmp_path, monkeypatch
+):
+    """prepare_root deletes what ROOT/models shouldn't hold. Swapped for a link to a
+    folder outside, it would delete that folder's contents and copy weights there."""
+    outside = tmp_path / "outside"
+    (outside / "kept").mkdir(parents=True)
+    (outside / "kept" / "notes.txt").write_text("made up", encoding="utf-8")
+    (outside / "file.txt").write_text("made up", encoding="utf-8")
+
+    def swap(at):
+        shutil.rmtree(at / "models")
+        (at / "models").symlink_to(outside, target_is_directory=True)
+
+    after_the_check(monkeypatch, swap)
+    refused = None
+    try:
+        qa.prepare_root(root, repo, init=False)
+    except qa.Refused as e:
+        refused = str(e)
+    assert sorted(p.relative_to(outside).as_posix() for p in outside.rglob("*")) == [
+        "file.txt",
+        "kept",
+        "kept/notes.txt",
+    ]
+    assert refused is not None and "models" in refused, refused
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "defaults.toml",
+        "models.toml",
+        "models.lock",
+        "server.toml",
+        f"models/{SMOL}/{SMOL}-bf16.gguf",
+        f"local/vectors/{qa.QA_VECTOR.name}",
+    ],
+)
+def test_a_link_planted_at_a_file_the_root_gets_is_replaced_not_written_through(
+    root, repo, tmp_path, monkeypatch, name
+):
+    """Each file prepare_root writes goes to a new name beside it, then over it: a link
+    planted there after the check is replaced, and the file it points to is unchanged."""
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"made up, not the root's")
+    wanted = (root / name).read_bytes()
+
+    def plant(at):
+        (at / name).unlink()
+        (at / name).symlink_to(outside)
+
+    after_the_check(monkeypatch, plant)
+    qa.prepare_root(root, repo, init=True)
+    assert outside.read_bytes() == b"made up, not the root's"
+    assert not (root / name).is_symlink()
+    assert (root / name).read_bytes() == wanted
