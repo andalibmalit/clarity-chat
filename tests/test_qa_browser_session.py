@@ -54,6 +54,8 @@ class FakePage:
     def click(self, selector):
         if selector == "#missing":
             raise FakeError(f"no element matches {selector}")
+        if selector == "#swap":  # the agent swaps a folder for a link while a step runs
+            self.world.swap("DIR")
         if selector == "#leaky":  # an error naming the page's address, key included
             raise FakeError(f"navigation to {LINK} was interrupted")
         if selector == "#noisy":
@@ -138,6 +140,7 @@ class World:
 
     def __init__(self, qa_dir):
         self.root, self.out = qa_dir / "root", qa_dir / "run1"
+        self.elsewhere = qa_dir.parent / "elsewhere"  # outside notes/qa, and the sandbox's limits
         self.children = []
         self.page = None
         self.clarity_exited = False
@@ -155,6 +158,12 @@ class World:
         assert Path(script) == REPO / "scripts" / "qa_browser.py", argv  # only the session
         self.children.append((argv, kwargs, child := Child(rest)))
         return child
+
+    def swap(self, which):
+        """Move DIR or DIR/session elsewhere and leave a link to it in its place."""
+        path = self.out if which == "DIR" else self.out / "session"
+        path.rename(self.elsewhere)
+        path.symlink_to(self.elsewhere, target_is_directory=True)
 
     @contextlib.contextmanager
     def chrome(self, log):
@@ -431,3 +440,34 @@ def test_the_transcript_never_holds_the_key(tmp_path):
     text = (tmp_path / "transcript.txt").read_text(encoding="utf-8")
     assert KEY not in text
     assert text.count("#key=…") == 2
+
+
+# --- a folder swapped for a link (the v0.4.8 safety read's should 3, its stopgap) --------
+
+
+@pytest.mark.parametrize("which", ["DIR", "DIR/session"])
+def test_a_folder_swapped_for_a_link_ends_the_session_before_its_next_step(world, which):
+    """The session runs outside the sandbox and writes by path: with DIR or DIR/session
+    swapped for a link, the next step's shot and reply would land wherever the link points.
+    The agent can write the step file there itself, so the session must end without it."""
+    assert start(world) == 0
+    assert step(world, "click #ok") == 0
+    world.swap(which)
+    folder = world.elsewhere / "session" if which == "DIR" else world.elsewhere
+    qa.publish(folder / "02.step", "click #two\n")
+    world.ended(within=3)
+    assert world.page.done[1:] == [("click", "#ok")]
+    assert not os.path.lexists(folder / "02.reply")
+    assert not list(world.elsewhere.rglob("02-*"))
+    assert world.ended()
+    transcript = (world.out / "transcript.txt").read_text(encoding="utf-8")
+    assert "was moved or replaced by a link" in transcript
+
+
+def test_a_dir_swapped_during_a_step_list_stops_the_run_before_the_next_step(world):
+    steps = world.root.parent / "steps.txt"
+    steps.write_text("click #swap\nclick #two\nshot after\n", encoding="utf-8")
+    code = run(["--root", world.root, "--out", world.out, "--steps", steps])
+    assert world.page.done == [("goto", LINK), ("click", "#swap")]
+    assert not list(world.elsewhere.glob("0[23]-*"))
+    assert code == 1
