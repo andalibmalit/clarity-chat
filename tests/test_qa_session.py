@@ -339,6 +339,40 @@ def test_steps_that_could_name_a_file_outside_the_root_are_refused(tmp_path, lin
         qa.parse_steps(steps, json_mode)
 
 
+# v0.4.9's /pairs and /vector name files in local/pairs/ by name (driver batch 3): their
+# arguments' first line must be names, as /profile's is.
+@pytest.mark.parametrize(
+    ("line", "json_mode"),
+    [
+        ("/pairs ../made-up", False),
+        ("/pairs made-up ~/made-up.toml", False),
+        ("/pairs save made-up/../../away", False),
+        ("//pairs ../made-up", False),  # a cancelled draft comes back as /pairs
+        ("/vector make made-up /x/made-up.toml", False),
+        ('{"command": "pairs", "args": "save ../made-up\\nhappy: sad"}', True),
+        ('{"command": "vector", "args": "make made-up ~/made-up.toml"}', True),
+        ('{"command": "pairs", "args": ["made-up"]}', True),
+    ],
+)
+def test_pairs_and_vector_arguments_that_arent_names_are_refused(tmp_path, line, json_mode):
+    steps = tmp_path / "steps.txt"
+    steps.write_text(line + "\n", encoding="utf-8")
+    got = outcome(lambda: qa.parse_steps(steps, json_mode))
+    assert isinstance(got, qa.Refused), got
+
+
+def test_pairs_and_vector_names_pass_and_only_the_first_line_is_judged(tmp_path):
+    lines = ["/pairs", "/pairs made-up", "/pairs made-up smol-chat", "/pairs save made-up"]
+    lines += ["/vector make made-up smol-chat"]
+    steps = tmp_path / "steps.txt"
+    steps.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert qa.parse_steps(steps, json_mode=False) == lines
+    text = "save made-up\\nhappy, glad: sad, low ../not/a/path"  # the pairs, after the name
+    lines = [f'{{"command": "pairs", "args": "{text}"}}', '{"command": "pairs"}']
+    steps.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert qa.parse_steps(steps, json_mode=True) == lines
+
+
 def test_ordinary_steps_pass_as_written(tmp_path):
     lines = [
         "# a comment",
