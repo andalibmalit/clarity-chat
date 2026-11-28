@@ -18,7 +18,8 @@ never the redirect file Clarity writes, which the agent could overwrite first.
     click SELECTOR          click the element (the rest of the line)
     fill SELECTOR :: TEXT   put TEXT in a text box; `fill SELECTOR ::` empties it
     upload SELECTOR :: FILE give a file input FILE, a file in the scratch root (relative
-                            to it, or absolute), as choosing it in the picker would
+                            to it, or absolute) under 50 MiB, as choosing it in the picker
+                            would; the driver reads it and gives the page its bytes
     type TEXT               type at the focus
     press KEY               press a key, or Shift with one: Enter, Escape, Tab, Shift+Tab,
                             Shift+Enter, Space, ArrowRight, Home (no Meta, Control or Alt,
@@ -82,6 +83,7 @@ import errno
 import functools
 import importlib.util
 import json
+import mimetypes
 import os
 import re
 import signal
@@ -119,6 +121,7 @@ STOP_S = STEP_S + 60  # a step still running, then Clarity's 30 s to stop
 POLL_S = 0.1
 LINE_MAX = 1000  # bytes in a step line, as qa_session.py allows
 REPLY_MAX = 1_000_000
+UPLOAD_MAX = 50 * 1024 * 1024 - 1  # Playwright refuses a file of 50 MiB or more
 STEP_FILE = re.compile(r"([0-9]{2,})\.step")
 KEY_TEXT = re.compile(r"#key=[A-Za-z0-9_-]+")  # the link's secret, as web.py makes it
 LINK = re.compile(re.escape(CLARITY) + KEY_TEXT.pattern)
@@ -265,6 +268,26 @@ def upload_file(where: str, arg: str, root: Path | None) -> Path:
     return path
 
 
+def upload_payload(path: Path) -> dict[str, Any]:
+    """The file an upload step gives the page, as the bytes the driver read. Given a path,
+    Playwright would open it itself, outside the sandbox, following a link planted there
+    since upload_file's check (batch 3 S6). Read without following a link or waiting on a
+    pipe, as a plain file with one name, under Playwright's limit for bytes."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        with os.fdopen(os.open(path, flags), "rb") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > UPLOAD_MAX:
+                raise Refused(f"{path} isn't a plain file of at most {UPLOAD_MAX} bytes, one name")
+            data = f.read(UPLOAD_MAX + 1)
+    except OSError as e:
+        raise Refused(f"{path} can't be read as a file of its own: {e}") from e
+    if len(data) > UPLOAD_MAX:  # it grew after fstat
+        raise Refused(f"{path} isn't a plain file of at most {UPLOAD_MAX} bytes, one name")
+    kind = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return {"name": path.name, "mimeType": kind, "buffer": data}
+
+
 def allowed(url: str) -> bool:
     """Whether the browser may load `url`: Clarity's own address, or a data:, blob: or about:
     URL. No file: URL: the agent can write files that Chrome, outside the sandbox, would run
@@ -305,7 +328,8 @@ def run_step(page: Page, verb: str, arg: str, out: Path, n: int, root: Path | No
         page.fill(*parts)
     elif verb == "upload":
         selector = arg.partition(" ::")[0]
-        page.set_input_files(selector, upload_file(f"step {n}", arg, root))
+        path = upload_file(f"step {n}", arg, root)
+        page.set_input_files(selector, upload_payload(path))
     elif verb == "type":
         page.keyboard.type(arg)
     elif verb == "press":
