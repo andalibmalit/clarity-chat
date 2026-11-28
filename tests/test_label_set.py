@@ -512,13 +512,14 @@ def test_resume_compares_the_set_in_force_with_the_file_and_says_a_change_once(
         labels(fetched_root, text)
     fresh, result = resume_command(fetched_root, tiny_tokenizer, path)
     assert result["resume"].get("label_set_file", "absent") == field
-    said = [item for item in result["differ"]["items"] if "label" in item["text"]]
+    said = [item for item in result["differ"]["items"] if "labels.toml" in item["text"]]
     expected = [] if line is None else [{"text": line.format(name=name), "count": 1}]
     assert said == expected
     others = sum(item["count"] for item in result["differ"]["items"] if item not in said)
     assert result["differ"]["count"] == others + len(expected)
     printed = format_resume(result)
-    assert [s for s in printed.splitlines() if "label" in s] == [f"! {s['text']}" for s in said]
+    bangs = [s for s in printed.splitlines() if s.startswith("! ") and "labels.toml" in s]
+    assert bangs == [f"! {s['text']}" for s in said]
     assert view(fresh)["labels"] == live["labels"]  # the chat keeps the labels it logged
     if field in ("same", "changed"):  # choosing the set again takes the file's
         assert setting(fresh, f"label_set {name}") is None
@@ -536,7 +537,7 @@ def test_resume_of_a_chat_with_no_set_compares_nothing(text_chat, tiny_tokenizer
     (session.root / "local" / "labels.toml").unlink()
     _, result = resume_command(session.root, tiny_tokenizer, session.conversation.log.path)
     assert result["resume"].get("label_set_file", "absent") is None
-    assert not [item for item in result["differ"]["items"] if "label" in item["text"]]
+    assert not [item for item in result["differ"]["items"] if "labels.toml" in item["text"]]
 
 
 def test_a_resume_record_from_before_label_sets_adds_no_line():

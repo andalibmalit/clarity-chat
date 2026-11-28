@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Added
 - Label sets: named lists of labels for marking replies, each with a one-line definition, in `local/labels.toml`, which Clarity only reads. A profile names one with `label_set`, `/set label_set NAME` chooses one for a chat, and `/settings` shows it with its labels. The chat logs the set's labels and definitions in its `conversation` record and in each `/set label_set` record, and a resumed chat uses the logged set, not today's file. The set changes nothing a call sends.
+- Resume says when the label set in force has changed in `local/labels.toml`, or the file has no such set it can read, and records which in the `resume` record's `label_set_file`.
 
 ## [0.4.7] - 2026-11-28
 

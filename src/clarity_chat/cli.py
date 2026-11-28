@@ -42,7 +42,7 @@ from clarity_chat.profiles import (
     shown,
 )
 from clarity_chat.replay import replay_notes
-from clarity_chat.resume import render_line, what_differs
+from clarity_chat.resume import render_line
 from clarity_chat.session import (
     CancelledBeforeReply,
     ContextError,
@@ -483,7 +483,7 @@ def format_resume(result: dict[str, Any]) -> str:
             "! This log is from v0.1.0, which didn't record /undo or failed calls, so it "
             "continues after the last reply. /branches shows the others."
         )
-    differ = what_differs(record)
+    differ = result["differ"]["items"]  # the session's, which the page counts too
     lines += [f"! {item['text']}" for item in differ]
     if not differ:
         lines.append("Nothing Clarity checks differs from when this chat was written.")

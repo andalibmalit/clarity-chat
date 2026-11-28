@@ -165,7 +165,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - A new chat takes its settings from its profile, not from the chat before it.
 - A batch run's `calls.jsonl` can't be resumed: each of its calls is a conversation of its own.
 
-**A chat logs its label set, not only its name.** `local/labels.toml` is yours, and it changes; a mark means what its label meant when you made it. So the `conversation` record and each `/set label_set` record hold the set's labels and definitions, and every reader takes the set in force from the log by one rule: the latest earlier record that has it. Resume uses the logged set, never the file, and a reset goes back to the logged start, so an edit reaches a chat only when you choose the set again.
+**A chat logs its label set, not only its name.** `local/labels.toml` is yours, and it changes; a mark means what its label meant when you made it. So the `conversation` record and each `/set label_set` record hold the set's labels and definitions, and every reader takes the set in force from the log by one rule: the latest earlier record that has it. Resume uses the logged set, never the file, and a reset goes back to the logged start, so an edit reaches a chat only when you choose the set again. Resume reads the file only to say when its set has changed, and a file it can't read is said, not refused, since the chat doesn't need it.
 - Cost: each `/set label_set` repeats the whole set in the log. Other `/set` records don't carry it, so a reader needs the `conversation` record too.
 
 **Batch runs are blind, checked first and kept apart.**

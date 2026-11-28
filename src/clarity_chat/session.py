@@ -135,7 +135,7 @@ from clarity_chat.replay import (
     not_recorded,
     unexplained,
 )
-from clarity_chat.resume import rebuild, settings_diff, what_differs
+from clarity_chat.resume import label_set_file, rebuild, settings_diff, what_differs
 
 CONTEXT_WARN_FRACTION = 0.8
 
@@ -2628,9 +2628,10 @@ class Session:
                 "differences": environment,
                 "not_recorded": missing,
                 "render": render,
+                "label_set_file": label_set_file(self.root, state.label_set),
             }
         )
-        differ = what_differs(record)
+        differ = what_differs(record, state.label_set["name"] if state.label_set else None)
         conversation.resume_differ = {"count": sum(i["count"] for i in differ), "items": differ}
         conversation.unanswered = state.unanswered
         if state.unanswered:  # its attachments wait again, as they did live

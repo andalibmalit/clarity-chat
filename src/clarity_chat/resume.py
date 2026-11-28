@@ -8,9 +8,10 @@ resumed conversation uses those, not today's files, and Clarity shows what diffe
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
-from clarity_chat.profiles import ConfigError, check_label_snapshot
+from clarity_chat.profiles import LABELS_FILE, ConfigError, check_label_snapshot, label_sets
 
 
 @dataclass
@@ -121,11 +122,28 @@ def render_line(render: dict[str, Any]) -> str:  # a check of a reply (not None)
     )
 
 
-def what_differs(record: dict[str, Any]) -> list[dict[str, Any]]:
+def label_set_file(root: Path, logged: dict[str, Any] | None) -> str | None:
+    """The resume record's `label_set_file`: the logged set in force against the file's set
+    of that name (v0.4.8 decision 7). A file that can't be read is said, never a refusal."""
+    if logged is None:
+        return None
+    if not (root / LABELS_FILE).is_file():
+        return "missing"
+    try:
+        sets = label_sets(root, "resume")
+    except ConfigError:
+        return "unreadable"
+    if logged["name"] not in sets:
+        return "missing"
+    return "same" if sets[logged["name"]] == logged["labels"] else "changed"
+
+
+def what_differs(record: dict[str, Any], label_set: str | None = None) -> list[dict[str, Any]]:
     """What differs today from when a resumed chat was written, from its `resume` record:
     each sentence, and how many things it covers. The terminal prints these and the web UI
     counts them, so both agree. Left out, because none says something changed: an
-    unanswered message, a guessed head, restored /set values and facts not recorded."""
+    unanswered message, a guessed head, restored /set values and facts not recorded.
+    `label_set`: the name of the set in force, which the record's `label_set_file` is about."""
     items: list[tuple[str, int] | tuple[str, int, dict[str, Any]]] = []
     if record["profile_file"] != "same":
         state = {"changed": "has changed since", "missing": "is gone"}.get(
@@ -173,6 +191,21 @@ def what_differs(record: dict[str, Any]) -> list[dict[str, Any]]:
                 {"call": record["compared_with_call"], "changes": record["differences"]},
             )
         )
+    file = record.get("label_set_file")  # a record from before v0.4.8 has none
+    if file in ("changed", "missing", "unreadable"):
+        assert label_set is not None, "label_set_file is about the set in force"
+        if file == "changed":
+            text = (
+                f"The label set {label_set} has changed in local/labels.toml since this chat "
+                f"took it. The chat keeps the labels it logged; set label_set to {label_set} "
+                "again to use the file's."
+            )
+        else:
+            text = (
+                f"local/labels.toml has no set {label_set} that Clarity can read today. The "
+                "chat keeps the labels it logged."
+            )
+        items.append((text, 1))
     render = record["render"]
     if render is not None and not render["identical"]:
         items.append((render_line(render), 1))
