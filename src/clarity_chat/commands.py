@@ -39,6 +39,7 @@ from clarity_chat.session import (
     CancelledBeforeReply,
     DoesntFit,
     Session,
+    label_warning,
 )
 
 Emit = Callable[[dict[str, Any]], None]
@@ -867,7 +868,11 @@ def _annotate(kind: str) -> Callable[[Commands, str, Emit], dict[str, Any]]:
         call, text = target(c, args)
         if kind == "note":
             needs(text, "/note [CALL_ID] TEXT")
-        return {"records": c.session.annotate(kind, text, call)}
+        records = c.session.annotate(kind, text, call)
+        conversation = c.session.conversation
+        in_force = conversation.label_set.value if conversation else None
+        warning = label_warning(in_force, records)  # the mark is made either way
+        return {"records": records, **({"warnings": [warning]} if warning else {})}
 
     return run
 

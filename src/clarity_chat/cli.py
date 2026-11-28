@@ -819,6 +819,8 @@ class ChatLoop:
                 self.write(not_kept(result["dropped"]) + "\n")
         elif name in ("mark", "unmark", "note"):
             self.write(annotated(result["records"]) + ".\n")
+            for warning in result.get("warnings", []):
+                self.write(f"! {warning}\n")
         elif name == "replay":
             self.write(format_replay(result["replay"]) + "\n")
         elif name == "export":
@@ -1134,8 +1136,11 @@ def cmd_annotate(log_path: Path, kind: str, call_id: str, text: str) -> int:
     """A review-time mark, unmark or note: appends to the log, starts nothing."""
     from clarity_chat.session import annotate_log
 
-    records = annotate_log(log_path, kind, call_id, text, say_if_torn(log_path))
+    warnings: list[str] = []
+    records = annotate_log(log_path, kind, call_id, text, say_if_torn(log_path), warnings.append)
     print(f"{annotated(records)} ({records[0]['turn_id']}) in {log_path}.")
+    for warning in warnings:  # after the mark is made: a warning, not a refusal
+        print(f"! {warning}")
     return 0
 
 

@@ -167,6 +167,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 
 **A chat logs its label set, not only its name.** `local/labels.toml` is yours, and it changes; a mark means what its label meant when you made it. So the `conversation` record and each `/set label_set` record hold the set's labels and definitions, and every reader takes the set in force from the log by one rule: the latest earlier record that has it. Resume uses the logged set, never the file, and a reset goes back to the logged start, so an edit reaches a chat only when you choose the set again. Resume reads the file only to say when its set has changed, and a file it can't read is said, not refused, since the chat doesn't need it.
 - Cost: each `/set label_set` repeats the whole set in the log. Other `/set` records don't carry it, so a reader needs the `conversation` record too.
+- A mark outside the set in force is a warning, not a refusal: a label you think of mid-review is worth keeping, and the warning catches a typo. `clarity mark` takes the set from the log, never the file, so it marks by what the chat's labels meant.
 
 **Batch runs are blind, checked first and kept apart.**
 - Before any model loads, every opening is rendered against every profile. Unequal `max_tokens` stops the run, because reply length would give a setup away. The cost: all profiles in a run share one `max_tokens`.

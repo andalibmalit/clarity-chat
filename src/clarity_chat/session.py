@@ -93,10 +93,12 @@ from clarity_chat.profiles import (
     Setting,
     check_backend_settings,
     check_chat_setting,
+    check_label_snapshot,
     check_samplers,
     check_server_flags,
     check_setting,
     fetch_hint,
+    label_in_set,
     label_set_snapshot,
     library_name_problem,
     load_defaults,
@@ -2692,6 +2694,8 @@ MARK_DEFAULT = "interesting"
 
 
 ANNOTATION_TYPES = ("mark", "unmark", "note", "torn_line")
+# What annotate_log reads besides the call: where a conversation's label set is logged.
+SET_RECORDS = (b'"type": "conversation"', b'"type": "settings"', b'"type": "torn_line"')
 
 
 def annotation_line(raw: bytes) -> bool:
@@ -2764,26 +2768,55 @@ def annotate_call(
     ]
 
 
+def label_warning(label_set: dict[str, Any] | None, records: list[dict[str, Any]]) -> str | None:
+    """v0.4.8 decision 8: a mark whose label isn't in the set in force is made, with this
+    warning. A label and the set come from a log too, so they're printed through `shown`."""
+    if label_set is None or records[0]["type"] != "mark":
+        return None
+    label = records[0]["label"]
+    if label_in_set(label_set["labels"], label):
+        return None
+    labels = ", ".join(shown(entry["label"]) for entry in label_set["labels"])
+    return (
+        f"{shown(label)} isn't in the label set {shown(label_set['name'])} ({labels}). "
+        "The mark is made."
+    )
+
+
 def annotate_log(
     path: Path,
     kind: str,
     call_id: str,
     text: str,
     on_record: Callable[[dict[str, Any]], None] | None = None,
+    on_warning: Callable[[str], None] | None = None,
 ) -> list[dict[str, Any]]:
     """A review-time mark, unmark or note on a logged call. Starts no server, reads no
-    model, and only appends to the log. `on_record` sees each record appended."""
+    model, and only appends to the log. `on_record` sees each record appended, and
+    `on_warning` a mark's label_warning, by the set the log has in force for the call's
+    conversation (decision 9): it reads no labels.toml."""
     if not path.is_file():
         raise ConfigError(f"Log file {path} not found.")
     call = None
+    sets: dict[str, dict[str, Any] | None] = {}  # each conversation's set in force
     wanted = json.dumps({"call_id": call_id}, ensure_ascii=False)[1:-1].encode()  # as logged
 
     def parse(raw: bytes) -> bool:
-        return wanted in raw and b'"type": "call"' in raw or b'"type": "torn_line"' in raw
+        return wanted in raw and b'"type": "call"' in raw or any(t in raw for t in SET_RECORDS)
 
-    for record in read_records(path, parse):
-        if record.get("type") == "call" and record.get("call_id") == call_id:
-            call = record
+    try:
+        for record in read_records(path, parse):
+            type_ = record.get("type")
+            if type_ == "call" and record.get("call_id") == call_id:
+                call = record
+            elif (type_ == "conversation" and "label_set" in record) or (  # none before v0.4.8
+                type_ == "settings" and record["name"] == "label_set"  # a KeyError without it
+            ):
+                sets[record["conversation_id"]] = check_label_snapshot(
+                    record["label_set"], str(path)
+                )
+    except (KeyError, TypeError) as e:  # a set that isn't as Clarity writes it: nothing appended
+        raise ConfigError(unreadable(e, f"the records of {path}")) from e
     if call is None:
         raise ConfigError(f"{path} has no call {call_id}.")
     if not call.get("turn_id"):
@@ -2791,7 +2824,11 @@ def annotate_log(
     about = {k: call[k] for k in ("conversation_id", "call_id", "turn_id")}
     log = LogFile(path)
     log.on_append = on_record
-    return annotate_call(log, about, kind, text, "review")
+    records = annotate_call(log, about, kind, text, "review")
+    warning = label_warning(sets.get(call["conversation_id"]), records)
+    if warning is not None and on_warning is not None:
+        on_warning(warning)
+    return records
 
 
 def attached_tokens(spans: Any, conversation: Conversation, user_turn: Turn) -> str:
