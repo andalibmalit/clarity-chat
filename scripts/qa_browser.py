@@ -411,8 +411,9 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
 
 @contextlib.contextmanager
 def chrome(log: Transcript) -> Iterator[Page]:
-    """Chrome through Playwright, with a fresh profile, loading only Clarity and local files;
-    the page's errors and each blocked request go to the transcript."""
+    """Chrome through Playwright, with a fresh profile, loading only Clarity and data:, blob:
+    and about: URLs (see allowed); the page's errors and each blocked request go to the
+    transcript."""
     from playwright.sync_api import sync_playwright
 
     def route(route: Route) -> None:
