@@ -14,7 +14,7 @@ CLARITY_ARGS are relative to ROOT.
 
 The owner allowlists this script to run outside the sandbox, which blocks pseudo-terminals
 and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bge-m3
-(v0.4.1: meaning search's embedder) whatever the steps say. Every run rewrites the root's
+(v0.4.1: meaning search's embedder) as the run starts. Every run rewrites the root's
 models.toml, models.lock and profiles from this checkout, listing those two only (Clarity
 loads models by name through models.lock), plus `smol-steer-hf`, steered by the repeng test
 vector that `--init` copies into the root's local/vectors/. It checks that server.toml
@@ -44,11 +44,13 @@ same rule, and `--profiles` must be names. So must each word of the first line o
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, and the root
 scanned for links and your own model entries again, just before it's typed; a step over
-1,000 bytes is refused. The steps file's folder is reached from notes/ the same way, and
-the file is read without following a link, and refused if it has a second name. The
-transcript's folder is reached the same way and the transcript made new: an earlier file or
-a link at its place is unlinked first. `--init`
-also resets server.toml. Arguments are parsed with Clarity's own parser and steps with its
+1,000 bytes is refused. The rewritten files aren't checked again: a change to them after
+the start, by hand or by a step, can name any model file, which llama-server reads outside
+the sandbox (no file's content reaches the transcript). The steps file's folder is reached
+from notes/ the same way, and the file is read without following a link, and refused if it
+has a second name. The transcript's folder is reached the same way and the transcript made
+new: an earlier file or a link at its place is unlinked first. `--init` also resets
+server.toml. Arguments are parsed with Clarity's own parser and steps with its
 own command splitter, so they are checked as Clarity will read them.
 """
 
