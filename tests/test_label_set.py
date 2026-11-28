@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from clarity_chat.batch import run_batch
-from clarity_chat.cli import ChatLoop, format_resume, format_settings
+from clarity_chat.cli import ChatLoop, cmd_annotate, format_resume, format_settings
 from clarity_chat.commands import Commands, settings_view
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError, label_sets, profile_path
@@ -550,3 +550,170 @@ def test_a_resume_record_from_before_label_sets_adds_no_line():
         "render": None,
     }  # no label_set_file
     assert what_differs(record) == []
+
+
+# --- the warning (W1)
+
+MARK_KEYS = {
+    "schema_version", "time", "type", "conversation_id", "call_id", "turn_id", "origin",
+    "mark_id", "label",
+}  # fmt: skip
+
+
+def outside(label: str, name: str = "weather", labels: str = "sunny, cloudy, windy") -> str:
+    return f"{label} isn't in the label set {name} ({labels}). The mark is made."
+
+
+def quiet(event: dict[str, Any]) -> None:
+    pass
+
+
+def marked(session: Session, kind: str, args: str) -> dict[str, Any]:
+    return Commands(session).run(kind, args, quiet)
+
+
+LIVE = {  # the command, its args, the set (None: no set), the warning (None: no warning)
+    "a label in the set": ("mark", "sunny", "weather", None),
+    "a label outside it": ("mark", "hail", "weather", outside("hail")),
+    "a bare mark": ("mark", "", "weather", outside("interesting")),
+    "another set": ("mark", "sunny", "rating", outside("sunny", "rating", "1, 2")),
+    "no set": ("mark", "hail", None, None),
+    "a bare mark, no set": ("mark", "", None, None),
+    "unmark": ("unmark", "", "rating", None),
+    "note": ("note", "A made-up note.", "rating", None),
+}
+
+
+@pytest.mark.parametrize("case", list(LIVE))
+def test_a_mark_outside_the_set_in_force_is_made_with_one_warning(text_chat, case):
+    session, _ = text_chat
+    kind, args, chosen, warning = LIVE[case]
+    if chosen:
+        assert setting(session, f"label_set {chosen}") is None
+    session.say("Hi")
+    if kind == "unmark":
+        marked(session, "mark", "sunny")
+    result = marked(session, kind, args)
+    assert result.get("warnings", "absent") == ([warning] if warning else "absent")
+    (record,) = result["records"]
+    assert records(session, kind)[-1] == record
+    if kind == "mark":
+        assert set(record) == MARK_KEYS
+
+
+def test_the_terminal_says_the_warning_after_the_marked_line(text_chat):
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    call_id = records(session, "call")[-1]["call_id"]
+    said = terminal(session, "/mark hail")
+    assert said == f"Marked {call_id} hail.\n! {outside('hail')}\n"
+    assert terminal(session, "/mark sunny") == f"Marked {call_id} sunny.\n"
+
+
+def test_after_a_resume_the_logged_set_counts_until_it_is_chosen_again(
+    fetched_root, tiny_tokenizer
+):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    session.say("Hi")
+    assert session.conversation is not None
+    labels(fetched_root, LABELS.replace('windy = "Air moving fast."', 'hail = "Made up."'))
+    fresh, _, error = resumed(fetched_root, tiny_tokenizer, session.conversation.log.path)
+    assert error is None, error
+    assert marked(fresh, "mark", "hail").get("warnings", "absent") == [outside("hail")]
+    assert setting(fresh, "label_set weather") is None
+    assert marked(fresh, "mark", "hail").get("warnings", "absent") == "absent"
+    assert marked(fresh, "mark", "windy").get("warnings", "absent") == [
+        outside("windy", labels="sunny, cloudy, hail")
+    ]
+
+
+def review(path: Path, call_id: str, label: str, capsys: Any) -> list[str]:
+    """`clarity mark LOG CALL_ID LABEL`'s printed lines and exit code."""
+    code = cmd_annotate(path, "mark", call_id, label)
+    assert code == 0
+    return capsys.readouterr().out.splitlines()
+
+
+def no_file_read(*args: Any) -> Any:
+    raise AssertionError("clarity mark read local/labels.toml")
+
+
+@pytest.mark.parametrize("case", [c for c in LIVE if LIVE[c][0] == "mark"])
+def test_clarity_mark_warns_from_the_log_alone(text_chat, tmp_path, monkeypatch, capsys, case):
+    session, _ = text_chat
+    _, label, chosen, warning = LIVE[case]
+    if chosen:
+        assert setting(session, f"label_set {chosen}") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    call_id = records(session, "call")[-1]["call_id"]
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    path = Path(shutil.copy(session.conversation.log.path, elsewhere / "chat.jsonl"))
+    labels(session.root, LABELS.replace('windy = "Air moving fast."', 'hail = "Made up."'))
+    monkeypatch.chdir(elsewhere)  # no project folder
+    monkeypatch.setattr("clarity_chat.profiles.label_sets", no_file_read)
+    lines = review(path, call_id, label, capsys)
+    assert lines[1:] == ([f"! {warning}"] if warning else [])
+    (record,) = [r for r in read_records(path) if r["type"] == "mark"]
+    assert set(record) == MARK_KEYS and record["origin"] == "review"
+
+
+def test_clarity_mark_takes_the_later_of_two_sets(text_chat, capsys):
+    session, _ = text_chat
+    assert setting(session, "label_set rating") is None
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    path, call_id = session.conversation.log.path, records(session, "call")[-1]["call_id"]
+    assert review(path, call_id, "sunny", capsys)[1:] == []
+    assert review(path, call_id, "1", capsys)[1:] == [f"! {outside('1')}"]
+
+
+def test_clarity_mark_on_a_run_takes_each_call_s_own_conversation_s_set(
+    fetched_root, tiny_tokenizer, capsys
+):
+    labels(fetched_root)
+    profile(fetched_root, "text-a", 'label_set = "weather"\n' + TEXT_PROFILE)
+    profile(
+        fetched_root, "text-b", 'label_set = "rating"\n' + TEXT_PROFILE.replace("A conv", "Conv")
+    )
+    error, _, run_dir = batch(fetched_root, tiny_tokenizer, ["text-a", "text-b"])
+    assert error is None, error
+    path = run_dir / "calls.jsonl"
+    rows = list(read_records(path))
+    names = {
+        r["conversation_id"]: r["profile"]["name"] for r in rows if r["type"] == "conversation"
+    }
+    calls = {names[r["conversation_id"]]: r["call_id"] for r in rows if r["type"] == "call"}
+    assert review(path, calls["text-a"], "1", capsys)[1:] == [f"! {outside('1')}"]
+    assert review(path, calls["text-b"], "1", capsys)[1:] == []
+    assert review(path, calls["text-b"], "sunny", capsys)[1:] == [
+        f"! {outside('sunny', 'rating', '1, 2')}"
+    ]
+
+
+SHAPES = {k: v for k, v in STATE_16.items() if k != "chat_settings names another set"}
+
+
+@pytest.mark.parametrize("change", list(SHAPES.values()), ids=list(SHAPES))
+def test_clarity_mark_refuses_a_log_whose_set_isnt_as_clarity_writes_it(
+    fetched_root, tiny_tokenizer, change
+):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    assert setting(session, "label_set rating") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    path, call_id = session.conversation.log.path, records(session, "call")[-1]["call_id"]
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    change(rows)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    before = path.read_bytes()
+    error = raised(lambda: cmd_annotate(path, "mark", call_id, "sunny"))
+    assert str(error).startswith(f"Can't read the records of {path}"), error
+    assert path.read_bytes() == before
