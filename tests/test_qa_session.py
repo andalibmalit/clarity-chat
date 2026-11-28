@@ -220,6 +220,52 @@ def test_the_root_checks_read_the_folder_opened_not_the_path(root, tmp_path, pla
     assert isinstance(got, qa.Refused), repr(got)
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["../outside/w.gguf", "models/../../outside/w.gguf", "ABSOLUTE/w.gguf", "w.gguf"],
+    ids=["dot-dot", "dot-dot inside", "absolute", "no folder"],
+)
+def test_a_weights_path_in_models_lock_that_isnt_models_name_file_is_refused(tmp_path, repo, path):
+    """Driver batch 2 could 3: gguf.path went to Folder.sub unchecked, so `..` or an
+    absolute path walked out of the root, and a path with no folder closed the root's
+    descriptor twice."""
+    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+    lock["models"][SMOL]["gguf"]["path"] = path.replace("ABSOLUTE", str(tmp_path / "outside"))
+    (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert isinstance(got, qa.Refused) and "models/" in str(got), repr(got)
+    assert not (tmp_path / "outside").exists()
+    assert not (repo / "outside").exists()
+
+
+def test_a_server_record_that_isnt_a_small_plain_file_is_refused(root):
+    """Driver batch 2 could 4: Folder.read read whatever it opened, whole. A record of more
+    than 1 MiB, here an empty one padded with spaces, is refused unread."""
+    (root / "local").mkdir(exist_ok=True)
+    record = '{"server": null}' + " " * (1 << 20)
+    (root / "local" / "clarity.json").write_text(record, encoding="utf-8")
+    got = outcome(lambda: qa.left_server(root))
+    assert isinstance(got, qa.Refused) and "plain file" in str(got), repr(got)
+
+
+def test_a_server_record_that_is_a_folder_is_refused_as_not_a_file(root):
+    (root / "local" / "clarity.json").mkdir(parents=True)
+    got = outcome(lambda: qa.left_server(root))
+    assert isinstance(got, qa.Refused) and "plain file" in str(got), repr(got)
+
+
+def test_an_os_error_while_the_root_is_prepared_is_a_refusal(root, repo, monkeypatch):
+    """Driver batch 2 could 4: an OSError from a Folder call ended in a traceback, not a
+    refusal (exit 2) that says which root."""
+
+    def names(self):
+        raise PermissionError(13, "Permission denied", str(self.path))  # made up
+
+    monkeypatch.setattr(qa.Folder, "names", names)
+    got = outcome(lambda: qa.prepare_root(root, repo, init=False))
+    assert isinstance(got, qa.Refused) and str(root) in str(got), repr(got)
+
+
 # --- Clarity's arguments -------------------------------------------------------------
 
 
