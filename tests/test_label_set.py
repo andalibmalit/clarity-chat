@@ -1,0 +1,452 @@
+"""The setting `label_set`, and its restore on resume (v0.4.8 S1; decisions 2 to 7; states 1
+to 4, 7 to 9, 11, 15 and 16).
+
+A label set is read from `local/labels.toml` when a chat starts on a profile that names one,
+and at `/set label_set NAME`; the chat logs it as a snapshot and resumes it from the log
+alone. Every set, label and definition here is made up.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from clarity_chat.batch import run_batch
+from clarity_chat.cli import ChatLoop, format_settings
+from clarity_chat.commands import settings_view
+from clarity_chat.logs import read_records
+from clarity_chat.profiles import ConfigError, profile_path
+from clarity_chat.session import Session
+from tests.conftest import TEXT_PROFILE
+from tests.fakes import FakeBackend
+from tests.test_labels import RULE
+from tests.test_meaning import raised
+
+LABELS = """\
+[weather]
+sunny = "No cloud in the made-up sky."
+cloudy = ""
+windy = "Air moving fast."
+
+[true]
+yes = "A made-up yes."
+
+[rating]
+1 = "Lowest."
+2 = "Highest."
+"""
+WEATHER = {
+    "name": "weather",
+    "labels": [
+        {"label": "sunny", "definition": "No cloud in the made-up sky."},
+        {"label": "cloudy", "definition": ""},
+        {"label": "windy", "definition": "Air moving fast."},
+    ],
+}
+RATING = {
+    "name": "rating",
+    "labels": [{"label": "1", "definition": "Lowest."}, {"label": "2", "definition": "Highest."}],
+}
+WEATHER_LINES = "  sunny   No cloud in the made-up sky.\n  cloudy\n  windy   Air moving fast.\n"
+NOT_A_SET = "label_set {name} isn't a set in local/labels.toml. Its sets: weather, true, rating."
+NO_FILE = (
+    "label_set needs local/labels.toml, and there isn't one. It holds one table per set, "
+    "with a line for each label and its definition."
+)
+NONE = {"value": None, "origin": "default"}
+
+
+def labels(root: Path, text: str = LABELS) -> None:
+    (root / "local").mkdir(exist_ok=True)
+    (root / "local" / "labels.toml").write_text(text, encoding="utf-8")
+
+
+def profile(root: Path, name: str, text: str) -> str:
+    (root / "profiles" / f"{name}.toml").write_text(text, encoding="utf-8", newline="\n")
+    return str(profile_path(root, name))
+
+
+def session_on(root: Path, tokenizer: Any, name: str = "text") -> tuple[Session, FakeBackend]:
+    backend = FakeBackend([f" R{i}." for i in range(20)], tokenizer=tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    refused = raised(lambda: session.new_conversation(name))
+    assert refused is None, f"the chat on {name} didn't start: {refused}"
+    return session, backend
+
+
+def records(session: Session, kind: str) -> list[dict[str, Any]]:
+    assert session.conversation is not None
+    return [r for r in read_records(session.conversation.log.path) if r["type"] == kind]
+
+
+def view(session: Session) -> Any:
+    return settings_view(session).get("label_set", "missing")
+
+
+def setting(session: Session, text: str) -> BaseException | None:
+    name, _, value = text.partition(" ")
+    return raised(lambda: session.set_setting(name, value))
+
+
+@pytest.fixture
+def text_chat(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    return session_on(fetched_root, tiny_tokenizer)
+
+
+@pytest.fixture(params=["text", "chat"])
+def either_chat(request, fetched_root):
+    labels(fetched_root)
+    tokenizer = request.getfixturevalue(
+        "tiny_tokenizer" if request.param == "text" else "chat_tokenizer"
+    )
+    return session_on(fetched_root, tokenizer, request.param)[0]
+
+
+def test_a_chat_sets_changes_and_resets_a_set_in_either_mode(either_chat):
+    session = either_chat
+    assert setting(session, "label_set weather") is None
+    assert setting(session, "label_set rating") is None
+    assert setting(session, "label_set") is None
+    logged = [r for r in records(session, "settings") if r["name"] == "label_set"]
+    assert [(r["value"], r.get("label_set", "missing")) for r in logged] == [
+        ("weather", WEATHER),
+        ("rating", RATING),
+        (None, None),
+    ]
+    assert [r["chat_settings"] for r in logged] == [
+        {"label_set": "weather"},
+        {"label_set": "rating"},
+        {},
+    ]
+
+
+def test_another_set_writes_no_label_set_key(text_chat):
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    assert setting(session, "temperature 0.3") is None
+    last = records(session, "settings")[-1]
+    assert last["name"] == "temperature" and "label_set" not in last, last
+    assert last["chat_settings"] == {"label_set": "weather", "temperature": 0.3}
+
+
+def test_a_profile_s_set_is_logged_when_the_chat_starts(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    assert records(session, "conversation")[0].get("label_set", "missing") == WEATHER
+    assert view(session) == {**WEATHER_VIEW, "origin": "profile", "base": PROFILE_BASE}
+    session.new_conversation("text")
+    assert records(session, "conversation")[0].get("label_set", "missing") is None
+    assert view(session) == {**NONE, "base": NONE, "labels": []}
+
+
+WEATHER_VIEW = {"value": "weather", "labels": WEATHER["labels"]}
+PROFILE_BASE = {"value": "weather", "origin": "profile"}
+
+
+@pytest.mark.parametrize("file", ["has no such set", "none", "broken"])
+def test_a_profile_whose_set_cant_be_read_is_refused_before_the_model(text_chat, file):
+    session, backend = text_chat
+    path = profile(session.root, "missing", 'label_set = "nope"\n' + TEXT_PROFILE)
+    expected = f"{path}: {NOT_A_SET.format(name='nope')}"
+    if file == "none":
+        (session.root / "local" / "labels.toml").unlink()
+        expected = f"{path}: {NO_FILE}"
+    elif file == "broken":
+        labels(session.root, "[weather\n")
+    running, started = session.conversation, list(backend.started)
+    error = raised(lambda: session.new_conversation("missing"))
+    if file == "broken":
+        assert str(error).startswith("local/labels.toml isn't a label file Clarity can read: ")
+    else:
+        assert str(error) == expected
+    assert isinstance(error, ConfigError)
+    assert (session.conversation, backend.started) == (running, started)  # the chat goes on
+    assert not (session.root / "local" / "labels.toml").is_file() or file != "none"
+
+
+@pytest.mark.parametrize("value", ['"Weather"', "3", '""', '"call-0123456789ab "'])
+def test_a_profile_whose_label_set_isnt_a_name_is_refused_when_it_loads(text_chat, value):
+    session, _ = text_chat
+    path = profile(session.root, "bad", f"label_set = {value}\n" + TEXT_PROFILE)
+    error = raised(lambda: session.new_conversation("bad"))
+    assert str(error) == f"{path}: label_set must be a set's name. {RULE}"
+
+
+def test_new_reads_the_file_again(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    labels(fetched_root, '[weather]\nhail = "Made-up ice."\n')
+    session.new_conversation("labelled")
+    hail = {"name": "weather", "labels": [{"label": "hail", "definition": "Made-up ice."}]}
+    assert records(session, "conversation")[0].get("label_set", "missing") == hail
+
+
+def batch(root: Path, tokenizer: Any, names: list[str]) -> tuple[Any, FakeBackend, Path]:
+    (root / "openings.txt").write_text("A made-up opening.\n", encoding="utf-8")
+    backend = FakeBackend([" R."] * 4, tokenizer=tokenizer)
+    run_dir = root / "runs" / "run-test"
+    session = Session(
+        root, backend=backend, logs_dir=run_dir, tokenizer_loader=lambda r, v: tokenizer
+    )
+    error = raised(
+        lambda: run_batch(
+            session, "run-test", run_dir, root / "openings.txt", names, 1, lambda _: None
+        )
+    )
+    return error, backend, run_dir
+
+
+def test_a_run_checks_each_profile_s_set_before_any_model_loads(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    profile(fetched_root, "text-a", 'label_set = "weather"\n' + TEXT_PROFILE)
+    path = profile(
+        fetched_root, "text-b", 'label_set = "nope"\n' + TEXT_PROFILE.replace("A conv", "Conv")
+    )
+    error, backend, _ = batch(fetched_root, tiny_tokenizer, ["text-a", "text-b"])
+    assert str(error) == f"{path}: {NOT_A_SET.format(name='nope')}"
+    assert backend.started == []
+
+
+def test_a_run_logs_each_profile_s_set(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    profile(fetched_root, "text-a", 'label_set = "weather"\n' + TEXT_PROFILE)
+    profile(fetched_root, "text-b", TEXT_PROFILE.replace("A conv", "Conv"))
+    error, _, run_dir = batch(fetched_root, tiny_tokenizer, ["text-a", "text-b"])
+    assert error is None, error
+    starts = [r for r in read_records(run_dir / "calls.jsonl") if r["type"] == "conversation"]
+    got = {r["profile"]["name"]: r.get("label_set", "missing") for r in starts}
+    assert got == {"text-a": WEATHER, "text-b": None}
+
+
+def test_a_reset_goes_back_to_the_logged_set_after_the_file_changed(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    labels(fetched_root, LABELS.replace("Air moving fast.", "Changed since."))
+    assert setting(session, "label_set rating") is None
+    assert setting(session, "label_set") is None
+    assert records(session, "settings")[-1].get("label_set", "missing") == WEATHER  # as logged
+    assert view(session) == {**WEATHER_VIEW, "origin": "profile", "base": PROFILE_BASE}
+    assert setting(session, "label_set weather") is None  # the one way to take the file's
+    assert "Changed since." in json.dumps(records(session, "settings")[-1].get("label_set"))
+
+
+def terminal(session: Session, line: str) -> str:
+    output: list[str] = []
+    assert session.conversation is not None
+    mode = session.conversation.profile.mode
+    loop = ChatLoop(session, mode, read=lambda d: "", write=output.append)
+    loop.handle(line)
+    return "".join(output)
+
+
+def test_the_terminal_says_the_set_and_its_labels_and_a_reset_to_none(text_chat):
+    session, _ = text_chat
+    said = terminal(session, "/set label_set weather")
+    assert said == "label_set = 'weather' for this chat.\n" + WEATHER_LINES
+    assert terminal(session, "/set label_set") == (
+        "label_set is back to none: this chat has no label set.\n"
+    )
+
+
+def test_the_terminal_says_a_reset_to_the_profile_s_set(fetched_root, tiny_tokenizer):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    assert setting(session, "label_set rating") is None
+    said = terminal(session, "/set label_set")
+    assert said == "label_set is back to 'weather' (profile).\n" + WEATHER_LINES
+
+
+def test_the_terminal_s_settings_show_the_set_and_its_labels(text_chat):
+    session, _ = text_chat
+    assert "\nlabel_set none (default)\n" in format_settings(settings_view(session)) + "\n"
+    assert setting(session, "label_set weather") is None
+    shown = format_settings(settings_view(session)) + "\n"
+    assert "\nlabel_set 'weather' (chat)\n" + WEATHER_LINES in shown, shown
+
+
+def test_a_reset_with_nothing_chosen_is_today_s_refusal(text_chat):
+    session, _ = text_chat
+    assert str(setting(session, "label_set")) == (
+        "label_set isn't set in this chat. Usage: /set NAME VALUE"
+    )
+
+
+def test_a_set_named_true_is_taken_as_typed_and_a_quoted_name_is_refused(text_chat):
+    session, _ = text_chat
+    assert setting(session, "label_set true") is None
+    last = records(session, "settings")[-1]
+    assert (last["value"], last.get("label_set", {}).get("name")) == ("true", "true")
+    assert str(setting(session, 'label_set "weather"')) == "/set: " + NOT_A_SET.format(
+        name='"weather"'
+    )
+
+
+@pytest.mark.parametrize("file", ["has no such set", "none", "broken"])
+def test_set_refuses_a_set_it_cant_read_and_keeps_the_chat_s(text_chat, file):
+    session, _ = text_chat
+    assert setting(session, "label_set rating") is None
+    if file == "none":
+        shutil.rmtree(session.root / "local")
+    elif file == "broken":
+        labels(session.root, "[weather\n")
+    error = str(setting(session, "label_set nope"))
+    if file == "has no such set":
+        assert error == "/set: " + NOT_A_SET.format(name="nope")
+    elif file == "none":
+        assert error == f"/set: {NO_FILE}"
+        assert not (session.root / "local").exists()
+    else:
+        assert error.startswith("local/labels.toml isn't a label file Clarity can read: "), error
+    assert view(session) == {**RATING_VIEW, "origin": "chat", "base": NONE}
+
+
+RATING_VIEW = {"value": "rating", "labels": RATING["labels"]}
+
+
+def test_no_call_holds_the_set_and_the_prompt_is_the_same(text_chat):
+    session, _ = text_chat
+    session.say("Hi")
+    session.undo()
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    first, second = records(session, "call")
+    assert first["prompt_ids"] == second["prompt_ids"]
+    for call in (first, second):
+        assert "label_set" not in call["settings"]
+        assert "label_set" not in json.dumps(call["request"])
+
+
+def test_settings_reads_no_file(text_chat):
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    before = view(session)
+    assert before == {**WEATHER_VIEW, "origin": "chat", "base": NONE}
+    shutil.rmtree(session.root / "local")
+    assert view(session) == before
+
+
+# --- resume
+
+
+def resumed(root: Path, tokenizer: Any, path: Path) -> tuple[Session, FakeBackend, Any]:
+    backend = FakeBackend([" R."], tokenizer=tokenizer)
+    fresh = Session(root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    return fresh, backend, raised(lambda: fresh.resume(path))
+
+
+@pytest.mark.parametrize("file", ["unchanged", "changed", "deleted", "broken"])
+@pytest.mark.parametrize("chose", [True, False])
+def test_a_resumed_chat_has_the_live_chat_s_set_whatever_the_file(
+    fetched_root, tiny_tokenizer, file, chose
+):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    if chose:
+        assert setting(session, "label_set rating") is None
+    session.say("Hi")
+    live = view(session)
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    if file == "changed":
+        labels(fetched_root, LABELS.replace("Lowest.", "Changed.").replace("Air", "Changed"))
+    elif file == "deleted":
+        shutil.rmtree(fetched_root / "local")
+    elif file == "broken":
+        labels(fetched_root, "[weather\n")
+    fresh, _, error = resumed(fetched_root, tiny_tokenizer, path)
+    assert error is None, error
+    expected = {**live, "base": {"value": "weather", "origin": "log"}}
+    if not chose:
+        expected["origin"] = "log"
+    assert view(fresh) == expected
+    if chose:  # a reset goes to the logged base
+        assert setting(fresh, "label_set") is None
+        assert records(fresh, "settings")[-1].get("label_set", "missing") == WEATHER
+        assert view(fresh) == {**WEATHER_VIEW, "origin": "log", "base": expected["base"]}
+
+
+def test_a_text_mode_chat_that_set_a_set_resumes(text_chat, tiny_tokenizer):
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    fresh, _, error = resumed(session.root, tiny_tokenizer, session.conversation.log.path)
+    assert error is None, error
+    assert view(fresh) == {**WEATHER_VIEW, "origin": "chat", "base": NONE}
+
+
+def bad_snapshot(snapshot: Any):
+    def change(rows: list[dict[str, Any]]) -> None:
+        rows[0]["label_set"] = snapshot
+
+    return change
+
+
+def no_key(rows: list[dict[str, Any]]) -> None:
+    for row in rows:
+        if row["type"] == "settings" and row["name"] == "label_set":
+            del row["label_set"]
+
+
+def other_name(rows: list[dict[str, Any]]) -> None:
+    for row in rows:
+        if row["type"] == "settings":
+            row["chat_settings"]["label_set"] = "weather"  # its snapshot is rating's
+
+
+def bad_settings_snapshot(rows: list[dict[str, Any]]) -> None:
+    for row in rows:
+        if row["type"] == "settings" and row["name"] == "label_set":
+            row["label_set"] = {"name": "rating", "labels": [{"label": 1, "definition": ""}]}
+
+
+ONE = [{"label": "sunny", "definition": ""}]
+STATE_16 = {
+    "a name alone": bad_snapshot("weather"),
+    "no labels key": bad_snapshot({"name": "weather"}),
+    "another key": bad_snapshot({"name": "weather", "labels": ONE, "more": 1}),
+    "a name off the rule": bad_snapshot({"name": "Weather", "labels": ONE}),
+    "no labels": bad_snapshot({"name": "weather", "labels": []}),
+    "labels not a list": bad_snapshot({"name": "weather", "labels": {"sunny": ""}}),
+    "a label off the rule": bad_snapshot(
+        {"name": "weather", "labels": [{"label": "Sunny", "definition": ""}]}
+    ),
+    "a label that is a call ID": bad_snapshot(
+        {"name": "weather", "labels": [{"label": "call-0123456789ab", "definition": ""}]}
+    ),
+    "no definition": bad_snapshot({"name": "weather", "labels": [{"label": "sunny"}]}),
+    "a number": bad_snapshot({"name": "weather", "labels": [{"label": "sunny", "definition": 3}]}),
+    "two lines": bad_snapshot(
+        {"name": "weather", "labels": [{"label": "sunny", "definition": "a\nb"}]}
+    ),
+    "a settings record without the key": no_key,
+    "a settings record's bad snapshot": bad_settings_snapshot,
+    "chat_settings names another set": other_name,
+}
+
+
+@pytest.mark.parametrize("change", list(STATE_16.values()), ids=list(STATE_16))
+def test_a_log_whose_set_isnt_as_clarity_writes_it_is_refused(fetched_root, tiny_tokenizer, change):
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    assert setting(session, "label_set rating") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    change(rows)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    fresh, backend, error = resumed(fetched_root, tiny_tokenizer, path)
+    assert str(error).startswith(f"Can't read the records of {path}"), error
+    assert backend.started == [] and fresh.conversation is None

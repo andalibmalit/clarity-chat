@@ -16,6 +16,7 @@ Made-up text only.
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import re
 from html.parser import HTMLParser
@@ -81,6 +82,7 @@ SHAPES: dict[str, list[tuple[Any, ...]]] = {
         ),
     ],
     "search": [("documents",)],  # v0.3.2 B1
+    "settings": [("label_set",)],  # v0.4.8 S1: a `/set label_set` record's snapshot
 }
 FOUND_KEYS: dict[str, set[str]] = {  # the Shapes table's `found` (Checkpoint 1's S9)
     "found": {
@@ -133,7 +135,13 @@ def scripted_chat(session: Session, tmp_path: Path) -> None:
     """One chat that writes every record kind the Shapes table names, on two branches."""
     reading._last = None
     library_add(session.root, b"## Wren\nA made-up bird.\n", "birds.md")
+    (session.root / "local").mkdir(exist_ok=True)
+    (session.root / "local" / "labels.toml").write_text(
+        '[weather]\nsunny = "Made up."\n', encoding="utf-8"
+    )
     session.new_conversation("chat")
+    with contextlib.suppress(ConfigError):  # refused: no row to drop, and its row fails
+        session.set_setting("label_set", "weather")
     session.set_search(["birds"])
     session.say("Tell me about the wren")  # found: a part added
     session.say("The wren again")  # found: that part left out, already in the chat
@@ -667,6 +675,17 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
         run("set ctx_size")
         run("say And back?")
         assert backend.ctx_sizes == [8192, 4096, 8192], backend.ctx_sizes
+    elif name == "set label_set":  # v0.4.8 S1: a set, a reply, the reset, a reply
+        (c.session.root / "local").mkdir(exist_ok=True)
+        labels = '[weather]\nsunny = "Made up."\ncloudy = ""\n'
+        (c.session.root / "local" / "labels.toml").write_text(labels, encoding="utf-8")
+        from tests.test_meaning import raised
+
+        refused = raised(lambda: run("set label_set weather"))
+        assert refused is None, f"set label_set weather: {refused}"
+        run("say Which label?")
+        run("set label_set")
+        run("say And now?")
     elif name == "failed call":
         backend.fail_with = "made-up failure"
         with pytest.raises(BackendError):
@@ -677,7 +696,7 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
 
 WRITERS = [
     "say", "regen", "edit", "set", "title", "mark", "note", "attach", "failed call", "search",
-    "meaning", "set search", "set ctx_size",
+    "meaning", "set search", "set ctx_size", "set label_set",
 ]  # fmt: skip
 
 

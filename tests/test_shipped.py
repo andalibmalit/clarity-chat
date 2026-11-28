@@ -5,6 +5,7 @@ models.toml, then the placeholder prompts)."""
 from __future__ import annotations
 
 import shutil
+import subprocess
 
 import pytest
 
@@ -92,3 +93,18 @@ def test_the_tests_of_shipped_files_never_read_your_local_models(monkeypatch, tm
     test_models.test_the_converter_s_environment_is_made_from_the_hashed_requirements(
         tmp_path, monkeypatch
     )
+
+
+@pytest.mark.parametrize("path", PROFILES, ids=lambda p: p.stem)
+def test_no_shipped_profile_names_a_label_set(path):
+    """v0.4.8 S1: Clarity ships no labels, so no profile can name a set."""
+    profile = load_profile(REPO, path.stem, load_defaults(REPO))
+    assert getattr(profile, "label_set", "missing") is None
+
+
+def test_clarity_ships_no_labels_toml():
+    """v0.4.8 S1: local/labels.toml is yours alone. A guard, green before S1."""
+    tracked = subprocess.run(
+        ["git", "-C", str(REPO), "ls-files"], check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+    assert [name for name in tracked if name.endswith("labels.toml")] == []

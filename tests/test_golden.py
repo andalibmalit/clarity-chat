@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from clarity_chat.commands import settings_view
 from clarity_chat.logs import SCHEMA_VERSION, read_records
 from clarity_chat.session import Session, annotate_log
 from tests.conftest import MODELS
@@ -115,6 +116,15 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
     # Resume keeps the chat's last strength: v0.2.2's log ends at 0, v0.4.7's at 2.0.
     sent = backend.calls[-1]["steering"]
     assert (sent and sent.scale) == (2.0 if golden.stem == "v0.4.7" else None)
+
+
+def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
+    """v0.4.8 S1, state 15: a log from before label sets has none, by default."""
+    backend = FakeBackend([" More."], tokenizer=golden_tokenizer)
+    session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
+    session.resume(golden)
+    none = {"value": None, "origin": "default"}
+    assert settings_view(session).get("label_set") == {**none, "base": none, "labels": []}
 
 
 def test_the_v0_2_0_golden_log_holds_every_new_record_type():
