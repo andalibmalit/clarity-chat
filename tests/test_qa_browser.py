@@ -162,7 +162,16 @@ def test_a_dir_swapped_during_a_shot_gets_none_of_the_files_after(tmp_path, duri
     assert refused is not None and "moved or replaced by a link" in str(refused)
 
 
-def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path):
+class MadeUpPageError(Exception):
+    """Stands in for Playwright's error: offline tests run where Playwright isn't installed."""
+
+
+def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path, monkeypatch):
+    # `failed` names page_error() in its except clause, which imports Playwright; CI's
+    # offline job has none (tests run 46183266952), so pin that and stand the error in.
+    for name in ("playwright", "playwright.sync_api"):
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.setattr(qa, "page_error", lambda: MadeUpPageError)
     out, elsewhere = tmp_path / "run", tmp_path / "elsewhere"
     out.mkdir()
     out.rename(elsewhere)
