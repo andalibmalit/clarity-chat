@@ -287,10 +287,15 @@ def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
                 raise refused(f"{name}.{shown(label)}: {LABEL_RULE}")
             if CALL_ID.fullmatch(label):  # `/mark call-…` names a call (O1)
                 raise refused(f"{name}: {label} looks like a call ID")
-            if not isinstance(definition, str) or definition.splitlines() not in ([], [definition]):
+            if not one_line_or_empty(definition):
                 raise refused(f"{name}.{label}'s definition must be one line of text")
         out[name] = [{"label": k, "definition": v} for k, v in labels.items()]
     return out
+
+
+def one_line_or_empty(text: object) -> bool:
+    """A definition: text with no line break of any kind (str.splitlines' set), or empty."""
+    return isinstance(text, str) and text.splitlines() in ([], [text])
 
 
 def label_in_set(labels: list[dict[str, str]], label: str) -> bool:
@@ -338,7 +343,7 @@ def check_label_snapshot(value: object, where: str) -> dict[str, Any] | None:
             or CALL_ID.fullmatch(label)
         ):
             raise TypeError(f"{where}: a label_set label off the rule")
-        if not isinstance(definition, str) or definition.splitlines() not in ([], [definition]):
+        if not one_line_or_empty(definition):
             raise TypeError(f"{where}: a label_set definition that isn't one line of text")
     return value
 
