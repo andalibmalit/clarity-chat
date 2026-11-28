@@ -252,6 +252,7 @@ class Prepared:
     unread_kwargs: list[str] = field(default_factory=list)  # template_kwargs it never reads
     writes_date: bool = False  # the chat template can write today's date
     rechecked: str | None = None  # the weights' changed time, checked again (A5)
+    label_set: Setting | None = None  # a batch run's, read once before any model loads
 
 
 @dataclass
@@ -821,7 +822,7 @@ class Session:
         # session changes, so a bad /new leaves the current conversation usable.
         prepared = profile if isinstance(profile, Prepared) else self.prepare(profile, recheck=True)
         self._profile_documents(prepared.profile)
-        label_set = self.profile_label_set(prepared.profile)
+        label_set = prepared.label_set or self.profile_label_set(prepared.profile)
         model = prepared.model
         ctx_size = self.ctx_size_for(prepared.profile)
         self._free_embedder(prepared.profile.search_method or SEARCH_METHOD)

@@ -118,8 +118,8 @@ def check_run(
     if n_seeds < 1 or FIRST_SEED + n_seeds - 1 > SEED_MAX:
         raise ConfigError(f"--seeds must be from 1 to {SEED_MAX - FIRST_SEED + 1}.")
     prepared = [session.prepare(name) for name in profile_names]
-    for p in prepared:  # each profile's label set is in local/labels.toml (v0.4.8 decision 6)
-        session.profile_label_set(p.profile)
+    for p in prepared:  # read once: every conversation of the run logs this snapshot
+        p.label_set = session.profile_label_set(p.profile)
     files = [p.profile.path.resolve() for p in prepared]
     if len(set(files)) != len(files):
         raise ConfigError(f"A profile is listed twice: {profile_names} name {files}.")
