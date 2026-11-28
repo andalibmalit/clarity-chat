@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shutil
 import sys
 import types
 from pathlib import Path
@@ -143,3 +144,49 @@ def test_the_transcript_s_missing_folders_are_made(parent, qa_dir, monkeypatch):
     got = run_main(monkeypatch, "--root", str(parent), "--out", str(out), "--", "chats")
     assert got is None, got
     assert out.read_bytes().startswith(b"$ clarity --root "), out.read_bytes()
+
+
+# --- the steps -----------------------------------------------------------------------------
+
+
+def test_a_steps_file_that_is_a_link_is_refused(tmp_path):
+    """--steps was read by path, following a link, so the driver read and typed a file the
+    agent's sandbox may deny."""
+    (tmp_path / "away.txt").write_text("made-up steps\n", encoding="utf-8")
+    (tmp_path / "steps.txt").symlink_to(tmp_path / "away.txt")
+    got = outcome(lambda: qa.parse_steps(tmp_path / "steps.txt", json_mode=False))
+    assert isinstance(got, qa.Refused), got
+
+
+@pytest.mark.skipif(not hasattr(os, "link"), reason="no hard links")
+def test_a_steps_file_with_a_second_name_is_refused(tmp_path):
+    """A hard link may be a file outside notes/qa, as read_own refuses in qa_browser."""
+    (tmp_path / "away.txt").write_text("made-up steps\n", encoding="utf-8")
+    os.link(tmp_path / "away.txt", tmp_path / "steps.txt")
+    got = outcome(lambda: qa.parse_steps(tmp_path / "steps.txt", json_mode=False))
+    assert isinstance(got, qa.Refused), got
+
+
+def test_the_steps_folder_swapped_for_a_link_after_the_check_is_refused(
+    parent, qa_dir, tmp_path, monkeypatch
+):
+    """main reaches the steps from notes/ one folder at a time: a link planted at a folder
+    above them after the check is refused, not followed."""
+    away = tmp_path / "away"
+    (away / "in").mkdir(parents=True)
+    (away / "in" / "steps.txt").write_text("made-up steps from outside\n", encoding="utf-8")
+    (qa_dir / "st" / "in").mkdir(parents=True)
+    (qa_dir / "st" / "in" / "steps.txt").write_text("hello\n", encoding="utf-8")
+    real_check = qa.check_clarity_args
+
+    def check_clarity_args(root, argv):  # after the notes/qa check, before the read
+        shutil.rmtree(qa_dir / "st")
+        (qa_dir / "st").symlink_to(away)
+        return real_check(root, argv)
+
+    monkeypatch.setattr(qa, "check_clarity_args", check_clarity_args)
+    monkeypatch.setattr(qa, "prepare_root", lambda path, init=False: None)
+    out, steps = qa_dir / "out.txt", qa_dir / "st" / "in" / "steps.txt"
+    argv = ["--root", str(parent), "--out", str(out), "--steps", str(steps), "--", "chats"]
+    got = run_main(monkeypatch, *argv)
+    assert isinstance(got, SystemExit) and got.code == 2, got
