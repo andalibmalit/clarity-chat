@@ -43,8 +43,10 @@ same rule, and `--profiles` must be names.
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, and the root
 scanned for links and your own model entries again, just before it's typed; a step over
-1,000 bytes is refused. The transcript's folder is reached from notes/ the same way and the
-transcript made new: an earlier file or a link at its place is unlinked first. `--init`
+1,000 bytes is refused. The steps file's folder is reached from notes/ the same way, and
+the file is read without following a link, and refused if it has a second name. The
+transcript's folder is reached the same way and the transcript made new: an earlier file or
+a link at its place is unlinked first. `--init`
 also resets server.toml. Arguments are parsed with Clarity's own parser and steps with its
 own command splitter, so they are checked as Clarity will read them.
 """
@@ -111,9 +113,10 @@ class Folder:
             raise Refused(f"{path} must be a folder, not a link or a file: {e.strerror}") from e
 
     @classmethod
-    def reach(cls, base: Path, path: Path) -> Folder:
+    def reach(cls, base: Path, path: Path, make: bool = True) -> Folder:
         """The folder at `path`, below `base`, reached from `base` one part at a time and
-        made if it's missing (see sub): a parent that is a link is refused, not followed.
+        made if it's missing and `make` (see sub): a parent that is a link is refused, not
+        followed.
         So is a path that names another folder with links followed: after a link, `..`
         names one folder by text, which this walks, and another on disk (driver batch 3 M2)."""
         if os.path.realpath(path) != os.path.abspath(path):
@@ -125,7 +128,7 @@ class Folder:
         if not relative.parts:
             raise Refused(f"{path} must be a folder inside {base}, not {base} itself")
         with cls.open(base) as top:
-            return top.sub(relative)
+            return top.sub(relative, make)
 
     def __enter__(self) -> Self:
         return self
@@ -133,13 +136,14 @@ class Folder:
     def __exit__(self, *exc: object) -> None:
         os.close(self.fd)
 
-    def sub(self, relative: str | Path) -> Folder:
+    def sub(self, relative: str | Path, make: bool = True) -> Folder:
         """The folder at `relative` below this one, each part made if it's missing and
-        opened without following a link."""
+        `make`, and opened without following a link."""
         fd, path = self.fd, self.path
         for part in Path(relative).parts:
-            with contextlib.suppress(FileExistsError):
-                os.mkdir(part, dir_fd=fd)
+            if make:
+                with contextlib.suppress(FileExistsError):
+                    os.mkdir(part, dir_fd=fd)
             try:
                 opened = os.open(part, FOLDER_FLAGS, dir_fd=fd)
             except OSError as e:
@@ -177,14 +181,16 @@ class Folder:
             os.unlink(name, dir_fd=self.fd)
 
     def read(self, name: str) -> str:
-        """The plain file at `name`, of at most READ_MAX bytes, as UTF-8 text."""
+        """The plain file at `name`, of at most READ_MAX bytes and with no second name (a
+        hard link may be a file outside), as UTF-8 text."""
         try:
             fd = os.open(name, os.O_RDONLY | NO_FOLLOW, dir_fd=self.fd)
         except OSError as e:
             raise Refused(f"{self.path / name} can't be read as a file: {e.strerror}") from e
-        odd = Refused(f"{self.path / name} isn't a plain file of at most {READ_MAX} bytes")
+        where = self.path / name
+        odd = Refused(f"{where} isn't a plain file of at most {READ_MAX} bytes with one name")
         info = os.fstat(fd)  # before fdopen, which itself refuses a folder with an OSError
-        if not stat.S_ISREG(info.st_mode) or info.st_size > READ_MAX:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > READ_MAX:
             os.close(fd)
             raise odd
         with os.fdopen(fd, "rb") as f:
@@ -551,11 +557,20 @@ def inside(root: Path, value: str) -> bool:
 STEP_MAX_BYTES = 1000  # a terminal in line mode keeps 1,024 bytes of a line on macOS
 
 
-def parse_steps(path: Path, json_mode: bool, root: Path | None = None) -> list[str]:
+def parse_steps(
+    path: Path, json_mode: bool, root: Path | None = None, base: Path | None = None
+) -> list[str]:
     """The steps, checked before anything starts, so a typo can't stop a session midway and
-    no step names a file outside the root."""
+    no step names a file outside the root. They're read with Folder.read, so not through a
+    link at their name nor from a file with a second name; with `base`, their folder is
+    reached from it one part at a time (Folder.reach), so not through a link above them."""
+    try:
+        with Folder.reach(base, path.parent, make=False) if base else Folder.open(path.parent) as f:
+            text = f.read(path.name)
+    except OSError as e:
+        raise Refused(f"{path} can't be read as the steps: {e}") from e
     steps = []
-    for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+    for n, line in enumerate(text.split("\n"), 1):
         if not line or line.startswith("#"):
             continue
         check_step(f"{path}:{n}", line, json_mode, root)
@@ -694,13 +709,15 @@ def main() -> int:
             parser.error(f"{path} must be inside {QA_DIR}")
     # One path from here on (M2): after a link, `..` names one folder by text and another
     # on disk, so the check, prepare_root, Clarity and the chdir all get the resolved one.
-    # The transcript's own name isn't resolved: it's replaced, never followed (M3).
+    # The transcript's and the steps' own names aren't resolved: the one is replaced and the
+    # other read, never followed (M3).
     root = args.root.resolve()
     out = args.out.parent.resolve() / args.out.name
+    steps_file = args.steps.parent.resolve() / args.steps.name if args.steps else None
     try:
         clarity = check_clarity_args(root, clarity_args)
         json_mode = bool(getattr(clarity, "json", False))  # parsed: --js counts too
-        steps = parse_steps(args.steps, json_mode, root) if args.steps else []
+        steps = parse_steps(steps_file, json_mode, root, QA_DIR.parent) if steps_file else []
         prepare_root(root, init=args.init)
         log = open_transcript(out, QA_DIR.parent)
     except Refused as e:
