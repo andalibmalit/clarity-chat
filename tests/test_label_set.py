@@ -767,3 +767,26 @@ def test_a_definition_reaches_the_terminal_escaped_from_the_file_and_from_a_log(
     for where, text in said.items():
         assert "\x1b" not in text and "\u202e" not in text, where
         assert r"\x1b[2Jx\u202e" in text, where
+
+
+# --- the guide's lines read each mark's set from a log (P1, T3)
+
+
+def test_the_guide_s_lines_print_the_set_each_mark_was_made_under(
+    fetched_root, tiny_tokenizer, capsys
+):
+    guide = (Path(__file__).parents[1] / "docs" / "guides.md").read_text(encoding="utf-8")
+    assert "## Label replies with your own labels\n" in guide
+    section = guide.split("## Label replies with your own labels\n", 1)[1].split("\n## ", 1)[0]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    labels(fetched_root)
+    profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
+    call = session.say("Hi").record["call_id"]
+    marked(session, "mark", "sunny")
+    assert setting(session, "label_set rating") is None
+    marked(session, "mark", "1")
+    assert session.conversation is not None
+    path = str(session.conversation.log.path)
+    exec(code.replace("logs/CONVERSATION_ID.jsonl", path), {})
+    assert capsys.readouterr().out == f"{call} sunny {WEATHER}\n{call} 1 {RATING}\n"

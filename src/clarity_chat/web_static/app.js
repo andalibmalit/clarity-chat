@@ -679,7 +679,9 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.key === "Escape" && openPop && openPop.contains(event.target)) {
-    hidePop(true);
+    // An open box closes first, then the popover (P1, could 5).
+    if (event.target.closest("[data-note], [data-other]")) popBox(openPop, null);
+    else hidePop(true);
     return;
   }
   if (event.key === "Escape" && openList && openList.box.contains(event.target)) {
@@ -863,12 +865,18 @@ function send() {
 
 let openPop = null;
 
-function showPop(button) {
+function showPop(button, back = null, top = 0) {
+  // Focus goes back to the control used (`back`), or to the first label, or the first button;
+  // a set's list keeps its scroll, and the popover scrolls into view (P1: M3, M4, could 1).
   hidePop(false);
   openPop = $(button.getAttribute("aria-controls"));
   openPop.hidden = false;
   button.setAttribute("aria-expanded", "true");
-  openPop.querySelector("button").focus();
+  const list = openPop.querySelector(".labels");
+  if (list) list.scrollTop = top;
+  const to = (back && openPop.querySelector(back)) || openPop.querySelector(".ltog");
+  (to || openPop.querySelector("button")).focus();
+  openPop.scrollIntoView({ block: "nearest" });
 }
 
 function hidePop(returnFocus) {
@@ -880,9 +888,22 @@ function hidePop(returnFocus) {
   if (returnFocus) button.focus();
 }
 
-async function annotate(kind, call, text = "") {
+let annotating = false; // one at a time: a double click logs one mark (P1, should 10)
+
+async function annotate(kind, call, text = "", back = null) {
+  if (annotating) return;
+  annotating = true;
+  try {
+    await annotated(kind, call, text, back);
+  } finally {
+    annotating = false;
+  }
+}
+
+async function annotated(kind, call, text, back) {
   // /mark, /unmark or /note on this reply by its call ID; the popover opens again after,
   // in the thread or on its Compare card (E3), which is drawn again too.
+  const top = openPop?.querySelector(".labels")?.scrollTop || 0;
   const answer = await command(kind, `${call} ${text}`.trim());
   await refresh();
   const comparing = !$("compare").hidden;
@@ -895,10 +916,11 @@ async function annotate(kind, call, text = "") {
     });
     if (html !== null) swap($("compare"), html);
   }
-  if (answer.error) notice("!", answer.error);
+  if (answer.error && comparing) compareProblem(answer.error); // where you are (could 6)
+  else if (answer.error) notice("!", answer.error);
   const root = comparing ? $("compare") : $("thread");
   const button = root.querySelector(`[data-call="${CSS.escape(call)}"] .bm`);
-  if (button) showPop(button);
+  if (button) showPop(button, back, top);
 }
 
 function editing(item, on) {
@@ -917,10 +939,19 @@ function editing(item, on) {
   else item.querySelector('[data-action="edit"]').focus();
 }
 
-function noteForm(pop, on) {
-  pop.querySelector("[data-view]").hidden = on;
-  pop.querySelector("[data-note]").hidden = !on;
-  if (on) pop.querySelector("[data-note] textarea").focus();
+function popBox(pop, which) {
+  // One box open at a time, "note" or "other" (another label), each in place of the line
+  // that opened it; null closes it, with focus back on that line's button (P1, should 9).
+  const open = pop.querySelector("[data-note]:not([hidden]), [data-other]:not([hidden])");
+  for (const line of pop.querySelectorAll("[data-view], [data-other-view]")) line.hidden = false;
+  pop.querySelector("[data-note]").hidden = which !== "note";
+  pop.querySelector("[data-other]").hidden = which !== "other";
+  if (which) {
+    pop.querySelector(which === "note" ? "[data-view]" : "[data-other-view]").hidden = true;
+    pop.querySelector(`[data-${which}] textarea, [data-${which}] input`).focus();
+  } else if (open) {
+    pop.querySelector(open.matches("[data-note]") ? "[data-action=note-edit]" : "[data-action=other-open]").focus();
+  }
 }
 
 // The replies pop-out and Compare (C3), drawn by the `replies` and `compare` views.
@@ -1921,6 +1952,15 @@ document.addEventListener("mousedown", (event) => {
 });
 
 document.addEventListener("focusout", (event) => {
+  // Tab past the popover closes it, so it can't hide what has focus (WCAG 2.2 2.4.11; P1,
+  // should 6). A click on nothing focusable has no relatedTarget, and leaves it open.
+  const to = event.relatedTarget;
+  if (openPop && to && openPop.contains(event.target) && !openPop.contains(to)) {
+    if (to !== openPop.closest("[data-call]").querySelector(".bm")) hidePop(false);
+  }
+});
+
+document.addEventListener("focusout", (event) => {
   // Leaving the rename box (not for its own buttons) keeps the old title.
   const form = $("rename");
   if (form.hidden || !form.contains(event.target)) return;
@@ -2192,8 +2232,15 @@ const THREAD = {
   marks: (element) => (openPop && openPop.id === element.getAttribute("aria-controls") ? hidePop(true) : showPop(element)),
   "pop-close": () => hidePop(true),
   mark: (element, call) => annotate("mark", call),
-  "note-edit": (element) => noteForm(element.closest(".pop"), true),
-  "note-cancel": (element) => noteForm(element.closest(".pop"), false),
+  label: (element, call) => {
+    // A set's toggle marks, or unmarks every mark with its label (decision 10).
+    const kind = element.getAttribute("aria-pressed") === "true" ? "unmark" : "mark";
+    annotate(kind, call, element.dataset.label, `.ltog[data-label="${CSS.escape(element.dataset.label)}"]`);
+  },
+  "note-edit": (element) => popBox(element.closest(".pop"), "note"),
+  "note-cancel": (element) => popBox(element.closest(".pop"), null),
+  "other-open": (element) => popBox(element.closest(".pop"), "other"),
+  "other-cancel": (element) => popBox(element.closest(".pop"), null),
 };
 
 document.addEventListener("submit", (event) => {
@@ -2214,6 +2261,9 @@ document.addEventListener("submit", (event) => {
   } else if (form.matches("[data-note]")) {
     const text = form.querySelector("textarea").value.trim();
     if (text) annotate("note", form.closest("[data-call]").dataset.call, text);
+  } else if (form.matches("[data-other]")) {
+    const label = form.querySelector("input").value.trim(); // an empty box sends nothing
+    if (label) annotate("mark", form.closest("[data-call]").dataset.call, label, "[data-action=other-open]");
   }
 });
 

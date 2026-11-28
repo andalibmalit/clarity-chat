@@ -143,13 +143,27 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .bm.marked { color: var(--accent); }
 .bm.marked .icon { fill: currentColor; }
 .bm.noted::after { content: ""; position: absolute; right: 3px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--paper); }
-.pop { position: absolute; z-index: 9; left: -12px; top: 30px; width: 360px; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.pop { position: absolute; z-index: 9; left: -12px; top: 30px; width: min(360px, calc(100vw - 72px)); background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .pop .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pop .ph p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pop .ph p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .pop .ph .iconbtn { width: 24px; height: 24px; }
 .pop .noted { color: var(--muted); font-size: var(--small); }
 .pop form { display: flex; flex-direction: column; gap: 8px; }
-.lab { display: inline-flex; align-items: center; gap: 1px; padding: 1px 2px 1px 8px; border-radius: 999px; background: var(--you); color: var(--ink); font-size: 12.5px; }
+.pop .row { flex-wrap: wrap; }
+/* A label set (P1, the design advisor's M1, M2, shoulds 7 to 9): each label a toggle with its
+   definition run in after it, under a hanging indent; the list scrolls, with shadows as the cue. */
+.pop .lhead { font-size: var(--small); color: var(--muted); }
+.pop .lhead .pname { font-size: var(--small); color: var(--ink); overflow-wrap: anywhere; }
+.pop .labels { display: flex; flex-direction: column; gap: 10px; max-height: min(20rem, 40vh); overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px; background: linear-gradient(var(--raised) 30%, transparent) top / 100% 24px no-repeat local, linear-gradient(transparent, var(--raised) 70%) bottom / 100% 24px no-repeat local, linear-gradient(var(--rule), transparent) top / 100% 6px no-repeat scroll, linear-gradient(transparent, var(--rule)) bottom / 100% 6px no-repeat scroll; }
+.pop .lset { padding-left: 14px; text-indent: -14px; font-size: var(--small); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.pop .ltog { text-indent: 0; margin-right: 8px; max-width: 100%; padding-left: 5px; gap: 3px; text-align: left; overflow-wrap: anywhere; vertical-align: middle; }
+.pop .ltog .icon { flex: none; visibility: hidden; }
+.pop .ltog[aria-pressed="true"] .icon { visibility: visible; }
+.pop .lother .btn { padding-left: 5px; gap: 3px; }
+.pop .lnote { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.pop [data-other] label { font-size: var(--small); color: var(--muted); }
+.pop [data-other] input { flex: 1 1 140px; min-width: 0; padding: 5px 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: 14px var(--sans); }
+.lab { display: inline-flex; align-items: center; gap: 1px; padding: 1px 2px 1px 8px; border-radius: 999px; background: var(--you); color: var(--ink); font-size: 12.5px; max-width: 100%; overflow-wrap: anywhere; }
 .lab button { width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .lab button:hover { background: var(--hover); color: var(--ink); }
 

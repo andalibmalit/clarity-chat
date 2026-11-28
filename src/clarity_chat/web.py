@@ -49,6 +49,7 @@ from starlette.types import Message, Receive, Scope, Send
 
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
+from clarity_chat.cli import visible_controls
 from clarity_chat.commands import (
     CALL_ID,
     COMMANDS,
@@ -127,6 +128,8 @@ templates = Environment(
     autoescape=select_autoescape(default=True, default_for_string=True),
 )
 templates.filters["bidi"] = visible_bidi  # a document's text on screen (QA 1)
+# A label's definition, which a resumed chat takes from its log: every control shown (P1).
+templates.filters["controls"] = visible_controls
 
 
 class Worker:
@@ -824,6 +827,12 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
     }
 
 
+def label_set_in_force(settings: dict[str, Any]) -> dict[str, Any] | None:
+    """The popover's set (decision 10), from /settings, which reads no file: the chat's own."""
+    view = settings["label_set"]
+    return {"name": view["value"], "labels": view["labels"]} if view["value"] else None
+
+
 def mark_label(turn: dict[str, Any]) -> str:
     """The bookmark's accessible name, by what the reply has (lanes file, rule 6)."""
     if turn["marks"]:
@@ -911,7 +920,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
     for turn, after in zip(turns, turns[1:], strict=False):
         if after["role"] == "assistant" and after["controls"]:
             turn["reply_call"] = after["call_id"]
-    starting = has_chats = intro = facts = failed = None
+    starting = has_chats = intro = facts = failed = in_force = None
     idle = changing(state) is None
     # Reopened with your last message unanswered: one sentence says it's back in the box,
     # in place of the failed line (V3Chats L5).
@@ -928,6 +937,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         has_chats = bool((await result_of(worker, "chats"))["chats"])
     elif idle:
         settings = await result_of(worker, "settings")
+        in_force = label_set_in_force(settings)
         if not any(turn["role"] == "user" for turn in turns):
             intro = {"backend": settings["backend"], "steering": steering_words(settings)}
         versions(turns, (await result_of(worker, "branches"))["forks"])
@@ -970,6 +980,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         failed=failed,
         stopped=state["model"] == "stopped",
         mark_label=mark_label,
+        label_set=in_force,
         differ=state["resume_differ"] if starting is None else None,
         differ_line=differ_line,
         changed_lines=changed_lines,
@@ -1271,6 +1282,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         mixed=len(groups) > 1 and not compared["pairs"],
         marked=any(cell and cell.get("parts") for row in rows for cell in row["cells"]),
         names=names,
+        label_set=label_set_in_force(settings),
         same=" · ".join(
             [f"profile {state['profile']}", f"{state['model_name']} · runs on {backend}", *same]
             + (["the prompt"] if compared["same_prompt"] else [])

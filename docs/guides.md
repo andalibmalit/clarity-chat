@@ -352,6 +352,36 @@ These append to the log, with `origin` `review` (in-chat ones say `live`), and s
 
 A mark without a label is `interesting`. To take a mark back, use `/unmark` in a chat or `clarity mark --remove LOG CALL_ID [LABEL]`; name the label if the reply has marks with different labels. A reply has one note: a new note replaces the old one, and Clarity says so (notes from before v0.2.0 have no ID, so they all stay). Nothing is deleted. The log keeps every mark and note, and records each removal and replacement.
 
+## Label replies with your own labels
+
+A label set is a named list of labels, each with a one-line definition, so a mark means what you decided it means before you started. Write your sets in `local/labels.toml`, one table per set:
+
+```toml
+[weather]
+sunny = "No cloud in the sky."
+cloudy = "Some cloud, and no rain."
+```
+
+Clarity only reads this file; [Label sets](reference.md#label-sets) has its rules. To use a set, add `label_set = "weather"` to a profile, or type `/set label_set weather` in a chat. `/settings` shows the set in force and its labels.
+
+In the terminal, `/mark sunny` marks the current reply. On the page, open the bookmark beside a reply: each label is a button with its definition beside it. Press one to mark the reply, and press it again to take the mark back. **Another label…** marks a reply with a label outside the set, as `/mark LABEL` does; it doesn't add the label to the set. In the terminal, such a mark is made with a line saying it isn't in the set; on the page, it shows as a mark with no button pressed.
+
+To mark a reply later, use `clarity mark` (above). It checks the label against the set the log holds for that call's conversation, not today's file.
+
+The chat logs the set's labels and definitions when it starts and at each `/set label_set`. A notebook export's `marks` lists each reply's labels. To see which set each mark was made under, read the log; the set in force is the latest `conversation` or `settings` record of that conversation with a `label_set`:
+
+```python
+import json
+
+in_force = {}  # each conversation's label set, as of the line read
+for line in open("logs/CONVERSATION_ID.jsonl", encoding="utf-8"):
+    record = json.loads(line)
+    if record["type"] in ("conversation", "settings") and "label_set" in record:
+        in_force[record["conversation_id"]] = record["label_set"]
+    elif record["type"] == "mark":
+        print(record["call_id"], record["label"], in_force.get(record["conversation_id"]))
+```
+
 ## Replay a call
 
 In a chat, `/replay` re-sends the current reply's call. In the web interface, open **Details** under a reply and press **Replay**; **Stop** stops it, and the result shows under the button, with what changed since the call. For any logged call, use:
