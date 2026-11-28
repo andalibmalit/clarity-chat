@@ -595,3 +595,19 @@ def test_a_link_planted_at_a_file_the_root_gets_is_replaced_not_written_through(
     assert outside.read_bytes() == b"made up, not the root's"
     assert not (root / name).is_symlink()
     assert (root / name).read_bytes() == wanted
+
+
+def test_a_root_with_dot_dot_after_a_link_is_refused_not_prepared_elsewhere(repo):
+    """Driver batch 3 M2: after a link, `..` names one folder by text and another on disk.
+    Folder.reach walked the text (abspath), so it prepared the checkout's own local/, while
+    main's check and Clarity, with links followed, saw notes/qa/local."""
+    qa_dir = repo / "notes" / "qa"
+    (qa_dir / "t" / "1" / "2" / "3").mkdir(parents=True)
+    (qa_dir / "s").mkdir()
+    (qa_dir / "s" / "a").symlink_to(qa_dir / "t" / "1" / "2" / "3")
+    given = qa_dir / "s" / "a" / ".." / ".." / ".." / ".." / "local"
+    assert given.resolve() == qa_dir / "local"  # inside notes/qa, as main checks
+    got = outcome(lambda: qa.prepare_root(given, repo, init=True))
+    assert isinstance(got, qa.Refused), got
+    assert not (repo / "local").exists()
+    assert not (qa_dir / "local").exists()
