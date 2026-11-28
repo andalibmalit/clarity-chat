@@ -22,8 +22,9 @@ differs from the checkout's in its flags only, that both weights match models.lo
 sha256, that nothing in the root is a link (Clarity and the driver follow links, so one
 could reach a private folder), and that the root has no local/models.toml or
 local/models.lock (Clarity merges your own model entries from them, which a run doesn't
-rewrite). It deletes and writes in the root through folders opened without following a
-link, and writes each file beside its place, then renames it over it: a link planted after
+rewrite). It reaches the root from the checkout one folder at a time, makes it if it's
+missing, and checks, deletes and writes in it through folders opened without following a
+link. It writes each file beside its place, then renames it over it: a link planted after
 the check is refused at a folder's place and replaced at a file's, never followed. An
 attachment (`--attach PATH`, a `/attach PATH` step, `attach` in `--json`, or a message
 such as `//attach PATH` that a cancel would put back as that command; each step is judged
@@ -61,6 +62,7 @@ import sys
 import time
 import tomllib
 import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO, Self
 
@@ -104,6 +106,19 @@ class Folder:
         except OSError as e:
             raise Refused(f"{path} must be a folder, not a link or a file: {e.strerror}") from e
 
+    @classmethod
+    def reach(cls, base: Path, path: Path) -> Folder:
+        """The folder at `path`, below `base`, reached from `base` one part at a time and
+        made if it's missing (see sub): a parent that is a link is refused, not followed."""
+        try:
+            relative = Path(os.path.abspath(path)).relative_to(os.path.abspath(base))
+        except ValueError:
+            raise Refused(f"{path} must be inside {base}") from None
+        if not relative.parts:
+            raise Refused(f"{path} must be a folder inside {base}, not {base} itself")
+        with cls.open(base) as top:
+            return top.sub(relative)
+
     def __enter__(self) -> Self:
         return self
 
@@ -126,6 +141,15 @@ class Folder:
                     os.close(fd)
             fd, path = opened, path / part
         return Folder(path, fd)
+
+    def find(self, name: str) -> Folder | None:
+        """The folder `name` here, opened without following a link; None if there is none."""
+        try:
+            return Folder(self.path / name, os.open(name, FOLDER_FLAGS, dir_fd=self.fd))
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            raise Refused(f"{self.path / name} must be a folder, not a link or a file") from e
 
     def lstat(self, name: str) -> os.stat_result | None:
         try:
@@ -185,18 +209,17 @@ class Folder:
 
 
 def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
-    """Make `root` a scratch project that can load SmolLM2 and bge-m3 only (see the module
-    docstring)."""
-    root.mkdir(parents=True, exist_ok=True)
-    for name in ("profiles", "models", "prompts"):  # an older layout linked to the checkout
-        if (root / name).is_symlink():
-            (root / name).unlink()
-    with Folder.open(root) as top:  # every deletion and write below goes through it
-        no_links(root)
-        left_server(root)
-        no_local_models(root)
+    """Make `root`, a folder below `repo`, a scratch project that can load SmolLM2 and bge-m3
+    only (see the module docstring)."""
+    with Folder.reach(repo, root) as top:  # every check, deletion and write goes through it
+        for name in ("profiles", "models", "prompts"):  # an older layout linked to the checkout
+            if (info := top.lstat(name)) is not None and stat.S_ISLNK(info.st_mode):
+                os.unlink(name, dir_fd=top.fd)
+        no_links(top)
+        left_server(top)
+        no_local_models(top)
         fill_root(top, repo, init)
-    left_server(root)  # again, last: a record written while the root was prepared (should 1)
+        left_server(top)  # again, last: a record written while the root was prepared (should 1)
 
 
 def fill_root(top: Folder, repo: Path, init: bool) -> None:
@@ -265,41 +288,68 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     check_server_toml(top, repo, init)
 
 
-def no_links(root: Path) -> None:
+@contextlib.contextmanager
+def opened(root: Folder | Path) -> Iterator[Folder]:
+    """The root's Folder: prepare_root's own, or, for the checks before each step, the
+    folder at the path, opened without following a link."""
+    if isinstance(root, Folder):
+        yield root
+    else:
+        with Folder.open(root) as top:
+            yield top
+
+
+def no_links(root: Folder | Path) -> None:
     """Plain files and folders only: no symbolic link, and no file with a second name (a hard
-    link to a file outside the root)."""
-    for folder, folders, files in os.walk(root, followlinks=False):
-        for name in [*folders, *files]:
-            try:
-                info = (Path(folder) / name).lstat()
-            except FileNotFoundError:  # removed since the listing (Clarity runs meanwhile)
-                continue
-            if stat.S_ISLNK(info.st_mode) or (stat.S_ISREG(info.st_mode) and info.st_nlink > 1):
-                raise Refused(f"{Path(folder) / name} is a link; the root holds plain files only.")
+    link to a file outside the root). Each folder is read through its descriptor."""
+    with opened(root) as top:
+        links_in(top)
 
 
-def no_local_models(root: Path) -> None:
+def links_in(folder: Folder) -> None:
+    for name in folder.names():
+        info = folder.lstat(name)
+        if info is None:  # removed since the listing (Clarity runs meanwhile)
+            continue
+        if stat.S_ISLNK(info.st_mode) or (stat.S_ISREG(info.st_mode) and info.st_nlink > 1):
+            raise Refused(f"{folder.path / name} is a link; the root holds plain files only.")
+        if stat.S_ISDIR(info.st_mode) and (below := folder.find(name)) is not None:
+            with below:
+                links_in(below)
+
+
+def no_local_models(root: Folder | Path) -> None:
     """Clarity merges the root's local/models.toml and local/models.lock (v0.4.0), which this
     driver doesn't rewrite: a lock entry there could point Clarity at any file. Neither may
     exist, as a file or a link."""
-    for name in ("models.toml", "models.lock"):
-        path = root / "local" / name
-        if path.exists() or path.is_symlink():
+    with opened(root) as top:
+        local = top.find("local")
+        if local is None:
+            return
+        with local:
+            there = [name for name in ("models.toml", "models.lock") if local.lstat(name)]
+        if there:
             raise Refused(  # local/NAME as the docs write it, the same on every system
-                f"local/{name} exists in {root}; QA runs on SmolLM2's shipped entry only. "
-                "Delete it."
+                f"local/{there[0]} exists in {top.path}; QA runs on SmolLM2's shipped entry "
+                "only. Delete it."
             )
 
 
-def left_server(root: Path) -> None:
+def left_server(root: Folder | Path) -> None:
     """Clarity stops a server (and from v0.4.1 an embedder) a crashed run recorded in
     local/clarity.json, outside the sandbox. The agent can write that file, so the driver
     won't run on a record."""
-    path = root / "local" / "clarity.json"
-    if not path.exists():
-        return
+    with opened(root) as top:
+        path = top.path / "local" / "clarity.json"
+        local = top.find("local")
+        if local is None:
+            return
+        with local:
+            if local.lstat("clarity.json") is None:
+                return
+            text = local.read("clarity.json")
     try:
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = json.loads(text)
         left = [key for key in ("server", "embedder") if record.get(key)]
     except (ValueError, AttributeError):
         left = ["server"]
