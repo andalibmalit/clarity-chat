@@ -132,6 +132,47 @@ def test_a_shot_never_writes_through_a_link_planted_in_dir(tmp_path, name):
     assert outside.read_text(encoding="utf-8") == "keep"
 
 
+@pytest.mark.parametrize(
+    ("during", "kept"),
+    [("screenshot", []), ("inner_text", ["01-a.png"]), ("aria_snapshot", ["01-a.png", "01-a.txt"])],
+)
+def test_a_dir_swapped_during_a_shot_gets_none_of_the_files_after(tmp_path, during, kept):
+    """Driver batch 2 S3: DIR is checked before each step, but a shot comes up to 150 s
+    later; DIR swapped for a link meanwhile sent the shot's files wherever it led. A file
+    written before the swap moved with the folder; none goes through the link."""
+    out, elsewhere = tmp_path / "run", tmp_path / "elsewhere"
+    out.mkdir()
+
+    def swap():
+        out.rename(elsewhere)
+        out.symlink_to(elsewhere, target_is_directory=True)
+
+    class Swapping(FakePage):
+        def __getattribute__(self, name):
+            if name == during:
+                swap()
+            return super().__getattribute__(name)
+
+    refused = None
+    try:
+        qa.shot(Swapping(), out, "01-a")
+    except qa.Refused as e:
+        refused = e
+    assert sorted(p.name for p in elsewhere.iterdir()) == kept
+    assert refused is not None and "moved or replaced by a link" in str(refused)
+
+
+def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path):
+    out, elsewhere = tmp_path / "run", tmp_path / "elsewhere"
+    out.mkdir()
+    out.rename(elsewhere)
+    out.symlink_to(elsewhere, target_is_directory=True)
+    with (tmp_path / "transcript.txt").open("w", encoding="utf-8") as file:
+        got = qa.failed(FakePage(), out, qa.Transcript(file), 1, RuntimeError("made up"))
+    assert (got, list(elsewhere.iterdir())) == ([], [])
+    assert "no failure screenshot" in (tmp_path / "transcript.txt").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
 def test_a_stop_signal_during_clarity_s_cleanup_doesn_t_cut_it_short(tmp_path, monkeypatch, name):
     """Driver batch 2 S1: `start`'s SIGTERM, or a second signal in step-list mode, landing
