@@ -57,7 +57,8 @@ the screen after it as DIR/NN-step (NN-failed when it failed), then prints the s
 paths, the page's errors since the last step and the URLs it blocked. It exits 0 when the
 step ran, 1 when it failed (the session stays up), 2 when it was refused. `stop` stops
 Clarity as Ctrl-C does and closes Chrome. A session also stops after 15 minutes with no
-step, when Clarity exits, and when a step finds a link or local model entries in the root.
+step, after 2 hours or 500 steps in all (a refused step counts), when Clarity exits, and
+when a step finds a link or local model entries in the root.
 The commands and the session talk only through files in DIR/session/ (NN.step, NN.reply,
 stop, ended, and run.log for the session's own output), never a port, and none of those
 files is read through a link. Before each step, a run or a session ends if DIR or
@@ -109,6 +110,8 @@ LINK_S = 90  # `clarity ui` prints its link once it listens, in seconds on SmolL
 WAIT_MS = 120_000  # SmolLM2 starts and replies in seconds; a wrong selector fails in time
 SLEEP_MAX_S = 60
 IDLE_S = 15 * 60  # a session with no step this long stops
+SESSION_S = 2 * 60 * 60  # and any session stops this long after it started
+MAX_STEPS = 500  # or after this many steps, refused ones included
 STEP_S = WAIT_MS / 1000 + 30  # a step's reply: a `wait` step's 2 min, then the shot
 START_S = LINK_S + STEP_S  # Clarity's link, then the first load and its shot
 STOP_S = STEP_S + 60  # a step still running, then Clarity's 30 s to stop
@@ -585,10 +588,14 @@ def serve(
     except (page_error(), OSError, Refused) as e:
         first = {"status": "failed", "message": str(e), "shot": failed(page, out, log, 0, e)}
         first["ended"] = "the first load failed"
+    # The time limit counts on both clocks: the monotonic one stops while the Mac sleeps.
+    began = time.monotonic(), time.time()
     n, last, ended = 1, time.monotonic(), answer(0, first)
     while ended is None:
         if (why := moved(out, folder)) is not None:  # before anything else is read or written
             return why
+        if max(time.monotonic() - began[0], time.time() - began[1]) > SESSION_S:
+            return f"it reached its time limit of {SESSION_S / 3600:g} hours; start a new one"
         if os.path.lexists(folder / "stop"):
             return "stopped"
         if not running():
@@ -596,7 +603,12 @@ def serve(
         if time.monotonic() - last > IDLE_S:
             return f"no step in {IDLE_S:g} s"
         if os.path.lexists(folder / f"{n:02d}.step"):
-            ended = answer(n, session_step(page, folder, out, log, root, n))
+            reply = session_step(page, folder, out, log, root, n)
+            if n >= MAX_STEPS:  # said in the last step's reply, so its command prints it
+                reply.setdefault(
+                    "ended", f"it reached its limit of {MAX_STEPS} steps; start a new one"
+                )
+            ended = answer(n, reply)
             n, last = n + 1, time.monotonic()
         else:
             page.wait_for_timeout(POLL_S * 1000)  # not time.sleep: it holds the page's requests
