@@ -273,10 +273,19 @@ def allowed(url: str) -> bool:
 
 
 def shot(page: Page, out: Path, stem: str) -> list[Path]:
+    """The screen, its text and its ARIA snapshot, as three new files in DIR. DIR is checked
+    again before each write: a shot can come long after its step's check."""
     paths = [out / f"{stem}{ext}" for ext in (".png", ".txt", ".aria.yml")]
-    new_file(paths[0], page.screenshot(full_page=True))
-    new_file(paths[1], page.locator("body").inner_text())
-    new_file(paths[2], page.locator("body").aria_snapshot())
+    takes = (
+        lambda: page.screenshot(full_page=True),
+        lambda: page.locator("body").inner_text(),
+        lambda: page.locator("body").aria_snapshot(),
+    )
+    for path, take in zip(paths, takes, strict=True):
+        data = take()
+        if (why := moved(out)) is not None:
+            raise Refused(f"{path.name} not written: {why}")
+        new_file(path, data)
     return paths
 
 
@@ -448,7 +457,7 @@ def failed(page: Page, out: Path, log: Transcript, n: int, error: Exception) -> 
     log.write(f"[qa: {f'step {n}' if n else 'the first load'} failed: {error}]\n")
     try:
         return shot(page, out, f"{n:02d}-failed")
-    except (page_error(), OSError) as e:
+    except (page_error(), OSError, Refused) as e:
         log.write(f"[qa: no failure screenshot: {e}]\n")
         return []
 
@@ -456,7 +465,8 @@ def failed(page: Page, out: Path, log: Transcript, n: int, error: Exception) -> 
 def moved(*paths: Path) -> str | None:
     """Why one of `paths`, each resolved at the start, now resolves elsewhere (a folder
     swapped for a link, which would send the next writes outside DIR); None when none has.
-    A stopgap: a swap during a step isn't caught until the next."""
+    A stopgap, checked before each step and each file of a shot: a swap between the check
+    and the write it guards still goes through."""
     for path in paths:
         if os.path.realpath(path) != str(path):
             return f"{path} was moved or replaced by a link"
