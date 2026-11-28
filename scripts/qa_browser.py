@@ -385,6 +385,11 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
         else:
             yield clarity, links[0]
     finally:
+        # A stop signal from here on would raise inside the wait below and skip the kill,
+        # leaving Clarity and llama-server up: this is the cleanup the signal asks for.
+        for name in ("SIGTERM", "SIGHUP"):  # Windows has no SIGHUP
+            if (signum := getattr(signal, name, None)) is not None:
+                signal.signal(signum, signal.SIG_IGN)
         clarity.send_signal(signal.SIGINT)  # as Ctrl-C in its terminal
         try:
             clarity.wait(timeout=30)
