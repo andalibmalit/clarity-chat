@@ -22,9 +22,12 @@ differs from the checkout's in its flags only, that both weights match models.lo
 sha256, that nothing in the root is a link (Clarity and the driver follow links, so one
 could reach a private folder), and that the root has no local/models.toml or
 local/models.lock (Clarity merges your own model entries from them, which a run doesn't
-rewrite). An attachment (`--attach PATH`, a `/attach PATH` step, `attach` in `--json`, or a
-message such as `//attach PATH` that a cancel would put back as that command; each step is
-judged alone, see check_command) must name a file in the root: the path as given and as
+rewrite). It deletes and writes in the root through folders opened without following a
+link, and writes each file beside its place, then renames it over it: a link planted after
+the check is refused at a folder's place and replaced at a file's, never followed. An
+attachment (`--attach PATH`, a `/attach PATH` step, `attach` in `--json`, or a message
+such as `//attach PATH` that a cancel would put back as that command; each step is judged
+alone, see check_command) must name a file in the root: the path as given and as
 Clarity's own attach_args reads it, with `~` expanded, resolved from the root with links
 followed, with no `..` and not a file with a second name. Otherwise Clarity, outside the
 sandbox, could read a file the sandbox denies into the transcript. The document library's
@@ -45,6 +48,8 @@ Clarity will read them.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -57,7 +62,7 @@ import time
 import tomllib
 import unicodedata
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Self
 
 REPO = Path(__file__).resolve().parents[1]
 QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and transcripts
@@ -78,79 +83,186 @@ class Refused(Exception):
 
 # --- the scratch root ----------------------------------------------------------------
 
+FOLDER_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+NO_FOLLOW = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)  # nor wait on a pipe
+
+
+class Folder:
+    """A folder of the root, opened once and never through a link. prepare_root lists,
+    deletes and writes everything below it through its descriptor, so a link planted after
+    the root's check can't send a deletion or a write outside the root. Each file is
+    written to a new name beside it, then renamed over it: a link at its place is
+    replaced, never written through. (macOS and Linux, as the driver.)"""
+
+    def __init__(self, path: Path, fd: int) -> None:
+        self.path, self.fd = path, fd
+
+    @classmethod
+    def open(cls, path: Path) -> Folder:
+        try:
+            return cls(path, os.open(path, FOLDER_FLAGS))
+        except OSError as e:
+            raise Refused(f"{path} must be a folder, not a link or a file: {e.strerror}") from e
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        os.close(self.fd)
+
+    def sub(self, relative: str | Path) -> Folder:
+        """The folder at `relative` below this one, each part made if it's missing and
+        opened without following a link."""
+        fd, path = self.fd, self.path
+        for part in Path(relative).parts:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(part, dir_fd=fd)
+            try:
+                opened = os.open(part, FOLDER_FLAGS, dir_fd=fd)
+            except OSError as e:
+                raise Refused(f"{path / part} must be a folder, not a link or a file") from e
+            finally:
+                if fd != self.fd:
+                    os.close(fd)
+            fd, path = opened, path / part
+        return Folder(path, fd)
+
+    def lstat(self, name: str) -> os.stat_result | None:
+        try:
+            return os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+
+    def names(self) -> list[str]:
+        return os.listdir(self.fd)
+
+    def remove(self, name: str) -> None:
+        """Delete `name`: a folder with what it holds, anything else (a link too) alone."""
+        info = self.lstat(name)
+        if info is not None and stat.S_ISDIR(info.st_mode):
+            shutil.rmtree(name, dir_fd=self.fd)  # refuses a folder swapped for a link
+        elif info is not None:
+            os.unlink(name, dir_fd=self.fd)
+
+    def read(self, name: str) -> str:
+        try:
+            fd = os.open(name, os.O_RDONLY | NO_FOLLOW, dir_fd=self.fd)
+        except OSError as e:
+            raise Refused(f"{self.path / name} can't be read as a file: {e.strerror}") from e
+        with os.fdopen(fd, "rb") as f:
+            return f.read().decode("utf-8")
+
+    def sha256(self, name: str) -> str | None:
+        """The sha256 of the plain file at `name`; None when there is none."""
+        try:
+            fd = os.open(name, os.O_RDONLY | NO_FOLLOW, dir_fd=self.fd)
+        except OSError:
+            return None
+        with os.fdopen(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return None
+            return hashlib.file_digest(f, "sha256").hexdigest()
+
+    def write(self, name: str, data: bytes | Path, keep_time: bool = False) -> None:
+        """Put `data`, or a copy of the file at that path with its mode (and with
+        `keep_time`, its times, as shutil.copy2), at `name`."""
+        part = f".{name}.part"
+        with contextlib.suppress(FileNotFoundError):  # left by a run that stopped part-way
+            os.unlink(part, dir_fd=self.fd)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | NO_FOLLOW
+        with os.fdopen(os.open(part, flags, 0o666, dir_fd=self.fd), "wb") as f:
+            if isinstance(data, bytes):
+                f.write(data)
+            else:
+                with data.open("rb") as source:
+                    shutil.copyfileobj(source, f, 16 * 1024 * 1024)
+                info = data.stat()
+                f.flush()  # before the times are set: a later write would change them
+                os.chmod(f.fileno(), stat.S_IMODE(info.st_mode))
+                if keep_time:
+                    os.utime(f.fileno(), ns=(info.st_atime_ns, info.st_mtime_ns))
+        os.replace(part, name, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+
 
 def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
     """Make `root` a scratch project that can load SmolLM2 and bge-m3 only (see the module
     docstring)."""
-    from clarity_chat.files import sha256_file
-
     root.mkdir(parents=True, exist_ok=True)
     for name in ("profiles", "models", "prompts"):  # an older layout linked to the checkout
         if (root / name).is_symlink():
             (root / name).unlink()
-    no_links(root)
-    left_server(root)
-    no_local_models(root)
-    shutil.copy(repo / "defaults.toml", root / "defaults.toml")
+    with Folder.open(root) as top:  # every deletion and write below goes through it
+        no_links(root)
+        left_server(root)
+        no_local_models(root)
+        fill_root(top, repo, init)
+    left_server(root)  # again, last: a record written while the root was prepared (should 1)
+
+
+def fill_root(top: Folder, repo: Path, init: bool) -> None:
+    """prepare_root's writes, each through `top` (see Folder)."""
+    from clarity_chat.files import sha256_file
+
+    top.write("defaults.toml", repo / "defaults.toml")
     shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
     lines = [
         line
         for name in QA_MODELS
         for line in (f"[{name}]", *(f"{k} = {json.dumps(v)}" for k, v in shipped[name].items()))
     ]
-    (root / "models.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    top.write("models.toml", ("\n".join(lines) + "\n").encode())
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
     for name in QA_MODELS:
         if name not in lock["models"]:
             raise Refused(f"{name} isn't fetched in {repo}: run uv run clarity fetch {name} there.")
     entries = {name: lock["models"][name] for name in QA_MODELS}
     lock = {**lock, "models": entries}
-    (root / "models.lock").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    top.write("models.lock", (json.dumps(lock, indent=2) + "\n").encode())
     # The root's own copy of each model's weights, with the modified time models.lock
     # recorded: QA renames a file over one to test the restart, which mustn't touch the
     # checkout's. Checked by hash each run: Clarity checks only size and time, which can be
     # set by hand.
     files = {name: Path(entry["gguf"]["path"]) for name, entry in entries.items()}
-    for child in (root / "models").glob("*"):
-        if child.name not in {weights.parts[1] for weights in files.values()}:
-            shutil.rmtree(child) if child.is_dir() else child.unlink()
+    with top.sub("models") as models:
+        for name in models.names():
+            if name not in {weights.parts[1] for weights in files.values()}:
+                models.remove(name)
     for name, weights in files.items():
         sha256 = entries[name]["gguf"]["sha256"]
-        if not (root / weights).is_file() or sha256_file(root / weights) != sha256:
-            if sha256_file(repo / weights) != sha256:
-                raise Refused(f"{repo / weights} doesn't match models.lock; run clarity verify.")
-            (root / weights).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(repo / weights, root / weights)
-    profiles = root / "profiles"
-    if profiles.exists():
-        shutil.rmtree(profiles)
-    profiles.mkdir()
-    for name in QA_PROFILES:
-        shutil.copy(repo / "profiles" / f"{name}.toml", profiles / f"{name}.toml")
-    chat = (repo / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
-    hf = chat.replace('backend = "llama.cpp"', 'backend = "transformers"\ndevice = "cpu"', 1)
-    (profiles / "smol-chat-hf.toml").write_text(hf, encoding="utf-8", newline="\n")
+        with top.sub(weights.parent) as folder:
+            if folder.sha256(weights.name) != sha256:
+                if sha256_file(repo / weights) != sha256:
+                    raise Refused(
+                        f"{repo / weights} doesn't match models.lock; run clarity verify."
+                    )
+                folder.write(weights.name, repo / weights, keep_time=True)
     # The same, steered by the repeng test vector. --init alone copies the vector into the
     # root: QA renames it to test a replay whose vector is gone, which a copy made on every
     # run would undo.
     vector = repo / QA_VECTOR
     if init:
-        target = root / "local" / "vectors" / vector.name
+        target = top.path / "local" / "vectors" / vector.name
         if (target.parent.exists() and not target.parent.is_dir()) or (
             target.exists() and not target.is_file()
         ):
             raise Refused(f"{target} must be the steering vector file, or not exist yet.")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(vector, target)
+        with top.sub(Path("local", "vectors")) as vectors:
+            vectors.write(vector.name, vector)
+    chat = (repo / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
+    hf = chat.replace('backend = "llama.cpp"', 'backend = "transformers"\ndevice = "cpu"', 1)
     header = re.compile(r"^\[settings\]$", re.MULTILINE)  # the table, not a mention of it
     if not header.search(hf):
         raise Refused("profiles/smol-chat.toml has no [settings] table for steering_scale.")
     steer = header.sub("[settings]\nsteering_scale = 4.0", hf, count=1) + (
         f'\n[steering]\nfile = "local/vectors/{vector.name}"\nsha256 = "{sha256_file(vector)}"\n'
     )
-    (profiles / "smol-steer-hf.toml").write_text(steer, encoding="utf-8", newline="\n")
-    check_server_toml(root, repo, init)
-    left_server(root)  # again, last: a record written while the root was prepared (should 1)
+    top.remove("profiles")
+    with top.sub("profiles") as profiles:
+        for name in QA_PROFILES:
+            profiles.write(f"{name}.toml", repo / "profiles" / f"{name}.toml")
+        profiles.write("smol-chat-hf.toml", hf.encode())
+        profiles.write("smol-steer-hf.toml", steer.encode())
+    check_server_toml(top, repo, init)
 
 
 def no_links(root: Path) -> None:
@@ -199,7 +311,7 @@ def left_server(root: Path) -> None:
         )
 
 
-def check_server_toml(root: Path, repo: Path, init: bool) -> None:
+def check_server_toml(top: Folder, repo: Path, init: bool) -> None:
     """The checkout's server.toml with an absolute llama_cpp_dir; QA may change its flags."""
     text = (repo / "server.toml").read_text(encoding="utf-8")
     old = 'llama_cpp_dir = "vendor/llama.cpp"'
@@ -207,11 +319,11 @@ def check_server_toml(root: Path, repo: Path, init: bool) -> None:
         raise Refused(f"server.toml has no {old!r} to rewrite; update the QA driver.")
     llama = (repo / "vendor" / "llama.cpp").as_posix()
     expected = text.replace(old, f"llama_cpp_dir = {json.dumps(llama)}")
-    path = root / "server.toml"
-    if init or not path.exists():
-        path.write_text(expected, encoding="utf-8", newline="\n")
+    path = top.path / "server.toml"
+    if init or top.lstat("server.toml") is None:
+        top.write("server.toml", expected.encode())
         return
-    have = tomllib.loads(path.read_text(encoding="utf-8"))
+    have = tomllib.loads(top.read("server.toml"))
     want = tomllib.loads(expected)
     changed = sorted(k for k in {*have, *want} - {"flags"} if have.get(k) != want.get(k))
     if changed:
