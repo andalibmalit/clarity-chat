@@ -628,8 +628,15 @@ def main() -> int:
         # needs is fetched already.
         os.chdir(root)
         # PROMPT_TOOLKIT_NO_CPR: nothing answers the line editor's cursor-position request,
-        # so it would print a warning that isn't Clarity's.
-        env = {**os.environ, "HF_HUB_OFFLINE": "1", "PROMPT_TOOLKIT_NO_CPR": "1"}
+        # so it would print a warning that isn't Clarity's. CLARITY_REQUIRE_LLAMA_CPP_DIR:
+        # Clarity reads ROOT/server.toml after check_server_toml, so it refuses any
+        # llama_cpp_dir but the checkout's, and a rewrite can't choose the llama-server.
+        env = {
+            **os.environ,
+            "HF_HUB_OFFLINE": "1",
+            "PROMPT_TOOLKIT_NO_CPR": "1",
+            "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
+        }
         os.execve(argv[0], argv, env)
     with args.out.open("wb") as log:
         log.write(f"$ clarity --root {args.root} {' '.join(clarity_args)}\n".encode())

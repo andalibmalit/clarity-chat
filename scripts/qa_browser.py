@@ -345,8 +345,16 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
     # BROWSER=true: `clarity ui` opens its redirect file with a command that does nothing.
     # The driver never loads that file (the agent can overwrite it first): it loads the link
     # Clarity printed. No downloads: SmolLM2 is fetched already. PYTHONUNBUFFERED: whatever
-    # Clarity prints reaches the transcript at once.
-    env = {**os.environ, "BROWSER": "true", "HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
+    # Clarity prints reaches the transcript at once. CLARITY_REQUIRE_LLAMA_CPP_DIR: Clarity
+    # reads ROOT/server.toml after the driver checks it, so it refuses any llama_cpp_dir
+    # but the checkout's, and an agent's rewrite can't choose the llama-server it runs.
+    env = {
+        **os.environ,
+        "BROWSER": "true",
+        "HF_HUB_OFFLINE": "1",
+        "PYTHONUNBUFFERED": "1",
+        "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
+    }
     clarity = subprocess.Popen(
         [str(program), "--root", str(root), "ui"],
         cwd=root,

@@ -466,6 +466,8 @@ Only these flags are allowed: the ones the shipped `server.toml` sets (`ctx-size
 
 Unless `n-gpu-layers` is 0, Clarity stops if llama.cpp puts the model on the CPU.
 
+When the environment variable `CLARITY_REQUIRE_LLAMA_CPP_DIR` is set, Clarity refuses a `server.toml` whose `llama_cpp_dir` resolves, links followed, to any folder but that one. Its value must be an absolute path. The QA drivers in `scripts/` set it to the checkout's `vendor/llama.cpp`: they check `server.toml`, then start Clarity, which reads the file again and runs the `llama-server` it names. No record logs the variable, since it can stop a start but can't change a reply.
+
 ## The library
 
 The documents Clarity searches live in `local/documents/NAME/`, four files each, and a fifth once a meaning search has read it:

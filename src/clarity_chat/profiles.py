@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import shlex
 import string
@@ -1237,13 +1238,34 @@ def load_server_config(root: Path) -> ServerConfig:
     timeout = data["startup_timeout_s"]
     if _number(timeout) is None or timeout <= 0:
         raise ConfigError(f"{where}: startup_timeout_s must be a positive number.")
+    llama_cpp_dir = (root / data["llama_cpp_dir"]).resolve()
+    check_required_llama_cpp_dir(llama_cpp_dir, where)
     return ServerConfig(
         path=path,
-        llama_cpp_dir=(root / data["llama_cpp_dir"]).resolve(),
+        llama_cpp_dir=llama_cpp_dir,
         llama_cpp_commit=check_commit(data["llama_cpp_commit"], f"{where}: llama_cpp_commit"),
         startup_timeout_s=float(timeout),
         flags=dict(flags),
     )
+
+
+REQUIRE_LLAMA_CPP_DIR = "CLARITY_REQUIRE_LLAMA_CPP_DIR"
+
+
+def check_required_llama_cpp_dir(llama_cpp_dir: Path, where: str) -> None:
+    """With CLARITY_REQUIRE_LLAMA_CPP_DIR set, llama_cpp_dir must be that folder. The QA
+    drivers set it: they check server.toml, then start Clarity outside the sandbox, and a
+    file rewritten in between would choose the llama-server Clarity runs."""
+    required = os.environ.get(REQUIRE_LLAMA_CPP_DIR)
+    if required is None:
+        return
+    if not Path(required).is_absolute():
+        raise ConfigError(f"{REQUIRE_LLAMA_CPP_DIR} must be an absolute path, got {required!r}.")
+    if llama_cpp_dir != Path(required).resolve():
+        raise ConfigError(
+            f"{where}: llama_cpp_dir resolves to {llama_cpp_dir}, but "
+            f"{REQUIRE_LLAMA_CPP_DIR} allows only {Path(required).resolve()}."
+        )
 
 
 def check_server_flags(flags: object, where: str) -> None:
