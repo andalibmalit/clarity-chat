@@ -154,6 +154,14 @@ TRANSFORMERS = {
             "profile": {"value": 0.5, "origin": "profile"},
         },
     },
+    "label_set": {  # /settings has it since v0.4.8 S2; the panel reads it since P2
+        "value": None,
+        "origin": "default",
+        "base": {"value": None, "origin": "default"},
+        "labels": [],
+        "sets": [],
+        "problem": None,
+    },
     "recommended": None,
     "not_applied": [
         {

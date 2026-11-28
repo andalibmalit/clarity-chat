@@ -33,7 +33,15 @@ from clarity_chat.documents import (
     summaries,
 )
 from clarity_chat.logs import LOG_NAME, list_chats, unreadable
-from clarity_chat.profiles import CALL_ID, CHAT_KEYS, ConfigError, Setting, profile_path
+from clarity_chat.profiles import (
+    CALL_ID,
+    CHAT_KEYS,
+    LABELS_FILE,
+    ConfigError,
+    Setting,
+    label_sets,
+    profile_path,
+)
 from clarity_chat.session import (
     CallOutcome,
     CancelledBeforeReply,
@@ -1276,14 +1284,23 @@ def _named(setting: Setting) -> dict[str, Any]:
 
 
 def label_set_view(session: Session) -> dict[str, Any]:
-    """The chat's label set as /settings has it (state 9), from its own state: no file read."""
+    """The chat's label set as /settings has it (state 9), from its own state, and the sets
+    the file has now, or why it can't be read, for the page's buttons (decision 11)."""
     conversation = session.conversation
     assert conversation is not None
     in_force = conversation.label_set
+    sets, problem = [], None
+    if (session.root / LABELS_FILE).is_file():  # no file is no problem: there's just no set
+        try:
+            sets = list(label_sets(session.root, "label_set"))
+        except ConfigError as e:
+            problem = str(e)
     return {
         **_named(in_force),
         "base": _named(conversation.label_base),
         "labels": in_force.value["labels"] if in_force.value else [],
+        "sets": sets,
+        "problem": problem,
     }
 
 

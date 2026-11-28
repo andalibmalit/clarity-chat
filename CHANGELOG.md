@@ -18,6 +18,7 @@ Two headings are Clarity's own, used when they apply:
 ### Changed
 - The bookmark's popover offers the label set in force: a button per label, pressed when the reply has that mark, with its definition always in view, then "Another label…" for a label outside the set. "Mark as interesting" isn't offered then. Without a set, the popover gains "Another label…" too. Compare's cards have the same. After a mark, the focus stays on the control used, and Tab past the popover closes it.
 - The page's message box doesn't send a message whose first word is `/` and a command's name, such as `/mark sunny`: the text stays in the box, and the line above it says where that control is on the page. `//` sends the message with one slash removed, as in the terminal. Other text, `/exit` and `/q` included, is sent as typed. `--json` is unchanged.
+- Settings has a Labels group, last before More settings: a button per set in `local/labels.toml`, the one in force pressed, its labels with their definitions, and "Back to …" when the chat changed it. Pressing the set in force again takes an edit to the file. `/settings`' `label_set` gains `sets` and `problem`, read from the file each time; a file Clarity can't read gives `problem` and doesn't stop `/settings`. Reset all puts the set back too. A row of buttons in Settings now wraps at a narrow width.
 
 ## [0.4.7] - 2026-11-28
 

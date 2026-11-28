@@ -246,7 +246,8 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .srow .l1 { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .srow .key { font-family: var(--mono); font-size: 13px; color: var(--ink); }
 .srow .gl, .srow .marks { font-size: 12px; color: var(--muted); line-height: 1.45; }
-.srow .ctl { display: flex; align-items: center; gap: 12px; }
+.srow .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.srow .ctl .btn { overflow-wrap: anywhere; } /* a set's long name (P2, should 11) */
 .srow .ctl input[type="range"] { flex: 1; accent-color: var(--accent); }
 .srow .num { width: 84px; flex: none; }
 .srow .num[aria-invalid="true"] { border: 2px solid var(--warn); }

@@ -109,6 +109,9 @@ SENTENCES = {
     "name.{place} To send it as a message, add one more / in front.",
     "box_marks": "Marks and notes are on the bookmark beside each reply.",
     "box_settings": "Settings are under the Settings button below the message box.",
+    # Settings' Labels section's first line (v0.4.8 P2, the design advisor's should 11).
+    "labels_keep": "A chat keeps a label set as it was when you chose it, and logs it. "
+    "Choose the set again to take an edit to local/labels.toml.",
     "stopped_counting": "Stopped counting {name}.",
     # A range of a file with no text in it: refused, never sent empty (the records finder, 3).
     "empty_excerpt": "{Units} {first} to {last} of {name} have no text Clarity can read.",

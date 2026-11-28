@@ -828,7 +828,7 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
 
 
 def label_set_in_force(settings: dict[str, Any]) -> dict[str, Any] | None:
-    """The popover's set (decision 10), from /settings, which reads no file: the chat's own."""
+    """The popover's set (decision 10), from /settings: the chat's own, not the file's."""
     view = settings["label_set"]
     return {"name": view["value"], "labels": view["labels"]} if view["value"] else None
 
@@ -1345,7 +1345,29 @@ def changed_names(settings: dict[str, Any]) -> list[str]:
     """What this chat changed, from /settings: for Reset all and the picker's count. The
     Documents rows count; ctx_size doesn't, as it has its own way back (S4)."""
     both = {**settings["settings"], **(settings.get("documents") or {})}
+    both["label_set"] = settings["label_set"]  # P2: its row is in the panel too
     return [name for name, setting in both.items() if setting["origin"] == "chat"]
+
+
+def labels_row(view: dict[str, Any]) -> dict[str, Any] | None:
+    """The Labels section's row (decision 11, state 27): a button per set in the file, the
+    one in force pressed, and its way back when this chat changed it. None when there's no
+    file, no set in force and nothing to say about the file."""
+    value, base = view["value"], view["base"]
+    if not (view["sets"] or value or view["problem"]):
+        return None
+    back = f"Back to {base['value']} ({base['origin']})" if base["value"] else "Back to no set"
+    return {
+        "name": "label_set",
+        "value": value,
+        "in_use": value or "no set",
+        "origin": view["origin"],
+        "help": SETTING_HELP["label_set"],
+        "choices": [(f"label_set {name}", name, name == value) for name in view["sets"]],
+        "buttons": [("label_set", back)] if view["origin"] == "chat" else [],
+        "labels": view["labels"],
+        "problem": view["problem"],
+    }
 
 
 CTX_PRESETS = (4096, 8192, 16384, 32768)  # decision 5: the four sizes the row offers
@@ -1376,7 +1398,7 @@ def choice_row(
 
 def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any]:
     """What the Settings panel draws, from /settings: Common, Documents (chat mode),
-    Steering, Probabilities (on Transformers), Context, More settings, and the Transformers
+    Steering, Probabilities (on Transformers), Context, Labels, More settings, and the Transformers
     lines from `not_applied`."""
     values = settings["settings"]
     model = (settings["recommended"] or {}).get("values", {})
@@ -1416,6 +1438,8 @@ def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any
         else None,
         "logprobs": setting_row("logprobs", values["logprobs"], model) if transformers else None,
         "more": [setting_row(n, values[n], model) for n in more],
+        "labels": labels_row(settings["label_set"]),
+        "labels_keep": SENTENCES["labels_keep"],
         "penalties_off": "penalties" not in samplers,
         "samplers": samplers,
         "samplers_origin": values["samplers"]["origin"],

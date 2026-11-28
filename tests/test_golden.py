@@ -124,7 +124,8 @@ def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_to
     session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
     session.resume(golden)
     none = {"value": None, "origin": "default"}
-    assert settings_view(session).get("label_set") == {**none, "base": none, "labels": []}
+    expected = {**none, "base": none, "labels": [], "sets": [], "problem": None}  # no file
+    assert settings_view(session).get("label_set") == expected
 
 
 def test_the_v0_2_0_golden_log_holds_every_new_record_type():

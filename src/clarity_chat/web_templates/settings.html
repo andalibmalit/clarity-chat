@@ -17,7 +17,10 @@
 <dl class="kv"><dt>Vector</dt><dd>{{ steering.file.rsplit("/", 1)[-1] }}</dd><dt>sha256</dt><dd>{{ steering.sha256[:12] }}</dd><dt>Blocks</dt><dd>{% if steering.layers %}{{ steering.layers[0] }} to {{ steering.layers[-1] }}{% else %}every block{% endif %}</dd></dl>
 {{ row(strength) }}{% endif %}{% if logprobs %}<h3 class="sh">Probabilities</h3>
 {{ row(logprobs, "While a reply is written, the scores take memory: about 0.4 MB per token for a model with a 100,000-token vocabulary.") }}{% endif %}{% if context %}<h3 class="sh">Context</h3>
-{{ row(context, memory) }}{% endif %}<details class="more" data-key="more"><summary>More settings <span class="d2">{{ more | map(attribute="name") | join(", ") }}{% if penalties_off %}, penalties{% endif %}, samplers</span></summary>
+{{ row(context, memory) }}{% endif %}{% if labels %}<h3 class="sh">Labels</h3>
+<p class="from">{{ labels_keep }}</p>
+{{ row(labels, labels.problem) }}{% if labels.labels %}<dl class="kv">{% for e in labels.labels %}<dt>{{ e.label }}</dt><dd>{{ e.definition | controls }}</dd>{% endfor %}</dl>
+{% endif %}{% endif %}<details class="more" data-key="more"><summary>More settings <span class="d2">{{ more | map(attribute="name") | join(", ") }}{% if penalties_off %}, penalties{% endif %}, samplers</span></summary>
 {% for r in more %}{{ row(r) }}{% endfor %}{% if penalties_off %}<p class="line">Penalties: off. This profile’s sampler list has no penalties step, so a penalty wouldn’t run.</p>
 {% endif %}<div class="srow" data-setting="samplers"><div class="l1"><span class="key">samplers</span><span class="tag">{{ samplers_origin }}</span></div><p class="line">Samplers that run, in order: {{ samplers | join(", ") }}</p>{% if transformers %}<p class="gl">The Transformers backend applies its samplers in a fixed order: {{ fixed_order | join(", ") }}.</p>{% endif %}</div><!-- row -->
 {% if unused %}<p class="line">Not used on Transformers: {{ unused | map(attribute="name") | join(", ") }}</p>
