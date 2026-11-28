@@ -235,6 +235,66 @@ def read_toml(path: Path) -> dict:
         raise ConfigError(f"{path}: {e}") from e
 
 
+LABELS_FILE = Path("local") / "labels.toml"  # the user's label sets; Clarity only reads it
+LABELS_MAX = 64 * 1024  # bytes, checked before the file is parsed
+CALL_ID = re.compile(r"call-[0-9a-f]{12}")  # as logs.new_id makes them
+# One rule for a set's name and a label: the documents' (O7, the owner, 2026-11-28).
+LABEL_RULE = (
+    "A set's name and a label are 1 to 64 characters: a to z, 0 to 9, - and _, starting "
+    "with a letter or a digit."
+)
+
+
+def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
+    """The label sets in `root`'s local/labels.toml, in the file's order (G4): each a list
+    of {"label", "definition"}. Read whole each time, never written (v0.4.8 decision 1)."""
+    path = root / LABELS_FILE
+    if not path.is_file():
+        raise ConfigError(
+            f"{where}: label_set needs {LABELS_FILE.as_posix()}, and there isn't one. It holds "
+            "one table per set, with a line for each label and its definition."
+        )
+
+    def refused(reason: str) -> ConfigError:
+        file = LABELS_FILE.as_posix()
+        return ConfigError(f"{file} isn't a label file Clarity can read: {reason.rstrip('.')}.")
+
+    try:
+        with path.open("rb") as f:
+            data = f.read(LABELS_MAX + 1)  # never more, whatever the file grows to
+    except OSError as e:
+        raise refused(e.strerror or str(e)) from e
+    if len(data) > LABELS_MAX:
+        raise refused("it is larger than 64 KB")
+    try:
+        parsed = tomllib.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError) as e:  # bad TOML or UTF-8, nested too deeply
+        raise refused(str(e)) from e
+    if not parsed:
+        raise refused("it has no sets")
+    out: dict[str, list[dict[str, str]]] = {}
+    for name, labels in parsed.items():
+        if not isinstance(labels, dict):
+            raise refused(f"{shown(name)} isn't a table")
+        if not LIBRARY_NAME.fullmatch(name):
+            raise refused(f"{shown(name)}: {LABEL_RULE}")
+        if not labels:
+            raise refused(f"{name} has no labels")
+        for label, definition in labels.items():
+            if not LIBRARY_NAME.fullmatch(label):
+                raise refused(f"{name}.{shown(label)}: {LABEL_RULE}")
+            if CALL_ID.fullmatch(label):  # `/mark call-…` names a call (O1)
+                raise refused(f"{name}: {label} looks like a call ID")
+            if not isinstance(definition, str) or definition.splitlines() not in ([], [definition]):
+                raise refused(f"{name}.{label}'s definition must be one line of text")
+        out[name] = [{"label": k, "definition": v} for k, v in labels.items()]
+    return out
+
+
+def label_in_set(labels: list[dict[str, str]], label: str) -> bool:
+    return any(entry["label"] == label for entry in labels)
+
+
 def find_root(start: Path | None = None) -> Path:
     """The project folder: the nearest one (from `start` upwards) holding defaults.toml."""
     here = (start or Path.cwd()).resolve()

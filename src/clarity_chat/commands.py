@@ -33,7 +33,7 @@ from clarity_chat.documents import (
     summaries,
 )
 from clarity_chat.logs import LOG_NAME, list_chats, unreadable
-from clarity_chat.profiles import CHAT_KEYS, ConfigError, profile_path
+from clarity_chat.profiles import CALL_ID, CHAT_KEYS, ConfigError, profile_path
 from clarity_chat.session import (
     CallOutcome,
     CancelledBeforeReply,
@@ -200,9 +200,6 @@ class Commands:
             on_text=lambda text: emit({"event": "text", "text": text}), cancel=self.cancel_event
         )
         return {"call": outcome.record, "warnings": outcome.warnings}
-
-
-CALL_ID = re.compile(r"call-[0-9a-f]{12}")  # as logs.new_id makes them
 
 
 def target(c: Commands, args: str) -> tuple[dict[str, Any] | None, str]:
