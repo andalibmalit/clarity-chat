@@ -3,12 +3,14 @@ a session once, send one step per command and read that step's shot before choos
 then stop. Offline: Clarity and Chrome are fakes, and the session runs in a thread where
 `--session start` would put it in the background. The driver runs outside the sandbox, so the
 refusals and limits of step-list mode hold here too, and nothing in DIR/session/ is read
-through a link."""
+through a link. Clarity's process is a fake too, but its output goes through the driver's own
+`clarity_ui`, which takes the link from it."""
 
 from __future__ import annotations
 
 import contextlib
 import importlib.util
+import io
 import json
 import os
 import threading
@@ -23,6 +25,8 @@ assert spec and spec.loader
 qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)
 real_session = qa.qa_session()
+KEY = "abcDEF_-123xyz"  # made up; the real one is secrets.token_urlsafe(32)
+LINK = f"http://127.0.0.1:8765/#key={KEY}"
 
 
 class FakeError(Exception):
@@ -33,13 +37,16 @@ class FakePage:
     """What a session uses of a Playwright page. `#missing` matches nothing; `#noisy` logs a
     console error and a blocked request, as the real page's handlers would."""
 
-    def __init__(self, log):
+    def __init__(self, log, world):
         self.log = log
+        self.world = world
         self.done = []
         self.keyboard = self
 
     def goto(self, url):
         self.done.append(("goto", url))
+        if self.world.goto_fails:  # as Playwright's error names the address
+            raise FakeError(f"net::ERR_CONNECTION_REFUSED at {url}")
 
     def wait_for_selector(self, selector, **kwargs):
         pass
@@ -47,6 +54,8 @@ class FakePage:
     def click(self, selector):
         if selector == "#missing":
             raise FakeError(f"no element matches {selector}")
+        if selector == "#leaky":  # an error naming the page's address, key included
+            raise FakeError(f"navigation to {LINK} was interrupted")
         if selector == "#noisy":
             self.log.error("console error: a made-up failure")
             self.log.blocked("https://example.com/")
@@ -54,6 +63,9 @@ class FakePage:
 
     def press(self, key):
         self.done.append(("press", key))
+
+    def reload(self):
+        self.done.append(("reload", ""))
 
     def screenshot(self, full_page=False):
         return b"png"
@@ -83,6 +95,28 @@ class FakeSession:
         root.mkdir(parents=True, exist_ok=True)
 
 
+class FakeClarity:
+    """`clarity --root ROOT ui`'s process: it prints what the world says, and stops on SIGINT."""
+
+    def __init__(self, world):
+        self.world = world
+        self.stdout = io.StringIO(world.clarity_prints)
+        self.returncode = None
+
+    def poll(self):
+        return 0 if self.world.clarity_exited else None
+
+    def send_signal(self, signum):
+        self.world.clarity_exited = True
+
+    def wait(self, timeout=None):
+        self.returncode = 0
+        return 0
+
+    def kill(self):
+        self.world.clarity_exited = True
+
+
 class Child:
     """The background process `start` spawns: here a thread running the driver's `run`."""
 
@@ -107,25 +141,24 @@ class World:
         self.children = []
         self.page = None
         self.clarity_exited = False
+        self.clarity_prints = (
+            f"Clarity is at {LINK}\n(the link works until Clarity stops). Enter opens it again; "
+            "Ctrl-C stops Clarity.\n"
+        )
+        self.goto_fails = False
 
     def popen(self, argv, **kwargs):
+        if Path(argv[0]).name == "clarity":
+            assert argv[1:] == ["--root", str(self.root.resolve()), "ui"], argv
+            return FakeClarity(self)
         script, *rest = argv[1:]
         assert Path(script) == REPO / "scripts" / "qa_browser.py", argv  # only the session
         self.children.append((argv, kwargs, child := Child(rest)))
         return child
 
     @contextlib.contextmanager
-    def clarity_ui(self, root, log):
-        log.write("Clarity is at http://127.0.0.1:8765/#key=…\n")
-        yield self
-        log.write("\n[qa: clarity ui exited with status 0]\n")
-
-    def poll(self):  # Clarity's process
-        return 0 if self.clarity_exited else None
-
-    @contextlib.contextmanager
     def chrome(self, log):
-        self.page = FakePage(log)
+        self.page = FakePage(log, self)
         yield self.page
 
     def ended(self, within=5.0):
@@ -150,7 +183,6 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(qa, "qa_session", lambda: FakeSession)
     monkeypatch.setattr(qa.signal, "signal", lambda *args: None)  # the session is a thread here
     monkeypatch.setattr(qa.subprocess, "Popen", world.popen)
-    monkeypatch.setattr(qa, "clarity_ui", world.clarity_ui)
     monkeypatch.setattr(qa, "chrome", world.chrome)
     monkeypatch.setattr(qa, "page_error", lambda: FakeError)
     yield world
@@ -181,8 +213,7 @@ def test_start_returns_once_the_page_has_loaded_and_prints_the_first_screen(worl
     argv, kwargs, _ = world.children[0]
     assert argv[-2:] == ["--session", "run"]  # the session itself, in the background
     assert kwargs["start_new_session"] is True  # not stopped with the agent's shell
-    redirect = world.root.resolve() / "local" / "clarity-open.html"
-    assert world.page.done == [("goto", redirect.as_uri())]
+    assert world.page.done == [("goto", LINK)]  # the link Clarity printed
     assert stop(world) == 0
     assert world.ended()
 
@@ -323,7 +354,80 @@ def test_step_list_mode_still_runs_its_steps(world):
     steps = world.root.parent / "steps.txt"
     steps.write_text("click #ok\nshot after\n", encoding="utf-8")
     assert run(["--root", world.root, "--out", world.out, "--steps", steps]) == 0
-    assert world.page.done[1:] == [("click", "#ok")]
+    assert world.page.done == [("goto", LINK), ("click", "#ok")]
     assert (world.out / "02-after.png").is_file()
     assert world.children == []
     assert not os.path.lexists(world.out / "session")
+
+
+# --- the first page, and the link's key (the v0.4.8 safety read's must 1 and 2) ----------
+
+
+def test_the_redirect_file_is_never_loaded_even_when_overwritten(world, capsys):
+    """Clarity writes ROOT/local/clarity-open.html, which the sandboxed agent can overwrite
+    before Chrome, outside the sandbox, opens it. The driver loads the link Clarity printed
+    instead, so whatever the file holds never runs."""
+    (world.root / "local").mkdir(parents=True)
+    planted = world.root / "local" / "clarity-open.html"
+    planted.write_text("<script>/* an agent's page */</script>", encoding="utf-8")
+    assert start(world) == 0, capsys.readouterr()
+    assert step(world, "reload") == 0
+    gotos = [url for verb, url in world.page.done if verb == "goto"]
+    assert gotos == [LINK], gotos
+    assert stop(world) == 0
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "Clarity is at file:///elsewhere/page.html#key=abc\n",
+        "Clarity is at http://127.0.0.1:8765.example.com/#key=abc\n",
+        "Clarity is at http://127.0.0.1:8765/\n",  # no key: not the link Clarity prints
+    ],
+)
+def test_a_link_that_isn_t_clarity_s_own_is_never_loaded(world, capsys, printed):
+    world.clarity_prints = printed
+    code = start(world)
+    assert world.page is None or world.page.done == [], world.page.done
+    assert code != 0
+    assert world.ended()
+
+
+def secret_free(world, captured) -> None:
+    """The key is nowhere the agent reads: the transcript, the replies, how the session
+    ended, and what the commands printed."""
+    texts = {"stdout and stderr": captured.out + captured.err}
+    for path in [world.out / "transcript.txt", *(world.out / "session").iterdir()]:
+        texts[path.name] = path.read_text(encoding="utf-8")
+    for name, text in texts.items():
+        assert KEY not in text, name
+
+
+def test_a_failed_step_s_error_reaches_no_reply_or_transcript_with_the_key(world, capsys):
+    assert start(world) == 0
+    assert step(world, "click #leaky") == 1
+    assert stop(world) == 0
+    assert world.ended()
+    captured = capsys.readouterr()
+    assert "navigation to http://127.0.0.1:8765/#key=… was interrupted" in captured.out
+    secret_free(world, captured)
+
+
+def test_a_failed_first_load_names_the_address_without_its_key(world, capsys):
+    world.goto_fails = True
+    assert start(world) == 1
+    assert world.ended()
+    captured = capsys.readouterr()
+    assert "ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/#key=…" in captured.out
+    secret_free(world, captured)
+
+
+def test_the_transcript_never_holds_the_key(tmp_path):
+    """Every line goes through Transcript.write, Clarity's output included."""
+    with (tmp_path / "transcript.txt").open("w", encoding="utf-8") as file:
+        log = qa.Transcript(file)
+        log.write(f"[qa: the first load failed: at {LINK} (x)]\n")
+        log.error(f"page error: {LINK}")
+    text = (tmp_path / "transcript.txt").read_text(encoding="utf-8")
+    assert KEY not in text
+    assert text.count("#key=…") == 2

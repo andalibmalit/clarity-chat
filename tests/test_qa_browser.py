@@ -195,8 +195,14 @@ def test_each_path_must_be_below_notes_qa(tmp_path, monkeypatch, which):
     [
         ("http://127.0.0.1:8765/", True),
         ("http://127.0.0.1:8765/events", True),
-        ("file:///tmp/clarity-open.html", True),
         ("data:text/plain,x", True),
+        ("blob:http://127.0.0.1:8765/3f2a", True),  # a Download's file
+        ("about:blank", True),
+        # The v0.4.8 safety read's must 1: a file the agent wrote, run outside the sandbox.
+        ("file:///tmp/clarity-open.html", False),
+        ("file:///Users/someone/.ssh/", False),
+        ("javascript:alert(1)", False),
+        ("ftp://127.0.0.1:8765/", False),
         ("https://github.com/andalibmalit/clarity-chat/tree/main/docs", False),
         ("http://127.0.0.1:8080/", False),
         ("http://127.0.0.1:8765.example.com/", False),
