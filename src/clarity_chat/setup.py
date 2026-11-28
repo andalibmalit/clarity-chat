@@ -31,6 +31,7 @@ from clarity_chat.profiles import (
     ConfigError,
     ModelEntry,
     ServerConfig,
+    check_required_llama_cpp_dir,
     load_models,
     load_server_config,
     shell_folder,
@@ -152,6 +153,8 @@ class Setup:
         # and setup must see one to leave it alone (Checkpoint 1's S7).
         written = tomllib.loads((root / "server.toml").read_text(encoding="utf-8"))
         self.source = Path(os.path.normpath(root / written["llama_cpp_dir"]))
+        # The variable again: the file may have changed since load_server_config checked it.
+        check_required_llama_cpp_dir(self.source.resolve(), str(root / "server.toml"))
         self.partial = self.source.parent / f"{self.source.name}.partial"
         self.named = Path(os.path.relpath(self.source, root)).as_posix()  # as a sentence says it
 
