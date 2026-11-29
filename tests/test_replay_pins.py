@@ -290,3 +290,21 @@ def test_the_refusal_lists_the_tokenizer_pins_with_their_own_values(
     status, out, _ = replay(monkeypatch, tiny_tokenizer, root, log, call_id, capsys)
     assert "tokenizer_repo test/tok" in out.err and f"tokenizer_revision {'e' * 40}" in out.err
     assert f"repo test/tiny; revision {PINS['revision']}" in out.err
+
+
+def test_replay_shows_a_logged_model_name_s_control_character_escaped(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
+    """Fix review 2: the "Replayed on" line names the call's model from the log, which may
+    be another person's."""
+    root, log, call_id = logged
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        if row["type"] == "call":
+            row["model"]["name"] = "ti\x1bny"
+    log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    models_toml(root, "renamed")
+    set_lock(root, renamed=SHA)
+    status, out, _ = replay(monkeypatch, tiny_tokenizer, root, log, call_id, capsys)
+    assert "(the call used ti⟨U+001B⟩ny)." in out.out, (status, out.out, out.err)
+    assert "\x1b" not in out.out

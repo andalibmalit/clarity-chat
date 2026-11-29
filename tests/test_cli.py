@@ -238,6 +238,43 @@ def test_title_and_chats_in_the_terminal(loop, fetched_root, capsys):
     assert "Made-up greeting" in capsys.readouterr().out
 
 
+def test_clarity_chats_shows_a_title_s_control_character_escaped(loop, fetched_root, capsys):
+    """Fix review 2: a log's title (here a /title; a first message is the same) reached the
+    terminal raw."""
+    from clarity_chat import cli
+
+    chat, _, _ = loop
+    chat.handle("Hi")
+    chat.handle("/title a\x1b b")
+    capsys.readouterr()
+    assert cli.main(["--root", str(fetched_root), "chats"]) == 0
+    out = capsys.readouterr().out
+    assert "a⟨U+001B⟩ b" in out, out
+    assert "\x1b" not in out
+
+
+def test_clarity_chats_shows_a_description_s_control_character_escaped(
+    fetched_root, tiny_tokenizer, capsys
+):
+    """Fix review 2: the logged profile's description reached the terminal raw."""
+    from clarity_chat import cli
+    from clarity_chat.session import Session
+    from tests.conftest import TEXT_PROFILE
+    from tests.fakes import FakeBackend
+
+    toml = 'description = "made \\u001b up"\n' + TEXT_PROFILE
+    (fetched_root / "profiles" / "described.toml").write_text(toml, encoding="utf-8")
+    backend = FakeBackend([" R."], tokenizer=tiny_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    session.new_conversation("described")
+    session.say("Hi")
+    session.close()
+    assert cli.main(["--root", str(fetched_root), "chats"]) == 0
+    out = capsys.readouterr().out
+    assert "described: made ⟨U+001B⟩ up" in out, out
+    assert "\x1b" not in out
+
+
 def test_redirected_output_is_utf8_whatever_the_locale(loop, fetched_root, monkeypatch):
     """Windows writes pipes and files in its ANSI code page, which can't hold every title."""
     import io
