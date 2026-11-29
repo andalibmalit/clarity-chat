@@ -98,9 +98,10 @@ SHOWN_CONTROLS = {
 
 
 def visible_controls(text: str) -> str:
-    """Text as the terminal shows it in /prompt, /history and the streamed reply, in the
-    page's notation: each of SHOWN_CONTROLS as ⟨U+001B⟩, so text from a prompt or a model
-    can't rewrite the terminal. The text sent, logged and given by --json stays exact."""
+    """Text as the terminal shows it in every line of a chat and of `clarity mark`, in the
+    page's notation: each of SHOWN_CONTROLS as ⟨U+001B⟩, so text from a prompt, a model or a
+    log (a mark's label) can't rewrite the terminal. The text sent, logged and given by
+    --json stays exact."""
     return text.translate(SHOWN_CONTROLS)
 
 
@@ -590,12 +591,14 @@ class ChatLoop:
         attach: dict[str, Any] | None = None,
     ) -> None:
         """`read(default)` returns one input, prefilled with `default` (for /edit).
-        `resume`: a log to continue instead of starting with `profile_name`."""
+        `resume`: a log to continue instead of starting with `profile_name`. Everything
+        written goes through visible_controls, so no line (a label from a resumed log, say)
+        sends the terminal a control character."""
         self.session = session
         self.profile_name = profile_name
         self.resume = resume
         self.read = read
-        self.write = write
+        self.write: Callable[[str], None] = lambda text: write(visible_controls(text))
         self.draft = ""  # prefilled in the next input
         self.listed = False  # the waiting line was just printed: not again before the prompt
         self.commands = Commands(session)
@@ -861,7 +864,7 @@ class ChatLoop:
 
     def on_event(self, event: dict[str, Any]) -> None:
         if event["event"] == "text":
-            self.write(visible_controls(event["text"]))
+            self.write(event["text"])
         elif event["event"] == "reply_start" and event["n"] > 1:
             gap = "\n\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")
@@ -1139,9 +1142,9 @@ def cmd_annotate(log_path: Path, kind: str, call_id: str, text: str) -> int:
 
     warnings: list[str] = []
     records = annotate_log(log_path, kind, call_id, text, say_if_torn(log_path), warnings.append)
-    print(f"{annotated(records)} ({records[0]['turn_id']}) in {log_path}.")
+    print(visible_controls(f"{annotated(records)} ({records[0]['turn_id']}) in {log_path}."))
     for warning in warnings:  # after the mark is made: a warning, not a refusal
-        print(f"! {warning}")
+        print(visible_controls(f"! {warning}"))
     return 0
 
 
@@ -1566,7 +1569,7 @@ def run_command(args: argparse.Namespace) -> int:
             return cmd_document(root, args)
     except (ConfigError, BackendError) as e:
         said = outside_chat(e).terminal if isinstance(e, SearchRefused) else e
-        print(f"clarity: {said}", file=sys.stderr)
+        print(visible_controls(f"clarity: {said}"), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("\nclarity: interrupted", file=sys.stderr)

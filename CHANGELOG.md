@@ -21,6 +21,9 @@ Two headings are Clarity's own, used when they apply:
 - The page's message box doesn't send a message whose first word is `/` and a command's name, such as `/mark sunny`: the text stays in the box, and the line above it says where that control is on the page. `//` sends the message with one slash removed, as in the terminal. Other text, `/exit` and `/q` included, is sent as typed. `--json` is unchanged.
 - Settings has a Labels group, last before More settings: a button per set in `local/labels.toml`, the one in force pressed, its labels with their definitions, and "Back to …" when the chat changed it. Pressing the set in force again takes an edit to the file. `/settings`' `label_set` gains `sets` and `problem`, read from the file each time; a file Clarity can't read gives `problem` and doesn't stop `/settings`. Reset all puts the set back too. A row of buttons in Settings now wraps at a narrow width.
 
+### Fixed
+- The terminal printed a mark's label raw in the Marked and Unmarked lines, `/compare`, `/branches all` and `/unmark`'s refusal, in a chat and from `clarity mark`, so a label holding ESC, typed or read from a resumed log, could rewrite the screen. Every line a chat or `clarity mark` prints, and every refusal on the command line, now shows a control character as ⟨U+001B⟩, as `/prompt` and `/history` do.
+
 ## [0.4.7] - 2026-11-28
 
 Live tests on an M2 Max (macOS), 2026-11-27, every tier at commit `e1ee1a1` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 200 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 30 passed (none skipped, the four Gemma 4 tests among them), `-m olmo` 14 passed and `-m llama` 5 passed.
