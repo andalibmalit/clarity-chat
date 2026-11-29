@@ -801,15 +801,20 @@ def test_the_guide_s_lines_print_the_set_each_mark_was_made_under(
 
 
 def unsearchable(monkeypatch) -> None:
-    """local/ can't be searched: is_file raises on labels.toml (whole-branch could 2), as
-    Python 3.13 does for a file in a folder without search permission."""
-    real = Path.is_file
+    """local/ can't be searched (whole-branch could 2): stat raises PermissionError on
+    labels.toml. is_file says False, as Python 3.14 does there; 3.13 raises instead (fix
+    review should 1), so a check through is_file is wrong on one version or the other."""
+    real_stat, real_is_file = Path.stat, Path.is_file
 
-    def is_file(self: Path, *args: Any, **kwargs: Any) -> bool:
+    def stat(self: Path, *args: Any, **kwargs: Any) -> Any:
         if self.name == "labels.toml":
             raise PermissionError(13, "Permission denied")
-        return real(self, *args, **kwargs)
+        return real_stat(self, *args, **kwargs)
 
+    def is_file(self: Path, *args: Any, **kwargs: Any) -> bool:
+        return False if self.name == "labels.toml" else real_is_file(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat)
     monkeypatch.setattr(Path, "is_file", is_file)
 
 
@@ -897,6 +902,77 @@ def test_history_quotes_a_label_with_a_space_or_a_comma(text_chat):
         terminal(session, line)
     marks = [row for row in terminal(session, "/history").splitlines() if "marked:" in row]
     assert marks == ["  marked: 'sunny cloudy', 'a,b', windy, \"it's\""]
+
+
+def marked_twice(session: Session) -> str:
+    """A reply marked "sunny cloudy" (one label) and windy; its call ID."""
+    session.say("Hi")
+    for line in ("/mark sunny cloudy", "/mark windy"):
+        terminal(session, line)
+    return records(session, "call")[-1]["call_id"]
+
+
+def test_the_unmark_refusal_quotes_a_label_with_a_space(text_chat):
+    """Fix review could 1: "sunny cloudy, windy" read as three marks, so /unmark sunny
+    then failed."""
+    session, _ = text_chat
+    marked_twice(session)
+    said = terminal(session, "/unmark")
+    assert said == "! This reply has marks 'sunny cloudy', windy. Name the one to remove.\n"
+
+
+def test_compare_quotes_a_label_with_a_space(text_chat):
+    """Fix review could 1."""
+    session, _ = text_chat
+    call = marked_twice(session)
+    terminal(session, "/regen")
+    (row,) = [line for line in terminal(session, "/compare").splitlines() if call in line]
+    assert "marked 'sunny cloudy', windy: " in row, row
+
+
+def test_branches_all_quotes_a_label_with_a_space(text_chat):
+    """Fix review could 1: the marked replies under /branches all."""
+    session, _ = text_chat
+    marked_twice(session)
+    terminal(session, "/regen")
+    shown = terminal(session, "/branches all").splitlines()
+    marked = shown[shown.index("Marked replies, newest mark first:") + 1 :]
+    assert [line.split("  ", 2)[-1] for line in marked] == ["'sunny cloudy', windy: ' R0.'"]
+
+
+def test_marked_and_unmarked_quote_a_label_with_a_space(text_chat):
+    """Fix review could 1: the confirmations, which `clarity mark` prints too."""
+    session, _ = text_chat
+    session.say("Hi")
+    call = records(session, "call")[-1]["call_id"]
+    said = [terminal(session, f"/{kind} sunny cloudy") for kind in ("mark", "unmark")]
+    assert said == [f"Marked {call} 'sunny cloudy'.\n", f"Unmarked {call} 'sunny cloudy'.\n"]
+
+
+def test_a_quoted_label_keeps_its_backslash(text_chat):
+    """Fix review could 2: quoted, not escaped; repr doubled the backslash."""
+    session, _ = text_chat
+    session.say("Hi")
+    terminal(session, "/mark back\\ x")
+    marks = [row for row in terminal(session, "/history").splitlines() if "marked:" in row]
+    assert marks == ["  marked: 'back\\ x'"]
+
+
+def test_a_quoted_label_shows_a_control_character_as_the_reference_says(text_chat):
+    """Fix review could 2: ⟨U+001B⟩, as /prompt and /history show one, not repr's \\x1b."""
+    session, _ = text_chat
+    session.say("Hi")
+    terminal(session, "/mark a\x1b b")
+    marks = [row for row in terminal(session, "/history").splitlines() if "marked:" in row]
+    assert marks == ["  marked: 'a⟨U+001B⟩ b'"]
+
+
+def test_help_s_set_line_says_no_value_before_label_set(text_chat):
+    """Fix review could 3: "no value: back to the profile's" isn't label_set's rule, which
+    goes back to the set the chat started with."""
+    session, _ = text_chat
+    (line,) = [r for r in terminal(session, "/help").splitlines() if r.startswith("  /set NAME")]
+    assert line.index("(no value: back to the profile's)") < line.index("label_set NAME"), line
 
 
 def test_the_reference_s_mark_row_says_a_call_id_first_word_names_a_call(text_chat):
