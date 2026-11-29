@@ -985,3 +985,90 @@ def test_the_reference_s_mark_row_says_a_call_id_first_word_names_a_call(text_ch
     reference = (Path(__file__).parents[1] / "docs" / "reference.md").read_text(encoding="utf-8")
     (row,) = [line for line in reference.splitlines() if line.startswith("| `/mark ")]
     assert "A first word shaped like a call ID names a call" in row, row
+
+
+# --- a label's control characters reach the terminal as ⟨U+001B⟩ (close-wave ruling)
+
+ESC = "a\x1b b"  # a mark's label holding ESC, which a log can carry into a resumed chat
+SHOWN_ESC = "'a⟨U+001B⟩ b'"
+
+
+def resumed_with_esc(root: Path, tokenizer: Any) -> tuple[Session, str]:
+    """A weather chat whose reply is marked ESC and windy, resumed from its log alone."""
+    labels(root)
+    profile(root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
+    session, _ = session_on(root, tokenizer, "labelled")
+    session.say("Hi")
+    for line in (f"/mark {ESC}", "/mark windy"):
+        terminal(session, line)
+    assert session.conversation is not None
+    call_id = records(session, "call")[-1]["call_id"]
+    fresh, _, error = resumed(root, tokenizer, session.conversation.log.path)
+    assert error is None, error
+    return fresh, call_id
+
+
+def after_regen(session: Session, line: str) -> str:
+    terminal(session, "/regen")
+    return terminal(session, line)
+
+
+ESCAPED = {  # the line typed in the resumed chat, how it's run, and what the terminal says
+    "/unmark's refusal": (
+        "/unmark",
+        terminal,
+        f"! This reply has marks {SHOWN_ESC}, windy. Name the one to remove.\n",
+    ),
+    "Unmarked": (f"/unmark {ESC}", terminal, "Unmarked {call} " + SHOWN_ESC + ".\n"),
+    "Marked, and the warning": (  # the warning already wrote it as shown() does
+        "/mark a\x1b c",
+        terminal,
+        "Marked {call} 'a⟨U+001B⟩ c'.\n! " + outside("a\\x1b c") + "\n",
+    ),
+    "/compare": ("/compare", after_regen, f"marked {SHOWN_ESC}, windy: "),
+    "/branches all": ("/branches all", after_regen, f"{SHOWN_ESC}, windy: ' R0.'"),
+}
+
+
+@pytest.mark.parametrize("where", list(ESCAPED))
+def test_a_label_s_control_character_reaches_the_chat_s_terminal_escaped(
+    fetched_root, tiny_tokenizer, where
+):
+    fresh, call_id = resumed_with_esc(fetched_root, tiny_tokenizer)
+    line, run, expected = ESCAPED[where]
+    said = run(fresh, line)
+    assert expected.format(call=call_id) in said, said
+    assert "\x1b" not in said
+
+
+def test_clarity_mark_prints_a_label_s_control_character_escaped(text_chat, capsys):
+    """The Marked line and its warning, as `clarity mark` prints them."""
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    call_id = records(session, "call")[-1]["call_id"]
+    lines = review(path, call_id, ESC, capsys)
+    turn_id = records(session, "call")[-1]["turn_id"]
+    assert lines == [
+        f"Marked {call_id} {SHOWN_ESC} ({turn_id}) in {path}.",
+        f"! {outside('a\\x1b b')}",
+    ]
+
+
+def test_clarity_mark_s_refusal_shows_a_logged_label_s_control_character_escaped(text_chat, capsys):
+    """`clarity mark --remove` names the log's labels when it can't tell which to remove."""
+    from clarity_chat import cli
+
+    session, _ = text_chat
+    session.say("Hi")
+    for line in (f"/mark {ESC}", "/mark windy"):
+        terminal(session, line)
+    assert session.conversation is not None
+    call_id = records(session, "call")[-1]["call_id"]
+    capsys.readouterr()
+    assert cli.main(["mark", "--remove", str(session.conversation.log.path), call_id]) == 1
+    err = capsys.readouterr().err
+    assert f"has marks {SHOWN_ESC}, windy." in err, err
+    assert "\x1b" not in err
