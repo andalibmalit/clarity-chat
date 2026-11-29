@@ -34,6 +34,7 @@ from clarity_chat.logs import torn_message
 from clarity_chat.profiles import (
     NAME_RULE,
     ConfigError,
+    as_listed,
     find_root,
     load_models,
     load_server_config,
@@ -270,12 +271,6 @@ def attached_lines(attachments: list[dict[str, Any]]) -> list[str]:
     ]
 
 
-def as_listed(label: str) -> str:
-    """A label in a list of them: quoted when a space, a comma or a quote in it would read
-    as two labels or none (QA's finding 3)."""
-    return repr(label) if any(c.isspace() or c in ",'\"" for c in label) else label
-
-
 def format_history(result: dict[str, Any]) -> str:
     """The conversation on the current branch, one block per turn, marks and notes under
     each reply."""
@@ -369,7 +364,7 @@ def format_branch_ends(result: dict[str, Any]) -> str:
     if result["marked"]:
         lines.append("Marked replies, newest mark first:")
     for reply in result["marked"]:
-        labels = ", ".join(m["label"] for m in reply["marks"])
+        labels = ", ".join(as_listed(m["label"]) for m in reply["marks"])
         texts = "; ".join(n["text"] for n in reply["notes"])
         note = f" (note: {short(texts, 40)})" if texts else ""
         lines.append(f"   {reply['turn_id']}  {labels}{note}: {short(reply['text'], 50)}")
@@ -384,7 +379,7 @@ def format_compare(result: dict[str, Any]) -> str:
     for r in result["replies"]:
         star = "*" if r["current"] else " "
         group = f", group {r['group'] + 1}" if len(groups) > 1 else ""
-        labels = ", ".join(m["label"] for m in r["marks"])
+        labels = ", ".join(as_listed(m["label"]) for m in r["marks"])
         lines.append(
             f" {star} {r['k']}. {r['call_id']}  seed {r['seed']}{group}, stop {r['stop_type']}"
             f"{f', marked {labels}' if labels else ''}: {short(r['text'], 50)}"
@@ -1134,7 +1129,7 @@ def annotated(records: list[dict[str, Any]]) -> str:
     if first["type"] == "note":
         done = "Replaced the note on" if first.get("replaces") else "Noted"
         return f"{done} {first['call_id']}"
-    labels = ", ".join(dict.fromkeys(r["label"] for r in records))
+    labels = ", ".join(dict.fromkeys(as_listed(r["label"]) for r in records))
     return f"{'Marked' if first['type'] == 'mark' else 'Unmarked'} {first['call_id']} {labels}"
 
 

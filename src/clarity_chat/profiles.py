@@ -11,6 +11,7 @@ import math
 import os
 import re
 import shlex
+import stat
 import string
 import sys
 import tomllib
@@ -247,13 +248,32 @@ LABEL_RULE = (
 )
 
 
+def is_regular_file(path: Path) -> bool:
+    """Whether path is a file, by stat: no such path is False, and any other OSError (a
+    folder Clarity can't search) is raised. Path.is_file can't tell those apart the same
+    way on every Python: 3.13 raises, 3.14 says False (fix review should 1)."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
 def labels_file_present(root: Path) -> bool:
     """Whether root has local/labels.toml. A folder Clarity can't search counts as one, so
     label_sets says why (whole-branch could 2)."""
     try:
-        return (root / LABELS_FILE).is_file()
+        return is_regular_file(root / LABELS_FILE)
     except OSError:
         return True
+
+
+def as_listed(label: str) -> str:
+    """A label in a list of them: quoted when a space, a comma or a quote in it would read
+    as two labels or none (QA's finding 3), in double quotes when it holds an apostrophe.
+    Quoted, not escaped: a control character is left for visible_controls (could 2)."""
+    if not any(c.isspace() or c in ",'\"" for c in label):
+        return label
+    return f'"{label}"' if "'" in label else f"'{label}'"
 
 
 def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
@@ -266,7 +286,7 @@ def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
         return ConfigError(f"{file} isn't a label file Clarity can read: {reason.rstrip('.')}.")
 
     try:
-        present = path.is_file()
+        present = is_regular_file(path)
     except OSError as e:  # local/ can't be searched (whole-branch could 2)
         raise refused(e.strerror or str(e)) from e
     if not present:

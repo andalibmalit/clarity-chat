@@ -91,6 +91,7 @@ from clarity_chat.profiles import (
     Profile,
     ServerConfig,
     Setting,
+    as_listed,
     check_backend_settings,
     check_chat_setting,
     check_label_snapshot,
@@ -2765,7 +2766,8 @@ def annotate_call(
     if text:
         marks = [m for m in marks if m["label"] == text]
     elif len(labels) > 1:
-        raise ConfigError(f"This reply has marks {', '.join(labels)}. Name the one to remove.")
+        listed = ", ".join(as_listed(label) for label in labels)
+        raise ConfigError(f"This reply has marks {listed}. Name the one to remove.")
     if not marks:
         raise ConfigError(f"This reply has no mark {text}." if text else "This reply has no mark.")
     # One unmark per mark; for marks from before mark IDs, one per label covers them all.

@@ -1402,8 +1402,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "set": Command(
         "/set NAME [VALUE]",
-        "change a setting for this chat, or its label set with label_set NAME "
-        "(no value: back to the profile's)",
+        "change a setting for this chat (no value: back to the profile's), or its label set "
+        "with label_set NAME",
         _set,
     ),
     "regen": Command(
