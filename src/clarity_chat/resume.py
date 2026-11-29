@@ -11,7 +11,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from clarity_chat.profiles import LABELS_FILE, ConfigError, check_label_snapshot, label_sets
+from clarity_chat.profiles import (
+    ConfigError,
+    check_label_snapshot,
+    label_sets,
+    labels_file_present,
+)
 
 
 @dataclass
@@ -127,7 +132,7 @@ def label_set_file(root: Path, logged: dict[str, Any] | None) -> str | None:
     of that name (v0.4.8 decision 7). A file that can't be read is said, never a refusal."""
     if logged is None:
         return None
-    if not (root / LABELS_FILE).is_file():
+    if not labels_file_present(root):
         return "missing"
     try:
         sets = label_sets(root, "resume")

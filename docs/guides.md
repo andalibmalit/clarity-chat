@@ -366,7 +366,7 @@ Clarity only reads this file; [Label sets](reference.md#label-sets) has its rule
 
 In the terminal, `/mark sunny` marks the current reply. On the page, open the bookmark beside a reply: each label is a button with its definition beside it. Press one to mark the reply, and press it again to take the mark back. **Another label…** marks a reply with a label outside the set, as `/mark LABEL` does; it doesn't add the label to the set. In the terminal, such a mark is made with a line saying it isn't in the set; on the page, it shows as a mark with no button pressed.
 
-To mark a reply later, use `clarity mark` (above). It checks the label against the set the log holds for that call's conversation, not today's file.
+To mark a reply later, use `clarity mark` (above). It checks the label against the set in force at the end of that call's conversation, as the log has it, not today's file.
 
 The chat logs the set's labels and definitions when it starts and at each `/set label_set`. A notebook export's `marks` lists each reply's labels. To see which set each mark was made under, read the log; the set in force is the latest `conversation` or `settings` record of that conversation with a `label_set`:
 
@@ -375,7 +375,10 @@ import json
 
 in_force = {}  # each conversation's label set, as of the line read
 for line in open("logs/CONVERSATION_ID.jsonl", encoding="utf-8"):
-    record = json.loads(line)
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:  # a line cut off mid-write (see the torn_line record)
+        continue
     if record["type"] in ("conversation", "settings") and "label_set" in record:
         in_force[record["conversation_id"]] = record["label_set"]
     elif record["type"] == "mark":

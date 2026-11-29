@@ -473,6 +473,9 @@ TERMINAL_ONLY = {
     ),
     "Usage: /try TEXT": "the try box runs no empty message",
     "Usage: /set NAME [VALUE]": "the page's rows always name their setting",
+    "/set: label_set takes one name, so  is left over. Usage: /set label_set [NAME]": (
+        "Settings' Labels section sends one set's name, which has no space"
+    ),
     "Usage: /title TEXT": "the page's Rename sends no empty title",
     "Usage: /switch TURN_ID": "the page sends a branch's turn ID",
     "Usage: /resume ID": "the page sends a log ID",

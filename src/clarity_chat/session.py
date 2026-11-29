@@ -1831,6 +1831,12 @@ class Session:
                 SENTENCES["text_mode_search"].format(profile=conversation.profile.name)
             )
         chat = dict(conversation.chat_settings)
+        if name == "label_set" and len(text.split(maxsplit=1)) > 1:  # QA's finding 6
+            rest = text.split(maxsplit=1)[1]
+            raise ConfigError(
+                f"/set: label_set takes one name, so {rest!r} is left over. "
+                "Usage: /set label_set [NAME]"
+            )
         if text:  # a set's name as typed (v0.4.8 decision 3): no TOML read
             chat[name] = text if name == "label_set" else parse_setting(name, text, "/set")
         elif name in chat:

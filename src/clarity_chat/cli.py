@@ -270,6 +270,12 @@ def attached_lines(attachments: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+def as_listed(label: str) -> str:
+    """A label in a list of them: quoted when a space, a comma or a quote in it would read
+    as two labels or none (QA's finding 3)."""
+    return repr(label) if any(c.isspace() or c in ",'\"" for c in label) else label
+
+
 def format_history(result: dict[str, Any]) -> str:
     """The conversation on the current branch, one block per turn, marks and notes under
     each reply."""
@@ -283,7 +289,7 @@ def format_history(result: dict[str, Any]) -> str:
         if found := turn.get("found"):
             lines.append(searched_line(found))
         if turn["marks"]:
-            lines.append("  marked: " + ", ".join(m["label"] for m in turn["marks"]))
+            lines.append("  marked: " + ", ".join(as_listed(m["label"]) for m in turn["marks"]))
         lines += [f"  note: {n['text']}" for n in turn["notes"]]
     return visible_controls("\n".join(lines))
 

@@ -36,10 +36,10 @@ from clarity_chat.logs import LOG_NAME, list_chats, unreadable
 from clarity_chat.profiles import (
     CALL_ID,
     CHAT_KEYS,
-    LABELS_FILE,
     ConfigError,
     Setting,
     label_sets,
+    labels_file_present,
     profile_path,
 )
 from clarity_chat.session import (
@@ -733,9 +733,10 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         return _set_ctx_size(c, value.strip(), emit)
     if name == "label_set":  # its own kind: no start, and the set's labels said (state 1)
         record = c.session.set_setting(name, value.strip())
-        view = label_set_view(c.session)
-        setting = {"value": view["value"], "origin": view["origin"]}
-        return {"record": record, "setting": setting, "labels": view["labels"]}
+        assert c.session.conversation is not None
+        in_force = c.session.conversation.label_set  # as taken: no second read (could 5)
+        labels = in_force.value["labels"] if in_force.value else []
+        return {"record": record, "setting": _named(in_force), "labels": labels}
     record = set_said_as_a_start(c, name, value.strip(), emit)
     conversation = c.session.conversation
     assert conversation is not None
@@ -1290,7 +1291,7 @@ def label_set_view(session: Session) -> dict[str, Any]:
     assert conversation is not None
     in_force = conversation.label_set
     sets, problem = [], None
-    if (session.root / LABELS_FILE).is_file():  # no file is no problem: there's just no set
+    if labels_file_present(session.root):  # no file is no problem: there's just no set
         try:
             sets = list(label_sets(session.root, "label_set"))
         except ConfigError as e:
@@ -1401,7 +1402,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "set": Command(
         "/set NAME [VALUE]",
-        "change a setting for this chat (no value: back to the profile's)",
+        "change a setting for this chat, or its label set with label_set NAME "
+        "(no value: back to the profile's)",
         _set,
     ),
     "regen": Command(

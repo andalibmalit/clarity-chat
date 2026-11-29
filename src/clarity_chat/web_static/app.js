@@ -870,6 +870,7 @@ function showPop(button, back = null, top = 0) {
   // a set's list keeps its scroll, and the popover scrolls into view (P1: M3, M4, could 1).
   hidePop(false);
   openPop = $(button.getAttribute("aria-controls"));
+  fillLabels(openPop);
   openPop.hidden = false;
   button.setAttribute("aria-expanded", "true");
   const list = openPop.querySelector(".labels");
@@ -877,6 +878,26 @@ function showPop(button, back = null, top = 0) {
   const to = (back && openPop.querySelector(back)) || openPop.querySelector(".ltog");
   (to || openPop.querySelector("button")).focus();
   openPop.scrollIntoView({ block: "nearest" });
+}
+
+function fillLabels(pop) {
+  // The set's rows are drawn once per view (whole-branch should 1): a popover copies them in
+  // when it first opens, each toggle pressed by this reply's marks, each definition with its
+  // own id: def-CALL-N in the thread, cdef-CALL-N on a card.
+  const list = pop.querySelector(".labels");
+  if (!list || list.children.length) return;
+  const chips = pop.querySelectorAll(".ph [data-unmark]");
+  const marked = new Set([...chips].map((chip) => chip.dataset.unmark));
+  list.append(document.importNode($(list.dataset.rows).content, true));
+  const ids = pop.id.replace("pop-", "def-");
+  list.querySelectorAll(".lset").forEach((row, i) => {
+    const toggle = row.querySelector(".ltog");
+    toggle.setAttribute("aria-pressed", String(marked.has(toggle.dataset.label)));
+    const definition = row.querySelector(".ldef");
+    if (!definition) return;
+    definition.id = `${ids}-${i + 1}`;
+    toggle.setAttribute("aria-describedby", definition.id);
+  });
 }
 
 function hidePop(returnFocus) {

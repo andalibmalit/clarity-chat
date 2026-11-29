@@ -1,7 +1,8 @@
 """The popover with a label set (v0.4.8 P1; decision 10, states 21 to 26 and 28), in a browser:
 a toggle marks and unmarks with focus kept on it, each definition is in view with nothing
-hovered or focused, "Another label…" marks a one-off label, and Tab past the popover closes
-it. The markup is tested offline in test_web_popover.py. Every label here is made up.
+hovered or focused, "Another label…" marks a one-off label, Tab past the popover closes it, and
+a popover's copy of the view's rows is pressed by its own reply's marks, with its own ids. The
+markup is tested offline in test_web_popover.py. Every label here is made up.
 
 Run with `uv run pytest -m browser`.
 """
@@ -149,3 +150,55 @@ def test_tab_past_the_popover_closes_it(clarity, page, fetched_root):  # noqa: F
     page.focus(f"{OPEN} [data-action=note-edit]")
     page.keyboard.press("Tab")
     page.wait_for_selector(".reply.last .pop", state="hidden")
+
+
+@pytest.mark.parametrize("where", ["thread", "card"])
+def test_a_popover_s_rows_are_pressed_by_its_reply_s_marks_with_its_own_ids(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+    where,
+):
+    """Whole-branch should 1: the view draws the set's rows once, and app.js's fillLabels copies
+    them into the popover it opens. Only this reply's marks press a toggle; a mark outside the
+    set presses none; each definition's id is the popover's own."""
+    _, redirect, backend = clarity
+    a_reply_with_the_set(page, redirect, fetched_root)
+    first = page.evaluate("clarity.command('state')")["result"]["turns"][-1]["call_id"]
+    page.evaluate(f"clarity.command('mark', '{first} sunny')")
+    page.evaluate(f"clarity.command('mark', '{first} odd')")
+    if where == "thread":
+        backend.replies = [" Second one."]
+        say(page, "Again")
+        page.wait_for_selector(".reply.last .tb")
+        settled(page)
+        other = ".reply.last .bm"
+    else:  # the first reply and two more, side by side
+        backend.replies = [" Second one.", " Third one."]
+        page.evaluate("clarity.command('regen', '2')")
+        page.evaluate("clarity.refresh()")
+        page.wait_for_selector(".reply.last [data-action=replies]:has-text('Replies 3')")
+        open_replies(page)
+        page.click(".listpop [data-action=compare]")
+        page.wait_for_selector("#compare .cmp-cards")
+        other = "#compare .card .bm >> nth=-1"
+    page.click(other)  # another reply's popover first: nothing pressed
+    assert page.locator(f"{OPEN} .ltog").count() == 3
+    assert page.locator(f"{OPEN} .ltog[aria-pressed=true]").count() == 0
+    page.click(f"{OPEN} [data-action=pop-close]")
+    prefix = "" if where == "thread" else "c"
+    bookmark = f'[aria-controls="{prefix}pop-{first}"]'
+    page.click(bookmark)
+    page.wait_for_selector(f"#{prefix}pop-{first}:not([hidden])")
+    pressed = page.eval_on_selector_all(
+        f"{OPEN} .ltog", "ts => ts.map((t) => [t.dataset.label, t.getAttribute('aria-pressed')])"
+    )
+    assert pressed == [["sunny", "true"], ["cloudy", "false"], ["windy", "false"]]
+    described = page.eval_on_selector_all(
+        f"{OPEN} .ltog", "ts => ts.map((t) => t.getAttribute('aria-describedby'))"
+    )
+    ids = [f"{prefix}def-{first}-1", None, f"{prefix}def-{first}-3"]
+    assert described == ids
+    assert page.locator(f"#{ids[0]}").text_content() == "No cloud in the made-up sky."
+    assert page.locator(f"#{ids[2]}").text_content() == LONG
+    assert page.locator(f"{OPEN} .lab:has-text('odd')").count() == 1  # a chip, no toggle

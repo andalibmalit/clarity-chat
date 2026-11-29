@@ -247,20 +247,33 @@ LABEL_RULE = (
 )
 
 
+def labels_file_present(root: Path) -> bool:
+    """Whether root has local/labels.toml. A folder Clarity can't search counts as one, so
+    label_sets says why (whole-branch could 2)."""
+    try:
+        return (root / LABELS_FILE).is_file()
+    except OSError:
+        return True
+
+
 def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
     """The label sets in `root`'s local/labels.toml, in the file's order (G4): each a list
     of {"label", "definition"}. Read whole each time, never written (v0.4.8 decision 1)."""
     path = root / LABELS_FILE
-    if not path.is_file():
-        raise ConfigError(
-            f"{where}: label_set needs {LABELS_FILE.as_posix()}, and there isn't one. It holds "
-            "one table per set, with a line for each label and its definition."
-        )
 
     def refused(reason: str) -> ConfigError:
         file = LABELS_FILE.as_posix()
         return ConfigError(f"{file} isn't a label file Clarity can read: {reason.rstrip('.')}.")
 
+    try:
+        present = path.is_file()
+    except OSError as e:  # local/ can't be searched (whole-branch could 2)
+        raise refused(e.strerror or str(e)) from e
+    if not present:
+        raise ConfigError(
+            f"{where}: label_set needs {LABELS_FILE.as_posix()}, and there isn't one. It holds "
+            "one table per set, with a line for each label and its definition."
+        )
     try:
         with path.open("rb") as f:
             data = f.read(LABELS_MAX + 1)  # never more, whatever the file grows to
