@@ -104,7 +104,11 @@ def test_reset_all_leaves_the_size(clarity, page):
     redirect, _ = clarity
     open_documents(page, redirect)
     assert "result" in page.evaluate("clarity.command('set', 'ctx_size 16384')")
+    # settled's redraw swaps the panel after it returns (draw doesn't await showPanel): type
+    # only into an input drawn after that, so the fill and Enter can't land on a replaced one.
+    page.eval_on_selector("#set-budget", "e => (e.dataset.drawn = 'before')")
     settled(page)
+    page.wait_for_selector("#set-budget:not([data-drawn]):not([readonly])")
     page.fill("#set-budget", "800")
     page.press("#set-budget", "Enter")
     page.wait_for_selector("[data-setting=budget] .tag:has-text('chat')")  # the set landed
