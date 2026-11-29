@@ -98,10 +98,10 @@ SHOWN_CONTROLS = {
 
 
 def visible_controls(text: str) -> str:
-    """Text as the terminal shows it in every line of a chat and of `clarity mark`, in the
-    page's notation: each of SHOWN_CONTROLS as ⟨U+001B⟩, so text from a prompt, a model or a
-    log (a mark's label) can't rewrite the terminal. The text sent, logged and given by
-    --json stays exact."""
+    """Text as the terminal shows it in every line of a chat, `clarity chats`, `clarity mark`
+    and `clarity replay`, and in a refusal, in the page's notation: each of SHOWN_CONTROLS as
+    ⟨U+001B⟩, so text from a prompt, a model or a log (a mark's label) can't rewrite the
+    terminal. The text sent, logged and given by --json stays exact."""
     return text.translate(SHOWN_CONTROLS)
 
 
@@ -1116,12 +1116,14 @@ def cmd_replay(
         record = session.replay(log_path, call_id, flags_from=flags_from, found=found)
     finally:
         session.close()
-    print(format_replay(record))
-    if record["model_used"] != found[0]["model"]["name"]:
+    print(visible_controls(format_replay(record)))
+    if record["model_used"] != found[0]["model"]["name"]:  # the call's name is the log's
         print(
-            f"Replayed on {record['model_used']}, the "
-            f"{model_files(root, record['model_used'])[0]} entry with this call's file "
-            f"(the call used {found[0]['model']['name']})."
+            visible_controls(
+                f"Replayed on {record['model_used']}, the "
+                f"{model_files(root, record['model_used'])[0]} entry with this call's file "
+                f"(the call used {found[0]['model']['name']})."
+            )
         )
     return 0 if record["identical"] else 1
 
@@ -1551,7 +1553,7 @@ def run_command(args: argparse.Namespace) -> int:
         if args.command == "chats":
             from clarity_chat.logs import list_chats
 
-            print(format_chats(list_chats(root / "logs")))
+            print(visible_controls(format_chats(list_chats(root / "logs"))))
             return 0
         if args.command == "export":  # reads a log and tokenizers; starts no model
             return cmd_export(root, args.conversation, args.format, args.out)

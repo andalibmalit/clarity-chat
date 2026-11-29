@@ -22,7 +22,7 @@ Two headings are Clarity's own, used when they apply:
 - Settings has a Labels group, last before More settings: a button per set in `local/labels.toml`, the one in force pressed, its labels with their definitions, and "Back to …" when the chat changed it. Pressing the set in force again takes an edit to the file. `/settings`' `label_set` gains `sets` and `problem`, read from the file each time; a file Clarity can't read gives `problem` and doesn't stop `/settings`. Reset all puts the set back too. A row of buttons in Settings now wraps at a narrow width.
 
 ### Fixed
-- The terminal printed a mark's label raw in the Marked and Unmarked lines, `/compare`, `/branches all` and `/unmark`'s refusal, in a chat and from `clarity mark`, so a label holding ESC, typed or read from a resumed log, could rewrite the screen. Every line a chat or `clarity mark` prints, and every refusal on the command line, now shows a control character as ⟨U+001B⟩, as `/prompt` and `/history` do.
+- The terminal printed a mark's label raw in the Marked and Unmarked lines, `/compare`, `/branches all` and `/unmark`'s refusal, in a chat and from `clarity mark`, so a label holding ESC, typed or read from a resumed log, could rewrite the screen. `clarity chats` printed a log's title and its profile's description raw, and `clarity replay` the call's model name as the log has it. Now no line a chat, `clarity chats`, `clarity mark` or `clarity replay` prints, and no refusal, sends a control character raw. These lines show it as ⟨U+001B⟩, as `/prompt` and `/history` do; a name, a path or a definition quoted in a sentence still shows it as `\x1b`, as before.
 
 ## [0.4.7] - 2026-11-28
 
