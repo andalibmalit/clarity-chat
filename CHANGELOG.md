@@ -8,6 +8,8 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-11-29
+
 ### Added
 - Label sets: named lists of labels for marking replies, each with a one-line definition, in `local/labels.toml`, which Clarity only reads. A profile names one with `label_set`, `/set label_set NAME` chooses one for a chat (one name: a second word is refused), and `/settings` shows it with its labels. A `local/` folder Clarity can't search is refused like a file it can't read: Settings shows why, and resume's record says `unreadable`. The chat logs the set's labels and definitions in its `conversation` record and in each `/set label_set` record, and a resumed chat uses the logged set, not today's file. A batch run reads the file for each profile, before any model loads, and every conversation of a profile logs that read. Labels keep the order the file lists them in: the TOML spec doesn't promise that order, but Python's `tomllib`, which Clarity uses, keeps it. The set changes nothing a call sends.
 - Resume says when the label set in force has changed in `local/labels.toml`, or the file has no such set it can read, and records which in the `resume` record's `label_set_file`.
@@ -439,7 +441,8 @@ The first release.
 - Models at a pinned commit: converted from the official weights, or a ready-made GGUF checked by sha256.
 - A llama-server that Clarity starts and checks itself, and a Transformers backend for the same weights.
 
-[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.7...HEAD
+[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.8...HEAD
+[0.4.8]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.4...v0.4.5

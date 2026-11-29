@@ -119,13 +119,33 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
 
 
 def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
-    """v0.4.8 S1, state 15: a log from before label sets has none, by default."""
+    """v0.4.8 S1, state 15: a log from before label sets has none, by default. v0.4.8's own
+    log resumes with the set it logged last, from the log, since the project has no file."""
     backend = FakeBackend([" More."], tokenizer=golden_tokenizer)
     session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
     session.resume(golden)
-    none = {"value": None, "origin": "default"}
-    expected = {**none, "base": none, "labels": [], "sets": [], "problem": None}  # no file
-    assert settings_view(session).get("label_set") == expected
+    in_force = {"value": "weather", "origin": "log"} if golden.stem == "v0.4.8" else NO_SET
+    labels = WEATHER["labels"] if golden.stem == "v0.4.8" else []
+    expected = {**in_force, "base": in_force, "labels": labels, "sets": [], "problem": None}
+    assert settings_view(session).get("label_set") == expected  # sets and problem: no file
+
+
+NO_SET = {"value": None, "origin": "default"}
+WEATHER = {
+    "name": "weather",
+    "labels": [
+        {"label": "sunny", "definition": "No cloud in the made-up sky."},
+        {"label": "cloudy", "definition": ""},
+        {"label": "windy", "definition": "Air moving fast."},
+    ],
+}
+TONE = {
+    "name": "tone",
+    "labels": [
+        {"label": "calm", "definition": "Said slowly and evenly."},
+        {"label": "brisk", "definition": "Said quickly."},
+    ],
+}
 
 
 def test_the_v0_2_0_golden_log_holds_every_new_record_type():
@@ -420,3 +440,39 @@ def test_the_v0_4_7_golden_log_holds_steered_llama_cpp_starts_and_their_check():
     replay = next(r for r in rows if r["type"] == "replay")
     assert replay["identical"] and replay["call_id"] == calls[0]["call_id"]
     assert replay["server_id"] == starts[2]["server_id"]
+
+
+def test_the_v0_4_8_golden_log_holds_its_label_sets():
+    """v0.4.8 S1 and P1: the profile's set is logged with the chat, each /set label_set logs
+    the set it takes (a reset too, with value null and the profile's set), and marks in and
+    outside the set are logged alike: the warning is said, never logged."""
+    rows = list(read_records(GOLDEN / "v0.4.8.jsonl"))
+    assert rows[0]["label_set"] == WEATHER
+    sets = [r for r in rows if r["type"] == "settings" and r["name"] == "label_set"]
+    assert [(s["value"], s["label_set"]) for s in sets] == [("tone", TONE), (None, WEATHER)]
+    assert [(r["type"], r["label"]) for r in rows if r["type"] in ("mark", "unmark")] == [
+        ("mark", "calm"),
+        ("mark", "landed"),
+        ("unmark", "landed"),
+    ]
+    marks = [r for r in rows if r["type"] == "mark"]
+    unmark = next(r for r in rows if r["type"] == "unmark")
+    assert unmark["mark_id"] == marks[1]["mark_id"]
+    call = next(r for r in rows if r["type"] == "call")
+    assert "label_set" not in call["settings"]  # no call holds the set
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["identical"] and replay["call_id"] == call["call_id"]
+
+
+def test_the_guide_s_lines_print_the_set_each_mark_in_the_v0_4_8_log_was_made_under(
+    capsys,
+):
+    """T3: the guide's Python lines, run on v0.4.8's golden log."""
+    guide = (Path(__file__).parents[1] / "docs" / "guides.md").read_text(encoding="utf-8")
+    section = guide.split("## Label replies with your own labels\n", 1)[1].split("\n## ", 1)[0]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    path = str(GOLDEN / "v0.4.8.jsonl")
+    exec(code.replace("logs/CONVERSATION_ID.jsonl", path), {})
+    call = next(r for r in read_records(GOLDEN / "v0.4.8.jsonl") if r["type"] == "call")
+    out = capsys.readouterr().out
+    assert out == f"{call['call_id']} calm {TONE}\n{call['call_id']} landed {TONE}\n"
