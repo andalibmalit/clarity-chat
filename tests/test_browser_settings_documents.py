@@ -107,7 +107,7 @@ def test_reset_all_leaves_the_size(clarity, page):
     settled(page)
     page.fill("#set-budget", "800")
     page.press("#set-budget", "Enter")
-    page.wait_for_selector("#panel [data-action=reset-all]")
+    page.wait_for_selector("[data-setting=budget] .tag:has-text('chat')")  # the set landed
     page.click("#panel [data-action=reset-all]")
     page.wait_for_selector("[data-setting=budget] .tag:has-text('default')")
     settings = page.evaluate("clarity.command('settings')")["result"]

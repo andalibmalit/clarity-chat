@@ -167,10 +167,12 @@ def test_a_popover_s_rows_are_pressed_by_its_reply_s_marks_with_its_own_ids(
     first = page.evaluate("clarity.command('state')")["result"]["turns"][-1]["call_id"]
     page.evaluate(f"clarity.command('mark', '{first} sunny')")
     page.evaluate(f"clarity.command('mark', '{first} odd')")
+    page.evaluate("clarity.refresh()")  # a command sent this way doesn't redraw the page
     if where == "thread":
         backend.replies = [" Second one."]
         say(page, "Again")
-        page.wait_for_selector(".reply.last .tb")
+        # The second reply's own toolbar: the first's was already there (CI run 46223130383).
+        page.wait_for_selector(".reply.last:has-text('Second one.') .tb")
         settled(page)
         other = ".reply.last .bm"
     else:  # the first reply and two more, side by side
@@ -183,6 +185,7 @@ def test_a_popover_s_rows_are_pressed_by_its_reply_s_marks_with_its_own_ids(
         page.wait_for_selector("#compare .cmp-cards")
         other = "#compare .card .bm >> nth=-1"
     page.click(other)  # another reply's popover first: nothing pressed
+    assert page.eval_on_selector(OPEN, "p => p.closest('[data-call]').dataset.call") != first
     assert page.locator(f"{OPEN} .ltog").count() == 3
     assert page.locator(f"{OPEN} .ltog[aria-pressed=true]").count() == 0
     page.click(f"{OPEN} [data-action=pop-close]")
