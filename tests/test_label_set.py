@@ -21,7 +21,7 @@ from clarity_chat.cli import ChatLoop, cmd_annotate, format_resume, format_setti
 from clarity_chat.commands import Commands, settings_view
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError, label_sets, profile_path
-from clarity_chat.resume import what_differs
+from clarity_chat.resume import label_set_file, what_differs
 from clarity_chat.session import Session
 from tests.conftest import TEXT_PROFILE
 from tests.fakes import FakeBackend
@@ -794,5 +794,118 @@ def test_the_guide_s_lines_print_the_set_each_mark_was_made_under(
     marked(session, "mark", "1")
     assert session.conversation is not None
     path = str(session.conversation.log.path)
-    exec(code.replace("logs/CONVERSATION_ID.jsonl", path), {})
+    with open(path, "a", encoding="utf-8") as log:  # a torn line, cut off mid-write (could 3)
+        log.write('{"type": "mark", "conversation_id": "')
+    assert raised(lambda: exec(code.replace("logs/CONVERSATION_ID.jsonl", path), {})) is None
     assert capsys.readouterr().out == f"{call} sunny {WEATHER}\n{call} 1 {RATING}\n"
+
+
+def unsearchable(monkeypatch) -> None:
+    """local/ can't be searched: is_file raises on labels.toml (whole-branch could 2), as
+    Python 3.13 does for a file in a folder without search permission."""
+    real = Path.is_file
+
+    def is_file(self: Path, *args: Any, **kwargs: Any) -> bool:
+        if self.name == "labels.toml":
+            raise PermissionError(13, "Permission denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+
+
+DENIED = "local/labels.toml isn't a label file Clarity can read: Permission denied."
+
+
+def test_settings_gives_a_local_folder_it_can_t_search_as_its_problem(text_chat, monkeypatch):
+    """Whole-branch could 2: the page asks for /settings on each redraw, and an error there
+    would end the page's session."""
+    session, _ = text_chat
+    unsearchable(monkeypatch)
+    found = raised(lambda: settings_view(session))
+    assert found is None, f"/settings raised {found!r}"
+    shown = settings_view(session)["label_set"]
+    assert (shown["sets"], shown["problem"]) == ([], DENIED)
+
+
+def test_set_refuses_a_set_in_a_local_folder_it_can_t_search(text_chat, monkeypatch):
+    session, _ = text_chat
+    unsearchable(monkeypatch)
+    assert str(setting(session, "label_set weather")) == DENIED
+    assert view(session)["value"] is None
+
+
+def test_resume_says_a_local_folder_it_can_t_search_is_unreadable(fetched_root, monkeypatch):
+    unsearchable(monkeypatch)
+    try:
+        said = label_set_file(fetched_root, WEATHER)
+    except OSError as e:
+        said = f"raised {e!r}"
+    assert said == "unreadable"
+
+
+def opens_of_the_file(monkeypatch) -> list[str]:
+    opened: list[str] = []
+    real = Path.open
+
+    def counted(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self.name == "labels.toml":
+            opened.append(str(self))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counted)
+    return opened
+
+
+def test_set_reads_the_file_once_and_answers_from_the_chat_s_set(text_chat, monkeypatch):
+    """Whole-branch could 5: /set label_set NAME answers with the set it took, not a second
+    read of the file."""
+    session, _ = text_chat
+    opened = opens_of_the_file(monkeypatch)
+    answer = marked(session, "set", "label_set weather")
+    assert len(opened) == 1
+    assert answer["setting"] == {"value": "weather", "origin": "chat"}
+    assert answer["labels"] == WEATHER["labels"]
+    answer = marked(session, "set", "label_set")
+    assert len(opened) == 1
+    assert (answer["setting"], answer["labels"]) == (NONE, [])
+
+
+ONE_NAME = "/set: label_set takes one name, so 'extra' is left over. Usage: /set label_set [NAME]"
+
+
+def test_a_second_word_after_the_set_s_name_is_refused_for_itself(text_chat):
+    """QA's finding 6: "tone extra" isn't read as one name the file lacks."""
+    session, _ = text_chat
+    assert str(setting(session, "label_set weather extra")) == ONE_NAME
+    assert view(session)["value"] is None
+
+
+@pytest.mark.parametrize("line", ["/help", "/help set"])
+def test_help_says_set_takes_label_set(text_chat, line):
+    """QA's finding 7."""
+    session, _ = text_chat
+    said = terminal(session, line)
+    usage = [row for row in said.splitlines() if row.startswith("  /set NAME [VALUE]")]
+    assert len(usage) == 1 and "label_set NAME" in usage[0], usage
+
+
+def test_history_quotes_a_label_with_a_space_or_a_comma(text_chat):
+    """QA's finding 3: one mark "sunny cloudy" doesn't read as two."""
+    session, _ = text_chat
+    session.say("Hi")
+    for line in ("/mark sunny cloudy", "/mark a,b", "/mark windy", "/mark it's"):
+        terminal(session, line)
+    marks = [row for row in terminal(session, "/history").splitlines() if "marked:" in row]
+    assert marks == ["  marked: 'sunny cloudy', 'a,b', windy, \"it's\""]
+
+
+def test_the_reference_s_mark_row_says_a_call_id_first_word_names_a_call(text_chat):
+    """QA's finding 5: `/mark call-0123456789ab` is refused as no call of this conversation,
+    and the reference says so where `/mark` is, not only in the label rule."""
+    session, _ = text_chat
+    session.say("Hi")
+    said = terminal(session, "/mark call-0123456789ab")
+    assert "call-0123456789ab isn't a call in this conversation" in said, said
+    reference = (Path(__file__).parents[1] / "docs" / "reference.md").read_text(encoding="utf-8")
+    (row,) = [line for line in reference.splitlines() if line.startswith("| `/mark ")]
+    assert "A first word shaped like a call ID names a call" in row, row

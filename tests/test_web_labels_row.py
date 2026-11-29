@@ -14,7 +14,8 @@ from clarity_chat.profiles import SETTING_HELP
 from clarity_chat.session import Session
 from tests.conftest import TEXT_PROFILE
 from tests.fakes import FakeBackend
-from tests.test_label_set import labels, profile
+from tests.test_label_set import DENIED, labels, profile, unsearchable
+from tests.test_web import command
 from tests.test_web_popover import result, served
 from tests.test_web_settings import panel, row
 
@@ -59,6 +60,16 @@ def test_settings_names_the_file_s_sets_and_reads_a_broken_one_as_a_problem(chat
     (fetched_root / "local" / "labels.toml").unlink()
     view = result(client, "settings")["label_set"]
     assert (view.get("sets"), view.get("problem")) == ([], None)
+
+
+def test_a_local_folder_it_can_t_search_is_a_problem_and_the_page_goes_on(chat, monkeypatch):
+    """Whole-branch could 2: an OSError from the file's check doesn't end the page's session."""
+    client, _ = chat
+    unsearchable(monkeypatch)
+    answer = command(client, "settings").json()
+    assert "stopped" not in answer, answer.get("error")
+    assert answer["result"]["label_set"]["problem"] == DENIED
+    assert "result" in command(client, "state").json()
 
 
 def test_no_file_and_no_set_draws_no_section(chat, fetched_root):
