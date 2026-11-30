@@ -275,3 +275,39 @@ def test_the_deadline_counts_from_the_run_s_first_line(started, monkeypatch, tmp
     take = demo.Recording(page_showing(""), tmp_path, None, None, None, {}, run=run)
     with pytest.raises(demo.Stop, match="deadline passed"):
         take.check()
+
+
+def test_a_leak_marks_the_run_and_its_folder_is_deleted_however_the_run_ends(
+    started, monkeypatch, tmp_path, capsys
+):
+    """An error while closing Chrome, or a signal, mustn't keep a take that showed a
+    denied term."""
+    run = demo.Run(deadline=float("inf"))
+    take = demo.Recording(
+        page_showing("hello jqpublic"),
+        tmp_path,
+        None,
+        None,
+        None,
+        demo.guard().Denied(anywhere={"jqpublic": "the user name"}),
+        run=run,
+    )
+    with pytest.raises(demo.Leak):
+        take.check()
+    assert run.leaked
+
+    out = started.base / "dry" / "quick-start"
+    for ending in (OSError("Chrome didn't close"), SystemExit(143)):
+
+        def leaking(chap, folder, expected, denied, run, ending=ending):
+            (folder / "frames").mkdir()
+            run.leaked = True
+            raise ending
+
+        monkeypatch.setattr(demo, "record", leaking)
+        try:
+            demo.main(["dry", "quick-start"])
+        except SystemExit:
+            pass
+        assert not out.exists(), f"the folder stayed after {ending!r}"
+        assert f"{out} is deleted" in capsys.readouterr().err
