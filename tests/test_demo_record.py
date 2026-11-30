@@ -364,3 +364,11 @@ def test_a_clarity_ui_left_running_is_named_at_the_end(started, monkeypatch, cap
     err = capsys.readouterr().err
     assert "demo: a clarity ui is still running; stopping it is the owner's step" in err
     assert "llama-server" not in err
+
+
+def test_a_shot_name_that_could_leave_the_take_folder_is_refused():
+    """A dry pass writes each shot as NNN-NAME.png beside the take; only the NNN- prefix
+    kept a name like ../x inside it."""
+    text = shots().replace('"first-reply"', '"../first-reply"')
+    with pytest.raises(demo.qa.Refused, match="'../first-reply' isn't a shot name"):
+        demo.chapter("quick-start", text)
