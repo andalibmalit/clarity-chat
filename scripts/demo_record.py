@@ -383,8 +383,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         record(chap, out, expected, denied, run=run)
-        found = checks.check(out, denied)  # the page was checked live; its files weren't
-        for line in found:
+        # The page was checked live; its files weren't. Clarity's output in transcript.txt
+        # never reaches the video, so a hit there is noted, not failed.
+        found, noted = checks.check(out, denied, noted=("transcript.txt",))
+        for line in found + [f"{line} (noted, not failed)" for line in noted]:
             print(f"demo: {line}", file=sys.stderr)
         return 1 if found else 0
     except (qa.page_error(), OSError, qa.Refused, qa.qa_session().Refused) as e:

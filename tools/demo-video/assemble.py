@@ -240,9 +240,10 @@ def main(argv: list[str]) -> int:
     except guard.Refused as e:
         print(f"assemble: {e}", file=sys.stderr)
         return 2
-    found = guard.check(OUT, denied)
-    for c in chosen:  # the cut labels in events.jsonl reach the cards
-        found += [f"{c['name']}/{hit}" for hit in guard.check(TAKES / c["name"], denied)]
+    found, _ = guard.check(OUT, denied)
+    for c in chosen:  # the cut labels in events.jsonl reach the cards; transcript.txt doesn't
+        failed, _ = guard.check(TAKES / c["name"], denied, noted=("transcript.txt",))
+        found += [f"{c['name']}/{hit}" for hit in failed]
     for line in [*guard.set_aside(denied), guard.counted(denied), *found]:
         print(f"assemble: {line}", file=sys.stderr)
     if found:

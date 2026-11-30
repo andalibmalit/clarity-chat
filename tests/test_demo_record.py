@@ -343,7 +343,8 @@ def test_a_run_s_text_files_are_checked_at_its_end(started, monkeypatch, capsys)
         (out / "events.jsonl").write_text('{"label": "by jqpublic"}\n', encoding="utf-8")
 
     monkeypatch.setattr(demo, "record", labelled)
-    assert demo.main(["take", "quick-start"]) == 1
+    shutil.rmtree(demo.DRY / "quick-start")
+    assert demo.main(["dry", "quick-start"]) == 1
     err = capsys.readouterr().err
     assert "demo: events.jsonl: user" in err and "noted" not in err
 

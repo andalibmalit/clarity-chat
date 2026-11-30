@@ -162,14 +162,17 @@ def hits(text: str, denied: Denied) -> list[str]:
     return sorted(found)
 
 
-def check(folder: Path, denied: Denied, noted: tuple[str, ...] = ()) -> list[str]:
-    """`FILE: kind` for each hit in the text files below `folder`."""
-    return [
-        f"{path.relative_to(folder)}: {kind}"
-        for path in sorted(folder.rglob("*"))
-        if path.suffix in TEXT and path.is_file()
-        for kind in hits(path.read_text(encoding="utf-8"), denied)
-    ]
+def check(folder: Path, denied: Denied, noted: tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
+    """`FILE: kind` for each hit in the text files below `folder`, as (failed, noted):
+    a hit in a file named in `noted` is reported apart, since that file never reaches
+    the video."""
+    failed, kept = [], []
+    for path in sorted(folder.rglob("*")):
+        if path.suffix in TEXT and path.is_file():
+            for kind in hits(path.read_text(encoding="utf-8"), denied):
+                into = kept if path.name in noted else failed
+                into.append(f"{path.relative_to(folder)}: {kind}")
+    return failed, kept
 
 
 def main() -> int:
@@ -180,7 +183,7 @@ def main() -> int:
         return 2
     for line in set_aside(denied):
         print(f"guard: {line}", file=sys.stderr)
-    found = check(OUT, denied)
+    found, _ = check(OUT, denied)
     print(f"guard: {counted(denied)}", file=sys.stderr)
     for line in found:
         print(f"guard: {line}", file=sys.stderr)
