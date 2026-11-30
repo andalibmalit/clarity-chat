@@ -18,6 +18,6 @@ Everything here runs inside the sandbox, on the CPU. The one script that drives 
 uv run python tools/demo-video/build.py
 ```
 
-A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a card. The coverage table maps every heading of `docs/guides.md`, every command, every chat command and every page part in the reference's "The web interface" to a shot, or to `not shown: ` and why. A test fails on a key the table doesn't map, so a release that adds a heading or a command adds its row here.
+A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a card. The coverage table maps every heading of `docs/guides.md`, every command, every chat command and every page part in the reference's "The web interface" to a shot, or to `not shown: ` and why. A test fails on a key the table doesn't map, so the commit that adds a heading or a command adds its row here. Until the release's close writes the shot, that row can be `pending("v0.4.9")`: the test accepts it, shots.json lists it under `pending`, and the recorder refuses a take while any row is pending.
 
 Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.

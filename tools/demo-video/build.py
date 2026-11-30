@@ -440,14 +440,24 @@ def stale(repo: Path = REPO) -> list[str]:
     return [key for key in COVERAGE if key not in keys]
 
 
+def marked(value: str, marker: str) -> str:
+    """What follows a NOT_SHOWN or PENDING marker, or "" for another value."""
+    return value[len(marker) :].strip() if value.startswith(marker) else ""
+
+
 def bad_targets() -> list[str]:
-    """Rows that map to neither a shot nor a reason."""
+    """Rows that map to neither a shot, a reason nor a release that will write one."""
     shots = targets()
     return [
         f"{key} -> {value}"
         for key, value in COVERAGE.items()
-        if value not in shots and not (value.startswith(NOT_SHOWN) and value[len(NOT_SHOWN) :])
+        if value not in shots and not marked(value, NOT_SHOWN) and not marked(value, PENDING)
     ]
+
+
+def pending_rows() -> dict[str, str]:
+    """Each pending docs key and the release whose close writes its shot."""
+    return {key: marked(v, PENDING) for key, v in COVERAGE.items() if marked(v, PENDING)}
 
 
 def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
@@ -466,7 +476,7 @@ def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
         ]
         out.append({**asdict(c), "models": list(c.models), "profiles": list(c.profiles)})
         out[-1]["shots"] = shots
-    return {"chapters": out}
+    return {"chapters": out, "pending": pending_rows()}
 
 
 def main() -> int:
