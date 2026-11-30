@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -207,3 +208,31 @@ def test_the_recorder_loads_the_guard_as_a_module_of_its_own(monkeypatch):
     except AttributeError as e:
         pytest.fail(f"the recorder couldn't load guard.py: {e}")
     assert checks.Denied().anywhere == {}
+
+
+@pytest.fixture
+def started(tmp_path, monkeypatch):
+    """main() with the demo's folders in tmp_path and a made-up shot list. prepare() and
+    record() are stand-ins that note their calls; nothing starts."""
+    base = tmp_path / "demo"
+    for name, path in (("DEMO", base), ("ROOT", base / "root"), ("DRY", base / "dry")):
+        monkeypatch.setattr(demo, name, path)
+    monkeypatch.setattr(demo, "TAKES", base / "takes")
+    (tmp_path / "shots.json").write_text(shots(), encoding="utf-8")
+    monkeypatch.setattr(demo, "SHOTS", tmp_path / "shots.json")
+    checks = demo.guard()
+    monkeypatch.setattr(checks, "terms", lambda: checks.Denied(anywhere={"jqpublic": "user"}))
+    monkeypatch.setattr(demo, "guard", lambda: checks)
+    calls = []
+    monkeypatch.setattr(demo, "prepare", lambda chap: calls.append("prepare"))
+    monkeypatch.setattr(demo, "record", lambda *args: calls.append("record"))
+    return SimpleNamespace(base=base, calls=calls)
+
+
+def test_a_folder_already_there_is_refused_before_the_root_is_rebuilt(started, capsys):
+    """A refused rerun mustn't wipe the root first."""
+    for folder in (started.base, started.base / "dry", started.base / "dry" / "quick-start"):
+        folder.mkdir(mode=0o700)
+    assert demo.main(["dry", "quick-start"]) == 2
+    assert "is there already; delete it first" in capsys.readouterr().err
+    assert started.calls == []
