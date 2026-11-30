@@ -1,6 +1,6 @@
 # The demo video's tools
 
-These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, captions as an SRT file beside it, and `walkthrough.md` for the page pass. The plan is `notes/plans/demo-video.md` (local only). Users never run these; their packages never enter Clarity's dependencies.
+These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, and captions as an SRT file beside it. `walkthrough.md` for the page pass is written by hand at the close. The plan is `notes/plans/demo-video.md` (local only). Users never run these; their packages never enter Clarity's dependencies.
 
 Everything here runs inside the sandbox, on the CPU. The one script that drives Chrome, `scripts/demo_record.py`, runs outside it. Outputs go to `tools/demo-video/out/`, which git ignores; recordings go to `/Users/Shared/clarity-demo/`.
 
@@ -38,3 +38,11 @@ uv run --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 
 ```
 
 Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, llama.cpp, top_p and sha256 as people do; the captions keep the written form. Nothing downloads. Three owner steps come first, and the script names any still to do: fetch Kokoro-82M's `config.json`, `kokoro-v1_0.pth` and `voices/am_michael.pt` and set `REVISION` to that snapshot; add spaCy's `en_core_web_sm` to the same `uv run`, pinned; and install Python 3.12, which Kokoro needs. A chapter with no narration yet is refused.
+
+## assemble.py
+
+```
+uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/assemble.py [CHAPTER ...]
+```
+
+Makes each chapter's clip from its take in `/Users/Shared/clarity-demo/takes/CHAPTER/`, its cards and its voice: the title card, then each shot held long enough for its narration, a cut card in place of a cut's frames. It writes `out/video/CHAPTER.mp4` and `CHAPTER.srt`, and once every chapter has a clip, `clarity-demo.mp4` with a chapter mark for each and `clarity-demo.srt`. ffmpeg keeps no metadata, and ffprobe checks each file's tags, length and streams; a file that fails is deleted. A chapter with no take is refused.

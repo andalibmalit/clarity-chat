@@ -6,11 +6,17 @@ then the full video with a chapter mark for each.
 
 reads the takes in /Users/Shared/clarity-demo/takes/CHAPTER/ (frames.jsonl, events.jsonl and
 the frames), out/cards/ and out/voice/, and writes out/video/. ffmpeg keeps no metadata
-(`-map_metadata -1`, bitexact), and ffprobe checks each file before it counts.
+(`-map_metadata -1`, bitexact), and ffprobe checks each file before it counts. Every still
+is a PNG, frames and cards alike: the concat demuxer takes one codec. A cut event in
+events.jsonl gives its start `t`, `end` and `label`.
 """
 
 from __future__ import annotations
 
+import bisect
+import itertools
+import json
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,7 +47,7 @@ class Plan:
     stills: list[Still] = field(default_factory=list)
     voice: list[tuple[Path, float]] = field(default_factory=list)
     captions: list[Caption] = field(default_factory=list)
-    cut_cards: list[tuple[str, Path]] = field(default_factory=list)
+    cut_cards: list[tuple[str, float, Path]] = field(default_factory=list)  # label, seconds
     seconds: float = 0.0
 
 
@@ -51,7 +57,27 @@ def page_stills(
     end: float,
     cuts: list[tuple[float, float, Path]],
 ) -> list[Still]:
-    return []
+    """What the page showed from start to end: each frame until the next, and in place of
+    each cut's frames, its card."""
+    times = [t for t, _ in frames]
+    inside = [x for c0, c1, _ in cuts for x in (c0, c1)] + times
+    points = sorted({start, end, *(x for x in inside if start < x < end)})
+    out: list[Still] = []
+    for x, y in itertools.pairwise(points):
+        cut = next((c for c in cuts if c[0] <= x < c[1]), None)
+        if cut:
+            if x == max(cut[0], start):
+                out.append(Still(cut[2], CUT_SECONDS))
+            continue
+        shown = bisect.bisect_right(times, x) - 1
+        if shown < 0:
+            raise ValueError(f"no frame at {x:.2f} s")
+        path = frames[shown][1]
+        if out and out[-1].path == path:
+            out[-1] = Still(path, out[-1].seconds + y - x)
+        else:
+            out.append(Still(path, y - x))
+    return out
 
 
 def chapter_plan(
@@ -62,38 +88,192 @@ def chapter_plan(
     cards: Path,
     voice: Path,
 ) -> Plan:
-    return Plan()
+    """The chapter's title card, then each shot, held long enough for its narration."""
+    plan = Plan(stills=[Still(cards / "title.png", TITLE_SECONDS)])
+    starts = {e["shot"]: e["t"] for e in events if e["event"] == "shot"}
+    ends = sorted(e["t"] for e in events if e["event"] in ("shot", "end"))
+    t = TITLE_SECONDS
+    for shot in chapter["shots"]:
+        keys = [f"{shot['name']}-{n}" for n in range(1, len(shot.get("narration", [])) + 1)]
+        speech = LEAD + sum(durations[k] for k in keys) + GAP * max(len(keys) - 1, 0) + TAIL
+        if shot.get("card"):
+            stills = [Still(cards / f"{shot['name']}.png", max(speech, CARD_SECONDS))]
+        else:
+            start = starts[shot["name"]]
+            end = next(x for x in ends if x > start)
+            cuts = []
+            for n, e in enumerate(
+                e for e in events if e["event"] == "cut" and start <= e["t"] < end
+            ):
+                path = cards / f"{shot['name']}-cut-{n}.png"
+                plan.cut_cards.append((e["label"], e["end"] - e["t"], path))
+                cuts.append((e["t"], e["end"], path))
+            stills = page_stills(frames, start, end, cuts)
+        held = sum(s.seconds for s in stills)
+        if speech > held:
+            stills[-1] = Still(stills[-1].path, stills[-1].seconds + speech - held)
+        at = t + LEAD
+        for key, line in zip(keys, shot.get("narration", []), strict=True):
+            plan.voice.append((voice / f"{key}.wav", at))
+            plan.captions.append((at, at + durations[key], line["text"]))
+            at += durations[key] + GAP
+        plan.stills += stills
+        t += max(speech, held)
+    plan.seconds = t
+    return plan
 
 
 def ffconcat(stills: list[Still]) -> str:
-    return ""
+    """ffmpeg's concat list. The last still is named again: the demuxer drops the last
+    file's duration otherwise."""
+
+    def quoted(path: Path) -> str:
+        return "'" + str(path).replace("'", "'\\''") + "'"
+
+    lines = ["ffconcat version 1.0"]
+    for s in stills:
+        lines += [f"file {quoted(s.path)}", f"duration {s.seconds:.3f}"]
+    return "\n".join([*lines, f"file {quoted(stills[-1].path)}"]) + "\n"
 
 
 def encode(listing: Path, voice: list[tuple[Path, float]], out: Path) -> list[str]:
-    return [""]
+    """The ffmpeg command for one chapter: the stills at 30 fps and each line at its time,
+    with no metadata and nothing that varies run to run."""
+    inputs = [x for wav, _ in voice for x in ("-i", str(wav))]
+    delays = ";".join(
+        f"[{n}]adelay={round(at * 1000)}:all=1[a{n}]" for n, (_, at) in enumerate(voice, 1)
+    )
+    mix = "".join(f"[a{n}]" for n in range(1, len(voice) + 1))
+    return [
+        str(FFMPEG), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+        *inputs,
+        "-filter_complex", f"{delays};{mix}amix=inputs={len(voice)}:normalize=0[a]",
+        "-map", "0:v", "-map", "[a]", "-vf", "fps=30,scale=1280:900",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "-map_metadata", "-1", "-map_chapters", "-1",
+        "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
+        str(out),
+    ]  # fmt: skip
+
+
+def stamp(seconds: float) -> str:
+    ms = round(seconds * 1000)
+    return f"{ms // 3_600_000:02}:{ms // 60_000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
 
 
 def srt(captions: list[Caption]) -> str:
-    return ""
+    return "".join(
+        f"{n}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n" for n, (a, b, text) in enumerate(captions, 1)
+    )
 
 
 def probe_problems(probe: dict[str, Any], seconds: float) -> list[str]:
-    return ["stub"]
+    """What's out of place in ffprobe's JSON for a file meant to be `seconds` long."""
+    problems = [
+        f"a tag ffmpeg was told to drop: {tag}"
+        for tag in probe["format"].get("tags", {})
+        if tag not in TAGS
+    ]
+    length = float(probe["format"]["duration"])
+    if abs(length - seconds) > 0.5:
+        problems.append(f"{length:.2f} s long, not {seconds:.2f} s")
+    kinds = [
+        f"{s['codec_type']} {s['codec_name']}"
+        + (f" {s['width']}x{s['height']}" if s["codec_type"] == "video" else "")
+        for s in probe["streams"]
+    ]
+    if kinds != ["video h264 1280x900", "audio aac"]:
+        problems.append(f"streams: {', '.join(kinds)}")
+    return problems
 
 
 def ffmetadata(chapters: list[tuple[str, float]]) -> str:
-    return ""
+    """The full video's chapter marks, one per chapter, in milliseconds."""
+    lines, t = [";FFMETADATA1"], 0.0
+    for title, seconds in chapters:
+        start, t = round(t * 1000), t + seconds
+        lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={start}", f"END={round(t * 1000)}"]
+        lines.append(f"title={title}")
+    return "\n".join(lines) + "\n"
 
 
 def shifted(captions: list[Caption], by: float) -> list[Caption]:
-    return []
+    return [(a + by, b + by, text) for a, b, text in captions]
 
 
 def run(command: list[str]) -> str:
-    return ""
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
+
+
+def lines(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def checked(path: Path, seconds: float) -> None:
+    probe = json.loads(run([str(FFPROBE), "-v", "error", "-show_format", "-show_streams",
+                            "-of", "json", str(path)]))  # fmt: skip
+    problems = probe_problems(probe, seconds)
+    if problems:
+        path.unlink()
+        raise SystemExit(f"assemble: {path.name}: " + "; ".join(problems))
 
 
 def main(argv: list[str]) -> int:
+    """Assembles the named chapters, or all, then the full video from every chapter."""
+    chapters = json.loads(SHOTS.read_text(encoding="utf-8"))["chapters"]
+    chosen = [c for c in chapters if not argv or c["name"] in argv]
+    missing = [c["name"] for c in chosen if not (TAKES / c["name"] / "events.jsonl").is_file()]
+    for name in missing:
+        print(f"assemble: {name} has no take in {TAKES}", file=sys.stderr)
+    if missing:
+        return 2
+    import cards  # Pillow, for the cut cards
+
+    video = OUT / "video"
+    video.mkdir(parents=True, exist_ok=True)
+    for c in chosen:
+        take = TAKES / c["name"]
+        frames = [(f["t"], take / "frames" / f["file"]) for f in lines(take / "frames.jsonl")]
+        durations = json.loads((OUT / "voice" / c["name"] / "durations.json").read_text("utf-8"))
+        plan = chapter_plan(
+            c, frames, lines(take / "events.jsonl"), durations,
+            OUT / "cards" / c["name"], OUT / "voice" / c["name"],
+        )  # fmt: skip
+        for label, seconds, path in plan.cut_cards:
+            cards.render(cards.cut_text(label, seconds), path)
+        listing = video / f"{c['name']}.ffconcat"
+        listing.write_text(ffconcat(plan.stills), encoding="utf-8")
+        run(encode(listing, plan.voice, video / f"{c['name']}.mp4"))
+        checked(video / f"{c['name']}.mp4", plan.seconds)
+        (video / f"{c['name']}.srt").write_text(srt(plan.captions), encoding="utf-8")
+        (video / f"{c['name']}.json").write_text(
+            json.dumps({"seconds": plan.seconds, "captions": plan.captions}), encoding="utf-8"
+        )
+    return full(chapters, video)
+
+
+def full(chapters: list[dict[str, Any]], video: Path) -> int:
+    """The full video, once every chapter has its clip: the clips joined without
+    re-encoding, a mark per chapter, and the captions shifted to match."""
+    done = [c for c in chapters if (video / f"{c['name']}.json").is_file()]
+    if len(done) < len(chapters):
+        return 0
+    parts = [json.loads((video / f"{c['name']}.json").read_text("utf-8")) for c in done]
+    (video / "full.ffconcat").write_text(
+        "ffconcat version 1.0\n" + "".join(f"file '{c['name']}.mp4'\n" for c in done), "utf-8"
+    )
+    marks = [(c["title"], p["seconds"]) for c, p in zip(done, parts, strict=True)]
+    (video / "full.ffmetadata").write_text(ffmetadata(marks), encoding="utf-8")
+    run([str(FFMPEG), "-y", "-v", "error", "-f", "concat", "-safe", "0",
+         "-i", str(video / "full.ffconcat"), "-i", str(video / "full.ffmetadata"),
+         "-map", "0", "-map_metadata", "-1", "-map_chapters", "1", "-c", "copy",
+         "-fflags", "+bitexact", str(video / "clarity-demo.mp4")])  # fmt: skip
+    checked(video / "clarity-demo.mp4", sum(p["seconds"] for p in parts))
+    captions, t = [], 0.0
+    for p in parts:
+        captions += shifted([tuple(x) for x in p["captions"]], t)
+        t += p["seconds"]
+    (video / "clarity-demo.srt").write_text(srt(captions), encoding="utf-8")
     return 0
 
 
