@@ -2779,17 +2779,15 @@ def annotate_call(
 
 def label_warning(label_set: dict[str, Any] | None, records: list[dict[str, Any]]) -> str | None:
     """v0.4.8 decision 8: a mark whose label isn't in the set in force is made, with this
-    warning. A label and the set come from a log too, so they're printed through `shown`."""
+    warning. Its text is exact, as the mark record is: the terminal's writers show a
+    control character in it as ⟨U+001B⟩, as on the Marked line (`visible_controls`)."""
     if label_set is None or records[0]["type"] != "mark":
         return None
     label = records[0]["label"]
     if label_in_set(label_set["labels"], label):
         return None
-    labels = ", ".join(shown(entry["label"]) for entry in label_set["labels"])
-    return (
-        f"{shown(label)} isn't in the label set {shown(label_set['name'])} ({labels}). "
-        "The mark is made."
-    )
+    labels = ", ".join(entry["label"] for entry in label_set["labels"])
+    return f"{label} isn't in the label set {label_set['name']} ({labels}). The mark is made."
 
 
 def annotate_log(
