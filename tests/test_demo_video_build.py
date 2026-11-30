@@ -229,3 +229,10 @@ def test_main_writes_shots_json_in_out(tmp_path, monkeypatch):
     assert path.is_file()
     written = json.loads(path.read_text(encoding="utf-8"))
     assert written == build.shots_json()
+
+
+def test_the_coverage_table_maps_every_docs_key_to_a_shot_or_a_reason():
+    """A release that adds a guides heading, a command or a page part adds its row."""
+    assert build.unmapped(REPO) == []
+    assert build.stale(REPO) == []
+    assert build.bad_targets() == []
