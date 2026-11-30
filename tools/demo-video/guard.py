@@ -7,9 +7,11 @@ checks every text file in tools/demo-video/out/ (shots.json with its cards and n
 the SRT, walkthrough.md) and exits 1 on a hit. scripts/demo_record.py runs the same check
 over the page each second and after each action. The denylist is built at run time and
 never written down: the user name, the home path, the hostname, git's user.name (and each
-word of it) and user.email, the folder names under ~/git, plus local/demo-denylist.txt, the
-owner's own terms, one a line (gitignored). Also any link key and any home path but
-/Users/Shared. A hit names its kind only, never the word.
+word of it) and user.email, each as a whole word; the folder names under ~/git, each only
+as a path part, leaving out those the checkout's top level also has; and the owner's own
+terms in local/demo-denylist.txt, one a line (gitignored), matched inside any word. Also
+any link key and any home path but /Users/Shared. A hit names its kind only, never the
+word, and the count each rule set aside is printed by kind.
 """
 
 from __future__ import annotations
@@ -52,35 +54,68 @@ class Denied:
 
 def set_aside(denied: Denied) -> list[str]:
     """What the rules left out, by kind and count, never by name."""
-    return []  # stub
+    return [f"set aside {n} of {kind}: {why}" for (kind, why), n in sorted(denied.aside.items())]
 
 
 def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) -> Denied:
-    """The denylist, from the terms of at least SHORTEST characters."""
+    """The denylist. A folder name under ~/git counts only as a path part, and one the
+    checkout's top level also has (logs, scripts) is set aside: it would match the demo's
+    own paths. The owner's single private words, in local/demo-denylist.txt, match anywhere.
+    Each rule's count is kept for set_aside()."""
     home = home or Path.home()
+    denied = Denied()
+
+    def add(group: dict[str, str], term: str, kind: str) -> None:
+        if not term:
+            return
+        if len(term) < SHORTEST:
+            why = f"shorter than {SHORTEST} characters"
+            denied.aside[kind, why] = denied.aside.get((kind, why), 0) + 1
+            return
+        group.setdefault(term, kind)
+
     host, name = socket.gethostname(), git("user.name")
-    found = {getpass.getuser(): "the user name", str(home): "the home path"}
-    found |= {host: "the hostname", host.removesuffix(".local"): "the hostname"}
-    found |= dict.fromkeys([name, *name.split()], "git's user.name")
-    found[git("user.email")] = "git's user.email"
+    add(denied.words, getpass.getuser(), "the user name")
+    add(denied.words, str(home), "the home path")
+    for term in dict.fromkeys([host, host.removesuffix(".local")]):
+        add(denied.words, term, "the hostname")
+    for term in dict.fromkeys([name, *name.split()]):
+        add(denied.words, term, "git's user.name")
+    add(denied.words, git("user.email"), "git's user.email")
     if (repos := home / "git").is_dir():
-        for folder in repos.iterdir():
-            if folder.name != REPO.name:
-                found.setdefault(folder.name, "a folder name under ~/git")
+        kind = "a folder name under ~/git"
+        own = {path.name.lower() for path in checkout.iterdir()}
+        for folder in sorted(repos.iterdir()):
+            why = None
+            if folder.name == checkout.name:
+                why = "the checkout's own name"
+            elif folder.name.lower() in own:
+                why = "the checkout's top level has them too"
+            if why is None:
+                add(denied.parts, folder.name, kind)
+            else:
+                denied.aside[kind, why] = denied.aside.get((kind, why), 0) + 1
     if local.is_file():
         for line in local.read_text(encoding="utf-8").splitlines():
-            found.setdefault(line.strip(), "a term in local/demo-denylist.txt")
-    return Denied(words={term: kind for term, kind in found.items() if len(term) >= SHORTEST})
+            add(denied.anywhere, line.strip(), "a term in local/demo-denylist.txt")
+    return denied
 
 
 def hits(text: str, denied: Denied) -> list[str]:
-    """The kinds of what `text` holds: each term in any case, as a whole word."""
-    kinds = {term.lower(): kind for term, kind in denied.words.items()}
+    """The kinds of what `text` holds, each term in any case: `words` as whole words,
+    `anywhere` inside any word, `parts` right after a `/`."""
     found = set()
-    if kinds:
-        words = "|".join(re.escape(t) for t in sorted(kinds, key=len, reverse=True))
-        for match in re.finditer(rf"(?<!\w)(?:{words})(?!\w)", text, re.IGNORECASE):
-            found.add(kinds[match.group(0).lower()])
+    for group, before, after in (
+        (denied.words, r"(?<!\w)", r"(?!\w)"),
+        (denied.anywhere, "", ""),
+        (denied.parts, "(?<=/)", ""),
+    ):
+        kinds = {term.lower(): kind for term, kind in group.items()}
+        if not kinds:
+            continue
+        either = "|".join(re.escape(t) for t in sorted(kinds, key=len, reverse=True))
+        for match in re.finditer(rf"{before}(?:{either}){after}", text, re.IGNORECASE):
+            found.add(kinds.get(match.group(0).lower(), "a denied term"))
     if KEY.search(text):
         found.add("a link key")
     if A_HOME.search(text):
@@ -99,7 +134,10 @@ def check(folder: Path, denied: Denied) -> list[str]:
 
 
 def main() -> int:
-    found = check(OUT, terms())
+    denied = terms()
+    for line in set_aside(denied):
+        print(f"guard: {line}", file=sys.stderr)
+    found = check(OUT, denied)
     for line in found:
         print(f"guard: {line}", file=sys.stderr)
     return 1 if found else 0

@@ -28,7 +28,7 @@ Each narration sentence names its source: `settings:NAME` for a row of the setti
 uv run --no-project --python 3.12 tools/demo-video/guard.py
 ```
 
-Checks every text file in `out/` (shots.json with its cards and narration, the SRT, `walkthrough.md`) and exits 1 on a hit. The denylist is built at run time and never written down: the user name, the home path, the hostname, git's `user.name` and `user.email`, the folder names under `~/git`, and the owner's own terms in `local/demo-denylist.txt`, one a line. Any link key and any home path but `/Users/Shared` are hits too. A hit names its kind, never the word. The recorder runs the same check over the page.
+Checks every text file in `out/` (shots.json with its cards and narration, the SRT, `walkthrough.md`) and exits 1 on a hit. The denylist is built at run time and never written down: the user name, the home path, the hostname, git's `user.name` and `user.email`, each as a whole word; the folder names under `~/git`, each only as a path part (right after a `/`); and the owner's own terms in `local/demo-denylist.txt`, one a line, matched inside any word. Put a private word that isn't a folder's name in that file. A folder name the checkout's top level also has, such as `logs` or `scripts`, is left out, since the demo's own paths hold it; the guard prints how many names each rule left out, by kind. Any link key and any home path but `/Users/Shared` are hits too. A hit names its kind, never the word. The recorder runs the same check over the page.
 
 ## scripts/demo_record.py
 

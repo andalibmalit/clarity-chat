@@ -205,6 +205,8 @@ class Recording:
         self.expected = expected  # the dry pass's output token IDs; None in the dry pass
         self.guard, self.start = guard(), time.monotonic()
         self.denied, self.count, self.actions = self.guard.terms(), 0, 0
+        for line in self.guard.set_aside(self.denied):
+            print(f"demo: {line}", file=sys.stderr)
         self.deadline = self.start + DEADLINE_S
 
     def now(self) -> float:
