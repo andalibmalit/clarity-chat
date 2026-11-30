@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- The two live tests that ask llama-server directly for first-token log-probabilities (a Gemma 4 test in `-m hf`, and the Transformers block-numbering test) sample that token greedily with a fixed seed. At the server's default sampling, the token was now and then half a character, and the server then leaves the log-probabilities out of its reply. They are taken before sampling, so their values don't change. Clarity's own requests weren't affected.
+
 ## [0.4.8] - 2026-11-29
 
 Live tests on an M2 Max (macOS), 2026-11-29, every tier at commit `87dea02` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 216 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 30 passed (none skipped, the four Gemma 4 tests among them), `-m olmo` 14 passed and `-m llama` 5 passed. Two earlier `-m hf` runs failed one Gemma 4 test that asks llama-server directly for first-token log-probabilities: the server leaves them out when the token it samples is half a character, and that test's request leaves sampling random. Clarity's own requests don't ask llama.cpp for log-probabilities; the test is fixed in the next release.

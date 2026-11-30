@@ -16,7 +16,14 @@ import pytest
 from clarity_chat.models import lock_entry, source_weights
 from clarity_chat.profiles import ConfigError, load_models
 from clarity_chat.session import Session
-from tests.test_hf import checks_ok, make_and_steer, profile, project
+from tests.test_hf import (
+    checks_ok,
+    first_token_body,
+    first_token_logprobs,
+    make_and_steer,
+    profile,
+    project,
+)
 
 if TYPE_CHECKING:
     from clarity_chat.steering import Vector
@@ -435,24 +442,16 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
         assert isinstance(backend, LlamaCppBackend) and backend.server is not None
         server = backend.server
         for ids, run in zip(prompts, c_runs, strict=True):
-            body = {
-                "prompt": ids,
-                "n_predict": 1,
-                "n_probs": vocabulary,
-                "post_sampling_probs": False,
-                "cache_prompt": False,
-                "stream": False,
-            }
             started = time.monotonic()
             response = httpx.post(
                 f"{server.url}/completion",
                 headers=server.headers,
-                json=body,
+                json=first_token_body(ids, vocabulary),
                 timeout=300,
                 trust_env=False,
             )
             response.raise_for_status()
-            top = response.json()["completion_probabilities"][0]["top_logprobs"]
+            top = first_token_logprobs(response.json())
             seconds.append(time.monotonic() - started)
             got = np.array([item["logprob"] for item in top], dtype=np.float32)
             run[condition] = np.full(vocabulary, got.min(), dtype=np.float32)

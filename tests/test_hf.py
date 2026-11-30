@@ -558,6 +558,39 @@ def test_making_a_vector_on_smollm2(tmp_path, capsys, device):
 NUMBERING_PAIRS = {1: (2,), 15: (14, 16), 29: (28,)}  # block 0 can't be steered; 30 isn't
 
 
+def first_token_body(prompt_ids: list[int], n_probs: int) -> dict[str, Any]:
+    """A raw llama-server /completion body for the first token's top `n_probs`
+    log-probabilities, taken before sampling. llama-server keeps a token's probabilities only
+    when the text so far is whole UTF-8, and at its default temperature and random seed the
+    one token was now and then a byte token, half a character. Greedy sampling with a fixed
+    seed makes the token, and so the reply's shape, the same on every run."""
+    return {
+        "prompt": prompt_ids,
+        "n_predict": 1,
+        "n_probs": n_probs,
+        "post_sampling_probs": False,
+        "temperature": 0.0,
+        "seed": 0,
+        "cache_prompt": False,
+        "stream": False,
+    }
+
+
+def first_token_logprobs(reply: dict[str, Any]) -> list[dict[str, Any]]:
+    """The first token's top log-probabilities from a reply to `first_token_body`, after
+    checking the server sampled as asked. A reply without them fails with its keys and its
+    stop fields."""
+    settings = reply.get("generation_settings", {})
+    used = {name: settings.get(name) for name in ("temperature", "seed")}
+    assert used == {"temperature": 0.0, "seed": 0}, used
+    stop = ("stop_type", "stopping_word", "tokens_predicted", "content")
+    assert "completion_probabilities" in reply, (
+        f"no completion_probabilities; the reply's keys: {sorted(reply)}; "
+        f"its stop fields: { {name: reply.get(name) for name in stop} }"
+    )
+    return reply["completion_probabilities"][0]["top_logprobs"]
+
+
 def gap(top: dict[int, float], reference: Any) -> float:
     """The largest difference in log-probability over `top`'s tokens, the measure of
     "nearer" in X1. `reference` gives a log-probability for every token in the vocabulary."""
@@ -601,23 +634,15 @@ def test_block_numbering_matches_on_both_backends(tmp_path, capsys):
         backend = session.backends["llama.cpp", None]
         assert isinstance(backend, LlamaCppBackend) and backend.server is not None
         server = backend.server
-        body = {
-            "prompt": record["prompt_ids"],
-            "n_predict": 1,
-            "n_probs": n_probs,
-            "post_sampling_probs": False,
-            "cache_prompt": False,
-            "stream": False,
-        }
         response = httpx.post(
             f"{server.url}/completion",
             headers=server.headers,
-            json=body,
+            json=first_token_body(record["prompt_ids"], n_probs),
             timeout=120,
             trust_env=False,
         )
         response.raise_for_status()
-        top = response.json()["completion_probabilities"][0]["top_logprobs"]
+        top = first_token_logprobs(response.json())
         return record["prompt_ids"], {item["id"]: item["logprob"] for item in top}
 
     def transformers(ids: list[int], block: int | None) -> torch.Tensor:

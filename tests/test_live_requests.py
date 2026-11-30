@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[1]
 LIVE = ("tests/test_hf.py", "tests/test_gemma.py")
 
@@ -45,3 +47,28 @@ def test_the_raw_first_token_requests_sample_greedily_with_a_fixed_seed():
         or body["seed"] < 0
     ]
     assert not unpinned, f"these requests sample at the server's defaults: {unpinned}"
+
+
+def test_a_reply_without_probabilities_fails_with_its_keys_and_stop_fields():
+    """The live tests read the reply through `first_token_logprobs`, which names what the
+    server sent instead of raising a bare KeyError."""
+    from tests.test_hf import first_token_logprobs
+
+    reply = {
+        "content": "",
+        "stop_type": "limit",
+        "stopping_word": "",
+        "tokens_predicted": 1,
+        "generation_settings": {"temperature": 0.0, "seed": 0},
+    }
+    with pytest.raises(AssertionError) as raised:
+        first_token_logprobs(reply)
+    said = str(raised.value)
+    assert "the reply's keys: ['content', 'generation_settings', 'stop_type'" in said
+    assert "'stop_type': 'limit'" in said and "'tokens_predicted': 1" in said
+    top = [{"id": 1, "token": "a", "logprob": -0.1}]
+    assert (
+        first_token_logprobs({**reply, "completion_probabilities": [{"top_logprobs": top}]}) == top
+    )
+    with pytest.raises(AssertionError, match="'temperature': 0.8"):
+        first_token_logprobs({**reply, "generation_settings": {"temperature": 0.8, "seed": 0}})
