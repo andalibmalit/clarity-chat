@@ -949,6 +949,18 @@ def test_marked_and_unmarked_quote_a_label_with_a_space(text_chat):
     assert said == [f"Marked {call} 'sunny cloudy'.\n", f"Unmarked {call} 'sunny cloudy'.\n"]
 
 
+def test_the_mark_s_warning_quotes_a_label_with_a_space_as_the_marked_line_does(text_chat):
+    """v0.4.9 tidy-up: the warning said "sunny cloudy isn't in the label set", which reads
+    as two labels; it quotes the label with as_listed, as the line above it does."""
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    call = records(session, "call")[-1]["call_id"]
+    said = terminal(session, "/mark sunny cloudy")
+    quoted = "'sunny cloudy'"
+    assert said == f"Marked {call} {quoted}.\n! {outside(quoted)}\n", said
+
+
 def test_a_quoted_label_keeps_its_backslash(text_chat):
     """Fix review could 2: quoted, not escaped; repr doubled the backslash."""
     session, _ = text_chat
@@ -1039,7 +1051,7 @@ ESCAPED = {  # the line typed in the resumed chat, how it's run, and what the te
     "Marked, and the warning": (  # one notation in both (v0.4.9 tidy-up)
         "/mark a\x1b c",
         terminal,
-        "Marked {call} 'a⟨U+001B⟩ c'.\n! " + outside("a⟨U+001B⟩ c") + "\n",
+        "Marked {call} 'a⟨U+001B⟩ c'.\n! " + outside("'a⟨U+001B⟩ c'") + "\n",
     ),
     "/compare": ("/compare", after_regen, f"marked {SHOWN_ESC}, windy: "),
     "/branches all": ("/branches all", after_regen, f"{SHOWN_ESC}, windy: ' R0.'"),
@@ -1069,17 +1081,17 @@ def test_clarity_mark_prints_a_label_s_control_character_escaped(text_chat, caps
     turn_id = records(session, "call")[-1]["turn_id"]
     assert lines == [
         f"Marked {call_id} {SHOWN_ESC} ({turn_id}) in {path}.",
-        f"! {outside('a⟨U+001B⟩ b')}",
+        f"! {outside(SHOWN_ESC)}",
     ]
 
 
 def test_the_mark_s_warning_holds_the_label_exactly_for_json(text_chat):
     """The terminal shows ⟨U+001B⟩ at its writers; `--json` and `POST /command` get the
-    label as typed, as the mark record has it (v0.4.9 tidy-up)."""
+    label as typed, quoted as on the Marked line (v0.4.9 tidy-up)."""
     session, _ = text_chat
     assert setting(session, "label_set weather") is None
     session.say("Hi")
-    assert marked(session, "mark", ESC)["warnings"] == [outside(ESC)]
+    assert marked(session, "mark", ESC)["warnings"] == [outside(f"'{ESC}'")]
 
 
 def test_clarity_mark_s_refusal_shows_a_logged_label_s_control_character_escaped(text_chat, capsys):
