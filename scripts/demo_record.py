@@ -369,7 +369,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         record(chap, out, expected, denied, run=run)
-        return 0
+        found = checks.check(out, denied)  # the page was checked live; its files weren't
+        for line in found:
+            print(f"demo: {line}", file=sys.stderr)
+        return 1 if found else 0
     except (qa.page_error(), OSError, qa.Refused, qa.qa_session().Refused) as e:
         print(f"demo: {qa.scrub(str(e))}", file=sys.stderr)
         return 1

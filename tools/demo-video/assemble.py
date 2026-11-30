@@ -234,6 +234,19 @@ def main(argv: list[str]) -> int:
         print(f"assemble: {name} has no take in {TAKES}", file=sys.stderr)
     if missing:
         return 2
+    guard = checks()
+    try:
+        denied = guard.terms()
+    except guard.Refused as e:
+        print(f"assemble: {e}", file=sys.stderr)
+        return 2
+    found = guard.check(OUT, denied)
+    for c in chosen:  # the cut labels in events.jsonl reach the cards
+        found += [f"{c['name']}/{hit}" for hit in guard.check(TAKES / c["name"], denied)]
+    for line in guard.set_aside(denied) + found:
+        print(f"assemble: {line}", file=sys.stderr)
+    if found:
+        return 2
     import cards  # Pillow, for the cut cards
 
     video = OUT / "video"

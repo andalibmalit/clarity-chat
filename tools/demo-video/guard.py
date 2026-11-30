@@ -31,7 +31,7 @@ LOCAL = REPO / "local" / "demo-denylist.txt"
 SHORTEST = 4  # a shorter term matches ordinary words
 KEY = re.compile(r"#key=[A-Za-z0-9_-]+")  # the link's secret, as qa_browser.KEY_TEXT
 A_HOME = re.compile(r"/Users/(?!Shared(/|\b))[^/\s]+")
-TEXT = (".json", ".srt", ".md", ".txt")
+TEXT = (".json", ".jsonl", ".srt", ".md", ".txt", ".yml")
 
 
 class Refused(Exception):
