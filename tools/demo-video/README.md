@@ -22,6 +22,23 @@ A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a 
 
 Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.
 
+## guard.py
+
+```
+uv run --no-project --python 3.12 tools/demo-video/guard.py
+```
+
+Checks every text file in `out/` (shots.json with its cards and narration, the SRT, `walkthrough.md`) and exits 1 on a hit. The denylist is built at run time and never written down: the user name, the home path, the hostname, git's `user.name` and `user.email`, the folder names under `~/git`, and the owner's own terms in `local/demo-denylist.txt`, one a line. Any link key and any home path but `/Users/Shared` are hits too. A hit names its kind, never the word. The recorder runs the same check over the page.
+
+## scripts/demo_record.py
+
+```
+uv run --group browser python scripts/demo_record.py dry CHAPTER
+uv run --group browser python scripts/demo_record.py take CHAPTER
+```
+
+Runs outside the sandbox, one chapter a run. It refuses a chapter while a coverage row is pending or a page shot has no steps. It rebuilds the demo's root in `/Users/Shared/clarity-demo/root/` (gemma-4-e4b, SmolLM2 and bge-m3, each copy checked by hash; the chapter's profiles; empty logs), starts `clarity ui` and Chrome through the QA driver's guards, and runs each shot's steps while Chrome's screencast saves the page's frames. The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs; a take writes `takes/CHAPTER/` and stops when a call's output token IDs differ from the dry pass's. Delete an old folder before a new run. The page's text goes through the guard each second and after each action, and a hit deletes the folder. The recorder never clicks Copy or Download, never fills an endpoint or key field, stops after 8 minutes, and says when a llama-server is still running.
+
 ## cards.py
 
 ```

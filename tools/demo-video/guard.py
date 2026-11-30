@@ -14,9 +14,9 @@ owner's own terms, one a line (gitignored). Also any link key and any home path 
 
 from __future__ import annotations
 
-import getpass  # noqa: F401 (stub)
+import getpass
 import re
-import socket  # noqa: F401 (stub)
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -39,17 +39,45 @@ def git(key: str) -> str:
 
 def terms(home: Path | None = None, local: Path = LOCAL) -> dict[str, str]:
     """{term: its kind}, for the terms of at least SHORTEST characters."""
-    return {}  # stub
+    home = home or Path.home()
+    host, name = socket.gethostname(), git("user.name")
+    found = {getpass.getuser(): "the user name", str(home): "the home path"}
+    found |= {host: "the hostname", host.removesuffix(".local"): "the hostname"}
+    found |= dict.fromkeys([name, *name.split()], "git's user.name")
+    found[git("user.email")] = "git's user.email"
+    if (repos := home / "git").is_dir():
+        for folder in repos.iterdir():
+            if folder.name != REPO.name:
+                found.setdefault(folder.name, "a folder name under ~/git")
+    if local.is_file():
+        for line in local.read_text(encoding="utf-8").splitlines():
+            found.setdefault(line.strip(), "a term in local/demo-denylist.txt")
+    return {term: kind for term, kind in found.items() if len(term) >= SHORTEST}
 
 
 def hits(text: str, denied: dict[str, str]) -> list[str]:
     """The kinds of what `text` holds: each term in any case, as a whole word."""
-    return []  # stub
+    kinds = {term.lower(): kind for term, kind in denied.items()}
+    found = set()
+    if kinds:
+        words = "|".join(re.escape(t) for t in sorted(kinds, key=len, reverse=True))
+        for match in re.finditer(rf"(?<!\w)(?:{words})(?!\w)", text, re.IGNORECASE):
+            found.add(kinds[match.group(0).lower()])
+    if KEY.search(text):
+        found.add("a link key")
+    if A_HOME.search(text):
+        found.add("a home path")
+    return sorted(found)
 
 
 def check(folder: Path, denied: dict[str, str]) -> list[str]:
     """`FILE: kind` for each hit in the text files below `folder`."""
-    return []  # stub
+    return [
+        f"{path.relative_to(folder)}: {kind}"
+        for path in sorted(folder.rglob("*"))
+        if path.suffix in TEXT and path.is_file()
+        for kind in hits(path.read_text(encoding="utf-8"), denied)
+    ]
 
 
 def main() -> int:

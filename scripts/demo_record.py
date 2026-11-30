@@ -28,15 +28,16 @@ from __future__ import annotations
 
 import argparse
 import base64
-import contextlib
 import importlib.util
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
@@ -76,33 +77,118 @@ def guard() -> Any:
 def own_folder(path: Path) -> None:
     """Make `path` if it's missing, readable only by its owner; refuse a link, a folder of
     another user, or one others can read."""
-    with contextlib.suppress(FileExistsError):  # stub
-        os.mkdir(path)
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise qa.Refused(f"{path} must be a folder of yours, not a link, that only you can read")
 
 
 def chapter(name: str, text: str) -> dict[str, Any]:
     """The chapter `name` of shots.json, refused while it can't be recorded as planned."""
-    return json.loads(text)["chapters"][0]  # stub
+    shots = json.loads(text)
+    if shots["pending"]:
+        raise qa.Refused(f"docs rows wait for their shot: {', '.join(sorted(shots['pending']))}")
+    for c in shots["chapters"]:
+        if c["name"] == name:
+            empty = [s["name"] for s in c["shots"] if "card" not in s and not s["steps"]]
+            if empty:
+                raise qa.Refused(f"{name}: these shots have no steps yet: {', '.join(empty)}")
+            return c
+    raise qa.Refused(f"shots.json has no chapter {name!r}")
 
 
 def steps(shot: dict[str, Any]) -> list[tuple[str, str]]:
     """The shot's steps as qa_browser parses them, with the recorder's own refusals."""
-    return []  # stub
+    out = []
+    for n, line in enumerate(shot["steps"]):
+        where = f"{shot['name']} step {n}"
+        step = qa.parse_line(line, where, ROOT)
+        if step is None:
+            continue
+        verb, arg = step
+        target = arg.partition(" ::")[0]
+        if verb == "click" and NO_CLICK.search(arg):
+            raise qa.Refused(f"{where}: the recorder never clicks Copy or Download")
+        if verb in ("click", "fill", "upload") and NO_FILL.search(target):
+            raise qa.Refused(f"{where}: the recorder never fills an endpoint or key field")
+        out.append(step)
+    return out
 
 
 def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Path = OWN) -> None:
     """The demo's root, base/root, rebuilt but for its weights, each checked by hash."""
-    return None  # stub
+    from clarity_chat.files import sha256_file
+
+    session = qa.qa_session()
+    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+    shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
+    if missing := [m for m in MODELS if m not in lock["models"]]:
+        raise qa.Refused(f"{', '.join(missing)} not fetched: run uv run clarity fetch NAME")
+    with session.Folder.reach(base, base / "root") as top:
+        session.no_links(top)
+        session.left_server(top)  # a crashed run's server record stays till the owner looks
+        for name in top.names():
+            if name != "models":
+                top.remove(name)
+        top.write("defaults.toml", repo / "defaults.toml")
+        tables = (
+            f"[{m}]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in shipped[m].items())
+            for m in MODELS
+        )
+        top.write("models.toml", "\n".join(tables).encode())
+        entries = {}
+        for m in MODELS:
+            gguf = lock["models"][m]["gguf"]
+            source = repo / gguf["path"]  # an absolute path stays itself
+            if source.name in ("", ".", ".."):
+                raise qa.Refused(f"models.lock names no file for {m}")
+            entries[m] = {
+                **lock["models"][m],
+                "gguf": {**gguf, "path": f"models/{m}/{source.name}"},
+            }
+            with top.sub(Path("models", m)) as folder:
+                if folder.sha256(source.name) != gguf["sha256"]:
+                    if sha256_file(source) != gguf["sha256"]:
+                        raise qa.Refused(f"{m}'s weights don't match models.lock: clarity verify")
+                    folder.write(source.name, source, keep_time=True)
+        top.write(
+            "models.lock", (json.dumps({**lock, "models": entries}, indent=2) + "\n").encode()
+        )
+        with top.sub("profiles") as profiles:
+            for name in chap["profiles"]:
+                if not qa.NAME.fullmatch(name):
+                    raise qa.Refused(f"{name!r} isn't a profile name")
+                mine = own / "profiles" / f"{name}.toml"
+                profiles.write(
+                    f"{name}.toml", mine if mine.is_file() else repo / "profiles" / f"{name}.toml"
+                )
+        session.check_server_toml(top, repo, True)
 
 
 def output_ids(root: Path = ROOT) -> list[list[int]]:
     """Each call's output token IDs in the root's chat logs, in the order the calls ended. A
     line still being written is read on the next look."""
-    return []  # stub
+    calls = []
+    for path in sorted((root / "logs").glob("*.jsonl")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if record.get("type") == "call":
+                calls.append((record["time"], record["output_ids"]))
+    return [ids for _, ids in sorted(calls, key=lambda call: call[0])]
 
 
 def compare(got: list[list[int]], dry: list[list[int]], done: bool = False) -> None:
-    return None  # stub
+    for k, ids in enumerate(got, 1):
+        if k > len(dry) or ids != dry[k - 1]:
+            raise Stop(f"call {k}'s output token IDs differ from the dry pass's")
+    if done and len(got) != len(dry):
+        raise Stop(f"the take made {len(got)} calls and the dry pass {len(dry)}")
 
 
 class Recording:
