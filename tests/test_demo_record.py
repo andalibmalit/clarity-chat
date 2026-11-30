@@ -226,7 +226,7 @@ def started(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "guard", lambda: checks)
     calls = []
     monkeypatch.setattr(demo, "prepare", lambda chap: calls.append("prepare"))
-    monkeypatch.setattr(demo, "record", lambda *args: calls.append("record"))
+    monkeypatch.setattr(demo, "record", lambda *args, **run: calls.append("record"))
     space = SimpleNamespace(free=100 * 10**9)
     monkeypatch.setattr(demo.shutil, "disk_usage", lambda path: space)
     return SimpleNamespace(base=base, calls=calls, space=space)

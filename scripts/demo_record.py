@@ -217,13 +217,13 @@ class Recording:
         frames: IO[str],
         expected: Any,
         denied: Any,
-        run: Run | None = None,
+        run: Run,
     ) -> None:
         self.page, self.out, self.events, self.frames = page, out, events, frames
         self.expected = expected  # the dry pass's output token IDs; None in the dry pass
         self.guard, self.start = guard(), time.monotonic()
         self.denied, self.count, self.actions = denied, 0, 0
-        self.deadline = self.start + DEADLINE_S
+        self.run = run
 
     def now(self) -> float:
         return time.monotonic() - self.start
@@ -251,7 +251,7 @@ class Recording:
         raise Stop("Chrome's screencast sent no frame in 5 seconds")
 
     def check(self) -> None:
-        if time.monotonic() > self.deadline:
+        if time.monotonic() > self.run.deadline:
             raise Stop(f"the {DEADLINE_S // 60}-minute deadline passed")
         if (why := qa.moved(self.out, self.out / "frames")) is not None:
             raise Stop(why)
@@ -302,9 +302,7 @@ class Recording:
             compare(output_ids(), self.expected, done=True)
 
 
-def record(
-    chap: dict[str, Any], out: Path, expected: Any, denied: Any, run: Run | None = None
-) -> None:
+def record(chap: dict[str, Any], out: Path, expected: Any, denied: Any, run: Run) -> None:
     os.mkdir(out / "frames", 0o700)
     with (
         qa.create(out / "transcript.txt", "x") as file,
@@ -319,7 +317,7 @@ def record(
             with qa.chrome(log) as page:
                 page.emulate_media(color_scheme="light", reduced_motion="reduce")
                 qa.load(page, started[1])
-                take = Recording(page, out, events, frames, expected, denied)
+                take = Recording(page, out, events, frames, expected, denied, run)
                 take.screencast()
                 take.run(chap)
     if expected is None:
@@ -327,6 +325,7 @@ def record(
 
 
 def main(argv: list[str] | None = None) -> int:
+    run = Run(deadline=time.monotonic() + DEADLINE_S)
     parser = argparse.ArgumentParser(description="Record one chapter of the demo video.")
     parser.add_argument("kind", choices=("dry", "take"))
     parser.add_argument("chapter")
@@ -362,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"demo: {e}", file=sys.stderr)
         return 2
     try:
-        record(chap, out, expected, denied)
+        record(chap, out, expected, denied, run=run)
         return 0
     except (qa.page_error(), OSError, qa.Refused, qa.qa_session().Refused) as e:
         print(f"demo: {qa.scrub(str(e))}", file=sys.stderr)
