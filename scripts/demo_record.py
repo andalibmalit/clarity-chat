@@ -232,17 +232,16 @@ class Recording:
         self.events.write(json.dumps({"t": fields.pop("t", self.now()), **fields}) + "\n")
         self.events.flush()
 
+    def on_frame(self, params: dict[str, Any]) -> None:
+        name = f"{self.count:06d}.png"
+        qa.new_file(self.out / "frames" / name, base64.b64decode(params["data"]))
+        self.frames.write(json.dumps({"t": self.now(), "file": name}) + "\n")
+        self.count += 1
+        self.cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
+
     def screencast(self) -> None:
-        cdp = self.page.context.new_cdp_session(self.page)
-
-        def frame(params: dict[str, Any]) -> None:
-            name = f"{self.count:06d}.png"
-            qa.new_file(self.out / "frames" / name, base64.b64decode(params["data"]))
-            self.frames.write(json.dumps({"t": self.now(), "file": name}) + "\n")
-            self.count += 1
-            cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
-
-        cdp.on("Page.screencastFrame", frame)
+        self.cdp = cdp = self.page.context.new_cdp_session(self.page)
+        cdp.on("Page.screencastFrame", self.on_frame)
         cdp.send("Page.startScreencast", {"format": "png", "maxWidth": 1280, "maxHeight": 900})
         for _ in range(50):
             if self.count:

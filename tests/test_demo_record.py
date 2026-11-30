@@ -311,3 +311,17 @@ def test_a_leak_marks_the_run_and_its_folder_is_deleted_however_the_run_ends(
             pass
         assert not out.exists(), f"the folder stayed after {ending!r}"
         assert f"{out} is deleted" in capsys.readouterr().err
+
+
+def test_a_frame_that_fails_stops_the_run_at_its_next_check(tmp_path):
+    """Playwright re-raises an error from the frame handler in its own greenlet, where it
+    goes untraced; the handler keeps it, and the next check stops the run."""
+    run = demo.Run(deadline=float("inf"))
+    take = demo.Recording(page_showing(""), tmp_path, None, None, None, {}, run=run)
+    take.cdp = SimpleNamespace(send=lambda *args: None)
+    try:
+        take.on_frame({"sessionId": 1})  # no "data"
+    except KeyError as e:
+        pytest.fail(f"the frame handler let {e!r} out")
+    with pytest.raises(demo.Stop, match="a frame wasn't saved"):
+        take.check()
