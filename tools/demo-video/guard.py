@@ -8,7 +8,11 @@ the SRT, walkthrough.md) and exits 1 on a hit. scripts/demo_record.py runs the s
 over the page each second and after each action. The denylist is built at run time and
 never written down. The user name, the home path, the hostname, the Mac's ComputerName and
 LocalHostName, and git's user.name (and each word of it) and user.email match inside any
-word, and the guard refuses to run when one comes back empty. The folder names under
+word, and the guard refuses to run when one comes back empty. The links to Clarity's own
+repository (github.com/ACCOUNT/clarity-chat and raw.githubusercontent.com/ACCOUNT/
+clarity-chat, ACCOUNT read from the shipped index.html) are cut before matching and
+counted, since the account can hold a word of the owner's name; the account anywhere else
+still hits. The folder names under
 ~/git match only as a path part, leaving out those the checkout's top level also has. The
 owner's own terms, in local/demo-denylist.txt one a line (gitignored), match inside any
 word. Any link key and any home path but /Users/Shared are hits too. A hit names its kind
@@ -31,6 +35,9 @@ LOCAL = REPO / "local" / "demo-denylist.txt"
 SHORTEST = 4  # a shorter term matches ordinary words
 KEY = re.compile(r"#key=[A-Za-z0-9_-]+")  # the link's secret, as qa_browser.KEY_TEXT
 A_HOME = re.compile(r"/Users/(?!Shared(/|\b))[^/\s]+")
+HOSTS = ("github.com", "raw.githubusercontent.com")
+PAGE = Path("src/clarity_chat/web_static/index.html")  # its Help link names the account
+A_BASE = re.compile(r'data-base="https://github\.com/([A-Za-z0-9-]+)/clarity-chat/')
 TEXT = (".json", ".jsonl", ".srt", ".md", ".txt", ".yml")
 
 
@@ -57,11 +64,14 @@ def git(key: str) -> str:
 class Denied:
     """The denylist by how each group matches, in any case: `anywhere` inside any word,
     `parts` only right after a `/`. `aside` counts the names each rule left out, as
-    {(kind, why): count}."""
+    {(kind, why): count}. `ours` are the links to Clarity's own repository, cut from a
+    text before matching; `cut` counts the cuts."""
 
     anywhere: dict[str, str] = field(default_factory=dict)
     parts: dict[str, str] = field(default_factory=dict)
     aside: dict[tuple[str, str], int] = field(default_factory=dict)
+    ours: list[str] = field(default_factory=list)
+    cut: int = 0
 
 
 def set_aside(denied: Denied) -> list[str]:
@@ -117,12 +127,26 @@ def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) 
     if local.is_file():
         for line in local.read_text(encoding="utf-8").splitlines():
             add(denied.anywhere, line.strip(), "a term in local/demo-denylist.txt")
+    page = checkout / PAGE
+    if page.is_file() and (base := A_BASE.search(page.read_text(encoding="utf-8"))):
+        account = base.group(1)
+        denied.ours = [f"{host}/{account}/clarity-chat" for host in HOSTS]
+        why = "cut before matching, the account read from index.html"
+        denied.aside["the links to Clarity's repository", why] = len(denied.ours)
     return denied
+
+
+def counted(denied: Denied) -> str:
+    return f"cut {denied.cut} links to Clarity's repository before matching"
 
 
 def hits(text: str, denied: Denied) -> list[str]:
     """The kinds of what `text` holds, each term in any case: `anywhere` inside any word,
     `parts` right after a `/`."""
+    if denied.ours:
+        either = "|".join(re.escape(link) for link in denied.ours)
+        text, n = re.subn(rf"(?:{either})(?![A-Za-z0-9_-])", "", text)
+        denied.cut += n
     found = set()
     for group, before in ((denied.anywhere, ""), (denied.parts, "(?<=/)")):
         kinds = {term.lower(): kind for term, kind in group.items()}
@@ -157,6 +181,7 @@ def main() -> int:
     for line in set_aside(denied):
         print(f"guard: {line}", file=sys.stderr)
     found = check(OUT, denied)
+    print(f"guard: {counted(denied)}", file=sys.stderr)
     for line in found:
         print(f"guard: {line}", file=sys.stderr)
     return 1 if found else 0

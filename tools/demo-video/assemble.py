@@ -243,7 +243,7 @@ def main(argv: list[str]) -> int:
     found = guard.check(OUT, denied)
     for c in chosen:  # the cut labels in events.jsonl reach the cards
         found += [f"{c['name']}/{hit}" for hit in guard.check(TAKES / c["name"], denied)]
-    for line in guard.set_aside(denied) + found:
+    for line in [*guard.set_aside(denied), guard.counted(denied), *found]:
         print(f"assemble: {line}", file=sys.stderr)
     if found:
         return 2

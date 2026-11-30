@@ -69,6 +69,8 @@ def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(
         f"set aside 2 of {FOLDER}: the checkout's top level has them too",
         f"set aside 1 of {LOCAL_TERM}: shorter than 4 characters",
         "set aside 1 of git's user.name: shorter than 4 characters",
+        "set aside 2 of the links to Clarity's repository: cut before matching, the account"
+        " read from index.html",
     ]  # by kind and count, never by name
 
 

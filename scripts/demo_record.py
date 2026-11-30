@@ -391,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"demo: {qa.scrub(str(e))}", file=sys.stderr)
         return 1
     finally:
+        print(f"demo: {checks.counted(denied)}", file=sys.stderr)
         if run.leaked:
             shutil.rmtree(out)
             print(f"demo: {out} is deleted", file=sys.stderr)
