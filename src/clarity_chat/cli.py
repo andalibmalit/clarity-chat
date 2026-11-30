@@ -99,9 +99,10 @@ SHOWN_CONTROLS = {
 
 def visible_controls(text: str) -> str:
     """Text as the terminal shows it in every line of a chat, `clarity chats`, `clarity mark`
-    and `clarity replay`, and in a refusal, in the page's notation: each of SHOWN_CONTROLS as
-    ⟨U+001B⟩, so text from a prompt, a model or a log (a mark's label) can't rewrite the
-    terminal. The text sent, logged and given by --json stays exact."""
+    and `clarity replay`, in a refusal and in `clarity run`'s stop line, in the page's
+    notation: each of SHOWN_CONTROLS as ⟨U+001B⟩, so text from a prompt, a model, a log (a
+    mark's label) or a server's reply can't rewrite the terminal. The text sent, logged and
+    given by --json stays exact."""
     return text.translate(SHOWN_CONTROLS)
 
 
@@ -981,7 +982,7 @@ def cmd_run(
     try:
         blind = run_batch(session, run_id, run_dir, openings, profiles, seeds, write_stdout)
     except RunError as e:
-        print(f"\nclarity: run stopped. {e}", file=sys.stderr)
+        print(visible_controls(f"\nclarity: run stopped. {e}"), file=sys.stderr)  # a server's text
         print(f"No blind.md was written. The calls so far are in {run_dir}.", file=sys.stderr)
         return 1
     finally:

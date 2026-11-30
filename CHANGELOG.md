@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - `/help`'s `/mark` line says that a label outside the label set in force, `interesting` included, is still marked, with a warning.
 
 ### Fixed
+- `clarity run` printed the reason a run stopped raw, and that reason can quote llama-server's error reply, so a control character in it could rewrite the screen. It shows one as ⟨U+001B⟩ now, as a refusal does.
 - The two live tests that ask llama-server directly for first-token log-probabilities (a Gemma 4 test in `-m hf`, and the Transformers block-numbering test) sample that token greedily with a fixed seed. At the server's default sampling, the token was now and then half a character, and the server then leaves the log-probabilities out of its reply. They are taken before sampling, so their values don't change. Clarity's own requests weren't affected.
 
 ## [0.4.8] - 2026-11-29
