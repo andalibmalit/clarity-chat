@@ -337,3 +337,14 @@ def test_a_run_s_text_files_are_checked_at_its_end(started, monkeypatch, capsys)
     monkeypatch.setattr(demo, "record", made)
     assert demo.main(["dry", "quick-start"]) == 1
     assert "demo: transcript.txt: user" in capsys.readouterr().err
+
+
+def test_a_call_record_with_no_output_ids_stops_the_run_by_name(tmp_path):
+    (tmp_path / "logs").mkdir()
+    record = json.dumps({"type": "call", "time": "2026-01-01T00:00:01"})
+    (tmp_path / "logs" / "a.jsonl").write_text(record + "\n", encoding="utf-8")
+    try:
+        with pytest.raises(demo.Stop, match="a.jsonl has a call with no output token IDs"):
+            demo.output_ids(tmp_path)
+    except KeyError as e:
+        pytest.fail(f"output_ids() let {e!r} out")
