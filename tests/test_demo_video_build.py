@@ -218,7 +218,8 @@ def test_shots_json_holds_each_chapter_shot_step_cut_and_line():
                     }
                 ],
             }
-        ]
+        ],
+        "pending": {},
     }
 
 
@@ -231,8 +232,26 @@ def test_main_writes_shots_json_in_out(tmp_path, monkeypatch):
     assert written == build.shots_json()
 
 
+FIX = (
+    "The commit that changes the docs adds or removes its row in COVERAGE in "
+    'tools/demo-video/build.py: a shot, NOT_SHOWN + why, or pending("vX.Y.Z").'
+)
+
+
 def test_the_coverage_table_maps_every_docs_key_to_a_shot_or_a_reason():
     """A release that adds a guides heading, a command or a page part adds its row."""
-    assert build.unmapped(REPO) == []
-    assert build.stale(REPO) == []
-    assert build.bad_targets() == []
+    assert build.unmapped(REPO) == [], FIX
+    assert build.stale(REPO) == [], FIX
+    assert build.bad_targets() == [], FIX
+
+
+def test_a_pending_row_maps_a_key_until_the_close(monkeypatch):
+    rows = {
+        "guides: New": build.pending("v0.4.9"),
+        "guides: Bare": build.pending(""),
+        "guides: Wrong": "nowhere/at-all",
+    }
+    monkeypatch.setattr(build, "COVERAGE", rows)
+    assert build.bad_targets() == ["guides: Bare -> pending: ", "guides: Wrong -> nowhere/at-all"]
+    # shots.json lists them, and the recorder refuses a take while any is listed.
+    assert build.shots_json(())["pending"] == {"guides: New": "v0.4.9"}

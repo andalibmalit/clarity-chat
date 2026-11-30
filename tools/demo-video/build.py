@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[2]
 HERE = REPO / "tools" / "demo-video"
 OUT = HERE / "out"
 NOT_SHOWN = "not shown: "  # a coverage row's value, then why
+PENDING = "pending: "  # a row a docs change added before its shot: the recorder refuses it
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,12 @@ def install_command(repo: Path = REPO) -> str:
 
 def page(name: str, *steps: str, cuts: tuple[tuple[int, str], ...] = ()) -> Shot:
     return Shot(name=name, steps=steps, cuts=cuts)
+
+
+def pending(release: str) -> str:
+    """The coverage row a docs change adds with its heading or command, until the release's
+    close writes its shot or why it isn't shown."""
+    return PENDING + release
 
 
 def card(name: str, text: str = "") -> Shot:
