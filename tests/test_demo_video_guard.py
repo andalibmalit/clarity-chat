@@ -27,9 +27,10 @@ guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
 
 @pytest.fixture
 def made_up(monkeypatch, tmp_path):
-    """A home with two folders under git/, git's settings and a local list, all made up."""
+    """A home with folders under git/, git's settings and a local list, all made up. Three
+    folders have ordinary names, two of which this checkout's top level also has."""
     home = tmp_path / "home" / "jqpublic"
-    for name in (REPO.name, "secretproject", "ab"):
+    for name in (REPO.name, "secretproject", "ab", "data", "logs", "scripts"):
         (home / "git" / name).mkdir(parents=True)
     local = tmp_path / "demo-denylist.txt"
     local.write_text("Zorbtown\n\nab\n", encoding="utf-8")
@@ -40,9 +41,13 @@ def made_up(monkeypatch, tmp_path):
     return home, local
 
 
-def test_the_denylist_holds_each_fact_of_the_machine_by_kind(made_up):
+FOLDER, LOCAL_TERM = "a folder name under ~/git", "a term in local/demo-denylist.txt"
+
+
+def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(made_up):
     home, local = made_up
-    assert guard.terms(home, local) == {
+    denied = guard.terms(home, local, REPO)
+    assert denied.words == {
         "jqpublic": "the user name",
         str(home): "the home path",
         "Quill-Mac.local": "the hostname",
@@ -51,22 +56,42 @@ def test_the_denylist_holds_each_fact_of_the_machine_by_kind(made_up):
         "Jane": "git's user.name",
         "Publicson": "git's user.name",
         "jane@example.org": "git's user.email",
-        "secretproject": "a folder name under ~/git",
-        "Zorbtown": "a term in local/demo-denylist.txt",
-    }  # this repo's own name, short terms and blank lines left out
+    }
+    assert denied.anywhere == {"Zorbtown": LOCAL_TERM}
+    assert denied.parts == {"secretproject": FOLDER, "data": FOLDER}
+    assert guard.set_aside(denied) == [
+        f"set aside 1 of {FOLDER}: shorter than 4 characters",
+        f"set aside 1 of {FOLDER}: the checkout's own name",
+        f"set aside 2 of {FOLDER}: the checkout's top level has them too",
+        f"set aside 1 of {LOCAL_TERM}: shorter than 4 characters",
+        "set aside 1 of git's user.name: shorter than 4 characters",
+    ]  # by kind and count, never by name
+
+
+def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(made_up):
+    """A reply saying "data" or "logs", or the shot list itself, is no hit; a path is."""
+    home, local = made_up
+    denied = guard.terms(home, local, REPO)
+    build = load("demo_build", REPO / "tools" / "demo-video" / "build.py")
+    assert guard.hits(json.dumps(build.shots_json()), denied) == []
+    assert guard.hits("The data is in the logs, and the scripts in data-profile.", denied) == []
+    assert guard.hits("Open ~/git/secretproject/notes or /Data", denied) == [FOLDER]
+    assert guard.hits("ZORBTOWNish", denied) == [LOCAL_TERM]
+    assert guard.hits("secretproject", denied) == []
 
 
 def test_a_term_matches_in_any_case_as_a_whole_word_and_names_only_its_kind():
-    denied = {"jqpublic": "the user name", "Zorbtown": "a local term"}
+    denied = guard.Denied(words={"jqpublic": "the user name", "Zorbtown": "a local term"})
     assert guard.hits("Signed in as JQPUBLIC.", denied) == ["the user name"]
     assert guard.hits("zorbtown and jqpublic", denied) == ["a local term", "the user name"]
     assert guard.hits("jqpublicity, xzorbtown", denied) == []
 
 
 def test_a_link_key_or_any_home_but_the_shared_folder_is_a_hit_without_a_list():
-    assert guard.hits("http://127.0.0.1:8765/#key=abc_DEF-1", {}) == ["a link key"]
-    assert guard.hits("Share /Users/someone/runs/x", {}) == ["a home path"]
-    assert guard.hits("Share /Users/Shared/clarity-demo/root and /Users/Shared", {}) == []
+    none = guard.Denied()
+    assert guard.hits("http://127.0.0.1:8765/#key=abc_DEF-1", none) == ["a link key"]
+    assert guard.hits("Share /Users/someone/runs/x", none) == ["a home path"]
+    assert guard.hits("Share /Users/Shared/clarity-demo/root and /Users/Shared", none) == []
 
 
 def test_the_check_reads_every_text_file_and_names_the_file_and_kind(tmp_path):
@@ -75,6 +100,7 @@ def test_the_check_reads_every_text_file_and_names_the_file_and_kind(tmp_path):
     (tmp_path / "voice" / "a.srt").write_text("1\nfine\n", encoding="utf-8")
     (tmp_path / "walkthrough.md").write_text("At /Users/someone\n", encoding="utf-8")
     (tmp_path / "frame.png").write_bytes(b"jqpublic")  # not text: frames are checked as pages
-    got = guard.check(tmp_path, {"jqpublic": "the user name"})
+    denied = guard.Denied(words={"jqpublic": "the user name"})
+    got = guard.check(tmp_path, denied)
     assert got == ["shots.json: the user name", "walkthrough.md: a home path"]
-    assert guard.check(tmp_path / "voice", {"jqpublic": "the user name"}) == []
+    assert guard.check(tmp_path / "voice", denied) == []

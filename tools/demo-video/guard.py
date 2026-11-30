@@ -19,6 +19,7 @@ import re
 import socket
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -37,8 +38,25 @@ def git(key: str) -> str:
     return done.stdout.strip()
 
 
-def terms(home: Path | None = None, local: Path = LOCAL) -> dict[str, str]:
-    """{term: its kind}, for the terms of at least SHORTEST characters."""
+@dataclass
+class Denied:
+    """The denylist by how each group matches, in any case: `words` as whole words,
+    `anywhere` inside any word, `parts` only right after a `/`. `aside` counts the names
+    each rule left out, as {(kind, why): count}."""
+
+    words: dict[str, str] = field(default_factory=dict)
+    anywhere: dict[str, str] = field(default_factory=dict)
+    parts: dict[str, str] = field(default_factory=dict)
+    aside: dict[tuple[str, str], int] = field(default_factory=dict)
+
+
+def set_aside(denied: Denied) -> list[str]:
+    """What the rules left out, by kind and count, never by name."""
+    return []  # stub
+
+
+def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) -> Denied:
+    """The denylist, from the terms of at least SHORTEST characters."""
     home = home or Path.home()
     host, name = socket.gethostname(), git("user.name")
     found = {getpass.getuser(): "the user name", str(home): "the home path"}
@@ -52,12 +70,12 @@ def terms(home: Path | None = None, local: Path = LOCAL) -> dict[str, str]:
     if local.is_file():
         for line in local.read_text(encoding="utf-8").splitlines():
             found.setdefault(line.strip(), "a term in local/demo-denylist.txt")
-    return {term: kind for term, kind in found.items() if len(term) >= SHORTEST}
+    return Denied(words={term: kind for term, kind in found.items() if len(term) >= SHORTEST})
 
 
-def hits(text: str, denied: dict[str, str]) -> list[str]:
+def hits(text: str, denied: Denied) -> list[str]:
     """The kinds of what `text` holds: each term in any case, as a whole word."""
-    kinds = {term.lower(): kind for term, kind in denied.items()}
+    kinds = {term.lower(): kind for term, kind in denied.words.items()}
     found = set()
     if kinds:
         words = "|".join(re.escape(t) for t in sorted(kinds, key=len, reverse=True))
@@ -70,7 +88,7 @@ def hits(text: str, denied: dict[str, str]) -> list[str]:
     return sorted(found)
 
 
-def check(folder: Path, denied: dict[str, str]) -> list[str]:
+def check(folder: Path, denied: Denied) -> list[str]:
     """`FILE: kind` for each hit in the text files below `folder`."""
     return [
         f"{path.relative_to(folder)}: {kind}"
