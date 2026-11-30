@@ -86,6 +86,16 @@ def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(mad
     assert guard.hits("secretproject", denied) == []
 
 
+def test_a_folder_name_matches_only_as_a_whole_path_part(made_up):
+    """A path part that only starts with a folder's name is another folder: `/dataset`
+    isn't `data`. A path part ends at anything but a letter, digit or _."""
+    home, local, _, _ = made_up
+    denied = guard.terms(home, local, REPO)
+    assert guard.hits("Load it from /dataset or /data_2 or /Database.", denied) == []
+    for path in ("/data", "/data/x", "/data.csv", "/data-2", "(/Data)"):
+        assert guard.hits(f"Load it from {path}", denied) == [FOLDER], path
+
+
 def test_a_personal_term_matches_in_any_case_inside_any_word_and_names_only_its_kind(made_up):
     home, local, _, _ = made_up
     denied = guard.terms(home, local, REPO)
