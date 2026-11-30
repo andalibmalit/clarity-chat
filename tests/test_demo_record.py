@@ -174,3 +174,25 @@ def test_a_chapter_name_that_could_leave_the_demo_folder_is_refused():
     planted = shots().replace('"quick-start"', '"../../elsewhere"')
     with pytest.raises(demo.qa.Refused, match="isn't a chapter name"):
         demo.chapter("../../elsewhere", planted)
+
+
+def test_a_lock_path_under_the_home_folder_is_read_as_clarity_reads_it(
+    tmp_path, checkout, monkeypatch
+):
+    """models.lock writes a cached GGUF as `~/...`, so the copy must expand it."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    lock = json.loads((checkout / "models.lock").read_text(encoding="utf-8"))
+    gguf = lock["models"]["gemma-4-e4b"]["gguf"]
+    cached = home / ".cache" / "gemma-4-e4b.gguf"
+    cached.parent.mkdir(parents=True)
+    shutil.move(gguf["path"], cached)
+    gguf["path"] = "~/.cache/gemma-4-e4b.gguf"
+    (checkout / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    (tmp_path / "demo").mkdir()
+    try:
+        demo.prepare({"profiles": []}, checkout, tmp_path / "demo", tmp_path / "own")
+    except FileNotFoundError as e:
+        pytest.fail(f"the lock's ~/ path wasn't expanded: {e.filename}")
+    copied = tmp_path / "demo" / "root" / "models" / "gemma-4-e4b" / "gemma-4-e4b.gguf"
+    assert copied.read_bytes() == cached.read_bytes()
