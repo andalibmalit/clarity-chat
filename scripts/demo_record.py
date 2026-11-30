@@ -9,13 +9,14 @@ REPO is the checkout's absolute path. The sandbox's allowlist matches the comman
 so a relative path would run whatever scripts/demo_record.py the caller's folder holds.
 
 Reads tools/demo-video/out/shots.json (build.py writes it) and refuses a chapter or shot
-name that isn't a to z, 0 to 9 and hyphens, a chapter while a docs row is pending or a page
-shot has no steps, a run's folder that is already there (delete it first), and a run with
-less than FREE_GB free. Then rebuilds the demo's root, /Users/Shared/clarity-demo/root,
-from the checkout: the three models below, the chapter's profiles and server.toml; its
-logs start empty each run. Then starts `clarity ui` and Chrome through
-scripts/qa_browser.py's guards and runs each shot's step lines, in that driver's grammar,
-while Chrome's screencast saves the page's frames: never the screen.
+name that isn't a to z, 0 to 9 and hyphens, a chapter while a docs row is pending or a
+page shot has no steps, a run's folder that is already there (delete it first), a take
+whose dry pass fails the guard's end check, and a run with less than FREE_GB free. Then
+rebuilds the demo's root, /Users/Shared/clarity-demo/root, from the checkout: the three
+models below, the chapter's profiles and server.toml; its logs start empty each run. Then
+starts `clarity ui` and Chrome through scripts/qa_browser.py's guards and runs each shot's
+step lines, in that driver's grammar, while Chrome's screencast saves the page's frames:
+never the screen.
 
 `dry` writes /Users/Shared/clarity-demo/dry/CHAPTER/: the frames, a screenshot with its
 text after each action, and each call's output token IDs. `take` writes
@@ -373,6 +374,9 @@ def main(argv: list[str] | None = None) -> int:
         expected = None
         if args.kind == "take":
             expected = json.loads(qa.read_own(DRY / args.chapter / "output_ids.json", 1 << 24))
+            # The dry pass's end check, again: a take would record the same pages.
+            if found := checks.check(DRY / args.chapter, denied, noted=("transcript.txt",))[0]:
+                raise qa.Refused(f"the dry pass failed its end check ({', '.join(found)})")
         prepare(chap)
         os.mkdir(out, 0o700)
     except FileExistsError:
