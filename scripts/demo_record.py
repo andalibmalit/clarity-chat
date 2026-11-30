@@ -193,8 +193,11 @@ def output_ids(root: Path = ROOT) -> list[list[int]]:
                 record = json.loads(line)
             except ValueError:
                 continue
-            if record.get("type") == "call":
-                calls.append((record["time"], record["output_ids"]))
+            if record.get("type") != "call":
+                continue
+            if "output_ids" not in record:
+                raise Stop(f"{path.name} has a call with no output token IDs")
+            calls.append((record["time"], record["output_ids"]))
     return [ids for _, ids in sorted(calls, key=lambda call: call[0])]
 
 
