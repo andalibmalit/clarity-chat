@@ -1,0 +1,140 @@
+"""The demo video's assembly (tools/demo-video/assemble.py): the stills and their durations,
+where each narration line plays, the ffmpeg and ffprobe commands, the captions and the
+chapter marks. ffmpeg is faked; the times, frames and narration are made up."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+asm = load("demo_assemble", REPO / "tools" / "demo-video" / "assemble.py")
+Still = asm.Still
+FRAMES = [(float(t), Path(f"f{t}.jpg")) for t in range(5)]
+
+
+def test_page_stills_hold_each_frame_until_the_next_and_put_a_card_in_place_of_a_cut():
+    cut = Path("cut.png")
+    assert asm.page_stills(FRAMES, 0.0, 5.0, [(1.5, 3.5, cut)]) == [
+        Still(Path("f0.jpg"), 1.0),
+        Still(Path("f1.jpg"), 0.5),
+        Still(cut, asm.CUT_SECONDS),
+        Still(Path("f3.jpg"), 0.5),
+        Still(Path("f4.jpg"), 1.0),
+    ]
+
+
+def test_page_stills_refuse_a_shot_that_starts_before_any_frame():
+    with pytest.raises(ValueError, match="no frame at 0.00 s"):
+        asm.page_stills(FRAMES[1:], 0.0, 2.0, [])
+
+
+def chapter() -> dict:
+    return {
+        "name": "made-up",
+        "title": "Made up",
+        "shots": [
+            {"name": "intro", "card": "Hi", "narration": [{"text": "A card.", "source": "screen"}]},
+            {"name": "page", "narration": [{"text": "A page.", "source": "screen"}]},
+        ],
+    }
+
+
+def test_a_chapter_is_its_title_card_then_each_shot_held_long_enough_for_its_lines(tmp_path):
+    events = [
+        {"t": 10.0, "event": "shot", "shot": "page"},
+        {"t": 12.0, "event": "end"},
+    ]
+    frames = [(10.0, Path("f10.jpg")), (11.0, Path("f11.jpg"))]
+    plan = asm.chapter_plan(
+        chapter(), frames, events, {"intro-1": 2.0, "page-1": 3.0}, tmp_path, tmp_path
+    )
+    assert plan.stills == [
+        Still(tmp_path / "title.png", asm.TITLE_SECONDS),
+        Still(tmp_path / "intro.png", 3.0),  # LEAD + 2.0 + TAIL
+        Still(Path("f10.jpg"), 1.0),
+        Still(Path("f11.jpg"), 3.0),  # held 2.0 s more for its line
+    ]
+    assert plan.voice == [(tmp_path / "intro-1.wav", 3.5), (tmp_path / "page-1.wav", 6.5)]
+    assert plan.captions == [(3.5, 5.5, "A card."), (6.5, 9.5, "A page.")]
+    assert plan.seconds == 10.0
+
+
+def test_the_concat_list_gives_each_still_its_duration_and_repeats_the_last():
+    stills = [Still(Path("/a/one.jpg"), 1.0), Still(Path("/a/it's.jpg"), 0.5)]
+    assert asm.ffconcat(stills) == (
+        "ffconcat version 1.0\n"
+        "file '/a/one.jpg'\nduration 1.000\n"
+        "file '/a/it'\\''s.jpg'\nduration 0.500\n"
+        "file '/a/it'\\''s.jpg'\n"
+    )
+
+
+def test_the_encode_keeps_no_metadata_and_places_each_line_at_its_time():
+    command = asm.encode(
+        Path("list.txt"), [(Path("a.wav"), 3.5), (Path("b.wav"), 6.25)], Path("o.mp4")
+    )
+    joined = " ".join(command)
+    assert command[0] == str(asm.FFMPEG)
+    assert "-map_metadata -1" in joined and "-fflags +bitexact" in joined
+    assert "[1]adelay=3500:all=1[a1];[2]adelay=6250:all=1[a2]" in joined
+    assert "[a1][a2]amix=inputs=2:normalize=0[a]" in joined
+    assert "-c:v libx264 -pix_fmt yuv420p" in joined and "-c:a aac" in joined
+    assert command[-1] == "o.mp4"
+
+
+def test_captions_are_an_srt_from_the_lines_times():
+    assert asm.srt([(3.5, 5.5, "A card."), (61.25, 3723.0, "Later.")]) == (
+        "1\n00:00:03,500 --> 00:00:05,500\nA card.\n\n2\n00:01:01,250 --> 01:02:03,000\nLater.\n\n"
+    )
+
+
+def probe(seconds: float = 10.0, tags: dict | None = None, audio: bool = True) -> dict:
+    streams = [{"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 900}]
+    if audio:
+        streams.append({"codec_type": "audio", "codec_name": "aac"})
+    format_tags = {"major_brand": "isom", "encoder": "Lavf"} if tags is None else tags
+    return {"format": {"duration": str(seconds), "tags": format_tags}, "streams": streams}
+
+
+def test_the_probe_check_names_a_tag_a_length_or_a_stream_out_of_place():
+    assert asm.probe_problems(probe(), 10.2) == []
+    assert asm.probe_problems(probe(tags={"title": "x", "encoder": "Lavf"}), 10.0) == [
+        "a tag ffmpeg was told to drop: title"
+    ]
+    assert asm.probe_problems(probe(seconds=12.0), 10.0) == ["12.00 s long, not 10.00 s"]
+    assert asm.probe_problems(probe(audio=False), 10.0) == ["streams: video h264 1280x900"]
+
+
+def test_the_full_video_marks_each_chapter_and_offsets_its_captions():
+    assert asm.ffmetadata([("Quick start", 10.0), ("Settings", 2.5)]) == (
+        ";FFMETADATA1\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=10000\ntitle=Quick start\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=10000\nEND=12500\ntitle=Settings\n"
+    )
+    assert asm.shifted([(1.0, 2.0, "x")], 10.0) == [(11.0, 12.0, "x")]
+
+
+def test_main_refuses_a_chapter_with_no_take(tmp_path, monkeypatch, capsys):
+    shots = tmp_path / "shots.json"
+    shots.write_text(json.dumps({"chapters": [chapter()], "pending": {}}), encoding="utf-8")
+    monkeypatch.setattr(asm, "SHOTS", shots)
+    monkeypatch.setattr(asm, "TAKES", tmp_path / "takes")
+    monkeypatch.setattr(asm, "run", lambda command: pytest.fail(f"ran {command}"))
+    assert asm.main(["made-up"]) == 2
+    assert "made-up has no take" in capsys.readouterr().err
