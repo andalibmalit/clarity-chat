@@ -348,3 +348,19 @@ def test_a_call_record_with_no_output_ids_stops_the_run_by_name(tmp_path):
             demo.output_ids(tmp_path)
     except KeyError as e:
         pytest.fail(f"output_ids() let {e!r} out")
+
+
+def test_a_clarity_ui_left_running_is_named_at_the_end(started, monkeypatch, capsys):
+    """A crash can orphan the demo's Clarity as well as its llama-server."""
+    seen = []
+
+    def pgrep(command, **kwargs):
+        seen.append(command[-1])
+        return SimpleNamespace(returncode=0 if command[-1].endswith(" ui") else 1)
+
+    monkeypatch.setattr(demo.subprocess, "run", pgrep)
+    assert demo.main(["dry", "quick-start"]) == 0
+    assert f"clarity --root {demo.ROOT} ui" in seen
+    err = capsys.readouterr().err
+    assert "demo: a clarity ui is still running; stopping it is the owner's step" in err
+    assert "llama-server" not in err
