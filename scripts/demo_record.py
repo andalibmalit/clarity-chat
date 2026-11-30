@@ -257,6 +257,7 @@ class Recording:
             raise Stop(why)
         body = self.page.locator("body")
         if found := self.guard.hits(body.inner_text() + "\n" + body.aria_snapshot(), self.denied):
+            self.run.leaked = True  # main() deletes the folder however the run ends
             raise Leak(f"the page showed {', '.join(found)}")
         if self.expected is not None:
             compare(output_ids(), self.expected)
@@ -365,11 +366,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except (qa.page_error(), OSError, qa.Refused, qa.qa_session().Refused) as e:
         print(f"demo: {qa.scrub(str(e))}", file=sys.stderr)
-        if isinstance(e, Leak):
-            shutil.rmtree(out)
-            print(f"demo: {out} is deleted", file=sys.stderr)
         return 1
     finally:
+        if run.leaked:
+            shutil.rmtree(out)
+            print(f"demo: {out} is deleted", file=sys.stderr)
         left = subprocess.run(["/usr/bin/pgrep", "-lf", "llama-server"], capture_output=True)
         if left.returncode == 0:
             print("demo: a llama-server is still running; stopping it is the owner's step")
