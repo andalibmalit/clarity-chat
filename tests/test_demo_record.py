@@ -196,3 +196,14 @@ def test_a_lock_path_under_the_home_folder_is_read_as_clarity_reads_it(
         pytest.fail(f"the lock's ~/ path wasn't expanded: {e.filename}")
     copied = tmp_path / "demo" / "root" / "models" / "gemma-4-e4b" / "gemma-4-e4b.gguf"
     assert copied.read_bytes() == cached.read_bytes()
+
+
+def test_the_recorder_loads_the_guard_as_a_module_of_its_own(monkeypatch):
+    """guard.py's Denied is a dataclass, which needs its module in sys.modules. The guard's
+    own tests register it there, so it's taken out for this one."""
+    monkeypatch.delitem(sys.modules, "demo_guard", raising=False)
+    try:
+        checks = demo.guard()
+    except AttributeError as e:
+        pytest.fail(f"the recorder couldn't load guard.py: {e}")
+    assert checks.Denied().anywhere == {}
