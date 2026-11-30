@@ -20,6 +20,7 @@ sys.path.insert(0, str(REPO / "scripts"))  # it imports qa_browser, beside it
 spec = importlib.util.spec_from_file_location("demo_record", REPO / "scripts" / "demo_record.py")
 assert spec and spec.loader
 demo = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = demo  # as a script it is __main__; its dataclass looks itself up
 spec.loader.exec_module(demo)
 
 FIX = "made up for these tests"
@@ -249,3 +250,28 @@ def test_a_run_is_refused_with_less_than_20_gb_free(started, capsys):
     started.space.free = 20 * 10**9
     assert demo.main(["dry", "quick-start"]) == 0
     assert started.calls == ["prepare", "record"]
+
+
+def page_showing(text):
+    """A stand-in page whose body reads TEXT, as Recording.check() reads it."""
+    body = SimpleNamespace(inner_text=lambda: text, aria_snapshot=lambda: "")
+    return SimpleNamespace(locator=lambda selector: body)
+
+
+def test_the_deadline_counts_from_the_run_s_first_line(started, monkeypatch, tmp_path):
+    """Hashing and copying the weights, Clarity's start and the first load all count."""
+    clock = [1000.0]
+    monkeypatch.setattr(demo, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    def slow_prepare(chap):
+        clock[0] += 300  # the weights' copy
+
+    seen = []
+    monkeypatch.setattr(demo, "prepare", slow_prepare)
+    monkeypatch.setattr(demo, "record", lambda *args, run=None: seen.append(run))
+    assert demo.main(["dry", "quick-start"]) == 0
+    assert getattr(seen[0], "deadline", None) == 1000.0 + demo.DEADLINE_S
+    run = demo.Run(deadline=clock[0] - 1)
+    take = demo.Recording(page_showing(""), tmp_path, None, None, None, {}, run=run)
+    with pytest.raises(demo.Stop, match="deadline passed"):
+        take.check()

@@ -38,6 +38,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
@@ -57,6 +58,14 @@ FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of t
 A_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # a chapter folder's name
 NO_CLICK = re.compile(r"\b(copy|download)\b", re.IGNORECASE)
 NO_FILL = re.compile(r"\b(endpoint|url|api|key|token|secret|password)\b", re.IGNORECASE)
+
+
+@dataclass
+class Run:
+    """What main() and the recording share: the deadline, and whether the page leaked."""
+
+    deadline: float
+    leaked: bool = False
 
 
 class Stop(qa.Refused):
@@ -201,7 +210,14 @@ class Recording:
     """One run: the frames from Chrome's screencast, the shots' times, the checks."""
 
     def __init__(
-        self, page: Page, out: Path, events: IO[str], frames: IO[str], expected: Any, denied: Any
+        self,
+        page: Page,
+        out: Path,
+        events: IO[str],
+        frames: IO[str],
+        expected: Any,
+        denied: Any,
+        run: Run | None = None,
     ) -> None:
         self.page, self.out, self.events, self.frames = page, out, events, frames
         self.expected = expected  # the dry pass's output token IDs; None in the dry pass
@@ -286,7 +302,9 @@ class Recording:
             compare(output_ids(), self.expected, done=True)
 
 
-def record(chap: dict[str, Any], out: Path, expected: Any, denied: Any) -> None:
+def record(
+    chap: dict[str, Any], out: Path, expected: Any, denied: Any, run: Run | None = None
+) -> None:
     os.mkdir(out / "frames", 0o700)
     with (
         qa.create(out / "transcript.txt", "x") as file,
