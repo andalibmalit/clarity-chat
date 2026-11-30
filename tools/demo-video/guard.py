@@ -6,12 +6,13 @@ the files the stages write.
 checks every text file in tools/demo-video/out/ (shots.json with its cards and narration,
 the SRT, walkthrough.md) and exits 1 on a hit. scripts/demo_record.py runs the same check
 over the page each second and after each action. The denylist is built at run time and
-never written down: the user name, the home path, the hostname, git's user.name (and each
-word of it) and user.email, each as a whole word; the folder names under ~/git, each only
-as a path part, leaving out those the checkout's top level also has; and the owner's own
-terms in local/demo-denylist.txt, one a line (gitignored), matched inside any word. Also
-any link key and any home path but /Users/Shared. A hit names its kind only, never the
-word, and the count each rule set aside is printed by kind.
+never written down. The user name, the home path, the hostname, the Mac's ComputerName and
+LocalHostName, and git's user.name (and each word of it) and user.email match inside any
+word, and the guard refuses to run when one comes back empty. The folder names under
+~/git match only as a path part, leaving out those the checkout's top level also has. The
+owner's own terms, in local/demo-denylist.txt one a line (gitignored), match inside any
+word. Any link key and any home path but /Users/Shared are hits too. A hit names its kind
+only, never the word, and the count each rule set aside is printed by kind.
 """
 
 from __future__ import annotations
@@ -39,7 +40,10 @@ class Refused(Exception):
 
 def scutil(key: str) -> str:
     """macOS's ComputerName or LocalHostName."""
-    return ""  # stub
+    done = subprocess.run(
+        ["/usr/sbin/scutil", "--get", key], capture_output=True, text=True, check=False
+    )
+    return done.stdout.strip()
 
 
 def git(key: str) -> str:
@@ -51,11 +55,10 @@ def git(key: str) -> str:
 
 @dataclass
 class Denied:
-    """The denylist by how each group matches, in any case: `words` as whole words,
-    `anywhere` inside any word, `parts` only right after a `/`. `aside` counts the names
-    each rule left out, as {(kind, why): count}."""
+    """The denylist by how each group matches, in any case: `anywhere` inside any word,
+    `parts` only right after a `/`. `aside` counts the names each rule left out, as
+    {(kind, why): count}."""
 
-    words: dict[str, str] = field(default_factory=dict)
     anywhere: dict[str, str] = field(default_factory=dict)
     parts: dict[str, str] = field(default_factory=dict)
     aside: dict[tuple[str, str], int] = field(default_factory=dict)
@@ -83,14 +86,21 @@ def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) 
             return
         group.setdefault(term, kind)
 
-    host, name = socket.gethostname(), git("user.name")
-    add(denied.words, getpass.getuser(), "the user name")
-    add(denied.words, str(home), "the home path")
-    for term in dict.fromkeys([host, host.removesuffix(".local")]):
-        add(denied.words, term, "the hostname")
-    for term in dict.fromkeys([name, *name.split()]):
-        add(denied.words, term, "git's user.name")
-    add(denied.words, git("user.email"), "git's user.email")
+    sources = {
+        "the user name": [getpass.getuser()],
+        "the home path": [str(home)],
+        "the hostname": [socket.gethostname(), scutil("ComputerName"), scutil("LocalHostName")],
+        "git's user.name": [git("user.name")],
+        "git's user.email": [git("user.email")],
+    }
+    for kind, found in sources.items():
+        if not all(term.strip() for term in found):
+            raise Refused(f"{kind} came back empty, and the guard won't run without it")
+    sources["the hostname"] += [host.removesuffix(".local") for host in sources["the hostname"]]
+    sources["git's user.name"] += sources["git's user.name"][0].split()
+    for kind, found in sources.items():
+        for term in dict.fromkeys(found):
+            add(denied.anywhere, term, kind)
     if (repos := home / "git").is_dir():
         kind = "a folder name under ~/git"
         own = {path.name.lower() for path in checkout.iterdir()}
@@ -111,19 +121,15 @@ def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) 
 
 
 def hits(text: str, denied: Denied) -> list[str]:
-    """The kinds of what `text` holds, each term in any case: `words` as whole words,
-    `anywhere` inside any word, `parts` right after a `/`."""
+    """The kinds of what `text` holds, each term in any case: `anywhere` inside any word,
+    `parts` right after a `/`."""
     found = set()
-    for group, before, after in (
-        (denied.words, r"(?<!\w)", r"(?!\w)"),
-        (denied.anywhere, "", ""),
-        (denied.parts, "(?<=/)", ""),
-    ):
+    for group, before in ((denied.anywhere, ""), (denied.parts, "(?<=/)")):
         kinds = {term.lower(): kind for term, kind in group.items()}
         if not kinds:
             continue
         either = "|".join(re.escape(t) for t in sorted(kinds, key=len, reverse=True))
-        for match in re.finditer(rf"{before}(?:{either}){after}", text, re.IGNORECASE):
+        for match in re.finditer(rf"{before}(?:{either})", text, re.IGNORECASE):
             found.add(kinds.get(match.group(0).lower(), "a denied term"))
     if KEY.search(text):
         found.add("a link key")
@@ -143,7 +149,11 @@ def check(folder: Path, denied: Denied) -> list[str]:
 
 
 def main() -> int:
-    denied = terms()
+    try:
+        denied = terms()
+    except Refused as e:
+        print(f"guard: {e}", file=sys.stderr)
+        return 2
     for line in set_aside(denied):
         print(f"guard: {line}", file=sys.stderr)
     found = check(OUT, denied)

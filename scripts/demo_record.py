@@ -199,14 +199,12 @@ class Recording:
     """One run: the frames from Chrome's screencast, the shots' times, the checks."""
 
     def __init__(
-        self, page: Page, out: Path, events: IO[str], frames: IO[str], expected: Any
+        self, page: Page, out: Path, events: IO[str], frames: IO[str], expected: Any, denied: Any
     ) -> None:
         self.page, self.out, self.events, self.frames = page, out, events, frames
         self.expected = expected  # the dry pass's output token IDs; None in the dry pass
         self.guard, self.start = guard(), time.monotonic()
-        self.denied, self.count, self.actions = self.guard.terms(), 0, 0
-        for line in self.guard.set_aside(self.denied):
-            print(f"demo: {line}", file=sys.stderr)
+        self.denied, self.count, self.actions = denied, 0, 0
         self.deadline = self.start + DEADLINE_S
 
     def now(self) -> float:
@@ -286,7 +284,7 @@ class Recording:
             compare(output_ids(), self.expected, done=True)
 
 
-def record(chap: dict[str, Any], out: Path, expected: Any) -> None:
+def record(chap: dict[str, Any], out: Path, expected: Any, denied: Any) -> None:
     os.mkdir(out / "frames", 0o700)
     with (
         qa.create(out / "transcript.txt", "x") as file,
@@ -301,7 +299,7 @@ def record(chap: dict[str, Any], out: Path, expected: Any) -> None:
             with qa.chrome(log) as page:
                 page.emulate_media(color_scheme="light", reduced_motion="reduce")
                 qa.load(page, started[1])
-                take = Recording(page, out, events, frames, expected)
+                take = Recording(page, out, events, frames, expected, denied)
                 take.screencast()
                 take.run(chap)
     if expected is None:
@@ -314,6 +312,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("chapter")
     args = parser.parse_args(argv)
     out = (DRY if args.kind == "dry" else TAKES) / args.chapter
+    checks = guard()
+    try:
+        denied = checks.terms()
+    except checks.Refused as e:
+        print(f"demo: {e}", file=sys.stderr)
+        return 2
+    for line in checks.set_aside(denied):
+        print(f"demo: {line}", file=sys.stderr)
     try:
         for folder in (DEMO, ROOT, DRY, TAKES):
             own_folder(folder)
@@ -332,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"demo: {e}", file=sys.stderr)
         return 2
     try:
-        record(chap, out, expected)
+        record(chap, out, expected, denied)
         return 0
     except (qa.page_error(), OSError, qa.Refused, qa.qa_session().Refused) as e:
         print(f"demo: {qa.scrub(str(e))}", file=sys.stderr)
