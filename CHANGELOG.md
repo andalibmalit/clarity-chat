@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Changed
 - A mark's warning, in a chat and from `clarity mark`, shows a control character in the label as ⟨U+001B⟩, as the Marked line above it does, not as `\x1b`. The `mark` command's `warnings` (`--json`, `POST /command`) now hold the label exactly, as the mark record does.
+- A mark's warning quotes a label holding a space, a comma or a quote, as the Marked line does, so `'sunny cloudy'` reads as one label there too.
 - `/help`'s `/mark` line says that a label outside the label set in force, `interesting` included, is still marked, with a warning.
 
 ### Fixed
