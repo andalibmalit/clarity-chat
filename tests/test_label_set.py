@@ -975,6 +975,22 @@ def test_help_s_set_line_says_no_value_before_label_set(text_chat):
     assert line.index("(no value: back to the profile's)") < line.index("label_set NAME"), line
 
 
+def test_help_s_mark_line_says_what_a_label_outside_the_set_does_and_it_does(text_chat):
+    """v0.4.9 tidy-up: "default interesting" alone hid that, under a set without it, a bare
+    /mark is still made, with the warning. The line says so, and the chat does it."""
+    session, _ = text_chat
+    (line,) = [r for r in terminal(session, "/help").splitlines() if r.startswith("  /mark ")]
+    assert line.endswith(
+        "(for example landed; default interesting; a label outside the label set is still "
+        "marked, with a warning)"
+    ), line
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    call_id = records(session, "call")[-1]["call_id"]
+    said = terminal(session, "/mark")
+    assert said == f"Marked {call_id} interesting.\n! {outside('interesting')}\n", said
+
+
 def test_the_reference_s_mark_row_says_a_call_id_first_word_names_a_call(text_chat):
     """QA's finding 5: `/mark call-0123456789ab` is refused as no call of this conversation,
     and the reference says so where `/mark` is, not only in the label rule."""
