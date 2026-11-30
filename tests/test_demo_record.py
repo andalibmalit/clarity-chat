@@ -211,11 +211,18 @@ def test_the_recorder_loads_the_guard_as_a_module_of_its_own(monkeypatch):
     assert checks.Denied().anywhere == {}
 
 
+class PageError(Exception):
+    """Stands in for playwright.sync_api.Error."""
+
+
 @pytest.fixture
 def started(tmp_path, monkeypatch):
     """main() with the demo's folders in tmp_path and a made-up shot list. prepare() and
-    record() are stand-ins that note their calls; nothing starts."""
+    record() are stand-ins that note their calls; nothing starts. Playwright's error class
+    is a stand-in too: main() names it when a run ends in an error, and CI's offline job
+    has no Playwright."""
     base = tmp_path / "demo"
+    monkeypatch.setattr(demo.qa, "page_error", lambda: PageError)
     for name, path in (("DEMO", base), ("ROOT", base / "root"), ("DRY", base / "dry")):
         monkeypatch.setattr(demo, name, path)
     monkeypatch.setattr(demo, "TAKES", base / "takes")
