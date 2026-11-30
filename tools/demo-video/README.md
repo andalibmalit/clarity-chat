@@ -29,3 +29,12 @@ uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/cards.p
 ```
 
 Draws each chapter's title card and its card shots into `out/cards/CHAPTER/`, at the recorder's 1280 by 900, in the page's own IBM Plex fonts and light theme. A card's first line is its title; a line in backticks is code. The title card names the commit, and says when the tree had changes. A cut card says what was cut and how long it ran. A word too wide for the card, a card too tall, a card with no text yet, or a font Pillow can't read stops the run.
+
+## tts.py
+
+```
+uv run --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 \
+    tools/demo-video/tts.py [CHAPTER ...]
+```
+
+Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, llama.cpp, top_p and sha256 as people do; the captions keep the written form. Nothing downloads. Three owner steps come first, and the script names any still to do: fetch Kokoro-82M's `config.json`, `kokoro-v1_0.pth` and `voices/am_michael.pt` and set `REVISION` to that snapshot; add spaCy's `en_core_web_sm` to the same `uv run`, pinned; and install Python 3.12, which Kokoro needs. A chapter with no narration yet is refused.
