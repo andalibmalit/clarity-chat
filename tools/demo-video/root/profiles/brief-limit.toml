@@ -1,0 +1,16 @@
+# The demo video's experiment: a token limit that keeps replies brief.
+description = "SmolLM2 135M with replies capped at 40 tokens"
+backend = "llama.cpp"
+model = "smollm2-135m-instruct"
+mode = "chat"
+system = "You are a helpful assistant."
+
+[settings]
+temperature = 0.6
+top_p = 0.95
+top_k = 0
+min_p = 0.0
+repeat_penalty = 1.0
+max_tokens = 40
+seed = 42
+samplers = ["top_k", "top_p", "min_p", "temperature"]

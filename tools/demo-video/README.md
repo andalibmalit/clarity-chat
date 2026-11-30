@@ -1,0 +1,23 @@
+# The demo video's tools
+
+These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, captions as an SRT file beside it, and `walkthrough.md` for the page pass. The plan is `notes/plans/demo-video.md` (local only). Users never run these; their packages never enter Clarity's dependencies.
+
+Everything here runs inside the sandbox, on the CPU. The one script that drives Chrome, `scripts/demo_record.py`, runs outside it. Outputs go to `tools/demo-video/out/`, which git ignores; recordings go to `/Users/Shared/clarity-demo/`.
+
+## The order
+
+1. `build.py` writes `out/shots.json`: the chapters, their models, each shot's step lines and narration.
+2. A dry pass records each chapter's call output token IDs and one screenshot per action.
+3. The narration is written from those replies, each sentence with its source.
+4. The voice, then the recording, which stops when a call's output token IDs differ from the dry pass's.
+5. The assembly.
+
+## build.py
+
+```
+uv run python tools/demo-video/build.py
+```
+
+A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a card. The coverage table maps every heading of `docs/guides.md`, every command, every chat command and every page part in the reference's "The web interface" to a shot, or to `not shown: ` and why. A test fails on a key the table doesn't map, so a release that adds a heading or a command adds its row here.
+
+Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.

@@ -1,25 +1,35 @@
 """The demo video's shot list: its chapters, the models each uses, the step lines the recorder
-runs, the narration with a source for each teaching sentence, and the coverage table.
+runs, the narration with a source for each sentence, and the coverage table.
 
     uv run --no-project --python 3.12 tools/demo-video/build.py
 
 writes tools/demo-video/out/shots.json, which scripts/demo_record.py reads. Standard library
 only, and Python 3.12, like the other tools here (notes/plans/demo-video.md, "Pipeline").
+
+A shot is page steps (the QA driver's grammar: scripts/qa_browser.py) or a card (cards.py
+draws its text). A page shot with no steps isn't written yet, and the recorder refuses its
+chapter: steps are written against the shipped page at the release's close.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import re
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
-OUT = REPO / "tools" / "demo-video" / "out"
+HERE = REPO / "tools" / "demo-video"
+OUT = HERE / "out"
+NOT_SHOWN = "not shown: "  # a coverage row's value, then why
 
 
 @dataclass(frozen=True)
 class Line:
-    """One narration sentence. `source` is where a teaching sentence's claim is checked."""
+    """One narration sentence. `source` is where its claim is checked: `settings:NAME` (a
+    row of the settings table), `docs/FILE.md#ANCHOR` (a heading there), or `screen` for a
+    sentence that only says what is on screen and teaches nothing."""
 
     text: str
     source: str
@@ -28,9 +38,10 @@ class Line:
 @dataclass(frozen=True)
 class Shot:
     name: str
-    steps: tuple[str, ...]
+    steps: tuple[str, ...] = ()
     narration: tuple[Line, ...] = ()
-    cuts: tuple[tuple[int, str], ...] = ()
+    cuts: tuple[tuple[int, str], ...] = ()  # (step index, what its wait is): marked, not hidden
+    card: str | None = None  # a card shot's text, title first ("" until written); no steps
 
 
 @dataclass(frozen=True)
@@ -39,48 +50,320 @@ class Chapter:
     title: str
     models: tuple[str, ...]
     profiles: tuple[str, ...]
-    needs: str
+    needs: str  # its prerequisites, said at its start: each chapter is its own clip
     shots: tuple[Shot, ...]
 
 
-MODELS: tuple[str, ...] = ()
-CHAPTERS: tuple[Chapter, ...] = ()
+# The models the demo's root holds; scripts/demo_record.py fixes the same list in its code.
+MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")
+GEMMA = ("gemma-4-e4b",)
+SMOL = ("smollm2-135m-instruct",)
+REPLY_DONE = 'wait .tb [data-action="details"]'  # the last reply's toolbar shows when it's done
+
+
+def install_command(repo: Path = REPO) -> str:
+    """Getting started's install line, quoted on the install card, never run here."""
+    text = (repo / "docs" / "getting-started.md").read_text(encoding="utf-8")
+    return next(line for line in text.splitlines() if "install.sh | sh" in line)
+
+
+def page(name: str, *steps: str, cuts: tuple[tuple[int, str], ...] = ()) -> Shot:
+    return Shot(name=name, steps=steps, cuts=cuts)
+
+
+def card(name: str, text: str = "") -> Shot:
+    return Shot(name=name, card=text)
+
+
+CHAPTERS = (
+    Chapter(
+        "quick-start",
+        "Quick start",
+        GEMMA,
+        ("gemma-4-e4b",),
+        "Clarity set up with the one-command install, which fetches gemma-4-e4b.",
+        (
+            card("install", f"Install\n{install_command()}\nFrom the docs, not run here."),
+            card("start", "Start Clarity\nuv run clarity ui"),
+            page(
+                "first-reply",
+                "click #picker-button",
+                'click [data-profile="gemma-4-e4b"]',
+                'wait #send:not([aria-disabled="true"])',
+                "click #message",
+                "type In one sentence, what does a chat template do?",
+                "press Enter",
+                REPLY_DONE,
+                cuts=((2, "model start"),),
+            ),
+            page("details", 'click .tb [data-action="details"]', "wait #panel-title", "sleep 3"),
+            page("replay", "click #replay", "wait text=replayed 1×"),
+        ),
+    ),
+    Chapter(
+        "exactness",
+        "What the model got",
+        GEMMA + SMOL,
+        ("gemma-4-e4b", "smol-chat", "smol-text"),
+        "gemma-4-e4b and SmolLM2 fetched.",
+        (
+            page("template"),
+            page("token-ids"),
+            page("checks"),
+            page("template-system"),
+            page("recommended"),
+            page("text-mode"),
+            page("replay-differs"),
+        ),
+    ),
+    Chapter(
+        "settings",
+        "Settings for this chat",
+        GEMMA,
+        ("gemma-4-e4b",),
+        "gemma-4-e4b fetched.",
+        (
+            page("change"),
+            page("refusal"),
+            page("changed-count"),
+            page("resume"),
+            page("context-size"),
+            page("does-not-fit"),
+            page("call-flags"),
+        ),
+    ),
+    Chapter(
+        "thread",
+        "The thread",
+        GEMMA,
+        ("gemma-4-e4b",),
+        "gemma-4-e4b fetched; label sets in local/labels.toml.",
+        (
+            page("edit"),
+            page("branches"),
+            page("stop"),
+            page("chats-drawer"),
+            page("title-menu"),
+            page("marks-notes"),
+            page("label-sets"),
+        ),
+    ),
+    Chapter(
+        "replies",
+        "Several replies",
+        GEMMA + SMOL,
+        ("gemma-4-e4b", "smol-chat-hf"),
+        "gemma-4-e4b fetched; SmolLM2's official weights for the Transformers profile.",
+        (page("regenerate"), page("switch"), page("compare"), page("probabilities")),
+    ),
+    Chapter(
+        "documents",
+        "Documents",
+        GEMMA + ("bge-m3",),
+        ("gemma-4-e4b",),
+        "gemma-4-e4b and bge-m3 fetched; two public-domain texts in the root.",
+        (page("attach"), page("library"), page("search"), page("placements")),
+    ),
+    Chapter(
+        "steering",
+        "Steering vectors",
+        SMOL,
+        ("smol-chat-hf", "smol-chat"),
+        "SmolLM2's official weights; local/pairs/brief.toml.",
+        (
+            page("pairs-page"),
+            page("make"),
+            page("strength"),
+            page("off"),
+            page("negative"),
+            page("steered-facts"),
+        ),
+    ),
+    Chapter(
+        "brief",
+        "Three ways to make a reply brief",
+        SMOL,
+        ("brief-system", "brief-limit"),
+        "The vector from the steering chapter.",
+        (page("system"), page("limit"), page("vector"), page("label")),
+    ),
+    Chapter(
+        "blind-test",
+        "A blind test, a notebook and Inspect",
+        SMOL,
+        ("brief-system", "brief-limit"),
+        "The brief chapter's profiles.",
+        (card("run"), card("rate"), card("notebook"), card("inspect")),
+    ),
+    Chapter(
+        "around",
+        "Around the page",
+        SMOL,
+        ("smol-chat",),
+        "SmolLM2 fetched.",
+        (
+            page("appearance"),
+            page("about"),
+            page("keyboard"),
+            page("quit"),
+            card("launcher"),
+            card("cli"),
+        ),
+    ),
+)
+
+# Every key doc_keys finds maps to "CHAPTER/SHOT" or to NOT_SHOWN and why.
 COVERAGE: dict[str, str] = {}
 
 
 def profile_file(name: str) -> Path:
-    return Path()
+    """A profile the demo's root holds: the demo's own (tools/demo-video/root), else shipped."""
+    own = HERE / "root" / "profiles" / f"{name}.toml"
+    return own if own.is_file() else REPO / "profiles" / f"{name}.toml"
 
 
 def slug(heading: str) -> str:
-    return heading
+    """The anchor GitHub gives a heading: lower case, punctuation dropped, spaces to -."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+def prose(lines: list[str]) -> list[str]:
+    """`lines` without fenced code blocks."""
+    kept, fenced = [], False
+    for line in lines:
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced:
+            kept.append(line)
+    return kept
+
+
+def section(lines: list[str], heading: str) -> list[str]:
+    """The lines under `## heading`, up to the next `## `."""
+    start = lines.index(f"## {heading}") + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return lines[start:end]
+
+
+def headings(path: Path) -> list[str]:
+    lines = prose(path.read_text(encoding="utf-8").splitlines())
+    return [m.group(2) for line in lines if (m := re.match(r"(##|###) (.+)", line))]
+
+
+def first_code(row: str) -> str:
+    return row.split("`")[1]
+
+
+def part_name(text: str) -> str:
+    """A page part's key: its code name, a quoted name whole, else its first three words up to
+    any punctuation, with a trailing small word dropped."""
+    if text.startswith("`"):
+        return re.split(r"[?\[`]", text[1:])[0]
+    if text.startswith('"'):
+        return text[1:].split('"')[0]
+    words = re.split(r"[:,(]", text)[0].split()[:3]
+    while words and words[-1] in {"a", "in", "of", "the", "to", "under"}:
+        words.pop()
+    return " ".join(words)
 
 
 def doc_keys(repo: Path = REPO) -> list[str]:
-    return []
+    """Every key the coverage table must map, in the docs' order and without repeats: each
+    heading of the guides, each command, each chat command and each page part."""
+    keys = [f"guides: {h}" for h in headings(repo / "docs" / "guides.md")]
+    reference = prose((repo / "docs" / "reference.md").read_text(encoding="utf-8").splitlines())
+    for row in section(reference, "Commands"):
+        if row.startswith("| `clarity "):
+            words = first_code(row).split()[1:]
+            command = []
+            for word in words:
+                if not re.fullmatch(r"[a-z]+", word):
+                    break
+                command.append(word)
+            keys.append("command: clarity " + " ".join(command))
+    for row in section(reference, "Chat commands"):
+        if row.startswith("| `/"):
+            keys.append("chat: " + first_code(row).split()[0])
+    web = section(reference, "The web interface")
+    first = next(i for i, line in enumerate(web) if line.startswith("- "))
+    for line in web[first:]:
+        if line.startswith("- "):
+            keys.append("page: " + part_name(line[2:]))
+        elif line.strip() and not line.startswith("|"):
+            keys.append("page: " + part_name(line))
+    return list(dict.fromkeys(keys))
 
 
 def unsourced(chapters: tuple[Chapter, ...], settings: set[str], repo: Path = REPO) -> list[str]:
-    return []
+    """Each narration line whose source is missing or names nothing: `settings` is the
+    settings table's rows, which the test reads from Clarity."""
+    found = []
+    anchors: dict[str, set[str]] = {}
+    for c in chapters:
+        for s in c.shots:
+            for line in s.narration:
+                where, source = f"{c.name}/{s.name}: {line.text!r}", line.source
+                if not source:
+                    found.append(f"{where} has no source")
+                elif source.startswith("settings:"):
+                    if source.removeprefix("settings:") not in settings:
+                        found.append(f"{where} names {source}, not a row of the settings table")
+                elif source != "screen":
+                    file, _, anchor = source.partition("#")
+                    path = repo / file
+                    if file not in anchors:
+                        ok = file.startswith("docs/") and file.endswith(".md") and path.is_file()
+                        anchors[file] = {slug(h) for h in headings(path)} if ok else set()
+                    if anchor not in anchors[file]:
+                        found.append(f"{where} names {source}, not a heading there")
+    return found
+
+
+def targets() -> set[str]:
+    return {f"{c.name}/{s.name}" for c in CHAPTERS for s in c.shots}
 
 
 def unmapped(repo: Path = REPO) -> list[str]:
-    return []
+    return [key for key in doc_keys(repo) if key not in COVERAGE]
 
 
 def stale(repo: Path = REPO) -> list[str]:
-    return []
+    keys = set(doc_keys(repo))
+    return [key for key in COVERAGE if key not in keys]
 
 
 def bad_targets() -> list[str]:
-    return []
+    """Rows that map to neither a shot nor a reason."""
+    shots = targets()
+    return [
+        f"{key} -> {value}"
+        for key, value in COVERAGE.items()
+        if value not in shots and not (value.startswith(NOT_SHOWN) and value[len(NOT_SHOWN) :])
+    ]
 
 
 def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
-    return {}
+    """What the recorder and the other tools read: plain lists and strings."""
+    out = []
+    for c in chapters:
+        shots = [
+            {
+                "name": s.name,
+                "steps": list(s.steps),
+                "cuts": {str(n): label for n, label in s.cuts},
+                "narration": [asdict(line) for line in s.narration],
+                **({"card": s.card} if s.card is not None else {}),
+            }
+            for s in c.shots
+        ]
+        out.append({**asdict(c), "models": list(c.models), "profiles": list(c.profiles)})
+        out[-1]["shots"] = shots
+    return {"chapters": out}
 
 
 def main() -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "shots.json").write_text(json.dumps(shots_json(), indent=2) + "\n", encoding="utf-8")
     return 0
 
 
