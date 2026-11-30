@@ -124,6 +124,7 @@ def steps(shot: dict[str, Any]) -> list[tuple[str, str]]:
 def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Path = OWN) -> None:
     """The demo's root, base/root, rebuilt but for its weights, each checked by hash."""
     from clarity_chat.files import sha256_file
+    from clarity_chat.models import weights_path
 
     session = qa.qa_session()
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
@@ -145,7 +146,7 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         entries = {}
         for m in MODELS:
             gguf = lock["models"][m]["gguf"]
-            source = repo / gguf["path"]  # an absolute path stays itself
+            source = weights_path(repo, lock["models"][m])  # `~/...` as Clarity reads it
             if source.name in ("", ".", ".."):
                 raise qa.Refused(f"models.lock names no file for {m}")
             entries[m] = {
