@@ -376,6 +376,36 @@ def test_a_clarity_ui_left_running_is_named_at_the_end(started, monkeypatch, cap
     assert "llama-server" not in err
 
 
+def test_the_running_processes_are_named_even_when_a_leaked_folder_can_t_be_deleted(
+    started, monkeypatch, capsys
+):
+    """A failed delete is said plainly, and it doesn't hide a llama-server still running."""
+
+    def leaking(chap, folder, expected, denied, run):
+        run.leaked = True
+
+    def stuck(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(demo, "record", leaking)
+    monkeypatch.setattr(demo.shutil, "rmtree", stuck)
+    monkeypatch.setattr(
+        demo.subprocess,
+        "run",
+        lambda command, **kwargs: SimpleNamespace(
+            returncode=0 if command[-1] == "llama-server" else 1
+        ),
+    )
+    try:
+        demo.main(["dry", "quick-start"])
+    except OSError as e:
+        pytest.fail(f"main() let {e!r} out before naming the running processes")
+    err = capsys.readouterr().err
+    out = started.base / "dry" / "quick-start"
+    assert f"demo: {out} showed a denied term and couldn't be deleted" in err
+    assert "demo: a llama-server is still running; stopping it is the owner's step" in err
+
+
 def test_a_shot_name_that_could_leave_the_take_folder_is_refused():
     """A dry pass writes each shot as NNN-NAME.png beside the take; only the NNN- prefix
     kept a name like ../x inside it."""
