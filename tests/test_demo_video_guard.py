@@ -33,7 +33,7 @@ def made_up(monkeypatch, tmp_path):
     for name in (REPO.name, "secretproject", "ab", "data", "logs", "scripts"):
         (home / "git" / name).mkdir(parents=True)
     local = tmp_path / "demo-denylist.txt"
-    local.write_text("Zorbtown\n\nab\n", encoding="utf-8")
+    local.write_text("Zorbtown\n\nQz\n", encoding="utf-8")  # the owner may type a short one
     monkeypatch.setattr(guard.getpass, "getuser", lambda: "jqpublic")
     monkeypatch.setattr(guard.socket, "gethostname", lambda: "Quill-Mac.local")
     settings = {"user.name": "Jane Q Publicson", "user.email": "jane@example.org"}
@@ -61,13 +61,13 @@ def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(
         "Publicson": "git's user.name",
         "jane@example.org": "git's user.email",
         "Zorbtown": LOCAL_TERM,
+        "Qz": LOCAL_TERM,
     }
     assert denied.parts == {"secretproject": FOLDER, "data": FOLDER}
     assert guard.set_aside(denied) == [
         f"set aside 1 of {FOLDER}: shorter than 4 characters",
         f"set aside 1 of {FOLDER}: the checkout's own name",
         f"set aside 2 of {FOLDER}: the checkout's top level has them too",
-        f"set aside 1 of {LOCAL_TERM}: shorter than 4 characters",
         "set aside 1 of git's user.name: shorter than 4 characters",
         "set aside 2 of the links to Clarity's repository: cut before matching, the account"
         " read from index.html",
@@ -83,6 +83,7 @@ def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(mad
     assert guard.hits("The data is in the logs, and the scripts in data-profile.", denied) == []
     assert guard.hits("Open ~/git/secretproject/notes or /Data", denied) == [FOLDER]
     assert guard.hits("ZORBTOWNish", denied) == [LOCAL_TERM]
+    assert guard.hits("aqzb", denied) == [LOCAL_TERM]  # the owner typed it: no length rule
     assert guard.hits("secretproject", denied) == []
 
 
