@@ -395,8 +395,15 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         print(f"demo: {checks.counted(denied)}", file=sys.stderr)
         if run.leaked:
-            shutil.rmtree(out)
-            print(f"demo: {out} is deleted", file=sys.stderr)
+            try:
+                shutil.rmtree(out)
+                print(f"demo: {out} is deleted", file=sys.stderr)
+            except OSError as e:
+                print(
+                    f"demo: {out} showed a denied term and couldn't be deleted"
+                    f" ({qa.scrub(str(e))}); delete it before sharing anything",
+                    file=sys.stderr,
+                )
         running = ("llama-server", "llama-server"), ("clarity ui", f"clarity --root {ROOT} ui")
         for name, pattern in running:
             found = subprocess.run(["/usr/bin/pgrep", "-f", pattern], capture_output=True)
