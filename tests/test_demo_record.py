@@ -167,3 +167,10 @@ def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
     (tmp_path / "demo").mkdir()
     with pytest.raises(demo.qa.Refused, match="bge-m3's weights don't match models.lock"):
         demo.prepare({"profiles": []}, checkout, tmp_path / "demo", tmp_path / "own")
+
+
+def test_a_chapter_name_that_could_leave_the_demo_folder_is_refused():
+    """The name names DRY/NAME and TAKES/NAME, and the sandbox can write shots.json."""
+    planted = shots().replace('"quick-start"', '"../../elsewhere"')
+    with pytest.raises(demo.qa.Refused, match="isn't a chapter name"):
+        demo.chapter("../../elsewhere", planted)
