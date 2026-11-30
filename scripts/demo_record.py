@@ -383,9 +383,14 @@ def main(argv: list[str] | None = None) -> int:
         if run.leaked:
             shutil.rmtree(out)
             print(f"demo: {out} is deleted", file=sys.stderr)
-        left = subprocess.run(["/usr/bin/pgrep", "-lf", "llama-server"], capture_output=True)
-        if left.returncode == 0:
-            print("demo: a llama-server is still running; stopping it is the owner's step")
+        running = ("llama-server", "llama-server"), ("clarity ui", f"clarity --root {ROOT} ui")
+        for name, pattern in running:
+            found = subprocess.run(["/usr/bin/pgrep", "-f", pattern], capture_output=True)
+            if found.returncode == 0:
+                print(
+                    f"demo: a {name} is still running; stopping it is the owner's step",
+                    file=sys.stderr,
+                )
 
 
 if __name__ == "__main__":
