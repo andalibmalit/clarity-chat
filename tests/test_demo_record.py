@@ -226,7 +226,9 @@ def started(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(demo, "prepare", lambda chap: calls.append("prepare"))
     monkeypatch.setattr(demo, "record", lambda *args: calls.append("record"))
-    return SimpleNamespace(base=base, calls=calls)
+    space = SimpleNamespace(free=100 * 10**9)
+    monkeypatch.setattr(demo.shutil, "disk_usage", lambda path: space)
+    return SimpleNamespace(base=base, calls=calls, space=space)
 
 
 def test_a_folder_already_there_is_refused_before_the_root_is_rebuilt(started, capsys):
@@ -236,3 +238,14 @@ def test_a_folder_already_there_is_refused_before_the_root_is_rebuilt(started, c
     assert demo.main(["dry", "quick-start"]) == 2
     assert "is there already; delete it first" in capsys.readouterr().err
     assert started.calls == []
+
+
+def test_a_run_is_refused_with_less_than_20_gb_free(started, capsys):
+    """The weights' copy is about 6 GB, and the frames have no cap of their own."""
+    started.space.free = 19 * 10**9
+    assert demo.main(["dry", "quick-start"]) == 2
+    assert f"only 19 GB free for {started.base}" in capsys.readouterr().err
+    assert started.calls == []
+    started.space.free = 20 * 10**9
+    assert demo.main(["dry", "quick-start"]) == 0
+    assert started.calls == ["prepare", "record"]
