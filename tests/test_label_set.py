@@ -1020,10 +1020,10 @@ ESCAPED = {  # the line typed in the resumed chat, how it's run, and what the te
         f"! This reply has marks {SHOWN_ESC}, windy. Name the one to remove.\n",
     ),
     "Unmarked": (f"/unmark {ESC}", terminal, "Unmarked {call} " + SHOWN_ESC + ".\n"),
-    "Marked, and the warning": (  # the warning already wrote it as shown() does
+    "Marked, and the warning": (  # one notation in both (v0.4.9 tidy-up)
         "/mark a\x1b c",
         terminal,
-        "Marked {call} 'a⟨U+001B⟩ c'.\n! " + outside("a\\x1b c") + "\n",
+        "Marked {call} 'a⟨U+001B⟩ c'.\n! " + outside("a⟨U+001B⟩ c") + "\n",
     ),
     "/compare": ("/compare", after_regen, f"marked {SHOWN_ESC}, windy: "),
     "/branches all": ("/branches all", after_regen, f"{SHOWN_ESC}, windy: ' R0.'"),
@@ -1053,8 +1053,17 @@ def test_clarity_mark_prints_a_label_s_control_character_escaped(text_chat, caps
     turn_id = records(session, "call")[-1]["turn_id"]
     assert lines == [
         f"Marked {call_id} {SHOWN_ESC} ({turn_id}) in {path}.",
-        f"! {outside('a\\x1b b')}",
+        f"! {outside('a⟨U+001B⟩ b')}",
     ]
+
+
+def test_the_mark_s_warning_holds_the_label_exactly_for_json(text_chat):
+    """The terminal shows ⟨U+001B⟩ at its writers; `--json` and `POST /command` get the
+    label as typed, as the mark record has it (v0.4.9 tidy-up)."""
+    session, _ = text_chat
+    assert setting(session, "label_set weather") is None
+    session.say("Hi")
+    assert marked(session, "mark", ESC)["warnings"] == [outside(ESC)]
 
 
 def test_clarity_mark_s_refusal_shows_a_logged_label_s_control_character_escaped(text_chat, capsys):
