@@ -38,26 +38,30 @@ def made_up(monkeypatch, tmp_path):
     monkeypatch.setattr(guard.socket, "gethostname", lambda: "Quill-Mac.local")
     settings = {"user.name": "Jane Q Publicson", "user.email": "jane@example.org"}
     monkeypatch.setattr(guard, "git", lambda key: settings[key])
-    return home, local
+    names = {"ComputerName": "Jane's Quill", "LocalHostName": "Quill-Mini"}
+    monkeypatch.setattr(guard, "scutil", lambda key: names[key])
+    return home, local, settings, names
 
 
 FOLDER, LOCAL_TERM = "a folder name under ~/git", "a term in local/demo-denylist.txt"
 
 
 def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(made_up):
-    home, local = made_up
+    home, local, _, _ = made_up
     denied = guard.terms(home, local, REPO)
-    assert denied.words == {
+    assert denied.anywhere == {
         "jqpublic": "the user name",
         str(home): "the home path",
         "Quill-Mac.local": "the hostname",
         "Quill-Mac": "the hostname",
+        "Jane's Quill": "the hostname",
+        "Quill-Mini": "the hostname",
         "Jane Q Publicson": "git's user.name",
         "Jane": "git's user.name",
         "Publicson": "git's user.name",
         "jane@example.org": "git's user.email",
+        "Zorbtown": LOCAL_TERM,
     }
-    assert denied.anywhere == {"Zorbtown": LOCAL_TERM}
     assert denied.parts == {"secretproject": FOLDER, "data": FOLDER}
     assert guard.set_aside(denied) == [
         f"set aside 1 of {FOLDER}: shorter than 4 characters",
@@ -70,7 +74,7 @@ def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(
 
 def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(made_up):
     """A reply saying "data" or "logs", or the shot list itself, is no hit; a path is."""
-    home, local = made_up
+    home, local, _, _ = made_up
     denied = guard.terms(home, local, REPO)
     build = load("demo_build", REPO / "tools" / "demo-video" / "build.py")
     assert guard.hits(json.dumps(build.shots_json()), denied) == []
@@ -80,11 +84,30 @@ def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(mad
     assert guard.hits("secretproject", denied) == []
 
 
-def test_a_term_matches_in_any_case_as_a_whole_word_and_names_only_its_kind():
-    denied = guard.Denied(words={"jqpublic": "the user name", "Zorbtown": "a local term"})
+def test_a_personal_term_matches_in_any_case_inside_any_word_and_names_only_its_kind(made_up):
+    home, local, _, _ = made_up
+    denied = guard.terms(home, local, REPO)
     assert guard.hits("Signed in as JQPUBLIC.", denied) == ["the user name"]
-    assert guard.hits("zorbtown and jqpublic", denied) == ["a local term", "the user name"]
-    assert guard.hits("jqpublicity, xzorbtown", denied) == []
+    assert guard.hits("zorbtown and jqpublic", denied) == [LOCAL_TERM, "the user name"]
+    assert guard.hits("jqpublicity", denied) == ["the user name"]
+    assert guard.hits("on quill-mini2 by janet", denied) == ["git's user.name", "the hostname"]
+
+
+@pytest.mark.parametrize(
+    "source", ["user.name", "user.email", "ComputerName", "LocalHostName", "hostname", "user"]
+)
+def test_a_source_that_comes_back_empty_is_refused(made_up, monkeypatch, source):
+    home, local, settings, names = made_up
+    if source in settings:
+        settings[source] = ""
+    elif source in names:
+        names[source] = " "
+    elif source == "hostname":
+        monkeypatch.setattr(guard.socket, "gethostname", lambda: "")
+    else:
+        monkeypatch.setattr(guard.getpass, "getuser", lambda: "")
+    with pytest.raises(guard.Refused, match="came back empty"):
+        guard.terms(home, local, REPO)
 
 
 def test_a_link_key_or_any_home_but_the_shared_folder_is_a_hit_without_a_list():
@@ -100,7 +123,7 @@ def test_the_check_reads_every_text_file_and_names_the_file_and_kind(tmp_path):
     (tmp_path / "voice" / "a.srt").write_text("1\nfine\n", encoding="utf-8")
     (tmp_path / "walkthrough.md").write_text("At /Users/someone\n", encoding="utf-8")
     (tmp_path / "frame.png").write_bytes(b"jqpublic")  # not text: frames are checked as pages
-    denied = guard.Denied(words={"jqpublic": "the user name"})
+    denied = guard.Denied(anywhere={"jqpublic": "the user name"})
     got = guard.check(tmp_path, denied)
     assert got == ["shots.json: the user name", "walkthrough.md: a home path"]
     assert guard.check(tmp_path / "voice", denied) == []

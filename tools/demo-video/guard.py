@@ -33,6 +33,15 @@ A_HOME = re.compile(r"/Users/(?!Shared(/|\b))[^/\s]+")
 TEXT = (".json", ".srt", ".md", ".txt")
 
 
+class Refused(Exception):
+    """A source of the denylist came back empty, so the guard won't run without it."""
+
+
+def scutil(key: str) -> str:
+    """macOS's ComputerName or LocalHostName."""
+    return ""  # stub
+
+
 def git(key: str) -> str:
     done = subprocess.run(
         ["/usr/bin/git", "config", "--get", key], capture_output=True, text=True, check=False
