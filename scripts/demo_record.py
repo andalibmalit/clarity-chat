@@ -53,6 +53,7 @@ SHOTS = REPO / "tools" / "demo-video" / "out" / "shots.json"
 OWN = REPO / "tools" / "demo-video" / "root"  # the demo's own profiles, over the shipped ones
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")  # as build.py's MODELS
 DEADLINE_S = 8 * 60
+A_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # a chapter folder's name
 NO_CLICK = re.compile(r"\b(copy|download)\b", re.IGNORECASE)
 NO_FILL = re.compile(r"\b(endpoint|url|api|key|token|secret|password)\b", re.IGNORECASE)
 
@@ -88,6 +89,8 @@ def own_folder(path: Path) -> None:
 
 def chapter(name: str, text: str) -> dict[str, Any]:
     """The chapter `name` of shots.json, refused while it can't be recorded as planned."""
+    if not A_NAME.fullmatch(name):
+        raise qa.Refused(f"{name!r} isn't a chapter name: a to z, 0 to 9 and -")
     shots = json.loads(text)
     if shots["pending"]:
         raise qa.Refused(f"docs rows wait for their shot: {', '.join(sorted(shots['pending']))}")
