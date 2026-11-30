@@ -218,6 +218,13 @@ def checked(path: Path, seconds: float) -> None:
         raise SystemExit(f"assemble: {path.name}: " + "; ".join(problems))
 
 
+def checks() -> Any:
+    """guard.py, beside this file, as the module the checks run from."""
+    import guard
+
+    return guard
+
+
 def main(argv: list[str]) -> int:
     """Assembles the named chapters, or all, then the full video from every chapter."""
     chapters = json.loads(SHOTS.read_text(encoding="utf-8"))["chapters"]

@@ -138,3 +138,25 @@ def test_main_refuses_a_chapter_with_no_take(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(asm, "run", lambda command: pytest.fail(f"ran {command}"))
     assert asm.main(["made-up"]) == 2
     assert "made-up has no take" in capsys.readouterr().err
+
+
+def test_main_runs_the_guard_on_its_inputs_before_it_reads_a_take(tmp_path, monkeypatch, capsys):
+    """Narration, cards and the take's cut labels reach the video; a denied term in any of
+    them stops it before the first frame is read."""
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "shots.json").write_text(json.dumps({"chapters": [chapter()]}), encoding="utf-8")
+    take = tmp_path / "takes" / "made-up"
+    take.mkdir(parents=True)
+    (take / "events.jsonl").write_text('{"t": 0, "label": "by jqpublic"}\n', encoding="utf-8")
+    for name, value in (("OUT", out), ("SHOTS", out / "shots.json"), ("TAKES", take.parent)):
+        monkeypatch.setattr(asm, name, value)
+    guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
+    monkeypatch.setattr(
+        guard, "terms", lambda: guard.Denied(anywhere={"jqpublic": "the user name"})
+    )
+    monkeypatch.setattr(asm, "checks", lambda: guard)
+    monkeypatch.setitem(sys.modules, "cards", object())  # Pillow isn't needed to refuse
+    monkeypatch.setattr(asm, "lines", lambda path: pytest.fail(f"read {path.name} first"))
+    assert asm.main(["made-up"]) == 2
+    assert "assemble: made-up/events.jsonl: the user name" in capsys.readouterr().err

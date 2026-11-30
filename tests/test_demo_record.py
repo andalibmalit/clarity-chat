@@ -325,3 +325,15 @@ def test_a_frame_that_fails_stops_the_run_at_its_next_check(tmp_path):
         pytest.fail(f"the frame handler let {e!r} out")
     with pytest.raises(demo.Stop, match="a frame wasn't saved"):
         take.check()
+
+
+def test_a_run_s_text_files_are_checked_at_its_end(started, monkeypatch, capsys):
+    """The page was checked as it ran; Clarity's output in transcript.txt and the shots'
+    text weren't. A hit is named by file and kind, and the run fails."""
+
+    def made(chap, out, expected, denied, run):
+        (out / "transcript.txt").write_text("started by jqpublic\n", encoding="utf-8")
+
+    monkeypatch.setattr(demo, "record", made)
+    assert demo.main(["dry", "quick-start"]) == 1
+    assert "demo: transcript.txt: user" in capsys.readouterr().err
