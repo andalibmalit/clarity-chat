@@ -1,27 +1,35 @@
 """Record one chapter of the demo video from Clarity's web interface: the page's frames and
-when each shot starts, for tools/demo-video/assemble.py.
+when each shot starts, for tools/demo-video/assemble.py. Run it alone, outside the sandbox,
+after `uv sync --extra hf --group browser`:
 
-    uv run --group browser python scripts/demo_record.py dry CHAPTER
-    uv run --group browser python scripts/demo_record.py take CHAPTER
+    uv run --project REPO --no-sync python REPO/scripts/demo_record.py dry CHAPTER
+    uv run --project REPO --no-sync python REPO/scripts/demo_record.py take CHAPTER
 
-Reads tools/demo-video/out/shots.json (build.py writes it) and refuses a chapter while a
-docs row is pending or a page shot has no steps. Rebuilds the demo's root,
-/Users/Shared/clarity-demo/root, from the checkout: the three models below, the chapter's
-profiles and server.toml; its logs start empty each run. Then starts `clarity ui` and
-Chrome through scripts/qa_browser.py's guards and runs each shot's step lines, in that
-driver's grammar, while Chrome's screencast saves the page's frames: never the screen.
+REPO is the checkout's absolute path. The sandbox's allowlist matches the command's text,
+so a relative path would run whatever scripts/demo_record.py the caller's folder holds.
+
+Reads tools/demo-video/out/shots.json (build.py writes it) and refuses a chapter or shot
+name that isn't a to z, 0 to 9 and hyphens, a chapter while a docs row is pending or a page
+shot has no steps, a run's folder that is already there (delete it first), and a run with
+less than FREE_GB free. Then rebuilds the demo's root, /Users/Shared/clarity-demo/root,
+from the checkout: the three models below, the chapter's profiles and server.toml; its
+logs start empty each run. Then starts `clarity ui` and Chrome through
+scripts/qa_browser.py's guards and runs each shot's step lines, in that driver's grammar,
+while Chrome's screencast saves the page's frames: never the screen.
 
 `dry` writes /Users/Shared/clarity-demo/dry/CHAPTER/: the frames, a screenshot with its
 text after each action, and each call's output token IDs. `take` writes
 /Users/Shared/clarity-demo/takes/CHAPTER/ and stops when a call's output token IDs differ
-from the dry pass's. Either refuses a folder that is already there: delete it first.
+from the dry pass's.
 
 Each second and after each action the page's text goes through tools/demo-video/guard.py;
-a hit deletes the folder. Waits are on the page, never on the narration; a step's wait
-marked in the shot list as a cut is written as one, for a card that says so. The recorder
-never clicks Copy or Download, and never fills an endpoint, key, token or password field.
-It stops after DEADLINE_S, so its cleanup runs inside a foreground command's 10 minutes,
-then lists any llama-server still running: stopping one is the owner's step.
+a hit deletes the folder, however the run then ends. At the end the guard reads the
+folder's text files too, and a hit there fails the run and names the file. Waits are on
+the page, never on the narration; a step's wait marked in the shot list as a cut is
+written as one, for a card that says so. The recorder never clicks Copy or Download, and
+never fills an endpoint, key, token or password field. It stops DEADLINE_S after it
+starts, so its cleanup runs inside a foreground command's 10 minutes, then names any
+llama-server or demo `clarity ui` still running: stopping one is the owner's step.
 """
 
 from __future__ import annotations
