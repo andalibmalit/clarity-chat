@@ -63,7 +63,7 @@ def git(key: str) -> str:
 @dataclass
 class Denied:
     """The denylist by how each group matches, in any case: `anywhere` inside any word,
-    `parts` only right after a `/`. `aside` counts the names each rule left out, as
+    `parts` only as a whole path part. `aside` counts the names each rule left out, as
     {(kind, why): count}. `ours` are the links to Clarity's own repository, cut from a
     text before matching; `cut` counts the cuts."""
 
@@ -142,18 +142,22 @@ def counted(denied: Denied) -> str:
 
 def hits(text: str, denied: Denied) -> list[str]:
     """The kinds of what `text` holds, each term in any case: `anywhere` inside any word,
-    `parts` right after a `/`."""
+    `parts` as a whole path part, right after a `/` and before anything but a letter, digit
+    or _."""
     if denied.ours:
         either = "|".join(re.escape(link) for link in denied.ours)
         text, n = re.subn(rf"(?:{either})(?![A-Za-z0-9_-])", "", text)
         denied.cut += n
     found = set()
-    for group, before in ((denied.anywhere, ""), (denied.parts, "(?<=/)")):
+    for group, before, after in (
+        (denied.anywhere, "", ""),
+        (denied.parts, "(?<=/)", "(?![A-Za-z0-9_])"),
+    ):
         kinds = {term.lower(): kind for term, kind in group.items()}
         if not kinds:
             continue
         either = "|".join(re.escape(t) for t in sorted(kinds, key=len, reverse=True))
-        for match in re.finditer(rf"{before}(?:{either})", text, re.IGNORECASE):
+        for match in re.finditer(rf"{before}(?:{either}){after}", text, re.IGNORECASE):
             found.add(kinds.get(match.group(0).lower(), "a denied term"))
     if KEY.search(text):
         found.add("a link key")
