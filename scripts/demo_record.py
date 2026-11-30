@@ -327,6 +327,8 @@ def main(argv: list[str] | None = None) -> int:
         chap = chapter(args.chapter, qa.read_own(SHOTS, 1 << 20))
         for shot in chap["shots"]:
             steps(shot)
+        if os.path.lexists(out):  # before prepare() wipes the root
+            raise FileExistsError(out)
         expected = None
         if args.kind == "take":
             expected = json.loads(qa.read_own(DRY / args.chapter / "output_ids.json", 1 << 24))
