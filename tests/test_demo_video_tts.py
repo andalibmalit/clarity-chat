@@ -1,0 +1,106 @@
+"""The demo video's voice (tools/demo-video/tts.py): the spoken text, the pinned Kokoro files,
+and the files and durations it writes. Kokoro and soundfile aren't Clarity dependencies, so
+the voice itself is faked; the pilot listens to it. The narration here is made up."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+tts = load("demo_tts", REPO / "tools" / "demo-video" / "tts.py")
+
+
+def test_the_voice_says_the_hard_names_as_people_do():
+    said = tts.spoken("Load the GGUF, add BOS, set top_p, check its sha256 under llama.cpp.")
+    assert said == "Load the G G U F, add B O S, set top P, check its SHA 256 under llama C P P."
+    assert tts.spoken("BOSS and top_pick stay as written.") == "BOSS and top_pick stay as written."
+
+
+def snapshot(tmp_path: Path, revision: str, files=tts.FILES) -> Path:
+    where = tmp_path / "models--hexgrad--Kokoro-82M" / "snapshots" / revision
+    for name in files:
+        (where / name).parent.mkdir(parents=True, exist_ok=True)
+        (where / name).write_bytes(b"made up")
+    return tmp_path
+
+
+def test_the_kokoro_files_come_from_one_pinned_snapshot(tmp_path):
+    cache = snapshot(tmp_path, "abc123")
+    files = tts.ready("abc123", cache, lambda name: object())
+    where = cache / "models--hexgrad--Kokoro-82M" / "snapshots" / "abc123"
+    assert files == {name: where / name for name in tts.FILES}
+
+
+def test_missing_owner_steps_stop_the_run_with_each_named(tmp_path):
+    with pytest.raises(SystemExit, match="REVISION is unset"):
+        tts.ready("", tmp_path, lambda name: object())
+    cache = snapshot(tmp_path, "abc123", files=["config.json"])
+    with pytest.raises(SystemExit) as stopped:
+        tts.ready("abc123", cache, lambda name: None)
+    said = str(stopped.value)
+    assert "voices/am_michael.pt" in said and "kokoro-v1_0.pth" in said
+    assert "en_core_web_sm" in said
+
+
+def chapter(narration: list[list[str]]) -> dict:
+    return {
+        "name": "made-up",
+        "title": "Made up",
+        "shots": [
+            {"name": f"shot{n}", "narration": [{"text": t, "source": "screen"} for t in lines]}
+            for n, lines in enumerate(narration, 1)
+        ],
+    }
+
+
+def test_each_narration_line_is_one_job_named_by_its_shot_and_place():
+    jobs = tts.jobs(chapter([["The GGUF loads.", "A reply."], [], ["Done."]]))
+    assert jobs == [
+        ("shot1-1", "The G G U F loads."),
+        ("shot1-2", "A reply."),
+        ("shot3-1", "Done."),
+    ]
+
+
+def run(tmp_path, monkeypatch, made: dict) -> list:
+    shots = tmp_path / "shots.json"
+    shots.write_text(json.dumps({"chapters": [made], "pending": {}}), encoding="utf-8")
+    written = []
+    monkeypatch.setattr(tts, "SHOTS", shots)
+    monkeypatch.setattr(tts, "OUT", tmp_path / "out")
+    monkeypatch.setattr(tts, "files", lambda: {"config.json": Path("made-up")})
+    monkeypatch.setattr(tts, "speak", lambda texts, files: [[0.0] * 12_000 * len(t) for t in texts])
+    monkeypatch.setattr(tts, "write_wav", lambda path, audio: written.append((path, len(audio))))
+    return written
+
+
+def test_main_writes_a_wav_per_line_and_each_lines_duration(tmp_path, monkeypatch):
+    written = run(tmp_path, monkeypatch, chapter([["Hi.", "Bye."]]))
+    assert tts.main([]) == 0
+    where = tmp_path / "out" / "voice" / "made-up"
+    assert written == [(where / "shot1-1.wav", 36_000), (where / "shot1-2.wav", 48_000)]
+    durations = json.loads((where / "durations.json").read_text(encoding="utf-8"))
+    assert durations == {"shot1-1": 1.5, "shot1-2": 2.0}
+
+
+def test_main_refuses_a_chapter_with_no_narration_yet(tmp_path, monkeypatch, capsys):
+    written = run(tmp_path, monkeypatch, chapter([[], []]))
+    assert tts.main([]) == 2
+    assert written == []
+    assert "made-up has no narration yet" in capsys.readouterr().err
