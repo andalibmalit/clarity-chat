@@ -1,0 +1,169 @@
+"""The demo video's recorder (scripts/demo_record.py), its parts that run without Chrome:
+its folders, the chapters it refuses, its step refusals, the demo root and the output token
+IDs it compares. The dry pass at the release's close drives the page."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))  # it imports qa_browser, beside it
+spec = importlib.util.spec_from_file_location("demo_record", REPO / "scripts" / "demo_record.py")
+assert spec and spec.loader
+demo = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(demo)
+
+FIX = "made up for these tests"
+
+
+def test_a_missing_folder_is_made_for_its_owner_alone(tmp_path):
+    demo.own_folder(tmp_path / "demo")
+    assert (tmp_path / "demo").stat().st_mode & 0o777 == 0o700
+    demo.own_folder(tmp_path / "demo")  # and taken as it is the next time
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the recorder runs on macOS")
+def test_a_link_or_a_folder_others_can_read_is_refused(tmp_path):
+    (tmp_path / "open").mkdir(mode=0o755)
+    os.chmod(tmp_path / "open", 0o755)
+    with pytest.raises(demo.qa.Refused, match="only you can read"):
+        demo.own_folder(tmp_path / "open")
+    (tmp_path / "real").mkdir(mode=0o700)
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    with pytest.raises(demo.qa.Refused, match="not a link"):
+        demo.own_folder(tmp_path / "link")
+
+
+def shots(pending=None, steps=("click #send",)) -> str:
+    chapter = {
+        "name": "quick-start",
+        "profiles": ["gemma-4-e4b"],
+        "shots": [
+            {"name": "install", "steps": [], "cuts": {}, "card": "Install"},
+            {"name": "first-reply", "steps": list(steps), "cuts": {}},
+        ],
+    }
+    return json.dumps({"chapters": [chapter], "pending": pending or {}})
+
+
+def test_a_chapter_is_refused_while_a_docs_row_waits_or_a_shot_has_no_steps():
+    assert demo.chapter("quick-start", shots())["name"] == "quick-start"
+    with pytest.raises(demo.qa.Refused, match="wait for their shot: guides.md#labels"):
+        demo.chapter("quick-start", shots(pending={"guides.md#labels": "v0.4.9"}))
+    with pytest.raises(demo.qa.Refused, match="no steps yet: first-reply"):
+        demo.chapter("quick-start", shots(steps=()))
+    with pytest.raises(demo.qa.Refused, match="no chapter 'settings'"):
+        demo.chapter("settings", shots())
+
+
+def test_steps_parse_in_the_qa_grammar_and_copy_download_and_key_fields_are_refused():
+    shot = {"name": "s", "steps": ["# a comment", "click #send", "fill #message :: Hi"]}
+    assert demo.steps(shot) == [("click", "#send"), ("fill", "#message :: Hi")]
+    for line in (
+        'click .tb [data-action="copy"]',
+        "click text=Download",
+        "fill #endpoint :: http://example.org",
+        "fill input[type=password] :: hunter2",
+        "click #api-key",
+    ):
+        with pytest.raises(demo.qa.Refused, match="never"):
+            demo.steps({"name": "s", "steps": [line]})
+    assert demo.steps({"name": "s", "steps": ["click text=The keyboard"]})  # not a key field
+    with pytest.raises(demo.qa.Refused, match="unknown step 'scroll'"):
+        demo.steps({"name": "s", "steps": ["scroll down"]})
+
+
+def call(time: str, ids: list[int]) -> str:
+    return json.dumps({"type": "call", "time": time, "output_ids": ids})
+
+
+def test_output_ids_are_each_calls_in_the_order_the_calls_ended(tmp_path):
+    (tmp_path / "logs" / "exports").mkdir(parents=True)
+    (tmp_path / "logs" / "a.jsonl").write_text(
+        "\n".join([call("2026-11-29T10:00:03Z", [3]), json.dumps({"type": "turn"})]) + "\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "logs" / "b.jsonl").write_text(
+        call("2026-11-29T10:00:01Z", [1, 2]) + '\n{"type": "ca', encoding="utf-8"
+    )  # its last line still being written
+    (tmp_path / "logs" / "exports" / "a.jsonl").write_text(call("0", [9]), encoding="utf-8")
+    assert demo.output_ids(tmp_path) == [[1, 2], [3]]
+
+
+def test_a_take_stops_on_the_first_call_whose_output_differs_from_the_dry_pass():
+    dry = [[1, 2], [3]]
+    demo.compare([[1, 2]], dry)  # a call still to come
+    with pytest.raises(demo.Stop, match="call 2's output token IDs differ"):
+        demo.compare([[1, 2], [4]], dry)
+    with pytest.raises(demo.Stop, match="call 3's"):
+        demo.compare([[1, 2], [3], [5]], dry)
+    with pytest.raises(demo.Stop, match="the take made 1 calls and the dry pass 2"):
+        demo.compare([[1, 2]], dry, done=True)
+
+
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    """A stand-in checkout: the real config files, two profiles, and the demo's three
+    models with tiny weights, one in a cache outside the checkout as Gemma's is."""
+    fake = tmp_path / "repo"
+    (fake / "profiles").mkdir(parents=True)
+    for name in ("defaults.toml", "server.toml", "models.toml"):
+        shutil.copy(REPO / name, fake / name)
+    for name in ("gemma-4-e4b", "smol-chat"):
+        shutil.copy(REPO / "profiles" / f"{name}.toml", fake / "profiles" / f"{name}.toml")
+    models = {}
+    for name in demo.MODELS:
+        cached = name.startswith("gemma")
+        weights = (tmp_path / "cache" if cached else fake / "models" / name) / f"{name}.gguf"
+        weights.parent.mkdir(parents=True)
+        weights.write_bytes(f"GGUF {name}, {FIX}".encode())
+        os.utime(weights, ns=(1_000_000_100, 1_000_000_100))
+        gguf = {
+            "path": str(weights) if cached else f"models/{name}/{name}.gguf",
+            "sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
+            "mtime_ns": 1_000_000_100,
+        }
+        models[name] = {"name": name, "gguf": gguf}
+    (fake / "models.lock").write_text(json.dumps({"models": models}), encoding="utf-8")
+    return fake
+
+
+def test_the_demo_root_is_rebuilt_with_its_own_weights_profiles_and_no_old_logs(tmp_path, checkout):
+    base, own = tmp_path / "demo", tmp_path / "own"
+    (base / "root" / "logs").mkdir(parents=True)
+    (base / "root" / "logs" / "old.jsonl").write_text(call("0", [1]), encoding="utf-8")
+    (own / "profiles").mkdir(parents=True)
+    (own / "profiles" / "brief-limit.toml").write_text(f"# {FIX}\n", encoding="utf-8")
+    chap = {"profiles": ["gemma-4-e4b", "brief-limit"]}
+    demo.prepare(chap, checkout, base, own)
+    root = base / "root"
+    assert not (root / "logs").exists()
+    lock = json.loads((root / "models.lock").read_text(encoding="utf-8"))
+    for name in demo.MODELS:
+        gguf = lock["models"][name]["gguf"]
+        assert gguf["path"] == f"models/{name}/{name}.gguf"
+        weights = root / gguf["path"]
+        assert hashlib.sha256(weights.read_bytes()).hexdigest() == gguf["sha256"]
+        assert weights.stat().st_mtime_ns == 1_000_000_100
+    assert sorted(p.name for p in (root / "profiles").iterdir()) == [
+        "brief-limit.toml",
+        "gemma-4-e4b.toml",
+    ]
+    assert (root / "profiles" / "brief-limit.toml").read_text(encoding="utf-8") == f"# {FIX}\n"
+    assert '[gemma-4-e4b]\nroute = "gguf"' in (root / "models.toml").read_text(encoding="utf-8")
+    assert "vendor/llama.cpp" in (root / "server.toml").read_text(encoding="utf-8")
+
+
+def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
+    (checkout / "models" / "bge-m3" / "bge-m3.gguf").write_bytes(b"changed")
+    (tmp_path / "demo").mkdir()
+    with pytest.raises(demo.qa.Refused, match="bge-m3's weights don't match models.lock"):
+        demo.prepare({"profiles": []}, checkout, tmp_path / "demo", tmp_path / "own")
