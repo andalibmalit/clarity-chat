@@ -265,6 +265,28 @@ def test_run_command_explains_a_stopped_run(fetched_root, tiny_tokenizer, monkey
     assert "server gone" in err and "No blind.md" in err
 
 
+def test_a_stopped_run_shows_a_server_reply_s_control_character_escaped(
+    fetched_root, tiny_tokenizer, monkeypatch, capsys
+):
+    """Fix review 3, could 1: a BackendError can carry llama-server's HTTP error body
+    (llama_cpp.py), which isn't Clarity's text, so the stop line shows ESC as ⟨U+001B⟩."""
+    (fetched_root / "openings.txt").write_text(OPENINGS, encoding="utf-8")
+    backend = FakeBackend(tokenizer=tiny_tokenizer)
+    backend.fail_with = "llama-server returned HTTP 500: bad \x1b[2J body"
+
+    def session(root, logs_dir, on_server=None):
+        return Session(
+            root, backend=backend, logs_dir=logs_dir, tokenizer_loader=lambda r, v: tiny_tokenizer
+        )
+
+    monkeypatch.setattr(cli, "Session", session)
+    argv = ["--root", str(fetched_root), "run", "--openings", str(fetched_root / "openings.txt")]
+    assert cli.main([*argv, "--profiles", "text"]) == 1
+    err = capsys.readouterr().err
+    assert "HTTP 500: bad ⟨U+001B⟩[2J body" in err, err
+    assert "\x1b" not in err
+
+
 # --- review fixes -------------------------------------------------------------------------
 
 
