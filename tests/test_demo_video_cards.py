@@ -1,0 +1,156 @@
+"""The demo video's cards (tools/demo-video/cards.py): their text, wrapping and layout, read
+with a made-up measure, since Pillow isn't one of Clarity's dependencies. The pilot checks
+the drawn cards."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+cards = load("demo_cards", REPO / "tools" / "demo-video" / "cards.py")
+
+
+def measure(text: str, font: str) -> float:
+    """10 pixels a character in every font."""
+    return 10.0 * len(text)
+
+
+def test_a_card_is_a_title_line_then_text_and_code_lines():
+    text = "Install\n`curl x | sh`\n\nFrom the docs, not run here."
+    assert cards.parse(text) == [
+        ("title", "Install"),
+        ("code", "curl x | sh"),
+        ("text", "From the docs, not run here."),
+    ]
+
+
+def test_the_shipped_quick_start_cards_show_their_commands_as_code():
+    build = load("demo_build", REPO / "tools" / "demo-video" / "build.py")
+    texts = {s.name: s.card for c in build.CHAPTERS for s in c.shots if c.name == "quick-start"}
+    assert ("code", build.install_command()) in cards.parse(texts["install"] or "")
+    assert ("code", "uv run clarity ui") in cards.parse(texts["start"] or "")
+
+
+def test_text_wraps_at_spaces():
+    assert cards.wrap("one two three four", "text", 100, measure) == ["one two", "three four"]
+    assert cards.wrap("short", "text", 100, measure) == ["short"]
+
+
+def test_code_breaks_a_word_too_wide_for_the_card_where_a_terminal_would():
+    assert cards.wrap("curl https://example.org/abc | sh", "code", 100, measure) == [
+        "curl",
+        "https://ex",
+        "ample.org/",
+        "abc | sh",
+    ]
+
+
+def test_a_text_word_too_wide_for_the_card_is_refused_not_clipped():
+    with pytest.raises(ValueError, match="'unbreakableword' is wider than the card"):
+        cards.wrap("an unbreakableword", "text", 100, measure)
+
+
+def test_layout_centres_the_block_and_starts_each_line_at_the_margin():
+    placed = cards.layout("Title\nsome words here", measure, width=150, height=300, margin=25)
+    title, text = cards.SIZES["title"][1], cards.SIZES["text"][1]
+    top = (300 - (title + cards.GAP + 2 * text)) // 2
+    ink, muted = cards.COLOURS["ink"], cards.COLOURS["muted"]
+    assert placed == [
+        cards.Placed("Title", "title", 25, top, ink),
+        cards.Placed("some words", "text", 25, top + title + cards.GAP, muted),
+        cards.Placed("here", "text", 25, top + title + cards.GAP + text, muted),
+    ]
+
+
+def test_layout_refuses_a_card_taller_than_the_frame():
+    with pytest.raises(ValueError, match="taller than the card"):
+        cards.layout("T\n" + " ".join(["word"] * 400), measure, width=400, height=300, margin=50)
+
+
+def test_the_title_card_names_the_commit_and_says_when_the_tree_was_dirty():
+    assert cards.title_text("Quick start", "0123456789abcdef", dirty=False) == (
+        "Clarity\nQuick start\nAt commit 0123456789ab"
+    )
+    assert cards.title_text("Quick start", "0123456789abcdef", dirty=True) == (
+        "Clarity\nQuick start\nAt commit 0123456789ab, with uncommitted changes"
+    )
+
+
+def test_a_cut_card_says_what_was_cut_and_how_long_it_ran():
+    assert cards.cut_text("model start", 41.6) == "Cut\nmodel start: 42 seconds left out"
+
+
+class FakeFont:
+    def __init__(self, fail: bool):
+        self.fail = fail
+
+    def truetype(self, path: str, size: int):
+        if self.fail:
+            raise OSError("unknown file format")
+        return (Path(path).name, size)
+
+
+def test_fonts_load_from_the_pages_own_files_or_stop_with_why():
+    fonts = cards.load_fonts(FakeFont(fail=False))
+    assert fonts["title"] == ("IBMPlexSans-SemiBold.woff2", cards.SIZES["title"][0])
+    assert fonts["code"] == ("IBMPlexMono-Regular.woff2", cards.SIZES["code"][0])
+    assert all(path.is_file() for path, _ in cards.FONTS.values())
+    with pytest.raises(SystemExit, match="IBMPlexSans-SemiBold.woff2.*unknown file format"):
+        cards.load_fonts(FakeFont(fail=True))
+
+
+def shots(tmp_path: Path, cli_text: str) -> Path:
+    path = tmp_path / "shots.json"
+    chapter = {
+        "name": "made-up",
+        "title": "Made up",
+        "shots": [
+            {"name": "intro", "steps": [], "card": "Hello\nA made-up card."},
+            {"name": "page", "steps": ["wait #send"]},
+            {"name": "cli", "steps": [], "card": cli_text},
+        ],
+    }
+    path.write_text(json.dumps({"chapters": [chapter], "pending": {}}), encoding="utf-8")
+    return path
+
+
+def test_main_draws_each_chapters_title_card_and_its_card_shots(tmp_path, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
+    monkeypatch.setattr(cards, "commit", lambda: ("0123456789abcdef", False))
+    monkeypatch.setattr(cards, "OUT", tmp_path / "out")
+    monkeypatch.setattr(cards, "SHOTS", shots(tmp_path, "Commands\n`clarity --help`"))
+    assert cards.main([]) == 0
+    where = tmp_path / "out" / "cards" / "made-up"
+    assert drawn == [
+        ("Clarity\nMade up\nAt commit 0123456789ab", where / "title.png"),
+        ("Hello\nA made-up card.", where / "intro.png"),
+        ("Commands\n`clarity --help`", where / "cli.png"),
+    ]
+
+
+def test_main_refuses_a_card_with_no_text_yet(tmp_path, monkeypatch, capsys):
+    drawn = []
+    monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
+    monkeypatch.setattr(cards, "commit", lambda: ("0123456789abcdef", False))
+    monkeypatch.setattr(cards, "OUT", tmp_path / "out")
+    monkeypatch.setattr(cards, "SHOTS", shots(tmp_path, ""))
+    assert cards.main([]) == 2
+    assert drawn == []
+    assert "made-up/cli has no text yet" in capsys.readouterr().err
