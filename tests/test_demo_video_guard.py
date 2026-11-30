@@ -127,20 +127,23 @@ def test_the_check_reads_every_text_file_and_names_the_file_and_kind(tmp_path):
     (tmp_path / "frame.png").write_bytes(b"jqpublic")  # not text: frames are checked as pages
     denied = guard.Denied(anywhere={"jqpublic": "the user name"})
     got = guard.check(tmp_path, denied)
-    assert got == ["shots.json: the user name", "walkthrough.md: a home path"]
-    assert guard.check(tmp_path / "voice", denied) == []
+    assert got == (["shots.json: the user name", "walkthrough.md: a home path"], [])
+    assert guard.check(tmp_path / "voice", denied) == ([], [])
 
 
 def test_the_check_reads_a_run_s_transcript_shots_and_events(tmp_path):
     """The recorder's text files: transcript.txt, a dry pass's NNN-NAME.txt and
-    .aria.yml, and events.jsonl, whose cut labels the assembler draws on cards."""
+    .aria.yml, and events.jsonl, whose cut labels the assembler draws on cards. A file
+    named to note is reported apart: Clarity's own output never reaches the video."""
     denied = guard.Denied(anywhere={"jqpublic": "the user name"})
     for name in ("transcript.txt", "001-intro.txt", "001-intro.aria.yml", "events.jsonl"):
         (tmp_path / name).write_text("Jqpublic\n", encoding="utf-8")
-    assert guard.check(tmp_path, denied) == [
-        f"{name}: the user name"
-        for name in ("001-intro.aria.yml", "001-intro.txt", "events.jsonl", "transcript.txt")
+    failed = [
+        f"{name}: the user name" for name in ("001-intro.aria.yml", "001-intro.txt", "events.jsonl")
     ]
+    assert guard.check(tmp_path, denied) == (failed + ["transcript.txt: the user name"], [])
+    noted = guard.check(tmp_path, denied, noted=("transcript.txt",))
+    assert noted == (failed, ["transcript.txt: the user name"])
 
 
 def test_the_links_to_clarity_s_own_repository_are_cut_before_matching(made_up, tmp_path):

@@ -160,3 +160,36 @@ def test_main_runs_the_guard_on_its_inputs_before_it_reads_a_take(tmp_path, monk
     monkeypatch.setattr(asm, "lines", lambda path: pytest.fail(f"read {path.name} first"))
     assert asm.main(["made-up"]) == 2
     assert "assemble: made-up/events.jsonl: the user name" in capsys.readouterr().err
+
+
+def test_main_skips_a_take_s_transcript_which_never_reaches_the_video(
+    tmp_path, monkeypatch, capsys
+):
+    """Clarity's output in transcript.txt was noted when the take was recorded; the
+    assembler reads only what it draws, so a hit there doesn't stop the video."""
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "shots.json").write_text(json.dumps({"chapters": [chapter()]}), encoding="utf-8")
+    take = tmp_path / "takes" / "made-up"
+    take.mkdir(parents=True)
+    (take / "events.jsonl").write_text('{"t": 0, "label": "the reply"}\n', encoding="utf-8")
+    (take / "transcript.txt").write_text("started by jqpublic\n", encoding="utf-8")
+    for name, value in (("OUT", out), ("SHOTS", out / "shots.json"), ("TAKES", take.parent)):
+        monkeypatch.setattr(asm, name, value)
+    guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
+    monkeypatch.setattr(
+        guard, "terms", lambda: guard.Denied(anywhere={"jqpublic": "the user name"})
+    )
+    monkeypatch.setattr(asm, "checks", lambda: guard)
+    monkeypatch.setitem(sys.modules, "cards", object())
+
+    class Reached(Exception):
+        pass
+
+    def reached(path):
+        raise Reached(path.name)
+
+    monkeypatch.setattr(asm, "lines", reached)
+    with pytest.raises(Reached, match="frames.jsonl"):
+        asm.main(["made-up"])
+    assert "transcript" not in capsys.readouterr().err

@@ -328,15 +328,24 @@ def test_a_frame_that_fails_stops_the_run_at_its_next_check(tmp_path):
 
 
 def test_a_run_s_text_files_are_checked_at_its_end(started, monkeypatch, capsys):
-    """The page was checked as it ran; Clarity's output in transcript.txt and the shots'
-    text weren't. A hit is named by file and kind, and the run fails."""
+    """The page was checked as it ran; the shots' text and the events weren't. A hit is
+    named by file and kind, and the run fails. Clarity's output in transcript.txt never
+    reaches the video, so a hit there is noted by kind and the run passes."""
 
     def made(chap, out, expected, denied, run):
         (out / "transcript.txt").write_text("started by jqpublic\n", encoding="utf-8")
 
     monkeypatch.setattr(demo, "record", made)
-    assert demo.main(["dry", "quick-start"]) == 1
-    assert "demo: transcript.txt: user" in capsys.readouterr().err
+    assert demo.main(["dry", "quick-start"]) == 0
+    assert "demo: transcript.txt: user (noted, not failed)" in capsys.readouterr().err
+
+    def labelled(chap, out, expected, denied, run):
+        (out / "events.jsonl").write_text('{"label": "by jqpublic"}\n', encoding="utf-8")
+
+    monkeypatch.setattr(demo, "record", labelled)
+    assert demo.main(["take", "quick-start"]) == 1
+    err = capsys.readouterr().err
+    assert "demo: events.jsonl: user" in err and "noted" not in err
 
 
 def test_a_call_record_with_no_output_ids_stops_the_run_by_name(tmp_path):

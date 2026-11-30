@@ -162,7 +162,7 @@ def hits(text: str, denied: Denied) -> list[str]:
     return sorted(found)
 
 
-def check(folder: Path, denied: Denied) -> list[str]:
+def check(folder: Path, denied: Denied, noted: tuple[str, ...] = ()) -> list[str]:
     """`FILE: kind` for each hit in the text files below `folder`."""
     return [
         f"{path.relative_to(folder)}: {kind}"
