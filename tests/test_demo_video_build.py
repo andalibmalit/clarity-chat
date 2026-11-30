@@ -1,0 +1,231 @@
+"""The demo video's shot list (tools/demo-video/build.py): the keys its coverage table must
+map, a source for every narration sentence, step lines in the QA driver's grammar, and the
+shots.json the recorder reads. The docs and chapters here are made up."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+
+from clarity_chat.profiles import SETTING_HELP
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+build = load("demo_build", REPO / "tools" / "demo-video" / "build.py")
+qa = load("qa_browser", REPO / "scripts" / "qa_browser.py")
+
+GUIDES = """\
+# Guides
+
+## Write a profile
+
+A profile is a setup.
+
+```
+## Not a heading: inside a code block
+```
+
+### Change a document
+
+Edit your file.
+"""
+
+REFERENCE = """\
+# Reference
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `clarity chat --profile NAME` | Chat. |
+| `clarity chat --resume ID` | Continue. |
+| `clarity document add FILE [--name NAME]` | Add a file. |
+| `clarity verify [NAME …]` | Re-hash. |
+
+## Chat commands
+
+| Command | What it does |
+|---|---|
+| `/set NAME [VALUE]` | Change a setting. |
+| `/attach PATH pages A-B`, `/attach PATH lines A-B` | Attach an excerpt. |
+| `/attach` | List the attachments. |
+| `//text` | Send a slash. |
+
+## The web interface
+
+The page is local.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/` | the shell |
+
+The views read only through the command table.
+- `thread`: the conversation.
+- `replies?call=CALL_ID`: the pop-out.
+- `attach?upload=ID[&unit=pages]`: the sheet.
+- The facts line under the last reply, from its call record: plain facts.
+- "Start the model again" sends `/resume`.
+
+Appearance (in the Clarity menu) sets the theme.
+
+Quit Clarity in the page first cancels a reply.
+
+## Profile keys
+
+- `model`: not a page part.
+"""
+
+
+def docs(tmp_path: Path) -> Path:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "guides.md").write_text(GUIDES, encoding="utf-8")
+    (tmp_path / "docs" / "reference.md").write_text(REFERENCE, encoding="utf-8")
+    return tmp_path
+
+
+def test_doc_keys_are_every_heading_command_chat_command_and_page_part(tmp_path):
+    assert build.doc_keys(docs(tmp_path)) == [
+        "guides: Write a profile",
+        "guides: Change a document",
+        "command: clarity chat",
+        "command: clarity document add",
+        "command: clarity verify",
+        "chat: /set",
+        "chat: /attach",
+        "chat: //text",
+        "page: thread",
+        "page: replies",
+        "page: attach",
+        "page: The facts line",
+        "page: Start the model again",
+        "page: Appearance",
+        "page: Quit Clarity",
+    ]
+
+
+def test_the_shipped_docs_give_keys_of_every_kind():
+    kinds = {key.partition(": ")[0] for key in build.doc_keys(REPO)}
+    assert kinds == {"guides", "command", "chat", "page"}
+
+
+def test_slug_is_the_anchor_github_gives_a_heading():
+    assert build.slug("Use another repo's chat template") == "use-another-repos-chat-template"
+    assert build.slug("Run and rate a blind test") == "run-and-rate-a-blind-test"
+    assert build.slug("Steer a chat with a vector") == "steer-a-chat-with-a-vector"
+
+
+def chapter(*lines):
+    shot = build.Shot(name="first", steps=("click #send",), narration=tuple(lines))
+    return build.Chapter(
+        name="made-up",
+        title="Made up",
+        models=("smollm2-135m-instruct",),
+        profiles=("smol-chat",),
+        needs="nothing",
+        shots=(shot,),
+    )
+
+
+def test_every_narration_line_names_a_source_that_exists(tmp_path):
+    root = docs(tmp_path)
+    good = (
+        build.Line("Lower is steadier.", "settings:temperature"),
+        build.Line("A profile is one setup.", "docs/guides.md#write-a-profile"),
+        build.Line("Here is the page.", "screen"),
+    )
+    bad = (
+        build.Line("The seed fixes the reply.", ""),
+        build.Line("Top-k keeps k tokens.", "settings:no_such_setting"),
+        build.Line("Branches keep every reply.", "docs/guides.md#follow-branches"),
+        build.Line("The design says so.", "docs/design.md#anything"),
+    )
+    found = build.unsourced((chapter(*good, *bad),), {"temperature"}, root)
+    assert found == [
+        "made-up/first: 'The seed fixes the reply.' has no source",
+        "made-up/first: 'Top-k keeps k tokens.' names settings:no_such_setting, not a row "
+        "of the settings table",
+        "made-up/first: 'Branches keep every reply.' names docs/guides.md#follow-branches, "
+        "not a heading there",
+        "made-up/first: 'The design says so.' names docs/design.md#anything, not a heading there",
+    ]
+
+
+def test_the_shipped_narration_has_a_source_for_every_line():
+    assert build.unsourced(build.CHAPTERS, set(SETTING_HELP), REPO) == []
+
+
+def test_chapter_and_shot_names_are_plain_and_unique():
+    names = [c.name for c in build.CHAPTERS]
+    assert len(names) == len(set(names))
+    for c in build.CHAPTERS:
+        assert re.fullmatch(r"[a-z0-9-]+", c.name)
+        shots = [s.name for s in c.shots]
+        assert len(shots) == len(set(shots)), c.name
+        assert all(re.fullmatch(r"[a-z0-9-]+", s) for s in shots), c.name
+
+
+def test_every_step_line_parses_in_the_qa_grammar():
+    for c in build.CHAPTERS:
+        for s in c.shots:
+            for n, step in enumerate(s.steps):
+                if step.startswith("upload "):  # its file is judged against the demo's root
+                    assert qa.fill_parts(step.partition(" ")[2]), (c.name, s.name, n)
+                else:
+                    assert qa.parse_line(step, f"{c.name}/{s.name}:{n}", None), step
+            assert all(0 <= n < len(s.steps) for n, _ in s.cuts), (c.name, s.name)
+
+
+def test_every_chapter_names_its_models_from_the_list_and_profiles_that_exist():
+    assert build.CHAPTERS, "the shot list has chapters"
+    for c in build.CHAPTERS:
+        assert c.models and set(c.models) <= set(build.MODELS), c.name
+        for name in c.profiles:
+            assert build.profile_file(name).is_file(), (c.name, name)
+
+
+def test_shots_json_holds_each_chapter_shot_step_cut_and_line():
+    made = chapter(build.Line("Here is the page.", "screen"))
+    made = build.Chapter(
+        **{**made.__dict__, "shots": (build.Shot("first", ("wait #send",), cuts=((0, "start"),)),)}
+    )
+    assert build.shots_json((made,)) == {
+        "chapters": [
+            {
+                "name": "made-up",
+                "title": "Made up",
+                "models": ["smollm2-135m-instruct"],
+                "profiles": ["smol-chat"],
+                "needs": "nothing",
+                "shots": [
+                    {
+                        "name": "first",
+                        "steps": ["wait #send"],
+                        "cuts": {"0": "start"},
+                        "narration": [],
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def test_main_writes_shots_json_in_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, "OUT", tmp_path / "out")
+    assert build.main() == 0
+    path = tmp_path / "out" / "shots.json"
+    assert path.is_file()
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert written == build.shots_json()
