@@ -90,8 +90,8 @@ CHAPTERS = (
         ("gemma-4-e4b",),
         "Clarity set up with the one-command install, which fetches gemma-4-e4b.",
         (
-            card("install", f"Install\n{install_command()}\nFrom the docs, not run here."),
-            card("start", "Start Clarity\nuv run clarity ui"),
+            card("install", f"Install\n`{install_command()}`\nFrom the docs, not run here."),
+            card("start", "Start Clarity\n`uv run clarity ui`"),
             page(
                 "first-reply",
                 "click #picker-button",

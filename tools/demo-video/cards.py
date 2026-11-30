@@ -4,12 +4,14 @@ the cut cards the assembler asks for, drawn in the page's own IBM Plex fonts.
     uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/cards.py [CHAPTER ...]
 
 writes tools/demo-video/out/cards/CHAPTER/SHOT.png at the recorder's viewport size. A card's
-first line is its title; a line in backticks is code, in the mono font; a blank line starts a
-paragraph. Pillow is imported only to draw, so the tests read the layout without it.
+first line is its title, and each line after it a paragraph; a line in backticks is code, in
+the mono font. Pillow is imported only to draw, so the tests read the layout without it.
 """
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -47,40 +49,121 @@ class Placed:
 
 
 def parse(text: str) -> list[tuple[str, str]]:
-    return []
+    """Each line as (kind, text): the first is the title, a line in backticks is code."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    out = [("title", lines[0])] if lines else []
+    for line in lines[1:]:
+        code = len(line) > 1 and line.startswith("`") and line.endswith("`")
+        out.append(("code", line[1:-1]) if code else ("text", line))
+    return out
 
 
 def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
-    return []
+    """Greedy at spaces. A word wider than the card breaks where a terminal would if it's
+    code, and is refused if it's text: a clipped word would show something else."""
+    lines: list[str] = []
+    line = ""
+    for word in text.split(" "):
+        joined = f"{line} {word}" if line else word
+        if measure(joined, font) <= width:
+            line = joined
+            continue
+        if line:
+            lines.append(line)
+            line = ""
+        while measure(word, font) > width:
+            if font != "code":
+                raise ValueError(f"{word!r} is wider than the card")
+            cut = max(n for n in range(1, len(word) + 1) if measure(word[:n], font) <= width)
+            lines.append(word[:cut])
+            word = word[cut:]
+        line = word
+    return [*lines, line] if line else lines
 
 
 def layout(
     text: str, measure: Measure, width: int = WIDTH, height: int = HEIGHT, margin: int = MARGIN
 ) -> list[Placed]:
-    return []
+    """Every line at the left margin, the block centred top to bottom."""
+    rows = []
+    for kind, part in parse(text):
+        rows.append([(kind, line) for line in wrap(part, kind, width - 2 * margin, measure)])
+    tall = sum(SIZES[k][1] for row in rows for k, _ in row) + GAP * max(len(rows) - 1, 0)
+    if tall > height - 2 * margin:
+        raise ValueError(
+            f"the text is {tall} px tall, taller than the card's {height - 2 * margin}"
+        )
+    y = (height - tall) // 2
+    placed = []
+    for row in rows:
+        for kind, line in row:
+            placed.append(Placed(line, kind, margin, y, COLOURS[INK[kind]]))
+            y += SIZES[kind][1]
+        y += GAP
+    return placed
 
 
 def title_text(title: str, commit: str, dirty: bool) -> str:
-    return ""
+    return f"Clarity\n{title}\nAt commit {commit[:12]}" + (
+        ", with uncommitted changes" if dirty else ""
+    )
 
 
 def cut_text(label: str, seconds: float) -> str:
-    return ""
+    return f"Cut\n{label}: {round(seconds)} seconds left out"
 
 
 def load_fonts(image_font: Any) -> dict[str, Any]:
-    return dict.fromkeys(FONTS)
+    """Pillow's fonts from the page's files. No fallback: a card in another font isn't the
+    page's. Pillow reads WOFF2 only when its FreeType has Brotli; the pilot checks."""
+    fonts = {}
+    for kind, (path, size) in FONTS.items():
+        try:
+            fonts[kind] = image_font.truetype(str(path), size)
+        except OSError as error:
+            raise SystemExit(f"cards: can't load {path.name}: {error}") from error
+    return fonts
 
 
 def commit() -> tuple[str, bool]:
-    return "", False
+    """HEAD and whether the tree has changes, as the title card shows them."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["/usr/bin/git", "-C", str(REPO), *args], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    return git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
 
 
 def render(text: str, path: Path) -> None:
-    pass
+    from PIL import Image, ImageDraw, ImageFont
+
+    fonts = load_fonts(ImageFont)
+    image = Image.new("RGB", (WIDTH, HEIGHT), COLOURS["paper"])
+    draw = ImageDraw.Draw(image)
+    for p in layout(text, lambda line, kind: fonts[kind].getlength(line)):
+        draw.text((p.x, p.y), p.text, font=fonts[p.font], fill=p.colour)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
 
 
 def main(argv: list[str]) -> int:
+    """Draws every card of the named chapters, or of all; refuses a card not written yet."""
+    chapters = json.loads(SHOTS.read_text(encoding="utf-8"))["chapters"]
+    chosen = [c for c in chapters if not argv or c["name"] in argv]
+    empty = [f"{c['name']}/{s['name']}" for c in chosen for s in c["shots"] if s.get("card") == ""]
+    for name in empty:
+        print(f"cards: {name} has no text yet", file=sys.stderr)
+    if empty:
+        return 2
+    head, dirty = commit()
+    for c in chosen:
+        where = OUT / "cards" / c["name"]
+        render(title_text(c["title"], head, dirty), where / "title.png")
+        for s in c["shots"]:
+            if s.get("card"):
+                render(s["card"], where / f"{s['name']}.png")
     return 0
 
 
