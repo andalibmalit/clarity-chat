@@ -27,11 +27,19 @@ guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
 
 @pytest.fixture
 def made_up(monkeypatch, tmp_path):
-    """A home with folders under git/, git's settings and a local list, all made up. Three
-    folders have ordinary names, two of which this checkout's top level also has."""
+    """A home with folders under git/, git's settings, a local list and a checkout, all
+    made up, so no test reads this machine or this checkout's untracked folders. Three
+    folders have ordinary names, two of which the checkout's top level also has."""
     home = tmp_path / "home" / "jqpublic"
     for name in (REPO.name, "secretproject", "ab", "data", "logs", "scripts"):
         (home / "git" / name).mkdir(parents=True)
+    checkout = tmp_path / "elsewhere" / REPO.name
+    for name in ("logs", "scripts", "src"):
+        (checkout / name).mkdir(parents=True)
+    page = checkout / "src" / "clarity_chat" / "web_static" / "index.html"
+    page.parent.mkdir(parents=True)
+    base = "https://github.com/made-up-account/clarity-chat/tree/"
+    page.write_text(f'<a id="help" data-base="{base}">Help</a>\n', encoding="utf-8")
     local = tmp_path / "demo-denylist.txt"
     local.write_text("Zorbtown\n\nQz\n", encoding="utf-8")  # the owner may type a short one
     monkeypatch.setattr(guard.getpass, "getuser", lambda: "jqpublic")
@@ -40,15 +48,15 @@ def made_up(monkeypatch, tmp_path):
     monkeypatch.setattr(guard, "git", lambda key: settings[key])
     names = {"ComputerName": "Jane's Quill", "LocalHostName": "Quill-Mini"}
     monkeypatch.setattr(guard, "scutil", lambda key: names[key])
-    return home, local, settings, names
+    return home, local, settings, names, checkout
 
 
 FOLDER, LOCAL_TERM = "a folder name under ~/git", "a term in local/demo-denylist.txt"
 
 
 def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(made_up):
-    home, local, _, _ = made_up
-    denied = guard.terms(home, local, REPO)
+    home, local, _, _, checkout = made_up
+    denied = guard.terms(home, local, checkout)
     assert denied.anywhere == {
         "jqpublic": "the user name",
         str(home): "the home path",
@@ -76,8 +84,8 @@ def test_the_denylist_holds_each_fact_of_the_machine_by_kind_and_how_it_matches(
 
 def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(made_up):
     """A reply saying "data" or "logs", or the shot list itself, is no hit; a path is."""
-    home, local, _, _ = made_up
-    denied = guard.terms(home, local, REPO)
+    home, local, _, _, checkout = made_up
+    denied = guard.terms(home, local, checkout)
     build = load("demo_build", REPO / "tools" / "demo-video" / "build.py")
     assert guard.hits(json.dumps(build.shots_json()), denied) == []
     assert guard.hits("The data is in the logs, and the scripts in data-profile.", denied) == []
@@ -90,16 +98,16 @@ def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(mad
 def test_a_folder_name_matches_only_as_a_whole_path_part(made_up):
     """A path part that only starts with a folder's name is another folder: `/dataset`
     isn't `data`. A path part ends at anything but a letter, digit or _."""
-    home, local, _, _ = made_up
-    denied = guard.terms(home, local, REPO)
+    home, local, _, _, checkout = made_up
+    denied = guard.terms(home, local, checkout)
     assert guard.hits("Load it from /dataset or /data_2 or /Database.", denied) == []
     for path in ("/data", "/data/x", "/data.csv", "/data-2", "(/Data)"):
         assert guard.hits(f"Load it from {path}", denied) == [FOLDER], path
 
 
 def test_a_personal_term_matches_in_any_case_inside_any_word_and_names_only_its_kind(made_up):
-    home, local, _, _ = made_up
-    denied = guard.terms(home, local, REPO)
+    home, local, _, _, checkout = made_up
+    denied = guard.terms(home, local, checkout)
     assert guard.hits("Signed in as JQPUBLIC.", denied) == ["the user name"]
     assert guard.hits("zorbtown and jqpublic", denied) == [LOCAL_TERM, "the user name"]
     assert guard.hits("jqpublicity", denied) == ["the user name"]
@@ -110,7 +118,7 @@ def test_a_personal_term_matches_in_any_case_inside_any_word_and_names_only_its_
     "source", ["user.name", "user.email", "ComputerName", "LocalHostName", "hostname", "user"]
 )
 def test_a_source_that_comes_back_empty_is_refused(made_up, monkeypatch, source):
-    home, local, settings, names = made_up
+    home, local, settings, names, checkout = made_up
     if source in settings:
         settings[source] = ""
     elif source in names:
@@ -120,7 +128,7 @@ def test_a_source_that_comes_back_empty_is_refused(made_up, monkeypatch, source)
     else:
         monkeypatch.setattr(guard.getpass, "getuser", lambda: "")
     with pytest.raises(guard.Refused, match="came back empty"):
-        guard.terms(home, local, REPO)
+        guard.terms(home, local, checkout)
 
 
 def test_a_link_key_or_any_home_but_the_shared_folder_is_a_hit_without_a_list():
@@ -157,14 +165,12 @@ def test_the_check_reads_a_run_s_transcript_shots_and_events(tmp_path):
     assert noted == (failed, ["transcript.txt: the user name"])
 
 
-def test_the_links_to_clarity_s_own_repository_are_cut_before_matching(made_up, tmp_path):
+def test_the_links_to_clarity_s_own_repository_are_cut_before_matching(made_up):
     """The account in Clarity's URLs can hold a word of the owner's name. The two exact
     repository prefixes, with the account read from the shipped index.html, are cut and
     counted; the account anywhere else still hits."""
-    home, local, _, _ = made_up
-    checkout = tmp_path / "elsewhere" / REPO.name
+    home, local, _, _, checkout = made_up
     page = checkout / "src" / "clarity_chat" / "web_static" / "index.html"
-    page.parent.mkdir(parents=True)
     base = "https://github.com/publicsonjane/clarity-chat/tree/"
     page.write_text(f'<a id="help" data-base="{base}">Help</a>\n', encoding="utf-8")
     denied = guard.terms(home, local, checkout)
