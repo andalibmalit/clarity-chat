@@ -1467,7 +1467,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "mark": Command(
         "/mark [CALL_ID] [LABEL]",
-        "label the current reply or the call named (for example landed; default interesting)",
+        "label the current reply or the call named (for example landed; default interesting; "
+        "a label outside the label set is still marked, with a warning)",
         _annotate("mark"),
     ),
     "unmark": Command(
