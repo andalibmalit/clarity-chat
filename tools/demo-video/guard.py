@@ -82,15 +82,16 @@ def set_aside(denied: Denied) -> list[str]:
 def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) -> Denied:
     """The denylist. A folder name under ~/git counts only as a path part, and one the
     checkout's top level also has (logs, scripts) is set aside: it would match the demo's
-    own paths. The owner's single private words, in local/demo-denylist.txt, match anywhere.
+    own paths. The owner's single private words, in local/demo-denylist.txt, match anywhere,
+    however short: the owner typed them.
     Each rule's count is kept for set_aside()."""
     home = home or Path.home()
     denied = Denied()
 
-    def add(group: dict[str, str], term: str, kind: str) -> None:
+    def add(group: dict[str, str], term: str, kind: str, short: bool = False) -> None:
         if not term:
             return
-        if len(term) < SHORTEST:
+        if len(term) < SHORTEST and not short:
             why = f"shorter than {SHORTEST} characters"
             denied.aside[kind, why] = denied.aside.get((kind, why), 0) + 1
             return
@@ -126,7 +127,7 @@ def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) 
                 denied.aside[kind, why] = denied.aside.get((kind, why), 0) + 1
     if local.is_file():
         for line in local.read_text(encoding="utf-8").splitlines():
-            add(denied.anywhere, line.strip(), "a term in local/demo-denylist.txt")
+            add(denied.anywhere, line.strip(), "a term in local/demo-denylist.txt", short=True)
     page = checkout / PAGE
     if page.is_file() and (base := A_BASE.search(page.read_text(encoding="utf-8"))):
         account = base.group(1)
