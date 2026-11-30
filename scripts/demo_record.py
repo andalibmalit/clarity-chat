@@ -55,7 +55,7 @@ OWN = REPO / "tools" / "demo-video" / "root"  # the demo's own profiles, over th
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")  # as build.py's MODELS
 DEADLINE_S = 8 * 60
 FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of their own
-A_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # a chapter folder's name
+A_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # a chapter's or shot's name, as files
 NO_CLICK = re.compile(r"\b(copy|download)\b", re.IGNORECASE)
 NO_FILL = re.compile(r"\b(endpoint|url|api|key|token|secret|password)\b", re.IGNORECASE)
 
@@ -107,6 +107,9 @@ def chapter(name: str, text: str) -> dict[str, Any]:
         raise qa.Refused(f"docs rows wait for their shot: {', '.join(sorted(shots['pending']))}")
     for c in shots["chapters"]:
         if c["name"] == name:
+            bad = [s["name"] for s in c["shots"] if not A_NAME.fullmatch(s["name"])]
+            if bad:
+                raise qa.Refused(f"{bad[0]!r} isn't a shot name: a to z, 0 to 9 and -")
             empty = [s["name"] for s in c["shots"] if "card" not in s and not s["steps"]]
             if empty:
                 raise qa.Refused(f"{name}: these shots have no steps yet: {', '.join(empty)}")
