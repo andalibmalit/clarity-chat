@@ -223,7 +223,7 @@ class Recording:
         self.expected = expected  # the dry pass's output token IDs; None in the dry pass
         self.guard, self.start = guard(), time.monotonic()
         self.denied, self.count, self.actions = denied, 0, 0
-        self.run = run
+        self.run, self.broken = run, ""
 
     def now(self) -> float:
         return time.monotonic() - self.start
@@ -233,11 +233,16 @@ class Recording:
         self.events.flush()
 
     def on_frame(self, params: dict[str, Any]) -> None:
-        name = f"{self.count:06d}.png"
-        qa.new_file(self.out / "frames" / name, base64.b64decode(params["data"]))
-        self.frames.write(json.dumps({"t": self.now(), "file": name}) + "\n")
-        self.count += 1
-        self.cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
+        """Playwright re-raises an error from here where nothing traces it, so it's kept
+        for check() instead."""
+        try:
+            name = f"{self.count:06d}.png"
+            qa.new_file(self.out / "frames" / name, base64.b64decode(params["data"]))
+            self.frames.write(json.dumps({"t": self.now(), "file": name}) + "\n")
+            self.count += 1
+            self.cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
+        except Exception as e:  # noqa: BLE001 - any error, kept for check()
+            self.broken = self.broken or f"a frame wasn't saved: {qa.scrub(repr(e))}"
 
     def screencast(self) -> None:
         self.cdp = cdp = self.page.context.new_cdp_session(self.page)
@@ -250,6 +255,8 @@ class Recording:
         raise Stop("Chrome's screencast sent no frame in 5 seconds")
 
     def check(self) -> None:
+        if self.broken:
+            raise Stop(self.broken)
         if time.monotonic() > self.run.deadline:
             raise Stop(f"the {DEADLINE_S // 60}-minute deadline passed")
         if (why := qa.moved(self.out, self.out / "frames")) is not None:
