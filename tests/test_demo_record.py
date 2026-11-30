@@ -406,6 +406,26 @@ def test_the_running_processes_are_named_even_when_a_leaked_folder_can_t_be_dele
     assert "demo: a llama-server is still running; stopping it is the owner's step" in err
 
 
+def test_a_take_is_refused_while_its_dry_pass_fails_the_end_check(started, monkeypatch, capsys):
+    """A dry pass whose files showed a denied term still leaves its output IDs; a take
+    after it would record the same pages, so the take is refused before anything starts."""
+
+    def dry(chap, out, expected, denied, run):
+        (out / "001-install.txt").write_text("by jqpublic\n", encoding="utf-8")
+        (out / "output_ids.json").write_text("[]\n", encoding="utf-8")
+
+    monkeypatch.setattr(demo, "record", dry)
+    assert demo.main(["dry", "quick-start"]) == 1
+    capsys.readouterr()
+    monkeypatch.setattr(demo, "record", lambda *args, **run: started.calls.append("record"))
+    started.calls.clear()
+    assert demo.main(["take", "quick-start"]) == 2
+    err = capsys.readouterr().err
+    assert "demo: the dry pass failed its end check (001-install.txt: user)" in err
+    assert started.calls == []
+    assert not (started.base / "takes" / "quick-start").exists()
+
+
 def test_a_shot_name_that_could_leave_the_take_folder_is_refused():
     """A dry pass writes each shot as NNN-NAME.png beside the take; only the NNN- prefix
     kept a name like ../x inside it."""
