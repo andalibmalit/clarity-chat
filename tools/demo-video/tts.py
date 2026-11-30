@@ -60,7 +60,7 @@ def ready(revision: str, cache: Path, find_spec: Callable[[str], Any]) -> dict[s
         f"{name} is missing from {where}" for name, path in found.items() if not path.is_file()
     ]
     if find_spec("en_core_web_sm") is None:
-        steps.append("spaCy's en_core_web_sm isn't installed, and misaki would download it")
+        steps.append("spaCy's en_core_web_sm isn't installed, and misaki may download it")
     if steps:
         raise SystemExit("tts: owner steps first:\n  " + "\n  ".join(steps))
     return found
@@ -83,6 +83,8 @@ def jobs(chapter: dict[str, Any]) -> list[tuple[str, str]]:
 
 def speak(texts: list[str], files: dict[str, Path]) -> list[Any]:
     """Kokoro's audio for each text, from the pinned files only."""
+    # This API was checked against Kokoro's main branch, not the v0.9.4 tag: the pilot checks
+    # the pinned version, and whether misaki loads or downloads en_core_web_sm (unknown).
     os.environ["HF_HUB_OFFLINE"] = "1"  # a file not in the snapshot stops the run
     import numpy as np
     from kokoro import KModel, KPipeline
