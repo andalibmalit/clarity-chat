@@ -139,3 +139,29 @@ def test_the_check_reads_a_run_s_transcript_shots_and_events(tmp_path):
         f"{name}: the user name"
         for name in ("001-intro.aria.yml", "001-intro.txt", "events.jsonl", "transcript.txt")
     ]
+
+
+def test_the_links_to_clarity_s_own_repository_are_cut_before_matching(made_up, tmp_path):
+    """The account in Clarity's URLs can hold a word of the owner's name. The two exact
+    repository prefixes, with the account read from the shipped index.html, are cut and
+    counted; the account anywhere else still hits."""
+    home, local, _, _ = made_up
+    checkout = tmp_path / "elsewhere" / REPO.name
+    page = checkout / "src" / "clarity_chat" / "web_static" / "index.html"
+    page.parent.mkdir(parents=True)
+    base = "https://github.com/publicsonjane/clarity-chat/tree/"
+    page.write_text(f'<a id="help" data-base="{base}">Help</a>\n', encoding="utf-8")
+    denied = guard.terms(home, local, checkout)
+    raw = "https://raw.githubusercontent.com/publicsonjane/clarity-chat"
+    install = f"curl -fsSL {raw}/main/install.sh | sh"
+    assert guard.hits(install, denied) == []
+    assert (
+        guard.hits(f"Help: {base}v1/docs and github.com/publicsonjane/clarity-chat.", denied) == []
+    )
+    assert denied.cut == 3
+    name = ["git's user.name"]
+    assert guard.hits("github.com/publicsonjane/other", denied) == name
+    assert guard.hits("github.com/publicsonjane/clarity-chat-fork", denied) == name
+    assert guard.hits("by publicsonjane", denied) == name
+    assert guard.hits("Publicson", denied) == name
+    assert any("Clarity's repository" in line for line in guard.set_aside(denied))
