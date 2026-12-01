@@ -1,0 +1,350 @@
+"""O2 (v0.4.9): the maker for a chat profile, the steered profile's text and its writer, and
+the shipped `gemma-4-e4b-official` profile. Decisions 18 and 20; states 58, 67, 68 and 69's
+last line. Every root is a scratch copy of the shipped files: nothing reads local/."""
+
+from __future__ import annotations
+
+import dataclasses
+import importlib
+import os
+import shutil
+import stat
+import tomllib
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from clarity_chat import files
+from clarity_chat.profiles import (
+    ConfigError,
+    SteeringTable,
+    load_defaults,
+    load_profile,
+    read_models,
+)
+from tests.conftest import REPO
+from tests.test_pairs_command import symlink
+
+OFFICIAL = REPO / "profiles" / "gemma-4-e4b-official.toml"
+VECTOR = "local/vectors/brief-gemma-4-e4b-official.gguf"
+DIGEST = "0" * 64  # the check step's placeholder
+RECORD = "local/vectors/brief-gemma-4-e4b-official.json"
+# The fields a steered copy may change; every other field equals the target's.
+CHANGED = {"name", "path", "toml_text", "description", "steering", "settings", "raw_settings"}
+
+
+def steer() -> ModuleType:
+    try:
+        return importlib.import_module("clarity_chat.steer")
+    except ModuleNotFoundError:
+        raise AssertionError("no clarity_chat.steer module") from None
+
+
+def shipped(root: Path) -> Path:
+    """A scratch root with the shipped config and profiles, and no local/."""
+    for name in ("defaults.toml", "server.toml", "models.toml"):
+        shutil.copy(REPO / name, root / name)
+    shutil.copytree(REPO / "profiles", root / "profiles")
+    return root
+
+
+def qa_shaped(root: Path) -> Path:
+    """The QA driver's root: smol-chat, its Transformers copy and a steered copy, made as
+    `qa_session.py` makes them."""
+    shipped(root)
+    chat = (root / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
+    hf = chat.replace('backend = "llama.cpp"', 'backend = "transformers"\ndevice = "cpu"', 1)
+    steered = hf.replace("[settings]", "[settings]\nsteering_scale = 4.0", 1) + (
+        f'\n[steering]\nfile = "local/vectors/calm.gguf"\nsha256 = "{"1" * 64}"\n'
+    )
+    write(root / "profiles" / "smol-chat-hf.toml", hf)
+    write(root / "profiles" / "smol-steer-hf.toml", steered)
+    return root
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def load(root: Path, name: str):
+    return load_profile(root, name, load_defaults(root))
+
+
+def maker(root: Path, target: str) -> str:
+    try:
+        return steer().maker_for(root, load(root, target), load_defaults(root)).name
+    except ConfigError as e:
+        pytest.fail(f"maker_for refused: {e}")
+
+
+def refusal(call) -> str:
+    with pytest.raises(ConfigError) as e:
+        call()
+    return str(e.value)
+
+
+def fields(profile) -> dict:
+    return {
+        f.name: getattr(profile, f.name)
+        for f in dataclasses.fields(profile)
+        if f.name not in CHANGED
+    }
+
+
+def copy(root: Path, target: str, description: str = "Steered: made up.", **kw) -> str:
+    args = {"vector": VECTOR, "digest": DIGEST, "block": 21, "scale": 1.0} | kw
+    return steer().steered_profile_text(load(root, target), description=description, **args)
+
+
+def loaded(root: Path, name: str, text: str):
+    write(root / "local" / "profiles" / f"{name}.toml", text)
+    return load(root, name)
+
+
+# --- The shipped profile ---------------------------------------------------------------------
+
+
+def test_the_official_profile_reads_gemma_4_e4b_s_prompt():
+    """A13. CI has no Gemma tokenizer, so the prompt IDs are compared on the Gemma tier."""
+    assert OFFICIAL.is_file(), "no profiles/gemma-4-e4b-official.toml"
+    defaults = load_defaults(REPO)
+    official = load_profile(REPO, str(OFFICIAL), defaults)
+    q4 = load_profile(REPO, str(REPO / "profiles" / "gemma-4-e4b.toml"), defaults)
+    assert (official.backend, official.model, official.device) == (
+        "transformers",
+        "gemma-4-e4b-official",
+        "mps",
+    )
+    assert official.steering is None and official.description != q4.description
+    prompt = ("mode", "system", "priming_messages", "template_repo", "template_revision")
+    prompt += ("template_kwargs", "use_recommended", "raw_settings")
+    assert {k: getattr(official, k) for k in prompt} == {k: getattr(q4, k) for k in prompt}
+    models = read_models(REPO / "models.toml")
+    a, b = models["gemma-4-e4b-official"], models["gemma-4-e4b"]
+    assert (a.tokenizer_repo, a.tokenizer_revision) == (b.tokenizer_repo, b.tokenizer_revision)
+
+
+# --- maker_for (decision 18) -----------------------------------------------------------------
+
+
+def test_the_maker_for_gemma_4_e4b_is_the_official_profile(tmp_path):
+    assert maker(shipped(tmp_path), "gemma-4-e4b") == "gemma-4-e4b-official"
+
+
+def test_the_maker_for_the_official_profile_is_itself(tmp_path):
+    """A power user who wants the vector on the official weights targets them."""
+    assert maker(shipped(tmp_path), "gemma-4-e4b-official") == "gemma-4-e4b-official"
+
+
+def test_the_maker_for_smol_chat_in_the_qa_root_is_the_drivers_copy(tmp_path):
+    """The steered copy reads the same prompt too, and is passed over."""
+    assert maker(qa_shaped(tmp_path), "smol-chat") == "smol-chat-hf"
+
+
+def test_no_maker_is_refused(tmp_path):
+    root = shipped(tmp_path)
+    assert refusal(lambda: maker(root, "smol-chat")) == (
+        "No unsteered Transformers chat profile reads the same prompt as smol-chat, so Clarity "
+        "can't make its vector."
+    )
+
+
+def test_two_makers_are_refused_by_name(tmp_path):
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    write(root / "local" / "profiles" / "my-smol.toml", hf)
+    assert refusal(lambda: maker(root, "smol-chat")) == (
+        "my-smol and smol-chat-hf both read the same prompt as smol-chat; Clarity makes with "
+        "one. Rename or move one."
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        ('system = "You are a helpful assistant."', 'system = "You are a terse assistant."'),
+        ('mode = "chat"', 'mode = "chat"\ntemplate_kwargs = { made_up = true }'),
+        ('mode = "chat"', 'mode = "chat"\npriming = [{ role = "user", content = "Hi." }]'),
+    ],
+    ids=["system", "template_kwargs", "priming"],
+)
+def test_a_profile_whose_prompt_differs_isnt_the_maker(tmp_path, change):
+    root = qa_shaped(tmp_path)
+    path = root / "profiles" / "smol-chat-hf.toml"
+    text = path.read_text(encoding="utf-8")
+    assert change[0] in text
+    write(path, text.replace(*change, 1))
+    assert refusal(lambda: maker(root, "smol-chat")).startswith("No unsteered Transformers")
+
+
+# --- steered_profile_text (decision 20) ------------------------------------------------------
+
+
+def test_the_copy_is_the_target_but_for_three_changes(tmp_path):
+    root = shipped(tmp_path)
+    text = copy(root, "gemma-4-e4b", scale=1.5)
+    target, steered = load(root, "gemma-4-e4b"), loaded(root, "brief-gemma-4-e4b", text)
+    assert fields(steered) == fields(target)
+    assert steered.steering == SteeringTable(VECTOR, DIGEST, [21])
+    assert steered.raw_settings == target.raw_settings | {"steering_scale": 1.5}
+    assert steered.description == "Steered: made up."
+    for line in target.toml_text.splitlines():  # its comments and lines, all kept
+        if not line.startswith("description ="):
+            assert line in text.splitlines()
+    assert [x for x in text.splitlines() if x.startswith("description")] == [
+        'description = "Steered: made up."'
+    ]
+
+
+def test_a_target_without_settings_or_a_description_gains_them(tmp_path):
+    root = shipped(tmp_path)
+    write(
+        root / "local" / "profiles" / "bare.toml",
+        '# A made-up bare profile.\nbackend = "llama.cpp"\nmodel = "gemma-4-e4b"\nmode = "chat"\n',
+    )
+    text = copy(root, "bare")
+    assert text.splitlines()[0] == 'description = "Steered: made up."'
+    steered = loaded(root, "steered-bare", text)
+    assert steered.raw_settings == {"steering_scale": 1.0}
+    assert fields(steered) == fields(load(root, "bare"))
+
+
+def test_the_description_becomes_one_line_and_reads_back_as_written(tmp_path):
+    root = shipped(tmp_path)
+    description = 'Calm, "slow"\nreplies\x1b, made up.\r\n'
+    text = copy(root, "gemma-4-e4b", description=description)
+    line = next(x for x in text.splitlines() if x.startswith("description"))
+    assert all(" " <= c < "\x7f" for c in line)  # nothing prints raw
+    assert loaded(root, "steered", text).description == 'Calm, "slow" replies\x1b, made up.'
+
+
+def test_steered_description_names_the_three_files():
+    assert steer().steered_description(
+        VECTOR, "local/pairs/brief.toml", "gemma-4-e4b-official", "Calm.\nBrief."
+    ) == (
+        "Steered by local/vectors/brief-gemma-4-e4b-official.gguf, made from "
+        "local/pairs/brief.toml on gemma-4-e4b-official: Calm. Brief."
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (None, "it's steered already"),
+        (
+            'backend = "llama.cpp"\nmodel = "gemma-4-e4b"\nmode = "chat"\n'
+            'system = { file = "system.txt" }\n',
+            "it reads a file with { file = … }",
+        ),
+        (
+            'backend = "llama.cpp"\nmodel = "gemma-4-e4b"\nmode = "chat"\n'
+            "settings = { seed = 1 }\n",
+            "its settings aren't a [settings] table",
+        ),
+    ],
+    ids=["steered", "file", "inline-settings"],
+)
+def test_a_target_that_cant_be_copied_is_refused(tmp_path, text, reason):
+    root = qa_shaped(tmp_path)
+    name = "smol-steer-hf"
+    if text is not None:
+        name = "odd"
+        write(root / "local" / "profiles" / "odd.toml", text)
+        write(root / "local" / "profiles" / "system.txt", "Made up.")
+    assert refusal(lambda: copy(root, name)) == (
+        f"{name} can't be copied into a steered profile: {reason}."
+    )
+
+
+# --- The writer (decision 20; states 67 and 68) ----------------------------------------------
+
+
+def write_profile(root: Path, name: str, text: str) -> str:
+    return steer().write_profile(root, name, text, RECORD)
+
+
+def test_the_writer_writes_the_text_in_normal_mode(tmp_path):
+    root = shipped(tmp_path)
+    text = copy(root, "gemma-4-e4b")
+    assert write_profile(root, "brief-gemma-4-e4b", text) == "local/profiles/brief-gemma-4-e4b.toml"
+    path = root / "local" / "profiles" / "brief-gemma-4-e4b.toml"
+    assert path.read_bytes() == text.encode("utf-8")
+    if os.name != "nt":
+        umask = os.umask(0)
+        os.umask(umask)
+        assert stat.S_IMODE(path.stat().st_mode) == 0o666 & ~umask
+    assert sorted(p.name for p in path.parent.iterdir()) == ["brief-gemma-4-e4b.toml"]
+
+
+@pytest.mark.parametrize("where", ["profiles", "local/profiles"])
+def test_the_writer_never_replaces_a_profile(tmp_path, where):
+    root = shipped(tmp_path)
+    path = root / where / "brief.toml"
+    write(path, "# made up\n")
+    assert refusal(lambda: write_profile(root, "brief", copy(root, "gemma-4-e4b"))) == (
+        f"Didn't write the profile: {where}/brief.toml appeared while the vector was made. "
+        f"The vector is made; its lines to add are in its record, {RECORD}."
+    )
+    assert path.read_text(encoding="utf-8") == "# made up\n"
+
+
+def test_the_writer_refuses_a_link_at_local_profiles(tmp_path):
+    root = shipped(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (root / "local").mkdir()
+    symlink(root / "local" / "profiles", elsewhere)
+    assert refusal(lambda: write_profile(root, "brief", copy(root, "gemma-4-e4b"))) == (
+        "local/profiles is a link or isn't a folder, so Clarity doesn't write there."
+    )
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_an_interrupted_write_leaves_nothing_at_the_name(tmp_path, monkeypatch):
+    def fail(src, dst):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(files.os, "link", fail)
+    root = shipped(tmp_path)
+    assert refusal(lambda: write_profile(root, "brief", copy(root, "gemma-4-e4b"))) == (
+        "Can't write local/profiles/brief.toml: No space left on device."
+    )
+    assert list((root / "local" / "profiles").iterdir()) == []
+
+
+def test_the_profile_steps_line():
+    assert steer().wrote_line("local/profiles/brief-gemma-4-e4b.toml", "gemma-4-e4b", 1.0, 21) == (
+        "Wrote local/profiles/brief-gemma-4-e4b.toml: gemma-4-e4b with the vector at strength "
+        "1.0, block 21."
+    )
+
+
+# --- State 69's last line ---------------------------------------------------------------------
+
+
+def test_the_shipped_pairs_sentence_and_the_plain_one():
+    note = steer().weights_note
+    assert note("gemma-4-e4b-official", "gemma-4-e4b") == (
+        "The vector was made on Google's official weights and is added to the Q4_0 file this "
+        "chat runs. In one test the two followed it alike on the first token; compare replies "
+        "to see how it does here."
+    )
+    assert note("made-up-a", "made-up-b") == (
+        "The vector was made on made-up-a's weights and is added to made-up-b; nobody has "
+        "tested how alike they respond."
+    )
+    assert note("gemma-4-e4b-official", "gemma-4-e4b-official") is None
+    assert note("gemma-4-e4b", "gemma-4-e4b-official") == (
+        "The vector was made on gemma-4-e4b's weights and is added to gemma-4-e4b-official; "
+        "nobody has tested how alike they respond."
+    )
+
+
+def test_tomllib_reads_the_copy_without_a_doubled_key(tmp_path):
+    """A doubled key is a TOML error, so the copy parses."""
+    root = shipped(tmp_path)
+    data = tomllib.loads(copy(root, "gemma-4-e4b"))
+    assert data["steering"] == {"file": VECTOR, "sha256": DIGEST, "layers": [21]}
