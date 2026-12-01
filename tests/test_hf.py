@@ -5,6 +5,7 @@ Run with `uv run pytest -m hf -v` (needs `uv sync --extra hf` and SmolLM2 fetche
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -553,6 +554,52 @@ def test_making_a_vector_on_smollm2(tmp_path, capsys, device):
     make_and_steer(
         root, tmp_path, capsys, "smol-chat", "Tell me about rivers.", device=f'"{device}"'
     )
+
+
+@pytest.mark.parametrize("device", ["cpu", "mps"])
+def test_vector_make_in_a_llama_cpp_chat_ends_it_and_the_vector_steers_llama_cpp(tmp_path, device):
+    """C3 (v0.4.9): /vector make from inside a chat on llama.cpp. The make ends the chat and
+    frees its model; the vector it writes then steers a llama.cpp chat on the same model,
+    with the snippet it printed."""
+    from clarity_chat.commands import Commands
+    from tests.test_maker_render import PAIRS
+
+    root = project(tmp_path)
+    for name in ("models", "vendor"):
+        (root / name).symlink_to(REPO / name, target_is_directory=True)
+    (root / "local" / "pairs").mkdir()
+    (root / "local" / "pairs" / "brief.toml").write_text(PAIRS, encoding="utf-8", newline="\n")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    (root / "profiles").mkdir()
+    for name, path in (
+        ("smol-chat", profile(folder, "smol-chat", backend="llama.cpp")),
+        ("smol-make", profile(folder, "smol-chat", device=f'"{device}"')),
+    ):
+        Path(path).rename(root / "profiles" / f"{name}.toml")
+    session = Session(root, logs_dir=tmp_path / "logs")
+    c = Commands(session)
+    quiet = lambda event: None  # noqa: E731
+    try:
+        c.run("profile", "smol-chat", quiet)
+        checks_ok(c.run("say", "Tell me about rivers.", quiet)["call"])
+        log_id = c.run("state", "", quiet)["log_id"]
+        made = c.run("vector", "make brief smol-make", quiet)
+        assert made["ended"]["log_id"] == log_id
+        assert c.run("state", "", quiet)["model"] == "none"
+        text = (root / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
+        text = text.replace("[settings]", "[settings]\nsteering_scale = 1.0", 1)
+        (root / "profiles" / "smol-steered.toml").write_text(
+            text + "\n" + made["snippet"], encoding="utf-8"
+        )
+        c.run("profile", "smol-steered", quiet)
+        call = c.run("say", "Tell me about rivers.", quiet)["call"]
+        checks_ok(call)
+        assert call["checks"]["steering"]["ok"]
+        record = json.loads((root / made["record"]).read_text(encoding="utf-8"))
+        assert call["request"]["steering"]["sha256"] == record["vector"]["sha256"]
+    finally:
+        session.close()
 
 
 NUMBERING_PAIRS = {1: (2,), 15: (14, 16), 29: (28,)}  # block 0 can't be steered; 30 isn't

@@ -499,6 +499,12 @@ TERMINAL_ONLY = {
     "Usage: /pairs save NAME, then the text on the next lines": (
         "no page sends /pairs yet; the page's Save sends one checked name, then the text"
     ),
+    "Usage: /vector make NAME PROFILE": (
+        "no page sends /vector yet; the Steering pairs page's Make (Part 2) sends listed names"
+    ),
+    "/vector make takes a profile name from profiles/ or local/profiles/, not a path.": (
+        "no page sends /vector yet; the Steering pairs page's Make (Part 2) sends listed names"
+    ),
     "Unknown command /. /help lists them.": "the page sends only commands in the table",
     "--attach names  twice. Name each file once.": "clarity chat --attach only",
     "Usage: /cancel": "the page sends none, or an upload ID",

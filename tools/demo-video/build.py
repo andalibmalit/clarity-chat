@@ -296,6 +296,7 @@ COVERAGE: dict[str, str] = {
     "chat: /chats": "thread/chats-drawer",
     "chat: /profiles": "quick-start/first-reply",
     "chat: /pairs": pending("v0.4.9"),
+    "chat: /vector": pending("v0.4.9"),
     "chat: /new": "thread/chats-drawer",
     "chat: /profile": "quick-start/first-reply",
     "chat: /state": "around/cli",

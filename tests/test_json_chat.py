@@ -136,6 +136,7 @@ def test_a_closed_output_stops_writing_and_the_log_stays_whole(make):
 REFUSED = {
     "attach": "Attaching needs a chat-mode profile; text is in text mode.",
     "try": "Searching needs a chat-mode profile; text is in text mode.",  # N71 (surface C3)
+    "vector": "Usage: /vector make NAME PROFILE",  # a make ends the chat: only its refusal here
 }
 EVERY_COMMAND = [
     ("help", lambda s: ""),
@@ -169,6 +170,7 @@ EVERY_COMMAND = [
     ("new", lambda s: ""),
     ("profiles", lambda s: ""),
     ("pairs", lambda s: ""),
+    ("vector", lambda s: ""),
     ("state", lambda s: ""),
     ("quit", lambda s: ""),
 ]
