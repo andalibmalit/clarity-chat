@@ -818,6 +818,10 @@ class ChatLoop:
             self.write(format_profiles(result) + "\n")
         elif name == "pairs":
             self.write(format_pairs(result))
+        elif name == "vector":
+            from clarity_chat.maker import Made, readout
+
+            self.write("\n".join(readout(Made(**result))) + "\n")
         elif name == "chats":
             self.write(format_chats(result["chats"]) + "\n")
         elif name == "history":
@@ -908,6 +912,8 @@ class ChatLoop:
             self.write(event["text"] + "\n")
         elif event["event"] == "reading":
             self.write(f"Reading {shown(event['name'])}…\n")
+        elif event["event"] == "making":  # /vector make's steps, as `clarity vector make`'s
+            self.write(f"{event['done']} of {event['total']}\n")
         elif event["event"] == "writing":
             self.write(writing_words(event["folder"], event["replacing"]) + "\n")
         elif event["event"] == "record" and event["record"]["type"] == "torn_line":

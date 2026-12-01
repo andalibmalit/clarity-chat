@@ -43,6 +43,7 @@ from clarity_chat.profiles import (
     label_sets,
     labels_file_present,
     profile_path,
+    shown,
 )
 from clarity_chat.session import (
     CallOutcome,
@@ -866,6 +867,75 @@ def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     return result
 
 
+def _vector(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """/vector make NAME PROFILE: make a vector from local/pairs/NAME.toml, as `clarity
+    vector make` does. Once its model starts, the open chat ends (v0.4.9 C3, decision 8)."""
+    words = args.split()
+    if len(words) != 3 or words[0] != "make":
+        raise ConfigError("Usage: /vector make NAME PROFILE")
+    return dataclasses.asdict(make_in_chat(c, words[1], words[2], emit))
+
+
+def make_in_chat(c: Commands, name: str, profile: str, emit: Emit) -> Any:
+    """Everything the pairs file or the profile can refuse is checked before the model
+    starts, and a start that fails brings the chat's model back (Session._restore), so a
+    refusal changes nothing. Once the model starts, the chat ends: Clarity keeps one model
+    loaded. Its log is already whole, so /resume opens it as it was; waiting attachments
+    are dropped. The make's model is freed when it ends, made or not."""
+    from clarity_chat import maker
+    from clarity_chat.logs import chat_summary
+
+    session = c.session
+    path, data = maker.read_named(session.root, name)
+    pairs = maker.parse_pairs(data, path)
+    if not is_profile_name(profile):
+        raise ConfigError(
+            "/vector make takes a profile name from profiles/ or local/profiles/, not a path."
+        )
+    named_profile(c, profile)  # "not found" as /profile says it
+    started = False
+
+    def end() -> dict[str, Any] | None:
+        nonlocal started
+        started = True
+        chat = session.conversation
+        if chat is None:
+            return None
+        log_id = chat.log.path.stem
+        ended = {
+            "log_id": log_id,
+            "title": chat_summary(chat.log.path)["title"],
+            "dropped": summaries(chat.pending),
+        }
+        session.end_conversation()
+        model = shown(session.model.name) if session.model else ""
+        lines = [
+            f"This chat has ended: making a vector loads {model}, and Clarity keeps one model "
+            f"loaded. It's saved; /resume {log_id} opens it again."
+        ]
+        if ended["dropped"]:  # named as a new chat names them
+            names = ", ".join(shown(a["name"]) for a in ended["dropped"])
+            lines.append(SENTENCES["not_kept"].format(names=names))
+        for line in lines:
+            emit({"event": "notice", "text": line})
+        return ended
+
+    try:
+        return maker.make_vector(
+            session,
+            path,
+            profile,
+            say=lambda text: emit({"event": "notice", "text": text}),
+            on_progress=lambda k, n: emit({"event": "making", "done": k, "total": n}),
+            cancel=c.cancel_event,
+            pairs=pairs,
+            on_started=end,
+        )
+    finally:
+        if started:
+            session.free_model()
+
+
 def _history(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     conversation = c.session.conversation
     assert conversation is not None
@@ -1590,6 +1660,14 @@ COMMANDS: dict[str, Command] = {
         "profile would send it",
         _pairs,
         needs_conversation=False,
+    ),
+    "vector": Command(
+        "/vector make NAME PROFILE",
+        "make a steering vector from a pairs file with a Transformers chat profile; it ends "
+        "the open chat",
+        _vector,
+        needs_conversation=False,
+        cancellable=True,
     ),
     "resume": Command(
         "/resume ID",

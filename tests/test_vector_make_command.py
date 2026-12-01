@@ -159,7 +159,8 @@ def test_the_terminal_prints_the_reading_line_the_steps_and_the_readout_whole(
         c.session.close()
     assert len(results) == 1, "".join(output)
     steps = [f"{k} of {n}" for k, n in STEPS]
-    assert "".join(output).splitlines() == [READING, *steps, *maker.readout(results[0])]
+    readout = "\n".join(maker.readout(results[0])).splitlines()  # the snippet is 4 lines
+    assert "".join(output).splitlines() == [READING, *steps, *readout]
 
 
 def test_json_sends_making_events_at_todays_steps_then_state_29s_fields(scratch, chat_tokenizer):
@@ -346,7 +347,11 @@ def test_once_started_the_chat_is_ended_and_its_attachments_dropped(
         assert result["ended"] == {"log_id": log_id, "title": "Kettles", "dropped": waiting}
         assert chat.log.path.read_bytes() == log
         notices = [e["text"] for e in events if e["event"] == "notice"]
-        assert notices == [READING, ended_line(log_id)]
+        dropped = (
+            "Not kept: note.txt, waiting for your next message. An attachment is logged only "
+            "with the message it's sent with."
+        )
+        assert notices == [READING, ended_line(log_id), dropped]
         state = c.run("state", "", quiet)
         assert (state["model"], state["model_name"], state["conversation_id"]) == (
             "none",
@@ -379,6 +384,25 @@ def test_the_ended_chat_resumes_as_it_was_and_each_call_replays_identical(scratc
         assert len(calls) == 2
         for call in calls:
             assert c.run("replay", call, quiet)["replay"]["identical"], call
+    finally:
+        c.session.close()
+
+
+def test_the_embedder_stops_with_the_chat(scratch, chat_tokenizer):
+    """Decision 9: meaning search's embedder goes with the chat, so its memory is free too."""
+    from tests.conftest import CHAT_PROFILE
+    from tests.fakes import FakeEmbedder
+
+    meaning = CHAT_PROFILE + '\n[documents]\nsearch_method = "meaning"\n'
+    (scratch / "profiles" / "meaning.toml").write_text(meaning, encoding="utf-8")
+    embedder = FakeEmbedder()
+    c, _ = mixed(scratch, chat_tokenizer)
+    c.session._embedder = embedder  # ty: ignore[invalid-assignment]
+    try:
+        c.run("profile", "meaning", quiet)  # a chat that searches by meaning keeps it running
+        assert embedder.closed == 0
+        vector(c, "make brief hf-chat")
+        assert embedder.closed == 1
     finally:
         c.session.close()
 
@@ -435,7 +459,8 @@ def test_after_a_make_a_llama_cpp_profile_starts_as_a_fresh_claritys_would(scrat
         records = read_records(c.session.conversation.log.path)
         first = next(r for r in records if r["type"] == "conversation")
         same = {k: first[k] for k in ("profile", "settings", "ctx_size", "model", "warnings")}
-        return result["warnings"], server.ctx_sizes[-1], server.record, same, call["prompt_ids"]
+        start = {k: v for k, v in (server.record or {}).items() if k != "server_id"}  # fake's count
+        return result["warnings"], server.ctx_sizes[-1], start, same, call["prompt_ids"]
 
     c, server = mixed(scratch, chat_tokenizer)
     try:

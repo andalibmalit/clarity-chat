@@ -957,6 +957,21 @@ class Session:
             conversation.log.append({**record, "conversation_id": conversation.conversation_id})
             conversation.log.servers_logged.add(record["server_id"])
 
+    def end_conversation(self) -> None:
+        """End the chat without starting another, for a make from inside it (v0.4.9 C3). Its
+        log is whole already, so /resume opens it as it was. Meaning search's embedder stops
+        with it (decision 9)."""
+        self.conversation = None
+        if self._embedder is not None:
+            self._embedder.close()
+
+    def free_model(self) -> None:
+        """Stop the loaded model and forget it, so the next start is a fresh one (a make
+        from inside a chat, v0.4.9 C3). No conversation may be running on it."""
+        self.backend.close()
+        self.model, self.model_lock, self.weights = None, {}, None
+        self.tokenizer = self.template_tokenizer = self.template = None
+
     def close(self) -> None:
         self.backend.close()
         for backend in self.backends.values():

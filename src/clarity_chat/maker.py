@@ -493,11 +493,15 @@ def make_vector(
     say: Callable[[str], None] = err,
     on_progress: Callable[[int, int], None] = lambda k, total: err(f"{k} of {total}"),
     cancel: threading.Event | None = None,
+    pairs: Pairs | None = None,
+    on_started: Callable[[], dict[str, Any] | None] | None = None,
 ) -> Made:
     """Make a vector: everything a file or profile can refuse is checked before the model
-    loads, and the record is written before the vector, so no vector lacks its record."""
+    loads, and the record is written before the vector, so no vector lacks its record.
+    `pairs`: the file at `path`, already read (/vector reads it by name). `on_started` runs
+    once the model has started; what it returns is the result's `ended` (C3)."""
     prepared = prepare(session, name)
-    profile, pairs = prepared.profile, read_pairs(path)
+    profile, pairs = prepared.profile, pairs or read_pairs(path)
     gguf = vector_path(session.root, path.stem, profile.name)
     json_path = gguf.with_suffix(".json")
     relative = gguf.relative_to(session.root).as_posix()  # as the snippet and record give it
@@ -521,6 +525,7 @@ def make_vector(
     say(f"Reading {len(prompts)} prompts ({n} pairs) with {model_name} on {profile.device}…")
     started = time.monotonic()
     session.start_model(prepared, ctx_size)
+    ended = on_started() if on_started is not None else None
     model: Any = session.backend.model  # ty: ignore[unresolved-attribute]  # Transformers only
     blocks = read_blocks(model, prompts, on_progress, cancel)
     data = steering.encode(
@@ -581,7 +586,7 @@ def make_vector(
         first_pair=(prompts[0].text, prompts[1].text),
         snippet=snippet,
         unsteered=bool(profile.steering),
-        ended=None,
+        ended=ended,
         model=prepared.model.name,
         transformers_only=prepared.model.route == SAFETENSORS_ROUTE,
     )
