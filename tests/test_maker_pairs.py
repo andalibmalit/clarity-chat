@@ -272,6 +272,7 @@ def test_1024_pairs_are_accepted(tmp_path):
 
 KEYS = st.sampled_from(
     ["description", "author", "messages", "openings", "systems", "positive", "negative", "x"]
+    + ["pair", "system", "message", "opening"]  # K1's plain list
 )
 VALUES = st.recursive(
     st.one_of(st.text(max_size=6), st.integers(), st.booleans()),

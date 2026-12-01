@@ -218,6 +218,26 @@ def test_one_opening_is_counted_in_the_singular(project, chat_tokenizer, capsys)
     assert "Pairs: 2 system pairs × 2 messages × 1 opening.\n" in capsys.readouterr().out
 
 
+def test_a_listed_file_makes_a_vector_whose_record_says_list(project, chat_tokenizer, capsys):
+    """K1 (v0.4.9): states 1 and 6, end to end on the tiny Llama."""
+    from tests.test_maker_list import LISTED
+
+    (project / "listed.toml").write_text(LISTED, encoding="utf-8", newline="\n")
+    session = session_on(project, chat_tokenizer)
+    try:
+        make(session, project / "listed.toml", "hf-chat")
+    except ConfigError as e:
+        pytest.fail(f"refused: {e}")
+    finally:
+        session.close()
+    record = json.loads((project / "local/vectors/listed-hf-chat.json").read_text("utf-8"))
+    assert (record["pairs"]["form"], record["pairs"]["counts"]) == ("list", {"pairs": 3})
+    assert record["prompts"][2]["text"] == (
+        "<system>Be brief.</s><user>Boil an egg, briefly?</s><assistant>"
+    )
+    assert "\nPairs: 3, listed one by one.\n" in capsys.readouterr().out
+
+
 def test_the_snippet_steers_a_chat_that_replays(project, chat_tokenizer, capsys):
     made(project, chat_tokenizer)
     out = capsys.readouterr().out
