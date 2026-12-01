@@ -116,8 +116,9 @@ NOT_RULES = {
         "attachments, documents and meaning search wait until the trial passes",
     ),
     "profiles": "lists the profile files, which no rule changes",
-    "pairs": "reads pairs files and a profile's tokenizer; its own test checks it changes no "
-    "chat, model or file (tests/test_pairs_command.py)",
+    "pairs": "reads pairs files and a profile's tokenizer, and save writes one pairs file; "
+    "their tests check they change no chat or model (tests/test_pairs_command.py, "
+    "tests/test_pairs_save.py)",
     "export": "writes a copy of the log for Inspect; no guarantee here speaks of the copy",
     "help": "lists the commands; it reads and changes no chat",
     "quit": "ends the terminal's loop; the session has nothing to check after it",
