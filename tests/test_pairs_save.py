@@ -59,6 +59,20 @@ def test_save_writes_the_text_exactly_readable_only_by_you(scratch, chat_tokeniz
     assert leftovers(scratch) == []
 
 
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\n\n", "\n  \t"])
+def test_the_texts_last_line_break_survives_byte_for_byte(scratch, chat_tokenizer, ending):
+    """Its args go exactly (as /say's do), so nothing strips the text's end on any route."""
+    text = LIST.rstrip() + ending
+    c = commands(scratch, chat_tokenizer)
+    save(c, "run", text)
+    assert saved(scratch, "run") == text.encode("utf-8")
+    chat = JsonChat(c.session, io.BytesIO(), io.StringIO())
+    chat.execute({"command": "pairs", "args": f"save json\n{text}"})
+    assert saved(scratch, "json") == text.encode("utf-8")
+    assert terminal(c, f"/pairs save typed\n{text}") == "Saved as local/pairs/typed.toml.\n"
+    assert saved(scratch, "typed") == text.encode("utf-8")
+
+
 def test_a_second_save_replaces_and_says_so(scratch, chat_tokenizer):
     c = commands(scratch, chat_tokenizer)
     assert save(c, "brief", LIST) == {"saved": "local/pairs/brief.toml", "replaced": True}
