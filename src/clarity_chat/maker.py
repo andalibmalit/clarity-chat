@@ -6,9 +6,11 @@ import dataclasses
 import hashlib
 import itertools
 import json
+import math
 import os
 import re
 import sys
+import threading
 import time
 import tomllib
 from collections.abc import Callable, Generator
@@ -319,11 +321,15 @@ def reading(model: Any) -> Generator[dict[int, Any]]:
 
 
 def read_blocks(
-    model: Any, prompts: list[Rendered], on_progress: Callable[[int, int], None]
+    model: Any,
+    prompts: list[Rendered],
+    on_progress: Callable[[int, int], None],
+    cancel: threading.Event | None = None,
 ) -> dict[int, Block]:
     """Run each prompt alone and keep running sums per block (no per-pair data): the
     differences, the differences at length 1, and the activations' lengths. `prompts` are
-    render_pairs', each pair's positive side then its negative."""
+    render_pairs', each pair's positive side then its negative. A cancel is seen before each
+    prompt, so one set after the last changes nothing."""
     import numpy as np
     import torch
 
@@ -334,6 +340,8 @@ def read_blocks(
     positive: dict[int, Any] = {}
     with reading(model) as rows, torch.no_grad():
         for k, prompt in enumerate(prompts, 1):
+            if cancel is not None and cancel.is_set():
+                raise ConfigError("Stopped: no vector was written.")
             model.model(input_ids=torch.tensor([prompt.ids], device=model.device), use_cache=False)
             for b, row in rows.items():
                 if not np.isfinite(row).all():
@@ -371,15 +379,43 @@ def read_blocks(
     return blocks
 
 
-def make(session: Session, path: Path, name: str) -> int:
-    """`clarity vector make`: everything a file or profile can refuse is checked before the
-    model loads; the record is written before the vector, so no vector lacks its record."""
+def err(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
+
+
+@dataclasses.dataclass(frozen=True)
+class Made:
+    """What a make wrote, as plain data. It holds no model, so the model can be freed as
+    soon as the make ends (G6)."""
+
+    vector: str  # relative to the root, as the snippet and the record give it
+    record: str
+    pairs: dict[str, Any]  # the record's
+    readout: list[dict[str, Any]]  # the record's, a row per block
+    seconds: float
+    first_pair: tuple[str, str]  # its two prompts, as the model read them
+    snippet: str
+    unsteered: bool  # the profile has [steering], not applied while making
+    ended: dict[str, Any] | None  # the chat a make from inside Clarity ended (C3)
+    model: str
+    transformers_only: bool  # a safetensors-route model, which only Transformers runs
+
+
+def make_vector(
+    session: Session,
+    path: Path,
+    name: str,
+    say: Callable[[str], None] = err,
+    on_progress: Callable[[int, int], None] = lambda k, total: err(f"{k} of {total}"),
+    cancel: threading.Event | None = None,
+) -> Made:
+    """Make a vector: everything a file or profile can refuse is checked before the model
+    loads, and the record is written before the vector, so no vector lacks its record."""
     prepared = prepare(session, name)
     profile, pairs = prepared.profile, read_pairs(path)
     vectors = session.root / "local" / "vectors"
     gguf, json_path = (vectors / f"{path.stem}-{profile.name}{x}" for x in (".gguf", ".json"))
     relative = gguf.relative_to(session.root).as_posix()  # as the snippet and record give it
-    file, record_file = shown(relative), shown(json_path.relative_to(session.root).as_posix())
     size, extra = len(gguf.name.encode()), len(temp_path(gguf, longest=True).name) - len(gguf.name)
     if size + extra > 255:  # .json is as long; found here, not after the read
         raise ConfigError(
@@ -389,19 +425,19 @@ def make(session: Session, path: Path, name: str) -> int:
         )
     if os.path.lexists(gguf):
         raise ConfigError(
-            f"{file} already exists, and a profile may pin it by its sha256. Rename or delete "
-            "it, or rename the pairs file."
+            f"{shown(relative)} already exists, and a profile may pin it by its sha256. Rename "
+            "or delete it, or rename the pairs file."
         )
     ctx_size = session.ctx_size_for(profile)
     prompts = render_pairs(prepared, pairs, ctx_size.value)
     model_name, n = shown(prepared.model.name), len(pairs.pairs)
     for warning in session._profile_warnings(prepared):  # as a chat on the profile shows them
-        err(warning)
-    err(f"Reading {len(prompts)} prompts ({n} pairs) with {model_name} on {profile.device}…")
+        say(warning)
+    say(f"Reading {len(prompts)} prompts ({n} pairs) with {model_name} on {profile.device}…")
     started = time.monotonic()
     session.start_model(prepared, ctx_size)
     model: Any = session.backend.model  # ty: ignore[unresolved-attribute]  # Transformers only
-    blocks = read_blocks(model, prompts, lambda k, total: err(f"{k} of {total}"))
+    blocks = read_blocks(model, prompts, on_progress, cancel)
     data = steering.encode(
         {b: block.direction for b, block in blocks.items()}, hint := model.config.model_type
     )
@@ -443,33 +479,61 @@ def make(session: Session, path: Path, name: str) -> int:
         json_path, json.dumps(record, ensure_ascii=False, indent=1) + "\n", private=True
     )
     write_bytes_atomic(gguf, data)
-    counts = " × ".join(
-        f"{pairs.counts[k]} {w}{'' if pairs.counts[k] == 1 else 's'}"
-        for k, w in (("systems", "system pair"), ("messages", "message"), ("openings", "opening"))
-        if k in pairs.counts  # a plain list counts only its pairs
+    snippet = "\n".join(
+        [
+            "[steering]",
+            f"file = {toml_string(relative)}",
+            f'sha256 = "{digest}"',
+            f"layers = [{len(steering.model_blocks(model)) // 2}]",
+        ]
     )
-    lines = [
-        f"Made {file} from {n} pairs in {round(time.monotonic() - started)} s; its record, "
-        f"{record_file}, holds the pairs file, every prompt as the model read it, and the "
-        "numbers below.",
+    return Made(
+        vector=relative,
+        record=json_path.relative_to(session.root).as_posix(),
+        pairs=record["pairs"],
+        readout=record["readout"]["blocks"],
+        seconds=time.monotonic() - started,
+        first_pair=(prompts[0].text, prompts[1].text),
+        snippet=snippet,
+        unsteered=bool(profile.steering),
+        ended=None,
+        model=prepared.model.name,
+        transformers_only=prepared.model.route == SAFETENSORS_ROUTE,
+    )
+
+
+def readout(made: Made) -> list[str]:
+    """The lines `clarity vector make` prints for a make."""
+    pairs, model_name = made.pairs, shown(made.model)
+    counts = " × ".join(
+        f"{pairs['counts'][k]} {w}{'' if pairs['counts'][k] == 1 else 's'}"
+        for k, w in (("systems", "system pair"), ("messages", "message"), ("openings", "opening"))
+        if k in pairs["counts"]  # a plain list counts only its pairs
+    )
+    n = math.prod(pairs["counts"].values())  # a crossed file's product, or a list's pairs
+    return [
+        f"Made {shown(made.vector)} from {n} pairs in {round(made.seconds)} s; its record, "
+        f"{shown(made.record)}, holds the pairs file, every prompt as the model read it, and "
+        "the numbers below.",
         f"Pairs: {counts or f'{n}, listed one by one'}.",
-        f'"{shown(pairs.description)}" Written by {shown(pairs.author)}, as the pairs file says.',
+        f'"{shown(pairs["description"])}" Written by {shown(pairs["author_self_reported"])}, as '
+        "the pairs file says.",
         *(
             ["Read without steering: this profile's [steering] isn't applied while making."]
-            if profile.steering
+            if made.unsteered
             else []
         ),
         "",
         "The first pair, exactly as the model read it (each prompt is read at its last token):",
         "--- positive ---",
-        escaped(prompts[0].text),
+        escaped(made.first_pair[0]),
         "--- negative ---",
-        escaped(prompts[1].text),
+        escaped(made.first_pair[1]),
         "",
         "block  activation size      gap  agreement",
         *(
-            f"{b:5}  {x.size:15.2f}  {x.gap:7.2f}  {x.agreement:+9.2f}"
-            for b, x in sorted(blocks.items())
+            f"{x['block']:5}  {x['activation_size']:15.2f}  {x['gap']:7.2f}  {x['agreement']:+9.2f}"
+            for x in made.readout
         ),
         LEGEND,
         "These are facts about the pairs, not a score.",
@@ -477,16 +541,17 @@ def make(session: Session, path: Path, name: str) -> int:
         # States 14 and 24: a safetensors-route model has no GGUF, so only Transformers runs it.
         f"To try it, add this to a Transformers profile of {model_name}, and steering_scale = "
         "1.0 to its [settings]:"
-        if prepared.model.route == SAFETENSORS_ROUTE
+        if made.transformers_only
         else f"To try it, add this to a profile of {model_name}, on either backend, and "
         "steering_scale = 1.0 to its [settings]:",
         "",
-        "[steering]",
-        f"file = {toml_string(relative)}",
-        f'sha256 = "{digest}"',
-        f"layers = [{len(steering.model_blocks(model)) // 2}]",
+        made.snippet,
     ]
-    print("\n".join(lines))
+
+
+def make(session: Session, path: Path, name: str) -> int:
+    """`clarity vector make`: the progress on stderr, the readout on stdout."""
+    print("\n".join(readout(make_vector(session, path, name))))
     return 0
 
 
@@ -503,10 +568,6 @@ def toml_string(text: str) -> str:
         return f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"
 
     return '"' + "".join(map(char, text)) + '"'
-
-
-def err(line: str) -> None:
-    print(line, file=sys.stderr, flush=True)
 
 
 def escaped(text: str) -> str:

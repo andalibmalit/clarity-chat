@@ -287,13 +287,13 @@ def test_ctrl_c_during_the_read_leaves_no_files(project, chat_tokenizer, monkeyp
 
     real = maker.read_blocks
 
-    def interrupted(model, prompts, on_progress):
+    def interrupted(model, prompts, on_progress, cancel=None):
         def progress(k, n):
             if k >= 5:
                 raise KeyboardInterrupt
             on_progress(k, n)
 
-        return real(model, prompts, progress)
+        return real(model, prompts, progress, cancel)
 
     monkeypatch.setattr(maker, "read_blocks", interrupted)
     with pytest.raises(KeyboardInterrupt):
