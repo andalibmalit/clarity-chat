@@ -68,3 +68,5 @@ negative = "You are a librarian. You make every answer long and elaborate."
 ```
 
 The `author` field records what the file says about who wrote it. Clarity can't check it, and the vector's record says so.
+
+The prompt asks for the crossed form. `make` also reads a plain list of `[[pair]]` tables, each written whole, whose sides can differ in the message or the opening ([The pairs file](reference.md#the-pairs-file)).

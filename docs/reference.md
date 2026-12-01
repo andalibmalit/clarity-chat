@@ -713,7 +713,7 @@ The vector is stored in float32 and isn't scaled to length 1. A vector Clarity m
 
 ### The pairs file
 
-A pairs file is TOML:
+A pairs file is TOML, in one of two forms. The crossed form writes system pairs, messages and openings once each, and pairs every one with every other:
 
 ```toml
 description = "Short, plain replies against long, ornate ones."
@@ -732,15 +732,36 @@ positive = "You are a librarian. You keep every answer short and plain."
 negative = "You are a librarian. You make every answer long and elaborate."
 ```
 
-Every system pair, with every message and every opening, is one pair: this file makes 2 × 2 × 2 = 8. Pairs are numbered by system pair first, then message, then opening. Only the system message differs between the two sides, so a pair whose sides differ in the message or the opening can't be written yet; a form for that is planned for v0.4.8. An opening is the start of the reply, the same on both sides, after which the prompt is read.
+Every system pair, with every message and every opening, is one pair: this file makes 2 × 2 × 2 = 8. Pairs are numbered by system pair first, then message, then opening. Only the system message differs between the two sides. An opening is the start of the reply, after which the prompt is read.
+
+The plain list writes each pair whole, as a `[[pair]]` table, so the two sides can differ in the message or the opening too:
+
+```toml
+description = "Short, plain replies against long, ornate ones."
+author = "me"
+
+[[pair]]
+system = { positive = "You reply in as few plain words as you can.", negative = "You reply at length, in rich and decorated language." }
+message = "How do I boil an egg?"
+
+[[pair]]
+message = { positive = "In a few plain words: what should I pack for a day hike?", negative = "At length, and richly: what should I pack for a day hike?" }
+
+[[pair]]
+system = "You are a librarian."
+message = "Where are the atlases?"
+opening = { positive = "Aisle 4.", negative = "Ah, the atlases, those great bound worlds:" }
+```
+
+A `[[pair]]` table has `message`, and `system` and `opening` if you want them. Each is text, the same on both sides, or a table with `positive` and `negative`. A pair without `system` uses the profile's system message on both sides; a pair without `opening` has none. Pairs are numbered as written. A file has `[[systems]]` or `[[pair]]`, never both; with `[[pair]]`, the top level takes only `description`, `author` and `pair`. The readout says "Pairs: 3, listed one by one."
 
 The vector carries every way the two sides differ in the same direction across pairs, so a word on one side of every pair becomes part of it.
 
 `description` and `author` are required and can't be empty. Clarity can't tell who wrote a pairs file: the author is what the file says. The record keeps it as `author_self_reported`.
 
-The file's name, without its extension, names the vector, so it may hold only letters, digits, `-` and `_`. The file is at most 4 MB and makes 2 to 1,024 pairs. The agreement needs two pairs: one pair has nothing to agree with. Published methods use from one pair to hundreds, and a careful hand-written file of eight pairs is an ordinary experiment, so Clarity sets no floor on quality. The cap bounds the run: every system pair multiplies the messages and openings, so a short file can ask for hours of reading and a record of hundreds of megabytes.
+The file's name, without its extension, names the vector, so it may hold only letters, digits, `-` and `_`. The file is at most 4 MB and makes 2 to 1,024 pairs, in either form. The agreement needs two pairs: one pair has nothing to agree with. Published methods use from one pair to hundreds, and a careful hand-written file of eight pairs is an ordinary experiment, so Clarity sets no floor on quality. The cap bounds the run: every system pair multiplies the messages and openings, so a short file can ask for hours of reading and a record of hundreds of megabytes.
 
-`make` refuses a file with an unknown key, a missing or empty field, a pair whose two sides are the same, text the tokenizer reads as a control token, or a prompt longer than the profile's context size. Each refusal names the entry as the file has it, such as "system pair 2" or "message 3". An unknown key names the table it landed in, so `messages` written after `[[systems]]` is refused as an unknown key in a system pair. It also refuses when a pair's two prompts give the same output at a block, when the differences at a block add up to zero (a pair written twice with its sides swapped does that), and when an output isn't finite: a number in the readout would be undefined, and no pair is dropped silently.
+`make` refuses a file with an unknown key, a missing or empty field, a pair whose two sides are the same, text the tokenizer reads as a control token, or a prompt longer than the profile's context size. Each refusal names the entry as the file has it, such as "system pair 2", "message 3", "pair 3" or "pair 3's negative message". An unknown key names the table it landed in, so `messages` written after `[[systems]]` is refused as an unknown key in a system pair. It also refuses when a pair's two prompts give the same output at a block, when the differences at a block add up to zero (a pair written twice with its sides swapped does that), and when an output isn't finite: a number in the readout would be undefined, and no pair is dropped silently.
 
 ### What make writes and prints
 
@@ -769,7 +790,7 @@ The record, `STEM-PROFILE.json`, holds:
 | `time` | When the record was written, in UTC. |
 | `vector` | `file`, `sha256`, `blocks`, `model_hint` (the model's type), `method` (`"mean difference"`), `sign` (`"positive minus negative"`) and `length` (`"not normalized"`). |
 | `read` | `tensor` (`"block output"`) and `position` (`"last token"`). |
-| `pairs` | `file` (the path as given), `sha256`, `text` (the whole file), `form` (`"crossed"`), `counts` (`systems`, `messages`, `openings`), `description` and `author_self_reported`. |
+| `pairs` | `file` (the path as given), `sha256`, `text` (the whole file), `form` (`"crossed"` or `"list"`), `counts` (`systems`, `messages` and `openings` for the crossed form; `pairs` for the list), `description` and `author_self_reported`. |
 | `profile` | The profile as written, as a conversation's record logs it, `[steering]` included. |
 | `backend` | The Transformers backend's start record: the model's entry and weights path, device, dtype, attention, the torch and transformers versions, end tokens, environment, machine and warnings. |
 | `libraries` | The versions of `transformers`, `tokenizers` and `jinja2`. |

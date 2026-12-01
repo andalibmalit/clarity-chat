@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Added
+- `clarity vector make` reads a plain list of pairs: `[[pair]]` tables, each with a message, and a system message and an opening if you want them. Each is text, or a table with a positive and a negative side, so a pair's sides can differ in the message or the opening too. A pair without a system message uses the profile's. The record says `"form": "list"`.
+
 ### Changed
 - A mark's warning, in a chat and from `clarity mark`, shows a control character in the label as ⟨U+001B⟩, as the Marked line above it does, not as `\x1b`. The `mark` command's `warnings` (`--json`, `POST /command`) now hold the label exactly, as the mark record does.
 - A mark's warning quotes a label holding a space, a comma or a quote, as the Marked line does, so `'sunny cloudy'` reads as one label there too.

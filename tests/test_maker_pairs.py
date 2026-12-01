@@ -46,7 +46,10 @@ def test_the_crossed_form_expands_system_pair_first_then_message_then_opening(tm
     ]
     expected = [
         Pair(
-            *systems[s], message, opening, (f"system pair {s + 1}", f"message {m}", f"opening {o}")
+            systems[s],
+            (message, message),
+            (opening, opening),
+            (f"system pair {s + 1}", f"message {m}", f"opening {o}"),
         )
         for s in range(2)
         for m, message in enumerate(["Boil an egg?", "Pack for a hike?"], 1)
@@ -60,7 +63,7 @@ def test_the_crossed_form_expands_system_pair_first_then_message_then_opening(tm
 
 def test_openings_left_out_mean_one_empty_opening(tmp_path):
     pairs = read_pairs(write(tmp_path, HEADER + 'messages = ["Boil an egg?"]\n' + SYSTEMS))
-    assert [p.opening for p in pairs.pairs] == ["", ""]
+    assert [p.opening for p in pairs.pairs] == [("", ""), ("", "")]
     assert pairs.counts == {"systems": 2, "messages": 1, "openings": 1}
 
 

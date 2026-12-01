@@ -39,19 +39,29 @@ NEEDED = {
     "author": 'who or what wrote the pairs, as you say it ("me" is fine)',
     "messages": "the user messages, each read with every system pair",
     "systems": "one [[systems]] table per system pair, with positive and negative",
+    "pair": "one [[pair]] table per pair: a message, and a system message and an opening if "
+    "you want them",
+    "message": "the user message, as text or a table with positive and negative",
 }
+FIELDS, NAMED = ("system", "message", "opening"), ("system message", "message", "opening")
 
 
 @dataclasses.dataclass(frozen=True)
 class Pair:
-    """One pair: the two sides differ only in their system messages here. `entries` names
-    where the system messages, the message and the opening came from, as the file says."""
+    """One pair: each field holds its positive and negative text, and a system message of
+    None keeps the profile's. `entries` names where the system message, the message and the
+    opening came from, as the file says."""
 
-    positive_system: str
-    negative_system: str
-    message: str
-    opening: str
+    system: tuple[str | None, str | None]
+    message: tuple[str, str]
+    opening: tuple[str, str]
     entries: tuple[str, str, str]
+
+    def where(self, k: int, side: str | None) -> str:
+        """Field k as a refusal names it: one side's when the two sides differ."""
+        if side is not None:
+            return f"{self.entries[0]}'s {side} {NAMED[k]}"
+        return f"{self.entries[0]}'s system message" if k == 0 else self.entries[k]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -61,6 +71,7 @@ class Pairs:
     text: str
     description: str
     author: str
+    form: str  # "crossed" or "list"
     counts: dict[str, int]
     pairs: list[Pair]
 
@@ -105,10 +116,73 @@ def read_pairs(path: Path) -> Pairs:
             raise ConfigError(f"{name}: {key} must be a list of strings.")
         return value
 
+    def header(key: str) -> str:
+        value = table.get(key)
+        if value is not None and not isinstance(value, str):
+            raise ConfigError(f"{name}: {key} must be a string.")
+        if value is None or not value.strip():
+            needed(key)
+        return value
+
+    def sides(entry: dict, key: str, where: str) -> tuple[str, str] | None:
+        value = entry.get(key)
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return value, value
+        if isinstance(value, dict) and sorted(value) == sorted(SIDES):
+            if all(isinstance(value[side], str) for side in SIDES):
+                return value["positive"], value["negative"]
+        raise ConfigError(
+            f"{name}: {key} in {where} must be text, or a table with positive and negative."
+        )
+
+    def counted(n: int) -> None:  # before expanding: a short crossed file can ask for millions
+        if n < MIN_PAIRS:
+            raise ConfigError(
+                f"{name} makes {n} pair{'' if n == 1 else 's'}; make needs at least 2."
+            )
+        if n > MAX_PAIRS:
+            raise ConfigError(f"{name} makes {n:,} pairs; make takes at most 1,024.")
+
+    def pairs_of(form: str, counts: dict[str, int], pairs: list[Pair]) -> Pairs:
+        description, author = header("description"), header("author")
+        sha256 = hashlib.sha256(data).hexdigest()
+        return Pairs(path, sha256, text, description, author, form, counts, pairs)
+
+    if "systems" in table and "pair" in table:
+        raise ConfigError(f"{name} has both [[systems]] and [[pair]]; a pairs file uses one form.")
+    if "pair" in table:
+        unknown(table, ("author", "description", "pair"), "at the top level")
+        listed = table["pair"]
+        if not isinstance(listed, list):
+            raise ConfigError(f"{name}: pair must be a list of [[pair]] tables.")
+        counted(len(listed))
+        pairs = []
+        for i, entry in enumerate(listed, 1):  # first, so a key that landed in one is named there
+            where = f"pair {i}"
+            if not isinstance(entry, dict):
+                raise ConfigError(f"{name}: {where} must be a [[pair]] table.")
+            unknown(entry, FIELDS, f"in {where}")
+            system, message, opening = (sides(entry, key, where) for key in FIELDS)
+            if message is None:
+                needed("message", f" in {where}")
+            for side, said in zip(SIDES, message, strict=True):
+                if not said.strip():
+                    which = "" if message[0] == message[1] else f"{side} "
+                    raise ConfigError(
+                        f"{name}: {where}'s {which}message is empty; a message needs text."
+                    )
+            fields = (system or (None, None), message, opening or ("", ""))
+            if all(a == b for a, b in fields):
+                raise ConfigError(f"{name}: {where} has the same text on both sides.")
+            pairs.append(Pair(*fields, (where, f"{where}'s message", f"{where}'s opening")))
+        return pairs_of("list", {"pairs": len(pairs)}, pairs)
+
     unknown(table, ("author", "description", "messages", "openings", "systems"), "at the top level")
     systems = table.get("systems")
-    if systems is None:
-        needed("systems")
+    if systems is None:  # a file with neither form is taken as the simpler one
+        needed("systems" if "messages" in table or "openings" in table else "pair")
     if not isinstance(systems, list):
         raise ConfigError(f"{name}: systems must be a list of [[systems]] tables.")
     for i, entry in enumerate(systems, 1):  # first, so a key that landed in one is named there
@@ -124,41 +198,24 @@ def read_pairs(path: Path) -> Pairs:
         if entry["positive"] == entry["negative"]:
             raise ConfigError(f"{name}: {where} has the same text on both sides.")
 
-    def header(key: str) -> str:
-        value = table.get(key)
-        if value is not None and not isinstance(value, str):
-            raise ConfigError(f"{name}: {key} must be a string.")
-        if value is None or not value.strip():
-            needed(key)
-        return value
-
-    description, author = header("description"), header("author")
     messages, openings = strings("messages"), strings("openings", [""])
     for i, message in enumerate(messages, 1):
         if not message.strip():
             raise ConfigError(f"{name}: message {i} is empty; a message needs text.")
-    # Counted before expanding: a short crossed file can ask for millions.
-    n = len(systems) * len(messages) * len(openings)
-    if n < MIN_PAIRS:
-        raise ConfigError(f"{name} makes {n} pair{'' if n == 1 else 's'}; make needs at least 2.")
-    if n > MAX_PAIRS:
-        raise ConfigError(f"{name} makes {n:,} pairs; make takes at most 1,024.")
-    sides = [(entry["positive"], entry["negative"]) for entry in systems]
+    counted(len(systems) * len(messages) * len(openings))
     pairs = [
-        Pair(*sides[s - 1], message, opening, (f"system pair {s}", f"message {m}", f"opening {o}"))
-        for s, (m, message), (o, opening) in itertools.product(
-            range(1, len(sides) + 1), enumerate(messages, 1), enumerate(openings, 1)
+        Pair(
+            (entry["positive"], entry["negative"]),
+            (message, message),
+            (opening, opening),
+            (f"system pair {s}", f"message {m}", f"opening {o}"),
+        )
+        for (s, entry), (m, message), (o, opening) in itertools.product(
+            enumerate(systems, 1), enumerate(messages, 1), enumerate(openings, 1)
         )
     ]
-    return Pairs(
-        path,
-        hashlib.sha256(data).hexdigest(),
-        text,
-        description,
-        author,
-        {"systems": len(systems), "messages": len(messages), "openings": len(openings)},
-        pairs,
-    )
+    counts = {"systems": len(systems), "messages": len(messages), "openings": len(openings)}
+    return pairs_of("crossed", counts, pairs)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -193,23 +250,26 @@ def prepare(session: Session, name: str) -> Prepared:
 
 def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Rendered]:
     """Each side of each pair as this profile would send its message, with the pair's
-    system message in place of the profile's and the opening after the generation prompt."""
+    system message in place of the profile's (if it has one) and the opening after the
+    generation prompt."""
     name, tokenizer = shown(str(pairs.path)), prepared.tokenizer
     rendered = []
     for i, pair in enumerate(pairs.pairs, 1):
-        system, message, opening = pair.entries
-        sides = {"positive": pair.positive_system, "negative": pair.negative_system}
-        fields = {f"{system}'s {side} system message": text for side, text in sides.items()}
-        for where, text in {**fields, message: pair.message, opening: pair.opening}.items():
-            if found := tokenizer.special_tokens_in(text):
-                raise ConfigError(
-                    f"{name}: {where} contains {shown(found[0])}, which the tokenizer reads as a "
-                    "control token, not text."
-                )
-        for side, system_text in sides.items():
-            sided = dataclasses.replace(prepared.profile, system=system_text)
-            text = render_chat(prepared.template_tokenizer, sided, [("user", pair.message)])
-            text += pair.opening
+        for k, texts in enumerate((pair.system, pair.message, pair.opening)):
+            each = zip(SIDES, texts, strict=True) if texts[0] != texts[1] else [(None, texts[0])]
+            for side, text in each:
+                if text is not None and (found := tokenizer.special_tokens_in(text)):
+                    raise ConfigError(
+                        f"{name}: {pair.where(k, side)} contains {shown(found[0])}, which the "
+                        "tokenizer reads as a control token, not text."
+                    )
+        for j, side in enumerate(SIDES):
+            system = pair.system[j]
+            sided = prepared.profile
+            if system is not None:
+                sided = dataclasses.replace(sided, system=system)
+            text = render_chat(prepared.template_tokenizer, sided, [("user", pair.message[j])])
+            text += pair.opening[j]
             ids, _ = tokenize(tokenizer, text, "chat")
             if len(ids) > ctx_size:
                 raise ConfigError(
@@ -363,7 +423,7 @@ def make(session: Session, path: Path, name: str) -> int:
             "file": str(path),
             "sha256": pairs.sha256,
             "text": pairs.text,
-            "form": "crossed",
+            "form": pairs.form,
             "counts": pairs.counts,
             "description": pairs.description,
             "author_self_reported": pairs.author,
@@ -386,12 +446,13 @@ def make(session: Session, path: Path, name: str) -> int:
     counts = " × ".join(
         f"{pairs.counts[k]} {w}{'' if pairs.counts[k] == 1 else 's'}"
         for k, w in (("systems", "system pair"), ("messages", "message"), ("openings", "opening"))
+        if k in pairs.counts  # a plain list counts only its pairs
     )
     lines = [
         f"Made {file} from {n} pairs in {round(time.monotonic() - started)} s; its record, "
         f"{record_file}, holds the pairs file, every prompt as the model read it, and the "
         "numbers below.",
-        f"Pairs: {counts}.",
+        f"Pairs: {counts or f'{n}, listed one by one'}.",
         f'"{shown(pairs.description)}" Written by {shown(pairs.author)}, as the pairs file says.',
         *(
             ["Read without steering: this profile's [steering] isn't applied while making."]

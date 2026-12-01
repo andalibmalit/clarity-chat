@@ -91,13 +91,13 @@ def test_each_side_is_the_profiles_prompt_with_its_system_message_and_the_openin
     ]
     for r in rendered:
         pair = pairs.pairs[r.pair - 1]
-        system = pair.positive_system if r.side == "positive" else pair.negative_system
-        sided = dataclasses.replace(prepared.profile, system=system)
-        expected = build_prompt(chat_tokenizer, sided, [("user", pair.message)]).text
-        assert r.text == expected + pair.opening
+        j = 0 if r.side == "positive" else 1
+        sided = dataclasses.replace(prepared.profile, system=pair.system[j])
+        expected = build_prompt(chat_tokenizer, sided, [("user", pair.message[j])]).text
+        assert r.text == expected + pair.opening[j]
         assert r.ids == tokenize(chat_tokenizer, r.text, "chat")[0]
-        if not pair.opening:
-            assert r.ids == build_prompt(chat_tokenizer, sided, [("user", pair.message)]).ids
+        if not pair.opening[j]:
+            assert r.ids == build_prompt(chat_tokenizer, sided, [("user", pair.message[j])]).ids
     first = rendered[0].text
     assert first.startswith("[hey]<system>Reply plainly.</s><user>Hi.</s><assistant>Hello.</s>")
     assert first.endswith("<user>Boil an egg?</s><assistant>")
