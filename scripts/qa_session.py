@@ -40,7 +40,8 @@ and with its last word taken as the name, as Clarity may read it. A batch run's 
 (`clarity run --openings FILE`) and a vector's pairs file (v0.4.5: `clarity vector make
 PAIRS`, which prints the first pair, the description and the author) are judged by the
 same rule, and `--profiles` must be names. So must each word of the first line of a
-`/pairs` or `/vector` step (v0.4.9: they name files in local/pairs/ by name).
+`/pairs`, `/vector` or `/steer` step (v0.4.9: they name files in local/ by name; the text
+after the first line is pairs or a description, never read as a path).
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, and the root
 scanned for links and your own model entries again, just before it's typed; a step over
@@ -82,7 +83,7 @@ QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedde
 QA_PROFILES = ("smol-chat", "smol-text")
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
-NAMES = {"pairs", "vector"}  # v0.4.9: each word of the first line is a name or subcommand
+NAMES = {"pairs", "vector", "steer"}  # v0.4.9: each word of the first line is a name
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
 QUIET_S = 2.0  # output silent this long means the program is waiting for input
 STEP_TIMEOUT_S = 600.0
@@ -682,8 +683,8 @@ def check_json_step(where: str, line: str, root: Path | None = None) -> None:
 
 
 def names_only(arg: str) -> bool:
-    """Whether each word of `arg`'s first line is a name: `/pairs save NAME`'s text, after
-    it, is the pairs themselves."""
+    """Whether each word of `arg`'s first line is a name: the text after it is the pairs
+    themselves (`/pairs save NAME`) or a description (`/steer`)."""
     return all(ID.fullmatch(word) for word in arg.split("\n", 1)[0].split())
 
 
