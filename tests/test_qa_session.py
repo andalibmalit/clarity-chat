@@ -373,6 +373,36 @@ def test_pairs_and_vector_names_pass_and_only_the_first_line_is_judged(tmp_path)
     assert qa.parse_steps(steps, json_mode=True) == lines
 
 
+# v0.4.9's /steer names a pairs file, a vector and a profile (driver batch for /steer):
+# the first line must be names; the description after it is text for the drafter.
+@pytest.mark.parametrize(
+    ("line", "json_mode"),
+    [
+        ("/steer ../made-up smol-chat smol-chat", False),
+        ("/steer made-up ~/made-up.toml", False),
+        ("//steer made-up/../away smol-chat", False),  # a cancelled draft comes back
+        ('{"command": "steer", "args": "made-up smol-chat ../x\\nCalm, made up."}', True),
+        ('{"command": "steer", "args": ["made-up", "smol-chat"]}', True),
+    ],
+)
+def test_steer_arguments_that_arent_names_are_refused(tmp_path, line, json_mode):
+    steps = tmp_path / "steps.txt"
+    steps.write_text(line + "\n", encoding="utf-8")
+    got = outcome(lambda: qa.parse_steps(steps, json_mode))
+    assert isinstance(got, qa.Refused), got
+
+
+def test_steer_names_pass_and_its_description_isnt_judged(tmp_path):
+    lines = ["/steer made-up smol-chat smol-chat", "/steer made-up smol-chat", "/steer"]
+    steps = tmp_path / "steps.txt"
+    steps.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert qa.parse_steps(steps, json_mode=False) == lines
+    text = "made-up smol-chat smol-chat\\nCalm replies, made up: ../not/a/path"
+    lines = [f'{{"command": "steer", "args": "{text}"}}', '{"command": "steer"}']
+    steps.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert qa.parse_steps(steps, json_mode=True) == lines
+
+
 def test_ordinary_steps_pass_as_written(tmp_path):
     lines = [
         "# a comment",
