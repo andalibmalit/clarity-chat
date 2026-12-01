@@ -430,6 +430,30 @@ def format_state(result: dict[str, Any]) -> str:
     return line
 
 
+def format_pairs(result: dict[str, Any]) -> str:
+    """/pairs: the files by name; or one file's counts and description, the first pair as the
+    profile would send it, and the problem, if there is one, as a refusal is printed."""
+    from clarity_chat.maker import about, escaped
+
+    if "files" in result:
+        if not result["files"]:
+            return "No pairs files in local/pairs/ yet.\n"
+        return "".join(f"  {name}\n" for name in result["files"])
+    lines = []
+    if result["counts"] is not None:
+        lines += about(result["counts"], result["description"], result["author"])
+    if first := result.get("prompts", [])[:2]:
+        lines.append(
+            f"The first pair, as {result['profile']} would send it (each prompt is read at its "
+            "last token):"
+        )
+        for prompt in first:
+            lines += [f"--- {prompt['side']} ---", escaped(prompt["text"])]
+    if result["problem"] is not None:
+        lines.append(f"! {result['problem']}")
+    return "".join(f"{line}\n" for line in lines)
+
+
 def format_profiles(result: dict[str, Any]) -> str:
     """One line per profile: name, model and backend, what's notable, and its description."""
     lines = []
@@ -785,6 +809,8 @@ class ChatLoop:
             self.write(format_state(result) + "\n")
         elif name == "profiles":
             self.write(format_profiles(result) + "\n")
+        elif name == "pairs":
+            self.write(format_pairs(result))
         elif name == "chats":
             self.write(format_chats(result["chats"]) + "\n")
         elif name == "history":

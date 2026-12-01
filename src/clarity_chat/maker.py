@@ -21,7 +21,14 @@ from typing import Any, NoReturn
 
 from clarity_chat import steering
 from clarity_chat.backends import BackendError
-from clarity_chat.files import temp_path, write_bytes_atomic, write_text_atomic
+from clarity_chat.files import (
+    NotPlain,
+    local_path,
+    read_local,
+    temp_path,
+    write_bytes_atomic,
+    write_text_atomic,
+)
 from clarity_chat.logs import client_git, now_utc
 from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError, Profile, load_profile, shown
 from clarity_chat.render import library_versions, render_chat, tokenize
@@ -78,13 +85,14 @@ class Pairs:
     pairs: list[Pair]
 
 
+NAME_RULE = "Name the pairs file with letters, digits, - and _ only: its name becomes the vector's."
+
+
 def read_pairs(path: Path) -> Pairs:
     """Read a pairs file and expand it, or refuse it with a sentence naming the entry."""
     name = shown(str(path))
     if not STEM.fullmatch(path.stem):
-        raise ConfigError(
-            "Name the pairs file with letters, digits, - and _ only: its name becomes the vector's."
-        )
+        raise ConfigError(NAME_RULE)
     try:
         with path.open("rb") as f:
             data = f.read(MAX_BYTES + 1)
@@ -92,6 +100,53 @@ def read_pairs(path: Path) -> Pairs:
         raise ConfigError(f"The pairs file {name} doesn't exist.") from None
     except (OSError, ValueError) as e:  # ValueError: a NUL in the path
         raise ConfigError(f"Can't read the pairs file {name}: {e}") from None
+    return parse_pairs(data, path)
+
+
+def pairs_names(root: Path) -> list[str]:
+    """The pairs files in local/pairs/, by name: each `.toml` whose name passes the rule and
+    isn't a folder. A link is listed, so reading it says why it isn't read."""
+    try:
+        folder = local_path(root, "pairs", folder=True)
+    except NotPlain as e:
+        raise ConfigError(e.sentence("read")) from None
+    if not folder.is_dir():
+        return []
+    return sorted(
+        entry.name.removesuffix(".toml")
+        for entry in os.scandir(folder)
+        if entry.name.endswith(".toml")
+        and STEM.fullmatch(entry.name.removesuffix(".toml"))
+        and not entry.is_dir(follow_symlinks=False)
+    )
+
+
+def read_named(root: Path, name: str) -> tuple[Path, bytes]:
+    """local/pairs/NAME.toml's path, as the sentences give it, and up to MAX_BYTES + 1 of its
+    bytes, read by name through no link (decision 6)."""
+    if not STEM.fullmatch(name):
+        raise ConfigError(NAME_RULE)
+    path = Path(f"local/pairs/{name}.toml")
+    try:
+        return path, read_local(root, "pairs", f"{name}.toml", limit=MAX_BYTES)
+    except NotPlain as e:
+        raise ConfigError(e.sentence("read")) from None
+    except FileNotFoundError:
+        names = pairs_names(root)
+        if not names:
+            raise ConfigError(
+                f"No pairs file named {name} in local/pairs/, which has none yet."
+            ) from None
+        raise ConfigError(
+            f"No pairs file named {name} in local/pairs/. Its files: {', '.join(names)}."
+        ) from None
+    except OSError as e:
+        raise ConfigError(f"Can't read the pairs file {path}: {e}") from None
+
+
+def parse_pairs(data: bytes, path: Path) -> Pairs:
+    """A pairs file's bytes, checked and expanded; the sentences name `path`."""
+    name = shown(str(path))
     if len(data) > MAX_BYTES:
         raise ConfigError(f"{name} is over 4 MB; a pairs file is smaller.")
     try:
@@ -248,6 +303,11 @@ def prepare(session: Session, name: str) -> Prepared:
     prepared = session.prepare(name, steered=False)
     steering.check_type(model_config(prepared.weights))  # a pinned vector's check, made here
     return prepared
+
+
+def vector_path(root: Path, stem: str, profile: str) -> Path:
+    """The vector a make of pairs file `stem` with `profile` writes."""
+    return root / "local" / "vectors" / f"{stem}-{profile}.gguf"
 
 
 def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Rendered]:
@@ -413,8 +473,8 @@ def make_vector(
     loads, and the record is written before the vector, so no vector lacks its record."""
     prepared = prepare(session, name)
     profile, pairs = prepared.profile, read_pairs(path)
-    vectors = session.root / "local" / "vectors"
-    gguf, json_path = (vectors / f"{path.stem}-{profile.name}{x}" for x in (".gguf", ".json"))
+    gguf = vector_path(session.root, path.stem, profile.name)
+    json_path = gguf.with_suffix(".json")
     relative = gguf.relative_to(session.root).as_posix()  # as the snippet and record give it
     size, extra = len(gguf.name.encode()), len(temp_path(gguf, longest=True).name) - len(gguf.name)
     if size + extra > 255:  # .json is as long; found here, not after the read
@@ -502,22 +562,29 @@ def make_vector(
     )
 
 
+def about(counts: dict[str, int], description: str, author: str) -> list[str]:
+    """A pairs file's counts line and its description, as the readout and /pairs give them."""
+    words = " × ".join(
+        f"{counts[k]} {w}{'' if counts[k] == 1 else 's'}"
+        for k, w in (("systems", "system pair"), ("messages", "message"), ("openings", "opening"))
+        if k in counts  # a plain list counts only its pairs
+    )
+    n = math.prod(counts.values())
+    return [
+        f"Pairs: {words or f'{n}, listed one by one'}.",
+        f'"{shown(description)}" Written by {shown(author)}, as the pairs file says.',
+    ]
+
+
 def readout(made: Made) -> list[str]:
     """The lines `clarity vector make` prints for a make."""
     pairs, model_name = made.pairs, shown(made.model)
-    counts = " × ".join(
-        f"{pairs['counts'][k]} {w}{'' if pairs['counts'][k] == 1 else 's'}"
-        for k, w in (("systems", "system pair"), ("messages", "message"), ("openings", "opening"))
-        if k in pairs["counts"]  # a plain list counts only its pairs
-    )
     n = math.prod(pairs["counts"].values())  # a crossed file's product, or a list's pairs
     return [
         f"Made {shown(made.vector)} from {n} pairs in {round(made.seconds)} s; its record, "
         f"{shown(made.record)}, holds the pairs file, every prompt as the model read it, and "
         "the numbers below.",
-        f"Pairs: {counts or f'{n}, listed one by one'}.",
-        f'"{shown(pairs["description"])}" Written by {shown(pairs["author_self_reported"])}, as '
-        "the pairs file says.",
+        *about(pairs["counts"], pairs["description"], pairs["author_self_reported"]),
         *(
             ["Read without steering: this profile's [steering] isn't applied while making."]
             if made.unsteered

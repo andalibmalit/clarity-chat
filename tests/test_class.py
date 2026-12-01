@@ -492,6 +492,10 @@ TERMINAL_ONLY = {
     "/profile takes a profile name from profiles/ or local/profiles/, not a path.": (
         "the page sends a name from /profiles"
     ),
+    "/pairs takes a profile name from profiles/ or local/profiles/, not a path.": (
+        "no page sends /pairs yet; the Steering pairs page (v0.4.9 Part 2) sends a listed name"
+    ),
+    "Usage: /pairs [NAME [PROFILE]]": "no page sends /pairs yet; the page will send two names",
     "Unknown command /. /help lists them.": "the page sends only commands in the table",
     "--attach names  twice. Name each file once.": "clarity chat --attach only",
     "Usage: /cancel": "the page sends none, or an upload ID",

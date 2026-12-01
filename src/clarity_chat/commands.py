@@ -12,6 +12,8 @@ once, and `settings` and `prompt`, which run at once while a reply is written or
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import os
 import re
 import secrets
@@ -805,6 +807,58 @@ def _profiles(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     return {"profiles": list_profiles(c.session.root), "not_checked": PROFILES_NOT_CHECKED}
 
 
+def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """/pairs: the pairs files and the Transformers chat profiles a make can use; /pairs
+    NAME: one file's check; /pairs NAME PROFILE: each prompt as that profile would send it.
+    Each reads by name through no link, and changes no chat, model or file (v0.4.9 C1)."""
+    from clarity_chat import maker
+    from clarity_chat.models import list_profiles
+
+    root, words = c.session.root, args.split()
+    if not words:
+        rows = list_profiles(root)
+        usable = [r["name"] for r in rows if (r["backend"], r["mode"]) == ("transformers", "chat")]
+        return {"files": maker.pairs_names(root), "profiles": usable}
+    if len(words) > 2:
+        raise ConfigError("Usage: /pairs [NAME [PROFILE]]")
+    path, data = maker.read_named(root, words[0])
+    whole = len(data) <= maker.MAX_BYTES
+    try:
+        text = data.decode("utf-8") if whole else None
+    except UnicodeDecodeError:
+        text = None
+    result: dict[str, Any] = {
+        "name": words[0],
+        "text": text,
+        "sha256": hashlib.sha256(data).hexdigest() if whole else None,
+        **dict.fromkeys(("form", "counts", "description", "author", "problem")),
+    }
+    prepared = None
+    if len(words) == 2:  # a profile that can't be used is refused, as a make would be
+        if not is_profile_name(words[1]):
+            raise ConfigError(
+                "/pairs takes a profile name from profiles/ or local/profiles/, not a path."
+            )
+        named_profile(c, words[1])  # "not found" as /profile says it
+        prepared = maker.prepare(c.session, words[1])
+        gguf = maker.vector_path(root, words[0], words[1])
+        vector = {"file": gguf.relative_to(root).as_posix(), "exists": os.path.lexists(gguf)}
+        result |= {"profile": words[1], "prompts": [], "vector": vector}
+    try:
+        pairs = maker.parse_pairs(data, path)
+        result |= {"form": pairs.form, "counts": pairs.counts, "description": pairs.description}
+        result["author"] = pairs.author
+        if prepared is not None:
+            size = c.session.ctx_size_for(prepared.profile).value
+            result["prompts"] = [
+                {**dataclasses.asdict(p), "entries": pairs.pairs[p.pair - 1].entries}
+                for p in maker.render_pairs(prepared, pairs, size)
+            ]
+    except ConfigError as e:  # the file's problem, or the profile's check of it (state 17)
+        result["problem"] = str(e)
+    return result
+
+
 def _history(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     conversation = c.session.conversation
     assert conversation is not None
@@ -1115,10 +1169,17 @@ def _profile(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     return _start(c, name if c.paths else named_profile(c, name), emit)
 
 
+def is_profile_name(name: str) -> bool:
+    """A name, not a path: no folder, no leading dot, no `.toml`."""
+    return not (
+        Path(name).name != name or name.startswith(".") or name.endswith(".toml") or "\\" in name
+    )
+
+
 def named_profile(c: Commands, name: str) -> str:
     """A profile name's file in profiles/ or local/profiles/: never a path, and never a file
     in the working folder."""
-    if Path(name).name != name or name.startswith(".") or name.endswith(".toml") or "\\" in name:
+    if not is_profile_name(name):
         raise ConfigError(
             "/profile takes a profile name from profiles/ or local/profiles/, not a path."
         )
@@ -1506,6 +1567,13 @@ COMMANDS: dict[str, Command] = {
         "every profile you can start, its model and backend, and whether the model is fetched",
         _profiles,
         during_call=True,
+        needs_conversation=False,
+    ),
+    "pairs": Command(
+        "/pairs [NAME [PROFILE]]",
+        "the pairs files in local/pairs/; NAME: check one; PROFILE: each prompt as that "
+        "profile would send it",
+        _pairs,
         needs_conversation=False,
     ),
     "resume": Command(

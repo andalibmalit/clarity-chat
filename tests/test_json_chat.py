@@ -168,6 +168,7 @@ EVERY_COMMAND = [
     ("resume", lambda s: s.conversation.conversation_id),
     ("new", lambda s: ""),
     ("profiles", lambda s: ""),
+    ("pairs", lambda s: ""),
     ("state", lambda s: ""),
     ("quit", lambda s: ""),
 ]

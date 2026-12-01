@@ -43,7 +43,9 @@ def scratch(root, chat_tokenizer):
     text profile (hf-text), the llama.cpp profiles chat and text, and two pairs files."""
     hf_root(root)
     profile(root, extra="ctx_size = 256")
-    profile(root, "hf-text", text=HF_CHAT.replace('mode = "chat"', 'mode = "text"'))
+    names = 'user_name = "User"\nassistant_name = "Assistant"\n'  # text mode has no system
+    text_mode = HF_CHAT.replace('mode = "chat"', 'mode = "text"')
+    profile(root, "hf-text", text=text_mode.replace('system = "Be brief."\n', names))
     folder = root / "local" / "pairs"
     folder.mkdir(parents=True)
     (folder / "brief.toml").write_text(PAIRS, encoding="utf-8", newline="\n")

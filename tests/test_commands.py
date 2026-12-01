@@ -338,6 +338,7 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
         "model": "tiny",
         "model_name": "tiny",
         "backend": "llama.cpp",
+        "mode": "text",
         "description": None,
         "steered": False,
         "local": False,

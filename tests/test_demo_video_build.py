@@ -219,7 +219,7 @@ def test_shots_json_holds_each_chapter_shot_step_cut_and_line():
                 ],
             }
         ],
-        "pending": {},
+        "pending": build.pending_rows(),  # the table's own; test_a_pending_row_… checks them
     }
 
 
