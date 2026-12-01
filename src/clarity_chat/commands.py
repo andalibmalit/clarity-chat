@@ -54,6 +54,7 @@ from clarity_chat.session import (
 
 Emit = Callable[[dict[str, Any]], None]
 MESSAGE_COMMANDS = {"say", "edit"}  # their args are message text, sent exactly
+EXACT_ARGS = MESSAGE_COMMANDS | {"pairs"}  # /pairs save's text is saved exactly
 REPLY_COMMANDS = {"say", "regen", "edit", "replay"}  # commands that write or replay a reply
 # Commands that only read the conversation's records: one waiting its turn doesn't change
 # the chat, and one that meets a record another program wrote without a field it needs is
@@ -125,7 +126,7 @@ class Commands:
         command = COMMANDS.get(name)
         if command is None:
             raise ConfigError(f"Unknown command /{name}. /help lists them.")
-        if name not in MESSAGE_COMMANDS:  # a message goes exactly; names and labels don't
+        if name not in EXACT_ARGS:  # a message goes exactly; names and labels don't
             args = args.strip()
         if command.needs_conversation and self.session.conversation is None:
             raise ConfigError("No conversation is running. Start one with a profile first.")
@@ -810,11 +811,17 @@ def _profiles(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """/pairs: the pairs files and the Transformers chat profiles a make can use; /pairs
     NAME: one file's check; /pairs NAME PROFILE: each prompt as that profile would send it.
-    Each reads by name through no link, and changes no chat, model or file (v0.4.9 C1)."""
+    Each reads by name through no link, and changes no chat, model or file (v0.4.9 C1).
+    /pairs save NAME: the lines after the first, saved exactly (C2)."""
     from clarity_chat import maker
     from clarity_chat.models import list_profiles
 
-    root, words = c.session.root, args.split()
+    first, _, text = args.partition("\n")
+    root, words = c.session.root, first.split()
+    if words[:1] == ["save"]:
+        if len(words) != 2:
+            raise ConfigError("Usage: /pairs save NAME, then the text on the next lines")
+        return maker.save_named(root, words[1], text)
     if not words:
         rows = list_profiles(root)
         usable = [r["name"] for r in rows if (r["backend"], r["mode"]) == ("transformers", "chat")]
@@ -1322,8 +1329,16 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     }
 
 
+PAIRS_SAVE_HELP = "save the text on the next lines (Alt+Enter) as local/pairs/NAME.toml"
+
+
 def _help(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
-    return {"commands": [{"usage": cmd.usage, "help": cmd.help} for cmd in COMMANDS.values()]}
+    rows = []
+    for name, cmd in COMMANDS.items():
+        rows.append({"usage": cmd.usage, "help": cmd.help})
+        if name == "pairs":  # its save form takes text, so it has a line of its own
+            rows.append({"usage": "/pairs save NAME", "help": PAIRS_SAVE_HELP})
+    return {"commands": rows}
 
 
 def _quit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:

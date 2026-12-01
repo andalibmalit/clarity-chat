@@ -435,6 +435,12 @@ def format_pairs(result: dict[str, Any]) -> str:
     profile would send it, and the problem, if there is one, as a refusal is printed."""
     from clarity_chat.maker import about, escaped
 
+    if "saved" in result:
+        return (
+            f"Replaced {result['saved']}.\n"
+            if result["replaced"]
+            else f"Saved as {result['saved']}.\n"
+        )
     if "files" in result:
         if not result["files"]:
             return "No pairs files in local/pairs/ yet.\n"
@@ -675,8 +681,9 @@ class ChatLoop:
             name = {"exit": "quit", "q": "quit"}.get(name, name)
             if name == "edit":
                 return self.edit(raw)  # the new message exactly as typed
-            # A message goes as typed, like a plain line; other commands parse their args.
-            return self.command(name, raw if name == "say" else raw.strip())
+            # A message goes as typed, like a plain line, and so does /pairs save's text;
+            # other commands parse their args.
+            return self.command(name, raw if name in ("say", "pairs") else raw.strip())
         if not line.strip():
             return True
         return self.command("say", line)

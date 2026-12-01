@@ -61,8 +61,9 @@ class NotPlain(OSError):
         self.part, self.folder = part, folder
 
     def sentence(self, doing: str) -> str:
+        """`doing` ends the sentence: "read it", "write there", "replace it"."""
         kind = "a folder" if self.folder else "a plain file"
-        return f"{self.part} is a link or isn't {kind}, so Clarity doesn't {doing} it."
+        return f"{self.part} is a link or isn't {kind}, so Clarity doesn't {doing}."
 
 
 def local_path(root: Path, *parts: str, folder: bool = False) -> Path:

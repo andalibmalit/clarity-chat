@@ -109,7 +109,7 @@ def pairs_names(root: Path) -> list[str]:
     try:
         folder = local_path(root, "pairs", folder=True)
     except NotPlain as e:
-        raise ConfigError(e.sentence("read")) from None
+        raise ConfigError(e.sentence("read it")) from None
     if not folder.is_dir():
         return []
     return sorted(
@@ -130,7 +130,7 @@ def read_named(root: Path, name: str) -> tuple[Path, bytes]:
     try:
         return path, read_local(root, "pairs", f"{name}.toml", limit=MAX_BYTES)
     except NotPlain as e:
-        raise ConfigError(e.sentence("read")) from None
+        raise ConfigError(e.sentence("read it")) from None
     except FileNotFoundError:
         names = pairs_names(root)
         if not names:
@@ -142,6 +142,31 @@ def read_named(root: Path, name: str) -> tuple[Path, bytes]:
         ) from None
     except OSError as e:
         raise ConfigError(f"Can't read the pairs file {path}: {e}") from None
+
+
+def save_named(root: Path, name: str, text: str) -> dict[str, Any]:
+    """/pairs save: the text, exactly as sent, as local/pairs/NAME.toml, readable only by you
+    and through no link (decision 4). A text that isn't a pairs file is still saved: its
+    check says why."""
+    if not STEM.fullmatch(name):
+        raise ConfigError(NAME_RULE)
+    if name == "save":  # /pairs save is the save form, so it couldn't be checked by name
+        raise ConfigError("A pairs file can't be named save, the word that saves one.")
+    shown_path = f"local/pairs/{name}.toml"
+    if not text.strip():
+        raise ConfigError("There's nothing to save: the text is empty.")
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        raise ConfigError(f"{shown_path} is over 4 MB; a pairs file is smaller.")
+    try:
+        path = local_path(root, "pairs", f"{name}.toml")
+    except NotPlain as e:
+        raise ConfigError(e.sentence("write there" if e.folder else "replace it")) from None
+    replaced = os.path.lexists(path)
+    try:
+        write_text_atomic(path, text, private=True)
+    except OSError as e:
+        raise ConfigError(f"Can't save {shown_path}: {e.strerror or e}.") from None
+    return {"saved": shown_path, "replaced": replaced}
 
 
 def parse_pairs(data: bytes, path: Path) -> Pairs:

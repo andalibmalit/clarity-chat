@@ -496,6 +496,9 @@ TERMINAL_ONLY = {
         "no page sends /pairs yet; the Steering pairs page (v0.4.9 Part 2) sends a listed name"
     ),
     "Usage: /pairs [NAME [PROFILE]]": "no page sends /pairs yet; the page will send two names",
+    "Usage: /pairs save NAME, then the text on the next lines": (
+        "no page sends /pairs yet; the page's Save sends one checked name, then the text"
+    ),
     "Unknown command /. /help lists them.": "the page sends only commands in the table",
     "--attach names  twice. Name each file once.": "clarity chat --attach only",
     "Usage: /cancel": "the page sends none, or an upload ID",
