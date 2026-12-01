@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - `/pairs` lists the pairs files in `local/pairs/` and the profiles a make can use. `/pairs NAME` checks one file as `make` would, and `/pairs NAME PROFILE` shows each prompt as that profile would send it. It reads by name, never through a link, and changes nothing. `/profiles` gives each profile's `mode`.
 - `/pairs save NAME`, with the text on the lines after the first, saves it as `local/pairs/NAME.toml` exactly as sent, readable only by you, and says whether it replaced a file. It writes through no link, and an interrupted save leaves the old file whole. In the terminal, Alt+Enter starts each new line.
 - `/vector make NAME PROFILE` makes a vector from `local/pairs/NAME.toml` in a chat, as `clarity vector make` does, with the same files, progress and readout. Once its model starts, it ends the open chat, which `/resume` opens again as it was; a refused make changes nothing. Its model is freed when it ends. With `--json`, `making` events give its progress.
+- A shipped profile, `gemma-4-e4b-official`, runs Google's own Gemma 4 E4B weights on the Transformers backend with `gemma-4-e4b`'s prompt and settings, so `clarity vector make` can use it for Gemma.
 
 ### Changed
 - A mark's warning, in a chat and from `clarity mark`, shows a control character in the label as ⟨U+001B⟩, as the Marked line above it does, not as `\x1b`. The `mark` command's `warnings` (`--json`, `POST /command`) now hold the label exactly, as the mark record does.

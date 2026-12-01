@@ -1,0 +1,13 @@
+# Google's own Gemma 4 E4B weights on the Transformers backend: gemma-4-e4b's prompt and
+# settings, so it is the profile one click makes gemma-4-e4b's vector with (v0.4.9).
+description = "Gemma 4 E4B, Google's official weights on Transformers, in chat format, with its recommended settings"
+backend = "transformers"
+model = "gemma-4-e4b-official"
+device = "mps"
+mode = "chat"
+use_recommended = true  # the model's generation_config.json, logged with origin `model`
+# Gemma 4's template thinks only when asked; false keeps its prompt without <|think|>.
+template_kwargs = { enable_thinking = false }
+
+[settings]
+seed = 42

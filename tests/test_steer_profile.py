@@ -73,9 +73,13 @@ def load(root: Path, name: str):
     return load_profile(root, name, load_defaults(root))
 
 
+def find(root: Path, target: str) -> str:
+    return steer().maker_for(root, load(root, target), load_defaults(root)).name
+
+
 def maker(root: Path, target: str) -> str:
     try:
-        return steer().maker_for(root, load(root, target), load_defaults(root)).name
+        return find(root, target)
     except ConfigError as e:
         pytest.fail(f"maker_for refused: {e}")
 
@@ -96,7 +100,7 @@ def fields(profile) -> dict:
 
 def copy(root: Path, target: str, description: str = "Steered: made up.", **kw) -> str:
     args = {"vector": VECTOR, "digest": DIGEST, "block": 21, "scale": 1.0} | kw
-    return steer().steered_profile_text(load(root, target), description=description, **args)
+    return steer().steered_profile_text(root, load(root, target), description=description, **args)
 
 
 def loaded(root: Path, name: str, text: str):
@@ -146,7 +150,7 @@ def test_the_maker_for_smol_chat_in_the_qa_root_is_the_drivers_copy(tmp_path):
 
 def test_no_maker_is_refused(tmp_path):
     root = shipped(tmp_path)
-    assert refusal(lambda: maker(root, "smol-chat")) == (
+    assert refusal(lambda: find(root, "smol-chat")) == (
         "No unsteered Transformers chat profile reads the same prompt as smol-chat, so Clarity "
         "can't make its vector."
     )
@@ -156,7 +160,7 @@ def test_two_makers_are_refused_by_name(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
     write(root / "local" / "profiles" / "my-smol.toml", hf)
-    assert refusal(lambda: maker(root, "smol-chat")) == (
+    assert refusal(lambda: find(root, "smol-chat")) == (
         "my-smol and smol-chat-hf both read the same prompt as smol-chat; Clarity makes with "
         "one. Rename or move one."
     )
@@ -177,7 +181,7 @@ def test_a_profile_whose_prompt_differs_isnt_the_maker(tmp_path, change):
     text = path.read_text(encoding="utf-8")
     assert change[0] in text
     write(path, text.replace(*change, 1))
-    assert refusal(lambda: maker(root, "smol-chat")).startswith("No unsteered Transformers")
+    assert refusal(lambda: find(root, "smol-chat")).startswith("No unsteered Transformers")
 
 
 # --- steered_profile_text (decision 20) ------------------------------------------------------
