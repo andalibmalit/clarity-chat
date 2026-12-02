@@ -587,3 +587,42 @@ def test_a_bug_in_the_read_stays_loud(scratch, chat_tokenizer, monkeypatch):
         assert type(failed(c, "vector", "make brief hf-chat")) is AttributeError
     finally:
         c.session.close()
+
+
+# --- The fix review's item 6: two mutations no test killed ----------------------------------
+
+
+def test_the_typed_pairs_list_names_every_profile_a_make_can_use(scratch, chat_tokenizer):
+    from tests.test_maker_render import profile
+
+    profile(scratch, "hf-two")
+    c = pairs_commands(scratch, chat_tokenizer)
+    try:
+        assert c.run("pairs", "", quiet)["profiles"] == ["hf-chat", "hf-two"]
+        said = pairs_terminal(c, "/pairs")
+    finally:
+        c.session.close()
+    assert said.endswith("Profiles a make can use: hf-chat, hf-two.\n"), said
+
+
+def test_the_draft_step_says_the_drafters_start_warnings_and_the_search_list_it_drops(
+    steering, chat_tokenizer
+):
+    c, server = chain(steering, chat_tokenizer, DRAFT)
+    events: list[dict[str, Any]] = []
+    try:
+        c.run("profile", "chat", quiet)
+        chat = c.session.conversation
+        assert chat is not None
+        chat.searching, chat.searching_origin = ["glossary"], "chat"  # as /search glossary sets it
+        server.start_warnings = ["A made-up start warning."]
+        click(c, f"brief drafter chat\n{DESCRIPTION}", events.append)
+    finally:
+        c.session.close()
+    notices = [e["text"] for e in events if e["event"] == "notice"]
+    drafting = notices.index("Drafting with drafter in a new chat.")
+    assert notices[drafting + 1 : drafting + 3] == [
+        "A made-up start warning.",
+        "Not kept: this chat's search list (glossary). The new chat searches its profile's: "
+        "no documents.",
+    ]
