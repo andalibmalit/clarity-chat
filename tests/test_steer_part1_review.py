@@ -11,13 +11,16 @@ import pytest
 from clarity_chat import maker
 from clarity_chat.backends import BackendError
 from clarity_chat.commands import Commands
+from clarity_chat.profiles import ConfigError
 from tests import test_steer_command, test_vector_make, test_vector_make_command
 from tests.test_pairs_command import symlink
 from tests.test_steer_command import (
     DESCRIPTION,
     DRAFT,
     PAIRS_FILE,
+    STOPPED_DRAFTING,
     chain,
+    click,
     listing,
     nothing_made,
     refused,
@@ -37,6 +40,10 @@ steering = test_steer_command.steering
 
 LINKED = "local/vectors is a link or isn't a folder, so Clarity doesn't write there."
 OUT_OF_MEMORY = "MPS backend out of memory, made up"
+NOT_KEPT = (
+    "Not kept: note.txt, waiting for your next message. An attachment is logged only with the "
+    "message it's sent with."
+)
 
 
 def link_vectors(root: Path) -> None:
@@ -192,3 +199,95 @@ def test_a_stop_at_the_check_step_keeps_the_draft_chat_and_saves_the_pairs(
     assert (steering / PAIRS_FILE).read_text("utf-8") == DRAFT
     assert not nothing_made(steering)  # the pairs, and nothing else
     assert no_vector(steering)
+
+
+# --- Finding 2: the draft step names the attachments it drops --------------------------------
+
+
+def test_the_draft_step_names_the_attachments_it_drops(steering, chat_tokenizer, tmp_path):
+    note = tmp_path / "note.txt"
+    note.write_text("A made-up note about kettles.\n", encoding="utf-8")
+    c, _ = chain(steering, chat_tokenizer, DRAFT)
+    events: list[dict[str, Any]] = []
+    try:
+        c.run("profile", "chat", quiet)
+        c.run("attach", str(note), quiet)
+        click(c, f"brief drafter chat\n{DESCRIPTION}", events.append)
+    finally:
+        c.session.close()
+    notices = [e["text"] for e in events if e["event"] == "notice"]
+    assert NOT_KEPT in notices
+    assert notices.index(NOT_KEPT) < notices.index(f"Saved {PAIRS_FILE}.")
+
+
+# --- Finding 3: a draft that didn't end at the model's own end isn't read as whole -----------
+
+CONTEXT_FULL = (
+    "The draft filled the drafter's context before it ended, so it can't be a whole file. "
+    "Draft again, or choose a drafter with a larger ctx_size."
+)
+STOP_WORD = (
+    "The draft stopped at a stop word, not at the model's own end, so it may not be a whole "
+    "file. Draft again, or choose a drafter with no stop words."
+)
+NO_END = (
+    "The draft stopped without the model's own end (stop type none), so it may not be a "
+    "whole file. Draft again."
+)
+
+
+@pytest.mark.parametrize(
+    ("stop_type", "flags", "said"),
+    [
+        ("limit", ["context_full"], CONTEXT_FULL),
+        ("eos", ["context_full"], CONTEXT_FULL),
+        ("word", [], STOP_WORD),
+        ("none", [], NO_END),
+    ],
+)
+def test_a_draft_that_didnt_end_on_its_own_is_refused_as_cut(stop_type, flags, said):
+    with pytest.raises(ConfigError) as e:
+        maker.check_draft(DRAFT, stop_type, 1024, flags)
+    assert str(e.value) == said
+
+
+def test_a_draft_that_filled_the_context_says_so_in_the_click(steering, chat_tokenizer):
+    c, server = chain(steering, chat_tokenizer, DRAFT)
+    server.result_flags = ["context_full"]  # as llama.cpp flags a truncated reply
+    try:
+        said = refused(c, f"brief drafter chat\n{DESCRIPTION}")
+        assert said == f"The draft didn't pass the check, so nothing was made: {CONTEXT_FULL}"
+    finally:
+        c.session.close()
+    assert nothing_made(steering)
+
+
+def test_the_second_form_on_a_stopped_draft_says_it_stopped(steering, chat_tokenizer):
+    c, server = chain(steering, chat_tokenizer, DRAFT)
+    try:
+        c.run("profile", "drafter", quiet)
+        server.cancel_after = 40  # a Stop partway through the reply
+        reply = c.run("say", "Write pairs.", quiet)
+        assert reply["call"]["stop_type"] == "cancelled"
+        server.cancel_after = None
+        assert refused(c, "brief chat") == STOPPED_DRAFTING
+    finally:
+        c.session.close()
+    assert nothing_made(steering)
+
+
+# --- The terminal's D2: a failed draft names no file, since none was written -----------------
+
+
+def test_a_failed_draft_names_the_draft_not_the_file(steering, chat_tokenizer):
+    not_toml = 'description = "Made up."\nauthor = "a test", made up\n'
+    c, _ = chain(steering, chat_tokenizer, not_toml)
+    try:
+        said = refused(c, f"brief drafter chat\n{DESCRIPTION}")
+    finally:
+        c.session.close()
+    assert said.startswith(
+        "The draft didn't pass the check, so nothing was made: the draft isn't a TOML file: "
+    ), said
+    assert PAIRS_FILE not in said
+    assert nothing_made(steering)
