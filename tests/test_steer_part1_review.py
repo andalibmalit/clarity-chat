@@ -20,7 +20,6 @@ from tests.test_steer_command import (
     DESCRIPTION,
     DRAFT,
     PAIRS_FILE,
-    STOPPED_DRAFTING,
     chain,
     click,
     listing,
@@ -264,7 +263,9 @@ def test_a_draft_that_filled_the_context_says_so_in_the_click(steering, chat_tok
     assert nothing_made(steering)
 
 
-def test_the_second_form_on_a_stopped_draft_says_it_stopped(steering, chat_tokenizer):
+def test_the_second_form_on_a_stopped_reply_says_it_didnt_end(steering, chat_tokenizer):
+    """Nothing was stopped by this click, so it isn't state 72: the reply is read as any
+    reply that didn't end at the model's own end."""
     c, server = chain(steering, chat_tokenizer, DRAFT)
     try:
         c.run("profile", "drafter", quiet)
@@ -272,7 +273,11 @@ def test_the_second_form_on_a_stopped_draft_says_it_stopped(steering, chat_token
         reply = c.run("say", "Write pairs.", quiet)
         assert reply["call"]["stop_type"] == "cancelled"
         server.cancel_after = None
-        assert refused(c, "brief chat") == STOPPED_DRAFTING
+        assert refused(c, "brief chat") == (
+            "The draft didn't pass the check, so nothing was made: The draft stopped without "
+            "the model's own end (stop type cancelled), so it may not be a whole file. Draft "
+            "again."
+        )
     finally:
         c.session.close()
     assert nothing_made(steering)

@@ -347,8 +347,6 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         chat = session.conversation
         assert chat is not None and reply.call_id is not None
         call = chat.calls[reply.call_id]  # the reply's own stop and limit (state 60)
-        if call["stop_type"] == "cancelled":  # a Stop while drafting, however it's read
-            stopped_drafting()
     try:
         if call is None:
             path, data = mk.read_named(root, ok.name)
