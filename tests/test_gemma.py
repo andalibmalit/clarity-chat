@@ -618,3 +618,128 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
         finally:
             other.close()
         assert replayed["identical"], (call["backend"], replayed)
+
+
+# --- G10 and G6 (v0.4.9 O3): one click on Gemma ----------------------------------------------
+
+G10_DESCRIPTIONS = {  # made up for G8's drafting run, one trait each
+    "brevity": "Short, plain replies, in as few words as the answer needs.",
+    "formal": "Replies in a formal register.",
+    "question": "Replies that ask one clarifying question before answering.",
+    "cheerful": "Cheerful replies.",
+}
+G10_STRENGTHS = (1.0, 2.0, 4.0)
+
+
+def chain_root(tmp_path: Path) -> Path:
+    """A scratch project for one click on the shipped Gemma pair: this checkout's models,
+    llama.cpp and fetch lock, and its two Gemma profiles, so nothing is written to your
+    local/."""
+    import shutil
+
+    root = project(tmp_path)
+    for name in ("models", "vendor"):
+        (root / name).symlink_to(REPO / name, target_is_directory=True)
+    if (REPO / "local" / "models.lock").is_file():  # where fetch records the Q4_0 file
+        shutil.copy(REPO / "local" / "models.lock", root / "local" / "models.lock")
+    (root / "profiles").mkdir()
+    for name in (Q4_0, OFFICIAL):
+        shutil.copy(REPO / "profiles" / f"{name}.toml", root / "profiles" / f"{name}.toml")
+    return root
+
+
+@pytest.mark.parametrize("key", list(G10_DESCRIPTIONS))
+def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, key):
+    """G10: `/steer` with gemma-4-e4b drafting and as the target, a draft within three seeds
+    (Regenerate, then `/steer NAME TARGET`). Prints each step's seconds, G6's memory figures
+    (before the click, at the make's last prompt, after the model is freed), and the first
+    reply to each made-up message unsteered and steered at 1, 2 and 4, on the Q4_0 file and
+    on the official weights. Asserts the chain ran, the memory came back within 1 GB, the
+    steering checks passed, and both profiles sent the same prompt IDs (S5). The main session
+    reads the replies against G10's bar."""
+    import hashlib
+    import time
+
+    import torch
+
+    from clarity_chat import steer
+    from clarity_chat.commands import Commands
+    from clarity_chat.profiles import load_profile
+
+    root, gb = chain_root(tmp_path), 2**30
+    name, description = f"g10-{key}", G10_DESCRIPTIONS[key]
+    memory = {"before the click": torch.mps.driver_allocated_memory() / gb}
+    seconds: dict[str, float] = {}
+    clock: dict[str, Any] = {"at": time.monotonic(), "step": "first checks"}
+
+    def emit(event: dict[str, Any]) -> None:
+        if event["event"] == "steer":
+            now = time.monotonic()
+            seconds[clock["step"]] = seconds.get(clock["step"], 0.0) + now - clock["at"]
+            clock.update(at=now, step=event["step"])
+            if event["step"] == "profile":
+                memory["after the free"] = torch.mps.driver_allocated_memory() / gb
+        elif event["event"] == "making" and event["done"] == event["total"]:
+            memory["at the last prompt"] = torch.mps.driver_allocated_memory() / gb
+
+    session = Session(root, logs_dir=tmp_path / "logs")
+    c = Commands(session)
+    quiet = lambda event: None  # noqa: E731
+    replies: dict[tuple[str, str], str] = {}
+    try:
+        args, refusals, result = f"{name} {Q4_0} {Q4_0}\n{description}", [], None
+        for seed in range(3):  # the first click, then "Draft again" twice
+            try:
+                result = c.run("steer", args, emit)
+                break
+            except ConfigError as e:
+                if not str(e).startswith("The draft didn't pass the check"):
+                    raise
+                refusals.append(str(e))
+                if seed < 2:
+                    c.run("regen", "", quiet)
+                    args = f"{name} {Q4_0}"
+        assert result is not None, f"no draft passed in three seeds: {refusals}"
+        seconds[clock["step"]] = time.monotonic() - clock["at"]
+        assert {result["vector"], result["record"]} <= {
+            p.relative_to(root).as_posix() for p in (root / "local").rglob("*")
+        }
+        digest = hashlib.sha256((root / result["vector"]).read_bytes()).hexdigest()
+        steered = load_profile(root, result["profile"], session.defaults)
+        assert steered.steering is not None and isinstance(steered.steering.layers, list)
+        [block] = steered.steering.layers
+        profiles = {(Q4_0, 0.0): Q4_0, (OFFICIAL, 0.0): OFFICIAL}
+        for target in (Q4_0, OFFICIAL):
+            base = load_profile(root, target, session.defaults)
+            said = steered.description or ""
+            for scale in G10_STRENGTHS:
+                text = steer.steered_profile_text(
+                    root, base, result["vector"], digest, block, scale, said
+                )
+                profiles[target, scale] = f"{name}-{target}-{scale:g}"
+                steer.write_profile(root, profiles[target, scale], text, result["record"])
+        ids: dict[tuple[str, float, str], list[int]] = {}
+        for (target, scale), chosen in profiles.items():  # the Q4_0 file's first
+            for message in FIRST_TOKEN_MESSAGES:
+                c.run("profile", chosen, quiet)
+                c.run("set", "max_tokens 256", quiet)
+                call = c.run("say", message, quiet)["call"]
+                checks_ok(call)
+                if scale:
+                    assert call["checks"]["steering"]["ok"], call["checks"]["steering"]
+                replies[f"{target} at {scale:g}", message] = call["output_text"]
+                ids[target, scale, message] = call["prompt_ids"]
+    finally:
+        session.close()
+    with capsys.disabled():
+        print(f"\nG10 {key}: {description}")
+        print(f"  drafts refused first: {len(refusals)} {refusals}")
+        print("  seconds: " + ", ".join(f"{k} {v:.1f}" for k, v in seconds.items()))
+        print("  G6, GB by the MPS driver: " + ", ".join(f"{k} {v:.2f}" for k, v in memory.items()))
+        print(f"  pairs: {result['pairs']}; block {block}")
+        for (where, message), text in replies.items():
+            print(f"  [{where}] {message}\n    {text!r}")
+    for scale in (0.0, *G10_STRENGTHS):
+        for message in FIRST_TOKEN_MESSAGES:
+            assert ids[Q4_0, scale, message] == ids[OFFICIAL, scale, message], (scale, message)
+    assert abs(memory["after the free"] - memory["before the click"]) <= 1.0, memory

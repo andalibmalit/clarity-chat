@@ -1,23 +1,37 @@
-"""One click's profile half (v0.4.9 O2): the profile that makes a target's vector, the
-target's steered copy, and its writer. O3's `/steer` chains them."""
+"""One click (v0.4.9): the profile that makes a target's vector, the target's steered copy
+and its writer (O2), and `/steer`, which chains a draft, its check, the save, the make, the
+profile and the open (O3)."""
 
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import importlib.util
+import math
+import os
 import re
+import shlex
+import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
+from clarity_chat import maker as mk
+from clarity_chat import steering
+from clarity_chat.backends import BackendError
 from clarity_chat.files import NotPlain, local_path, write_new
 from clarity_chat.maker import toml_string
 from clarity_chat.profiles import (
     ConfigError,
     Profile,
     SteeringTable,
+    fetch_hint,
     load_defaults,
     load_models,
     load_profile,
 )
+
+if TYPE_CHECKING:
+    from clarity_chat.commands import Commands, Emit
 
 SHIPPED_PAIR = ("gemma-4-e4b-official", "gemma-4-e4b")  # the maker's model, the target's
 # A copy may differ from its target in these fields only (decision 20's three changes).
@@ -205,3 +219,327 @@ def differences(target: Profile, copy: Profile) -> list[str]:
     if settings != target.raw_settings:
         out.append("settings")
     return out
+
+
+# --- /steer (O3) ------------------------------------------------------------------------------
+
+STRENGTH = 1.0  # the written steering_scale, until G10's ruling
+TORCH_GB = 0.15  # `--extra hf`'s download: uv.lock's torch wheel for macOS (139 MB) and its deps
+SYNC = "uv sync --locked --inexact --no-dev --extra hf"  # keeps a setup install's packages
+
+
+def stopped_drafting() -> NoReturn:
+    raise ConfigError("Stopped while drafting: nothing was saved. The draft chat is in Chats.")
+
+
+def taken(path: str) -> str:
+    return f"{path} exists. Choose another name: one click never replaces a file."
+
+
+def torch_installed() -> bool:
+    """Whether torch can be imported, without importing it."""
+    return importlib.util.find_spec("torch") is not None
+
+
+def memory_gb() -> int | None:
+    """This computer's memory in GB, or None where the system doesn't say (Windows)."""
+    if sys.platform == "win32":  # Windows has no os.sysconf, as setup.py says
+        return None
+    try:
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30)
+    except (ValueError, OSError):
+        return None
+
+
+def memory_note(maker_model: str) -> str | None:
+    """State 57's fact, not a refusal: Gemma's make may not finish in 16 GB or less."""
+    gb = memory_gb()
+    if maker_model != SHIPPED_PAIR[0] or gb is None or gb > 16:
+        return None
+    return (
+        f"This Mac has {gb} GB of memory. Making a vector for Gemma takes about 15 GB, so it "
+        "may not finish."
+    )
+
+
+def download_gb(root: Path, model: str) -> float | None:
+    """The maker's weights' size, summed from the shipped models.lock's `source_files`; None
+    when it doesn't list them."""
+    from clarity_chat.models import LOCK_FILE, read_lock_file
+
+    try:
+        files = read_lock_file(root / LOCK_FILE)["models"][model]["source_files"]
+        sizes = [f["size"] for f in files]
+    except (KeyError, TypeError, ValueError, OSError):
+        return None
+    if not sizes or not all(isinstance(x, int) and x > 0 for x in sizes):
+        return None
+    return sum(sizes) / 1e9
+
+
+def setup_lines(root: Path, fetch: str | None, torch: bool) -> list[str]:
+    """State 57's one-time setup: what to run, in the root's folder, then a restart. The
+    total is left out when a size isn't known."""
+    size = download_gb(root, fetch) if fetch else 0.0
+    total = None if size is None else size + (0.0 if torch else TORCH_GB)
+    amount = "" if total is None else f" ({total:.1f} GB to download)"
+    return [
+        f"Before the first click, this needs a one-time setup{amount}. Quit Clarity, then run "
+        "in a terminal:",
+        f"cd {shlex.quote(str(root))}",
+        *([] if torch else [SYNC]),
+        *([f"uv run --locked --no-dev clarity fetch {fetch}"] if fetch else []),
+        "Start Clarity again.",
+    ]
+
+
+@dataclasses.dataclass
+class Checked:
+    """What the first checks found, for the steps."""
+
+    name: str
+    drafter: str | None
+    target: Profile
+    maker: Profile
+    from_file: bool
+    reply: Any  # the chat's reply the second form goes on from, if it does
+    vector: str  # local/vectors/NAME-MAKER.gguf
+    block: int
+    prepared: Any
+
+
+def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """`/steer NAME DRAFTER TARGET` and a description, or `/steer NAME TARGET` (decision 20):
+    the first checks, then draft, check, save, make, profile and open (decision 11)."""
+    first, _, rest = args.strip().partition("\n")  # names from the first line only
+    words, description = first.split(), rest.strip()
+    if not (len(words) == 3 and description) and not (len(words) == 2 and not description):
+        raise ConfigError(  # literal, as the refusal tripwire reads a raise's own sentence
+            "Usage: /steer NAME DRAFTER TARGET, then the description on the next lines; "
+            "or /steer NAME TARGET"
+        )
+    ok = first_checks(c, words, emit)
+    session, root = c.session, c.session.root
+    pairs_file, vector = f"local/pairs/{ok.name}.toml", ok.vector
+
+    def step(name: str, **extra: Any) -> None:
+        with c.progress:
+            c.step = name
+        emit({"event": "steer", "step": name, **extra})
+
+    reply, draft = ok.reply, None
+    if ok.drafter is not None:
+        reply = drafted(c, ok.drafter, description, emit)
+    if reply is not None:
+        chat = session.conversation
+        assert chat is not None
+        draft = {"conversation_id": chat.conversation_id, "call_id": reply.call_id}
+    step("check")
+    try:
+        if reply is None:
+            path, data = mk.read_named(root, ok.name)
+            pairs = mk.parse_pairs(data, path)
+        else:
+            chat = session.conversation
+            assert chat is not None and reply.call_id is not None
+            call = chat.calls[reply.call_id]  # the reply's own stop and limit (state 60)
+            limit = call["settings"]["max_tokens"]["value"]
+            pairs = mk.check_draft(reply.text, call["stop_type"], limit, Path(pairs_file))
+        mk.render_pairs(ok.prepared, pairs, session.ctx_size_for(ok.prepared.profile).value)
+        said = steered_description(vector, pairs_file, ok.maker.name, pairs.description)
+        steered_profile_text(root, ok.target, vector, "0" * 64, ok.block, STRENGTH, said)
+    except ConfigError as e:
+        if reply is None:
+            raise
+        raise ConfigError(f"The draft didn't pass the check, so nothing was made: {e}") from None
+    if reply is not None:
+        step("save")
+        try:
+            mk.save_named(root, ok.name, reply.text, replace=False)
+        except FileExistsError:
+            raise ConfigError(taken(pairs_file)) from None
+        emit({"event": "notice", "text": f"Saved {pairs_file}."})
+    step("make")
+    from clarity_chat.commands import _start, make_in_chat, named_profile
+
+    try:
+        made = make_in_chat(c, ok.name, ok.maker.name, emit)
+    except (ConfigError, BackendError) as e:
+        raise ConfigError(f"{e} The pairs are saved as {pairs_file}.") from e
+    step("profile")
+    digest = hashlib.sha256((root / made.vector).read_bytes()).hexdigest()
+    said = steered_description(made.vector, pairs_file, ok.maker.name, made.pairs["description"])
+    text = steered_profile_text(root, ok.target, made.vector, digest, ok.block, STRENGTH, said)
+    profile = f"{ok.name}-{ok.target.name}"
+    written = write_profile(root, profile, text, made.record)
+    emit({"event": "notice", "text": wrote_line(written, ok.target.name, STRENGTH, ok.block)})
+    step("open")
+    try:
+        opened = _start(c, named_profile(c, profile), emit)
+    except (ConfigError, BackendError) as e:
+        raise ConfigError(
+            f"{e} The profile {profile} is written; choose it in the picker to try again."
+        ) from e
+    note = weights_note(ok.maker.model, ok.target.model)
+    return {
+        "name": ok.name,
+        "draft": draft,
+        "pairs": {"path": pairs_file, "count": math.prod(made.pairs["counts"].values())},
+        "vector": made.vector,
+        "record": made.record,
+        "profile": profile,
+        "conversation_id": opened["conversation_id"],
+        "ended": made.ended,
+        "readout": made.readout,
+        "warnings": [*opened["warnings"], *([note] if note else [])],
+    }
+
+
+def drafted(c: Commands, drafter: str, description: str, emit: Emit) -> Any:
+    """The draft step: a new chat on the drafter, and the prompt with the description sent
+    as its first message, an ordinary call that Stop cancels. Returns the reply's turn."""
+    from clarity_chat.commands import _start, named_profile
+    from clarity_chat.session import CancelledBeforeReply
+
+    with c.progress:  # /state names the step while the drafter loads
+        c.step = "draft"
+    emit({"event": "notice", "text": f"Drafting with {drafter} in a new chat."})
+    started = _start(c, named_profile(c, drafter), emit)
+    emit({"event": "steer", "step": "draft", "conversation_id": started["conversation_id"]})
+    cancel = c.cancel_event
+    if cancel is not None and cancel.is_set():  # Stop while the model loaded (state 71)
+        stopped_drafting()
+    session = c.session
+    try:
+        result = c.call(emit, lambda **kw: session.say(mk.fill(description), **kw))
+    except CancelledBeforeReply:
+        stopped_drafting()
+    if result["call"].get("stop_type") == "cancelled" or (cancel is not None and cancel.is_set()):
+        stopped_drafting()
+    assert session.conversation is not None
+    return session.conversation.current_reply("steer from")
+
+
+def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
+    """Everything that can refuse the click before anything runs (states 57 and 58): the
+    open chat, the model and the files stay as they were."""
+    from clarity_chat.commands import is_profile_name, named_profile
+
+    name, *names = words
+    if not mk.STEM.fullmatch(name):
+        raise ConfigError(mk.NAME_RULE)
+    if not all(is_profile_name(n) for n in names):
+        raise ConfigError(
+            "/steer takes profile names from profiles/ or local/profiles/, not paths."
+        )
+    for n in names:
+        named_profile(c, n)  # "not found" as /profile says it
+    session, root = c.session, c.session.root
+    drafter = names[0] if len(names) == 2 else None
+    target = load_profile(root, names[-1], session.defaults)
+    try:
+        maker, held = maker_for(root, target, session.defaults), None
+    except ConfigError as e:  # a taken name is said first (decision 20)
+        maker, held = None, e
+    pairs_file = f"local/pairs/{name}.toml"
+    from_file = drafter is None and os.path.lexists(root / pairs_file)
+    names_used = [] if from_file else [pairs_file]
+    if maker is not None:  # the vector's name is the maker's
+        vector = mk.vector_path(root, name, maker.name).relative_to(root).as_posix()
+        names_used += [vector, vector.removesuffix(".gguf") + ".json"]
+    profile = f"{name}-{target.name}.toml"
+    names_used += [f"profiles/{profile}", f"local/profiles/{profile}"]
+    for path in names_used:
+        if os.path.lexists(root / path):
+            raise ConfigError(taken(path))
+    if held is not None:
+        raise held
+    assert maker is not None
+    reply = None
+    if drafter is None and not from_file:
+        chat = session.conversation
+        reply = chat.turns.get(chat.head) if chat is not None and chat.head else None
+        if reply is None or reply.role != "assistant":
+            raise ConfigError(
+                f"{pairs_file} doesn't exist and the current turn isn't a reply, so there's "
+                "nothing to steer from."
+            )
+    if drafter is not None and load_profile(root, drafter, session.defaults).mode != "chat":
+        raise ConfigError(f"{drafter} is in text mode; a draft needs a chat-mode profile.")
+    vector = mk.vector_path(root, name, maker.name).relative_to(root).as_posix()
+    steered_profile_text(root, target, vector, "0" * 64, 1, STRENGTH, "A placeholder.")
+    maker_weights, target_weights = gathered(c, maker, drafter, target, emit)
+    config = matched(maker, maker_weights, target, target_weights)
+    prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
+    block = steering.size_section(config)["num_hidden_layers"] // 2  # the readout's middle
+    return Checked(name, drafter, target, maker, from_file, reply, vector, block, prepared)
+
+
+def gathered(
+    c: Commands, maker: Profile, drafter: str | None, target: Profile, emit: Emit
+) -> tuple[Path, Path]:
+    """Everything missing, refused at once (state 57): torch and the maker's weights as a
+    one-time setup, then the Mac's memory, then any drafter or target not fetched. With
+    nothing missing, the memory note is said and the weights are returned."""
+    session = c.session
+    problems: list[str] = []
+
+    def weights(name: str, backend: str | None = None) -> Path | None:
+        try:
+            profile, _, entry = session.profile_for(name)
+            return session.weights_for(backend or profile.backend, entry)
+        except ConfigError as e:
+            if str(e) not in problems:
+                problems.append(str(e))
+            return None
+
+    fetch = None
+    try:
+        _, _, entry = session.profile_for(maker.name)
+    except ConfigError as e:
+        if str(e) != f"Model {maker.model!r} is not fetched. {fetch_hint(maker.model)}":
+            raise
+        fetch, maker_weights = maker.model, None
+    else:
+        try:
+            maker_weights = session.weights_for("transformers", entry)
+        except ConfigError:
+            fetch, maker_weights = maker.model, None
+    if drafter is not None:
+        weights(drafter)
+    target_weights = weights(target.name)
+    torch = torch_installed()
+    setup = setup_lines(session.root, fetch, torch) if fetch or not torch else []
+    note = memory_note(maker.model)
+    if setup or problems:
+        raise ConfigError("\n".join([*setup, *([note] if note else []), *problems]))
+    if note:
+        emit({"event": "notice", "text": note})
+    assert maker_weights is not None and target_weights is not None
+    return maker_weights, target_weights
+
+
+def matched(maker: Profile, maker_weights: Path, target: Profile, target_weights: Path) -> dict:
+    """The maker's model and the target's file agree in type, width and block count, read
+    from config.json and the GGUF's header as `load_vector` reads them (no weights load).
+    Returns the maker's config."""
+    from clarity_chat.session import model_config
+
+    config = model_config(maker_weights)
+    if target.backend == "llama.cpp":
+        facts = steering.model_file(target_weights)
+        theirs = steering.file_config(facts, config.get("model_type"))
+    else:
+        theirs = model_config(target_weights)
+    ours, other = steering.size_section(config), steering.size_section(theirs)
+    for what, a, b in (
+        ("type", config["model_type"], theirs["model_type"]),
+        ("width", ours.get("hidden_size"), other.get("hidden_size")),
+        ("block count", ours.get("num_hidden_layers"), other.get("num_hidden_layers")),
+    ):
+        if a != b:
+            raise ConfigError(
+                f"{maker.name}'s model and {target.name}'s file don't match ({what} {a} "
+                f"against {b}), so a vector made on one can't steer the other."
+            )
+    return config

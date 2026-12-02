@@ -52,12 +52,14 @@ def write_bytes_atomic(path: Path, data: bytes, *, private: bool = False) -> Non
         raise
 
 
-def write_new(path: Path, data: bytes) -> None:
-    """Write a file that doesn't exist yet, in normal mode, never replacing one: written
-    under a temporary name, then linked into place, which fails if the name is taken. A
-    write that fails leaves nothing at the name. Raises FileExistsError when it's taken."""
+def write_new(path: Path, data: bytes, *, private: bool = False) -> None:
+    """Write a file that doesn't exist yet, never replacing one: written under a temporary
+    name, then linked into place, which fails if the name is taken. A write that fails
+    leaves nothing at the name. Raises FileExistsError when it's taken. `private`: as
+    write_text_atomic's; else normal mode."""
     tmp = temp_path(path)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o666)
+    mode = 0o600 if private else 0o666
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), mode)
     try:
         with open(fd, "wb") as f:
             f.write(data)

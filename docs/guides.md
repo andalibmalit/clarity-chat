@@ -428,6 +428,25 @@ Some settings can't run on Transformers exactly as written; [Settings](reference
 
 The context size comes from the profile's `ctx_size` or `server.toml` here too, so the context guard is the same on both backends. A model with fewer positions than that won't start.
 
+## Steer a model in one click
+
+`/steer` drafts pairs with a local model, makes a vector from them and opens a steered chat, in one command. Read [Make a steering vector](#make-a-steering-vector) first: a vector is often not the best way to change replies, and the pairs decide what it carries.
+
+1. Install the `hf` extra and fetch the maker's weights. To steer `gemma-4-e4b`, Clarity makes the vector with `gemma-4-e4b-official`, Google's own weights, a 16.0 GB download. If something is missing, `/steer` says so before it starts, with the commands to run.
+2. In a chat, name the pairs, the drafter and the profile to steer, and describe the behaviour on the lines after the first (in the terminal, Alt+Enter starts a new line):
+
+   ```
+   /steer brief gemma-4-e4b gemma-4-e4b
+   Short, plain replies: a sentence or two, no lists.
+   ```
+
+   The drafter, here `gemma-4-e4b`, can be any chat-mode profile. Only the default has been tested: in one run, 11 of 12 of Gemma 4 E4B's drafts passed the check. A drafter whose replies are capped short, such as `smol-chat` at 128 tokens, can't write a whole file.
+3. Clarity drafts in a new chat, checks the reply as a pairs file, saves it as `local/pairs/brief.toml`, makes `local/vectors/brief-gemma-4-e4b-official.gguf`, writes `local/profiles/brief-gemma-4-e4b.toml` and opens a chat on it. Each step prints a line. It never replaces a file: a name already in use is refused before the draft.
+4. If the draft fails the check, nothing is saved and the draft chat stays open, so you can read why. Regenerate the reply, then send `/steer brief gemma-4-e4b` to go on from it. The same command goes on from `local/pairs/brief.toml` when that file exists, such as after a make you stopped, or with a pairs file you wrote.
+5. Read the pairs file and the readout. The steered profile steers the middle block at `steering_scale = 1.0`. Compare with unsteered replies as in [Steer a chat with a vector](#steer-a-chat-with-a-vector), step 6.
+
+For `gemma-4-e4b`, the vector is made on the official weights and added to the Q4_0 file that profile runs. In one test the two followed a vector alike on the first token only ([the test](#make-a-steering-vector)); compare replies to see how it does. To steer the official weights instead, name `gemma-4-e4b-official` as the target: it holds about 15 GB on the GPU for the whole chat.
+
 ## Make a steering vector
 
 A vector is one way to change how a model replies, and often not the best one. AxBench ([arXiv 2501.17148](https://arxiv.org/abs/2501.17148)), which tested steering on Gemma 2 (2B and 9B) with 500 concepts and an LLM judge, found that "for steering, … prompting outperforms all existing methods, followed by finetuning". Treat a vector as something to test.

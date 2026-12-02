@@ -65,6 +65,16 @@ HELP_TAIL = """\
 Ctrl-C while the model works cancels the call; any partial reply is kept and logged."""
 
 
+def steered_line(result: dict[str, Any]) -> str:
+    """/steer's done line (state 73)."""
+    pairs = result["pairs"]
+    return (
+        f"Steered chat open on {result['profile']}. Made {pairs['path']} ({pairs['count']} "
+        f"pairs), {result['vector']} (its record: {result['record']}) and "
+        f"local/profiles/{result['profile']}.toml."
+    )
+
+
 def format_help(result: dict[str, Any]) -> str:
     lines = [f"  {c['usage']:<15} {c['help']}" for c in result["commands"]]
     return "\n".join([HELP_HEAD, *lines, HELP_TAIL])
@@ -632,6 +642,7 @@ class ChatLoop:
         self.write: Callable[[str], None] = lambda text: write(visible_controls(text))
         self.draft = ""  # prefilled in the next input
         self.listed = False  # the waiting line was just printed: not again before the prompt
+        self.mid_line = False  # streamed text ended without a newline (/steer's draft)
         self.commands = Commands(session)
         self.attach = attach or {}  # --attach's files, read before the start
 
@@ -727,6 +738,7 @@ class ChatLoop:
 
     def command(self, name: str, args: str) -> bool:
         """Run a registry command and show its result. Returns False to quit."""
+        self.mid_line = False
         try:
             result = self.run_cancellable(name, args)
         except CancelledBeforeReply as e:
@@ -743,6 +755,7 @@ class ChatLoop:
             self.write(f"! {said}{self.give_back(name, args)}\n")
             return True
         except ConfigError as e:
+            self.line_end()  # a draft that was stopped or failed its check
             self.write(f"! {e}\n")
             return True
         if name in ("say", "edit"):
@@ -822,6 +835,10 @@ class ChatLoop:
             from clarity_chat.maker import Made, readout
 
             self.write("\n".join(readout(Made(**result))) + "\n")
+        elif name == "steer":
+            self.write(steered_line(result) + "\n")
+            for warning in result["warnings"]:
+                self.write(f"! {warning}\n")
         elif name == "chats":
             self.write(format_chats(result["chats"]) + "\n")
         elif name == "history":
@@ -900,9 +917,19 @@ class ChatLoop:
         finally:
             signal.signal(signal.SIGINT, previous)
 
+    def line_end(self) -> None:
+        """A newline after streamed text that didn't end with one."""
+        if self.mid_line:
+            self.write("\n")
+            self.mid_line = False
+
     def on_event(self, event: dict[str, Any]) -> None:
         if event["event"] == "text":
             self.write(event["text"])
+            if event["text"]:
+                self.mid_line = not event["text"].endswith("\n")
+        elif event["event"] == "steer":  # the draft's reply ends mid-line, as a reply does
+            self.line_end()
         elif event["event"] == "reply_start" and event["n"] > 1:
             gap = "\n\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")

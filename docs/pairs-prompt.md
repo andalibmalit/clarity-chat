@@ -2,8 +2,9 @@
 
 `clarity vector make` turns a file of contrasting pairs into a steering vector. This page holds a prompt that asks a capable model to write that file for a behaviour you describe. The model writes the pairs; Clarity only reads the file. See [Make a steering vector](guides.md#make-a-steering-vector) for what to do with it.
 
-## Two ways to use it
+## Three ways to use it
 
+- **In one click, with a local model:** `/steer NAME DRAFTER TARGET`, with your description on the next lines, has DRAFTER answer this prompt, checks and saves the file, makes the vector and opens a steered chat ([Steer a model in one click](guides.md#steer-a-model-in-one-click)).
 - **With a coding agent in Clarity's folder** (Claude Code, Codex, or another): ask it to follow this page for your description and save the file in `local/pairs/`. Then run `uv run clarity vector make local/pairs/NAME.toml --profile PROFILE`.
 - **With any chat app:** copy the prompt below, replace `{DESCRIPTION}` with your description, and save the answer as a `.toml` file in `local/pairs/`. Then run the same command.
 

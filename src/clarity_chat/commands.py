@@ -96,6 +96,7 @@ class Commands:
         self.running_args = ""
         self.reply_k_of_n: dict[str, int | None] = {"k": None, "n": None}
         self.starting = False  # a model start is under way (from the status events)
+        self.step: str | None = None  # /steer's step: draft, check, save, make, profile, open
         self.written: str | None = None  # the reply whose turn record is logged
         # Paths only from the command line (--profile, --resume), which you type. Commands
         # will also come from the browser (v0.3.0), so they take names and IDs.
@@ -190,6 +191,7 @@ class Commands:
                 self.streamed, self.streamed_end, self.running = [], 0, None
                 self.written = None
                 self.starting = False
+                self.step = None
             self.paths = False
             self.busy.release()
 
@@ -936,6 +938,13 @@ def make_in_chat(c: Commands, name: str, profile: str, emit: Emit) -> Any:
             session.free_model()
 
 
+def _steer(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """/steer: one click, from a description to a steered chat (v0.4.9 O3)."""
+    from clarity_chat import steer
+
+    return steer.click(c, args, emit)
+
+
 def _history(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     conversation = c.session.conversation
     assert conversation is not None
@@ -1333,7 +1342,12 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         running = (
             None
             if c.running is None
-            else {"command": c.running, "args": c.running_args, **c.reply_k_of_n}
+            else {
+                "command": c.running,
+                "args": c.running_args,
+                **c.reply_k_of_n,
+                **({"step": c.step} if c.running == "steer" else {}),
+            }
         )
         reply_so_far, reply_end = "".join(c.streamed), c.streamed_end
         written = c.written  # the reply's turn, once logged (it joins the turns soon after)
@@ -1400,6 +1414,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 
 PAIRS_SAVE_HELP = "save the text on the next lines (Alt+Enter) as local/pairs/NAME.toml"
+STEER_FROM_HELP = "the same from local/pairs/NAME.toml, or, if there's none, from this chat's reply"
 
 
 def _help(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -1408,6 +1423,8 @@ def _help(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         rows.append({"usage": cmd.usage, "help": cmd.help})
         if name == "pairs":  # its save form takes text, so it has a line of its own
             rows.append({"usage": "/pairs save NAME", "help": PAIRS_SAVE_HELP})
+        if name == "steer":  # its second form takes no description
+            rows.append({"usage": "/steer NAME TARGET", "help": STEER_FROM_HELP})
     return {"commands": rows}
 
 
@@ -1666,6 +1683,14 @@ COMMANDS: dict[str, Command] = {
         "make a steering vector from a pairs file with a Transformers chat profile; it ends "
         "the open chat",
         _vector,
+        needs_conversation=False,
+        cancellable=True,
+    ),
+    "steer": Command(
+        "/steer NAME DRAFTER TARGET",
+        "then a description on the next lines: a model writes pairs, Clarity makes a vector "
+        "and opens a steered chat",
+        _steer,
         needs_conversation=False,
         cancellable=True,
     ),

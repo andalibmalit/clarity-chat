@@ -167,6 +167,9 @@ def write(path: str, text: str = "made up\n"):
     return setup
 
 
+DOTTED = CHAT_PROFILE.replace("\n[settings]\n", "\n").replace("max_tokens", "settings.max_tokens")
+DOTTED = DOTTED.replace("seed", "settings.seed")  # the same settings, as dotted keys
+
 REFUSALS = {
     "a name with a slash": ("../brief drafter chat\nPlain.", None, NAME_RULE),
     "a profile path": (
@@ -191,7 +194,7 @@ REFUSALS = {
     ),
     "a target that can't be copied": (
         "brief drafter dotted\nPlain.",
-        write("profiles/dotted.toml", CHAT_PROFILE.replace("\n[settings]\n", "\nsettings.")),
+        write("profiles/dotted.toml", DOTTED),
         "dotted can't be copied into a steered profile: its settings aren't a [settings] table.",
     ),
     "no maker": (
@@ -249,12 +252,12 @@ REFUSALS = {
 @pytest.mark.parametrize("case", list(REFUSALS))
 def test_a_refused_click_changes_nothing(steering, chat_tokenizer, case):
     args, setup, said = REFUSALS[case]
+    if setup is not None:  # before the session, which reads models.toml when it starts
+        setup(steering)
     c, server = chain(steering, chat_tokenizer, "Hello.", "Hello again.")
     try:
         c.run("profile", "chat", quiet)
         c.run("say", "Hi.", quiet)
-        if setup is not None:
-            setup(steering)
         before, files, calls = chat_state(c, server), listing(steering), len(server.calls)
         assert refused(c, args) == said
         assert chat_state(c, server) == before and c.session.conversation is before[0]
@@ -525,10 +528,10 @@ def test_the_steered_chats_first_call_names_the_vector(steering, chat_tokenizer)
     c, server = chain(steering, chat_tokenizer, DRAFT)
     try:
         click(c, f"brief drafter chat\n{DESCRIPTION}")
-        c.run("say", "Hi.", quiet)
+        call = c.run("say", "Hi.", quiet)["call"]
     finally:
         c.session.close()
-    assert server.calls[-1]["request"]["steering"] == {
+    assert call["request"]["steering"] == {
         "file": GGUF,
         "sha256": sha(steering / GGUF),
         "scale": 1.0,
@@ -635,7 +638,7 @@ def test_draft_again_regenerates_then_goes_on_from_the_reply(steering, chat_toke
         result = click(c, "brief chat")
         assert result["draft"] == {
             "conversation_id": chat.conversation_id,
-            "call_id": again["call_id"],
+            "call_id": again["call"]["call_id"],
         }
         assert (steering / PAIRS_FILE).read_text("utf-8") == DRAFT
     finally:

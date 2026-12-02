@@ -191,6 +191,7 @@ def by_backend(session, llama_cpp):
     model (v0.4.9 O3). `fixed_backend` would give every profile the fake."""
     session.backend.close()
     session.backends[("llama.cpp", None)] = llama_cpp
+    session.backends[(llama_cpp.name, None)] = llama_cpp  # a replay asks for the logged name
     session.backend = llama_cpp
     return session
 

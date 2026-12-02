@@ -27,6 +27,7 @@ from clarity_chat.files import (
     read_local,
     temp_path,
     write_bytes_atomic,
+    write_new,
     write_text_atomic,
 )
 from clarity_chat.logs import client_git, now_utc
@@ -182,10 +183,11 @@ def read_named(root: Path, name: str) -> tuple[Path, bytes]:
         raise ConfigError(f"Can't read the pairs file {path}: {e}") from None
 
 
-def save_named(root: Path, name: str, text: str) -> dict[str, Any]:
+def save_named(root: Path, name: str, text: str, *, replace: bool = True) -> dict[str, Any]:
     """/pairs save: the text, exactly as sent, as local/pairs/NAME.toml, readable only by you
     and through no link (decision 4). A text that isn't a pairs file is still saved: its
-    check says why."""
+    check says why. `replace=False` (one click's save step) raises FileExistsError when the
+    name is taken, and never replaces it (decision 20)."""
     if not STEM.fullmatch(name):
         raise ConfigError(NAME_RULE)
     if name == "save":  # /pairs save is the save form, so it couldn't be checked by name
@@ -201,7 +203,13 @@ def save_named(root: Path, name: str, text: str) -> dict[str, Any]:
         raise ConfigError(e.sentence("write there" if e.folder else "replace it")) from None
     replaced = os.path.lexists(path)
     try:
-        write_text_atomic(path, text, private=True)
+        if replace:
+            write_text_atomic(path, text, private=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_new(path, text.encode("utf-8"), private=True)
+    except FileExistsError:
+        raise
     except OSError as e:
         raise ConfigError(f"Can't save {shown_path}: {e.strerror or e}.") from None
     return {"saved": shown_path, "replaced": replaced}
