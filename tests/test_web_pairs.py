@@ -736,6 +736,8 @@ def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monk
         ]
         assert 'id="steer-run" role="status">' in part and 'data-action="steer-stop"' in part
         assert f"readonly>\n{DESCRIPTION}</textarea>" in part
+        assert "data-pick" not in part, "choices drawn mid-chain"  # finding 12
+        assert re.search(r'id="steer-name" value="brief"[^>]* readonly>', part), "Name editable"
         assert 'id="pairs-text"' not in raw_view(client).text  # only the chain, while it runs
         assert post(client, "cancel").json()["result"]
     finally:
