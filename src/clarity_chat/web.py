@@ -2303,6 +2303,7 @@ async def steer_top(
             top |= {
                 "said": page_words(answer["error"]),
                 "args": f"{name} {asked[1]}",
+                "name": name,
                 "again": step == "check" and here and not os.path.lexists(pairs),
                 "remake": step == "make",
                 "description": description.strip(),

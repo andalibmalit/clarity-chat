@@ -549,6 +549,9 @@ function act(element) {
     // A control that waits with a screen-reader reason shows it when pressed (E1, extended).
     const why = $(element.getAttribute("aria-describedby") || "");
     if (why) why.classList.remove("vh");
+    if (element.id === "steer-go" && why?.textContent === $("steer-name").dataset.rule) {
+      $("steer-change").open = true; // Name, folded behind Change, is why Steer waits
+    }
     return;
   }
   if (element.dataset.profile !== undefined) {
@@ -1361,6 +1364,7 @@ function steerWaits() {
 
 async function steerChoose(element) {
   // A drafter or a target: the part that depends on them drawn again (the description stays).
+  $("steer-end").replaceChildren(); // the last click's end: its buttons are for its choices
   for (const button of element.parentElement.querySelectorAll("[data-pick]")) {
     button.setAttribute("aria-pressed", String(button === element));
   }
@@ -2426,7 +2430,10 @@ async function exportChat() {
 document.addEventListener("input", (event) => {
   if (event.target.id === "rename-text") renameWaits();
   if (event.target.id === "steer-name") steerNamed = event.target.value !== "";
-  if (["steer-text", "steer-name"].includes(event.target.id)) steerWaits();
+  if (["steer-text", "steer-name"].includes(event.target.id)) {
+    $("steer-end").replaceChildren(); // the last click's end: its buttons are for its text
+    steerWaits();
+  }
   if (event.target.id === "more-n") $("more-make").textContent = `Make ${event.target.value}`; // "Make 3", as Again's
 });
 
