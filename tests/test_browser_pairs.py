@@ -1060,7 +1060,9 @@ def during_a_reply(page) -> None:
         )
         page.click(control, force=True)
         assert page.text_content(line) == "Waits until the reply is done."
-    assert page.is_visible("#writing"), "the reply ended before the checks did"
+    # The view hides the thread, #writing with it, so the page's state says the reply runs.
+    running = page.evaluate("clarity.state?.running?.command")
+    assert running == "say", f"the reply ended before the checks did (running: {running})"
 
 
 def test_steer_waits_when_name_names_a_saved_pairs_file(steer_clarity, page):  # noqa: F811
