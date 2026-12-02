@@ -225,6 +225,23 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .cfoot .sp { flex: 1; }
 .cfoot .note { color: var(--ink); }
 .split { display: inline-block; width: 0; height: 1.1em; border-left: 2px solid var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 25%, transparent); vertical-align: -0.15em; margin: 0 1px; }
+/* Steer a model (v0.4.9 P1): the pairs editor, folded under the heading */
+#pairs .warn { margin: 0; color: var(--warn); font-size: 13px; }
+.pairs-own > summary { cursor: pointer; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+.pairs-own[open] > summary ~ * { margin-bottom: 10px; }
+.pairs-files, .pairs-name, .pairs-foot { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
+.pairs-files .btn { max-width: 100%; overflow-wrap: anywhere; }
+.pairs-l { font-size: 13px; color: var(--muted); margin-right: 4px; }
+.pairs-files .waits { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.pairs-at { display: inline-flex; align-items: center; gap: 2px; font: 13px var(--mono); color: var(--muted); min-width: 0; flex-wrap: wrap; }
+#pairs-name { width: 18ch; min-width: 0; max-width: 100%; padding: 4px 6px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13px var(--mono); }
+#pairs-text { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13px/1.5 var(--mono); resize: vertical; }
+.pairs-taken, .pairs-said { margin: 0; font-size: 13px; }
+.pairs-taken { color: var(--muted); }
+.pairs-said:empty { display: none; }
+.pairs-dirty { font-size: 13px; color: var(--muted); }
+.pairs-dirty::before { content: "● "; color: var(--accent); }
+.pairs-foot .waits { font-size: 12.5px; color: var(--muted); }
 @media (max-width: 700px) {
   .compare { padding: 10px 16px 24px 30px; }
   .cmp-heads { display: none; }

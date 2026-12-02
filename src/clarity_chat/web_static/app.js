@@ -330,6 +330,7 @@ async function draw(number) {
     // A refusal under a row and O1's words belong to the chat they came from (review, should 1).
     clarity.rowRefused = null;
     clarity.noEmbedder = false;
+    if (!$("pairs").hidden && clarity.state) closePairs(false); // another chat: show it
   }
   clarity.state = answer.result;
   if (openMenu && openMenu.menu.id === "picker-menu") hideMenu(false);
@@ -716,6 +717,10 @@ document.addEventListener("keydown", (event) => {
     closeCompare();
     return;
   }
+  if (event.key === "Escape" && $("pairs").contains(event.target)) {
+    closePairs();
+    return;
+  }
   if (!openMenu || !openMenu.menu.contains(event.target)) return;
   const items = itemsOf(openMenu.menu);
   const at = items.indexOf(event.target);
@@ -1052,6 +1057,98 @@ function closeCompare() {
   (button || $("message")).focus();
 }
 
+// Steer a model (v0.4.9 P1, decision 14): the `pairs` view in the thread's place, as
+// Compare. Back or Escape returns to where it was opened from. Unsaved text stays while the
+// page does: opening it again shows it as it was left, and only a reload loses it.
+let pairsOpener = null;
+
+async function drawPairs(name = null) {
+  // The view, with `name` open; false, with the sentence shown, when it can't be read.
+  try {
+    swap($("pairs"), await view("pairs", name ? { name } : {}));
+  } catch (error) {
+    notice("!", error.message);
+    return false;
+  }
+  docsLinks($("pairs"));
+  pairsBack();
+  pairsChanged();
+  return true;
+}
+
+function pairsBack() {
+  $("pairs-back-label").textContent = clarity.state?.conversation_id ? "Back to the chat" : "Back";
+}
+
+async function openPairs(opener) {
+  if (!$("compare").hidden) closeCompare();
+  if (!$("pairs-text") || !pairsDirty()) {
+    const open = $("pairs-name")?.defaultValue;
+    if (!(await drawPairs(open || null))) return;
+  }
+  pairsOpener = opener;
+  pairsBack();
+  $("threadarea").hidden = $("cpwrap").hidden = true;
+  $("pairs").hidden = false;
+  $("pairs-back").focus();
+}
+
+function closePairs(returnFocus = true) {
+  $("pairs").hidden = true;
+  $("threadarea").hidden = $("cpwrap").hidden = false;
+  if (returnFocus) (pairsOpener && pairsOpener.isConnected ? pairsOpener : $("message")).focus();
+}
+
+function pairsDirty() {
+  const name = $("pairs-name");
+  const text = $("pairs-text");
+  return name.value !== name.defaultValue || text.value !== text.defaultValue;
+}
+
+function pairsChanged() {
+  // State 37: "Not saved", Discard, and the Open list waits; state 38: a name that's taken.
+  const dirty = pairsDirty();
+  const name = $("pairs-name").value;
+  $("pairs-dirty").hidden = $("pairs-discard").hidden = !dirty;
+  for (const button of $("pairs").querySelectorAll("[data-action=pairs-open]")) {
+    if (dirty) {
+      button.setAttribute("aria-disabled", "true");
+      button.setAttribute("aria-describedby", "pairs-open-waits");
+    } else {
+      button.removeAttribute("aria-disabled");
+      button.removeAttribute("aria-describedby");
+    }
+  }
+  if (!dirty) $("pairs-open-waits")?.classList.add("vh");
+  const taken = $("pairs-taken");
+  const files = taken.dataset.files.split(" ");
+  taken.hidden = !name || name === $("pairs-name").defaultValue || !files.includes(name);
+  taken.textContent = taken.hidden ? "" : taken.dataset.taken.replace("{name}", () => name);
+  const save = $("pairs-save");
+  const waits = !name || !$("pairs-text").value.trim();
+  save.setAttribute("aria-disabled", String(waits));
+  if (!waits) $("pairs-save-waits").classList.add("vh");
+}
+
+async function savePairs() {
+  const save = $("pairs-save");
+  const name = $("pairs-name").value;
+  const text = $("pairs-text").value;
+  if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+    $("pairs-said").textContent = save.dataset.rule; // nothing sent: the name rule
+    return;
+  }
+  const answer = await command("pairs", `save ${name}\n${text}`);
+  if (answer.error) {
+    $("pairs-said").textContent = answer.error;
+    return;
+  }
+  const { saved, replaced } = answer.result;
+  if (!(await drawPairs(name))) return;
+  $("pairs-said").textContent = save.dataset[replaced ? "replaced" : "saved"].replace("{path}", () => saved);
+  $("pairs-save").focus();
+}
+
 // The side panel (C4a Settings, C4b Details): a view drawn beside the thread. It's drawn
 // again after every redraw, so its controls wait, or stop waiting, with the page.
 let panelOf = null; // { name, params, opener }
@@ -1334,6 +1431,7 @@ async function replay(call, button) {
 }
 
 document.addEventListener("input", (event) => {
+  if (event.target.closest("#pairs")) pairsChanged();
   const slider = event.target.closest('#panel input[type="range"]');
   if (slider) $(slider.dataset.mirror).value = slider.value; // the box follows the slider
 });
@@ -2178,6 +2276,15 @@ const THREAD = {
   },
   compare: (element, call) => openCompare(call),
   "compare-back": () => closeCompare(),
+  steer: () => openPairs($("clarity-button")),
+  "pairs-back": () => closePairs(),
+  "pairs-open": async (element) => {
+    if (await drawPairs(element.dataset.name)) $("pairs").querySelector("[aria-pressed=true]").focus();
+  },
+  "pairs-discard": async () => {
+    if (await drawPairs($("pairs-name").defaultValue || null)) $("pairs-text").focus();
+  },
+  "pairs-save": () => savePairs(),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;

@@ -47,6 +47,7 @@ from starlette.responses import (
 from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
+from clarity_chat import maker
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import visible_controls
@@ -520,6 +521,8 @@ def make_app(
             params: dict[str, str | None] = {"call": call}
             if request.path_params["name"] == "attach":
                 params.update(attach_params(request.query_params))
+            if request.path_params["name"] == "pairs":
+                params.update(pairs_params(request.query_params))
             if request.path_params["name"] == "picker":
                 params["library"] = request.query_params.get("library")
             try:
@@ -2140,9 +2143,31 @@ async def _pending(worker: Worker, params: dict[str, str | None]) -> str:
     return templates.get_template("pending.html").render(pending=state["pending"])
 
 
+def pairs_params(query: Any) -> dict[str, str | None]:
+    """/view/pairs' parameter: the pairs file to open, by a name the rule allows, or none."""
+    name = query.get("name")
+    if name is not None and not maker.STEM.fullmatch(name):
+        raise Refused(400, maker.NAME_RULE)
+    return {"name": name}
+
+
 async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
-    """Steer a model (v0.4.9 P1, decision 14): a view in the thread's place."""
-    return templates.get_template("pairs.html").render()
+    """Steer a model (v0.4.9 P1, decision 14): a view in the thread's place. The pairs
+    editor lists local/pairs/ from `/pairs` and opens a file from `/pairs NAME`; a refusal
+    of either shows above it, with the box empty."""
+    listed = await read_or_refusal(worker, "pairs", "")
+    files = listed["result"]["files"] if "result" in listed else []
+    opened = await read_or_refusal(worker, "pairs", params["name"]) if params["name"] else listed
+    error = listed.get("error") or opened.get("error")
+    result = opened.get("result") or {}
+    text = result.get("text")
+    return templates.get_template("pairs.html").render(
+        files=files,
+        name=result.get("name") if text is not None else "",
+        text=text or "",
+        problem=page_words(error) if error else None,
+        rule=maker.NAME_RULE,
+    )
 
 
 def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:

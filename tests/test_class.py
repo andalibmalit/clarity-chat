@@ -493,11 +493,11 @@ TERMINAL_ONLY = {
         "the page sends a name from /profiles"
     ),
     "/pairs takes a profile name from profiles/ or local/profiles/, not a path.": (
-        "no page sends /pairs yet; the Steering pairs page (v0.4.9 Part 2) sends a listed name"
+        "the page sends no profile to /pairs yet; P2 sends a listed name"
     ),
-    "Usage: /pairs [NAME [PROFILE]]": "no page sends /pairs yet; the page will send two names",
+    "Usage: /pairs [NAME [PROFILE]]": "the page sends /pairs, or one name the view checked",
     "Usage: /pairs save NAME, then the text on the next lines": (
-        "no page sends /pairs yet; the page's Save sends one checked name, then the text"
+        "the page's Save sends one checked name, then the text"
     ),
     "Usage: /vector make NAME PROFILE": (
         "no page sends /vector yet; the Steering pairs page's Make (Part 2) sends listed names"

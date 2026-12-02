@@ -110,6 +110,7 @@ def test_a_change_shows_not_saved_and_discard_restores(clarity, page, fetched_ro
     page.click("[data-action=pairs-open][data-name=brief]")
     until(page, lambda: page.input_value("#pairs-text") == TEXT, what="brief's text")
     assert page.is_hidden("#pairs-dirty") and page.is_hidden("#pairs-discard")
+    assert page.text_content("#pairs-back").strip() == "Back"  # still no chat, once redrawn
     page.fill("#pairs-text", TEXT + "# changed\n")
     assert page.is_visible("#pairs-dirty") and page.text_content("#pairs-dirty") == "Not saved"
     assert page.is_visible("#pairs-discard")  # state 37

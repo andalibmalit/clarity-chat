@@ -447,6 +447,19 @@ The context size comes from the profile's `ctx_size` or `server.toml` here too, 
 
 For `gemma-4-e4b`, the vector is made on the official weights and added to the Q4_0 file that profile runs. In one test the two followed a vector alike on the first token only ([the test](#make-a-steering-vector)); compare replies to see how it does. To steer the official weights instead, name `gemma-4-e4b-official` as the target: it holds about 15 GB on the GPU for the whole chat.
 
+## Write pairs on the page
+
+In the web interface, you can write a pairs file, or edit one in `local/pairs/`, without leaving the page. What a file holds is in [The pairs file](reference.md#the-pairs-file).
+
+1. Open the Clarity menu and choose **Steer a model**. It opens in the chat's place; **Back** or Escape returns to the chat.
+2. Open **Write or edit pairs yourself**. To edit a file, choose it under **Open**: its name and text fill the boxes exactly as saved.
+3. Type a name (letters, digits, `-` and `_`) and the pairs. If a file of that name exists, the page says that Save replaces it.
+4. Choose **Save**. Clarity writes `local/pairs/NAME.toml` exactly as typed and says whether it replaced a file. It saves a text that isn't a pairs file too, so you can check it in the terminal with `/pairs NAME`, which says what's wrong.
+
+Until you save, the page shows **Not saved**. **Discard changes** goes back to the saved file, and **Open** waits until you save or discard. Unsaved text stays while the page is open, even if you go back to the chat, but a reload loses it.
+
+To make a vector from the file, send `/vector make NAME PROFILE` in the terminal, or follow [Make a steering vector](#make-a-steering-vector).
+
 ## Make a steering vector
 
 A vector is one way to change how a model replies, and often not the best one. AxBench ([arXiv 2501.17148](https://arxiv.org/abs/2501.17148)), which tested steering on Gemma 2 (2B and 9B) with 500 concepts and an LLM judge, found that "for steering, … prompting outperforms all existing methods, followed by finetuning". Treat a vector as something to test.
