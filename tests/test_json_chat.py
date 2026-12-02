@@ -137,6 +137,8 @@ REFUSED = {
     "attach": "Attaching needs a chat-mode profile; text is in text mode.",
     "try": "Searching needs a chat-mode profile; text is in text mode.",  # N71 (surface C3)
     "vector": "Usage: /vector make NAME PROFILE",  # a make ends the chat: only its refusal here
+    "steer": "Usage: /steer NAME DRAFTER TARGET, then the description on the next lines; "
+    "or /steer NAME TARGET",  # a click ends the chat too
 }
 EVERY_COMMAND = [
     ("help", lambda s: ""),
@@ -171,6 +173,7 @@ EVERY_COMMAND = [
     ("profiles", lambda s: ""),
     ("pairs", lambda s: ""),
     ("vector", lambda s: ""),
+    ("steer", lambda s: ""),
     ("state", lambda s: ""),
     ("quit", lambda s: ""),
 ]

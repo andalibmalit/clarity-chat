@@ -505,6 +505,11 @@ TERMINAL_ONLY = {
     "/vector make takes a profile name from profiles/ or local/profiles/, not a path.": (
         "no page sends /vector yet; the Steering pairs page's Make (Part 2) sends listed names"
     ),
+    "Usage: /steer NAME DRAFTER TARGET, then the description on the next lines; or /steer NAME "
+    "TARGET": "no page sends /steer yet; the Steer a model page (Part 2) sends listed names",
+    "/steer takes profile names from profiles/ or local/profiles/, not paths.": (
+        "no page sends /steer yet; the Steer a model page (Part 2) sends listed names"
+    ),
     "Unknown command /. /help lists them.": "the page sends only commands in the table",
     "--attach names  twice. Name each file once.": "clarity chat --attach only",
     "Usage: /cancel": "the page sends none, or an upload ID",

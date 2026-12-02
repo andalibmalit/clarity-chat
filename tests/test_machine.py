@@ -122,6 +122,9 @@ NOT_RULES = {
     "vector": "a make needs a Transformers model, which the fake backend can't run; "
     "tests/test_vector_make_command.py checks that a refused make changes nothing and that "
     "an ended chat resumes and replays Identical",
+    "steer": "one click drafts in a new chat, makes a vector on a Transformers model and opens "
+    "a steered chat; tests/test_steer_command.py checks that a refused click changes nothing "
+    "and that the draft chat resumes and replays Identical",
     "export": "writes a copy of the log for Inspect; no guarantee here speaks of the copy",
     "help": "lists the commands; it reads and changes no chat",
     "quit": "ends the terminal's loop; the session has nothing to check after it",

@@ -185,6 +185,16 @@ def fake_fetch(root: Path, name: str = "tiny") -> Path:
     return weights
 
 
+def by_backend(session, llama_cpp):
+    """`session` with `llama_cpp` (a fake) for its llama.cpp profiles, and the real backend
+    for its Transformers ones: one click drafts and chats on the fake, and makes on the real
+    model (v0.4.9 O3). `fixed_backend` would give every profile the fake."""
+    session.backend.close()
+    session.backends[("llama.cpp", None)] = llama_cpp
+    session.backend = llama_cpp
+    return session
+
+
 @pytest.fixture
 def repo_around(root: Path) -> str:
     """root as a git repository with one commit, as ~/Clarity is a clone: a folder in it
