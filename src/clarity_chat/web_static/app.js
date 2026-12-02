@@ -338,9 +338,12 @@ async function draw(number) {
   clarity.state = answer.result;
   if (openMenu && openMenu.menu.id === "picker-menu") hideMenu(false);
   openPop = null; // the thread's popovers are drawn again, closed
+  const kept = openList; // the Replies pop-out stays open, under its reply's new toolbar
+  const keptFocus = kept && kept.box.contains(document.activeElement) ? document.activeElement : null;
   openList = null;
   swap($("thread"), thread, alertOnce);
   rove($("thread"));
+  if (kept) keepReplies(kept.box, keptFocus);
   follow();
   if (clarity.differOpen) showDiffer(true);
   for (const key of clarity.foundOpen) showFound(key, true);
@@ -789,6 +792,7 @@ async function write(name, args, keep = null, from = null) {
   // focus stays there; otherwise it goes to Stop while it writes, then to the new reply's
   // toolbar, on the button that started it (`from`; V3Writing, V3Access).
   notice(null, null);
+  closeReplies(false); // it lists the replies this changes
   const before = failedShown();
   clarity.sending = true;
   clarity.failedCall = null;
@@ -1025,11 +1029,32 @@ async function openReplies(button) {
     return;
   }
   rove(box);
+  // A redraw while its view came took the button out of the page: use the one drawn now.
+  if (!button.isConnected) button = repliesButton(call);
+  if (!button) return;
   button.closest(".tb").after(box);
   button.setAttribute("aria-expanded", "true");
   openList = { button, box };
   box.scrollIntoView({ block: "nearest" }); // the thread scrolls to show all of it
   (box.querySelector(".go") || box.querySelector("#more-n") || box.querySelector("button")).focus();
+}
+
+function repliesButton(call) {
+  // The Replies button of the reply with this call, as the thread is drawn now, or null.
+  const buttons = $("thread").querySelectorAll("[data-action=replies]");
+  return [...buttons].find((button) => button.closest("[data-call]").dataset.call === call) || null;
+}
+
+function keepReplies(box, focus) {
+  // After a redraw (a reply's last one can land just after you press Replies; CI run
+  // 46847012284), the pop-out goes back under its reply's toolbar, with the focus it had.
+  // A reply no longer drawn (another one picked, or a command running) leaves it closed.
+  const button = repliesButton(box.dataset.call);
+  if (!button) return;
+  button.closest(".tb").after(box);
+  button.setAttribute("aria-expanded", "true");
+  openList = { button, box };
+  if (focus) focus.focus();
 }
 
 function closeReplies(returnFocus) {
