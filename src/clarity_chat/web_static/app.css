@@ -264,7 +264,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .pairs-none, .pairs-check p, .pairs-saved, .pairs-each { margin: 0; font-size: 13px; }
 .pairs-none, .pairs-saved { color: var(--muted); }
 .pairs-check .pairs-about { color: var(--muted); font-style: italic; }
-.pairs-rows { max-height: 360px; overflow: auto; margin-top: 6px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.pairs-rows { overflow-x: auto; margin-top: 6px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
 .pairs-row + .pairs-row { border-top: 1px solid var(--rule); }
 .pairs-row > summary { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
 .pairs-where { color: var(--muted); }
