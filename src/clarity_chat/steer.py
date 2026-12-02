@@ -115,7 +115,9 @@ def steered_profile_text(
     line replaced (or one added first), steering_scale added under [settings] (or the
     table added), and a [steering] table appended. Loaded back and compared with the
     target, so a copy that would read differently is refused here, before anything is made.
-    `digest` may be a placeholder, so the check step can try it before the make."""
+    `digest` may be a placeholder, so the first checks can try it before the draft. The check
+    step doesn't try it again: only the description differs, and joined and toml_string
+    always write one that loads."""
 
     def refused(reason: str) -> ConfigError:
         return ConfigError(f"{target.name} can't be copied into a steered profile: {reason}.")
@@ -308,9 +310,7 @@ class Checked:
     drafter: str | None
     target: Profile
     maker: Profile
-    from_file: bool
     reply: Any  # the chat's reply the second form goes on from, if it does
-    vector: str  # local/vectors/NAME-MAKER.gguf
     block: int
     prepared: Any
 
@@ -327,7 +327,7 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         )
     ok = first_checks(c, words, emit)
     session, root = c.session, c.session.root
-    pairs_file, vector = f"local/pairs/{ok.name}.toml", ok.vector
+    pairs_file = f"local/pairs/{ok.name}.toml"
 
     def step(name: str, **extra: Any) -> None:
         with c.progress:
@@ -357,8 +357,6 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             limit = call["settings"]["max_tokens"]["value"]
             pairs = mk.check_draft(reply.text, call["stop_type"], limit, call["flags"])
         mk.render_pairs(ok.prepared, pairs, session.ctx_size_for(ok.prepared.profile).value)
-        said = steered_description(vector, pairs_file, ok.maker.name, pairs.description)
-        steered_profile_text(root, ok.target, vector, "0" * 64, ok.block, STRENGTH, said)
     except ConfigError as e:
         if reply is None:
             raise
@@ -424,9 +422,7 @@ def drafted(c: Commands, drafter: str, description: str, emit: Emit) -> Any:
     ]:  # as a new chat says them
         emit({"event": "notice", "text": line})
     emit({"event": "steer", "step": "draft", "conversation_id": started["conversation_id"]})
-    cancel = c.cancel_event
-    if cancel is not None and cancel.is_set():  # Stop while the model loaded (state 71)
-        stopped_drafting()
+    cancel = c.cancel_event  # a Stop while the model loaded is said by say (state 71)
     session = c.session
     try:
         result = c.call(emit, lambda **kw: session.say(mk.fill(description), **kw))
@@ -486,7 +482,6 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
             )
     if drafter is not None and load_profile(root, drafter, session.defaults).mode != "chat":
         raise ConfigError(f"{drafter} is in text mode; a draft needs a chat-mode profile.")
-    vector = mk.vector_path(root, name, maker.name).relative_to(root).as_posix()
     steered_profile_text(root, target, vector, "0" * 64, 1, STRENGTH, "A placeholder.")
     found = gathered(c, maker, drafter, target)
     if found.missing:
@@ -498,7 +493,7 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
     # The readout's middle block, which G10 kept (block 21 on E4B).
     block = steering.size_section(config)["num_hidden_layers"] // 2
-    return Checked(name, drafter, target, maker, from_file, reply, vector, block, prepared)
+    return Checked(name, drafter, target, maker, reply, block, prepared)
 
 
 class Gathered(NamedTuple):
