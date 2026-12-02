@@ -2273,8 +2273,16 @@ async def steer_top(
             "stopped": steer.STOPPED_DRAFTING,
         }
     rows = (await result_of(worker, "profiles"))["profiles"]
-    # A name with a space would split /steer's arguments, so it isn't offered.
-    chats = [r for r in rows if r["mode"] == "chat" and not r["error"] and " " not in r["name"]]
+    # Only names /steer can take: whitespace would split its arguments, and the view answers
+    # 400 to a name that isn't a profile name (a leading dot, say) once it's chosen.
+    chats = [
+        r
+        for r in rows
+        if r["mode"] == "chat"
+        and not r["error"]
+        and is_profile_name(r["name"])
+        and len(r["name"].split()) == 1
+    ]
     top: dict[str, Any] = {"running": False, "rule": maker.NAME_RULE, "description": ""}
     top |= {"steps": STEER_STEPS, "at": 0, "stopped": steer.STOPPED_DRAFTING}  # for the page
     asked: list[str | None] = [None, None, None]
@@ -2294,8 +2302,8 @@ async def steer_top(
             name = words[0] if words else ""
             pairs = worker.commands.session.root / "local" / "pairs" / f"{name}.toml"
             here = ended_on is not None and ended_on == state["conversation_id"]
-            # Two words on the chat it ended on: Draft again, whose drafter is that chat's
-            drafter = words[1] if len(words) == 3 else state["profile"] if here else None
+            # Two words: Draft again, whose drafter is the open chat's profile
+            drafter = words[1] if len(words) == 3 else state["profile"]
             asked = [drafter, words[-1] if words else None, None]
             top |= {
                 "said": page_words(answer["error"]),

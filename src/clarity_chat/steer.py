@@ -250,9 +250,9 @@ def taken(path: str) -> str:
 
 def taken_names(root: Path, maker: str, target: str) -> list[str]:
     """The names one click with a drafter refuses as taken for this maker and target: a
-    pairs file, a vector or its record, or the steered profile (decision 20). In lower case,
-    since a Mac's disk takes Brief.toml for brief.toml; read through no link, as the click
-    writes through none."""
+    pairs file, a vector or its record, or the steered profile, none of which it replaces.
+    In lower case, since a Mac's disk takes Brief.toml for brief.toml; read through no link,
+    as the click writes through none."""
     for folder in ("pairs", "vectors", "profiles"):
         mk.local_folder(root, folder)
     found = {p.stem for p in (root / "local" / "pairs").glob("*.toml")}
