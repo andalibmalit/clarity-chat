@@ -561,7 +561,9 @@ def ready(part: str) -> str:
 LEAD = (
     "Describe how you want replies to change. Clarity asks a model on your computer to write "
     "example pairs, checks them, makes a steering vector from them and opens a chat steered "
-    "with it. Each step is saved, and you can open it afterwards."
+    "with it. It saves the pairs in local/pairs/, the vector in local/vectors/ and the steered "
+    "profile in local/profiles/; the draft chat stays in Chats. When it's done, Read the pairs "
+    "opens the pairs."
 )
 PLAN_LINE = "Makes local/pairs/{name}.toml, a vector on hf-chat, and the profile {name}-chat."
 
@@ -685,7 +687,7 @@ def test_the_shipped_makers_line_gives_the_minutes_and_a_small_macs_memory(steer
     monkeypatch.setattr(steer, "SHIPPED_PAIR", ("tiny", "tiny"))  # hf-chat's model, as Gemma's
     monkeypatch.setattr(steer, "memory_gb", lambda: 16)
     line = ready(steer_part(raw_view(client).text))
-    assert f'data-line="{PLAN_LINE} It takes about 2 minutes."' in line
+    assert f'data-line="{PLAN_LINE} It takes 2 to 10 minutes."' in line
     assert "This Mac has 16 GB of memory. Making a vector for Gemma takes about 15 GB" in line
 
 
@@ -801,6 +803,10 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
         "A chat on brief-chat, steered by a vector made from 8 pairs a model wrote for your "
         "description. Read the pairs:" in done
     )
+    assert (
+        "To see the difference, send a message, then choose Off (0) under steering_scale in "
+        "Settings, open Replies under the reply and use “Again with the same seed(s)”." in done
+    ), "the notice names controls the page doesn't show"
     assert "Useful strengths are a narrow band" in done and "In the guide" not in done
     assert "steer-said" not in part and part.split("</textarea>")[0].endswith("\n")  # fresh
     again = steer_part(raw_view(client).text)
@@ -834,7 +840,7 @@ def test_with_a_chat_open_the_shipped_makers_line_still_gives_the_minutes(steer_
     monkeypatch.setattr(steer, "SHIPPED_PAIR", ("tiny", "tiny"))
     assert post(client, "profile", "chat").json()["result"]
     line = ready(steer_part(raw_view(client).text))
-    ends = "It ends your open chat (it stays in Chats) and takes about 2 minutes."
+    ends = "It ends your open chat (it stays in Chats) and takes 2 to 10 minutes."
     assert f'data-line="{PLAN_LINE} {ends}"' in line, "no minutes with a chat open"
 
 

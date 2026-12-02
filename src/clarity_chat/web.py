@@ -2345,15 +2345,15 @@ async def steer_top(
     except (ConfigError, BackendError) as e:
         top["problem"] = page_words(str(e))
         return top
-    minutes = made_on.model == steer.SHIPPED_PAIR[0]  # G10: about 2 minutes on Gemma
+    minutes = made_on.model == steer.SHIPPED_PAIR[0]  # measured only on Gemma's pair
     line = f"Makes local/pairs/{{name}}.toml, a vector on {made_on.name}, and the profile "
     line += f"{{name}}-{target}."
     if state["conversation_id"]:
         line += " It ends your open chat (it stays in Chats)"
-        line += " and takes about 2 minutes." if minutes else "."
+        line += " and takes 2 to 10 minutes." if minutes else "."
         top["ended"] = ended_line(state["title"], "{drafter}")
     elif minutes:
-        line += " It takes about 2 minutes."
+        line += " It takes 2 to 10 minutes."
     return top | {"line": line, "missing": found.missing, "note": found.note}
 
 

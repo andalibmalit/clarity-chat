@@ -297,7 +297,7 @@ def test_everything_missing_is_refused_at_once_with_the_roots_commands(
     finally:
         c.session.close()
     assert said.splitlines() == [
-        "Before the first click, this needs a one-time setup (3.0 GB to download). Quit "
+        "Before the first click, this needs a one-time setup (3.0 GB to download on a Mac). Quit "
         "Clarity, then run in a terminal:",
         f"cd {shlex.quote(str(steering))}",
         "uv sync --locked --inexact --no-dev --extra hf",

@@ -321,7 +321,8 @@ def setup_lines(root: Path, fetch: str | None, torch: bool) -> list[str]:
     total is left out when a size isn't known."""
     size = download_gb(root, fetch) if fetch else 0.0
     total = None if size is None else size + (0.0 if torch else TORCH_GB)
-    amount = "" if total is None else f" ({total:.1f} GB to download)"
+    mac = "" if torch else " on a Mac"  # torch's wheel is the Mac's; Linux's is larger
+    amount = "" if total is None else f" ({total:.1f} GB to download{mac})"
     return [
         f"Before the first click, this needs a one-time setup{amount}. Quit Clarity, then run "
         "in a terminal:",
