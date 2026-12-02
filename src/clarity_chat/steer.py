@@ -223,7 +223,10 @@ def differences(target: Profile, copy: Profile) -> list[str]:
 
 # --- /steer (O3) ------------------------------------------------------------------------------
 
-STRENGTH = 1.0  # the written steering_scale, until G10's ruling
+# The written steering_scale. In v0.4.9's G10 run (Gemma 4 E4B, block 21), brevity, formal and
+# cheerful steered visibly at 1.0 on the Q4_0 file and the official weights; at 2.0, brevity's
+# replies already broke into fragments.
+STRENGTH = 1.0
 TORCH_GB = 0.15  # `--extra hf`'s download: uv.lock's torch wheel for macOS (139 MB) and its deps
 SYNC = "uv sync --locked --inexact --no-dev --extra hf"  # keeps a setup install's packages
 
@@ -471,7 +474,8 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     maker_weights, target_weights = gathered(c, maker, drafter, target, emit)
     config = matched(maker, maker_weights, target, target_weights)
     prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
-    block = steering.size_section(config)["num_hidden_layers"] // 2  # the readout's middle
+    # The readout's middle block, which G10 kept (block 21 on E4B).
+    block = steering.size_section(config)["num_hidden_layers"] // 2
     return Checked(name, drafter, target, maker, from_file, reply, vector, block, prepared)
 
 
