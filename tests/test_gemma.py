@@ -725,8 +725,13 @@ def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, ke
                 c.run("set", "max_tokens 256", quiet)
                 call = c.run("say", message, quiet)["call"]
                 checks_ok(call)
-                if scale:
-                    assert call["checks"]["steering"]["ok"], call["checks"]["steering"]
+                if scale:  # llama.cpp checks steering once, at the start
+                    check = (
+                        "steering_start"
+                        if call["backend"]["backend"] == "llama.cpp"
+                        else "steering"
+                    )
+                    assert call["checks"][check]["ok"], call["checks"][check]
                 replies[f"{target} at {scale:g}", message] = call["output_text"]
                 ids[target, scale, message] = call["prompt_ids"]
     finally:
