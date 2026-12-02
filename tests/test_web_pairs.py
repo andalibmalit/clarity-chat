@@ -582,6 +582,21 @@ def test_the_top_leads_with_one_click_and_its_choices(steer_page):
     assert 'data-pick="hf-chat" aria-pressed="true"' in chosen.split('id="steer-change"')[1]
 
 
+def test_names_taken_for_the_target_are_listed_for_names_fill(steer_page):
+    client, root, _ = steer_page
+    for path in (
+        "local/pairs/brief.toml",
+        "local/profiles/terse-chat.toml",  # chat's steered profile
+        "local/profiles/other-drafter.toml",  # another target's: not taken for chat
+        "local/vectors/plain-hf-chat.json",  # a vector record on chat's maker
+        "local/vectors/loud-tiny.gguf",  # another maker's: not taken
+    ):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("", encoding="utf-8")
+    taken = 'data-taken="brief hf plain terse"'  # hf: the project's own hf-chat profile
+    assert taken in ready(steer_part(raw_view(client).text))
+
+
 def test_steer_says_what_it_writes_and_that_it_ends_an_open_chat(steer_page):
     client, _, _ = steer_page
     line = ready(steer_part(raw_view(client).text))

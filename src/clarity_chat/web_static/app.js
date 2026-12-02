@@ -1321,7 +1321,10 @@ function steerSlug(text) {
     if (next.length > 32) break;
     name = next;
   }
-  return name;
+  const taken = new Set($("steer-ready").dataset.taken.split(" "));
+  const base = name;
+  for (let n = 2; name && taken.has(name); n++) name = `${base.slice(0, 31 - String(n).length)}-${n}`;
+  return name; // Name skips a name one click would refuse as taken
 }
 
 const steerPick = (action) => $("steer").querySelector(`[data-action=${action}][aria-pressed=true]`)?.dataset.pick || "";

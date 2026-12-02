@@ -245,6 +245,20 @@ def taken(path: str) -> str:
     return f"{path} exists. Choose another name: one click never replaces a file."
 
 
+def taken_names(root: Path, maker: str, target: str) -> list[str]:
+    """The names one click with a drafter refuses as taken for this maker and target: a
+    pairs file, a vector or its record, or the steered profile (decision 20)."""
+    found = {p.stem for p in (root / "local" / "pairs").glob("*.toml")}
+    for suffix in (".gguf", ".json"):
+        found |= {
+            p.name[: -len(f"-{maker}{suffix}")]
+            for p in (root / "local" / "vectors").glob(f"*-{maker}{suffix}")
+        }
+    for folder in (root / "profiles", root / "local" / "profiles"):
+        found |= {p.name[: -len(f"-{target}.toml")] for p in folder.glob(f"*-{target}.toml")}
+    return sorted(found)
+
+
 def torch_installed() -> bool:
     """Whether torch can be imported, without importing it."""
     return importlib.util.find_spec("torch") is not None

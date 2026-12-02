@@ -599,6 +599,17 @@ def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page
     assert page.is_visible("#drawer .crow:has-text('Name a fruit.')")  # the ended chats
 
 
+def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
+    redirect, root, _, _ = steer_clarity
+    (root / "local" / "pairs").mkdir(parents=True, exist_ok=True)
+    (root / "local" / "pairs" / "brief.toml").write_text("", encoding="utf-8")
+    page.goto(redirect)
+    steer(page)
+    page.fill("#steer-text", "Brief, please.")
+    until(page, lambda: page.input_value("#steer-name") == "brief-2", what="Name, past brief")
+    assert page.text_content("#steer-as") == "Steers chat as brief-2."
+
+
 def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # noqa: F811
     redirect, _, backend, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
