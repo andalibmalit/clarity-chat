@@ -2439,13 +2439,18 @@ async function exportChat() {
 }
 
 document.addEventListener("input", (event) => {
-  if (event.target.id === "rename-text") renameWaits();
+  // On the way down, before the pairs view's own listener calls steerWaits: run first, it
+  // would put the description's name over the one you typed, as steerNamed wasn't yet set.
   if (event.target.id === "steer-name") steerNamed = event.target.value !== "";
   if (["steer-text", "steer-name"].includes(event.target.id)) {
     $("steer-end").replaceChildren(); // the last click's end: its buttons are for its text
     steerEdited = true;
     steerWaits();
   }
+}, true);
+
+document.addEventListener("input", (event) => {
+  if (event.target.id === "rename-text") renameWaits();
   if (event.target.id === "more-n") $("more-make").textContent = `Make ${event.target.value}`; // "Make 3", as Again's
 });
 
