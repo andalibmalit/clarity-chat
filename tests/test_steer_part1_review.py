@@ -15,6 +15,7 @@ from clarity_chat.profiles import ConfigError
 from tests import test_steer_command, test_vector_make, test_vector_make_command
 from tests.test_pairs_command import commands as pairs_commands
 from tests.test_pairs_command import symlink
+from tests.test_pairs_command import terminal as pairs_terminal
 from tests.test_steer_command import (
     DESCRIPTION,
     DRAFT,
@@ -360,3 +361,50 @@ def test_a_profile_with_crlf_line_endings_is_copied(tmp_path):
     assert steered.raw_settings == target.raw_settings | {"steering_scale": 1.5}
     assert steered.description == "Steered: made up."
     assert fields(steered) == fields(target)
+
+
+# --- Finding 7: state 57's lines and state 69's sentence, as P5 needs them --------------------
+
+NOTE = "A made-up note on the weights."
+
+
+def test_the_weights_sentence_has_its_own_key_and_the_terminal_says_it(
+    steering, chat_tokenizer, monkeypatch
+):
+    test_steer_command.patch(monkeypatch, "weights_note", lambda maker, target: NOTE)
+    c, _ = chain(steering, chat_tokenizer, DRAFT)
+    try:
+        result = click(c, f"brief drafter chat\n{test_steer_command.DESCRIPTION}", quiet)
+    finally:
+        c.session.close()
+    assert result.get("weights_note") == NOTE
+    assert NOTE not in result["warnings"]
+    c, _ = chain(steering, chat_tokenizer, DRAFT)
+    try:
+        said = pairs_terminal(c, f"/steer again drafter chat\n{test_steer_command.DESCRIPTION}")
+    finally:
+        c.session.close()
+    assert f"{NOTE}\n" in said and f"! {NOTE}" not in said
+
+
+def test_gathered_returns_whats_missing_without_refusing(steering, chat_tokenizer, monkeypatch):
+    from clarity_chat import steer
+    from clarity_chat.profiles import load_profile
+
+    test_steer_command.patch(monkeypatch, "torch_installed", lambda: False)
+    test_steer_command.patch(monkeypatch, "memory_gb", lambda: 8)
+    test_steer_command.patch(monkeypatch, "memory_note", lambda model: NOTE)
+    c, _ = chain(steering, chat_tokenizer)
+    try:
+        defaults = c.session.defaults
+        target = load_profile(steering, "chat", defaults)
+        maker_profile = steer.maker_for(steering, target, defaults)
+        try:
+            found = steer.gathered(c, maker_profile, "drafter", target, quiet)
+        except ConfigError as e:
+            pytest.fail(f"gathered refused instead of returning its lines: {e}")
+    finally:
+        c.session.close()
+    assert found.missing[0].startswith("Before the first click, this needs a one-time setup")
+    assert found.missing[-2:] == ["Start Clarity again.", NOTE]
+    assert found.note == NOTE
