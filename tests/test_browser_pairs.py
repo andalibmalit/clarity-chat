@@ -12,17 +12,21 @@ from __future__ import annotations
 
 import pytest
 
-from clarity_chat import profiles
+from clarity_chat import maker, profiles
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
     chat_on,
     clarity,
     open_clarity,
+    open_drawer,
+    say,
     served,
+    settled,
     until,
 )
 from tests.test_maker_render import PAIRS, hf_root, profile
+from tests.test_web_pairs import ENDS, MADE_FACTS, MAKES, PICKER, READING, StubMake
 
 pytestmark = pytest.mark.browser
 
@@ -298,3 +302,151 @@ def test_a_file_that_isnt_toml_shows_its_problem_under_the_box(clarity, page, fe
     problem = page.text_content("#pairs-check")
     assert problem.startswith("! local/pairs/notes.toml isn't a TOML file: ")
     assert page.locator("[data-action=pairs-profile]").count() == 0
+
+
+# --- P3: Make (decisions 8 to 10, states 42 to 47). The make's read is stubbed (StubMake):
+# CI's browser jobs have no torch. Its reads, ends and files are tested offline.
+
+
+@pytest.fixture
+def make_clarity(root, chat_tokenizer):
+    """hf_clarity with a reply to give: (the redirect file, the root, the backend)."""
+    hf_root(root)
+    profile(root, extra="ctx_size = 256")
+    saved_file(root, "brief", PAIRS)
+    backend = FakeBackend([" A pear."], tokenizer=chat_tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    profiles.set_hint_folder(root)
+    try:
+        for _, redirect in served(root, session):
+            yield redirect, root, backend
+    finally:
+        profiles.set_hint_folder(None)
+
+
+def ready_to_make(page) -> None:
+    """Steer a model, brief open, hf-chat chosen: Make can run (state 42)."""
+    steer(page)
+    unfold(page)
+    page.click("[data-action=pairs-open][data-name=brief]")
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="brief's text")
+    choose(page, "hf-chat")
+
+
+def chatted(page, redirect) -> None:
+    chat_on(page, redirect)
+    say(page, "Name a fruit.")
+    settled(page)
+
+
+ENDED = "Your chat “Name a fruit.” was ended to load tiny. It's in Chats."
+
+
+def test_make_with_a_chat_open_ends_it_and_draws_the_readout(
+    make_clarity, page, browser_name, monkeypatch
+):  # noqa: E501
+    redirect, root, _ = make_clarity
+    stub = StubMake(root)
+    monkeypatch.setattr(maker, "make_vector", stub)
+    if browser_name == "chromium":
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    chatted(page, redirect)
+    ready_to_make(page)
+    assert f"{MAKES} {ENDS}" in page.text_content("#pairs-make")  # state 42
+    assert page.text_content("#pairs-make-line") == f"{MAKES} {ENDS}"
+    page.click("#pairs-make-button")
+    page.wait_for_selector("#pairs-made")  # state 45
+    made = page.text_content("#pairs-made")
+    assert "Made local/vectors/brief-hf-chat.gguf from 8 pairs in 1 s" in made
+    assert ENDED in made and maker.LEGEND in made and MADE_FACTS in made and PICKER in made
+    assert page.locator("#pairs-made tbody tr").count() == 3
+    assert page.is_visible("#pairs") and page.is_hidden("#pairs-making")
+    assert page.text_content("#pairs-back").strip() == "Back"  # no chat now
+    page.click("#pairs-made [data-copy]")
+    page.wait_for_selector("#pairs-made .copied:has-text('Copied')")
+    if browser_name != "webkit":  # WebKit won't let the test read it back (see test_browser)
+        assert page.evaluate("navigator.clipboard.readText()") == stub.snippet
+    page.click("#pairs-back")
+    assert page.is_visible("#threadarea") and page.locator("#thread .turn").count() == 0
+    assert page.is_disabled("#message")  # the first screen: no chat open
+    open_drawer(page)
+    assert page.is_visible("#drawer .crow:has-text('Name a fruit.')")  # in Chats
+
+
+@pytest.mark.parametrize("where", ["start", "read"])
+def test_stop_during_a_make_writes_nothing(make_clarity, page, monkeypatch, where):
+    redirect, root, _ = make_clarity
+    stub = StubMake(root, hold=where)
+    monkeypatch.setattr(maker, "make_vector", stub)
+    open_clarity(page, redirect)
+    ready_to_make(page)
+    page.click("#pairs-make-button")
+    until(page, stub.waiting.is_set, what="the make held")
+    assert page.is_visible("#pairs-making") and READING in page.text_content("#pairs-making")
+    if where == "read":  # the count moves
+        until(page, lambda: page.text_content("#pairs-making-count") == "2 of 16", what="2 of 16")
+    page.click("[data-action=pairs-profile][data-reads=hf-chat]", force=True)  # it waits
+    assert page.is_visible("#pairs-making-waits")
+    assert page.text_content("#pairs-making-waits") == "Waits until the vector is made."
+    assert page.evaluate("document.getElementById('pairs-text').readOnly")
+    page.click("#pairs-stop")
+    if where == "start":  # decision 10: it can't act while the model loads
+        assert page.is_visible("#pairs-stop-note")
+        assert page.text_content("#pairs-stop-note") == "Stops once the model has started."
+        stub.go.set()
+    page.wait_for_selector("#pairs-make-said:has-text('Stopped: no vector was written.')")
+    assert page.is_visible("#pairs-make-button") and page.is_hidden("#pairs-making")
+    assert not (root / "local" / "vectors" / "brief-hf-chat.gguf").exists()
+
+
+def test_a_reload_during_a_make_opens_on_it(make_clarity, page, monkeypatch):
+    redirect, root, _ = make_clarity
+    stub = StubMake(root, hold="read")
+    stub.pace = 0.3
+    monkeypatch.setattr(maker, "make_vector", stub)
+    chatted(page, redirect)
+    ready_to_make(page)
+    page.click("#pairs-make-button")
+    until(page, stub.waiting.is_set, what="the make held")
+    page.reload()
+    page.wait_for_selector("body[data-page=ready]")
+    page.wait_for_selector("#pairs:not([hidden]) #pairs-making:not([hidden])")  # state 47
+    assert READING in page.text_content("#pairs-making")
+    assert page.text_content("#pairs-making-count") == ""  # the count from the next step
+    assert page.is_visible(f"#pairs-ended:text-is('{ENDED}')")
+    assert page.is_hidden("#picker-menu")  # not the first screen's picker over it
+    stub.go.set()
+    until(
+        page,
+        lambda: (
+            page.text_content("#pairs-making-count").endswith(" of 16")
+            or page.is_visible("#pairs-made")
+        ),
+        what="the next step",
+    )
+    page.wait_for_selector("#pairs-made")  # drawn once the make ends
+
+
+def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity, page, monkeypatch):  # noqa: E501
+    redirect, root, backend = make_clarity
+    stub = StubMake(root)
+    monkeypatch.setattr(maker, "make_vector", stub)
+    chat_on(page, redirect)
+    ready_to_make(page)
+    page.fill("#pairs-text", PAIRS + "# One more line.\n")
+    assert page.get_attribute("#pairs-make-button", "aria-disabled") == "true"
+    page.click("#pairs-make-button", force=True)
+    assert page.is_visible("#pairs-make-waits")
+    assert page.text_content("#pairs-make-waits") == "Waits until you save or discard your changes."
+    assert page.is_hidden("#pairs-making")
+    page.click("#pairs-back")
+    backend.replies = [" One two three four five six seven eight nine ten eleven twelve."]
+    backend.piece_delay = 0.3
+    say(page, "Count.")
+    page.wait_for_selector("#writing:has-text('two')")
+    steer(page)  # the unsaved text, as it was left
+    page.fill("#pairs-text", PAIRS)  # saved again
+    assert page.get_attribute("#pairs-make-button", "aria-disabled") == "true"
+    page.click("#pairs-make-button", force=True)
+    assert page.text_content("#pairs-make-waits") == "Waits until the reply is done."
+    assert page.is_hidden("#pairs-making") and not stub.waiting.is_set()

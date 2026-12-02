@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import html
+import re
+import threading
 import time
 
 import pytest
 from starlette.testclient import TestClient
 
 from clarity_chat import maker, web
+from clarity_chat.backends import BackendError
+from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.test_maker_render import PAIRS, hf_root, profile
 from tests.test_pairs_command import LIST
+from tests.test_vector_make_command import project, scratch  # noqa: F401 - fixtures, by name
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET
 from tests.test_web import command as post
 
@@ -275,3 +280,240 @@ def test_g9_1024_pairs_render_in_time(hf_page):
     print(f"G9: 1,024 pairs drawn in {seconds:.2f} s")
     assert "pairs-check" in fragment and 'role="alert"' not in fragment  # it passes
     assert len(rows(fragment)) == 1024 and len(shown_prompts(fragment)) == 2048
+
+
+# --- P3: Make (decisions 8 to 10, states 42 to 47) -------------------------------------------
+
+MAKES = (
+    "Makes local/vectors/brief-hf-chat.gguf and its record, reading 16 prompts with tiny on cpu."
+)
+ENDS = "Clarity keeps one model loaded, so this ends your open chat. It stays in Chats."
+READING = "Reading 16 prompts (8 pairs) with tiny on cpu…"
+EXISTS = (
+    "local/vectors/brief-hf-chat.gguf exists. Its lines to add are in its record beside it, "
+    "local/vectors/brief-hf-chat.json."
+)
+MADE_FACTS = "These are facts about the pairs, not a score."
+PICKER = "Then choose that profile in the picker to start a steered chat."
+
+
+class StubMake:
+    """`maker.make_vector` without a model: it says state 25's line, starts nothing, steps
+    through the reads as the real one reports them, and writes a made-up vector. `hold`
+    keeps it at "start" (the model loading, before `on_started`) or "read" (after the first
+    step) until `go` is set or, reading, until a Stop. `fail` ends it as a make can end."""
+
+    def __init__(self, root, hold: str | None = None, fail: Exception | None = None) -> None:
+        self.root, self.hold, self.fail = root, hold, fail
+        self.go, self.waiting = threading.Event(), threading.Event()
+        self.pace = 0.0  # seconds between steps, so a page sees the count move
+        self.snippet = '[steering]\nfile = "local/vectors/brief-hf-chat.gguf"\nlayers = [2]'
+
+    def __call__(self, session, path, name, *, say, on_progress, cancel, pairs, on_started):
+        say(READING)
+        if cancel.is_set():
+            raise ConfigError(maker.STOPPED)
+        if self.hold == "start":  # loading: a Stop now acts once the model has started
+            self.waiting.set()
+            self.go.wait(20)
+        ended = on_started()
+        for k in (2, 4, 5, 7, 8, 10, 12, 13, 15, 16):
+            if cancel.is_set():
+                raise ConfigError(maker.STOPPED)
+            on_progress(k, 16)
+            time.sleep(self.pace)
+            if k == 2 and self.hold == "read":
+                self.waiting.set()
+                for _ in range(400):
+                    if self.go.is_set() or cancel.is_set():
+                        break
+                    time.sleep(0.05)
+        if self.fail is not None:
+            raise self.fail
+        vectors = self.root / "local" / "vectors"
+        vectors.mkdir(parents=True, exist_ok=True)
+        (vectors / "brief-hf-chat.gguf").write_bytes(b"made up")
+        return maker.Made(
+            vector="local/vectors/brief-hf-chat.gguf",
+            record="local/vectors/brief-hf-chat.json",
+            pairs={
+                "counts": {"systems": 2, "messages": 2, "openings": 2},
+                "description": "Plain replies against ornate ones.",
+                "author_self_reported": "me",
+            },
+            readout=[
+                {
+                    "block": b,
+                    "activation_size": 10.0 * b,
+                    "gap": 0.5 * b,
+                    "agreement": 0.25 - 0.1 * b,
+                }
+                for b in (1, 2, 3)
+            ],
+            seconds=1.4,
+            first_pair=("Made-up positive.", "Made-up negative."),
+            snippet=self.snippet,
+            unsteered=False,
+            ended=ended,
+            model="tiny",
+            transformers_only=False,
+        )
+
+
+def make_part(fragment: str) -> str:
+    """The Make part of the view, as the page shows its text."""
+    assert 'id="pairs-make"' in fragment, "no Make part"
+    return html.unescape(fragment.split('<div class="pairs-make" id="pairs-make"')[1])
+
+
+def make_button(part: str) -> str:
+    return part.split('id="pairs-make-button"')[1].split(">")[0]
+
+
+def make_waits(part: str) -> str:
+    return part.split('id="pairs-make-waits">')[1].split("<")[0]
+
+
+def said(part: str) -> str | None:
+    """State 46's alert under the button, if any."""
+    if 'id="pairs-make-said"' not in part:
+        return None
+    return part.split('id="pairs-make-said">')[1].split("</p>")[0]
+
+
+def test_make_says_what_it_writes_and_that_it_ends_an_open_chat(hf_page):
+    client, _ = hf_page
+    part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
+    assert MAKES in part and ENDS not in part  # state 42, no chat open
+    assert 'aria-disabled="false"' in make_button(part) and make_waits(part) == ""
+    assert post(client, "profile", "text").json()["result"]
+    part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
+    assert f"{MAKES} {ENDS}" in part  # with a chat open
+    assert 'aria-disabled="false"' in make_button(part)
+
+
+@pytest.mark.parametrize("why", ["no profile", "a problem", "the vector exists"])
+def test_make_waits_and_says_why(hf_page, why):
+    client, root = hf_page
+    params = {"name": "brief", "profile": "hf-chat"}
+    waits = {
+        "no profile": "Waits until you choose a profile.",
+        "a problem": "Waits until the problem above is fixed.",
+        "the vector exists": "Waits until that file is renamed or deleted.",
+    }[why]
+    if why == "no profile":
+        del params["profile"]
+    elif why == "a problem":
+        params["profile"] = profile(root, "hf-small", extra="ctx_size = 16")
+    else:
+        (root / "local" / "vectors").mkdir(parents=True)
+        (root / "local" / "vectors" / "brief-hf-chat.gguf").write_bytes(b"made up")
+    part = make_part(raw_view(client, **params).text)
+    assert 'aria-disabled="true"' in make_button(part)  # state 43
+    assert f'data-waits="{waits}"' in make_button(part) and make_waits(part) == waits
+    assert MAKES not in part
+    assert (EXISTS in part) is (why == "the vector exists")
+
+
+@pytest.fixture
+def made_page(scratch, chat_tokenizer):  # noqa: F811
+    """The tiny Llama's project, read for real on the CPU, served with no chat open."""
+    session = Session(scratch, tokenizer_loader=lambda r, v: chat_tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        yield client, scratch
+
+
+def test_a_make_draws_its_readout_and_the_lines_to_add(made_page):
+    client, root = made_page
+    raw_view(client, name="brief", profile="hf-chat")
+    answer = post(client, "vector", "make brief hf-chat").json()
+    assert "result" in answer, answer
+    result = answer["result"]
+    lines = maker.readout(maker.Made(**result))  # the CLI's
+    part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
+    assert lines[0] in part  # "Made local/vectors/brief-hf-chat.gguf from 8 pairs in …"
+    cells = re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td><td>(.*?)</td></tr>", part)
+    assert cells == [
+        (
+            str(x["block"]),
+            f"{x['activation_size']:.2f}",
+            f"{x['gap']:.2f}",
+            f"{x['agreement']:+.2f}",
+        )
+        for x in result["readout"]
+    ]
+    assert len(cells) == 3  # every block that can be steered
+    assert part.count(maker.LEGEND) == 1 and part.count(MADE_FACTS) == 1
+    assert lines[-3] in part  # "To try it, add this to a profile of tiny, …"
+    snippet = part.split('<pre class="pairs-snippet" id="pairs-snippet">')[1].split("</pre>")[0]
+    assert snippet == lines[-1] == result["snippet"]  # the lines, as the CLI prints them
+    assert f'data-copy="{lines[-1]}"' in part
+    assert PICKER in part
+    assert said(part) is None
+    assert 'aria-disabled="true"' in make_button(part) and EXISTS in part  # made: it waits
+
+
+def test_lines_with_an_invisible_character_are_shown_escaped_and_not_copied(hf_page, monkeypatch):
+    client, root = hf_page
+    stub = StubMake(root)
+    stub.snippet = '[steering]\nfile = "local/vectors/brief-hf-chat.gguf"\nlayers = [2]‮'
+    monkeypatch.setattr(maker, "make_vector", stub)
+    assert "result" in post(client, "vector", "make brief hf-chat").json()
+    fragment = raw_view(client, name="brief", profile="hf-chat").text
+    assert "‮" not in fragment and "data-copy" not in make_part(fragment)
+    assert "layers = [2]\\u202e" in make_part(fragment)
+
+
+def test_a_make_that_ends_a_chat_says_so_with_the_readout(hf_page, monkeypatch):
+    client, root = hf_page
+    monkeypatch.setattr(maker, "make_vector", StubMake(root))
+    post(client, "profile", "text")
+    post(client, "say", "Name a fruit.")
+    title = post(client, "state").json()["result"]["title"]
+    assert title
+    assert "result" in post(client, "vector", "make brief hf-chat").json()
+    part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
+    assert f"Your chat “{title}” was ended to load tiny. It's in Chats." in part
+
+
+@pytest.mark.parametrize("end", ["stopped", "refused", "failed"])
+def test_a_make_that_ends_without_a_vector_says_why_under_the_button(hf_page, monkeypatch, end):
+    client, root = hf_page
+    if end == "stopped":
+        monkeypatch.setattr(maker, "make_vector", StubMake(root, fail=ConfigError(maker.STOPPED)))
+    elif end == "failed":
+        failed = BackendError("Reading the prompts failed (RuntimeError: made up).")
+        monkeypatch.setattr(maker, "make_vector", StubMake(root, fail=failed))
+    else:  # the real refusal: a vector made meanwhile, by the terminal, say
+        (root / "local" / "vectors").mkdir(parents=True)
+        (root / "local" / "vectors" / "brief-hf-chat.gguf").write_bytes(b"made up")
+    sentence = post(client, "vector", "make brief hf-chat").json()["error"]
+    assert sentence
+    part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
+    assert said(part) == f"! {sentence}"  # state 46, once
+    assert part.count(sentence) == 1 and MADE_FACTS not in part
+
+
+def test_a_view_drawn_during_a_make_opens_on_it(hf_page, monkeypatch):
+    client, root = hf_page
+    stub = StubMake(root, hold="read")
+    monkeypatch.setattr(maker, "make_vector", stub)
+    post(client, "profile", "text")
+    raw_view(client, name="brief", profile="hf-chat")  # the page drew Make, then pressed it
+    answers: list = []
+    making = threading.Thread(
+        target=lambda: answers.append(post(client, "vector", "make brief hf-chat").json())
+    )
+    making.start()
+    try:
+        assert stub.waiting.wait(10), "the make never reached its first step"
+        part = html.unescape(raw_view(client).text)  # a reload: state 47, without a queued read
+        assert 'id="pairs-making" role="status">' in part  # not hidden
+        assert READING in part and 'id="pairs-making-count"></span>' in part  # the next step's
+        assert 'data-action="pairs-stop"' in part
+        assert 'id="pairs-ended" data-ended="' in part and "Your chat “" in part
+        assert 'id="pairs-text"' not in raw_view(client).text  # only the make, while it runs
+    finally:
+        stub.go.set()
+        making.join(20)
+    assert "result" in answers[0]
