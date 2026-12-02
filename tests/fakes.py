@@ -60,6 +60,9 @@ class FakeBackend:
         self.before_v0_2_3 = False
         self.stopped = False  # the server has exited: calls fail until the next start
         self.piece_delay = 0.0  # seconds between streamed pieces (a page can reload meanwhile)
+        # Set to an unset Event, a reply holds after its first piece until the test sets it
+        # (or a cancel), so a test can act during a reply without racing its end.
+        self.gate: threading.Event | None = None
 
     @property
     def n_ctx(self) -> int:
@@ -191,6 +194,9 @@ class FakeBackend:
                 on_text(piece)
             if self.piece_delay:
                 time.sleep(self.piece_delay)
+            while self.gate is not None and not self.gate.wait(0.05):
+                if cancel is not None and cancel.is_set():
+                    break
         end = self.tokenizer.tok.eos_token_id if self.tokenizer else None
         if stop_type == "eos" and end is not None and not self.before_v0_2_3:
             ids.append(end)  # the end token is in the output IDs, as on both real backends

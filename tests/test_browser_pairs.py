@@ -1028,10 +1028,17 @@ def test_a_waits_line_describes_its_control_only_while_it_waits(steer_clarity, p
 def test_steer_a_model_opens_during_a_reply_and_its_buttons_wait(steer_clarity, page):  # noqa: F811
     redirect, _, backend, _ = steer_clarity
     chatted(page, redirect)
-    backend.replies = ["a b c d e f g h"]  # 16 bytes, max_tokens: eight pieces, slowly
-    backend.piece_delay = 1.5
+    backend.replies = ["a b c d e f g h"]
+    backend.gate = threading.Event()  # the reply holds after "a " until the checks are done
+    try:
+        during_a_reply(page)
+    finally:
+        backend.gate.set()
+
+
+def during_a_reply(page) -> None:
     say(page, "Count.")
-    page.wait_for_selector("#writing:has-text('b')")
+    page.wait_for_selector("#writing:has-text('a')")
     page.click("#clarity-button")
     page.click("#clarity-menu [data-action=steer]")
     opened = "document.getElementById('pairs')?.hidden === false"
