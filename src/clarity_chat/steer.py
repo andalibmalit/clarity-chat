@@ -13,7 +13,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
 
 from clarity_chat import maker as mk
 from clarity_chat import steering
@@ -391,7 +391,6 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         raise ConfigError(
             f"{e} The profile {profile} is written; choose it in the picker to try again."
         ) from e
-    note = weights_note(ok.maker.model, ok.target.model)
     return {
         "name": ok.name,
         "draft": draft,
@@ -402,7 +401,8 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "conversation_id": opened["conversation_id"],
         "ended": made.ended,
         "readout": made.readout,
-        "warnings": [*opened["warnings"], *([note] if note else [])],
+        "warnings": opened["warnings"],
+        "weights_note": weights_note(ok.maker.model, ok.target.model),  # state 69, its own line
     }
 
 
@@ -488,20 +488,32 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
         raise ConfigError(f"{drafter} is in text mode; a draft needs a chat-mode profile.")
     vector = mk.vector_path(root, name, maker.name).relative_to(root).as_posix()
     steered_profile_text(root, target, vector, "0" * 64, 1, STRENGTH, "A placeholder.")
-    maker_weights, target_weights = gathered(c, maker, drafter, target, emit)
-    config = matched(maker, maker_weights, target, target_weights)
+    found = gathered(c, maker, drafter, target)
+    if found.missing:
+        raise ConfigError("\n".join(found.missing))
+    if found.note:
+        emit({"event": "notice", "text": found.note})
+    assert found.maker_weights is not None and found.target_weights is not None
+    config = matched(maker, found.maker_weights, target, found.target_weights)
     prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
     # The readout's middle block, which G10 kept (block 21 on E4B).
     block = steering.size_section(config)["num_hidden_layers"] // 2
     return Checked(name, drafter, target, maker, from_file, reply, vector, block, prepared)
 
 
-def gathered(
-    c: Commands, maker: Profile, drafter: str | None, target: Profile, emit: Emit
-) -> tuple[Path, Path]:
-    """Everything missing, refused at once (state 57): torch and the maker's weights as a
-    one-time setup, then the Mac's memory, then any drafter or target not fetched. With
-    nothing missing, the memory note is said and the weights are returned."""
+class Gathered(NamedTuple):
+    """State 57's lines, which the first checks refuse with, and the page can show before a
+    click: torch and the maker's weights as a one-time setup, then the Mac's memory, then any
+    drafter or target not fetched. Empty when nothing is missing, and `note` is then said."""
+
+    missing: list[str]
+    note: str | None  # the Mac's memory (memory_note)
+    maker_weights: Path | None
+    target_weights: Path | None
+
+
+def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) -> Gathered:
+    """Everything missing, at once (state 57), as Gathered's lines; nothing is said."""
     session = c.session
     problems: list[str] = []
 
@@ -532,12 +544,8 @@ def gathered(
     torch = torch_installed()
     setup = setup_lines(session.root, fetch, torch) if fetch or not torch else []
     note = memory_note(maker.model)
-    if setup or problems:
-        raise ConfigError("\n".join([*setup, *([note] if note else []), *problems]))
-    if note:
-        emit({"event": "notice", "text": note})
-    assert maker_weights is not None and target_weights is not None
-    return maker_weights, target_weights
+    missing = [*setup, *([note] if note else []), *problems] if setup or problems else []
+    return Gathered(missing, note, maker_weights, target_weights)
 
 
 def matched(maker: Profile, maker_weights: Path, target: Profile, target_weights: Path) -> dict:

@@ -55,7 +55,7 @@ DONE = (
 )
 STOPPED_DRAFTING = "Stopped while drafting: nothing was saved. The draft chat is in Chats."
 FIELDS = {"name", "draft", "pairs", "vector", "record", "profile", "conversation_id", "ended"}
-FIELDS |= {"readout", "warnings"}
+FIELDS |= {"readout", "warnings", "weights_note"}
 
 
 @pytest.fixture

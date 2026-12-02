@@ -840,6 +840,8 @@ class ChatLoop:
             self.write(steered_line(result) + "\n")
             for warning in result["warnings"]:
                 self.write(f"! {warning}\n")
+            if result["weights_note"]:  # a fact, not a warning
+                self.write(f"{result['weights_note']}\n")
         elif name == "chats":
             self.write(format_chats(result["chats"]) + "\n")
         elif name == "history":

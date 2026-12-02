@@ -400,7 +400,7 @@ def test_gathered_returns_whats_missing_without_refusing(steering, chat_tokenize
         target = load_profile(steering, "chat", defaults)
         maker_profile = steer.maker_for(steering, target, defaults)
         try:
-            found = steer.gathered(c, maker_profile, "drafter", target, quiet)
+            found = steer.gathered(c, maker_profile, "drafter", target)
         except ConfigError as e:
             pytest.fail(f"gathered refused instead of returning its lines: {e}")
     finally:
