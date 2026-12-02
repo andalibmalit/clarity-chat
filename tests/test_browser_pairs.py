@@ -715,6 +715,61 @@ def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clari
     until(page, lambda: page.locator("#steer-end > *").count() == 0, what="a choice cleared it")
 
 
+def test_a_typed_name_stays_after_a_reload_while_the_failure_shows(steer_clarity, page):  # noqa: F811, E501
+    redirect, _, _, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    stub(fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-change > summary")
+    page.fill("#steer-name", "mine")
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    page.reload()
+    page.wait_for_selector("body[data-page=ready]")
+    steer(page)
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    assert page.input_value("#steer-name") == "mine", "a reload put the description's name back"
+    assert page.text_content("#steer-as") == "Steers chat as mine."
+
+
+def test_an_automatic_name_stays_beside_its_failure_then_follows_a_change(steer_clarity, page):  # noqa: F811, E501
+    """A make that fails leaves local/pairs/NAME.toml, which takes NAME; Make the vector and
+    open the chat makes NAME, so Name shows NAME until a change clears the failure."""
+    redirect, _, _, stub = steer_clarity
+    sentence = "Made up: the make failed."
+    stub(fail=("make", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    assert page.locator("[data-action=steer-remake]").count() == 1
+    assert page.input_value("#steer-name") == NAMED, "Name moved past the name the button makes"
+    page.fill("#steer-text", DESCRIBED + " Again.")  # the same first words, now taken
+    until(page, lambda: page.input_value("#steer-name") == f"{NAMED}-2", what="Name, past it")
+
+
+def test_a_change_after_a_failure_survives_the_next_redraw(steer_clarity, page):  # noqa: F811
+    redirect, _, _, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    stub(fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    page.fill("#steer-text", "Short replies.")
+    until(page, lambda: page.input_value("#steer-name") == "short-replies", what="Name follows")
+    unfold(page)
+    page.click("[data-action=pairs-open][data-name=brief]")  # the view drawn again
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="brief's text")
+    assert page.input_value("#steer-text") == "Short replies.", "the redraw undid the change"
+    assert page.input_value("#steer-name") == "short-replies"
+    assert page.locator("#steer-end > *").count() == 0, "the old click's failure came back"
+
+
 def failed_again(page, sentence: str) -> None:
     until(page, lambda: page.get_attribute("#steer-go", "aria-disabled") == "false", what="Steer")
     page.click("#steer-go")
