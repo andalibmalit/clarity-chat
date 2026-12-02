@@ -603,7 +603,7 @@ def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
     redirect, _, _, _ = steer_clarity  # make_clarity saved brief
     open_clarity(page, redirect)
     steer(page)
-    page.fill("#steer-text", "Brief, please.")
+    page.fill("#steer-text", "Brief.")  # names brief, which is taken
     until(page, lambda: page.input_value("#steer-name") == "brief-2", what="Name, past brief")
     assert page.text_content("#steer-as") == "Steers chat as brief-2."
 
@@ -611,7 +611,9 @@ def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
 def test_the_draft_streams_into_its_box(steer_clarity, page):  # noqa: F811
     redirect, _, backend, stub = steer_clarity
     click = stub(hold="check")
-    backend.replies, backend.piece_delay = ["One two three four five six seven eight."], 0.3
+    # Within the profile's max_tokens = 16 (the fake's tokens are characters), so the draft is
+    # the whole reply, a word at a time.
+    backend.replies, backend.piece_delay = ["One two three."], 0.5
     open_clarity(page, redirect)
     steer(page)
     described(page)
@@ -621,7 +623,7 @@ def test_the_draft_streams_into_its_box(steer_clarity, page):  # noqa: F811
         === "running" && document.getElementById("steer-draft").textContent.startsWith("One")"""
     until(page, lambda: page.evaluate(streaming), what="part of the draft, while it runs")
     until(page, click.waiting.is_set, what="the check held")
-    assert page.text_content("#steer-draft") == "One two three four five six seven eight."
+    assert page.text_content("#steer-draft") == "One two three."
     click.go.set()
     page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
 
