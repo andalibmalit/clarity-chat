@@ -13,8 +13,8 @@ from clarity_chat.backends import BackendError
 from clarity_chat.commands import Commands
 from clarity_chat.profiles import ConfigError
 from tests import test_steer_command, test_vector_make, test_vector_make_command
+from tests.test_pairs_command import LIST, symlink
 from tests.test_pairs_command import commands as pairs_commands
-from tests.test_pairs_command import symlink
 from tests.test_pairs_command import terminal as pairs_terminal
 from tests.test_steer_command import (
     DESCRIPTION,
@@ -408,3 +408,86 @@ def test_gathered_returns_whats_missing_without_refusing(steering, chat_tokenize
     assert found.missing[0].startswith("Before the first click, this needs a one-time setup")
     assert found.missing[-2:] == ["Start Clarity again.", NOTE]
     assert found.note == NOTE
+
+
+# --- Finding 6: five sentences of the Checks, each with a test that fails --------------------
+
+
+def test_pairs_with_a_profile_renders_with_that_profile_not_the_open_chats(scratch, chat_tokenizer):
+    from tests.test_maker_render import HF_CHAT, profile
+
+    priming = (
+        'priming = [{ role = "user", content = "Hi." }, { role = "assistant", content = "Hi." }]'
+    )
+    long = HF_CHAT.replace('system = "Be brief."', 'system = "Be long."')
+    profile(scratch, "hf-primed", extra=priming, text=long)
+    (scratch / "local" / "pairs" / "short_2.toml").write_text(LIST, encoding="utf-8")
+    alone = pairs_commands(scratch, chat_tokenizer)
+    try:
+        expected = alone.run("pairs", "short_2 hf-chat", quiet)["prompts"]
+    finally:
+        alone.session.close()
+    c = pairs_commands(scratch, chat_tokenizer)
+    try:
+        c.run("profile", "hf-primed", quiet)
+        assert c.session.conversation is not None
+        assert c.run("pairs", "short_2 hf-chat", quiet)["prompts"] == expected
+    finally:
+        c.session.close()
+
+
+def test_the_second_form_reads_the_file_when_a_reply_is_there_too(steering, chat_tokenizer):
+    c, _ = chain(steering, chat_tokenizer, "Not a pairs file.")
+    try:
+        c.run("profile", "chat", quiet)
+        c.run("say", "Hi.", quiet)
+        (steering / PAIRS_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (steering / PAIRS_FILE).write_text(DRAFT, encoding="utf-8")
+        result = click(c, "brief chat", quiet)
+    finally:
+        c.session.close()
+    assert result["draft"] is None and result["pairs"]["path"] == PAIRS_FILE
+
+
+def test_a_maker_of_another_type_alone_is_refused(steering, chat_tokenizer):
+    from tests.test_steering_llama_cpp import model_like
+
+    model_like(steering, arch="olmo2")  # an OLMo 3 file, as llama.cpp names its type
+    c, server = chain(steering, chat_tokenizer)
+    try:
+        said = refused(c, "brief drafter chat\nPlain.")
+    finally:
+        c.session.close()
+    assert said == (
+        "hf-chat's model and chat's file don't match (type llama against olmo3), so a vector "
+        "made on one can't steer the other."
+    )
+    assert server.calls == []
+
+
+def test_a_target_not_fetched_is_in_the_list(steering, chat_tokenizer, monkeypatch):
+    from clarity_chat.models import read_lock
+
+    test_steer_command.patch(monkeypatch, "torch_installed", lambda: False)  # a list, not one line
+    gguf = steering / read_lock(steering)["models"]["tiny"]["gguf"]["path"]
+    (steering / PAIRS_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (steering / PAIRS_FILE).write_text(DRAFT, encoding="utf-8")  # no drafter, which is on tiny
+    c, server = chain(steering, chat_tokenizer)
+    try:
+        gguf.unlink()
+        said = refused(c, "brief chat").splitlines()
+    finally:
+        c.session.close()
+    assert said[0].startswith("Before the first click, this needs a one-time setup")
+    assert said[-2:] == [
+        "Start Clarity again.",
+        f"{gguf} is missing. In a new terminal window, in Clarity's folder, run: uv run clarity "
+        "fetch tiny. Then try again.",
+    ]
+    assert server.calls == []
+
+
+def test_the_setup_lines_quote_a_root_with_a_space():
+    from clarity_chat import steer
+
+    assert steer.setup_lines(Path("/made up/root"), None, True)[1] == "cd '/made up/root'"
