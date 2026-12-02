@@ -39,9 +39,10 @@ message or in `--json`) are judged by the same rule; `/documents add` is judged 
 and with its last word taken as the name, as Clarity may read it. A batch run's openings
 (`clarity run --openings FILE`) and a vector's pairs file (v0.4.5: `clarity vector make
 PAIRS`, which prints the first pair, the description and the author) are judged by the
-same rule, and `--profiles` must be names. So must each word of the first line of a
-`/pairs`, `/vector` or `/steer` step (v0.4.9: they name files in local/ by name; the text
-after the first line is pairs or a description, never read as a path).
+same rule, and `--profiles` must be names. So must each word of a `/pairs`, `/vector` or
+`/steer` step, judged stripped as Clarity reads it (v0.4.9: they name files in local/ by
+name). Only `/steer` and `/pairs save` carry text after their first line, a description or
+the pairs, never read as a path, so only their first line is judged.
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, and the root
 scanned for links and your own model entries again, just before it's typed; a step over
@@ -83,7 +84,7 @@ QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedde
 QA_PROFILES = ("smol-chat", "smol-text")
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
-NAMES = {"pairs", "vector", "steer"}  # v0.4.9: each word of the first line is a name
+NAMES = {"pairs", "vector", "steer"}  # v0.4.9: each word is a name (names_only)
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
 QUIET_S = 2.0  # output silent this long means the program is waiting for input
 STEP_TIMEOUT_S = 600.0
@@ -621,7 +622,7 @@ def check_command(where: str, line: str, root: Path | None) -> None:
             raise Refused(f"{where}: a format character in the command's name")
         if name in NAMED and arg.strip() and not ID.fullmatch(arg.strip()):
             raise Refused(f"{where}: /{name} takes a name or ID here, not {arg!r}")
-        if name in NAMES and not names_only(arg):
+        if name in NAMES and not names_only(name, arg):
             raise Refused(f"{where}: /{name} takes names here, not {arg!r}")
         if attaches(name):
             check_attach_step(where, arg, root)
@@ -672,7 +673,7 @@ def check_json_step(where: str, line: str, root: Path | None = None) -> None:
         return
     if step["command"] in NAMES:
         arg = step.get("args", "")
-        if not isinstance(arg, str) or not names_only(arg):
+        if not isinstance(arg, str) or not names_only(step["command"], arg):
             raise Refused(f"{where}: {step['command']} takes names here, not {arg!r}")
         return
     if step["command"] not in NAMED:
@@ -682,10 +683,15 @@ def check_json_step(where: str, line: str, root: Path | None = None) -> None:
         raise Refused(f"{where}: {step['command']} takes a name or ID here, not {arg!r}")
 
 
-def names_only(arg: str) -> bool:
-    """Whether each word of `arg`'s first line is a name: the text after it is the pairs
-    themselves (`/pairs save NAME`) or a description (`/steer`)."""
-    return all(ID.fullmatch(word) for word in arg.split("\n", 1)[0].split())
+def names_only(name: str, arg: str) -> bool:
+    """Whether each word of a step's names is a name. `arg` is judged stripped, as Clarity
+    strips it before the handler, so a blank first line hides nothing. Only `/steer`'s
+    description and `/pairs save NAME`'s text follow the first line; any other step's
+    lines are all names."""
+    arg = arg.strip()
+    first = arg.partition("\n")[0]
+    carries = name == "steer" or (name == "pairs" and first.split()[:1] == ["save"])
+    return all(ID.fullmatch(word) for word in (first if carries else arg).split())
 
 
 # --- running -------------------------------------------------------------------------
