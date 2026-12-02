@@ -125,6 +125,16 @@ class BackendError(Exception):
         self.server_stopped = server_stopped
 
 
+# What a model's start or read can meet outside the backend's own checks (MPS out of memory
+# is a RuntimeError), said as a failed start or read. Anything else is a bug: it stays loud.
+MODEL_ERRORS = (RuntimeError, MemoryError, OSError)
+
+
+def typed(error: BaseException) -> str:
+    """An unexpected error's type and message, as a failed start or read says them."""
+    return f"{type(error).__name__}: {error}"
+
+
 @dataclass
 class Result:
     text: str  # the output exactly as the backend returned it

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from clarity_chat import steering
-from clarity_chat.backends import BackendError
+from clarity_chat.backends import MODEL_ERRORS, BackendError, typed
 from clarity_chat.files import (
     NotPlain,
     local_path,
@@ -437,10 +437,10 @@ def check_vector_name(gguf: Path) -> None:
         )
 
 
-def vectors_folder(root: Path) -> None:
-    """Refuses a make whose local/vectors is a link or a file (decision 6)."""
+def local_folder(root: Path, folder: str) -> None:
+    """Refuses a write into local/FOLDER when it's a link or a file (decision 6)."""
     try:
-        local_path(root, "vectors", folder=True)
+        local_path(root, folder, folder=True)
     except NotPlain as e:
         raise ConfigError(e.sentence("write there")) from None
 
@@ -612,7 +612,7 @@ def make_vector(
     once the model has started; what it returns is the result's `ended` (C3)."""
     prepared = prepare(session, name)
     profile, pairs = prepared.profile, pairs or read_pairs(path)
-    vectors_folder(session.root)
+    local_folder(session.root, "vectors")
     gguf = vector_path(session.root, path.stem, profile.name)
     json_path = gguf.with_suffix(".json")
     relative = gguf.relative_to(session.root).as_posix()  # as the snippet and record give it
@@ -638,8 +638,8 @@ def make_vector(
         blocks = read_blocks(model, prompts, on_progress, cancel)
     except (ConfigError, BackendError):
         raise
-    except Exception as e:  # MPS out of memory, say: said, and the model freed by the caller
-        raise BackendError(f"Reading the prompts failed ({type(e).__name__}: {e}).") from e
+    except MODEL_ERRORS as e:  # MPS out of memory, say: said, and the model freed by the caller
+        raise BackendError(f"Reading the prompts failed ({typed(e)}).") from e
     data = steering.encode(
         {b: block.direction for b, block in blocks.items()}, hint := model.config.model_type
     )

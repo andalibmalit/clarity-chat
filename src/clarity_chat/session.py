@@ -23,7 +23,7 @@ from typing import Any, cast
 import jinja2
 
 from clarity_chat import steering
-from clarity_chat.backends import Backend, BackendError, Result, start_args
+from clarity_chat.backends import MODEL_ERRORS, Backend, BackendError, Result, start_args, typed
 from clarity_chat.documents import (
     EMBEDDER_MODEL,
     SENTENCES,
@@ -907,12 +907,10 @@ class Session:
             started = backend.start(
                 prepared.model, prepared.weights, ctx_size.value, **start_args(steer, on_start)
             )
-        except Exception as e:  # MPS out of memory, say, is said as a failed start too
+        except (ConfigError, BackendError, *MODEL_ERRORS) as e:  # MPS out of memory, say
             error = e
             if not isinstance(e, (ConfigError, BackendError)):
-                error = BackendError(
-                    f"{prepared.model.name} didn't start ({type(e).__name__}: {e})."
-                )
+                error = BackendError(f"{prepared.model.name} didn't start ({typed(e)}).")
             key = start_key(prepared.profile.backend, steer)
             tried = (prepared.model, prepared.weights, ctx_size.value, key)
             self._restore(previous, error, tried)
@@ -947,11 +945,12 @@ class Session:
             self.backend = previous
         try:
             previous.start(self.model, self.weights, size, **start_args(steer))
-        except (ConfigError, BackendError) as again:
+        except (ConfigError, BackendError, *MODEL_ERRORS) as again:
             self.conversation = None
+            said = again if isinstance(again, (ConfigError, BackendError)) else typed(again)
             raise BackendError(
                 f"{error} Restarting {self.model.name} for the current conversation failed "
-                f"too ({again}). Start a conversation with a profile to go on."
+                f"too ({said}). Start a conversation with a profile to go on."
             ) from error
 
     def _log_server_start(self) -> None:
