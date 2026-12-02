@@ -452,9 +452,10 @@ def format_pairs(result: dict[str, Any]) -> str:
             else f"Saved as {result['saved']}.\n"
         )
     if "files" in result:
-        if not result["files"]:
-            return "No pairs files in local/pairs/ yet.\n"
-        return "".join(f"  {name}\n" for name in result["files"])
+        files = "".join(f"  {name}\n" for name in result["files"])
+        usable = ", ".join(result["profiles"]) or "none"
+        files = files or "No pairs files in local/pairs/ yet.\n"
+        return f"{files}Profiles a make can use: {usable}.\n"
     lines = []
     if result["counts"] is not None:
         lines += about(result["counts"], result["description"], result["author"])

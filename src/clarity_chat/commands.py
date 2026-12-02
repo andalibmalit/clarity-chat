@@ -825,6 +825,8 @@ def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         if len(words) != 2:
             raise ConfigError("Usage: /pairs save NAME, then the text on the next lines")
         return maker.save_named(root, words[1], text)
+    if text.strip():  # only the save form reads lines after the first
+        raise ConfigError("Usage: /pairs [NAME [PROFILE]]")
     if not words:
         rows = list_profiles(root)
         usable = [r["name"] for r in rows if (r["backend"], r["mode"]) == ("transformers", "chat")]
