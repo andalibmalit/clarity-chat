@@ -1049,7 +1049,10 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
         else None
     )
     changed = context = None
-    if in_chat:
+    # /settings waits behind one click's chain, which keeps a chat open from its draft: a page
+    # drawn mid-chain (a reload, state 74) would wait for the whole chain. The view covers the
+    # row meanwhile, so it's drawn without Settings until the chain ends.
+    if in_chat and running != "steer":
         changed = len(changed_names(await result_of(worker, "settings")))
         if running is None or running in REPLY_COMMANDS:  # /prompt runs at once then too
             context = await context_figure(worker, state)
