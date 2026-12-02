@@ -2162,9 +2162,11 @@ def pairs_params(query: Any) -> dict[str, str | None]:
     name, profile = query.get("name"), query.get("profile")
     if name is not None and not maker.STEM.fullmatch(name):
         raise Refused(400, maker.NAME_RULE)
-    if profile is not None and not (profile and is_profile_name(profile)):
-        raise Refused(400, "That isn't a profile name.")
-    return {"name": name, "profile": profile}
+    picked = {"profile": profile, "drafter": query.get("drafter"), "target": query.get("target")}
+    for value in picked.values():  # the profile What the model reads shows, and P5's two
+        if value is not None and not (value and is_profile_name(value)):
+            raise Refused(400, "That isn't a profile name.")
+    return {"name": name, **picked}
 
 
 async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
@@ -2178,6 +2180,9 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
     running = state["running"]
     if running is not None and running["command"] == "vector":
         return templates.get_template("pairs.html").render(make=making(worker, state, running))
+    top = await steer_top(worker, state, params)
+    if top["running"]:
+        return templates.get_template("pairs.html").render(s=top)
     listed = await read_or_refusal(worker, "pairs", "")
     files = listed["result"]["files"] if "result" in listed else []
     opened = await read_or_refusal(worker, "pairs", params["name"]) if params["name"] else listed
@@ -2207,7 +2212,15 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
         check=check,
         reads=reads,
         make=make,
+        s=top,
     )
+
+
+async def steer_top(
+    worker: Worker, state: dict[str, Any], params: dict[str, str | None]
+) -> dict[str, Any]:
+    """One click's part of the view (v0.4.9 P5, states 55 to 74)."""
+    return {"running": False}
 
 
 MAKE_WAITS = "Waits until the vector is made."

@@ -2434,6 +2434,8 @@ const THREAD = {
   "pairs-profile": (element) => drawReads(element.dataset.reads), // not data-profile, which act() starts
   "pairs-make": (element) => makeVector(element),
   "pairs-stop": () => stopMake(),
+  "steer-go": () => {}, // one click (v0.4.9 P5): its entry point, built next
+  "steer-stop": () => {},
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;

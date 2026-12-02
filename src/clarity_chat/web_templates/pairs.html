@@ -1,6 +1,7 @@
 <div class="cmp-top"><button type="button" class="btn" id="pairs-back" data-action="pairs-back"><svg class="icon sm" aria-hidden="true"><use href="#i-left"></use></svg><span id="pairs-back-label">Back to the chat</span></button></div>
 <h2 class="cmp-h">Steer a model</h2>
-{% if make and make.making %}{% include "pairs_make.html" %}{% else %}{% if problem %}<p class="warn" role="alert">! {{ problem }}</p>
+{% if s %}{% include "pairs_steer.html" %}
+{% endif %}{% if s and s.running %}{% elif make and make.making %}{% include "pairs_make.html" %}{% else %}{% if problem %}<p class="warn" role="alert">! {{ problem }}</p>
 {% endif %}<details class="pairs-own" id="pairs-own"{% if name %} open{% endif %}><summary>Write or edit pairs yourself</summary>
 <p class="cmp-lead">Pairs are prompts that differ only in the behaviour you want to steer. Clarity makes a vector from the average difference between their two sides. <a data-docs="guides.md#write-pairs-on-the-page" target="_blank" rel="noopener noreferrer">How it works, in the guide</a></p>
 {% if profiles == [] %}<p class="pairs-none">Making a vector reads a model on the Transformers backend, and no chat profile here uses it. <a data-docs="guides.md#use-the-transformers-backend" target="_blank" rel="noopener noreferrer">How to add one</a></p>
