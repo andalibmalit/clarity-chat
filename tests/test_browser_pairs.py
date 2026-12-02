@@ -2,19 +2,27 @@
 49), in a real browser: the view opens from the Clarity menu in the thread's place, with a
 chat open or none; Save writes the file and the Open list holds it after a reload; Discard;
 a name that's taken; Back and Escape return with the focus where it was and the unsaved
-text kept; and nothing overflows at 390 wide.
+text kept; and nothing overflows at 390 wide. P2 (decision 2, states 37 and 39 to 41): the
+file's check under the box; What the model reads for a chosen profile, its rows opening to
+the two prompts side by side, stacked at 390; the line over them while the box is edited;
+and the prompts after Save.
 """
 
 from __future__ import annotations
 
 import pytest
 
+from clarity_chat import profiles
+from clarity_chat.session import Session
+from tests.fakes import FakeBackend
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
     chat_on,
     clarity,
     open_clarity,
+    served,
     until,
 )
+from tests.test_maker_render import PAIRS, hf_root, profile
 
 pytestmark = pytest.mark.browser
 
@@ -178,3 +186,115 @@ def test_nothing_overflows_at_390_wide(clarity, page, fetched_root):  # noqa: F8
     )
     assert wide == []
     assert page.evaluate("document.scrollingElement.scrollWidth <= innerWidth")
+
+
+# --- P2: what the model reads -----------------------------------------------------------------
+
+
+@pytest.fixture
+def hf_clarity(root, chat_tokenizer):
+    """Clarity served on a root with a Transformers chat profile, hf-chat, whose tokenizer
+    has a chat template: (origin, the redirect file)."""
+    hf_root(root)
+    profile(root, extra="ctx_size = 256")
+    saved_file(root, "brief", PAIRS)
+    backend = FakeBackend([], tokenizer=chat_tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    profiles.set_hint_folder(root)
+    try:
+        yield from served(root, session)
+    finally:
+        profiles.set_hint_folder(None)
+
+
+def open_brief(page, redirect) -> None:
+    open_clarity(page, redirect)
+    steer(page)
+    unfold(page)
+    page.click("[data-action=pairs-open][data-name=brief]")
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="brief's text")
+
+
+def choose(page, name: str) -> None:
+    chip = f"[data-action=pairs-profile][data-profile={name}]"
+    page.click(chip)
+    until(page, lambda: page.get_attribute(chip, "aria-pressed") == "true", what=f"{name} chosen")
+
+
+def sides(page, row: int) -> list[dict]:
+    return page.eval_on_selector_all(
+        f".pairs-row:nth-of-type({row}) .pairs-side",
+        "a => a.map(e => { const r = e.getBoundingClientRect();"
+        " return { top: r.top, bottom: r.bottom, left: r.left }; })",
+    )
+
+
+def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
+    _, redirect = hf_clarity
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_brief(page, redirect)
+    check = "Pairs: 2 system pairs × 2 messages × 2 openings."  # state 39
+    assert page.is_visible(f'#pairs-check :text-is("{check}")')
+    choose(page, "hf-chat")
+    assert page.evaluate("document.activeElement.dataset.profile") == "hf-chat"
+    each = "Each pair, as hf-chat would send it (each prompt is read at its last token):"
+    assert page.is_visible(f':text-is("{each}")')  # state 41
+    assert page.locator(".pairs-row").count() == 8
+    opened = page.eval_on_selector_all(".pairs-row", "a => a.map(e => e.open)")
+    assert opened == [True] + [False] * 7  # the first open
+    page.click(".pairs-row:nth-of-type(2) > summary")
+    assert page.evaluate("document.querySelectorAll('.pairs-row')[1].open")
+    positive, negative = sides(page, 2)
+    assert positive["top"] == negative["top"] and negative["left"] > positive["left"]  # 1440
+    page.set_viewport_size({"width": 390, "height": 800})
+    positive, negative = sides(page, 2)
+    assert negative["top"] >= positive["bottom"]  # stacked at 390
+    wide = page.evaluate(
+        "() => [...document.querySelectorAll('#pairs *')].filter(e => {"
+        " const r = e.getBoundingClientRect();"
+        " return r.width && (r.left < 0 || r.right > innerWidth + 0.5);"
+        " }).map(e => e.id || e.className || e.tagName)"
+    )
+    assert wide == []
+
+
+def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_clarity, page):  # noqa: F811
+    _, redirect = hf_clarity
+    open_brief(page, redirect)
+    choose(page, "hf-chat")
+    first = ".pairs-row:nth-of-type(1) .pairs-prompt"
+    assert page.locator(first).count() == 2  # its two sides
+    assert "Reply plainly." in page.text_content(first)
+    saved_line = "What the model reads shows the saved file. Save to see your changes."
+    assert page.is_hidden("#pairs-reads-saved")
+    page.fill("#pairs-text", PAIRS.replace("Reply plainly.", "Reply simply."))
+    assert page.is_visible("#pairs-reads-saved")  # state 37, over the prompts
+    assert page.text_content("#pairs-reads-saved") == saved_line
+    assert "Reply plainly." in page.text_content(first)  # still the saved file
+    page.click("#pairs-save")
+    page.wait_for_selector('#pairs-said:has-text("Replaced local/pairs/brief.toml.")')
+    assert "Reply simply." in page.text_content(first)  # the rows change
+    assert page.is_hidden("#pairs-reads-saved")
+    chip = "[data-action=pairs-profile][data-profile=hf-chat]"
+    assert page.get_attribute(chip, "aria-pressed") == "true"  # still chosen
+
+
+def test_a_file_that_isnt_toml_shows_its_problem_under_the_box(clarity, page, fetched_root):  # noqa: F811
+    _, redirect, _ = clarity
+    saved_file(fetched_root, "notes", "this isn't TOML\n")
+    open_clarity(page, redirect)
+    steer(page)
+    unfold(page)
+    no_make = (
+        "Making a vector reads a model on the Transformers backend, and no chat profile here "
+        "uses it."
+    )
+    assert page.is_visible(f'#pairs-own :text("{no_make}")')  # state 40, under the lead
+    how = page.get_attribute('#pairs-own a:text-is("How to add one")', "href")
+    assert how is not None and how.endswith("guides.md#use-the-transformers-backend")
+    page.click("[data-action=pairs-open][data-name=notes]")
+    until(page, lambda: page.input_value("#pairs-text") == "this isn't TOML\n", what="the text")
+    assert page.is_visible("#pairs-check[role=alert]")  # state 39's problem
+    problem = page.text_content("#pairs-check")
+    assert problem.startswith("! local/pairs/notes.toml isn't a TOML file: ")
+    assert page.locator("[data-action=pairs-profile]").count() == 0
