@@ -37,10 +37,11 @@ if TYPE_CHECKING:
 SHIPPED_PAIR = ("gemma-4-e4b-official", "gemma-4-e4b")  # the maker's model, the target's
 # A copy may differ from its target in these fields only (decision 20's three changes).
 COPY_CHANGES = {"name", "path", "toml_text", "description", "steering", "settings", "raw_settings"}
-# A table's header, where the top level ends; not a line of a multi-line array.
-TABLE = re.compile(r"^[ \t]*\[\[?[\w.\"' -]+\]\]?[ \t]*(#.*)?$", re.MULTILINE)
-SETTINGS = re.compile(r"^\[settings\][ \t]*(#.*)?$", re.MULTILINE)
-DESCRIPTION = re.compile(r"^description\s*=.*$", re.MULTILINE)
+# A table's header, where the top level ends; not a line of a multi-line array. Each line
+# may end in CRLF: its \r is kept, and an added line ends in \n, which TOML takes mixed.
+TABLE = re.compile(r"^[ \t]*\[\[?[\w.\"' -]+\]\]?[ \t]*(#[^\r\n]*)?\r?$", re.MULTILINE)
+SETTINGS = re.compile(r"^\[settings\][ \t]*(#[^\r\n]*)?\r?$", re.MULTILINE)
+DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 
 
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
