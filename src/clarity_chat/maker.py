@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 import tomllib
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from importlib.metadata import version
 from pathlib import Path
@@ -223,15 +223,31 @@ def fill(description: str) -> str:
     return PROMPT.replace("{DESCRIPTION}", description, 1)
 
 
-def check_draft(text: str, stop_type: str, max_tokens: int, path: Path) -> Pairs:
-    """A drafted reply checked as the pairs file it will be saved as: one cut at the token
-    limit is named as that (state 60) before the reader can call it bad TOML."""
+def check_draft(text: str, stop_type: str, max_tokens: int, flags: Sequence[str] = ()) -> Pairs:
+    """A drafted reply checked as the pairs file it will be saved as. One that didn't end at
+    the model's own end is named as cut (state 60) before the reader can call it bad TOML.
+    The sentences name the draft: no file is written yet."""
+    if "context_full" in flags:  # llama.cpp's truncated reply, which can also stop as limit
+        raise ConfigError(
+            "The draft filled the drafter's context before it ended, so it can't be a whole "
+            "file. Draft again, or choose a drafter with a larger ctx_size."
+        )
     if stop_type == "limit":
         raise ConfigError(
             f"The draft stopped at max_tokens ({max_tokens}) before it ended, so it can't be "
             "a whole file. Draft again, or choose a drafter that allows longer replies."
         )
-    return parse_pairs(text, path)
+    if stop_type == "word":
+        raise ConfigError(
+            "The draft stopped at a stop word, not at the model's own end, so it may not be a "
+            "whole file. Draft again, or choose a drafter with no stop words."
+        )
+    if stop_type != "eos":
+        raise ConfigError(
+            f"The draft stopped without the model's own end (stop type {stop_type}), so it "
+            "may not be a whole file. Draft again."
+        )
+    return parse_pairs(text, Path("the draft"))
 
 
 def parse_pairs(data: bytes | str, path: Path) -> Pairs:

@@ -28,6 +28,7 @@ from clarity_chat.profiles import (
     load_defaults,
     load_models,
     load_profile,
+    shown,
 )
 
 if TYPE_CHECKING:
@@ -338,16 +339,20 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         assert chat is not None
         draft = {"conversation_id": chat.conversation_id, "call_id": reply.call_id}
     step("check")
+    call = None
+    if reply is not None:
+        chat = session.conversation
+        assert chat is not None and reply.call_id is not None
+        call = chat.calls[reply.call_id]  # the reply's own stop and limit (state 60)
+        if call["stop_type"] == "cancelled":  # a Stop while drafting, however it's read
+            stopped_drafting()
     try:
-        if reply is None:
+        if call is None:
             path, data = mk.read_named(root, ok.name)
             pairs = mk.parse_pairs(data, path)
         else:
-            chat = session.conversation
-            assert chat is not None and reply.call_id is not None
-            call = chat.calls[reply.call_id]  # the reply's own stop and limit (state 60)
             limit = call["settings"]["max_tokens"]["value"]
-            pairs = mk.check_draft(reply.text, call["stop_type"], limit, Path(pairs_file))
+            pairs = mk.check_draft(reply.text, call["stop_type"], limit, call["flags"])
         mk.render_pairs(ok.prepared, pairs, session.ctx_size_for(ok.prepared.profile).value)
         said = steered_description(vector, pairs_file, ok.maker.name, pairs.description)
         steered_profile_text(root, ok.target, vector, "0" * 64, ok.block, STRENGTH, said)
@@ -401,13 +406,20 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def drafted(c: Commands, drafter: str, description: str, emit: Emit) -> Any:
     """The draft step: a new chat on the drafter, and the prompt with the description sent
     as its first message, an ordinary call that Stop cancels. Returns the reply's turn."""
-    from clarity_chat.commands import _start, named_profile
+    from clarity_chat.commands import SENTENCES, _start, named_profile
     from clarity_chat.session import CancelledBeforeReply
 
     with c.progress:  # /state names the step while the drafter loads
         c.step = "draft"
     emit({"event": "notice", "text": f"Drafting with {drafter} in a new chat."})
     started = _start(c, named_profile(c, drafter), emit)
+    dropped = ", ".join(shown(a["name"]) for a in started.get("dropped", []))
+    for line in [
+        *started["warnings"],
+        *([SENTENCES["not_kept"].format(names=dropped)] if dropped else []),
+        *([started["search_not_kept"]] if "search_not_kept" in started else []),
+    ]:  # as a new chat says them
+        emit({"event": "notice", "text": line})
     emit({"event": "steer", "step": "draft", "conversation_id": started["conversation_id"]})
     cancel = c.cancel_event
     if cancel is not None and cancel.is_set():  # Stop while the model loaded (state 71)

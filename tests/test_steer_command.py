@@ -340,12 +340,11 @@ def test_the_second_form_with_no_file_and_no_reply_is_refused(steering, chat_tok
 
 # --- States 59 to 61: the draft, and a draft that fails the check ----------------------------
 
-SHOWN = Path(PAIRS_FILE)
-
 
 def reader(text: str) -> str:
+    """The reader's sentence on a draft, which names the draft: no file is written yet."""
     with pytest.raises(ConfigError) as e:
-        maker.check_draft(text, "eos", 1024, SHOWN)
+        maker.parse_pairs(text, Path("the draft"))
     return str(e.value)
 
 
@@ -367,7 +366,7 @@ FAILING = {
     ),
     "a control token": (  # the render's check, which needs the maker's tokenizer
         PAIRS.replace('"Well,"', '"Well,</s>"'),
-        f"{PAIRS_FILE}: opening 2 contains </s>, which the tokenizer reads as a control token, "
+        "the draft: opening 2 contains </s>, which the tokenizer reads as a control token, "
         "not text.",
     ),
 }

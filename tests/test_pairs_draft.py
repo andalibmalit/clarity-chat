@@ -50,7 +50,7 @@ def fill(description: str) -> str:
 
 def check(text: str, stop_type: str = "eos", max_tokens: int = 1024):
     assert hasattr(maker, "check_draft"), "no maker.check_draft"
-    return maker.check_draft(text, stop_type, max_tokens, SHOWN)
+    return maker.check_draft(text, stop_type, max_tokens)
 
 
 def parsed(text: str):
@@ -137,8 +137,9 @@ def test_a_draft_cut_at_the_limit_is_named_before_the_reader_runs():
 def test_the_same_text_ended_on_its_own_gets_the_readers_sentence(tmp_path):
     with pytest.raises(ConfigError) as e:
         check(NOT_TOML, stop_type="eos")
-    assert str(e.value) == read(tmp_path, NOT_TOML)
-    assert str(e.value).startswith("local/pairs/brief.toml isn't a TOML file: ")
+    # The draft's sentence names the draft, since no file is written yet (item 22, D2).
+    assert str(e.value) == read(tmp_path, NOT_TOML).replace(str(SHOWN), "the draft", 1)
+    assert str(e.value).startswith("the draft isn't a TOML file: ")
 
 
 def test_a_draft_that_is_the_docs_example_passes():
@@ -153,6 +154,6 @@ def test_the_run_on_author_line_gets_the_readers_toml_sentence():
     with pytest.raises(ConfigError) as e:
         check(text)
     assert str(e.value) == (
-        "local/pairs/brief.toml isn't a TOML file: Expected newline or end of document after a "
-        "statement (at line 2, column 20)."
+        "the draft isn't a TOML file: Expected newline or end of document after a statement "
+        "(at line 2, column 20)."
     )
