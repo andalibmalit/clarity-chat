@@ -291,3 +291,34 @@ def test_a_failed_draft_names_the_draft_not_the_file(steering, chat_tokenizer):
     ), said
     assert PAIRS_FILE not in said
     assert nothing_made(steering)
+
+
+# --- Finding 5 and the terminal's D5: names the make or the save refuse are refused first ----
+
+LONG = "b" * 220  # 233 bytes as LONG-hf-chat.gguf, past make's 218
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("save", "A pairs file can't be named save, the word that saves one."),
+        (
+            LONG,
+            f"The vector's file name, {LONG}-hf-chat.gguf, is 233 bytes, more than make takes "
+            "(218): it writes the file first under a name up to 37 bytes longer, and a file "
+            "system takes 255. Rename the pairs file or the profile.",
+        ),
+    ],
+    ids=["save", "too long"],
+)
+def test_a_name_the_save_or_the_make_refuses_is_refused_before_the_draft(
+    steering, chat_tokenizer, name, said
+):
+    c, server = chain(steering, chat_tokenizer, DRAFT)
+    before = listing(steering)
+    try:
+        assert refused(c, f"{name} drafter chat\n{DESCRIPTION}") == said
+        assert server.calls == [] and server.started == []
+    finally:
+        c.session.close()
+    assert listing(steering) == before

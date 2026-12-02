@@ -201,7 +201,8 @@ REFUSALS = {
         "brief drafter other\nPlain.",
         write("profiles/other.toml", CHAT_PROFILE.replace("Be brief.", "Be long.")),
         "No unsteered Transformers chat profile reads the same prompt as other, so Clarity "
-        "can't make its vector.",
+        "can't make its vector. To make one, copy other's profile into local/profiles/ under "
+        'a new name, with backend = "transformers" and no [steering] table.',
     ),
     "two makers": (
         "brief drafter chat\nPlain.",
