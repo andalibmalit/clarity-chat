@@ -168,6 +168,8 @@ def test_a_redraw_while_you_type_a_strength_keeps_what_you_typed(steered_chat, p
     page.evaluate("clarity.refresh()")
     drawn = "document.querySelector('#panel .body')?.dataset.before === undefined"
     until(page, lambda: page.evaluate(drawn), what="the panel drawn again")
+    settled(page)  # a /set the redraw sent would have started the model by now
+    assert scales(seen) == [4.0], "the redraw sent what you'd typed so far"
     page.keyboard.type(".0")
     typed = page.input_value(box)
     assert typed == "2.0", f"the redraw rewrote what you typed: the box holds {typed}"
