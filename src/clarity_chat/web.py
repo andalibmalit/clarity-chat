@@ -2140,6 +2140,11 @@ async def _pending(worker: Worker, params: dict[str, str | None]) -> str:
     return templates.get_template("pending.html").render(pending=state["pending"])
 
 
+async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
+    """Steer a model (v0.4.9 P1, decision 14): a view in the thread's place."""
+    return templates.get_template("pairs.html").render()
+
+
 def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
     """The export sheet: the file and what it holds, from /export's result, or the
     refusal's sentence."""
@@ -2463,4 +2468,5 @@ VIEW_RENDERERS = {
     "export": _export,
     "attach": _attach,
     "pending": _pending,
+    "pairs": _pairs,
 }
