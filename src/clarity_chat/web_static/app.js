@@ -310,6 +310,7 @@ function lost() {
 // --- The shell (C1)
 
 let drawn = 0;
+let shownThread = null; // the chat and thread view last drawn, as the server sent them
 function refresh() {
   // Redraw from reads. The newest redraw wins: an older one still waiting (a view whose read
   // queued just before a reply started waits for the whole reply) is dropped when it lands.
@@ -337,13 +338,20 @@ async function draw(number) {
   }
   clarity.state = answer.result;
   if (openMenu && openMenu.menu.id === "picker-menu") hideMenu(false);
-  openPop = null; // the thread's popovers are drawn again, closed
-  const kept = openList; // the Replies pop-out stays open, under its reply's new toolbar
-  const keptFocus = kept && kept.box.contains(document.activeElement) ? document.activeElement : null;
-  openList = null;
-  swap($("thread"), thread, alertOnce);
-  rove($("thread"));
-  if (kept) keepReplies(kept.box, keptFocus);
+  // A thread the same as the one shown stays as it is, with what you opened in it (an edit,
+  // a popover, the Replies pop-out): a reply's last redraw can land just after you open one
+  // (CI runs 46847012284, 46867587840).
+  const shown = `${answer.result.conversation_id}\n${thread}`;
+  if (shown !== shownThread) {
+    shownThread = shown;
+    openPop = null; // the thread's popovers are drawn again, closed
+    const kept = openList; // the Replies pop-out stays open, under its reply's new toolbar
+    const keptFocus = kept && kept.box.contains(document.activeElement) ? document.activeElement : null;
+    openList = null;
+    swap($("thread"), thread, alertOnce);
+    rove($("thread"));
+    if (kept) keepReplies(kept.box, keptFocus);
+  }
   follow();
   if (clarity.differOpen) showDiffer(true);
   for (const key of clarity.foundOpen) showFound(key, true);
@@ -1046,8 +1054,8 @@ function repliesButton(call) {
 }
 
 function keepReplies(box, focus) {
-  // After a redraw (a reply's last one can land just after you press Replies; CI run
-  // 46847012284), the pop-out goes back under its reply's toolbar, with the focus it had.
+  // After a redraw that changed the thread (a mark from another tab, say), the pop-out goes
+  // back under its reply's toolbar, with the focus it had.
   // A reply no longer drawn (another one picked, or a command running) leaves it closed.
   const button = repliesButton(box.dataset.call);
   if (!button) return;
