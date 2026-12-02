@@ -816,6 +816,27 @@ def test_the_replies_pop_out_stays_open_through_a_redraw(clarity, page):
     assert page.get_attribute(".reply.last [data-action=replies]", "aria-expanded") == "true"
 
 
+def test_a_redraw_that_changes_nothing_keeps_an_edit_and_the_marks_popover(clarity, page):
+    # CI run 46867587840, Linux Chromium: Edit opened as a reply ended, and write()'s redraw,
+    # landing late, showed the message again.
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    page.evaluate(SAY_READ_LATE)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    page.click(".turn.user [data-action=edit]")  # before write()'s redraw, as in CI
+    page.fill("[data-edit] textarea", "Hi there")
+    until(page, lambda: page.text_content("#finished") == "Reply finished", what="the say answer")
+    page.evaluate("clarity.refresh()")  # awaited: a redraw has landed since Edit opened
+    assert page.is_hidden(".turn.user .msg"), "a redraw closed the edit you had opened"
+    assert page.input_value("[data-edit] textarea") == "Hi there", "a redraw lost your edit's text"
+    page.click("[data-edit] [data-action=edit-cancel]")
+    page.click(".reply.last .bm")
+    page.wait_for_selector(".reply.last .pop:not([hidden])")
+    page.evaluate("clarity.refresh()")
+    assert page.is_visible(".reply.last .pop"), "a redraw closed the marks popover you had opened"
+
+
 def make_three(page, backend) -> None:
     say(page, "Hi")
     page.wait_for_selector(".reply.last .tb")
