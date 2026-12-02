@@ -10,9 +10,13 @@ and the prompts after Save.
 
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
 
 from clarity_chat import maker, profiles
+from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
@@ -451,3 +455,234 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
     page.click("#pairs-make-button", force=True)
     assert page.text_content("#pairs-make-waits") == "Waits until the reply is done."
     assert page.is_hidden("#pairs-making") and not stub.waiting.is_set()
+
+
+# --- P5: one click (states 55 to 74) ---------------------------------------------------------
+
+
+class StubClick:
+    """`steer.click` without torch, which the browser job doesn't install: the real chain's
+    shape on the fake backend (O3's offline tests run the real one). It drafts as the real
+    one does, a new chat on the drafter with the description sent; says each step as it
+    begins; saves PAIRS at save; holds at `hold` until `go` or a Stop; ends with `fail`'s
+    sentence at its step; and opens the target as the steered chat."""
+
+    def __init__(self, root, hold: str | None = None, fail: tuple[str, str] | None = None):
+        self.root, self.hold, self.fail = root, hold, fail
+        self.go, self.waiting = threading.Event(), threading.Event()
+        self.args: list[str] = []
+
+    def held(self, c, at: str) -> None:
+        if self.hold == at:
+            self.waiting.set()
+            for _ in range(400):
+                if self.go.is_set() or c.cancel_event.is_set():
+                    break
+                time.sleep(0.05)
+
+    def __call__(self, c, args, emit):
+        from clarity_chat.commands import _start, named_profile
+
+        self.args.append(args)
+        first, _, description = args.strip().partition("\n")
+        name, *_, target = words = first.split()
+        kept = f"The pairs are saved as local/pairs/{name}.toml."
+        stopped = {
+            "load": "Stopped while drafting: nothing was saved. The draft chat is in Chats.",
+            "make": f"{maker.STOPPED} {kept}",
+        }
+
+        def step(at: str, **extra) -> None:
+            with c.progress:
+                c.step = at
+            emit({"event": "steer", "step": at, **extra})
+
+        if len(words) == 3:
+            with c.progress:
+                c.step = "draft"
+            emit({"event": "notice", "text": f"Drafting with {words[1]} in a new chat."})
+            self.held(c, "load")  # the drafter loading
+            if c.cancel_event.is_set():
+                raise ConfigError(stopped["load"])
+            started = _start(c, named_profile(c, words[1]), emit)
+            step("draft", conversation_id=started["conversation_id"])
+            c.call(emit, lambda **kw: c.session.say(description, **kw))
+        for at in ("check", "save", "make", "profile", "open"):
+            step(at)
+            if at == "save":
+                saved_file(self.root, name, PAIRS)
+            if at == "make":
+                emit({"event": "making", "done": 2, "total": 16})
+            self.held(c, at)
+            if c.cancel_event.is_set():
+                raise ConfigError(stopped.get(at, maker.STOPPED))
+            if self.fail and self.fail[0] == at:
+                raise ConfigError(self.fail[1])
+        opened = _start(c, named_profile(c, target), emit)
+        return {
+            "name": name,
+            "draft": None,
+            "pairs": {"path": f"local/pairs/{name}.toml", "count": 8},
+            "vector": f"local/vectors/{name}-hf-chat.gguf",
+            "record": f"local/vectors/{name}-hf-chat.json",
+            "profile": target,
+            "conversation_id": opened["conversation_id"],
+            "ended": None,
+            "readout": [],
+            "warnings": [],
+            "weights_note": None,
+        }
+
+
+@pytest.fixture
+def steer_clarity(make_clarity, monkeypatch):
+    """make_clarity with torch said to be there: (the redirect file, the root, the backend,
+    a function that puts a StubClick in place of the chain)."""
+    from clarity_chat import steer
+
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    redirect, root, backend = make_clarity
+
+    def stub(**kw) -> StubClick:
+        click = StubClick(root, **kw)
+        monkeypatch.setattr(steer, "click", click)
+        return click
+
+    yield redirect, root, backend, stub
+
+
+DESCRIBED = "Plain replies, with no ornament at all."
+NAMED = "plain-replies-with-no-ornament"  # its first words, up to 32 characters
+NOTICE = "A chat on chat, steered by a vector made from 8 pairs a model wrote for your description."
+
+
+def described(page) -> None:
+    page.fill("#steer-text", DESCRIBED)
+    until(page, lambda: page.get_attribute("#steer-go", "aria-disabled") == "false", what="Steer")
+
+
+def step_states(page) -> list[str]:
+    return page.eval_on_selector_all("#steer-steps li", "a => a.map(e => e.dataset.state)")
+
+
+def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page):  # noqa: F811
+    redirect, root, _, stub = steer_clarity
+    click = stub(hold="make")
+    chatted(page, redirect)
+    steer(page)
+    assert page.get_attribute("#steer-go", "aria-disabled") == "true"  # state 55
+    page.click("#steer-go", force=True)
+    assert page.text_content("#steer-waits") == "Describe the behaviour first."
+    described(page)
+    assert page.text_content("#steer-as") == f"Steers chat as {NAMED}."  # Name, filled
+    line = page.text_content("#steer-line")  # state 56
+    assert line.startswith(f"Makes local/pairs/{NAMED}.toml, a vector on hf-chat, and the ")
+    assert line.endswith(" It ends your open chat (it stays in Chats).")
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the make held")
+    until(page, lambda: step_states(page)[3] == "running", what="the make step")
+    assert step_states(page) == ["done"] * 3 + ["running", "waiting", "waiting"]
+    assert "2 of 16" in page.text_content("#steer-steps li[data-step=make]")
+    ended = "Your chat “Name a fruit.” was ended to load chat. It's in Chats."
+    assert page.is_visible("#steer-ended") and page.text_content("#steer-ended") == ended
+    assert page.evaluate("document.getElementById('steer-text').readOnly")
+    click.go.set()
+    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")  # state 69
+    assert page.is_hidden("#pairs") and page.is_visible("#threadarea")
+    assert click.args == [f"{NAMED} chat chat\n{DESCRIBED}"]
+    page.click("#thread [data-action=steer-read]")  # Read the pairs
+    page.wait_for_selector("#pairs:not([hidden]) #pairs-own[open]")
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="the pairs read")
+    assert page.input_value("#steer-text") == ""  # fresh
+    page.click("#pairs-back")
+    open_drawer(page)
+    assert page.is_visible("#drawer .crow:has-text('Name a fruit.')")  # the ended chats
+
+
+def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # noqa: F811
+    redirect, _, backend, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    click = stub(fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    page.wait_for_selector(f"#steer-said:has-text('{sentence}')")  # state 61
+    assert focused(page) == "steer-said"
+    assert page.input_value("#steer-text") == DESCRIBED
+    calls = len(backend.calls)
+    click.fail = None
+    page.click("[data-action=steer-again]")  # state 62
+    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")
+    assert len(backend.calls) == calls + 1  # the regenerated draft
+    assert click.args[1] == f"{NAMED} chat"  # the second form, from the reply
+
+
+def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, page):  # noqa: F811
+    redirect, _, _, stub = steer_clarity
+    click = stub(hold="make")
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the make held")
+    page.click("#steer-stop")
+    page.wait_for_selector("#steer-said:has-text('Stopped: no vector was written.')")  # 66
+    click.hold = None
+    page.click("[data-action=steer-remake]")
+    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")
+    assert click.args[1] == f"{NAMED} chat"
+
+
+def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  # noqa: F811
+    redirect, _, _, stub = steer_clarity
+    click = stub(hold="load")
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the drafter loading")
+    page.click("#steer-stop")
+    assert page.is_visible("#steer-stop-note")  # state 71
+    assert page.text_content("#steer-stop-note") == "Stops once the model has started."
+    page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")  # state 72
+
+
+def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F811
+    redirect, _, _, stub = steer_clarity
+    click = stub(hold="make")
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the make held")
+    page.reload()
+    page.wait_for_selector("body[data-page=ready]")
+    page.wait_for_selector("#pairs:not([hidden]) #steer-run:not([hidden])")  # state 74
+    assert step_states(page) == ["done"] * 3 + ["running", "waiting", "waiting"]
+    assert page.input_value("#steer-text") == DESCRIBED
+    click.go.set()
+    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")
+
+
+def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, monkeypatch):  # noqa: F811
+    from clarity_chat import steer as steering
+
+    redirect, _, _, _ = steer_clarity
+    monkeypatch.setattr(steering, "torch_installed", lambda: False)
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_clarity(page, redirect)
+    steer(page)
+    page.wait_for_selector("#steer-missing .steer-cmd")  # state 57
+    page.fill("#steer-text", DESCRIBED)
+    page.click("#steer-go", force=True)
+    assert page.text_content("#steer-waits") == "Waits until what’s listed is set up."
+    page.click("#steer-change > summary")
+    wide = page.evaluate(
+        "() => [...document.querySelectorAll('#steer *')].filter(e => {"
+        " const r = e.getBoundingClientRect();"
+        " return r.width && (r.left < 0 || r.right > innerWidth + 0.5);"
+        " }).map(e => e.id || e.className || e.tagName)"
+    )
+    assert wide == []
+    assert page.evaluate("document.scrollingElement.scrollWidth <= innerWidth")

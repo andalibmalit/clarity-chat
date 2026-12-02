@@ -14,9 +14,11 @@ from clarity_chat import maker, web
 from clarity_chat.backends import BackendError
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
+from tests import test_steer_command
 from tests.fakes import FakeBackend
 from tests.test_maker_render import PAIRS, hf_root, profile
 from tests.test_pairs_command import LIST
+from tests.test_steer_command import DESCRIPTION, DRAFT
 from tests.test_vector_make_command import project, scratch  # noqa: F401 - fixtures, by name
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET
 from tests.test_web import command as post
@@ -517,3 +519,182 @@ def test_a_view_drawn_during_a_make_opens_on_it(hf_page, monkeypatch):
         stub.go.set()
         making.join(20)
     assert "result" in answers[0]
+
+
+# --- P5: one click on the page (states 55 to 74) --------------------------------------------
+
+
+steering = test_steer_command.steering  # a fixture, by name
+
+
+@pytest.fixture
+def steer_page(steering, chat_tokenizer):
+    """The tiny Llama's project as /steer's tests have it: drafter and chat on the fake
+    llama-server, which replies with `server.replies`, and hf-chat, chat's maker, real."""
+    from tests.conftest import by_backend
+    from tests.test_vector_make_command import Server
+
+    session = Session(steering, tokenizer_loader=lambda r, v: chat_tokenizer)
+    server = Server([DRAFT], tokenizer=chat_tokenizer)
+    by_backend(session, server)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        yield client, steering, server
+
+
+def steer_part(fragment: str) -> str:
+    """One click's part of the view, its text as the page shows it."""
+    assert 'id="steer"' in fragment, "no one-click part"
+    return html.unescape(fragment.split('id="steer"')[1].split('id="pairs-own"')[0])
+
+
+def picks(part: str, action: str) -> list[str]:
+    """The names a choice list offers, as the buttons show them."""
+    return [b.split(">")[1].split("<")[0] for b in part.split("<button")[1:] if action in b]
+
+
+def ready(part: str) -> str:
+    return part.split('id="steer-ready"')[1].split('id="steer-run"')[0]
+
+
+LEAD = (
+    "Describe how you want replies to change. Clarity asks a model on your computer to write "
+    "example pairs, checks them, makes a steering vector from them and opens a chat steered "
+    "with it. Each step is saved, and you can open it afterwards."
+)
+PLAN_LINE = "Makes local/pairs/{name}.toml, a vector on hf-chat, and the profile {name}-chat."
+
+
+def test_the_top_leads_with_one_click_and_its_choices(steer_page):
+    client, root, _ = steer_page
+    (root / "local" / "profiles").mkdir(parents=True, exist_ok=True)
+    (root / "local" / "profiles" / "broken.toml").write_text("mode = ", encoding="utf-8")
+    part = steer_part(raw_view(client).text)
+    assert LEAD in part and 'id="steer-text"' in part  # state 55
+    assert picks(part, 'data-action="steer-drafter"') == ["chat", "drafter", "hf-chat"]
+    assert picks(part, 'data-action="steer-target"') == ["chat", "drafter", "hf-chat"]
+    assert 'data-pick="chat" aria-pressed="true"' in part  # no gemma-4-e4b: the first
+    assert 'data-as="Steers {target} as {name}."' in part
+    assert 'id="steer-go" data-action="steer-go" aria-disabled="true"' in part
+    assert ">Describe the behaviour first.<" in part
+    chosen = steer_part(raw_view(client, drafter="drafter", target="hf-chat").text)
+    drafters = chosen.split('id="steer-change"')[0]
+    assert 'data-pick="drafter" aria-pressed="true"' in drafters
+    assert 'data-pick="hf-chat" aria-pressed="true"' in chosen.split('id="steer-change"')[1]
+
+
+def test_steer_says_what_it_writes_and_that_it_ends_an_open_chat(steer_page):
+    client, _, _ = steer_page
+    line = ready(steer_part(raw_view(client).text))
+    assert f'data-line="{PLAN_LINE}"' in line  # state 56, no chat open
+    assert "minutes" not in line and 'data-waits=""' in line
+    assert post(client, "profile", "chat").json()["result"]
+    line = ready(steer_part(raw_view(client).text))
+    assert f'data-line="{PLAN_LINE} It ends your open chat (it stays in Chats)."' in line
+
+
+def test_the_shipped_makers_line_gives_the_minutes_and_a_small_macs_memory(steer_page, monkeypatch):
+    from clarity_chat import steer
+
+    client, _, _ = steer_page
+    monkeypatch.setattr(steer, "SHIPPED_PAIR", ("tiny", "tiny"))  # hf-chat's model, as Gemma's
+    monkeypatch.setattr(steer, "memory_gb", lambda: 16)
+    line = ready(steer_part(raw_view(client).text))
+    assert f'data-line="{PLAN_LINE} It takes about 2 minutes."' in line
+    assert "This Mac has 16 GB of memory. Making a vector for Gemma takes about 15 GB" in line
+
+
+def test_everything_missing_shows_at_once_and_steer_waits(steer_page, monkeypatch):
+    from clarity_chat import steer
+
+    client, root, _ = steer_page
+    monkeypatch.setattr(steer, "torch_installed", lambda: False)
+    line = ready(steer_part(raw_view(client).text))
+    assert 'data-waits="Waits until what’s listed is set up."' in line  # state 57
+    lines = steer.setup_lines(root, None, False)
+    shown = [x.split(">", 1)[1] for x in line.split('id="steer-missing">')[1].split("</p>")[:-1]]
+    assert shown == lines and "data-line" not in line
+    assert f'<p class="steer-cmd">cd {lines[1].removeprefix("cd ")}</p>' in line
+    assert f'<p class="steer-cmd">{steer.SYNC}</p>' in line
+
+
+def test_a_refusal_before_anything_runs_shows_as_steers_problem(steer_page, monkeypatch):
+    from clarity_chat import steer
+
+    def no_maker(*args):
+        raise ConfigError("No maker, made up.")
+
+    client, _, _ = steer_page
+    monkeypatch.setattr(steer, "maker_for", no_maker)
+    line = ready(steer_part(raw_view(client).text))
+    assert '<p class="warn">! No maker, made up.</p>' in line and "data-line" not in line
+    assert 'data-waits="Waits until what’s listed is set up."' in line
+
+
+def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
+    client, _, server = steer_page
+    server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
+    error = post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()["error"]
+    assert error.startswith("The draft didn't pass the check, so nothing was made: ")
+    part = steer_part(raw_view(client).text)
+    assert f'id="steer-said" tabindex="-1">! {error}</p>' in part  # state 61
+    assert 'data-action="steer-again" data-args="brief chat">Draft again<' in part
+    assert "steer-remake" not in part
+    assert part.split('id="steer-text"')[1].split("</textarea>")[0].endswith(DESCRIPTION)
+    assert 'data-pick="drafter" aria-pressed="true"' in part  # the click's own choices
+    assert post(client, "profile", "chat").json()["result"]  # another chat: no Draft again
+    assert "steer-again" not in steer_part(raw_view(client).text)
+
+
+def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monkeypatch):
+    client, root, _ = steer_page
+    stub = StubMake(root, hold="read")
+    monkeypatch.setattr(maker, "make_vector", stub)
+    answers: list = []
+    clicking = threading.Thread(
+        target=lambda: answers.append(post(client, "steer", f"brief drafter chat\n{DESCRIPTION}"))
+    )
+    clicking.start()
+    try:
+        assert stub.waiting.wait(20), "the chain never reached the make's first step"
+        part = steer_part(raw_view(client).text)  # state 74
+        states = re.findall(r'data-step="(\w+)" data-state="(\w+)"', part)
+        assert states == [
+            *[(step, "done") for step in ("draft", "check", "save")],
+            ("make", "running"),
+            *[(step, "waiting") for step in ("profile", "open")],
+        ]
+        assert 'id="steer-run" role="status">' in part and 'data-action="steer-stop"' in part
+        assert f"readonly>\n{DESCRIPTION}</textarea>" in part
+        assert 'id="pairs-text"' not in raw_view(client).text  # only the chain, while it runs
+        assert post(client, "cancel").json()["result"]
+    finally:
+        stub.go.set()
+        clicking.join(20)
+    error = answers[0].json()["error"]
+    assert error == f"{maker.STOPPED} The pairs are saved as local/pairs/brief.toml."
+    part = steer_part(raw_view(client).text)  # state 66
+    assert f"! {error}</p>" in part and "steer-again" not in part
+    assert (
+        'data-action="steer-remake" data-args="brief chat">Make the vector and open the chat<'
+        in part
+    )
+
+
+def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
+    client, _, _ = steer_page
+    answer = post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
+    assert answer["result"]["profile"] == "brief-chat", answer
+    part = steer_part(raw_view(client).text)  # state 69's notice, for the page to show
+    assert 'id="steer-done"' in part, "no notice for the page"
+    done = part.split('id="steer-done"')[1]
+    assert done.startswith(' data-name="brief" hidden>')
+    assert (
+        "A chat on brief-chat, steered by a vector made from 8 pairs a model wrote for your "
+        "description. Read the pairs:" in done
+    )
+    assert "Useful strengths are a narrow band" in done and "In the guide" not in done
+    assert "steer-said" not in part and part.split("</textarea>")[0].endswith("\n")  # fresh
+    again = steer_part(raw_view(client).text)
+    assert 'id="steer-done"' not in again  # once
+    assert "brief-chat · steered" in again.split('id="steer-change"')[0]  # state 21's mark
+    assert "brief-chat" not in again.split('id="steer-change"')[1]  # never a target
