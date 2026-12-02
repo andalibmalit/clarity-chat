@@ -337,3 +337,26 @@ def test_pairs_with_text_after_the_first_line_gets_the_usage(scratch, chat_token
         assert str(e.value) == "Usage: /pairs [NAME [PROFILE]]"
     finally:
         c.session.close()
+
+
+# --- Finding 9: a profile with CRLF line endings ---------------------------------------------
+
+
+def test_a_profile_with_crlf_line_endings_is_copied(tmp_path):
+    from tests.test_steer_profile import copy, fields, load, loaded, shipped
+
+    root = shipped(tmp_path)
+    shipped_text = (root / "profiles" / "gemma-4-e4b.toml").read_text(encoding="utf-8")
+    assert "[settings]" in shipped_text and "description =" in shipped_text
+    folder = root / "local" / "profiles"
+    folder.mkdir(parents=True)
+    (folder / "crlf.toml").write_bytes(shipped_text.replace("\n", "\r\n").encode("utf-8"))
+    target = load(root, "crlf")
+    try:
+        text = copy(root, "crlf", scale=1.5)
+    except ConfigError as e:
+        pytest.fail(f"the CRLF profile was refused: {e}")
+    steered = loaded(root, "brief-crlf", text)
+    assert steered.raw_settings == target.raw_settings | {"steering_scale": 1.5}
+    assert steered.description == "Steered: made up."
+    assert fields(steered) == fields(target)
