@@ -351,6 +351,22 @@ def test_a_replay_s_own_flags_show_under_its_result(chat):
     assert "! check_failed:settings_echo" in details(client, call["call_id"])
 
 
+LONG = " one two three four five six seven eight nine ten eleven twelve thirteen fourteen" * 2
+
+
+def test_a_replay_stopped_at_the_limit_says_so_in_the_facts_line_s_words(chat):
+    """State 54 (v0.4.9 T, W3): the replay's flag in words, not "! length"."""
+    client, session = chat
+    session.backend.replies = [LONG, LONG]
+    call = result(client, "say", "Hi")["call"]
+    assert call["settings"]["max_tokens"]["value"] == 16
+    replay = result(client, "replay", call["call_id"])["replay"]
+    assert replay["flags"] == ["length"]
+    section = details(client, call["call_id"]).split('data-key="replay"')[1]
+    assert "stopped at the token limit (max_tokens 16)" in section
+    assert "! length" not in section
+
+
 REPLAY = {
     "identical": True,
     "unexplained_difference": False,
