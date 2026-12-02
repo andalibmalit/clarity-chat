@@ -99,8 +99,14 @@ OVERTAKEN = """async () => {
     name === "pending"
       ? new Promise((go) => gates.push(() => real(name, query).then(go)))
       : real(name, query);
-  const stale = "<span class=chip><span class=nm>stale</span></span>";
-  document.getElementById("chips").innerHTML = stale;
+  // A chip the redraw must clear, built node by node: the page's Trusted Types policy
+  // refuses a string assigned to innerHTML.
+  const chip = document.createElement("span"), name = document.createElement("span");
+  chip.className = "chip";
+  name.className = "nm";
+  name.textContent = "stale";
+  chip.append(name);
+  document.getElementById("chips").replaceChildren(chip);
   let chipsThen;
   const names = () => [...document.querySelectorAll("#chips .chip .nm")].map((n) => n.textContent);
   const first = clarity.refresh().then(() => { chipsThen = names(); });
