@@ -856,6 +856,7 @@ def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         gguf = maker.vector_path(root, words[0], words[1])
         vector = {"file": gguf.relative_to(root).as_posix(), "exists": os.path.lexists(gguf)}
         result |= {"profile": words[1], "prompts": [], "vector": vector}
+        result |= {"model": prepared.model.name, "device": prepared.profile.device}  # Make's line
     try:
         pairs = maker.parse_pairs(data, path)
         result |= {"form": pairs.form, "counts": pairs.counts, "description": pairs.description}

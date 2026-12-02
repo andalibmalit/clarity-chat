@@ -253,6 +253,19 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .pairs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 10px 10px; }
 .pairs-side { min-width: 0; }
 .pairs-prompt { margin: 4px 0 0; padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pairs-make { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.pairs-make p, .pairs-made p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.pairs-make-line, .pairs-ended { color: var(--muted); }
+.pairs-making { display: flex; flex-direction: column; gap: 8px; }
+.pairs-count { font-variant-numeric: tabular-nums; color: var(--muted); }
+.pairs-made { display: flex; flex-direction: column; gap: 8px; outline: none; }
+.pairs-table { overflow-x: auto; }
+.pairs-table table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pairs-table th, .pairs-table td { padding: 3px 12px 3px 0; text-align: right; white-space: nowrap; }
+.pairs-table th { font-weight: 500; color: var(--muted); }
+.pairs-made .pairs-legend { color: var(--muted); }
+.pairs-lines { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.pairs-snippet { flex: 1; min-width: 0; margin: 0; padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .pairs-two { grid-template-columns: 1fr; } }
 @media (max-width: 700px) {
   .compare { padding: 10px 16px 24px 30px; }

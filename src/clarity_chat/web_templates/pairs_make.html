@@ -1,1 +1,16 @@
-<div class="pairs-make" id="pairs-make"><div class="pairs-foot"><button type="button" class="btn pri" id="pairs-make-button" data-action="pairs-make" data-args="make {{ name }} {{ profile }}">Make</button></div></div>
+{% macro copy(text, what) %}<button type="button" class="iconbtn" aria-label="Copy {{ what }}" data-copy="{{ text }}"><svg class="icon sm" aria-hidden="true"><use href="#i-copy"></use></svg></button><span class="copied" role="status"></span>{% endmacro %}<div class="pairs-make" id="pairs-make" data-args="{{ make.args }}"{% if make.making %} data-making{% endif %}>
+{% if make.line %}<p class="pairs-make-line" id="pairs-make-line">{{ make.line }}</p>
+{% endif %}<div class="pairs-foot"{% if make.making %} hidden{% endif %}><button type="button" class="btn pri" id="pairs-make-button" aria-disabled="{{ 'true' if make.waits else 'false' }}" aria-describedby="pairs-make-waits" data-waits="{{ make.waits or '' }}" data-action="pairs-make" data-args="{{ make.args }}">Make</button><span class="waits vh" id="pairs-make-waits">{{ make.waits or '' }}</span></div>
+<div class="pairs-making" id="pairs-making" role="status"{% if not make.making %} hidden{% endif %}><p>{{ make.reading }} <span class="pairs-count" id="pairs-making-count"></span></p>
+<div class="pairs-foot"><button type="button" class="btn" id="pairs-stop" aria-describedby="pairs-stop-note" data-action="pairs-stop">Stop</button><span class="waits vh" id="pairs-stop-note">Stops once the model has started.</span><span class="waits vh" id="pairs-making-waits">Waits until the vector is made.</span></div>
+{% if make.ended %}<p class="pairs-ended" id="pairs-ended" data-ended="{{ make.ended }}"{% if not make.ended_shown %} hidden{% endif %}>{{ make.ended if make.ended_shown }}</p>
+{% endif %}</div>
+{% if make.said %}<p class="warn" role="alert" id="pairs-make-said">! {{ make.said }}</p>
+{% endif %}{% if make.made %}{% set m = make.made %}<div class="pairs-made" id="pairs-made" tabindex="-1">{% for line in m.head %}<p>{{ line }}</p>{% endfor %}{% if m.ended %}<p>{{ m.ended }}</p>{% endif %}
+<div class="pairs-table"><table><thead><tr><th scope="col">Block</th><th scope="col">Activation size</th><th scope="col">Gap</th><th scope="col">Agreement</th></tr></thead><tbody>{% for r in m.rows %}<tr><td>{{ r[0] }}</td><td>{{ r[1] }}</td><td>{{ r[2] }}</td><td>{{ r[3] }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="pairs-legend">{{ m.legend }}</p>
+<p>{{ m.facts }}</p>
+<p>{{ m.to_try }}</p>
+<div class="pairs-lines"><pre class="pairs-snippet" id="pairs-snippet">{{ m.snippet }}</pre>{% if m.to_copy is not none %}{{ copy(m.to_copy, "the lines to add") }}{% endif %}</div>
+<p>Then choose that profile in the picker to start a steered chat.</p></div>
+{% endif %}</div>

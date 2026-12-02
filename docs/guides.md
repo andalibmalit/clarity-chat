@@ -456,12 +456,14 @@ In the web interface, you can write a pairs file, or edit one in `local/pairs/`,
 3. Type a name (letters, digits, `-` and `_`) and the pairs. If a file of that name exists, the page says that Save replaces it.
 4. Choose **Save**. Clarity writes `local/pairs/NAME.toml` exactly as typed and says whether it replaced a file. It saves a text that isn't a pairs file too; the line under **Save** says what's wrong, as `/pairs NAME` does in the terminal.
 5. Under **What the model reads**, choose a profile. Each row is one pair: open it to read its two prompts exactly as that profile sends them to the model, with the token count of each. Check that the two sides differ only in the behaviour you want.
+6. Choose **Make**. The line above it says the vector it writes and the model it reads with. With a chat open, the make ends that chat, since Clarity keeps one model loaded; the chat stays in Chats. The page counts the prompts as the model reads them, and **Stop** writes nothing.
+7. When it's made, read the readout ([Making a vector](reference.md#making-a-vector) says what it means), then **Copy** the lines to add and paste them into a profile in `local/profiles/`. Choose that profile in the picker to start a steered chat.
 
 What the model reads shows the saved file, so save to see a change there. Making a vector reads the model on the Transformers backend, so only chat profiles on it are listed; [Use the Transformers backend](#use-the-transformers-backend) says how to add one.
 
 Until you save, the page shows **Not saved**. **Discard changes** goes back to the saved file, and **Open** waits until you save or discard. Unsaved text stays while the page is open, even if you go back to the chat, but a reload loses it.
 
-To make a vector from the file, send `/vector make NAME PROFILE` in the terminal, or follow [Make a steering vector](#make-a-steering-vector).
+Make waits, and says why, until the text is saved, the file passes its check and a profile is chosen. It also waits if the vector exists: a profile may pin it by its sha256, so Clarity never replaces it. Rename the pairs file to make another. In the terminal, `/vector make NAME PROFILE` does the same ([Make a steering vector](#make-a-steering-vector)).
 
 ## Make a steering vector
 

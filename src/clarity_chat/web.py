@@ -155,6 +155,12 @@ class Worker:
         # The last refused send's sentence and problems: the failed box's lines and buttons
         # (W6), which a call record's error, a sentence, doesn't carry.
         self.refused: tuple[str, list[dict[str, Any]]] | None = None
+        # This start's last /vector answer, with its arguments: the Make part's readout or
+        # its stop, refusal or failure (v0.4.9 P3, states 45 and 46). And, by arguments,
+        # what the part said before Make was pressed: a page loaded during the make shows
+        # it again without asking /pairs, which waits behind the make (state 47).
+        self.made: tuple[str, dict[str, Any]] | None = None
+        self.make_lines: dict[str, dict[str, Any]] = {}
         threading.Thread(target=self._loop, daemon=True, name="clarity-worker").start()
 
     def emit(self, event: dict[str, Any]) -> None:
@@ -216,6 +222,12 @@ class Worker:
         return answer if log == conversation.log.path.stem else {}
 
     def _run(self, name: str, args: str, at_once: bool | None = None) -> dict[str, Any]:
+        answer = self._answer(name, args, at_once)
+        if name == "vector":
+            self.made = (args, answer)
+        return answer
+
+    def _answer(self, name: str, args: str, at_once: bool | None) -> dict[str, Any]:
         if self.failed:
             return {"error": self.failed, "type": "Stopped", "stopped": True}
         conversation = self.commands.session.conversation
@@ -2156,11 +2168,16 @@ def pairs_params(query: Any) -> dict[str, str | None]:
 
 
 async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
-    """Steer a model (v0.4.9 P1 and P2, decisions 2 and 14): a view in the thread's place.
-    The pairs editor lists local/pairs/ from `/pairs` and opens a file from `/pairs NAME`; a
-    refusal of either shows above it, with the box empty. An open file's check shows under
-    the box, and, once it passes, What the model reads: `/pairs NAME PROFILE`'s prompts for
-    the chosen profile, from the saved file, or that profile's problem."""
+    """Steer a model (v0.4.9 P1 to P3, decisions 2, 8 to 10 and 14): a view in the thread's
+    place. The pairs editor lists local/pairs/ from `/pairs` and opens a file from `/pairs
+    NAME`; a refusal of either shows above it, with the box empty. An open file's check shows
+    under the box, and, once it passes, What the model reads: `/pairs NAME PROFILE`'s prompts
+    for the chosen profile, from the saved file, or that profile's problem; then Make. During
+    a make the view is the make alone, drawn from /state: /pairs would wait for it to end."""
+    state = await result_of(worker, "state")
+    running = state["running"]
+    if running is not None and running["command"] == "vector":
+        return templates.get_template("pairs.html").render(make=making(worker, state, running))
     listed = await read_or_refusal(worker, "pairs", "")
     files = listed["result"]["files"] if "result" in listed else []
     opened = await read_or_refusal(worker, "pairs", params["name"]) if params["name"] else listed
@@ -2172,11 +2189,13 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
         check = result["problem"] or maker.about(
             result["counts"], result["description"], result["author"]
         )
-    reads = None
-    if text is not None and result["problem"] is None and params["profile"]:
-        reads = pairs_reads(
-            await read_or_refusal(worker, "pairs", f"{result['name']} {params['profile']}")
-        )
+    reads = make = None
+    if text is not None and result["problem"] is None:
+        read = None
+        if params["profile"]:
+            read = await read_or_refusal(worker, "pairs", f"{result['name']} {params['profile']}")
+            reads = pairs_reads(read)
+        make = make_part(worker, state, result["name"], params["profile"], read)
     return templates.get_template("pairs.html").render(
         files=files,
         name=result.get("name") if text is not None else "",
@@ -2187,7 +2206,99 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
         profile=params["profile"],
         check=check,
         reads=reads,
+        make=make,
     )
+
+
+MAKE_WAITS = "Waits until the vector is made."
+ENDS_CHAT = "Clarity keeps one model loaded, so this ends your open chat. It stays in Chats."
+
+
+def ended_line(title: str | None, model: str) -> str:
+    return f"Your chat “{title or 'New chat'}” was ended to load {shown(model)}. It's in Chats."
+
+
+def make_part(
+    worker: Worker, state: dict[str, Any], name: str, profile: str | None, read: Any
+) -> dict[str, Any]:
+    """The Make part (states 42, 43, 45 and 46): what Make writes, or why it waits; and this
+    start's last make of this file with this profile, its readout or why it ended."""
+    args = f"make {name} {profile}" if profile else ""
+    part: dict[str, Any] = {"args": args, "making": False, "line": None, "waits": None}
+    result = (read or {}).get("result") or {}
+    if profile is None:
+        part["waits"] = "Waits until you choose a profile."
+    elif "error" in read or result["problem"] is not None:
+        part["waits"] = "Waits until the problem above is fixed."
+    elif result["vector"]["exists"]:
+        file = result["vector"]["file"]
+        record = file.removesuffix(".gguf") + ".json"
+        part["line"] = f"{shown(file)} exists. Its lines to add are in its record beside it, "
+        part["line"] += f"{shown(record)}."
+        part["waits"] = "Waits until that file is renamed or deleted."
+    if profile is not None and "result" in read and result["problem"] is None:
+        prompts, model = len(result["prompts"]), shown(result["model"])
+        on = f"with {model} on {shown(result['device'])}"
+        chat = state["conversation_id"]
+        lines = {
+            "reading": f"Reading {prompts} prompts ({prompts // 2} pairs) {on}…",
+            "ended": ended_line(state["title"], result["model"]) if chat else None,
+            "conversation_id": chat,
+        }
+        worker.make_lines[args] = lines
+        part |= lines
+        if part["waits"] is None:  # state 42
+            part["line"] = f"Makes {shown(result['vector']['file'])} and its record, reading "
+            part["line"] += f"{prompts} prompts {on}." + (f" {ENDS_CHAT}" if chat else "")
+    if worker.made is not None and args and worker.made[0] == args:
+        answer = worker.made[1]
+        if "error" in answer:  # state 46
+            part["said"] = page_words(answer["error"])
+        else:
+            part["made"] = made_readout(answer["result"])
+    return part
+
+
+def made_readout(result: dict[str, Any]) -> dict[str, Any]:
+    """State 45: the readout as `clarity vector make` prints it, its table as rows, and the
+    lines to add, copied only when every line is printable."""
+    made = maker.Made(**result)
+    lines = maker.readout(made)
+    snippet = made.snippet.split("\n")
+    return {
+        # The readout's head without the file's counts and description (lines 1 and 2),
+        # which the check above shows: the Made line, and the unsteered line if any.
+        "head": [lines[0], *lines[3 : lines.index("")]],
+        "ended": ended_line(made.ended["title"], made.model) if made.ended else None,
+        "rows": [
+            [
+                str(x["block"]),
+                f"{x['activation_size']:.2f}",
+                f"{x['gap']:.2f}",
+                f"{x['agreement']:+.2f}",
+            ]
+            for x in made.readout
+        ],
+        "legend": maker.LEGEND,
+        "facts": "These are facts about the pairs, not a score.",
+        "to_try": lines[-3],
+        "snippet": "\n".join(map(shown, snippet)),
+        "to_copy": made.snippet if all(line.isprintable() for line in snippet) else None,
+    }
+
+
+def making(worker: Worker, state: dict[str, Any], running: dict[str, Any]) -> dict[str, Any]:
+    """State 47: the make that runs, as the part said it before Make was pressed, its count
+    from the next step. Its chat's line shows once that chat has ended."""
+    lines = worker.make_lines.get(running["args"]) or {}
+    ended = lines.get("ended")
+    return {
+        "args": running["args"],
+        "making": True,
+        "reading": lines.get("reading") or f"Making a vector: /vector {running['args']}…",
+        "ended": ended,
+        "ended_shown": bool(ended) and state["conversation_id"] != lines.get("conversation_id"),
+    }
 
 
 def pairs_reads(answer: dict[str, Any]) -> dict[str, Any]:

@@ -255,7 +255,9 @@ async function load() {
   for (const event of buffered) apply(event);
   await refresh();
   document.body.dataset.page = "ready";
-  if (!clarity.state.conversation_id && clarity.state.model !== "starting") {
+  if (making(clarity.state.running)) {
+    await openPairs(null); // a make runs: its view, not the first screen (state 47)
+  } else if (!clarity.state.conversation_id && clarity.state.model !== "starting") {
     showMenu($("picker-button")); // the first screen: choose a profile to start (B1)
   }
 }
@@ -330,7 +332,8 @@ async function draw(number) {
     // A refusal under a row and O1's words belong to the chat they came from (review, should 1).
     clarity.rowRefused = null;
     clarity.noEmbedder = false;
-    if (!$("pairs").hidden && clarity.state) closePairs(false); // another chat: show it
+    // Another chat: show it. Not when a make ended this one: the view stays on its result.
+    if (!$("pairs").hidden && clarity.state && answer.result.conversation_id) closePairs(false);
   }
   clarity.state = answer.result;
   if (openMenu && openMenu.menu.id === "picker-menu") hideMenu(false);
@@ -387,6 +390,10 @@ async function draw(number) {
     // One that starts with "/" goes back with one more, as the terminal's give_back does,
     // so sending the draft sends the same message (decision 13).
     if (!$("message").value) $("message").value = state.unanswered.text.replace(/^\//, "//");
+  }
+  makeWaits();
+  if ($("pairs-make")?.dataset.making !== undefined && !making(state.running) && !clarity.sending) {
+    await madeHere(); // a make this page didn't send (a reload) has ended: its result
   }
   clearTimeout(clarity.poll);
   if (changing(state.running) && !clarity.sending) clarity.poll = setTimeout(waitForEnd, 1000);
@@ -1105,6 +1112,7 @@ function pairsBack() {
 async function openPairs(opener) {
   if (!$("compare").hidden) closeCompare();
   if (!$("pairs-text") || !pairsDirty()) {
+    if (making(clarity.state?.running)) pairsProfile = clarity.state.running.args.split(" ")[2];
     const open = $("pairs-name")?.defaultValue;
     if (!(await drawPairs(open || null))) return;
   }
@@ -1129,6 +1137,7 @@ function pairsDirty() {
 
 function pairsChanged() {
   // State 37: "Not saved", Discard, and the Open list waits; state 38: a name that's taken.
+  if (!$("pairs-text")) return; // the view of a make that runs (state 47)
   const dirty = pairsDirty();
   const name = $("pairs-name").value;
   if ($("pairs-reads-saved")) $("pairs-reads-saved").hidden = !dirty; // state 37
@@ -1151,6 +1160,7 @@ function pairsChanged() {
   const waits = !name || !$("pairs-text").value.trim();
   save.setAttribute("aria-disabled", String(waits));
   if (!waits) $("pairs-save-waits").classList.add("vh");
+  makeWaits();
 }
 
 async function savePairs() {
@@ -1173,9 +1183,84 @@ async function savePairs() {
 }
 
 // Make (v0.4.9 P3, decisions 8 to 10): pairs_make.html, which P5's make step reuses.
-async function makeVector(button) {
-  // P3's stub: the entry point only.
+const making = (running) => Boolean(running) && running.command === "vector";
+
+function makeWaits() {
+  // State 43: Make waits, and says why when pressed. The part's own reason (no profile, a
+  // problem, the vector exists) comes first, then unsaved text, then whatever changes the chat.
+  const button = $("pairs-make-button");
+  if (!button) return;
+  const running = clarity.state?.running;
+  const why =
+    button.dataset.waits ||
+    ($("pairs-text") && pairsDirty() ? "Waits until you save or discard your changes." : "") ||
+    (clarity.state?.model === "starting" ? "Waits until the model has started." : "") ||
+    (changing(running) ? waitsFor(running) : "");
+  button.setAttribute("aria-disabled", String(Boolean(why)));
+  $("pairs-make-waits").textContent = why;
+  if (!why) $("pairs-make-waits").classList.add("vh");
 }
+
+function makingHere() {
+  // State 44: the read's line and Stop in Make's place; every other control in the view
+  // waits, and the box and the name can't change, until the make ends.
+  const part = $("pairs-make");
+  part.dataset.making = "";
+  part.querySelector(".pairs-foot").hidden = true;
+  $("pairs-making").hidden = false;
+  $("pairs-make-said")?.remove();
+  $("pairs-made")?.remove();
+  for (const control of $("pairs").querySelectorAll("[data-action]")) {
+    if (["pairs-back", "pairs-stop"].includes(control.dataset.action)) continue;
+    control.setAttribute("aria-disabled", "true");
+    control.setAttribute("aria-describedby", "pairs-making-waits");
+  }
+  for (const box of [$("pairs-text"), $("pairs-name")]) if (box) box.readOnly = true;
+}
+
+async function makeVector(button) {
+  makingHere();
+  $("pairs-stop").focus();
+  clarity.sending = true; // this page hears the end from the answer, not by asking /state
+  try {
+    await command("vector", button.dataset.args);
+  } finally {
+    clarity.sending = false;
+  }
+  await refresh(); // the chat it ended, if any; and the view, with the make's result
+  await madeHere();
+}
+
+async function madeHere() {
+  // States 45 and 46: the view drawn again, with the readout, or why no vector was written.
+  const part = $("pairs-make");
+  if (!part || part.dataset.making === undefined) return;
+  delete part.dataset.making;
+  const [, name, profile] = part.dataset.args.split(" ");
+  pairsProfile = profile;
+  if (!(await drawPairs(name))) return;
+  ($("pairs-make-said") || $("pairs-made") || $("pairs-back")).focus();
+}
+
+function stopMake() {
+  // Decision 10: Stop stays pressable while the model loads, and says it acts once the
+  // model has started (the count's first step).
+  if (!$("pairs-making-count").textContent) $("pairs-stop-note").classList.remove("vh");
+  command("cancel");
+}
+
+clarity.listeners.push((event) => {
+  // The count, from each step; the ended chat's line, once its model has started.
+  if (event.event !== "making" || !$("pairs-making") || $("pairs-making").hidden) return;
+  $("pairs-making-count").textContent = `${event.done} of ${event.total}`;
+  $("pairs-stop-note").classList.add("vh");
+  const ended = $("pairs-ended");
+  if (ended && ended.hidden) {
+    ended.textContent = ended.dataset.ended;
+    ended.hidden = false;
+    refresh(); // the chat has ended: the thread under the view shows the first screen
+  }
+});
 
 // The side panel (C4a Settings, C4b Details): a view drawn beside the thread. It's drawn
 // again after every redraw, so its controls wait, or stop waiting, with the page.
@@ -2315,6 +2400,7 @@ const THREAD = {
   "pairs-save": () => savePairs(),
   "pairs-profile": (element) => drawReads(element.dataset.reads), // not data-profile, which act() starts
   "pairs-make": (element) => makeVector(element),
+  "pairs-stop": () => stopMake(),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;
