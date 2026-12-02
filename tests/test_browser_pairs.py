@@ -608,6 +608,21 @@ def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
     assert page.text_content("#steer-as") == "Steers chat as brief-2."
 
 
+def test_the_choices_stay_when_a_file_is_opened(steer_clarity, page):  # noqa: F811
+    redirect, _, _, _ = steer_clarity
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    drafter = "[data-action=steer-drafter][data-pick=hf-chat]"
+    page.click(drafter)
+    until(page, lambda: page.get_attribute(drafter, "aria-pressed") == "true", what="hf-chat")
+    unfold(page)
+    page.click("[data-action=pairs-open][data-name=brief]")  # the view drawn again
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="brief's text")
+    assert page.get_attribute(drafter, "aria-pressed") == "true", "the drafter chosen was lost"
+    assert page.input_value("#steer-text") == DESCRIBED
+
+
 def test_the_draft_streams_into_its_box(steer_clarity, page):  # noqa: F811
     redirect, _, backend, stub = steer_clarity
     click = stub(hold="check")

@@ -660,6 +660,19 @@ def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
     assert "steer-again" not in steer_part(raw_view(client).text)
 
 
+def test_a_draft_again_that_fails_still_shows_its_drafter(steer_page):
+    client, _, server = steer_page
+    unchecked = 'description = "Made up."\nauthor = "a test", made up\n'
+    server.replies[:] = [unchecked, unchecked]
+    assert "error" in post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
+    assert "result" in post(client, "regen").json()  # Draft again: the reply, then the chain
+    assert "error" in post(client, "steer", "brief chat").json()
+    part = steer_part(raw_view(client).text)
+    assert 'data-action="steer-again" data-args="brief chat">Draft again<' in part
+    drafters = part.split('id="steer-change"')[0]
+    assert 'data-pick="drafter" aria-pressed="true"' in drafters, "not the draft chat's drafter"
+
+
 def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monkeypatch):
     client, root, _ = steer_page
     stub = StubMake(root, hold="read")
