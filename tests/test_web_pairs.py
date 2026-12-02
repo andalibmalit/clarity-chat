@@ -80,7 +80,7 @@ def test_the_open_list_names_each_file_that_passes_the_name_rule(page):
     listed = [line.split('data-name="')[1].split('"')[0] for line in fragment.split("<button")[1:]
               if 'data-action="pairs-open"' in line]  # fmt: skip
     assert listed == ["brief", "warm-2"]
-    assert 'aria-pressed="true"' not in fragment  # none open
+    assert 'aria-pressed="true"' not in fragment.split('id="pairs-own"')[1]  # none open
     assert '<details class="pairs-own" id="pairs-own">' in fragment
 
 

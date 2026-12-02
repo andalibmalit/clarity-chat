@@ -1,3 +1,22 @@
-<div class="steer" id="steer"><textarea id="steer-text" rows="3"></textarea>
-<button type="button" class="btn pri" id="steer-go" data-action="steer-go">Steer</button><span class="waits vh" id="steer-waits"></span>
-<div class="steer-ready" id="steer-ready"></div><div class="steer-run" id="steer-run" hidden><ol class="steer-steps" id="steer-steps"></ol><button type="button" class="btn" id="steer-stop" data-action="steer-stop">Stop</button></div><div class="steer-end" id="steer-end"></div></div>
+<div class="steer" id="steer"{% if s.running %} data-running{% endif %}>
+<p class="cmp-lead">Describe how you want replies to change. Clarity asks a model on your computer to write example pairs, checks them, makes a steering vector from them and opens a chat steered with it. Each step is saved, and you can open it afterwards.</p>
+<label class="pairs-l" for="steer-text">How replies should change</label><textarea id="steer-text" rows="3"{% if s.running %} readonly{% endif %}>
+{{ s.description }}</textarea>
+<div class="pairs-files" role="group" aria-labelledby="steer-drafter-h"><span class="pairs-l" id="steer-drafter-h">Draft with</span>{% for p in s.drafters %}<button type="button" class="btn sm choice" data-action="steer-drafter" data-pick="{{ p[0] }}" aria-pressed="{{ 'true' if p[0] == s.drafter else 'false' }}">{{ p[0] }}{% if p[1] %} · steered{% endif %}</button>{% endfor %}</div>
+<details class="steer-change" id="steer-change"><summary><span id="steer-as" data-as="Steers {target} as {name}.">Steers {{ s.target }}{% if s.name %} as {{ s.name }}{% endif %}.</span> <span class="steer-link">Change</span></summary>
+<div class="pairs-name"><label class="pairs-l" for="steer-name">Name</label><input type="text" id="steer-name" value="{{ s.name }}" autocomplete="off" spellcheck="false" data-rule="{{ s.rule }}"></div>
+<div class="pairs-files" role="group" aria-labelledby="steer-target-h"><span class="pairs-l" id="steer-target-h">Steers</span>{% for p in s.targets %}<button type="button" class="btn sm choice" data-action="steer-target" data-pick="{{ p }}" aria-pressed="{{ 'true' if p == s.target else 'false' }}">{{ p }}</button>{% endfor %}</div></details>
+<div class="pairs-foot"{% if s.running %} hidden{% endif %}><button type="button" class="btn pri" id="steer-go" data-action="steer-go" aria-disabled="true" aria-describedby="steer-waits">Steer</button><span class="waits vh" id="steer-waits">Describe the behaviour first.</span></div>
+<div class="steer-ready" id="steer-ready" data-waits="{{ 'Waits until what’s listed is set up.' if s.missing or s.problem else '' }}">{% if s.problem %}<p class="warn">! {{ s.problem }}</p>
+{% elif s.missing %}<div class="steer-missing" id="steer-missing">{% for line in s.missing %}<p{% if line.startswith(('cd ', 'uv ')) %} class="steer-cmd"{% endif %}>{{ line }}</p>{% endfor %}</div>
+{% elif s.line %}<p class="pairs-make-line" id="steer-line" data-line="{{ s.line }}"></p>
+{% endif %}{% if s.note and not s.missing %}<p class="pairs-make-line">{{ s.note }}</p>
+{% endif %}</div>
+<div class="steer-run" id="steer-run" role="status"{% if not s.running %} hidden{% endif %}><ol class="steer-steps" id="steer-steps">{% for step, label in s.steps %}<li data-step="{{ step }}" data-state="{{ 'done' if loop.index0 < s.at else 'running' if loop.index0 == s.at else 'waiting' }}">{{ label }}: <span class="steer-state">{{ 'done' if loop.index0 < s.at else 'running' if loop.index0 == s.at else 'waiting' }}</span></li>{% endfor %}</ol>
+<p class="pairs-ended" id="steer-ended" data-ended="{{ s.ended or '' }}" hidden></p>
+<div class="pairs-foot"><button type="button" class="btn" id="steer-stop" data-action="steer-stop" aria-describedby="steer-stop-note">Stop</button><span class="waits vh" id="steer-stop-note" data-opening="The chat is opening; everything is made.">Stops once the model has started.</span></div></div>
+<div class="steer-end" id="steer-end">{% if s.said %}<p class="warn" role="alert" id="steer-said" tabindex="-1">! {{ s.said }}</p>
+{% if s.again %}<div class="pairs-foot"><button type="button" class="btn pri" data-action="steer-again" data-args="{{ s.args }}">Draft again</button></div>
+{% elif s.remake %}<div class="pairs-foot"><button type="button" class="btn pri" data-action="steer-remake" data-args="{{ s.args }}">Make the vector and open the chat</button></div>
+{% endif %}{% endif %}{% if s.done %}<div id="steer-done" data-name="{{ s.done.name }}" hidden><p>A chat on {{ s.done.profile }}, steered by a vector made from {{ s.done.count }} pairs a model wrote for your description. Read the pairs: the check catches mistakes in the file, not pairs that contrast the wrong thing. To see the difference, set Strength to 0 in Settings, then open Replies under the reply and use “Again with the same seed”. Useful strengths are a narrow band: in one test on Gemma, strength 2 already broke some replies into fragments.</p>{% if s.done.weights %}<p>{{ s.done.weights }} <a data-docs="guides.md#steer-a-model-in-one-click" target="_blank" rel="noopener noreferrer">In the guide</a></p>{% endif %}</div>
+{% endif %}</div></div>

@@ -4,7 +4,7 @@
 
 ## Three ways to use it
 
-- **In one click, with a local model:** `/steer NAME DRAFTER TARGET`, with your description on the next lines, has DRAFTER answer this prompt, checks and saves the file, makes the vector and opens a steered chat ([Steer a model in one click](guides.md#steer-a-model-in-one-click)).
+- **In one click, with a local model:** `/steer NAME DRAFTER TARGET`, with your description on the next lines, has DRAFTER answer this prompt, checks and saves the file, makes the vector and opens a steered chat. On the page, **Steer a model** in the Clarity menu does the same from a description ([Steer a model in one click](guides.md#steer-a-model-in-one-click)).
 - **With a coding agent in Clarity's folder** (Claude Code, Codex, or another): ask it to follow this page for your description and save the file in `local/pairs/`. Then run `uv run clarity vector make local/pairs/NAME.toml --profile PROFILE`.
 - **With any chat app:** copy the prompt below, replace `{DESCRIPTION}` with your description, and save the answer as a `.toml` file in `local/pairs/`. Then run the same command.
 

@@ -255,8 +255,8 @@ async function load() {
   for (const event of buffered) apply(event);
   await refresh();
   document.body.dataset.page = "ready";
-  if (making(clarity.state.running)) {
-    await openPairs(null); // a make runs: its view, not the first screen (state 47)
+  if (making(clarity.state.running) || steers(clarity.state.running)) {
+    await openPairs(null); // a make or one click runs: its view, not the first screen (47, 74)
   } else if (!clarity.state.conversation_id && clarity.state.model !== "starting") {
     showMenu($("picker-button")); // the first screen: choose a profile to start (B1)
   }
@@ -334,7 +334,9 @@ async function draw(number) {
     clarity.rowRefused = null;
     clarity.noEmbedder = false;
     // Another chat: show it. Not when a make ended this one: the view stays on its result.
-    if (!$("pairs").hidden && clarity.state && answer.result.conversation_id) closePairs(false);
+    // Nor while one click runs, or the view hasn't yet drawn its end.
+    const steering = clarity.steering || $("steer")?.dataset.running !== undefined;
+    if (!$("pairs").hidden && clarity.state && answer.result.conversation_id && !steering) closePairs(false);
   }
   clarity.state = answer.result;
   if (openMenu && openMenu.menu.id === "picker-menu") hideMenu(false);
@@ -405,6 +407,10 @@ async function draw(number) {
   makeWaits();
   if ($("pairs-make")?.dataset.making !== undefined && !making(state.running) && !clarity.sending) {
     await madeHere(); // a make this page didn't send (a reload) has ended: its result
+  }
+  steerWaits();
+  if ($("steer")?.dataset.running !== undefined && !steers(state.running) && !clarity.sending) {
+    await steered(); // likewise for one click (state 74)
   }
   clearTimeout(clarity.poll);
   if (changing(state.running) && !clarity.sending) clarity.poll = setTimeout(waitForEnd, 1000);
@@ -1108,9 +1114,14 @@ function pairsQuery(name) {
 }
 
 async function drawPairs(name = null) {
-  // The view, with `name` open; false, with the sentence shown, when it can't be read.
+  // The view, with `name` open; false, with the sentence shown, when it can't be read. A
+  // description typed for one click stays, as unsaved pairs do, unless the view brings one.
+  const kept = $("steer-text") ? [$("steer-text").value, $("steer-name").value] : null;
   try {
     swap($("pairs"), await view("pairs", pairsQuery(name)));
+    if (kept && $("steer-text") && !$("steer-text").readOnly && !$("steer-text").value) {
+      [$("steer-text").value, $("steer-name").value] = kept;
+    }
   } catch (error) {
     notice("!", error.message);
     return false;
@@ -1170,7 +1181,8 @@ function pairsDirty() {
 
 function pairsChanged() {
   // State 37: "Not saved", Discard, and the Open list waits; state 38: a name that's taken.
-  if (!$("pairs-text")) return; // the view of a make that runs (state 47)
+  steerWaits();
+  if (!$("pairs-text")) return; // the view of a make or one click that runs (states 47, 74)
   const dirty = pairsDirty();
   const name = $("pairs-name").value;
   if ($("pairs-reads-saved")) $("pairs-reads-saved").hidden = !dirty; // state 37
@@ -1293,6 +1305,167 @@ clarity.listeners.push((event) => {
     ended.hidden = false;
     refresh(); // the chat has ended: the thread under the view shows the first screen
   }
+});
+
+// One click (v0.4.9 P5, states 55 to 74): pairs_steer.html, Steer a model's top part. A
+// press sends /steer NAME DRAFTER TARGET with the description; its events move the steps.
+const steers = (running) => Boolean(running) && running.command === "steer";
+let steerNamed = false; // the name was typed: the description no longer fills it
+let steerStarted = false; // the drafter has started, so Stop acts at once (state 71)
+
+function steerSlug(text) {
+  // Name, from the description's first words: lower case, joined by "-", up to 32 characters.
+  let name = "";
+  for (const word of text.toLowerCase().match(/[a-z0-9]+/g) || []) {
+    const next = name ? `${name}-${word}` : word;
+    if (next.length > 32) break;
+    name = next;
+  }
+  return name;
+}
+
+const steerPick = (action) => $("steer").querySelector(`[data-action=${action}][aria-pressed=true]`)?.dataset.pick || "";
+
+function steerWaits() {
+  // States 55 to 58: what Steer writes, with Name filled in; or, when pressed, why it waits.
+  const go = $("steer-go");
+  if (!go || $("steer").dataset.running !== undefined) return;
+  const text = $("steer-text").value.trim();
+  if (!steerNamed) $("steer-name").value = steerSlug(text);
+  const name = $("steer-name").value;
+  const as = $("steer-as").dataset.as.replace(name ? "" : " as {name}", "");
+  $("steer-as").textContent = as.replace("{target}", () => steerPick("steer-target")).replace("{name}", () => name);
+  const line = $("steer-line");
+  if (line) line.textContent = line.dataset.line.replaceAll("{name}", () => name);
+  if (line) line.hidden = !name;
+  const running = clarity.state?.running;
+  const why =
+    $("steer-ready").dataset.waits ||
+    (text ? "" : "Describe the behaviour first.") ||
+    (/^[A-Za-z0-9_-]+$/.test(name) ? "" : $("steer-name").dataset.rule) ||
+    ($("pairs-text") && pairsDirty() ? "Waits until you save or discard your changes." : "") ||
+    (clarity.state?.model === "starting" ? "Waits until the model has started." : "") ||
+    (changing(running) ? waitsFor(running) : "");
+  go.setAttribute("aria-disabled", String(Boolean(why)));
+  $("steer-waits").textContent = why;
+  if (!why) $("steer-waits").classList.add("vh");
+}
+
+async function steerChoose(element) {
+  // A drafter or a target: the part that depends on them drawn again (the description stays).
+  for (const button of element.parentElement.querySelectorAll("[data-pick]")) {
+    button.setAttribute("aria-pressed", String(button === element));
+  }
+  const drawn = document.createElement("div");
+  try {
+    swap(drawn, await view("pairs", { drafter: steerPick("steer-drafter"), target: steerPick("steer-target") }));
+  } catch (error) {
+    notice("!", error.message);
+    return;
+  }
+  $("steer-ready").replaceWith(drawn.querySelector("#steer-ready"));
+  steerWaits();
+}
+
+function steerHere(drafter) {
+  // State 59: the steps in Steer's place, the first one running. The box can't change, the
+  // choices wait, and the rest of the view is hidden until the chain ends.
+  const part = $("steer");
+  part.dataset.running = "";
+  part.querySelector(".pairs-foot").hidden = true;
+  $("steer-run").hidden = false;
+  $("steer-end").replaceChildren();
+  $("steer-text").readOnly = $("steer-name").readOnly = true;
+  for (const control of part.querySelectorAll("[data-pick]")) control.setAttribute("aria-disabled", "true");
+  for (let next = part.nextElementSibling; next; next = next.nextElementSibling) next.hidden = true;
+  const ended = $("steer-ended");
+  ended.dataset.ended = ended.dataset.ended.replace("{drafter}", () => drafter || "");
+  steerStep(drafter ? "draft" : "check");
+  steerStarted = false;
+}
+
+function steerStep(at, count = "") {
+  // Steps before `at` are done (a two-word chain doesn't draft), `at` runs, the rest wait.
+  let seen = false;
+  for (const step of $("steer-steps").children) {
+    const now = step.dataset.step === at ? "running" : seen ? "waiting" : "done";
+    seen ||= now === "running";
+    step.dataset.state = now;
+    step.querySelector(".steer-state").textContent = now === "running" && count ? count : now;
+  }
+}
+
+async function runSteer(args, drafter = null, regen = false) {
+  steerHere(drafter);
+  $("steer-stop").focus();
+  clarity.sending = true; // this page hears the end from the answer, not by asking /state
+  let failed = null;
+  try {
+    // Draft again (state 62): the draft's reply written again, then the chain goes on from it.
+    const first = regen ? await command("regen").catch(unanswered) : null;
+    if (first && first.handled) return;
+    if (first && first.error) failed = first.error;
+    else if ((await command("steer", args).catch(unanswered)).handled) return;
+  } finally {
+    clarity.sending = false;
+  }
+  await steered();
+  if (failed && $("steer-said")) $("steer-said").textContent = `! ${failed}`;
+}
+
+async function steered() {
+  // The end: state 69, the thread on the steered chat with one notice; or the view drawn
+  // again with why it ended and the way on (states 61, 66 and 72), focused.
+  const part = $("steer");
+  if (!part || part.dataset.running === undefined) return;
+  delete part.dataset.running;
+  clarity.steering = true; // the chat changed under the view: it stays open until it's drawn
+  try {
+    await refresh();
+  } finally {
+    clarity.steering = false;
+  }
+  if (!(await drawPairs(null))) return;
+  const done = $("steer-done");
+  if (!done) return void ($("steer-said") || $("steer-text")).focus();
+  closePairs(false);
+  const [first, ...rest] = done.querySelectorAll("p");
+  const box = notice(null, first.textContent, "steer-read", "Read the pairs");
+  box.dataset.name = done.dataset.name;
+  box.querySelector("p").after(...rest);
+  box.querySelector("button").focus();
+  $("steer-text").value = ""; // fresh, when opened again
+  steerNamed = false;
+}
+
+async function readPairs(element) {
+  // State 69's Read the pairs: the editor on the file one click saved.
+  pairsProfile = null;
+  if (await drawPairs(element.closest("[data-name]").dataset.name)) await openPairs(element);
+}
+
+function stopSteer() {
+  // State 71: Stop stays pressable while a model loads, and says when it acts.
+  const at = $("steer-steps").querySelector("[data-state=running]")?.dataset.step;
+  const note = $("steer-stop-note");
+  if (at === "open") note.textContent = note.dataset.opening;
+  if (at === "open" || (at === "draft" && !steerStarted)) note.classList.remove("vh");
+  command("cancel");
+}
+
+clarity.listeners.push((event) => {
+  // Each step as it begins, the make's count, and the ended chat's line once the drafter has
+  // started (state 59).
+  if (!$("steer-run") || $("steer-run").hidden) return;
+  if (event.event === "making") steerStep("make", `${event.done} of ${event.total}`);
+  if (event.event !== "steer") return;
+  steerStep(event.step);
+  $("steer-stop-note").classList.add("vh");
+  if (event.step !== "draft") return;
+  steerStarted = true;
+  const ended = $("steer-ended");
+  ended.textContent = ended.dataset.ended;
+  ended.hidden = !ended.dataset.ended;
 });
 
 // The side panel (C4a Settings, C4b Details): a view drawn beside the thread. It's drawn
@@ -2224,6 +2397,8 @@ async function exportChat() {
 
 document.addEventListener("input", (event) => {
   if (event.target.id === "rename-text") renameWaits();
+  if (event.target.id === "steer-name") steerNamed = event.target.value !== "";
+  if (["steer-text", "steer-name"].includes(event.target.id)) steerWaits();
   if (event.target.id === "more-n") $("more-make").textContent = `Make ${event.target.value}`; // "Make 3", as Again's
 });
 
@@ -2434,8 +2609,13 @@ const THREAD = {
   "pairs-profile": (element) => drawReads(element.dataset.reads), // not data-profile, which act() starts
   "pairs-make": (element) => makeVector(element),
   "pairs-stop": () => stopMake(),
-  "steer-go": () => {}, // one click (v0.4.9 P5): its entry point, built next
-  "steer-stop": () => {},
+  "steer-go": () => runSteer(`${$("steer-name").value} ${steerPick("steer-drafter")} ${steerPick("steer-target")}\n${$("steer-text").value.trim()}`, steerPick("steer-drafter")),
+  "steer-drafter": (element) => steerChoose(element),
+  "steer-target": (element) => steerChoose(element),
+  "steer-again": (element) => runSteer(element.dataset.args, null, true),
+  "steer-remake": (element) => runSteer(element.dataset.args),
+  "steer-read": (element) => readPairs(element),
+  "steer-stop": () => stopSteer(),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;

@@ -587,10 +587,10 @@ def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page
     assert page.is_visible("#steer-ended") and page.text_content("#steer-ended") == ended
     assert page.evaluate("document.getElementById('steer-text').readOnly")
     click.go.set()
-    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")  # state 69
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # state 69
     assert page.is_hidden("#pairs") and page.is_visible("#threadarea")
     assert click.args == [f"{NAMED} chat chat\n{DESCRIBED}"]
-    page.click("#thread [data-action=steer-read]")  # Read the pairs
+    page.click("#notice [data-action=steer-read]")  # Read the pairs
     page.wait_for_selector("#pairs:not([hidden]) #pairs-own[open]")
     until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="the pairs read")
     assert page.input_value("#steer-text") == ""  # fresh
@@ -607,13 +607,13 @@ def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # 
     steer(page)
     described(page)
     page.click("#steer-go")
-    page.wait_for_selector(f"#steer-said:has-text('{sentence}')")  # state 61
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')  # state 61 (quoted for "didn't")
     assert focused(page) == "steer-said"
     assert page.input_value("#steer-text") == DESCRIBED
     calls = len(backend.calls)
     click.fail = None
     page.click("[data-action=steer-again]")  # state 62
-    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
     assert len(backend.calls) == calls + 1  # the regenerated draft
     assert click.args[1] == f"{NAMED} chat"  # the second form, from the reply
 
@@ -630,7 +630,7 @@ def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, 
     page.wait_for_selector("#steer-said:has-text('Stopped: no vector was written.')")  # 66
     click.hold = None
     page.click("[data-action=steer-remake]")
-    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
     assert click.args[1] == f"{NAMED} chat"
 
 
@@ -662,7 +662,7 @@ def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F8
     assert step_states(page) == ["done"] * 3 + ["running", "waiting", "waiting"]
     assert page.input_value("#steer-text") == DESCRIBED
     click.go.set()
-    page.wait_for_selector(f"#thread .notice:has-text('{NOTICE}')")
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
 
 
 def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, monkeypatch):  # noqa: F811

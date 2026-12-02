@@ -144,7 +144,8 @@ class Worker:
         # by the next and dropped when attached. The page's /attach takes only these IDs.
         self.uploads: dict[str, tuple[bytes, str]] = {}
         self.commands = Commands(session, uploads=self.uploads)
-        self.jobs: queue.Queue[tuple[str, str, concurrent.futures.Future]] = queue.Queue()
+        self.jobs: queue.Queue[tuple[str | Callable[[], Any], str, concurrent.futures.Future]]
+        self.jobs = queue.Queue()
         self.listeners: list[Callable[[dict[str, Any]], None]] = []  # one per open stream
         self.lock = threading.Lock()
         self.failed: str | None = None  # an unexpected error ended the session
@@ -161,12 +162,18 @@ class Worker:
         # it again without asking /pairs, which waits behind the make (state 47).
         self.made: tuple[str, dict[str, Any]] | None = None
         self.make_lines: dict[str, dict[str, Any]] = {}
+        # One click's last step (from its events: Commands.step is gone once it ends) and
+        # this start's last /steer: its arguments, answer, last step and the chat it ended on.
+        self.steer_step: str | None = None
+        self.steered: tuple[str, dict[str, Any], str | None, str | None] | None = None
         threading.Thread(target=self._loop, daemon=True, name="clarity-worker").start()
 
     def emit(self, event: dict[str, Any]) -> None:
         """Send an event to every open stream. Never raises: it runs inside the session (a
         record's event follows the record), so one broken stream, such as one whose event
         loop has closed, is dropped instead of ending the session."""
+        if event["event"] == "steer":
+            self.steer_step = event["step"]
         with self.lock:
             listeners = list(self.listeners)
         for listener in listeners:
@@ -197,7 +204,7 @@ class Worker:
         while True:
             name, args, future = self.jobs.get()
             try:
-                future.set_result(self._run(name, args))
+                future.set_result(name() if callable(name) else self._run(name, args))
             except BaseException as e:  # noqa: BLE001 - the thread must live to serve the next
                 future.set_exception(e)
 
@@ -213,6 +220,12 @@ class Worker:
         # fail to answer, ending its thread. The command runs anyway, as a dropped POST's does.
         return await asyncio.shield(asyncio.wrap_future(future))
 
+    async def read(self, fn: Callable[[], Any]) -> Any:
+        """`fn()`, run on the worker's thread between commands, as a queued read is."""
+        future: concurrent.futures.Future = concurrent.futures.Future()
+        self.jobs.put((fn, "", future))
+        return await asyncio.shield(asyncio.wrap_future(future))
+
     def export_now(self) -> dict[str, Any]:
         """This start's last /export answer if it was for the log that's open, else {}."""
         conversation = self.commands.session.conversation
@@ -222,9 +235,15 @@ class Worker:
         return answer if log == conversation.log.path.stem else {}
 
     def _run(self, name: str, args: str, at_once: bool | None = None) -> dict[str, Any]:
+        if name == "steer":
+            self.steer_step = None
         answer = self._answer(name, args, at_once)
         if name == "vector":
             self.made = (args, answer)
+        if name == "steer":
+            chat = self.commands.session.conversation
+            ended_on = chat.conversation_id if chat is not None else None
+            self.steered = (args, answer, self.steer_step, ended_on)
         return answer
 
     def _answer(self, name: str, args: str, at_once: bool | None) -> dict[str, Any]:
@@ -2216,11 +2235,108 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
     )
 
 
+STEER_STEPS = [
+    ("draft", "Draft"),
+    ("check", "Check"),
+    ("save", "Save the pairs"),
+    ("make", "Make the vector"),
+    ("profile", "Write the profile"),
+    ("open", "Open the chat"),
+]
+
+
 async def steer_top(
     worker: Worker, state: dict[str, Any], params: dict[str, str | None]
 ) -> dict[str, Any]:
-    """One click's part of the view (v0.4.9 P5, states 55 to 74)."""
-    return {"running": False}
+    """One click's part of the view (v0.4.9 P5, states 55 to 74). While /steer runs: its
+    steps, at /state's step (a step the chain skips shows as done). Otherwise: the choices,
+    from /profiles by decision 21's rule; what Steer writes, or what's missing, read on the
+    worker's thread as the click's first checks read it; and this start's last click: why
+    it ended, with its way on, or, once, its notice for the thread."""
+    from clarity_chat import steer
+
+    running = state["running"]
+    if running is not None and running["command"] == "steer":
+        first, _, description = running["args"].strip().partition("\n")
+        name, *_, target = words = first.split() or ["", ""]
+        drafter = words[1] if len(words) == 3 else None
+        at = [s for s, _ in STEER_STEPS].index(running["step"]) if running.get("step") else 0
+        return {
+            "running": True,
+            "name": name,
+            "target": target,
+            "drafter": drafter,
+            "drafters": [(drafter, False)] if drafter else [],
+            "targets": [target],
+            "description": description.strip(),
+            "steps": STEER_STEPS,
+            "at": at,
+        }
+    rows = (await result_of(worker, "profiles"))["profiles"]
+    chats = [r for r in rows if r["mode"] == "chat" and not r["error"]]
+    top: dict[str, Any] = {"running": False, "rule": maker.NAME_RULE, "description": ""}
+    top |= {"steps": STEER_STEPS, "at": 0}  # drawn hidden, for the page to run
+    asked: list[str | None] = [None, None, None]
+    if worker.steered is not None:
+        args, answer, step, ended_on = worker.steered
+        first, _, description = args.strip().partition("\n")
+        words = first.split()
+        if "result" in answer:  # state 69, once
+            result, worker.steered = answer["result"], None
+            top["done"] = {
+                "name": result["name"],
+                "profile": result["profile"],
+                "count": result["pairs"]["count"],
+                "weights": result["weights_note"],
+            }
+        else:
+            asked = [words[1] if len(words) == 3 else None, words[-1] if words else None, None]
+            name = words[0] if words else ""
+            pairs = worker.commands.session.root / "local" / "pairs" / f"{name}.toml"
+            here = ended_on is not None and ended_on == state["conversation_id"]
+            top |= {
+                "said": page_words(answer["error"]),
+                "args": f"{name} {asked[1]}",
+                "again": step == "check" and here and not os.path.lexists(pairs),
+                "remake": step == "make",
+                "description": description.strip(),
+            }
+
+    def pick(names: list[str], wanted: str | None) -> str | None:
+        for name in (wanted, "gemma-4-e4b"):
+            if name in names:
+                return name
+        return names[0] if names else None
+
+    top["drafters"] = [(r["name"], r["steered"]) for r in chats]
+    top["targets"] = [r["name"] for r in chats if not r["steered"]]
+    drafter = top["drafter"] = pick([d for d, _ in top["drafters"]], params["drafter"] or asked[0])
+    target = top["target"] = pick(top["targets"], params["target"] or asked[1])
+    if target is None or drafter is None:
+        top["problem"] = "No chat-mode profile here loads, so there's nothing to steer."
+        return top
+    session = worker.commands.session
+
+    def first_checks() -> tuple[Any, Any]:
+        profile = session.load_profile(target)
+        made_on = steer.maker_for(session.root, profile, session.defaults)
+        return made_on, steer.gathered(worker.commands, made_on, drafter, profile)
+
+    try:
+        made_on, found = await worker.read(first_checks)
+    except (ConfigError, BackendError) as e:
+        top["problem"] = page_words(str(e))
+        return top
+    minutes = made_on.model == steer.SHIPPED_PAIR[0]  # G10: about 2 minutes on Gemma
+    line = f"Makes local/pairs/{{name}}.toml, a vector on {made_on.name}, and the profile "
+    line += f"{{name}}-{target}."
+    if state["conversation_id"]:
+        line += " It ends your open chat (it stays in Chats)"
+        line += " and takes about 2 minutes." if minutes else "."
+        top["ended"] = ended_line(state["title"], "{drafter}")
+    elif minutes:
+        line += " It takes about 2 minutes."
+    return top | {"line": line, "missing": found.missing, "note": found.note}
 
 
 MAKE_WAITS = "Waits until the vector is made."
