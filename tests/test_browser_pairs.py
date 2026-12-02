@@ -274,6 +274,20 @@ def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
     assert wide == []
 
 
+def test_the_pairs_at_1440_wide_dont_scroll_in_a_box_of_their_own(hf_clarity, page):  # noqa: F811
+    _, redirect = hf_clarity
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_brief(page, redirect)
+    choose(page, "hf-chat")
+    page.eval_on_selector_all(".pairs-row", "a => a.forEach(e => { e.open = true; })")
+    inner, shown = page.evaluate(
+        "(() => { const e = document.querySelector('.pairs-rows');"
+        " return [e.scrollHeight, e.clientHeight]; })()"
+    )
+    # A Mac hides a box's scrollbar until you scroll it, so its last lines looked cut off.
+    assert inner <= shown, f"the pairs scroll inside a box: {inner} px tall, {shown} px shown"
+
+
 def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_clarity, page):  # noqa: F811
     _, redirect = hf_clarity
     open_brief(page, redirect)
@@ -973,3 +987,114 @@ def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, mo
     )
     assert wide == []
     assert page.evaluate("document.scrollingElement.scrollWidth <= innerWidth")
+
+
+def test_a_waits_line_describes_its_control_only_while_it_waits(steer_clarity, page):  # noqa: F811
+    redirect, _, _, _ = steer_clarity
+    open_clarity(page, redirect)
+    steer(page)
+    assert page.get_attribute("#steer-go", "aria-describedby") == "steer-waits"
+    described(page)
+    assert page.get_attribute("#steer-go", "aria-describedby") is None, (
+        "Steer runs, but a reason was read"
+    )
+    assert page.text_content("#steer-waits") == ""
+    unfold(page)
+    page.click("[data-action=pairs-open][data-name=brief]")
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="brief's text")
+    choose(page, "hf-chat")
+    for control, line in (
+        ("#pairs-save", "#pairs-save-waits"),
+        ("#pairs-make-button", "#pairs-make-waits"),
+    ):
+        assert page.get_attribute(control, "aria-describedby") is None, (
+            f"{control} runs, but a reason was read"
+        )
+        assert page.text_content(line) == "", f"{line} holds a reason that doesn't apply"
+    opener = "[data-action=pairs-open][data-name=brief]"
+    assert page.get_attribute(opener, "aria-describedby") is None
+    assert page.text_content("#pairs-open-waits") == "", (
+        "Open's reason is in the tree while it runs"
+    )
+    page.fill("#pairs-text", PAIRS + "# One more line.\n")
+    assert page.get_attribute(opener, "aria-describedby") == "pairs-open-waits"
+    assert page.text_content("#pairs-open-waits") == "Waits until you save or discard your changes."
+    assert page.get_attribute("#pairs-make-button", "aria-describedby") == "pairs-make-waits"
+    page.fill("#pairs-name", "")
+    assert page.get_attribute("#pairs-save", "aria-describedby") == "pairs-save-waits"
+    assert page.text_content("#pairs-save-waits") == "Waits until the pairs have a name and a text."
+
+
+def test_steer_a_model_opens_during_a_reply_and_its_buttons_wait(steer_clarity, page):  # noqa: F811
+    redirect, _, backend, _ = steer_clarity
+    chatted(page, redirect)
+    backend.replies = ["a b c d e f g h"]  # 16 bytes, max_tokens: eight pieces, slowly
+    backend.piece_delay = 1.5
+    say(page, "Count.")
+    page.wait_for_selector("#writing:has-text('b')")
+    page.click("#clarity-button")
+    page.click("#clarity-menu [data-action=steer]")
+    opened = "document.getElementById('pairs')?.hidden === false"
+    until(page, lambda: page.evaluate(opened), timeout=3, what="the view, before the reply ends")
+    page.fill("#steer-text", DESCRIBED)
+    assert page.get_attribute("#steer-go", "aria-disabled") == "true"
+    page.click("#steer-go", force=True)
+    assert page.text_content("#steer-waits") == "Waits until the reply is done."
+    unfold(page)
+    page.click("[data-action=pairs-open][data-name=brief]")
+    until(page, lambda: page.input_value("#pairs-text") == PAIRS, what="brief's text")
+    choose(page, "hf-chat")
+    for control, line in (
+        ("#pairs-save", "#pairs-save-waits"),
+        ("#pairs-make-button", "#pairs-make-waits"),
+    ):
+        assert page.get_attribute(control, "aria-disabled") == "true", (
+            f"{control} runs during a reply"
+        )
+        page.click(control, force=True)
+        assert page.text_content(line) == "Waits until the reply is done."
+    assert page.is_visible("#writing"), "the reply ended before the checks did"
+
+
+def test_steer_waits_when_name_names_a_saved_pairs_file(steer_clarity, page):  # noqa: F811
+    redirect, _, _, _ = steer_clarity  # make_clarity saved brief
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-change > summary")
+    page.fill("#steer-name", "brief")
+    assert page.get_attribute("#steer-go", "aria-disabled") == "true", (
+        "Steer runs on a saved file's name"
+    )
+    page.click("#steer-go", force=True)
+    taken = "local/pairs/brief.toml exists. Choose another name: one click never replaces a file."
+    assert page.text_content("#steer-waits") == taken
+
+
+WHERE = (
+    "The draft is the last reply in your open chat: Back to the chat shows it. To fix it "
+    "yourself, copy it into “Write or edit pairs yourself” below, then save it."
+)
+
+
+def test_a_failed_draft_says_where_it_is_and_back_shows_it(steer_clarity, page):  # noqa: F811
+    redirect, _, backend, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    stub(fail=("check", sentence))
+    backend.replies = [" A draft."]
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_clarity(page, redirect)
+    steer(page)
+    page.fill("#steer-text", " ".join([DESCRIBED] * 80))  # its message is taller than the thread
+    until(page, lambda: page.get_attribute("#steer-go", "aria-disabled") == "false", what="Steer")
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    where = page.evaluate("document.getElementById('steer-where')?.textContent")
+    assert where == WHERE, "the failure doesn't say where the draft is"
+    page.click("#pairs-back")
+    seen = page.evaluate(
+        "(() => { const r = document.querySelector('#thread .reply.last').getBoundingClientRect();"
+        " const a = document.getElementById('threadarea').getBoundingClientRect();"
+        " return r.top >= a.top && r.top < a.bottom; })()"
+    )
+    assert seen, "Back to the chat left the draft below the fold"
