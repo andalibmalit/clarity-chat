@@ -671,10 +671,18 @@ def test_a_start_warning_is_alerted_once_not_on_every_redraw(clarity, page):
     _, redirect, backend = clarity
     backend.start_warnings = ["A made-up warning."]
     chat_on(page, redirect)
-    assert page.get_attribute("#thread .problem p", "role") == "alert"
+    warning = "#thread .problem p"
+    assert page.get_attribute(warning, "role") == "alert"
+    page.evaluate(f"document.querySelector('{warning}').dataset.seen = '1'")
     page.evaluate("clarity.refresh()")  # evaluate waits for the redraw's promise
-    assert page.text_content("#thread .problem p") == "! A made-up warning."
-    assert page.get_attribute("#thread .problem p", "role") is None
+    # A thread that hasn't changed isn't drawn again: the same line, so no new alert.
+    assert page.get_attribute(warning, "data-seen") == "1"
+    assert page.locator("#thread [role=alert]").count() == 1
+    say(page, "Hi")  # a redraw that changes the thread draws the line again, not as an alert
+    page.wait_for_selector(".reply.last .tb")
+    assert page.get_attribute(warning, "data-seen") is None
+    assert page.text_content(warning) == "! A made-up warning."
+    assert page.get_attribute(warning, "role") is None
 
 
 def test_a_second_message_is_written_from_its_own_start(clarity, page):
