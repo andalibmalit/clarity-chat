@@ -186,15 +186,21 @@ def read_named(root: Path, name: str) -> tuple[Path, bytes]:
         raise ConfigError(f"Can't read the pairs file {path}: {e}") from None
 
 
+def check_name(name: str) -> None:
+    """A name a pairs file can be saved under: the rule's characters, and not `save`, which
+    /pairs save reads as the save form, so the file couldn't be checked by name."""
+    if not STEM.fullmatch(name):
+        raise ConfigError(NAME_RULE)
+    if name == "save":
+        raise ConfigError("A pairs file can't be named save, the word that saves one.")
+
+
 def save_named(root: Path, name: str, text: str, *, replace: bool = True) -> dict[str, Any]:
     """/pairs save: the text, exactly as sent, as local/pairs/NAME.toml, readable only by you
     and through no link (decision 4). A text that isn't a pairs file is still saved: its
     check says why. `replace=False` (one click's save step) raises FileExistsError when the
     name is taken, and never replaces it (decision 20)."""
-    if not STEM.fullmatch(name):
-        raise ConfigError(NAME_RULE)
-    if name == "save":  # /pairs save is the save form, so it couldn't be checked by name
-        raise ConfigError("A pairs file can't be named save, the word that saves one.")
+    check_name(name)
     shown_path = f"local/pairs/{name}.toml"
     if not text.strip():
         raise ConfigError("There's nothing to save: the text is empty.")
@@ -419,6 +425,18 @@ def vector_path(root: Path, stem: str, profile: str) -> Path:
     return root / "local" / "vectors" / f"{stem}-{profile}.gguf"
 
 
+def check_vector_name(gguf: Path) -> None:
+    """Refuses a vector's file name too long to write: found before the read, not after.
+    Its record's name, .json, is as long."""
+    size, extra = len(gguf.name.encode()), len(temp_path(gguf, longest=True).name) - len(gguf.name)
+    if size + extra > 255:
+        raise ConfigError(
+            f"The vector's file name, {shown(gguf.name)}, is {size} bytes, more than make takes "
+            f"({255 - extra}): it writes the file first under a name up to {extra} bytes "
+            "longer, and a file system takes 255. Rename the pairs file or the profile."
+        )
+
+
 def vectors_folder(root: Path) -> None:
     """Refuses a make whose local/vectors is a link or a file (decision 6)."""
     try:
@@ -598,13 +616,7 @@ def make_vector(
     gguf = vector_path(session.root, path.stem, profile.name)
     json_path = gguf.with_suffix(".json")
     relative = gguf.relative_to(session.root).as_posix()  # as the snippet and record give it
-    size, extra = len(gguf.name.encode()), len(temp_path(gguf, longest=True).name) - len(gguf.name)
-    if size + extra > 255:  # .json is as long; found here, not after the read
-        raise ConfigError(
-            f"The vector's file name, {shown(gguf.name)}, is {size} bytes, more than make takes "
-            f"({255 - extra}): it writes the file first under a name up to {extra} bytes "
-            "longer, and a file system takes 255. Rename the pairs file or the profile."
-        )
+    check_vector_name(gguf)
     if os.path.lexists(gguf):
         raise ConfigError(
             f"{shown(relative)} already exists, and a profile may pin it by its sha256. Rename "

@@ -77,7 +77,9 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     if not found:
         raise ConfigError(
             f"No unsteered Transformers chat profile reads the same prompt as {target.name}, "
-            "so Clarity can't make its vector."
+            f"so Clarity can't make its vector. To make one, copy {target.name}'s profile into "
+            'local/profiles/ under a new name, with backend = "transformers" and no [steering] '
+            "table."
         )
     if len(found) > 1:
         a, b = sorted(p.name for p in found)[:2]
@@ -441,8 +443,7 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     from clarity_chat.commands import is_profile_name, named_profile
 
     name, *names = words
-    if not mk.STEM.fullmatch(name):
-        raise ConfigError(mk.NAME_RULE)
+    mk.check_name(name)  # as the save step would refuse it
     if not all(is_profile_name(n) for n in names):
         raise ConfigError(
             "/steer takes profile names from profiles/ or local/profiles/, not paths."
@@ -460,7 +461,9 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     from_file = drafter is None and os.path.lexists(root / pairs_file)
     names_used = [] if from_file else [pairs_file]
     if maker is not None:  # the vector's name is the maker's
-        vector = mk.vector_path(root, name, maker.name).relative_to(root).as_posix()
+        gguf = mk.vector_path(root, name, maker.name)
+        mk.check_vector_name(gguf)  # as the make would refuse it
+        vector = gguf.relative_to(root).as_posix()
         names_used += [vector, vector.removesuffix(".gguf") + ".json"]
     profile = f"{name}-{target.name}.toml"
     names_used += [f"profiles/{profile}", f"local/profiles/{profile}"]

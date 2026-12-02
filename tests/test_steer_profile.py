@@ -152,7 +152,8 @@ def test_no_maker_is_refused(tmp_path):
     root = shipped(tmp_path)
     assert refusal(lambda: find(root, "smol-chat")) == (
         "No unsteered Transformers chat profile reads the same prompt as smol-chat, so Clarity "
-        "can't make its vector."
+        "can't make its vector. To make one, copy smol-chat's profile into local/profiles/ "
+        'under a new name, with backend = "transformers" and no [steering] table.'
     )
 
 
