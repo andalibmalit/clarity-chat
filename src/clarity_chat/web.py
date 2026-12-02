@@ -2261,16 +2261,12 @@ async def steer_top(
     running = state["running"]
     if running is not None and running["command"] == "steer":
         first, _, description = running["args"].strip().partition("\n")
-        name, *_, target = words = first.split() or ["", ""]
-        drafter = words[1] if len(words) == 3 else None
+        name, *_, target = first.split() or ["", ""]
         at = [s for s, _ in STEER_STEPS].index(running["step"]) if running.get("step") else 0
-        return {
+        return {  # no choices: they can't change while the chain runs
             "running": True,
             "name": name,
             "target": target,
-            "drafter": drafter,
-            "drafters": [(drafter, False)] if drafter else [],
-            "targets": [target],
             "description": description.strip(),
             "steps": STEER_STEPS,
             "at": at,

@@ -1160,11 +1160,12 @@ function pairsBack() {
   $("pairs-back-label").textContent = clarity.state?.conversation_id ? "Back to the chat" : "Back";
 }
 
-async function openPairs(opener) {
+async function openPairs(opener, name = null) {
+  // `name`: a file to open whatever the box holds (state 69's Read the pairs).
   if (!$("compare").hidden) closeCompare();
-  if (!$("pairs-text") || !pairsDirty()) {
+  if (name || !$("pairs-text") || !pairsDirty()) {
     if (making(clarity.state?.running)) pairsProfile = clarity.state.running.args.split(" ")[2];
-    const open = $("pairs-name")?.defaultValue;
+    const open = name || $("pairs-name")?.defaultValue;
     if (!(await drawPairs(open || null))) return;
   }
   pairsOpener = opener;
@@ -1462,7 +1463,7 @@ async function steered(failed = null) {
 async function readPairs(element) {
   // State 69's Read the pairs: the editor on the file one click saved.
   pairsProfile = null;
-  if (await drawPairs(element.closest("[data-name]").dataset.name)) await openPairs(element);
+  await openPairs(element, element.closest("[data-name]").dataset.name);
 }
 
 function stopSteer() {
