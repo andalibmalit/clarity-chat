@@ -1110,7 +1110,11 @@ let pairsOpener = null;
 let pairsProfile = null; // the profile whose prompts What the model reads shows
 
 function pairsQuery(name) {
-  return { ...(name ? { name } : {}), ...(name && pairsProfile ? { profile: pairsProfile } : {}) };
+  // The file to open and its profile; and one click's choices, which a redraw keeps.
+  const picks = $("steer") ? { drafter: steerPick("steer-drafter"), target: steerPick("steer-target") } : {};
+  const query = { ...(name ? { name } : {}), ...(name && pairsProfile ? { profile: pairsProfile } : {}) };
+  for (const [key, value] of Object.entries(picks)) if (value) query[key] = value;
+  return query;
 }
 
 async function drawPairs(name = null) {

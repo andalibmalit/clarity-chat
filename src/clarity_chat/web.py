@@ -2293,10 +2293,12 @@ async def steer_top(
                 "weights": result["weights_note"],
             }
         else:
-            asked = [words[1] if len(words) == 3 else None, words[-1] if words else None, None]
             name = words[0] if words else ""
             pairs = worker.commands.session.root / "local" / "pairs" / f"{name}.toml"
             here = ended_on is not None and ended_on == state["conversation_id"]
+            # Two words on the chat it ended on: Draft again, whose drafter is that chat's
+            drafter = words[1] if len(words) == 3 else state["profile"] if here else None
+            asked = [drafter, words[-1] if words else None, None]
             top |= {
                 "said": page_words(answer["error"]),
                 "args": f"{name} {asked[1]}",
