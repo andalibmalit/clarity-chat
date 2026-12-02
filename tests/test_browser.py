@@ -770,6 +770,52 @@ def test_more_replies_from_the_pop_out_of_one_reply(clarity, page):
     assert page.text_content(".reply.last [data-action=replies]") == "Replies 4"
 
 
+SAY_READ_LATE = """() => {
+  // The say answer is read a second late, as on a slow runner still busy with the reply's
+  // text events (CI run 46847012284, Linux Chromium). The redraw your message started lands
+  // first, after the reply, with its toolbar; write()'s own redraw comes a second later.
+  const fetch0 = window.fetch;
+  window.fetch = (url, options) => {
+    const answer = fetch0(url, options);
+    if (!(options && String(options.body).includes('"command":"say"'))) return answer;
+    return answer.then((r) => new Promise((done) => setTimeout(() => done(r), 1000)));
+  };
+}"""
+
+REPLIES_HELD_FOR_A_REDRAW = """async () => {
+  // Replies pressed while a redraw is on its way: the pop-out's view comes after it.
+  const fetch0 = window.fetch;
+  let release;
+  const held = new Promise((done) => (release = done));
+  window.fetch = (url, options) => {
+    if (!String(url).includes("/view/replies")) return fetch0(url, options);
+    return held.then(() => fetch0(url, options));
+  };
+  document.querySelector(".reply.last [data-action=replies]").click();
+  await clarity.refresh();
+  window.fetch = fetch0;
+  release();
+}"""
+
+
+def test_the_replies_pop_out_stays_open_through_a_redraw(clarity, page):
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    page.evaluate(SAY_READ_LATE)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last [data-action=replies]")
+    open_replies(page)  # before write()'s redraw, as in CI
+    until(page, lambda: page.text_content("#finished") == "Reply finished", what="the say answer")
+    page.evaluate("clarity.refresh()")  # awaited: a redraw has landed since the pop-out opened
+    assert page.is_visible(".listpop"), "a redraw closed the pop-out you had just opened"
+    assert focused(page) == "more-n", "a redraw took the focus out of the pop-out"
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".listpop", state="detached")
+    page.evaluate(REPLIES_HELD_FOR_A_REDRAW)
+    until(page, lambda: page.is_visible(".listpop"), timeout=5, what="opened during a redraw")
+    assert page.get_attribute(".reply.last [data-action=replies]", "aria-expanded") == "true"
+
+
 def make_three(page, backend) -> None:
     say(page, "Hi")
     page.wait_for_selector(".reply.last .tb")
