@@ -1195,6 +1195,10 @@ async function openPairs(opener, name = null) {
 function closePairs(returnFocus = true) {
   $("pairs").hidden = true;
   $("threadarea").hidden = $("cpwrap").hidden = false;
+  if ($("steer-end")?.querySelector("[data-action=steer-again]")) {
+    // A draft that failed the check: its reply, not the top of the long prompt above it.
+    document.querySelector("#thread .reply.last")?.scrollIntoView({ block: "start" });
+  }
   if (returnFocus) (pairsOpener && pairsOpener.isConnected ? pairsOpener : $("message")).focus();
 }
 
