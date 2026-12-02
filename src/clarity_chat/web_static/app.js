@@ -1540,6 +1540,7 @@ clarity.listeners.push((event) => {
 let panelOf = null; // { name, params, opener }
 
 let panelAsked = 0;
+let redrawing = false; // while showPanel swaps the panel's contents
 let panelOpening = 0; // the call asked by a control (an opener) still on its way, if any
 async function showPanel(name, params, opener) {
   // The newest call wins; a redraw (no opener) for a panel closed or changed meanwhile
@@ -1564,7 +1565,25 @@ async function showPanel(name, params, opener) {
     ? document.activeElement.id
     : null;
   const sections = new Map([...$("panel").querySelectorAll("details[data-key]")].map((d) => [d.dataset.key, d.open]));
-  swap($("panel"), html);
+  // A setting's box you're typing in, on a redraw of the same view, such as the one at a
+  // reply's end. Its new copy would hold the value in use, with the caret at its start.
+  const live = document.activeElement;
+  const sameView = !opener && panelOf && panelOf.name === name && panelOf.params.call === params.call;
+  const typing = sameView && live && live.matches("#panel .srow input.num") ? live : null;
+  redrawing = true; // Chrome fires change on a focused box as it's removed: that isn't you
+  try {
+    swap($("panel"), html);
+  } finally {
+    redrawing = false;
+  }
+  const twin = typing && $(typing.id);
+  if (twin && twin.tagName === typing.tagName && twin.defaultValue === typing.defaultValue) {
+    // The value in use hasn't changed, so the box you're typing in goes back in its new
+    // copy's place, with the new copy's attributes (waiting or not) and what you typed.
+    for (const attr of [...typing.attributes]) if (!twin.hasAttribute(attr.name)) typing.removeAttribute(attr.name);
+    for (const attr of [...twin.attributes]) typing.setAttribute(attr.name, attr.value);
+    twin.replaceWith(typing);
+  }
   for (const section of $("panel").querySelectorAll("details[data-key]")) {
     if (sections.has(section.dataset.key)) section.open = sections.get(section.dataset.key); // as left
   }
@@ -1825,7 +1844,7 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   // A row sends /set when a slider is released, or on Enter in a box or leaving it.
   const input = event.target.closest("#panel input");
-  if (!input) return;
+  if (!input || redrawing) return;
   const box = input.type === "range" ? $(input.dataset.mirror) : input;
   if (input.getAttribute("aria-disabled") === "true") {
     showPanel(panelOf.name, panelOf.params); // it waits: back to the value in use
