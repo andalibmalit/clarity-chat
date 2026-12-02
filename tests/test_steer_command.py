@@ -598,6 +598,30 @@ def test_stop_while_the_drafter_loads_takes_effect_once_it_has_started(steering,
     assert nothing_made(steering)
 
 
+def test_stop_as_the_draft_ends_still_stops_while_drafting(steering, chat_tokenizer):
+    """A Stop after the reply's last word, before its call returns: the reply isn't
+    cancelled, but the click stops there."""
+    c, server = chain(steering, chat_tokenizer, DRAFT)
+    texts: list[int] = []
+
+    def after_the_text(event: dict[str, Any]) -> bool:
+        return bool(texts)  # the call's record, written once the reply is done
+
+    said, stop = stop_on(c, "record", after_the_text)
+
+    def emit(event: dict[str, Any]) -> None:
+        if event["event"] == "text":
+            texts.append(1)
+        stop(event)
+
+    try:
+        assert refused(c, f"brief drafter chat\n{DESCRIPTION}", emit) == STOPPED_DRAFTING
+        assert said == [{"cancelled": True, "command": "steer"}]
+    finally:
+        c.session.close()
+    assert nothing_made(steering)
+
+
 def test_stop_in_the_make_keeps_the_pairs_and_the_second_form_goes_on_from_them(
     steering, chat_tokenizer
 ):

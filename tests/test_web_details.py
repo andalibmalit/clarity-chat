@@ -367,6 +367,17 @@ def test_a_replay_stopped_at_the_limit_says_so_in_the_facts_line_s_words(chat):
     assert "! length" not in section
 
 
+def test_a_replay_stopped_by_a_full_context_says_so_in_words(chat):
+    """State 54 (v0.4.9 T, W3): the replay's context_full flag, as the facts line says it."""
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]
+    session.backend.result_flags = ["context_full"]
+    replay = result(client, "replay", call["call_id"])["replay"]
+    assert "context_full" in replay["flags"]
+    section = details(client, call["call_id"]).split('data-key="replay"')[1]
+    assert "stopped: the context is full" in section, "the replay's full context isn't said"
+
+
 REPLAY = {
     "identical": True,
     "unexplained_difference": False,

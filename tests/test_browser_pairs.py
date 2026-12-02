@@ -293,6 +293,26 @@ def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_c
     assert page.get_attribute(chip, "aria-pressed") == "true"  # still chosen
 
 
+def test_save_under_a_new_name_writes_that_file_and_the_reads_wait_for_it(hf_clarity, page, root):  # noqa: F811
+    """Page mutations 2 and 3 (item 28): What the model reads shows the saved file, under
+    its saved name, until Save; Save writes the box's name and lists it."""
+    _, redirect = hf_clarity
+    open_brief(page, redirect)
+    page.fill("#pairs-name", "simple")
+    page.fill("#pairs-text", PAIRS.replace("Reply plainly.", "Reply simply."))
+    choose(page, "hf-chat")  # a redraw, with the name changed
+    first = ".pairs-row:nth-of-type(1) .pairs-prompt"
+    until(page, lambda: page.locator(first).count() == 2, what="brief's prompts")
+    assert "Reply plainly." in page.text_content(first), "the reads left the saved file"
+    assert page.is_visible("#pairs-reads-saved")
+    page.click("#pairs-save")
+    page.wait_for_selector('#pairs-said:has-text("Saved as local/pairs/simple.toml.")')
+    written = root / "local" / "pairs" / "simple.toml"
+    assert written.read_text("utf-8") == PAIRS.replace("Reply plainly.", "Reply simply.")
+    assert (root / "local" / "pairs" / "brief.toml").read_text("utf-8") == PAIRS
+    assert page.locator("[data-action=pairs-open][data-name=simple]").count() == 1
+
+
 def test_a_file_that_isnt_toml_shows_its_problem_under_the_box(clarity, page, fetched_root):  # noqa: F811
     _, redirect, _ = clarity
     saved_file(fetched_root, "notes", "this isn't TOML\n")

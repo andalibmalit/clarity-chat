@@ -769,3 +769,140 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     assert 'id="steer-done"' not in again  # once
     assert "brief-chat · steered" in again.split('id="steer-change"')[0]  # state 21's mark
     assert "brief-chat" not in again.split('id="steer-change"')[1]  # never a target
+
+
+# --- Item 28: tests the mutation review found missing (finding 8) ----------------------------
+
+
+def test_done_says_what_is_known_of_the_weights_with_its_guide_link(steer_page, monkeypatch):
+    """State 69's last line (teaching text T10), for the shipped pair: here the tiny model
+    stands in for both of Gemma's files."""
+    from clarity_chat import steer
+
+    client, _, _ = steer_page
+    monkeypatch.setattr(steer, "SHIPPED_PAIR", ("tiny", "tiny"))
+    assert "result" in post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
+    done = steer_part(raw_view(client).text).split('id="steer-done"')[1]
+    note = steer.weights_note("tiny", "tiny")
+    assert note and note.startswith("The vector was made on Google's official weights")
+    assert f"<p>{note} <a data-docs=" in done, "no weights sentence in the done notice"
+    assert ">In the guide</a>" in done
+
+
+def test_with_a_chat_open_the_shipped_makers_line_still_gives_the_minutes(steer_page, monkeypatch):
+    from clarity_chat import steer
+
+    client, _, _ = steer_page
+    monkeypatch.setattr(steer, "SHIPPED_PAIR", ("tiny", "tiny"))
+    assert post(client, "profile", "chat").json()["result"]
+    line = ready(steer_part(raw_view(client).text))
+    ends = "It ends your open chat (it stays in Chats) and takes about 2 minutes."
+    assert f'data-line="{PLAN_LINE} {ends}"' in line, "no minutes with a chat open"
+
+
+@pytest.mark.parametrize("key", ["drafter", "target"])
+@pytest.mark.parametrize("name", ["../chat", "chat.toml", ""])
+def test_a_drafter_or_target_that_isnt_a_profile_name_is_a_400(steer_page, key, name):
+    client, _, _ = steer_page
+    response = raw_view(client, **{key: name})
+    assert response.status_code == 400, f"{key}={name!r} was drawn"
+    assert response.text == "That isn't a profile name."
+
+
+def test_no_draft_again_once_the_pairs_file_is_there(steer_page):
+    """Draft again would refuse: the pairs file the click would write exists (saved by
+    hand after the failure, say)."""
+    client, root, server = steer_page
+    server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
+    assert "error" in post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
+    assert "steer-again" in steer_part(raw_view(client).text)
+    (root / "local" / "pairs").mkdir(parents=True, exist_ok=True)
+    (root / "local" / "pairs" / "brief.toml").write_text(PAIRS, encoding="utf-8")
+    assert "steer-again" not in steer_part(raw_view(client).text), "Draft again over the file"
+
+
+def test_a_refusal_at_the_profile_step_offers_no_way_on(steer_page, monkeypatch):
+    """The vector is made, so Make the vector and open the chat would refuse."""
+    client, root, _ = steer_page
+    made = maker.make_vector
+
+    def make_then_a_profile_appears(*args, **kwargs):
+        result = made(*args, **kwargs)
+        (root / "local" / "profiles").mkdir(parents=True, exist_ok=True)
+        (root / "local" / "profiles" / "brief-chat.toml").write_text("made up\n", "utf-8")
+        return result
+
+    monkeypatch.setattr(maker, "make_vector", make_then_a_profile_appears)
+    error = post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()["error"]
+    assert error.startswith("Didn't write the profile: ")
+    part = steer_part(raw_view(client).text)
+    assert f"! {error}</p>" in part
+    assert "steer-remake" not in part, "Make the vector and open the chat, for a made vector"
+    assert "steer-again" not in part
+
+
+def test_a_click_refused_at_once_doesnt_take_the_last_clicks_step(steer_page):
+    """A refusal before any step: the last click ended at the check on this chat, but this
+    one has no draft to draft again."""
+    client, _, server = steer_page
+    server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
+    assert "error" in post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
+    assert "error" in post(client, "steer", f"x! drafter chat\n{DESCRIPTION}").json()
+    part = steer_part(raw_view(client).text)
+    assert "steer-again" not in part, "Draft again from the last click's step"
+
+
+def test_a_view_drawn_while_the_maker_loads_doesnt_say_the_chat_ended(hf_page, monkeypatch):
+    """The chat ends once the maker has started: until then its line is kept hidden."""
+    client, root = hf_page
+    stub = StubMake(root, hold="start")
+    monkeypatch.setattr(maker, "make_vector", stub)
+    post(client, "profile", "text")
+    raw_view(client, name="brief", profile="hf-chat")
+    making = threading.Thread(target=lambda: post(client, "vector", "make brief hf-chat"))
+    making.start()
+    try:
+        assert stub.waiting.wait(10), "the make never started loading"
+        part = html.unescape(raw_view(client).text)
+        assert 'id="pairs-ended" data-ended="Your chat “' in part
+        ended = part.split('id="pairs-ended"')[1].split("</p>")[0]
+        assert ended.endswith(" hidden>"), "the chat's end was said before it ended"
+    finally:
+        stub.go.set()
+        making.join(20)
+
+
+def test_a_list_files_rows_dont_say_where(hf_page):
+    """A list's pair is its own entry: its row's number says where it came from."""
+    client, root = hf_page
+    saved(root, "short", LIST)
+    fragment = pairs_view(client, name="short", profile="hf-chat")
+    assert len(rows(fragment)) == 2
+    assert "pairs-where" not in fragment, "a list's rows repeat their pair number"
+    assert "pairs-where" in pairs_view(client, name="brief", profile="hf-chat")  # crossed
+
+
+def test_the_row_under_the_box_is_drawn_mid_chain(steer_page, monkeypatch):
+    """/settings waits behind the chain, so the row leaves it out until the chain ends
+    (fdbc2c0)."""
+    client, root, _ = steer_page
+    stub = StubMake(root, hold="start")  # the draft chat still open
+    monkeypatch.setattr(maker, "make_vector", stub)
+    clicking = threading.Thread(
+        target=lambda: post(client, "steer", f"brief drafter chat\n{DESCRIPTION}")
+    )
+    clicking.start()
+    drawn: list = []
+    try:
+        assert stub.waiting.wait(20), "the chain never reached the make"
+        assert post(client, "state").json()["result"]["conversation_id"]
+        row = threading.Thread(
+            target=lambda: drawn.append(client.get("/view/picker", headers={**AUTH, **SAME}))
+        )
+        row.start()
+        row.join(5)
+        assert drawn, "the row waited for the chain"
+        assert drawn[0].status_code == 200
+    finally:
+        stub.go.set()
+        clicking.join(20)
