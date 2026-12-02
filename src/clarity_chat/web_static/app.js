@@ -30,6 +30,7 @@ const clarity = {
   alerted: new Set(), // sentences already announced, so a redraw doesn't repeat them
   noEmbedder: false, // the last /set chose meaning without bge-m3 (state 12)
   following: false, // the thread follows the reply being written (state 52)
+  panelDrawn: null, // the open panel's last redraw, not awaited by the page's (tests await it)
 };
 window.clarity = clarity;
 
@@ -398,7 +399,7 @@ async function draw(number) {
   readingLine(state);
   // /settings waits behind a model start, so the panel waits here until it's over (B3b).
   if (panelOf && starting && panelOf.name === "settings") settingsWait();
-  else if (panelOf) showPanel(panelOf.name, panelOf.params);
+  else if (panelOf) clarity.panelDrawn = showPanel(panelOf.name, panelOf.params);
   if (!$("drawer").hidden) await showDrawer();
   countBranches(chat);
   if (state.unanswered && clarity.filled !== state.unanswered.turn_id) {

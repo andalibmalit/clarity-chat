@@ -716,10 +716,12 @@ def settled(page) -> None:
     """The last command has ended, and a redraw made after that has landed: any redraw still
     in flight from before is older, so it's dropped when it lands (refresh's newest-wins).
     A reply's toolbar can show while its command is still finishing, and an older redraw
-    can still be reading views (CI on 242de15)."""
+    can still be reading views (CI on 242de15). The page doesn't await an open panel's
+    redraw, so this awaits it too."""
     until(page, lambda: page.evaluate("clarity.command('state')")["result"]["running"] is None,
           what="the command ended")  # fmt: skip
-    page.evaluate("clarity.refresh()")  # awaited: its views are drawn before this returns
+    # Awaited: the views are drawn before this returns, the open panel's among them.
+    page.evaluate("async () => { await clarity.refresh(); await clarity.panelDrawn; }")
 
 
 def wait_for(page, selector: str, timeout: int = 30_000) -> None:
