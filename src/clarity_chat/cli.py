@@ -66,12 +66,20 @@ Ctrl-C while the model works cancels the call; any partial reply is kept and log
 
 
 def steered_line(result: dict[str, Any]) -> str:
-    """/steer's done line (state 73)."""
+    """/steer's done line. It says Read for a pairs file that was there before the run."""
     pairs = result["pairs"]
+    made = (
+        f"{result['vector']} (its record: {result['record']}) and "
+        f"local/profiles/{result['profile']}.toml."
+    )
+    if result["draft"] is None:
+        return (
+            f"Steered chat open on {result['profile']}. Read {pairs['path']} "
+            f"({pairs['count']} pairs); made {made}"
+        )
     return (
         f"Steered chat open on {result['profile']}. Made {pairs['path']} ({pairs['count']} "
-        f"pairs), {result['vector']} (its record: {result['record']}) and "
-        f"local/profiles/{result['profile']}.toml."
+        f"pairs), {made}"
     )
 
 

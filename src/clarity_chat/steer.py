@@ -394,7 +394,8 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     try:
         made = make_in_chat(c, ok.name, ok.maker.name, emit)
     except (ConfigError, BackendError) as e:
-        raise ConfigError(f"{e} The pairs are saved as {pairs_file}.") from e
+        where = f"saved as {pairs_file}" if reply is not None else f"in {pairs_file}, as they were"
+        raise ConfigError(f"{e} The pairs are {where}.") from e
     step("profile")
     digest = hashlib.sha256((root / made.vector).read_bytes()).hexdigest()
     said = steered_description(made.vector, pairs_file, ok.maker.name, made.pairs["description"])
