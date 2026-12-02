@@ -407,6 +407,7 @@ async function draw(number) {
     // so sending the draft sends the same message (decision 13).
     if (!$("message").value) $("message").value = state.unanswered.text.replace(/^\//, "//");
   }
+  saveWaits();
   makeWaits();
   if ($("pairs-make")?.dataset.making !== undefined && !making(state.running) && !clarity.sending) {
     await madeHere(); // a make this page didn't send (a reload) has ended: its result
@@ -544,6 +545,16 @@ function notKept(result) {
   if (result && result.dropped && result.dropped.length) said.push(notKeptSentence(result.dropped));
   if (result && result.search_not_kept) said.push(result.search_not_kept); // siblings C1
   if (said.length) notice(null, said.join(" "));
+}
+
+function waits(control, line, why) {
+  // A control waits with its reason in `line`, read by a screen reader and shown when
+  // pressed; one that runs has no reason, so its describedby and its line are cleared.
+  control.setAttribute("aria-disabled", String(Boolean(why)));
+  if (why) control.setAttribute("aria-describedby", line.id);
+  else control.removeAttribute("aria-describedby");
+  line.textContent = why;
+  if (!why) line.classList.add("vh");
 }
 
 function act(element) {
@@ -1201,25 +1212,27 @@ function pairsChanged() {
   const name = $("pairs-name").value;
   if ($("pairs-reads-saved")) $("pairs-reads-saved").hidden = !dirty; // state 37
   $("pairs-dirty").hidden = $("pairs-discard").hidden = !dirty;
+  const opens = $("pairs-open-waits");
   for (const button of $("pairs").querySelectorAll("[data-action=pairs-open]")) {
-    if (dirty) {
-      button.setAttribute("aria-disabled", "true");
-      button.setAttribute("aria-describedby", "pairs-open-waits");
-    } else {
-      button.removeAttribute("aria-disabled");
-      button.removeAttribute("aria-describedby");
-    }
+    waits(button, opens, dirty ? "Waits until you save or discard your changes." : "");
   }
-  if (!dirty) $("pairs-open-waits")?.classList.add("vh");
   const taken = $("pairs-taken");
   const files = taken.dataset.files.split(" ");
   taken.hidden = !name || name === $("pairs-name").defaultValue || !files.includes(name);
   taken.textContent = taken.hidden ? "" : taken.dataset.taken.replace("{name}", () => name);
-  const save = $("pairs-save");
-  const waits = !name || !$("pairs-text").value.trim();
-  save.setAttribute("aria-disabled", String(waits));
-  if (!waits) $("pairs-save-waits").classList.add("vh");
+  saveWaits();
   makeWaits();
+}
+
+function saveWaits() {
+  // Save waits for a name and a text, then for whatever changes the chat.
+  const save = $("pairs-save");
+  if (!save || !$("pairs-text") || $("pairs-make")?.dataset.making !== undefined) return;
+  const running = clarity.state?.running;
+  const why =
+    (!$("pairs-name").value || !$("pairs-text").value.trim() ? "Waits until the pairs have a name and a text." : "") ||
+    (changing(running) ? waitsFor(running) : "");
+  waits(save, $("pairs-save-waits"), why);
 }
 
 async function savePairs() {
@@ -1255,9 +1268,7 @@ function makeWaits() {
     ($("pairs-text") && pairsDirty() ? "Waits until you save or discard your changes." : "") ||
     (clarity.state?.model === "starting" ? "Waits until the model has started." : "") ||
     (changing(running) ? waitsFor(running) : "");
-  button.setAttribute("aria-disabled", String(Boolean(why)));
-  $("pairs-make-waits").textContent = why;
-  if (!why) $("pairs-make-waits").classList.add("vh");
+  waits(button, $("pairs-make-waits"), why);
 }
 
 function makingHere() {
@@ -1369,9 +1380,7 @@ function steerWaits() {
     ($("pairs-text") && pairsDirty() ? "Waits until you save or discard your changes." : "") ||
     (clarity.state?.model === "starting" ? "Waits until the model has started." : "") ||
     (changing(running) ? waitsFor(running) : "");
-  go.setAttribute("aria-disabled", String(Boolean(why)));
-  $("steer-waits").textContent = why;
-  if (!why) $("steer-waits").classList.add("vh");
+  waits(go, $("steer-waits"), why);
 }
 
 async function steerChoose(element) {
