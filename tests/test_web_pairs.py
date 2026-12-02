@@ -134,9 +134,9 @@ def test_an_open_file_shows_what_the_model_reads_with_a_choice_per_profile(hf_pa
     client, _ = hf_page
     fragment = raw_view(client, name="brief").text
     assert '<h3 class="pairs-h" id="pairs-reads-h">What the model reads</h3>' in fragment
-    assert 'data-profile="hf-chat" aria-pressed="false"' in fragment
+    assert 'data-reads="hf-chat" aria-pressed="false"' in fragment
     chosen = raw_view(client, name="brief", profile="hf-chat").text
-    assert 'data-profile="hf-chat" aria-pressed="true"' in chosen
+    assert 'data-reads="hf-chat" aria-pressed="true"' in chosen
     assert "What the model reads" not in raw_view(client).text  # no file open
 
 
@@ -180,7 +180,7 @@ def test_an_open_file_shows_its_check_under_the_box(hf_page):
     fragment = pairs_view(client, name="brief")
     assert 'id="pairs-check"' in fragment
     check = fragment.split('id="pairs-check"')[1].split("</div>")[0]
-    assert [line.split(">", 1)[1] for line in check.split("</p>")[:2]] == ABOUT
+    assert [line.rsplit(">", 1)[1] for line in check.split("</p>")[:2]] == ABOUT
     saved(root, "short", LIST)
     assert "Pairs: 2, listed one by one." in pairs_view(client, name="short")
 
@@ -266,10 +266,12 @@ def test_g9_1024_pairs_render_in_time(hf_page):
         for i in range(16)
     )
     messages = ", ".join(f"'Question {i}?'" for i in range(16))
-    text = f"messages = [{messages}]\nopenings = ['', 'Well,', 'So', 'Hm']\n{systems}"
+    about = "description = 'Plain against ornate.'\nauthor = 'me'\n"
+    text = f"{about}messages = [{messages}]\nopenings = ['', 'Well,', 'So', 'Hm']\n{systems}"
     saved(root, "big", text)
     started = time.monotonic()
     fragment = raw_view(client, name="big", profile="hf-chat").text
     seconds = time.monotonic() - started
     print(f"G9: 1,024 pairs drawn in {seconds:.2f} s")
+    assert "pairs-check" in fragment and 'role="alert"' not in fragment  # it passes
     assert len(rows(fragment)) == 1024 and len(shown_prompts(fragment)) == 2048

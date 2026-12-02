@@ -2156,24 +2156,61 @@ def pairs_params(query: Any) -> dict[str, str | None]:
 
 
 async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
-    """Steer a model (v0.4.9 P1, decision 14): a view in the thread's place. The pairs
-    editor lists local/pairs/ from `/pairs` and opens a file from `/pairs NAME`; a refusal
-    of either shows above it, with the box empty."""
+    """Steer a model (v0.4.9 P1 and P2, decisions 2 and 14): a view in the thread's place.
+    The pairs editor lists local/pairs/ from `/pairs` and opens a file from `/pairs NAME`; a
+    refusal of either shows above it, with the box empty. An open file's check shows under
+    the box, and, once it passes, What the model reads: `/pairs NAME PROFILE`'s prompts for
+    the chosen profile, from the saved file, or that profile's problem."""
     listed = await read_or_refusal(worker, "pairs", "")
     files = listed["result"]["files"] if "result" in listed else []
     opened = await read_or_refusal(worker, "pairs", params["name"]) if params["name"] else listed
     error = listed.get("error") or opened.get("error")
     result = opened.get("result") or {}
     text = result.get("text")
+    check = None
+    if "name" in result:  # a file read: its problem, or its counts and description (state 39)
+        check = result["problem"] or maker.about(
+            result["counts"], result["description"], result["author"]
+        )
+    reads = None
+    if text is not None and result["problem"] is None and params["profile"]:
+        reads = pairs_reads(
+            await read_or_refusal(worker, "pairs", f"{result['name']} {params['profile']}")
+        )
     return templates.get_template("pairs.html").render(
         files=files,
         name=result.get("name") if text is not None else "",
         text=text or "",
         problem=page_words(error) if error else None,
         rule=maker.NAME_RULE,
-        profiles=listed["result"]["profiles"] if "result" in listed else [],
+        profiles=listed["result"]["profiles"] if "result" in listed else None,
         profile=params["profile"],
+        check=check,
+        reads=reads,
     )
+
+
+def pairs_reads(answer: dict[str, Any]) -> dict[str, Any]:
+    """What the model reads (state 41): the profile's problem, or one row per pair with its
+    two prompts, each shown as the readout prints it (`maker.escaped`)."""
+    result = answer.get("result") or {}
+    if "error" in answer or result["problem"] is not None:
+        return {"problem": page_words(answer["error"]) if "error" in answer else result["problem"]}
+    prompts = result["prompts"]
+    rows = []
+    for positive, negative in zip(prompts[::2], prompts[1::2], strict=True):
+        crossed = result["form"] == "crossed"  # a list's entries only repeat its pair number
+        rows.append(
+            {
+                "pair": positive["pair"],
+                "where": " · ".join(positive["entries"]) if crossed else None,
+                "sides": [
+                    {"side": p["side"], "tokens": len(p["ids"]), "text": maker.escaped(p["text"])}
+                    for p in (positive, negative)
+                ],
+            }
+        )
+    return {"problem": None, "rows": rows}
 
 
 def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:

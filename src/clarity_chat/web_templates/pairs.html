@@ -3,14 +3,21 @@
 {% if problem %}<p class="warn" role="alert">! {{ problem }}</p>
 {% endif %}<details class="pairs-own" id="pairs-own"{% if name %} open{% endif %}><summary>Write or edit pairs yourself</summary>
 <p class="cmp-lead">Pairs are prompts that differ only in the behaviour you want to steer. Clarity makes a vector from the average difference between their two sides. <a data-docs="guides.md#write-pairs-on-the-page" target="_blank" rel="noopener noreferrer">How it works, in the guide</a></p>
-{% if files %}<div class="pairs-files" role="group" aria-labelledby="pairs-open-h"><span class="pairs-l" id="pairs-open-h">Open</span>{% for f in files %}<button type="button" class="btn sm choice" data-action="pairs-open" data-name="{{ f }}" aria-pressed="{{ 'true' if f == name else 'false' }}">{{ f }}</button>{% endfor %}<span class="waits vh" id="pairs-open-waits">Waits until you save or discard your changes.</span></div>
+{% if profiles == [] %}<p class="pairs-none">Making a vector reads a model on the Transformers backend, and no chat profile here uses it. <a data-docs="guides.md#use-the-transformers-backend" target="_blank" rel="noopener noreferrer">How to add one</a></p>
+{% endif %}{% if files %}<div class="pairs-files" role="group" aria-labelledby="pairs-open-h"><span class="pairs-l" id="pairs-open-h">Open</span>{% for f in files %}<button type="button" class="btn sm choice" data-action="pairs-open" data-name="{{ f }}" aria-pressed="{{ 'true' if f == name else 'false' }}">{{ f }}</button>{% endfor %}<span class="waits vh" id="pairs-open-waits">Waits until you save or discard your changes.</span></div>
 {% endif %}<div class="pairs-name"><label class="pairs-l" for="pairs-name">Name</label><span class="pairs-at">local/pairs/<input type="text" id="pairs-name" value="{{ name }}" autocomplete="off" spellcheck="false" aria-describedby="pairs-taken">.toml</span></div>
 <p class="pairs-taken" id="pairs-taken" data-taken="local/pairs/{name}.toml exists. Save replaces it." data-files="{{ files | join(' ') }}" hidden></p>
 <label class="vh" for="pairs-text">Pairs</label><textarea id="pairs-text" rows="14" spellcheck="false">
 {{ text }}</textarea>
 <div class="pairs-foot"><button type="button" class="btn pri" id="pairs-save" aria-disabled="{{ 'false' if name and text.strip() else 'true' }}" aria-describedby="pairs-save-waits" data-action="pairs-save" data-rule="{{ rule }}" data-saved="Saved as {path}." data-replaced="Replaced {path}.">Save</button><span class="waits vh" id="pairs-save-waits">Waits until the pairs have a name and a text.</span><span class="pairs-dirty" id="pairs-dirty" hidden>Not saved</span><button type="button" class="btn ghost" id="pairs-discard" data-action="pairs-discard" hidden>Discard changes</button></div>
 <p class="pairs-said" id="pairs-said" role="status"></p>
-{% if name and profiles %}<section class="pairs-reads" id="pairs-reads" aria-labelledby="pairs-reads-h"><h3 class="pairs-h" id="pairs-reads-h">What the model reads</h3>
-<div class="pairs-files" role="group" aria-labelledby="pairs-profile-h"><span class="pairs-l" id="pairs-profile-h">Profile</span>{% for p in profiles %}<button type="button" class="btn sm choice" data-action="pairs-profile" data-profile="{{ p }}" aria-pressed="{{ 'true' if p == profile else 'false' }}">{{ p }}</button>{% endfor %}</div>
-</section>
+{% if check is string %}<p class="warn" role="alert" id="pairs-check">! {{ check }}</p>
+{% elif check %}<div class="pairs-check" id="pairs-check"><p>{{ check[0] }}</p><p class="pairs-about">{{ check[1] }}</p></div>
+{% endif %}{% if name and profiles and check is not string %}<section class="pairs-reads" id="pairs-reads" aria-labelledby="pairs-reads-h"><h3 class="pairs-h" id="pairs-reads-h">What the model reads</h3>
+<div class="pairs-files" role="group" aria-labelledby="pairs-profile-h"><span class="pairs-l" id="pairs-profile-h">Profile</span>{% for p in profiles %}<button type="button" class="btn sm choice" data-action="pairs-profile" data-reads="{{ p }}" aria-pressed="{{ 'true' if p == profile else 'false' }}">{{ p }}</button>{% endfor %}</div>
+<p class="pairs-saved" id="pairs-reads-saved" hidden>What the model reads shows the saved file. Save to see your changes.</p>
+{% if reads and reads.problem %}<p class="warn" role="alert">! {{ reads.problem }}</p>
+{% elif reads %}<p class="pairs-each">Each pair, as {{ profile }} would send it (each prompt is read at its last token):</p>
+<div class="pairs-rows">{% for row in reads.rows %}<details class="pairs-row"{% if loop.first %} open{% endif %}><summary><span>Pair {{ row.pair }}</span>{% if row.where %}<span class="pairs-where">{{ row.where }}</span>{% endif %}</summary><div class="pairs-two">{% for s in row.sides %}<div class="pairs-side"><span class="pairs-l">{{ s.side }} · {{ s.tokens }} tokens</span><pre class="pairs-prompt">{{ "\n" if s.text.startswith("\n") }}{{ s.text }}</pre></div>{% endfor %}</div></details>{% endfor %}</div>
+{% endif %}</section>
 {% endif %}</details>

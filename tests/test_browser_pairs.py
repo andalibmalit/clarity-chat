@@ -216,7 +216,7 @@ def open_brief(page, redirect) -> None:
 
 
 def choose(page, name: str) -> None:
-    chip = f"[data-action=pairs-profile][data-profile={name}]"
+    chip = f"[data-action=pairs-profile][data-reads={name}]"
     page.click(chip)
     until(page, lambda: page.get_attribute(chip, "aria-pressed") == "true", what=f"{name} chosen")
 
@@ -236,7 +236,7 @@ def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
     check = "Pairs: 2 system pairs × 2 messages × 2 openings."  # state 39
     assert page.is_visible(f'#pairs-check :text-is("{check}")')
     choose(page, "hf-chat")
-    assert page.evaluate("document.activeElement.dataset.profile") == "hf-chat"
+    assert page.evaluate("document.activeElement.dataset.reads") == "hf-chat"
     each = "Each pair, as hf-chat would send it (each prompt is read at its last token):"
     assert page.is_visible(f':text-is("{each}")')  # state 41
     assert page.locator(".pairs-row").count() == 8
@@ -275,7 +275,7 @@ def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_c
     page.wait_for_selector('#pairs-said:has-text("Replaced local/pairs/brief.toml.")')
     assert "Reply simply." in page.text_content(first)  # the rows change
     assert page.is_hidden("#pairs-reads-saved")
-    chip = "[data-action=pairs-profile][data-profile=hf-chat]"
+    chip = "[data-action=pairs-profile][data-reads=hf-chat]"
     assert page.get_attribute(chip, "aria-pressed") == "true"  # still chosen
 
 

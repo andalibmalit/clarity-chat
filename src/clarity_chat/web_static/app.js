@@ -1091,10 +1091,11 @@ async function drawReads(profile) {
     notice("!", error.message);
     return;
   }
-  $("pairs-reads").replaceWith(drawn.querySelector("#pairs-reads"));
-  docsLinks($("pairs-reads"));
+  const reads = drawn.querySelector("#pairs-reads"); // none once the file fails its check
+  if (!reads) return void (await drawPairs($("pairs-name").defaultValue || null));
+  $("pairs-reads").replaceWith(reads);
   pairsChanged();
-  $("pairs-reads").querySelector("[aria-pressed=true]")?.focus();
+  reads.querySelector("[aria-pressed=true]")?.focus();
 }
 
 function pairsBack() {
@@ -1130,6 +1131,7 @@ function pairsChanged() {
   // State 37: "Not saved", Discard, and the Open list waits; state 38: a name that's taken.
   const dirty = pairsDirty();
   const name = $("pairs-name").value;
+  if ($("pairs-reads-saved")) $("pairs-reads-saved").hidden = !dirty; // state 37
   $("pairs-dirty").hidden = $("pairs-discard").hidden = !dirty;
   for (const button of $("pairs").querySelectorAll("[data-action=pairs-open]")) {
     if (dirty) {
@@ -2306,7 +2308,7 @@ const THREAD = {
     if (await drawPairs($("pairs-name").defaultValue || null)) $("pairs-text").focus();
   },
   "pairs-save": () => savePairs(),
-  "pairs-profile": (element) => drawReads(element.dataset.profile),
+  "pairs-profile": (element) => drawReads(element.dataset.reads), // not data-profile, which act() starts
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;

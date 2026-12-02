@@ -454,7 +454,10 @@ In the web interface, you can write a pairs file, or edit one in `local/pairs/`,
 1. Open the Clarity menu and choose **Steer a model**. It opens in the chat's place; **Back** or Escape returns to the chat.
 2. Open **Write or edit pairs yourself**. To edit a file, choose it under **Open**: its name and text fill the boxes exactly as saved.
 3. Type a name (letters, digits, `-` and `_`) and the pairs. If a file of that name exists, the page says that Save replaces it.
-4. Choose **Save**. Clarity writes `local/pairs/NAME.toml` exactly as typed and says whether it replaced a file. It saves a text that isn't a pairs file too, so you can check it in the terminal with `/pairs NAME`, which says what's wrong.
+4. Choose **Save**. Clarity writes `local/pairs/NAME.toml` exactly as typed and says whether it replaced a file. It saves a text that isn't a pairs file too; the line under **Save** says what's wrong, as `/pairs NAME` does in the terminal.
+5. Under **What the model reads**, choose a profile. Each row is one pair: open it to read its two prompts exactly as that profile sends them to the model, with the token count of each. Check that the two sides differ only in the behaviour you want.
+
+What the model reads shows the saved file, so save to see a change there. Making a vector reads the model on the Transformers backend, so only chat profiles on it are listed; [Use the Transformers backend](#use-the-transformers-backend) says how to add one.
 
 Until you save, the page shows **Not saved**. **Discard changes** goes back to the saved file, and **Open** waits until you save or discard. Unsaved text stays while the page is open, even if you go back to the chat, but a reload loses it.
 
