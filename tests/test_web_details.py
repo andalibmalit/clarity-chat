@@ -368,7 +368,7 @@ def test_a_replay_stopped_at_the_limit_says_so_in_the_facts_line_s_words(chat):
 
 
 def test_a_replay_stopped_by_a_full_context_says_so_in_words(chat):
-    """State 54 (v0.4.9 T, W3): the replay's context_full flag, as the facts line says it."""
+    """The replay's context_full flag, in the words the call's facts line uses for it."""
     client, session = chat
     call = result(client, "say", "Hi")["call"]
     session.backend.result_flags = ["context_full"]

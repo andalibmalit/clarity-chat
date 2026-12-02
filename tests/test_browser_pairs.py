@@ -139,7 +139,7 @@ def test_a_change_shows_not_saved_and_discard_restores(clarity, page, fetched_ro
     other = "[data-action=pairs-open][data-name=other]"
     assert page.get_attribute(other, "aria-disabled") == "true"
     page.click(other, force=True)  # waits, and says why; Playwright waits on aria-disabled
-    assert page.is_visible("#pairs-open-waits")
+    assert said(page, "#pairs-open-waits")
     assert page.text_content("#pairs-open-waits") == "Waits until you save or discard your changes."
     assert page.input_value("#pairs-text") == TEXT + "# changed\n"
     page.click("#pairs-discard")
@@ -294,8 +294,8 @@ def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_c
 
 
 def test_save_under_a_new_name_writes_that_file_and_the_reads_wait_for_it(hf_clarity, page, root):  # noqa: F811
-    """Page mutations 2 and 3 (item 28): What the model reads shows the saved file, under
-    its saved name, until Save; Save writes the box's name and lists it."""
+    """What the model reads shows the saved file, under its saved name, until Save; Save
+    writes the box's name and lists it."""
     _, redirect = hf_clarity
     open_brief(page, redirect)
     page.fill("#pairs-name", "simple")
@@ -416,7 +416,7 @@ def test_stop_during_a_make_writes_nothing(make_clarity, page, monkeypatch, wher
     if where == "read":  # the count moves
         until(page, lambda: page.text_content("#pairs-making-count") == "2 of 16", what="2 of 16")
     page.click("[data-action=pairs-profile][data-reads=hf-chat]", force=True)  # it waits
-    assert page.is_visible("#pairs-making-waits")
+    assert said(page, "#pairs-making-waits")
     assert page.text_content("#pairs-making-waits") == "Waits until the vector is made."
     assert page.evaluate("document.getElementById('pairs-text').readOnly")
     page.click("#pairs-stop")
@@ -467,7 +467,7 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
     page.fill("#pairs-text", PAIRS + "# One more line.\n")
     assert page.get_attribute("#pairs-make-button", "aria-disabled") == "true"
     page.click("#pairs-make-button", force=True)
-    assert page.is_visible("#pairs-make-waits")
+    assert said(page, "#pairs-make-waits")
     assert page.text_content("#pairs-make-waits") == "Waits until you save or discard your changes."
     assert page.is_hidden("#pairs-making")
     page.click("#pairs-back")
@@ -703,8 +703,22 @@ def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clari
     page.click("#steer-go")
     page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
     assert page.input_value("#steer-name") == "mine", "Name lost what you typed"
-    page.fill("#steer-text", DESCRIBED + " Shorter.")  # the failure's buttons are the old click's
-    assert page.locator("#steer-end > *").count() == 0, "the old click's failure still shows"
+    # Any change clears the failure, whose buttons are for the old click: the description,
+    page.fill("#steer-text", DESCRIBED + " Shorter.")
+    assert page.locator("#steer-end > *").count() == 0, "a new description left the failure"
+    failed_again(page, sentence)
+    page.click("#steer-change > summary")  # Name, ...
+    page.fill("#steer-name", "mine-too")
+    assert page.locator("#steer-end > *").count() == 0, "a new name left the failure"
+    failed_again(page, sentence)
+    page.click("[data-action=steer-drafter][data-pick=hf-chat]")  # ... or a choice
+    until(page, lambda: page.locator("#steer-end > *").count() == 0, what="a choice cleared it")
+
+
+def failed_again(page, sentence: str) -> None:
+    until(page, lambda: page.get_attribute("#steer-go", "aria-disabled") == "false", what="Steer")
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
 
 
 def test_a_name_that_breaks_the_rule_opens_change(steer_clarity, page):  # noqa: F811
@@ -743,7 +757,7 @@ def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  #
     page.click("#steer-go")
     until(page, click.waiting.is_set, what="the drafter loading")
     page.click("#steer-stop")
-    assert said(page, "#steer-stop-note")  # state 71
+    assert said(page, "#steer-stop-note")  # Stop waits for the model, and says so
     assert page.text_content("#steer-stop-note") == "Stops once the model has started."
     page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")  # state 72
 
@@ -782,9 +796,34 @@ def test_stop_during_draft_again_says_it_stopped_drafting(steer_clarity, page): 
     until(
         page,
         lambda: page.is_visible("#steer-end") and stopped in page.text_content("#steer-end"),
-        what="state 72, not a check of the stopped draft",
+        what="the stopped sentence, not a check of the stopped draft",
     )
     assert len(click.args) == 1, "a /steer was sent after the Stop"
+
+
+def test_draft_again_cancelled_from_elsewhere_ends_as_a_stop(steer_clarity, page):  # noqa: F811
+    """A cancel the page didn't send (another tab, or the terminal) ends Draft again's reply
+    as Stop would: the chain isn't run on a draft that was cut short."""
+    redirect, _, backend, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    click = stub(fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    backend.replies, backend.piece_delay = ["One two three."], 0.5  # within max_tokens
+    page.click("[data-action=steer-again]")
+    written = 'document.getElementById("steer-draft").textContent.startsWith("One")'
+    until(page, lambda: page.evaluate(written), what="the draft, written again")
+    page.evaluate("clarity.command('cancel').then(() => null)")  # not the page's Stop
+    stopped = "Stopped while drafting: nothing was saved. The draft chat is in Chats."
+    until(
+        page,
+        lambda: page.is_visible("#steer-end") and stopped in page.text_content("#steer-end"),
+        what="the stopped sentence, not a check of the cut-short draft",
+    )
+    assert len(click.args) == 1, "a /steer was sent after the cancel"
 
 
 def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: F811
@@ -798,7 +837,7 @@ def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: 
     page.keyboard.press("Escape")  # from Stop: the view closes, the chain runs on
     assert page.is_hidden("#pairs") and page.is_visible("#threadarea")
     click.go.set()
-    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # state 69, as ever
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # done, as ever
     failed = "Made up: the profile step failed."
     click.fail, click.hold = ("profile", failed), "check"
     click.go.clear()

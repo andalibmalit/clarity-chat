@@ -77,18 +77,20 @@ def test_new_chat_says_what_it_didn_t_keep(clarity, page):  # noqa: F811
 
 
 def test_a_redraw_a_newer_one_overtakes_ends_once_that_one_is_drawn(clarity, page):  # noqa: F811
-    """CI run 46894938034 (Firefox): New chat's "Not kept" showed with the chip still there.
-    start() awaits its redraw, then says what wasn't kept; a status event's redraw overtook
-    it, so the older one was dropped and its promise ended before anything was drawn."""
+    """New chat's "Not kept" once showed with the chip still there (Firefox, in CI). start()
+    awaits its redraw, then says what wasn't kept; a status event's redraw overtook it, so
+    the older one was dropped and its promise ended before anything was drawn."""
     redirect, _ = clarity
     chat(page, redirect)
     seen = page.evaluate(OVERTAKEN)
-    assert seen["early"] is None, "the redraw ended before the page was drawn"
+    # Not ended yet, or ended with the chips drawn ([] when a third redraw, not held, landed).
+    assert seen["early"] in (None, []), "the redraw ended before the page was drawn"
     assert seen["after"] == []
 
 
 # Two redraws, each held at its chips' view until let go: the older one first, and its own
-# steps after that are microtasks, so they're done by the next task.
+# steps after that are microtasks, so they're done by the next task. Only those two are held:
+# a third, from a real event meanwhile, runs through, so nothing waits on a hold never let go.
 OVERTAKEN = """async () => {
   const real = window.view, gates = [];
   const wait = (n) => new Promise((done) => {
@@ -96,7 +98,7 @@ OVERTAKEN = """async () => {
     check();
   });
   window.view = (name, query) =>
-    name === "pending"
+    name === "pending" && gates.length < 2
       ? new Promise((go) => gates.push(() => real(name, query).then(go)))
       : real(name, query);
   // A chip the redraw must clear, built node by node: the page's Trusted Types policy

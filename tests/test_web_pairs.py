@@ -606,18 +606,19 @@ def test_a_taken_name_is_compared_in_lower_case(steer_page):
     assert taken == "brief hf", "Brief.toml doesn't take brief, which /steer refuses on a Mac"
 
 
-def test_names_are_read_through_no_link(steer_page, tmp_path):
+@pytest.mark.parametrize("folder", ["pairs", "vectors", "profiles"])
+def test_names_are_read_through_no_link(steer_page, tmp_path, folder):
     import shutil
 
     client, root, _ = steer_page
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "outside.toml").write_text("", encoding="utf-8")
-    pairs = root / "local" / "pairs"
-    pairs.parent.mkdir(parents=True, exist_ok=True)
-    if pairs.exists():
-        shutil.rmtree(pairs)
-    pairs.symlink_to(elsewhere, target_is_directory=True)
+    linked = root / "local" / folder
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    if linked.exists():
+        shutil.rmtree(linked)
+    linked.symlink_to(elsewhere, target_is_directory=True)
     line = ready(steer_part(raw_view(client).text))
     assert "outside" not in line, "Name's taken names were read through a link"
     assert '<p class="warn">! ' in line and "data-line" not in line  # Steer's problem
@@ -745,7 +746,7 @@ def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monk
         ]
         assert 'id="steer-run" role="status">' in part and 'data-action="steer-stop"' in part
         assert f"readonly>\n{DESCRIPTION}</textarea>" in part
-        assert "data-pick" not in part, "choices drawn mid-chain"  # finding 12
+        assert "data-pick" not in part, "choices drawn mid-chain"  # they can't change now
         assert re.search(r'id="steer-name" value="brief"[^>]* readonly>', part), "Name editable"
         assert 'id="pairs-text"' not in raw_view(client).text  # only the chain, while it runs
         assert post(client, "cancel").json()["result"]
@@ -782,12 +783,12 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     assert "brief-chat" not in again.split('id="steer-change"')[1]  # never a target
 
 
-# --- Item 28: tests the mutation review found missing (finding 8) ----------------------------
+# --- Lines that had no test: each of these fails if its line is removed ----------------------
 
 
 def test_done_says_what_is_known_of_the_weights_with_its_guide_link(steer_page, monkeypatch):
-    """State 69's last line (teaching text T10), for the shipped pair: here the tiny model
-    stands in for both of Gemma's files."""
+    """The done notice's last line, what's known of the weights, for the shipped pair: here
+    the tiny model stands in for both of Gemma's files."""
     from clarity_chat import steer
 
     client, _, _ = steer_page
@@ -894,8 +895,8 @@ def test_a_list_files_rows_dont_say_where(hf_page):
 
 
 def test_the_row_under_the_box_is_drawn_mid_chain(steer_page, monkeypatch):
-    """/settings waits behind the chain, so the row leaves it out until the chain ends
-    (fdbc2c0)."""
+    """/settings waits behind the chain, so the row leaves it out until the chain ends,
+    rather than waiting with it."""
     client, root, _ = steer_page
     stub = StubMake(root, hold="start")  # the draft chat still open
     monkeypatch.setattr(maker, "make_vector", stub)
