@@ -48,6 +48,12 @@ def steer(page) -> None:
     page.wait_for_selector("#pairs:not([hidden]) #pairs-back")
 
 
+def said(page, selector: str) -> bool:
+    """Whether a line kept for screen readers (`.vh`) is shown. is_visible can't tell: a
+    `.vh` element is a 1-pixel box, which Playwright counts as visible."""
+    return "vh" not in page.get_attribute(selector, "class").split()
+
+
 def unfold(page) -> None:
     if not page.evaluate("document.getElementById('pairs-own').open"):
         page.click("#pairs-own > summary")
@@ -395,7 +401,7 @@ def test_stop_during_a_make_writes_nothing(make_clarity, page, monkeypatch, wher
     assert page.evaluate("document.getElementById('pairs-text').readOnly")
     page.click("#pairs-stop")
     if where == "start":  # decision 10: it can't act while the model loads
-        assert page.is_visible("#pairs-stop-note")
+        assert said(page, "#pairs-stop-note")
         assert page.text_content("#pairs-stop-note") == "Stops once the model has started."
         stub.go.set()
     page.wait_for_selector("#pairs-make-said:has-text('Stopped: no vector was written.')")
@@ -464,8 +470,9 @@ class StubClick:
     """`steer.click` without torch, which the browser job doesn't install: the real chain's
     shape on the fake backend (O3's offline tests run the real one). It drafts as the real
     one does, a new chat on the drafter with the description sent; says each step as it
-    begins; saves PAIRS at save; holds at `hold` until `go` or a Stop; ends with `fail`'s
-    sentence at its step; and opens the target as the steered chat."""
+    begins; saves PAIRS at save; holds at `hold` (a step, or "load" or "maker" while a model
+    loads) until `go` or a Stop; ends with `fail`'s sentence at its step; and opens the target
+    as the steered chat."""
 
     def __init__(self, root, hold: str | None = None, fail: tuple[str, str] | None = None):
         self.root, self.hold, self.fail = root, hold, fail
@@ -512,7 +519,9 @@ class StubClick:
             if at == "save":
                 saved_file(self.root, name, PAIRS)
             if at == "make":
-                emit({"event": "making", "done": 2, "total": 16})
+                self.held(c, "maker")  # the maker loading: no count until it has started
+                if not c.cancel_event.is_set():
+                    emit({"event": "making", "done": 2, "total": 16})
             self.held(c, at)
             if c.cancel_event.is_set():
                 raise ConfigError(stopped.get(at, maker.STOPPED))
@@ -687,9 +696,78 @@ def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  #
     page.click("#steer-go")
     until(page, click.waiting.is_set, what="the drafter loading")
     page.click("#steer-stop")
-    assert page.is_visible("#steer-stop-note")  # state 71
+    assert said(page, "#steer-stop-note")  # state 71
     assert page.text_content("#steer-stop-note") == "Stops once the model has started."
     page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")  # state 72
+
+
+def test_stop_while_the_maker_loads_says_when_it_acts(steer_clarity, page):  # noqa: F811
+    redirect, _, _, stub = steer_clarity
+    click = stub(hold="maker")
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the maker loading")
+    until(page, lambda: step_states(page)[3] == "running", what="the make step")
+    page.click("#steer-stop")
+    assert said(page, "#steer-stop-note"), "Stop said nothing while the maker loads"  # 71
+    assert page.text_content("#steer-stop-note") == "Stops once the model has started."
+    page.wait_for_selector("#steer-said:has-text('Stopped: no vector was written.')")
+
+
+def test_stop_during_draft_again_says_it_stopped_drafting(steer_clarity, page):  # noqa: F811
+    redirect, _, backend, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    click = stub(fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    backend.replies, backend.piece_delay = ["One two three."], 0.5  # within max_tokens
+    page.click("[data-action=steer-again]")
+    written = 'document.getElementById("steer-draft").textContent.startsWith("One")'
+    until(page, lambda: page.evaluate(written), what="the draft, written again")
+    page.click("#steer-stop")
+    assert not said(page, "#steer-stop-note"), "Stop waits for a model that has started"
+    stopped = "Stopped while drafting: nothing was saved. The draft chat is in Chats."
+    until(
+        page,
+        lambda: page.is_visible("#steer-end") and stopped in page.text_content("#steer-end"),
+        what="state 72, not a check of the stopped draft",
+    )
+    assert len(click.args) == 1, "a /steer was sent after the Stop"
+
+
+def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: F811
+    redirect, _, _, stub = steer_clarity
+    click = stub(hold="make")
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the make held")
+    page.keyboard.press("Escape")  # from Stop: the view closes, the chain runs on
+    assert page.is_hidden("#pairs") and page.is_visible("#threadarea")
+    click.go.set()
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # state 69, as ever
+    failed = "Made up: the profile step failed."
+    click.fail, click.hold = ("profile", failed), "check"
+    click.go.clear()
+    click.waiting.clear()
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the check held")
+    page.keyboard.press("Escape")
+    click.go.set()
+    until(
+        page,
+        lambda: failed in (page.text_content("#notice") or ""),
+        what="the failure said, with the view closed",
+    )
+    assert page.locator("#notice [role=alert]").count() == 1
 
 
 def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F811
