@@ -315,7 +315,7 @@ let shownThread = null; // the chat and thread view last drawn, as the server se
 function refresh() {
   // Redraw from reads. The newest redraw wins: an older one still waiting (a view whose read
   // queued just before a reply started waits for the whole reply) is dropped when it lands,
-  // and ends once the newest has drawn, so what's awaited is on the page (CI run 46894938034).
+  // and ends once the newest has drawn, so what's awaited is on the page.
   drawn += 1;
   newest = draw(drawn).catch((error) => {
     if (document.body.dataset.page === "ready") notice("!", error.message);
@@ -1126,11 +1126,14 @@ function pairsQuery(name) {
 async function drawPairs(name = null) {
   // The view, with `name` open; false, with the sentence shown, when it can't be read. A
   // description typed for one click stays, as unsaved pairs do, unless the view brings one.
+  // One changed after a click ended stays too, in place of that click's, and its end goes.
   const kept = $("steer-text") ? [$("steer-text").value, $("steer-name").value] : null;
   try {
     swap($("pairs"), await view("pairs", pairsQuery(name)));
-    if (kept && $("steer-text") && !$("steer-text").readOnly && !$("steer-text").value) {
-      [$("steer-text").value, $("steer-name").value] = kept;
+    const box = $("steer-text");
+    if (kept && box && !box.readOnly && (steerEdited || !box.value)) {
+      [box.value, $("steer-name").value] = kept;
+      if (steerEdited) $("steer-end").replaceChildren();
     }
   } catch (error) {
     notice("!", error.message);
@@ -1164,7 +1167,7 @@ function pairsBack() {
 }
 
 async function openPairs(opener, name = null) {
-  // `name`: a file to open whatever the box holds (state 69's Read the pairs).
+  // `name`: a file to open whatever the box holds (the done notice's Read the pairs).
   if (!$("compare").hidden) closeCompare();
   if (name || !$("pairs-text") || !pairsDirty()) {
     if (making(clarity.state?.running)) pairsProfile = clarity.state.running.args.split(" ")[2];
@@ -1322,7 +1325,8 @@ clarity.listeners.push((event) => {
 // press sends /steer NAME DRAFTER TARGET with the description; its events move the steps.
 const steers = (running) => Boolean(running) && running.command === "steer";
 let steerNamed = false; // the name was typed: the description no longer fills it
-let steerStarted = false; // the step's model has started, so Stop acts at once (state 71)
+let steerStarted = false; // the step's model has started, so Stop acts at once
+let steerEdited = false; // the description or Name changed since the last click: a redraw keeps them
 let steerStopped = false; // Stop was pressed during this click
 
 function steerSlug(text) {
@@ -1346,7 +1350,9 @@ function steerWaits() {
   const go = $("steer-go");
   if (!go || $("steer").dataset.running !== undefined) return;
   const text = $("steer-text").value.trim();
-  if (!steerNamed) $("steer-name").value = steerSlug(text);
+  // Name follows the description until you type one, and holds while a click's end shows:
+  // its buttons use that name, and the page can't tell whether a reload's Name was typed.
+  if (!steerNamed && !$("steer-end").childElementCount) $("steer-name").value = steerSlug(text);
   const name = $("steer-name").value;
   const as = $("steer-as").dataset.as.replace(name ? "" : " as {name}", "");
   $("steer-as").textContent = as.replace("{target}", () => steerPick("steer-target")).replace("{name}", () => name);
@@ -1399,6 +1405,7 @@ function steerHere(drafter, regen) {
   steerStep(drafter || regen ? "draft" : "check"); // Draft again writes the draft again
   steerStarted = Boolean(regen); // Draft again's model is the open chat's
   steerStopped = false;
+  steerEdited = false;
   $("steer-draft").hidden = true;
   clarity.writing = { k: null, text: "", end: 0 }; // the draft's text, as it streams
 }
@@ -1421,7 +1428,7 @@ async function runSteer(args, drafter = null, regen = false) {
   let failed = null;
   try {
     // Draft again (state 62): the draft's reply written again, then the chain goes on from it.
-    // A stopped regen ends the click as a Stop in the first draft does (state 72).
+    // A stopped regen ends the click as a Stop in the first draft does.
     const first = regen ? await command("regen").catch(unanswered) : null;
     if (first && first.handled) return;
     const cancelled = first?.result?.replies.at(-1).call.stop_type === "cancelled";
@@ -1435,9 +1442,9 @@ async function runSteer(args, drafter = null, regen = false) {
 }
 
 async function steered(failed = null) {
-  // The end: state 69, the thread on the steered chat with one notice; or the view drawn
-  // again with why it ended (`failed`, when /steer didn't say it) and the way on (states 61,
-  // 66 and 72), focused, or said in a notice when the view was closed meanwhile.
+  // The end: the thread on the steered chat with one notice; or the view drawn again with
+  // why it ended (`failed`, when /steer didn't say it) and the way on (Draft again, or Make
+  // the vector and open the chat), focused, or said in a notice when the view was closed.
   const part = $("steer");
   if (!part || part.dataset.running === undefined) return;
   delete part.dataset.running;
@@ -2436,6 +2443,7 @@ document.addEventListener("input", (event) => {
   if (event.target.id === "steer-name") steerNamed = event.target.value !== "";
   if (["steer-text", "steer-name"].includes(event.target.id)) {
     $("steer-end").replaceChildren(); // the last click's end: its buttons are for its text
+    steerEdited = true;
     steerWaits();
   }
   if (event.target.id === "more-n") $("more-make").textContent = `Make ${event.target.value}`; // "Make 3", as Again's
