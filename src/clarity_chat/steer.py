@@ -74,7 +74,7 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                 continue
             if profile.backend == "transformers" and profile.steering is None:
                 if wanted is not None and prompt(profile) == wanted:
-                    found.append(profile)
+                    found.append((path.relative_to(root).as_posix(), profile))
     if not found:
         raise ConfigError(
             f"No unsteered Transformers chat profile reads the same prompt as {target.name}, "
@@ -83,12 +83,13 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
             "table."
         )
     if len(found) > 1:
-        a, b = sorted(p.name for p in found)[:2]
+        a, b = sorted(path for path, _ in found)[:2]
         raise ConfigError(
-            f"{a} and {b} both read the same prompt as {target.name}; Clarity makes with one. "
-            "Rename or move one."
+            f"Two profiles can make {target.name}'s vector: {a} and {b} both read the same "
+            f"prompt as {target.name}. Clarity needs exactly one, so move one of them out of "
+            "its folder."
         )
-    return found[0]
+    return found[0][1]
 
 
 def steered_description(vector: str, pairs: str, maker: str, description: str) -> str:
