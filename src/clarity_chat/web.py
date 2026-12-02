@@ -2277,7 +2277,8 @@ async def steer_top(
             "stopped": steer.STOPPED_DRAFTING,
         }
     rows = (await result_of(worker, "profiles"))["profiles"]
-    chats = [r for r in rows if r["mode"] == "chat" and not r["error"]]
+    # A name with a space would split /steer's arguments, so it isn't offered.
+    chats = [r for r in rows if r["mode"] == "chat" and not r["error"] and " " not in r["name"]]
     top: dict[str, Any] = {"running": False, "rule": maker.NAME_RULE, "description": ""}
     top |= {"steps": STEER_STEPS, "at": 0, "stopped": steer.STOPPED_DRAFTING}  # for the page
     asked: list[str | None] = [None, None, None]
