@@ -1352,7 +1352,9 @@ function steerWaits() {
   const text = $("steer-text").value.trim();
   // Name follows the description until you type one, and holds while a click's end shows:
   // its buttons use that name, and the page can't tell whether a reload's Name was typed.
-  if (!steerNamed && !$("steer-end").childElementCount) $("steer-name").value = steerSlug(text);
+  // Emptied while it has focus, it stays empty for the name you're about to type.
+  const typing = document.activeElement === $("steer-name");
+  if (!steerNamed && !typing && !$("steer-end").childElementCount) $("steer-name").value = steerSlug(text);
   const name = $("steer-name").value;
   const as = $("steer-as").dataset.as.replace(name ? "" : " as {name}", "");
   $("steer-as").textContent = as.replace("{target}", () => steerPick("steer-target")).replace("{name}", () => name);
@@ -2448,6 +2450,11 @@ document.addEventListener("input", (event) => {
     steerWaits();
   }
 }, true);
+
+document.addEventListener("focusout", (event) => {
+  // Name left empty follows the description again (focus has already gone, so it isn't typing).
+  if (event.target.id === "steer-name" && !event.target.value) steerWaits();
+});
 
 document.addEventListener("input", (event) => {
   if (event.target.id === "rename-text") renameWaits();
