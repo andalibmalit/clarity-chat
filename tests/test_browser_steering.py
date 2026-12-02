@@ -153,6 +153,30 @@ def test_reset_all_with_strength_and_a_sampler_changed_starts_the_model_once(ste
     assert reply(page) == "steered ×4.0"
 
 
+def test_a_redraw_while_you_type_a_strength_keeps_what_you_typed(steered_chat, page):
+    """A panel redraw (a status event's, say a reply's end) that lands while you type in a
+    box keeps the box as you left it: what you typed and where the caret is, so the rest of
+    what you type goes where you meant it, and Enter sends that."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    box = f"{ROW} #set-steering_scale"
+    page.click(box)
+    page.evaluate("document.getElementById('set-steering_scale').select()")
+    page.keyboard.type("2")
+    page.evaluate("document.querySelector('#panel .body').dataset.before = ''")
+    page.evaluate("clarity.refresh()")
+    drawn = "document.querySelector('#panel .body')?.dataset.before === undefined"
+    until(page, lambda: page.evaluate(drawn), what="the panel drawn again")
+    page.keyboard.type(".0")
+    typed = page.input_value(box)
+    assert typed == "2.0", f"the redraw rewrote what you typed: the box holds {typed}"
+    page.keyboard.press("Enter")
+    page.wait_for_selector(f"{ROW} .tag:has-text('chat')")
+    settled(page)
+    assert scales(seen) == [4.0, 2.0]
+
+
 def test_during_a_reply_strength_waits_and_a_change_applies_after_it(
     steered_chat, page, monkeypatch
 ):
