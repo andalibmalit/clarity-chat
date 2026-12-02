@@ -1172,6 +1172,11 @@ async function savePairs() {
   $("pairs-save").focus();
 }
 
+// Make (v0.4.9 P3, decisions 8 to 10): pairs_make.html, which P5's make step reuses.
+async function makeVector(button) {
+  // P3's stub: the entry point only.
+}
+
 // The side panel (C4a Settings, C4b Details): a view drawn beside the thread. It's drawn
 // again after every redraw, so its controls wait, or stop waiting, with the page.
 let panelOf = null; // { name, params, opener }
@@ -2309,6 +2314,7 @@ const THREAD = {
   },
   "pairs-save": () => savePairs(),
   "pairs-profile": (element) => drawReads(element.dataset.reads), // not data-profile, which act() starts
+  "pairs-make": (element) => makeVector(element),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;

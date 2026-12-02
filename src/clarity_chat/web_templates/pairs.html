@@ -19,5 +19,5 @@
 {% if reads and reads.problem %}<p class="warn" role="alert">! {{ reads.problem }}</p>
 {% elif reads %}<p class="pairs-each">Each pair, as {{ profile }} would send it (each prompt is read at its last token):</p>
 <div class="pairs-rows">{% for row in reads.rows %}<details class="pairs-row"{% if loop.first %} open{% endif %}><summary><span>Pair {{ row.pair }}</span>{% if row.where %}<span class="pairs-where">{{ row.where }}</span>{% endif %}</summary><div class="pairs-two">{% for s in row.sides %}<div class="pairs-side"><span class="pairs-l">{{ s.side }} · {{ s.tokens }} tokens</span><pre class="pairs-prompt">{{ "\n" if s.text.startswith("\n") }}{{ s.text }}</pre></div>{% endfor %}</div></details>{% endfor %}</div>
-{% endif %}</section>
+{% endif %}{% include "pairs_make.html" %}</section>
 {% endif %}</details>
