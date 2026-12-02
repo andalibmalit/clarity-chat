@@ -660,6 +660,14 @@ def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
     assert "steer-again" not in steer_part(raw_view(client).text)
 
 
+def test_a_failed_click_keeps_its_name(steer_page):
+    client, _, server = steer_page
+    server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
+    assert "error" in post(client, "steer", f"mine drafter chat\n{DESCRIPTION}").json()
+    part = steer_part(raw_view(client).text)
+    assert 'id="steer-name" value="mine"' in part, "Name lost the click's name"
+
+
 def test_a_draft_again_that_fails_still_shows_its_drafter(steer_page):
     client, _, server = steer_page
     unchecked = 'description = "Made up."\nauthor = "a test", made up\n'

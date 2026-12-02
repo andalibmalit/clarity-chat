@@ -671,6 +671,33 @@ def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # 
     assert click.args[1] == f"{NAMED} chat"  # the second form, from the reply
 
 
+def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clarity, page):  # noqa: F811, E501
+    redirect, _, _, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    stub(fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-change > summary")
+    page.fill("#steer-name", "mine")
+    page.click("#steer-go")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
+    assert page.input_value("#steer-name") == "mine", "Name lost what you typed"
+    page.fill("#steer-text", DESCRIBED + " Shorter.")  # the failure's buttons are the old click's
+    assert page.locator("#steer-end > *").count() == 0, "the old click's failure still shows"
+
+
+def test_a_name_that_breaks_the_rule_opens_change(steer_clarity, page):  # noqa: F811
+    redirect, _, _, _ = steer_clarity
+    open_clarity(page, redirect)
+    steer(page)
+    page.fill("#steer-text", "¿¡!")  # no letters or digits: Name fills with nothing
+    page.click("#steer-go", force=True)
+    assert page.text_content("#steer-waits") == maker.NAME_RULE
+    assert page.evaluate("document.getElementById('steer-change').open"), "Name is folded away"
+    assert page.is_visible("#steer-name")
+
+
 def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, page):  # noqa: F811
     redirect, _, _, stub = steer_clarity
     click = stub(hold="make")
