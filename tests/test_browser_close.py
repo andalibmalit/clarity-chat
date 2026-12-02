@@ -76,6 +76,50 @@ def test_new_chat_says_what_it_didn_t_keep(clarity, page):  # noqa: F811
     assert chips(page) == []
 
 
+def test_a_redraw_a_newer_one_overtakes_ends_once_that_one_is_drawn(clarity, page):  # noqa: F811
+    """CI run 46894938034 (Firefox): New chat's "Not kept" showed with the chip still there.
+    start() awaits its redraw, then says what wasn't kept; a status event's redraw overtook
+    it, so the older one was dropped and its promise ended before anything was drawn."""
+    redirect, _ = clarity
+    chat(page, redirect)
+    seen = page.evaluate(OVERTAKEN)
+    assert seen["early"] is None, "the redraw ended before the page was drawn"
+    assert seen["after"] == []
+
+
+# Two redraws, each held at its chips' view until let go: the older one first, and its own
+# steps after that are microtasks, so they're done by the next task.
+OVERTAKEN = """async () => {
+  const real = window.view, gates = [];
+  const wait = (n) => new Promise((done) => {
+    const check = () => (gates.length >= n ? done() : setTimeout(check, 10));
+    check();
+  });
+  window.view = (name, query) =>
+    name === "pending"
+      ? new Promise((go) => gates.push(() => real(name, query).then(go)))
+      : real(name, query);
+  const stale = "<span class=chip><span class=nm>stale</span></span>";
+  document.getElementById("chips").innerHTML = stale;
+  let chipsThen;
+  const names = () => [...document.querySelectorAll("#chips .chip .nm")].map((n) => n.textContent);
+  const first = clarity.refresh().then(() => { chipsThen = names(); });
+  await wait(1);
+  const second = clarity.refresh(); // a newer one, as an event's would be
+  await wait(2);
+  try {
+    await gates[0]();
+    await new Promise((next) => setTimeout(next, 0));
+    const early = chipsThen;
+    await gates[1]();
+    await Promise.all([first, second]);
+    return { early: early ?? null, after: chipsThen };
+  } finally {
+    window.view = real;
+  }
+}"""
+
+
 def test_quit_says_what_it_didn_t_keep(clarity, page):  # noqa: F811
     redirect, _ = clarity
     chat(page, redirect)
