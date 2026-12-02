@@ -413,7 +413,8 @@ def test_a_reload_during_a_make_opens_on_it(make_clarity, page, monkeypatch):
     page.wait_for_selector("#pairs:not([hidden]) #pairs-making:not([hidden])")  # state 47
     assert READING in page.text_content("#pairs-making")
     assert page.text_content("#pairs-making-count") == ""  # the count from the next step
-    assert page.is_visible(f"#pairs-ended:text-is('{ENDED}')")
+    assert page.is_visible("#pairs-ended")
+    assert page.text_content("#pairs-ended") == ENDED
     assert page.is_hidden("#picker-menu")  # not the first screen's picker over it
     stub.go.set()
     until(
