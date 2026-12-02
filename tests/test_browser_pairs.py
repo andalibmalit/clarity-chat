@@ -139,7 +139,7 @@ def test_a_change_shows_not_saved_and_discard_restores(clarity, page, fetched_ro
     other = "[data-action=pairs-open][data-name=other]"
     assert page.get_attribute(other, "aria-disabled") == "true"
     page.click(other, force=True)  # waits, and says why; Playwright waits on aria-disabled
-    assert said(page, "#pairs-open-waits")
+    assert said(page, "#pairs-open-waits"), "Open's waits line stayed hidden"
     assert page.text_content("#pairs-open-waits") == "Waits until you save or discard your changes."
     assert page.input_value("#pairs-text") == TEXT + "# changed\n"
     page.click("#pairs-discard")
@@ -259,7 +259,9 @@ def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
     page.click(".pairs-row:nth-of-type(2) > summary")
     assert page.evaluate("document.querySelectorAll('.pairs-row')[1].open")
     positive, negative = sides(page, 2)
-    assert positive["top"] == negative["top"] and negative["left"] > positive["left"]  # 1440
+    assert (
+        positive["top"] == negative["top"] and negative["left"] > positive["left"]
+    )  # side by side, 1440 px wide
     page.set_viewport_size({"width": 390, "height": 800})
     positive, negative = sides(page, 2)
     assert negative["top"] >= positive["bottom"]  # stacked at 390
@@ -416,12 +418,12 @@ def test_stop_during_a_make_writes_nothing(make_clarity, page, monkeypatch, wher
     if where == "read":  # the count moves
         until(page, lambda: page.text_content("#pairs-making-count") == "2 of 16", what="2 of 16")
     page.click("[data-action=pairs-profile][data-reads=hf-chat]", force=True)  # it waits
-    assert said(page, "#pairs-making-waits")
+    assert said(page, "#pairs-making-waits"), "the choice's waits line stayed hidden"
     assert page.text_content("#pairs-making-waits") == "Waits until the vector is made."
     assert page.evaluate("document.getElementById('pairs-text').readOnly")
     page.click("#pairs-stop")
     if where == "start":  # decision 10: it can't act while the model loads
-        assert said(page, "#pairs-stop-note")
+        assert said(page, "#pairs-stop-note"), "Stop said nothing while the model loads"
         assert page.text_content("#pairs-stop-note") == "Stops once the model has started."
         stub.go.set()
     page.wait_for_selector("#pairs-make-said:has-text('Stopped: no vector was written.')")
@@ -467,7 +469,7 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
     page.fill("#pairs-text", PAIRS + "# One more line.\n")
     assert page.get_attribute("#pairs-make-button", "aria-disabled") == "true"
     page.click("#pairs-make-button", force=True)
-    assert said(page, "#pairs-make-waits")
+    assert said(page, "#pairs-make-waits"), "Make's waits line stayed hidden"
     assert page.text_content("#pairs-make-waits") == "Waits until you save or discard your changes."
     assert page.is_hidden("#pairs-making")
     page.click("#pairs-back")
@@ -796,7 +798,9 @@ def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, 
     page.click("#steer-go")
     until(page, click.waiting.is_set, what="the make held")
     page.click("#steer-stop")
-    page.wait_for_selector("#steer-said:has-text('Stopped: no vector was written.')")  # 66
+    page.wait_for_selector(
+        "#steer-said:has-text('Stopped: no vector was written.')"
+    )  # a Stop during the make writes no vector
     click.hold = None
     page.click("[data-action=steer-remake]")
     page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
@@ -812,7 +816,7 @@ def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  #
     page.click("#steer-go")
     until(page, click.waiting.is_set, what="the drafter loading")
     page.click("#steer-stop")
-    assert said(page, "#steer-stop-note")  # Stop waits for the model, and says so
+    assert said(page, "#steer-stop-note"), "Stop said nothing while the drafter loads"
     assert page.text_content("#steer-stop-note") == "Stops once the model has started."
     page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")  # state 72
 
@@ -827,7 +831,7 @@ def test_stop_while_the_maker_loads_says_when_it_acts(steer_clarity, page):  # n
     until(page, click.waiting.is_set, what="the maker loading")
     until(page, lambda: step_states(page)[3] == "running", what="the make step")
     page.click("#steer-stop")
-    assert said(page, "#steer-stop-note"), "Stop said nothing while the maker loads"  # 71
+    assert said(page, "#steer-stop-note"), "Stop said nothing while the maker loads"
     assert page.text_content("#steer-stop-note") == "Stops once the model has started."
     page.wait_for_selector("#steer-said:has-text('Stopped: no vector was written.')")
 
