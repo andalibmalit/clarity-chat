@@ -13,6 +13,7 @@ from clarity_chat.backends import BackendError
 from clarity_chat.commands import Commands
 from clarity_chat.profiles import ConfigError
 from tests import test_steer_command, test_vector_make, test_vector_make_command
+from tests.test_pairs_command import commands as pairs_commands
 from tests.test_pairs_command import symlink
 from tests.test_steer_command import (
     DESCRIPTION,
@@ -322,3 +323,17 @@ def test_a_name_the_save_or_the_make_refuses_is_refused_before_the_draft(
     finally:
         c.session.close()
     assert listing(steering) == before
+
+
+# --- Finding 10: /pairs NAME followed by more text --------------------------------------------
+
+
+@pytest.mark.parametrize("args", ["brief\nA line after the name.", "\nA line and no name."])
+def test_pairs_with_text_after_the_first_line_gets_the_usage(scratch, chat_tokenizer, args):
+    c = pairs_commands(scratch, chat_tokenizer)
+    try:
+        with pytest.raises(ConfigError) as e:
+            c.run("pairs", args, quiet)
+        assert str(e.value) == "Usage: /pairs [NAME [PROFILE]]"
+    finally:
+        c.session.close()

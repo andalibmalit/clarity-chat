@@ -104,7 +104,7 @@ def test_the_list_holds_only_toml_files_whose_names_pass_the_rule(scratch, chat_
     c = commands(scratch, chat_tokenizer)
     result = pairs(c)
     assert result == {"files": ["brief", "short_2"], "profiles": ["hf-chat"]}
-    assert terminal(c, "/pairs") == "  brief\n  short_2\n"
+    assert terminal(c, "/pairs") == "  brief\n  short_2\nProfiles a make can use: hf-chat.\n"
 
 
 def test_no_pairs_files_yet(root, chat_tokenizer):
@@ -112,7 +112,9 @@ def test_no_pairs_files_yet(root, chat_tokenizer):
     assert pairs(c) == {"files": [], "profiles": []}
     (root / "local" / "pairs").mkdir(parents=True)
     assert pairs(c)["files"] == []
-    assert terminal(c, "/pairs") == "No pairs files in local/pairs/ yet.\n"
+    assert terminal(c, "/pairs") == (
+        "No pairs files in local/pairs/ yet.\nProfiles a make can use: none.\n"
+    )
 
 
 # --- State 10 and 11: one file's check ------------------------------------------------------
