@@ -116,7 +116,7 @@ def test_a_change_shows_not_saved_and_discard_restores(clarity, page, fetched_ro
     assert page.is_visible("#pairs-discard")  # state 37
     other = "[data-action=pairs-open][data-name=other]"
     assert page.get_attribute(other, "aria-disabled") == "true"
-    page.click(other)  # waits, and says why
+    page.click(other, force=True)  # waits, and says why; Playwright waits on aria-disabled
     assert page.is_visible("#pairs-open-waits")
     assert page.text_content("#pairs-open-waits") == "Waits until you save or discard your changes."
     assert page.input_value("#pairs-text") == TEXT + "# changed\n"
