@@ -85,11 +85,24 @@ def test_a_chat_opened_from_chats_shows_its_end(clarity, page):  # noqa: F811
 
 def test_the_replies_pop_out_opens_in_view_and_the_page_never_scrolls(clarity, page):  # noqa: F811
     _, redirect, backend = clarity
-    a_tall_chat(page, redirect, backend)
+    a_tall_chat(page, redirect, backend)  # a reply's 8 lines fit the thread: say more
+    for text in ("Second", "Third"):
+        backend.replies = [TALL]
+        say(page, text)
+        settled(page)
     backend.replies = [TALL]
     page.evaluate("clarity.command('regen', '1')")
-    page.evaluate("clarity.refresh()")
+    settled(page)
     page.wait_for_selector(".reply.last [data-action=replies]:has-text('Replies 2')")
+    # The thread scrolled up, as when you read back: a wheel over the message box moved the
+    # whole page, hiding the top bar (the walk's shot 19).
+    page.evaluate("document.getElementById('threadarea').scrollTop = 0")
+    composer = page.locator("#message").bounding_box()
+    assert composer
+    page.mouse.move(composer["x"] + 40, composer["y"] + 10)
+    page.mouse.wheel(0, 300)
+    page.wait_for_timeout(300)  # a wheel scroll has no event to wait on that a fix keeps
+    assert page.evaluate(PAGE)["scrolled"] == 0, "a wheel over the message box scrolled the page"
     assert page.evaluate(PAGE)["overflow"] <= 0, "the page itself overflows, beside the thread"
     for which in ("first", "again"):
         open_replies(page)
