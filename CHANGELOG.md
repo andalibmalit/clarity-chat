@@ -16,6 +16,7 @@ Two headings are Clarity's own, used when they apply:
 - A shipped profile, `gemma-4-e4b-official`, runs Google's own Gemma 4 E4B weights on the Transformers backend with `gemma-4-e4b`'s prompt and settings, so `clarity vector make` can use it for Gemma.
 
 ### Changed
+- The prompt in `docs/pairs-prompt.md` asks for the whole `author` value inside its quotes, and says the openings line holds 4 openings in all. In one test, a draft's author ran on past its closing quote, and most drafts wrote 3 openings.
 - A mark's warning, in a chat and from `clarity mark`, shows a control character in the label as ⟨U+001B⟩, as the Marked line above it does, not as `\x1b`. The `mark` command's `warnings` (`--json`, `POST /command`) now hold the label exactly, as the mark record does.
 - A mark's warning quotes a label holding a space, a comma or a quote, as the Marked line does, so `'sunny cloudy'` reads as one label there too.
 - `/help`'s `/mark` line says that a label outside the label set in force, `interesting` included, is still marked, with a warning.

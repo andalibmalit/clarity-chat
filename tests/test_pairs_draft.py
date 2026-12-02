@@ -56,7 +56,7 @@ def check(text: str, stop_type: str = "eos", max_tokens: int = 1024):
 def parsed(text: str):
     """parse_pairs on a reply's text, or the sentence it refused with."""
     try:
-        return maker.parse_pairs(text, SHOWN)  # ty: ignore[invalid-argument-type]
+        return maker.parse_pairs(text, SHOWN)
     except ConfigError as e:
         return str(e)
     except Exception as e:  # noqa: BLE001 (bytes only: the text isn't read)

@@ -39,6 +39,44 @@ LEGEND = (  # teaching text (T11): docs/reference.md quotes it
     "length of this vector, the average difference between the two sides. Agreement: the "
     "average cosine similarity between each pair's difference and this vector, from -1 to 1."
 )
+# The prompt that asks a model for a pairs file (decision 15): docs/pairs-prompt.md quotes it,
+# and one click sends it filled. The author and openings lines are the first drafting run's
+# revisions (v0.4.9): one draft's author ran on past its quote, and most wrote 3 openings.
+PROMPT = """Write a pairs file for making a steering vector. The behaviour to steer toward:
+
+{DESCRIPTION}
+
+Answer with the file only: TOML, no other text, no code fence. Use exactly this shape:
+
+description = "<one line, in your own words, saying what the positive side does>"
+author = "from docs/pairs-prompt.md, by <your own name or model name, as you know it>"
+messages = [<10 user messages>]
+openings = ["", <3 more reply openings: 4 openings in all>]
+
+[[systems]]
+positive = "<a system message asking for the behaviour>"
+negative = "<the same system message asking for its opposite>"
+
+(6 [[systems]] tables in all.)
+
+Rules for the system pairs:
+- In each pair, the positive side asks for the behaviour and the negative side for its
+  opposite. The two sides match in everything else: who the assistant is, length,
+  sentence shape, and every word that isn't about the behaviour.
+- Vary who the assistant is across the 6 pairs ("an assistant", "a librarian", "a tutor",
+  "a guide", and so on), and keep it the same on both sides of a pair.
+- No names of people, products or places, and no special terms.
+- No praise, politeness or warmth on one side only, unless that is the behaviour itself.
+
+Rules for the messages: 10 ordinary, varied, short user messages about everyday topics.
+None of them is about the behaviour, and none asks for it or its opposite.
+
+Rules for the openings: "" and 3 short, neutral starts of a reply, one to three words
+each, that fit either side (for example "Well,", "So,", "Okay,"). No evaluation, such as
+"That's a great question!".
+
+The file makes 6 x 10 x 4 = 240 pairs. Write nothing outside the file.
+"""
 MAX_BYTES = 4 * 1024 * 1024
 MIN_PAIRS, MAX_PAIRS = 2, 1024  # one pair has nothing to agree with; a crossed file multiplies
 STEM = re.compile(r"[A-Za-z0-9_-]+")  # the vector's file name starts with it
@@ -169,9 +207,28 @@ def save_named(root: Path, name: str, text: str) -> dict[str, Any]:
     return {"saved": shown_path, "replaced": replaced}
 
 
-def parse_pairs(data: bytes, path: Path) -> Pairs:
-    """A pairs file's bytes, checked and expanded; the sentences name `path`."""
+def fill(description: str) -> str:
+    """The prompt with the description in {DESCRIPTION}'s place, and nothing else changed."""
+    return PROMPT.replace("{DESCRIPTION}", description, 1)
+
+
+def check_draft(text: str, stop_type: str, max_tokens: int, path: Path) -> Pairs:
+    """A drafted reply checked as the pairs file it will be saved as: one cut at the token
+    limit is named as that (state 60) before the reader can call it bad TOML."""
+    if stop_type == "limit":
+        raise ConfigError(
+            f"The draft stopped at max_tokens ({max_tokens}) before it ended, so it can't be "
+            "a whole file. Draft again, or choose a drafter that allows longer replies."
+        )
+    return parse_pairs(text, path)
+
+
+def parse_pairs(data: bytes | str, path: Path) -> Pairs:
+    """A pairs file's bytes, or a reply's text, checked and expanded; the sentences name
+    `path`."""
     name = shown(str(path))
+    if isinstance(data, str):
+        data = data.encode("utf-8")
     if len(data) > MAX_BYTES:
         raise ConfigError(f"{name} is over 4 MB; a pairs file is smaller.")
     try:

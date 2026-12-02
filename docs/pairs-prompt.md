@@ -19,9 +19,9 @@ Write a pairs file for making a steering vector. The behaviour to steer toward:
 Answer with the file only: TOML, no other text, no code fence. Use exactly this shape:
 
 description = "<one line, in your own words, saying what the positive side does>"
-author = "<your own name or model name, as you know it>, from docs/pairs-prompt.md"
+author = "from docs/pairs-prompt.md, by <your own name or model name, as you know it>"
 messages = [<10 user messages>]
-openings = ["", <3 more reply openings>]
+openings = ["", <3 more reply openings: 4 openings in all>]
 
 [[systems]]
 positive = "<a system message asking for the behaviour>"
@@ -50,7 +50,7 @@ The file makes 6 x 10 x 4 = 240 pairs. Write nothing outside the file.
 
 ## An example
 
-A small file in the same shape, about brevity: 2 system pairs, 2 messages and 2 openings, so 8 pairs. A real file from the prompt has 240.
+A small file in the same shape, about brevity: 2 system pairs, 2 messages and 2 openings, so 8 pairs. A file from the prompt asks for 240; in one test, most of Gemma 4 E4B's drafts wrote 3 openings, not 4, and so had 180.
 
 ```toml
 description = "Short, plain replies against long, ornate ones."
