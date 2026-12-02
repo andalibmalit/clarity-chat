@@ -221,7 +221,11 @@ class Worker:
         return await asyncio.shield(asyncio.wrap_future(future))
 
     async def read(self, fn: Callable[[], Any]) -> Any:
-        """`fn()`, run on the worker's thread between commands, as a queued read is."""
+        """`fn()`, run on the worker's thread between commands, as a queued read is; during a
+        reply, at once on a thread, as `/pairs` runs then. Its one caller, Steer a model's
+        first checks, reads profiles, files and the machine, and changes no session state."""
+        if self.commands.reply_running():
+            return await run_in_threadpool(fn)
         future: concurrent.futures.Future = concurrent.futures.Future()
         self.jobs.put((fn, "", future))
         return await asyncio.shield(asyncio.wrap_future(future))

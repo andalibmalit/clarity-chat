@@ -1680,6 +1680,7 @@ COMMANDS: dict[str, Command] = {
         "profile would send it",
         _pairs,
         needs_conversation=False,
+        during_reply=True,  # reads files and a tokenizer; save writes one file, no chat state
     ),
     "vector": Command(
         "/vector make NAME PROFILE",

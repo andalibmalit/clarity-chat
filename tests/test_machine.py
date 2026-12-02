@@ -116,9 +116,9 @@ NOT_RULES = {
         "attachments, documents and meaning search wait until the trial passes",
     ),
     "profiles": "lists the profile files, which no rule changes",
-    "pairs": "reads pairs files and a profile's tokenizer, and save writes one pairs file; "
-    "their tests check they change no chat or model (tests/test_pairs_command.py, "
-    "tests/test_pairs_save.py)",
+    "pairs": "reads pairs files and a profile's tokenizer, and save writes one pairs file, "
+    "during a reply too; their tests check they change no chat or model "
+    "(tests/test_pairs_command.py, tests/test_pairs_save.py)",
     "vector": "a make needs a Transformers model, which the fake backend can't run; "
     "tests/test_vector_make_command.py checks that a refused make changes nothing and that "
     "an ended chat resumes and replays Identical",

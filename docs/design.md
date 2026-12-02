@@ -282,7 +282,7 @@ There is no general "results may vary" notice. Replay flags the one case that ne
 
 ## The web layer
 
-**The page is a view of the same command table.** Every action and every read goes through the commands the terminal and `--json` use, so the web interface can't do or show something a script can't. One worker thread owns the session: commands queue and run in order, as with `--json`; the ones the table lets run during another (`state`, `cancel`, `chats`, `profiles`, and `settings` and `prompt` during a reply) don't wait.
+**The page is a view of the same command table.** Every action and every read goes through the commands the terminal and `--json` use, so the web interface can't do or show something a script can't. One worker thread owns the session: commands queue and run in order, as with `--json`; the ones the table lets run during another (`state`, `cancel`, `chats`, `profiles`, and `settings`, `prompt` and `pairs` during a reply) don't wait.
 
 **The message box refuses a command's name rather than run it.** `/mark sunny` typed on the page went to the model as a message, with no warning (2026-11-26). Running it would make the box a second command line, which the page doesn't show (the UI shows no terminal equivalents), and sending it as typed hides the mistake. So a message whose first word is `/` and a name in the command table isn't sent, and the sentence says where that control is; `//` escapes, as in the terminal. The terminal's aliases `/exit` and `/q` aren't in the table, so the page sends them (v0.4.8's cut entry 1). The rule is in the web layer, not the command table: `--json` names its commands, so nothing there can be misread.
 
