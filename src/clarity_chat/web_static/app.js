@@ -310,14 +310,17 @@ function lost() {
 // --- The shell (C1)
 
 let drawn = 0;
+let newest = null; // the newest redraw's promise
 let shownThread = null; // the chat and thread view last drawn, as the server sent them
 function refresh() {
   // Redraw from reads. The newest redraw wins: an older one still waiting (a view whose read
-  // queued just before a reply started waits for the whole reply) is dropped when it lands.
+  // queued just before a reply started waits for the whole reply) is dropped when it lands,
+  // and ends once the newest has drawn, so what's awaited is on the page (CI run 46894938034).
   drawn += 1;
-  return draw(drawn).catch((error) => {
+  newest = draw(drawn).catch((error) => {
     if (document.body.dataset.page === "ready") notice("!", error.message);
   });
+  return newest;
 }
 
 async function draw(number) {
@@ -328,7 +331,7 @@ async function draw(number) {
     return;
   }
   const [thread, row, chips] = await Promise.all([view("thread"), view("picker"), view("pending")]);
-  if (number !== drawn) return;
+  if (number !== drawn) return newest;
   if (answer.result.conversation_id !== clarity.state?.conversation_id) {
     // A refusal under a row and O1's words belong to the chat they came from (review, should 1).
     clarity.rowRefused = null;
