@@ -392,6 +392,34 @@ def test_steer_arguments_that_arent_names_are_refused(tmp_path, line, json_mode)
     assert isinstance(got, qa.Refused), got
 
 
+# The Fable read of the driver batch: Clarity strips a step's args before its handler, so an
+# empty first line hid the names from the check; and only /steer's description and /pairs
+# save's text follow a first line, so any other step's lines are all names.
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("steer", " \\n../x a b"),
+        ("steer", "\\n../x"),
+        ("pairs", "\\n../x"),
+        ("pairs", "made-up\\n../x"),
+        ("vector", "make made-up\\n../x smol-chat"),
+    ],
+    ids=[
+        "steer, a blank first line",
+        "steer, an empty one",
+        "pairs, an empty one",
+        "pairs, a second line",
+        "vector, a second line",
+    ],
+)
+def test_names_after_a_blank_first_line_or_on_a_second_line_are_judged(tmp_path, args):
+    command, text = args
+    steps = tmp_path / "steps.txt"
+    steps.write_text(f'{{"command": "{command}", "args": "{text}"}}\n', encoding="utf-8")
+    got = outcome(lambda: qa.parse_steps(steps, json_mode=True))
+    assert isinstance(got, qa.Refused), got
+
+
 def test_steer_names_pass_and_its_description_isnt_judged(tmp_path):
     lines = ["/steer made-up smol-chat smol-chat", "/steer made-up smol-chat", "/steer"]
     steps = tmp_path / "steps.txt"
