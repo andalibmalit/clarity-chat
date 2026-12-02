@@ -29,6 +29,7 @@ const clarity = {
   focusBox: false, // a start from the picker or New chat is running: focus to the box
   alerted: new Set(), // sentences already announced, so a redraw doesn't repeat them
   noEmbedder: false, // the last /set chose meaning without bge-m3 (state 12)
+  following: false, // the thread follows the reply being written (state 52)
 };
 window.clarity = clarity;
 
@@ -196,6 +197,7 @@ function apply(event) {
       clarity.writing.end = event.end;
     }
     $("writing").textContent = clarity.writing.text;
+    follow();
   } else if (event.event === "record" && event.record.type === "call") {
     document.body.dataset.lastCall = event.record.call_id;
   } else if (event.event === "not_live") {
@@ -335,6 +337,7 @@ async function draw(number) {
   openList = null;
   swap($("thread"), thread, alertOnce);
   rove($("thread"));
+  follow();
   if (clarity.differOpen) showDiffer(true);
   for (const key of clarity.foundOpen) showFound(key, true);
   shade(); // the thread is new: shade its reply again if Probabilities is open
@@ -781,6 +784,8 @@ async function write(name, args, keep = null, from = null) {
   $("writing").textContent = "";
   $("finished").textContent = "";
   showWriting({ command: name, k: 1, n: 1 });
+  clarity.following = true;
+  follow();
   $(name === "say" ? "message" : "stop").focus(); // Send is hidden now: never drop the focus
   const answer = await command(name, args)
     .catch(unanswered)
@@ -789,6 +794,7 @@ async function write(name, args, keep = null, from = null) {
   if (answer.dropped) showWriting(null); // not answered: the page can't wait on it
   if (!answer.error) finished();
   await refresh();
+  clarity.following = false;
   if (answer.stopped) return;
   const failure = answer.error ? [answer.type, answer.error] : answer.result && answer.result.stopped ? ["", answer.result.stopped] : null;
   if (failure && failedShown() === before) refused(name, ...failure);
@@ -801,6 +807,16 @@ async function write(name, args, keep = null, from = null) {
   const left = document.activeElement === document.body || document.activeElement === $("stop");
   if (!answer.error && button && left) button.focus();
   else if (document.activeElement === document.body) $("message").focus();
+}
+
+function follow() {
+  // While a reply is written, the thread keeps its end in view until your message reaches
+  // the top, so you see both (state 52). Never scrolls up; scrolling it yourself stops it.
+  if (!clarity.following) return;
+  const area = $("threadarea");
+  const mine = [...$("thread").querySelectorAll(".turn.user")].pop();
+  const top = mine ? mine.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - 14 : Infinity;
+  area.scrollTop = Math.max(area.scrollTop, Math.min(area.scrollHeight - area.clientHeight, top));
 }
 
 function finished() {
@@ -1833,6 +1849,7 @@ async function openChat(row) {
   await refresh(); // first: a redraw that fails says so, and the sentence below stays
   if (answer.error && !answer.stopped) notice("! Didn’t open.", answer.error);
   else if (!answer.error) {
+    $("threadarea").scrollTop = $("threadarea").scrollHeight; // its end, where you left it
     notKept(answer.result);
     $("message").focus();
   }
@@ -2086,6 +2103,10 @@ document.addEventListener("focusin", (event) => {
   for (const item of itemsIn(group)) item.tabIndex = item === event.target ? 0 : -1;
   group.dataset.last = event.target.dataset.action || event.target.dataset.switch || "";
 });
+
+for (const name of ["wheel", "touchmove", "keydown"]) {
+  $("threadarea").addEventListener(name, () => (clarity.following = false), { passive: true });
+}
 
 $("message").addEventListener("keydown", (event) => {
   // Enter sends and Shift+Enter starts a new line, the browser chat convention; Enter

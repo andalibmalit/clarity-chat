@@ -827,6 +827,14 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
     }
 
 
+def replay_facts(replay: dict[str, Any], call: dict[str, Any]) -> dict[str, Any]:
+    """A replay's own flags in the facts line's words (v0.4.9 T, W3). The replay ran with
+    the call's settings, so its max_tokens is the call's."""
+    facts = facts_line({"flags": replay.get("flags"), "settings": call["settings"]}, False)
+    full = ["stopped: the context is full"] if facts["context_full"] else []
+    return {"plain": " · ".join(facts["plain"] + full), "warn": [w["text"] for w in facts["warn"]]}
+
+
 def label_set_in_force(settings: dict[str, Any]) -> dict[str, Any] | None:
     """The popover's set (decision 10), from /settings: the chat's own, not the file's."""
     view = settings["label_set"]
@@ -1749,7 +1757,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str:
             for name, v in (call.get("checks") or {}).items()
         ],
         ignored=[e for e in call.get("not_applied") or [] if e.get("affects_output")],
-        replays=[replay_result(r) for r in replays],
+        replays=[{**replay_result(r), "facts": replay_facts(r, call)} for r in replays],
         # A cancelled reply can't be replayed: said up front, with the refusal's sentence.
         unreplayable=cancelled_refusal(call["call_id"])
         if call.get("stop_type") == "cancelled"

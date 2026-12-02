@@ -348,7 +348,7 @@ def test_a_replay_s_own_flags_show_under_its_result(chat):
     session.backend.result_flags = ["check_failed:settings_echo"]
     replay = result(client, "replay", call["call_id"])["replay"]
     assert "check_failed:settings_echo" in replay["flags"]
-    assert "! check_failed:settings_echo" in details(client, call["call_id"])
+    assert "! 1 check failed: settings_echo" in details(client, call["call_id"])  # T: in words
 
 
 LONG = " one two three four five six seven eight nine ten eleven twelve thirteen fourteen" * 2

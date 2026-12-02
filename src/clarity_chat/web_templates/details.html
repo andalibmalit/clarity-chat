@@ -32,7 +32,8 @@
 {% else %}<button type="button" class="btn" id="replay" data-action="replay">Replay</button>
 {% endif %}{% if not unreplayable %}<p class="d2">Sends the same prompt and settings again and compares the result with this reply.</p>{% endif %}
 {% if replays and not replaying %}{% set r = replays[-1] %}<p class="result">{{ r.label }}</p>
-{% for flag in r.flags %}<p class="warn">! {{ flag }}</p>
+{% if r.facts.plain %}<p class="d2">{{ r.facts.plain }}</p>
+{% endif %}{% for text in r.facts.warn %}<p class="warn">{{ text }}</p>
 {% endfor %}<p class="d2">{% if r.first_different_token is not none %}From output token {{ r.first_different_token }}. {% endif %}Compared: {{ r.compared }}.</p>
 {% if r.changed %}<p class="d2">Changed since the call:</p><ul class="changed">{% for c in r.changed %}<li>{{ c }}</li>{% endfor %}</ul>
 {% endif %}{% for note in r.notes %}<p class="d2">{{ note }}</p>

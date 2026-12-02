@@ -22,7 +22,7 @@ body[data-page="not-live"] .plain[data-for="not-live"],
 body[data-page="stopped"] .plain[data-for="stopped"],
 body[data-page="lost"] .plain[data-for="lost"] { display: flex; }
 
-#app { height: 100vh; min-height: 0; }
+#app { height: 100vh; min-height: 0; overflow: clip; } /* only the thread and panels scroll (state 53) */
 .mn { position: relative; min-height: 0; }
 
 /* Top bar */
