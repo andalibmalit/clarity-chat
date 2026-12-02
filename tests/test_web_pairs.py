@@ -15,6 +15,7 @@ from clarity_chat.backends import BackendError
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests import test_steer_command
+from tests.conftest import CHAT_PROFILE
 from tests.fakes import FakeBackend
 from tests.test_maker_render import PAIRS, hf_root, profile
 from tests.test_pairs_command import LIST
@@ -595,6 +596,40 @@ def test_names_taken_for_the_target_are_listed_for_names_fill(steer_page):
         (root / path).write_text("", encoding="utf-8")
     taken = 'data-taken="brief hf plain terse"'  # hf: the project's own hf-chat profile
     assert taken in ready(steer_part(raw_view(client).text))
+
+
+def test_a_taken_name_is_compared_in_lower_case(steer_page):
+    client, root, _ = steer_page
+    (root / "local" / "pairs").mkdir(parents=True, exist_ok=True)
+    (root / "local" / "pairs" / "Brief.toml").write_text("", encoding="utf-8")
+    taken = ready(steer_part(raw_view(client).text)).split('data-taken="')[1].split('"')[0]
+    assert taken == "brief hf", "Brief.toml doesn't take brief, which /steer refuses on a Mac"
+
+
+def test_names_are_read_through_no_link(steer_page, tmp_path):
+    import shutil
+
+    client, root, _ = steer_page
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "outside.toml").write_text("", encoding="utf-8")
+    pairs = root / "local" / "pairs"
+    pairs.parent.mkdir(parents=True, exist_ok=True)
+    if pairs.exists():
+        shutil.rmtree(pairs)
+    pairs.symlink_to(elsewhere, target_is_directory=True)
+    line = ready(steer_part(raw_view(client).text))
+    assert "outside" not in line, "Name's taken names were read through a link"
+    assert '<p class="warn">! ' in line and "data-line" not in line  # Steer's problem
+
+
+def test_a_profile_whose_name_has_a_space_isnt_offered(steer_page):
+    client, root, _ = steer_page
+    (root / "local" / "profiles").mkdir(parents=True, exist_ok=True)
+    (root / "local" / "profiles" / "two words.toml").write_text(CHAT_PROFILE, encoding="utf-8")
+    part = steer_part(raw_view(client).text)
+    assert "two words" not in picks(part, 'data-action="steer-drafter"'), "a drafter /steer splits"
+    assert "two words" not in picks(part, 'data-action="steer-target"')
 
 
 def test_steer_says_what_it_writes_and_that_it_ends_an_open_chat(steer_page):
