@@ -595,7 +595,7 @@ def test_vector_make_in_a_llama_cpp_chat_ends_it_and_the_vector_steers_llama_cpp
         c.run("profile", "smol-steered", quiet)
         call = c.run("say", "Tell me about rivers.", quiet)["call"]
         checks_ok(call)
-        assert call["checks"]["steering"]["ok"]
+        assert call["checks"]["steering_start"]["ok"]  # llama.cpp checks it once, at the start
         record = json.loads((root / made["record"]).read_text(encoding="utf-8"))
         assert call["request"]["steering"]["sha256"] == record["vector"]["sha256"]
     finally:
