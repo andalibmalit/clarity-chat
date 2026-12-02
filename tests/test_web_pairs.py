@@ -623,13 +623,22 @@ def test_names_are_read_through_no_link(steer_page, tmp_path):
     assert '<p class="warn">! ' in line and "data-line" not in line  # Steer's problem
 
 
-def test_a_profile_whose_name_has_a_space_isnt_offered(steer_page):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "two words",  # a space splits /steer's arguments
+        "tab\tbetween",  # so does any other whitespace
+        "no\u00a0break",
+        ".hidden",  # the view answers 400 to a name with a leading dot
+    ],
+)
+def test_a_profile_whose_name_steer_cant_take_isnt_offered(steer_page, name):
     client, root, _ = steer_page
     (root / "local" / "profiles").mkdir(parents=True, exist_ok=True)
-    (root / "local" / "profiles" / "two words.toml").write_text(CHAT_PROFILE, encoding="utf-8")
+    (root / "local" / "profiles" / f"{name}.toml").write_text(CHAT_PROFILE, encoding="utf-8")
     part = steer_part(raw_view(client).text)
-    assert "two words" not in picks(part, 'data-action="steer-drafter"'), "a drafter /steer splits"
-    assert "two words" not in picks(part, 'data-action="steer-target"')
+    assert name not in picks(part, 'data-action="steer-drafter"'), "offered as a drafter"
+    assert name not in picks(part, 'data-action="steer-target"'), "offered as a target"
 
 
 def test_steer_says_what_it_writes_and_that_it_ends_an_open_chat(steer_page):
