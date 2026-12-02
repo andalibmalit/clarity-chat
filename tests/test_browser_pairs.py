@@ -717,6 +717,26 @@ def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clari
     until(page, lambda: page.locator("#steer-end > *").count() == 0, what="a choice cleared it")
 
 
+def test_an_emptied_name_stays_empty_until_you_leave_it(steer_clarity, page):  # noqa: F811
+    """Emptying Name to type another doesn't bring the description's name back under your
+    typing; it comes back once you leave the field empty. Steer waits while it's empty."""
+    redirect, _, _, _ = steer_clarity
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-change > summary")
+    page.click("#steer-name")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Delete")
+    assert page.input_value("#steer-name") == "", "the description's name came back at once"
+    assert page.get_attribute("#steer-go", "aria-disabled") == "true", "Steer, with no name"
+    page.keyboard.type("x")
+    assert page.input_value("#steer-name") == "x", "the typing went after the description's name"
+    page.keyboard.press("Backspace")
+    page.locator("#steer-name").blur()
+    until(page, lambda: page.input_value("#steer-name") == NAMED, what="Name, filled on leaving")
+
+
 def test_a_typed_name_stays_after_a_reload_while_the_failure_shows(steer_clarity, page):  # noqa: F811, E501
     redirect, _, _, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
