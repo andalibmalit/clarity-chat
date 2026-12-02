@@ -1370,7 +1370,7 @@ async function steerChoose(element) {
   steerWaits();
 }
 
-function steerHere(drafter) {
+function steerHere(drafter, regen) {
   // State 59: the steps in Steer's place, the first one running. The box can't change, the
   // choices wait, and the rest of the view is hidden until the chain ends.
   const part = $("steer");
@@ -1383,8 +1383,10 @@ function steerHere(drafter) {
   for (let next = part.nextElementSibling; next; next = next.nextElementSibling) next.hidden = true;
   const ended = $("steer-ended");
   ended.dataset.ended = ended.dataset.ended.replace("{drafter}", () => drafter || "");
-  steerStep(drafter ? "draft" : "check");
+  steerStep(drafter || regen ? "draft" : "check"); // Draft again writes the draft again
   steerStarted = false;
+  $("steer-draft").hidden = true;
+  clarity.writing = { k: null, text: "", end: 0 }; // the draft's text, as it streams
 }
 
 function steerStep(at, count = "") {
@@ -1399,7 +1401,7 @@ function steerStep(at, count = "") {
 }
 
 async function runSteer(args, drafter = null, regen = false) {
-  steerHere(drafter);
+  steerHere(drafter, regen);
   $("steer-stop").focus();
   clarity.sending = true; // this page hears the end from the answer, not by asking /state
   let failed = null;
@@ -1461,6 +1463,12 @@ clarity.listeners.push((event) => {
   // started (state 59).
   if (!$("steer-run") || $("steer-run").hidden) return;
   if (event.event === "making") steerStep("make", `${event.done} of ${event.total}`);
+  const draft = $("steer-draft");
+  if (event.event === "text" && $("steer-steps").querySelector("[data-state=running]")?.dataset.step === "draft") {
+    draft.textContent = clarity.writing.text; // state 59: the draft, read-only, as it streams
+    draft.hidden = false;
+    draft.scrollTop = draft.scrollHeight;
+  }
   if (event.event !== "steer") return;
   steerStep(event.step);
   $("steer-stop-note").classList.add("vh");

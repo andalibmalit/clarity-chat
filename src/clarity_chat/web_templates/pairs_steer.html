@@ -13,6 +13,7 @@
 {% endif %}{% if s.note and not s.missing %}<p class="pairs-make-line">{{ s.note }}</p>
 {% endif %}</div>
 <div class="steer-run" id="steer-run" role="status"{% if not s.running %} hidden{% endif %}><ol class="steer-steps" id="steer-steps">{% for step, label in s.steps %}<li data-step="{{ step }}" data-state="{{ 'done' if loop.index0 < s.at else 'running' if loop.index0 == s.at else 'waiting' }}">{{ label }}: <span class="steer-state">{{ 'done' if loop.index0 < s.at else 'running' if loop.index0 == s.at else 'waiting' }}</span></li>{% endfor %}</ol>
+<pre class="steer-draft" id="steer-draft" aria-label="The draft" hidden></pre>
 <p class="pairs-ended" id="steer-ended" data-ended="{{ s.ended or '' }}" hidden></p>
 <div class="pairs-foot"><button type="button" class="btn" id="steer-stop" data-action="steer-stop" aria-describedby="steer-stop-note">Stop</button><span class="waits vh" id="steer-stop-note" data-opening="The chat is opening; everything is made.">Stops once the model has started.</span></div></div>
 <div class="steer-end" id="steer-end">{% if s.said %}<p class="warn" role="alert" id="steer-said" tabindex="-1">! {{ s.said }}</p>

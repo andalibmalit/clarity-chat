@@ -600,14 +600,30 @@ def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page
 
 
 def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
-    redirect, root, _, _ = steer_clarity
-    (root / "local" / "pairs").mkdir(parents=True, exist_ok=True)
-    (root / "local" / "pairs" / "brief.toml").write_text("", encoding="utf-8")
-    page.goto(redirect)
+    redirect, _, _, _ = steer_clarity  # make_clarity saved brief
+    open_clarity(page, redirect)
     steer(page)
     page.fill("#steer-text", "Brief, please.")
     until(page, lambda: page.input_value("#steer-name") == "brief-2", what="Name, past brief")
     assert page.text_content("#steer-as") == "Steers chat as brief-2."
+
+
+def test_the_draft_streams_into_its_box(steer_clarity, page):  # noqa: F811
+    redirect, _, backend, stub = steer_clarity
+    click = stub(hold="check")
+    backend.replies, backend.piece_delay = ["One two three four five six seven eight."], 0.3
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    assert page.is_hidden("#steer-draft")
+    page.click("#steer-go")
+    streaming = """() => document.querySelector("#steer-steps [data-step=draft]").dataset.state
+        === "running" && document.getElementById("steer-draft").textContent.startsWith("One")"""
+    until(page, lambda: page.evaluate(streaming), what="part of the draft, while it runs")
+    until(page, click.waiting.is_set, what="the check held")
+    assert page.text_content("#steer-draft") == "One two three four five six seven eight."
+    click.go.set()
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
 
 
 def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # noqa: F811
