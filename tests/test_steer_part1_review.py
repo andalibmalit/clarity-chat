@@ -491,3 +491,94 @@ def test_the_setup_lines_quote_a_root_with_a_space():
     from clarity_chat import steer
 
     assert steer.setup_lines(Path("/made up/root"), None, True)[1] == "cd '/made up/root'"
+
+
+# --- The fix review: the restore's own restart, the other two folders, narrower wrappers ----
+
+
+def test_a_restore_that_fails_unexpectedly_too_is_said_and_ends_the_chat(
+    scratch, chat_tokenizer, monkeypatch
+):
+    """Out of memory at the start, then again when the chat's own model restarts: both are
+    said, and no chat runs, as when the restart fails with a BackendError."""
+    from clarity_chat.backends import transformers_hf
+
+    def fails(*args, **kwargs):
+        raise RuntimeError(OUT_OF_MEMORY)
+
+    monkeypatch.setattr(transformers_hf.TransformersBackend, "start", fails)
+    c, server = mixed(scratch, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        monkeypatch.setattr(server, "start", fails)
+        error = failed(c, "profile", "hf-chat")
+        assert isinstance(error, BackendError), repr(error)
+        assert str(error) == (
+            f"tiny didn't start (RuntimeError: {OUT_OF_MEMORY}). Restarting tiny for the current "
+            f"conversation failed too (RuntimeError: {OUT_OF_MEMORY}). Start a conversation with "
+            "a profile to go on."
+        )
+        assert c.session.conversation is None
+    finally:
+        c.session.close()
+
+
+def link(root: Path, folder: str) -> None:
+    """local/FOLDER is a link to a folder elsewhere in the project, holding what it held."""
+    (root / "local").mkdir(exist_ok=True)
+    place, elsewhere = root / "local" / folder, root / "elsewhere"
+    if place.exists():
+        place.rename(elsewhere)
+    else:
+        elsewhere.mkdir()
+    symlink(place, elsewhere)
+
+
+@pytest.mark.parametrize("folder", ["pairs", "profiles"])
+def test_steer_refuses_a_link_at_local_pairs_or_profiles_before_the_draft(
+    steering, chat_tokenizer, folder
+):
+    link(steering, folder)
+    c, server = chain(steering, chat_tokenizer, DRAFT)
+    before = listing(steering)
+    try:
+        said = refused(c, f"brief drafter chat\n{DESCRIPTION}")
+        assert server.calls == [] and server.started == [], said
+        assert (
+            said == f"local/{folder} is a link or isn't a folder, so Clarity doesn't write there."
+        )
+    finally:
+        c.session.close()
+    assert listing(steering) == before
+
+
+@pytest.mark.parametrize("command", ["vector make brief hf-chat", "profile hf-chat"])
+def test_a_bug_in_a_backends_start_stays_loud(scratch, chat_tokenizer, monkeypatch, command):
+    """Only what a start can meet (out of memory, a file it can't read) is said as a failed
+    start; a programming error propagates as itself."""
+    from clarity_chat.backends import transformers_hf
+
+    def bug(*args, **kwargs):
+        raise AttributeError("a made-up bug")
+
+    monkeypatch.setattr(transformers_hf.TransformersBackend, "start", bug)
+    c, _ = mixed(scratch, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        name, _, args = command.partition(" ")
+        assert type(failed(c, name, args)) is AttributeError
+    finally:
+        c.session.close()
+
+
+def test_a_bug_in_the_read_stays_loud(scratch, chat_tokenizer, monkeypatch):
+    def bug(*args, **kwargs):
+        raise AttributeError("a made-up bug")
+
+    monkeypatch.setattr(maker, "read_blocks", bug)
+    c, _ = mixed(scratch, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        assert type(failed(c, "vector", "make brief hf-chat")) is AttributeError
+    finally:
+        c.session.close()
