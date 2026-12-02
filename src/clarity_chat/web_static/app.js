@@ -1315,7 +1315,8 @@ clarity.listeners.push((event) => {
 // press sends /steer NAME DRAFTER TARGET with the description; its events move the steps.
 const steers = (running) => Boolean(running) && running.command === "steer";
 let steerNamed = false; // the name was typed: the description no longer fills it
-let steerStarted = false; // the drafter has started, so Stop acts at once (state 71)
+let steerStarted = false; // the step's model has started, so Stop acts at once (state 71)
+let steerStopped = false; // Stop was pressed during this click
 
 function steerSlug(text) {
   // Name, from the description's first words: lower case, joined by "-", up to 32 characters.
@@ -1388,7 +1389,8 @@ function steerHere(drafter, regen) {
   const ended = $("steer-ended");
   ended.dataset.ended = ended.dataset.ended.replace("{drafter}", () => drafter || "");
   steerStep(drafter || regen ? "draft" : "check"); // Draft again writes the draft again
-  steerStarted = false;
+  steerStarted = Boolean(regen); // Draft again's model is the open chat's
+  steerStopped = false;
   $("steer-draft").hidden = true;
   clarity.writing = { k: null, text: "", end: 0 }; // the draft's text, as it streams
 }
@@ -1411,20 +1413,23 @@ async function runSteer(args, drafter = null, regen = false) {
   let failed = null;
   try {
     // Draft again (state 62): the draft's reply written again, then the chain goes on from it.
+    // A stopped regen ends the click as a Stop in the first draft does (state 72).
     const first = regen ? await command("regen").catch(unanswered) : null;
     if (first && first.handled) return;
-    if (first && first.error) failed = first.error;
+    const cancelled = first?.result?.replies.at(-1).call.stop_type === "cancelled";
+    if (first && (steerStopped || cancelled)) failed = $("steer-stop").dataset.stopped;
+    else if (first && first.error) failed = first.error;
     else if ((await command("steer", args).catch(unanswered)).handled) return;
   } finally {
     clarity.sending = false;
   }
-  await steered();
-  if (failed && $("steer-said")) $("steer-said").textContent = `! ${failed}`;
+  await steered(failed);
 }
 
-async function steered() {
+async function steered(failed = null) {
   // The end: state 69, the thread on the steered chat with one notice; or the view drawn
-  // again with why it ended and the way on (states 61, 66 and 72), focused.
+  // again with why it ended (`failed`, when /steer didn't say it) and the way on (states 61,
+  // 66 and 72), focused, or said in a notice when the view was closed meanwhile.
   const part = $("steer");
   if (!part || part.dataset.running === undefined) return;
   delete part.dataset.running;
@@ -1435,8 +1440,11 @@ async function steered() {
     clarity.steering = false;
   }
   if (!(await drawPairs(null))) return;
+  const said = $("steer-said");
+  if (said && failed) said.textContent = `! ${failed}`;
   const done = $("steer-done");
-  if (!done) return void ($("steer-said") || $("steer-text")).focus();
+  if (!done && said && $("pairs").hidden) return void notice("!", said.textContent.replace(/^! /, ""));
+  if (!done) return void (said || $("steer-text")).focus();
   closePairs(false);
   const [first, ...rest] = done.querySelectorAll("p");
   const box = notice(null, first.textContent, "steer-read", "Read the pairs");
@@ -1458,7 +1466,8 @@ function stopSteer() {
   const at = $("steer-steps").querySelector("[data-state=running]")?.dataset.step;
   const note = $("steer-stop-note");
   if (at === "open") note.textContent = note.dataset.opening;
-  if (at === "open" || (at === "draft" && !steerStarted)) note.classList.remove("vh");
+  if (at === "open" || (["draft", "make"].includes(at) && !steerStarted)) note.classList.remove("vh");
+  steerStopped = true;
   command("cancel");
 }
 
@@ -1466,7 +1475,11 @@ clarity.listeners.push((event) => {
   // Each step as it begins, the make's count, and the ended chat's line once the drafter has
   // started (state 59).
   if (!$("steer-run") || $("steer-run").hidden) return;
-  if (event.event === "making") steerStep("make", `${event.done} of ${event.total}`);
+  if (event.event === "making") {
+    steerStep("make", `${event.done} of ${event.total}`);
+    steerStarted = true; // the maker has started
+    $("steer-stop-note").classList.add("vh");
+  }
   const draft = $("steer-draft");
   if (event.event === "text" && $("steer-steps").querySelector("[data-state=running]")?.dataset.step === "draft") {
     draft.textContent = clarity.writing.text; // state 59: the draft, read-only, as it streams
@@ -1476,8 +1489,8 @@ clarity.listeners.push((event) => {
   if (event.event !== "steer") return;
   steerStep(event.step);
   $("steer-stop-note").classList.add("vh");
+  steerStarted = event.step !== "make"; // the draft step begins once its model has started
   if (event.step !== "draft") return;
-  steerStarted = true;
   const ended = $("steer-ended");
   ended.textContent = ended.dataset.ended;
   ended.hidden = !ended.dataset.ended;

@@ -237,8 +237,11 @@ TORCH_GB = 0.15  # `--extra hf`'s download: uv.lock's torch wheel for macOS (139
 SYNC = "uv sync --locked --inexact --no-dev --extra hf"  # keeps a setup install's packages
 
 
+STOPPED_DRAFTING = "Stopped while drafting: nothing was saved. The draft chat is in Chats."
+
+
 def stopped_drafting() -> NoReturn:
-    raise ConfigError("Stopped while drafting: nothing was saved. The draft chat is in Chats.")
+    raise ConfigError(STOPPED_DRAFTING)
 
 
 def taken(path: str) -> str:

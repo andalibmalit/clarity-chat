@@ -2274,11 +2274,12 @@ async def steer_top(
             "description": description.strip(),
             "steps": STEER_STEPS,
             "at": at,
+            "stopped": steer.STOPPED_DRAFTING,
         }
     rows = (await result_of(worker, "profiles"))["profiles"]
     chats = [r for r in rows if r["mode"] == "chat" and not r["error"]]
     top: dict[str, Any] = {"running": False, "rule": maker.NAME_RULE, "description": ""}
-    top |= {"steps": STEER_STEPS, "at": 0}  # drawn hidden, for the page to run
+    top |= {"steps": STEER_STEPS, "at": 0, "stopped": steer.STOPPED_DRAFTING}  # for the page
     asked: list[str | None] = [None, None, None]
     if worker.steered is not None:
         args, answer, step, ended_on = worker.steered
