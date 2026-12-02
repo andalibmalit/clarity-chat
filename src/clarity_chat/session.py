@@ -907,11 +907,18 @@ class Session:
             started = backend.start(
                 prepared.model, prepared.weights, ctx_size.value, **start_args(steer, on_start)
             )
-        except (ConfigError, BackendError) as e:
+        except Exception as e:  # MPS out of memory, say, is said as a failed start too
+            error = e
+            if not isinstance(e, (ConfigError, BackendError)):
+                error = BackendError(
+                    f"{prepared.model.name} didn't start ({type(e).__name__}: {e})."
+                )
             key = start_key(prepared.profile.backend, steer)
             tried = (prepared.model, prepared.weights, ctx_size.value, key)
-            self._restore(previous, e, tried)
-            raise
+            self._restore(previous, error, tried)
+            if error is e:
+                raise
+            raise error from e
         self.model, self.model_lock, self.weights = prepared.model, prepared.lock, prepared.weights
         self.tokenizer = prepared.tokenizer
         self.template_tokenizer = prepared.template_tokenizer

@@ -28,7 +28,6 @@ from tests.test_vector_make_command import (
     mixed,
     no_vector,
     quiet,
-    transformers_model,
 )
 
 # The fixtures: the tiny Llama's project, with a pairs file (scratch) or a drafter (steering).
@@ -45,6 +44,12 @@ def link_vectors(root: Path) -> None:
     (root / "elsewhere").mkdir()
     (root / "local").mkdir(exist_ok=True)
     symlink(root / "local" / "vectors", root / "elsewhere")
+
+
+def maker_loaded(c: Commands) -> bool:
+    """Whether a Transformers model is loaded: none is before the first make starts one."""
+    backend = c.session.backends.get(("transformers", "cpu"))
+    return backend is not None and backend.model is not None  # ty: ignore[unresolved-attribute]
 
 
 def failed(c: Commands, command: str, args: str, emit: Any = quiet) -> Exception:
@@ -68,7 +73,7 @@ def test_vector_make_refuses_a_link_at_local_vectors_before_the_model_starts(
         before = chat_state(c, server)
         error = failed(c, "vector", "make brief hf-chat")
         assert str(error) == LINKED
-        assert chat_state(c, server) == before and transformers_model(c) is None
+        assert chat_state(c, server) == before and not maker_loaded(c)
     finally:
         c.session.close()
     assert list((scratch / "elsewhere").iterdir()) == []
@@ -130,7 +135,7 @@ def test_an_unexpected_read_error_is_said_and_frees_the_model(scratch, chat_toke
         error = failed(c, "vector", "make brief hf-chat")
         assert isinstance(error, BackendError), repr(error)
         assert str(error) == f"Reading the prompts failed (RuntimeError: {OUT_OF_MEMORY})."
-        assert c.session.conversation is None and transformers_model(c) is None
+        assert c.session.conversation is None and not maker_loaded(c)
         assert c.run("state", "", quiet)["model"] == "none"
     finally:
         c.session.close()
@@ -155,7 +160,7 @@ def test_a_stop_before_the_makes_model_starts_keeps_the_chat(scratch, chat_token
             "Stopped: no vector was written."
         )
         assert c.session.conversation is before[0]
-        assert chat_state(c, server) == before and transformers_model(c) is None
+        assert chat_state(c, server) == before and not maker_loaded(c)
     finally:
         c.session.close()
     assert no_vector(scratch)

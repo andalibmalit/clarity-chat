@@ -127,6 +127,9 @@ class Pairs:
 NAME_RULE = "Name the pairs file with letters, digits, - and _ only: its name becomes the vector's."
 
 
+STOPPED = "Stopped: no vector was written."
+
+
 def read_pairs(path: Path) -> Pairs:
     """Read a pairs file and expand it, or refuse it with a sentence naming the entry."""
     name = shown(str(path))
@@ -400,6 +403,14 @@ def vector_path(root: Path, stem: str, profile: str) -> Path:
     return root / "local" / "vectors" / f"{stem}-{profile}.gguf"
 
 
+def vectors_folder(root: Path) -> None:
+    """Refuses a make whose local/vectors is a link or a file (decision 6)."""
+    try:
+        local_path(root, "vectors", folder=True)
+    except NotPlain as e:
+        raise ConfigError(e.sentence("write there")) from None
+
+
 def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Rendered]:
     """Each side of each pair as this profile would send its message, with the pair's
     system message in place of the profile's (if it has one) and the opening after the
@@ -491,7 +502,7 @@ def read_blocks(
     with reading(model) as rows, torch.no_grad():
         for k, prompt in enumerate(prompts, 1):
             if cancel is not None and cancel.is_set():
-                raise ConfigError("Stopped: no vector was written.")
+                raise ConfigError(STOPPED)
             model.model(input_ids=torch.tensor([prompt.ids], device=model.device), use_cache=False)
             for b, row in rows.items():
                 if not np.isfinite(row).all():
@@ -567,6 +578,7 @@ def make_vector(
     once the model has started; what it returns is the result's `ended` (C3)."""
     prepared = prepare(session, name)
     profile, pairs = prepared.profile, pairs or read_pairs(path)
+    vectors_folder(session.root)
     gguf = vector_path(session.root, path.stem, profile.name)
     json_path = gguf.with_suffix(".json")
     relative = gguf.relative_to(session.root).as_posix()  # as the snippet and record give it
@@ -588,11 +600,18 @@ def make_vector(
     for warning in session._profile_warnings(prepared):  # as a chat on the profile shows them
         say(warning)
     say(f"Reading {len(prompts)} prompts ({n} pairs) with {model_name} on {profile.device}…")
+    if cancel is not None and cancel.is_set():  # a Stop before the model starts keeps the chat
+        raise ConfigError(STOPPED)
     started = time.monotonic()
     session.start_model(prepared, ctx_size)
     ended = on_started() if on_started is not None else None
     model: Any = session.backend.model  # ty: ignore[unresolved-attribute]  # Transformers only
-    blocks = read_blocks(model, prompts, on_progress, cancel)
+    try:
+        blocks = read_blocks(model, prompts, on_progress, cancel)
+    except (ConfigError, BackendError):
+        raise
+    except Exception as e:  # MPS out of memory, say: said, and the model freed by the caller
+        raise BackendError(f"Reading the prompts failed ({type(e).__name__}: {e}).") from e
     data = steering.encode(
         {b: block.direction for b, block in blocks.items()}, hint := model.config.model_type
     )

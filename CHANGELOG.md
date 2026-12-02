@@ -21,8 +21,10 @@ Two headings are Clarity's own, used when they apply:
 - A mark's warning, in a chat and from `clarity mark`, shows a control character in the label as ⟨U+001B⟩, as the Marked line above it does, not as `\x1b`. The `mark` command's `warnings` (`--json`, `POST /command`) now hold the label exactly, as the mark record does.
 - A mark's warning quotes a label holding a space, a comma or a quote, as the Marked line does, so `'sunny cloudy'` reads as one label there too.
 - `/help`'s `/mark` line says that a label outside the label set in force, `interesting` included, is still marked, with a warning.
+- `clarity vector make` refuses a link at `local` or `local/vectors`, as `/pairs` refuses one at `local/pairs`: it writes through no link.
 
 ### Fixed
+- A model that failed to start with an error Clarity didn't expect, such as MPS running out of memory while a Transformers profile's model loads, crashed the terminal and left the chat's model stopped while `/state` said `ready`. It's said as a failed start now, with the error's type, and the chat's model starts again. An unexpected error while `clarity vector make` reads is said the same way.
 - `clarity run` printed the reason a run stopped raw, and that reason can quote llama-server's error reply, so a control character in it could rewrite the screen. It shows one as ⟨U+001B⟩ now, as a refusal does.
 - The two live tests that ask llama-server directly for first-token log-probabilities (a Gemma 4 test in `-m hf`, and the Transformers block-numbering test) sample that token greedily with a fixed seed. At the server's default sampling, the token was now and then half a character, and the server then leaves the log-probabilities out of its reply. They are taken before sampling, so their values don't change. Clarity's own requests weren't affected.
 

@@ -452,6 +452,7 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
         names_used += [vector, vector.removesuffix(".gguf") + ".json"]
     profile = f"{name}-{target.name}.toml"
     names_used += [f"profiles/{profile}", f"local/profiles/{profile}"]
+    mk.vectors_folder(root)
     for path in names_used:
         if os.path.lexists(root / path):
             raise ConfigError(taken(path))
