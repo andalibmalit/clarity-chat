@@ -10,4 +10,7 @@
 {{ text }}</textarea>
 <div class="pairs-foot"><button type="button" class="btn pri" id="pairs-save" aria-disabled="{{ 'false' if name and text.strip() else 'true' }}" aria-describedby="pairs-save-waits" data-action="pairs-save" data-rule="{{ rule }}" data-saved="Saved as {path}." data-replaced="Replaced {path}.">Save</button><span class="waits vh" id="pairs-save-waits">Waits until the pairs have a name and a text.</span><span class="pairs-dirty" id="pairs-dirty" hidden>Not saved</span><button type="button" class="btn ghost" id="pairs-discard" data-action="pairs-discard" hidden>Discard changes</button></div>
 <p class="pairs-said" id="pairs-said" role="status"></p>
-</details>
+{% if name and profiles %}<section class="pairs-reads" id="pairs-reads" aria-labelledby="pairs-reads-h"><h3 class="pairs-h" id="pairs-reads-h">What the model reads</h3>
+<div class="pairs-files" role="group" aria-labelledby="pairs-profile-h"><span class="pairs-l" id="pairs-profile-h">Profile</span>{% for p in profiles %}<button type="button" class="btn sm choice" data-action="pairs-profile" data-profile="{{ p }}" aria-pressed="{{ 'true' if p == profile else 'false' }}">{{ p }}</button>{% endfor %}</div>
+</section>
+{% endif %}</details>

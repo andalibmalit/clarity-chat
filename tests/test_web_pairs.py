@@ -10,6 +10,7 @@ from starlette.testclient import TestClient
 from clarity_chat import maker, web
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
+from tests.test_maker_render import PAIRS, hf_root, profile
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET
 
 
@@ -109,3 +110,36 @@ def test_a_name_that_breaks_the_rule_is_a_400(page, name):
     response = raw_view(client, name=name)
     assert response.status_code == 400, response.text
     assert response.text == maker.NAME_RULE
+
+
+# --- P2: what the model reads -----------------------------------------------------------------
+
+
+@pytest.fixture
+def hf_page(root, chat_tokenizer):
+    """A root with a Transformers chat profile, hf-chat, and the pairs file brief."""
+    hf_root(root)
+    profile(root, extra="ctx_size = 256")
+    saved(root, "brief", PAIRS)
+    backend = FakeBackend([" Hello!"], tokenizer=chat_tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        yield client, root
+
+
+def test_an_open_file_shows_what_the_model_reads_with_a_choice_per_profile(hf_page):
+    client, _ = hf_page
+    fragment = raw_view(client, name="brief").text
+    assert '<h3 class="pairs-h" id="pairs-reads-h">What the model reads</h3>' in fragment
+    assert 'data-profile="hf-chat" aria-pressed="false"' in fragment
+    chosen = raw_view(client, name="brief", profile="hf-chat").text
+    assert 'data-profile="hf-chat" aria-pressed="true"' in chosen
+    assert "What the model reads" not in raw_view(client).text  # no file open
+
+
+@pytest.mark.parametrize("name", ["../hf-chat", "hf-chat.toml", ".hidden", ""])
+def test_a_profile_that_isnt_a_name_is_a_400(hf_page, name):
+    client, _ = hf_page
+    response = raw_view(client, name="brief", profile=name)
+    assert response.status_code == 400, response.text
+    assert response.text == "That isn't a profile name."

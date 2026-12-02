@@ -58,6 +58,7 @@ from clarity_chat.commands import (
     REPLY_COMMANDS,
     UPLOAD_ID,
     Commands,
+    is_profile_name,
     joined,
 )
 from clarity_chat.documents import (
@@ -2144,11 +2145,14 @@ async def _pending(worker: Worker, params: dict[str, str | None]) -> str:
 
 
 def pairs_params(query: Any) -> dict[str, str | None]:
-    """/view/pairs' parameter: the pairs file to open, by a name the rule allows, or none."""
-    name = query.get("name")
+    """/view/pairs' parameters: the pairs file to open, by a name the rule allows, or none;
+    and the profile whose prompts to show, by name, or none."""
+    name, profile = query.get("name"), query.get("profile")
     if name is not None and not maker.STEM.fullmatch(name):
         raise Refused(400, maker.NAME_RULE)
-    return {"name": name}
+    if profile is not None and not (profile and is_profile_name(profile)):
+        raise Refused(400, "That isn't a profile name.")
+    return {"name": name, "profile": profile}
 
 
 async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
@@ -2167,6 +2171,8 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
         text=text or "",
         problem=page_words(error) if error else None,
         rule=maker.NAME_RULE,
+        profiles=listed["result"]["profiles"] if "result" in listed else [],
+        profile=params["profile"],
     )
 
 

@@ -1061,11 +1061,16 @@ function closeCompare() {
 // Compare. Back or Escape returns to where it was opened from. Unsaved text stays while the
 // page does: opening it again shows it as it was left, and only a reload loses it.
 let pairsOpener = null;
+let pairsProfile = null; // the profile whose prompts What the model reads shows
+
+function pairsQuery(name) {
+  return { ...(name ? { name } : {}), ...(name && pairsProfile ? { profile: pairsProfile } : {}) };
+}
 
 async function drawPairs(name = null) {
   // The view, with `name` open; false, with the sentence shown, when it can't be read.
   try {
-    swap($("pairs"), await view("pairs", name ? { name } : {}));
+    swap($("pairs"), await view("pairs", pairsQuery(name)));
   } catch (error) {
     notice("!", error.message);
     return false;
@@ -1074,6 +1079,22 @@ async function drawPairs(name = null) {
   pairsBack();
   pairsChanged();
   return true;
+}
+
+async function drawReads(profile) {
+  // What the model reads, for `profile`, from the saved file: the box keeps unsaved text.
+  pairsProfile = profile;
+  const drawn = document.createElement("div");
+  try {
+    swap(drawn, await view("pairs", pairsQuery($("pairs-name").defaultValue)));
+  } catch (error) {
+    notice("!", error.message);
+    return;
+  }
+  $("pairs-reads").replaceWith(drawn.querySelector("#pairs-reads"));
+  docsLinks($("pairs-reads"));
+  pairsChanged();
+  $("pairs-reads").querySelector("[aria-pressed=true]")?.focus();
 }
 
 function pairsBack() {
@@ -2285,6 +2306,7 @@ const THREAD = {
     if (await drawPairs($("pairs-name").defaultValue || null)) $("pairs-text").focus();
   },
   "pairs-save": () => savePairs(),
+  "pairs-profile": (element) => drawReads(element.dataset.profile),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
     const text = element.closest("li").querySelector(".msg").textContent;
