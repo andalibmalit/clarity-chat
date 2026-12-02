@@ -1354,6 +1354,14 @@ function steerSlug(text) {
   return name; // Name skips a name one click would refuse as taken
 }
 
+function steerTaken(name) {
+  // A name the click would refuse as taken, with the click's own sentence, said before it.
+  const ready = $("steer-ready");
+  const paths = JSON.parse(ready.dataset.paths || "{}");
+  const path = Object.hasOwn(paths, name.toLowerCase()) ? paths[name.toLowerCase()] : "";
+  return path ? ready.dataset.said.replace("{path}", () => path.replace("{name}", () => name)) : "";
+}
+
 const steerPick = (action) => $("steer").querySelector(`[data-action=${action}][aria-pressed=true]`)?.dataset.pick || "";
 
 function steerWaits() {
@@ -1377,6 +1385,7 @@ function steerWaits() {
     $("steer-ready").dataset.waits ||
     (text ? "" : "Describe the behaviour first.") ||
     (/^[A-Za-z0-9_-]+$/.test(name) ? "" : $("steer-name").dataset.rule) ||
+    steerTaken(name) ||
     ($("pairs-text") && pairsDirty() ? "Waits until you save or discard your changes." : "") ||
     (clarity.state?.model === "starting" ? "Waits until the model has started." : "") ||
     (changing(running) ? waitsFor(running) : "");

@@ -249,22 +249,30 @@ def taken(path: str) -> str:
     return f"{path} exists. Choose another name: one click never replaces a file."
 
 
-def taken_names(root: Path, maker: str, target: str) -> list[str]:
+def taken_names(root: Path, maker: str, target: str) -> dict[str, str]:
     """The names one click with a drafter refuses as taken for this maker and target: a
     pairs file, a vector or its record, or the steered profile, none of which it replaces.
-    In lower case, since a Mac's disk takes Brief.toml for brief.toml; read through no link,
-    as the click writes through none."""
+    Each maps to the path the click names in its refusal, the first it checks, with
+    "{name}" for the name. In lower case, since a Mac's disk takes Brief.toml for
+    brief.toml; read through no link, as the click writes through none."""
     for folder in ("pairs", "vectors", "profiles"):
         mk.local_folder(root, folder)
-    found = {p.stem for p in (root / "local" / "pairs").glob("*.toml")}
+    found: dict[str, str] = {}
+
+    def add(folder: Path, suffix: str, path: str) -> None:
+        for p in sorted(folder.glob(f"*{suffix}")):
+            found.setdefault(p.name.removesuffix(suffix).lower(), path)
+
+    add(root / "local" / "pairs", ".toml", "local/pairs/{name}.toml")
     for suffix in (".gguf", ".json"):
-        found |= {
-            p.name[: -len(f"-{maker}{suffix}")]
-            for p in (root / "local" / "vectors").glob(f"*-{maker}{suffix}")
-        }
-    for folder in (root / "profiles", root / "local" / "profiles"):
-        found |= {p.name[: -len(f"-{target}.toml")] for p in folder.glob(f"*-{target}.toml")}
-    return sorted({name.lower() for name in found})
+        add(
+            root / "local" / "vectors",
+            f"-{maker}{suffix}",
+            f"local/vectors/{{name}}-{maker}{suffix}",
+        )
+    for folder in ("profiles", "local/profiles"):
+        add(root / folder, f"-{target}.toml", f"{folder}/{{name}}-{target}.toml")
+    return dict(sorted(found.items()))
 
 
 def torch_installed() -> bool:

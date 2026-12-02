@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 import threading
 import time
@@ -596,6 +597,31 @@ def test_names_taken_for_the_target_are_listed_for_names_fill(steer_page):
         (root / path).write_text("", encoding="utf-8")
     taken = 'data-taken="brief hf plain terse"'  # hf: the project's own hf-chat profile
     assert taken in ready(steer_part(raw_view(client).text))
+
+
+def test_each_taken_name_carries_the_path_the_click_names(steer_page):
+    """Steer waits on a taken name with the click's own refusal, which names the first path
+    the click finds taken: a pairs file before a vector, a vector before its record."""
+    client, root, _ = steer_page
+    for path in (
+        "local/pairs/brief.toml",
+        "local/vectors/brief-hf-chat.gguf",  # brief's pairs file is named first
+        "local/vectors/plain-hf-chat.json",
+        "local/profiles/terse-chat.toml",
+    ):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("", encoding="utf-8")
+    line = ready(steer_part(raw_view(client).text))
+    assert "data-paths='" in line, "Steer can't say which path a taken name holds"
+    paths = json.loads(html.unescape(line.split("data-paths='")[1].split("'")[0]))
+    assert paths == {
+        "brief": "local/pairs/{name}.toml",
+        "hf": "profiles/{name}-chat.toml",
+        "plain": "local/vectors/{name}-hf-chat.json",
+        "terse": "local/profiles/{name}-chat.toml",
+    }
+    said = html.unescape(line.split('data-said="')[1].split('"')[0])
+    assert said == "{path} exists. Choose another name: one click never replaces a file."
 
 
 def test_a_taken_name_is_compared_in_lower_case(steer_page):

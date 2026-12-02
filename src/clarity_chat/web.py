@@ -2333,7 +2333,7 @@ async def steer_top(
         return top
     session = worker.commands.session
 
-    def first_checks() -> tuple[Any, Any, list[str]]:
+    def first_checks() -> tuple[Any, Any, dict[str, str]]:
         profile = session.load_profile(target)
         made_on = steer.maker_for(session.root, profile, session.defaults)
         taken = steer.taken_names(session.root, made_on.name, target)
@@ -2341,6 +2341,7 @@ async def steer_top(
 
     try:
         made_on, found, top["taken"] = await worker.read(first_checks)
+        top["taken_said"] = steer.taken("{path}")
     except (ConfigError, BackendError) as e:
         top["problem"] = page_words(str(e))
         return top
