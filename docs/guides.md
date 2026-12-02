@@ -467,7 +467,7 @@ What the model reads shows the saved file, so save to see a change there. Making
 
 Until you save, the page shows **Not saved**. **Discard changes** goes back to the saved file, and **Open** waits until you save or discard. Unsaved text stays while the page is open, even if you go back to the chat, but a reload loses it.
 
-Make waits, and says why, until the text is saved, the file passes its check and a profile is chosen. It also waits if the vector exists: a profile may pin it by its sha256, so Clarity never replaces it. Rename the pairs file to make another. In the terminal, `/vector make NAME PROFILE` does the same ([Make a steering vector](#make-a-steering-vector)).
+Make shows once the saved file passes its check. It waits, and says why, until the text is saved and a profile is chosen, and while that profile has a problem. It also waits if the vector exists: a profile may pin it by its sha256, so Clarity never replaces it. Rename the pairs file to make another. In the terminal, `/vector make NAME PROFILE` does the same ([Make a steering vector](#make-a-steering-vector)).
 
 ## Make a steering vector
 
