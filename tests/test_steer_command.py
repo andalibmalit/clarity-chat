@@ -207,8 +207,9 @@ REFUSALS = {
     "two makers": (
         "brief drafter chat\nPlain.",
         lambda root: profile(root, "hf-twin", extra="ctx_size = 256"),
-        "hf-chat and hf-twin both read the same prompt as chat; Clarity makes with one. Rename "
-        "or move one.",
+        "Two profiles can make chat's vector: profiles/hf-chat.toml and profiles/hf-twin.toml "
+        "both read the same prompt as chat. Clarity needs exactly one, so move one of them out "
+        "of its folder.",
     ),
     "the pairs file exists": (
         "brief drafter chat\nPlain.",
@@ -648,6 +649,43 @@ def test_stop_in_the_make_keeps_the_pairs_and_the_second_form_goes_on_from_them(
         )
     finally:
         c.session.close()
+
+
+READ_DONE = (
+    f"Steered chat open on brief-chat. Read {PAIRS_FILE} (8 pairs); made {GGUF} (its record: "
+    f"{RECORD}) and {PROFILE_FILE}."
+)
+
+
+def test_the_terminal_says_read_when_the_pairs_file_was_there(steering, chat_tokenizer):
+    """The second form goes on from a saved file: it reads the file, so the done line says so."""
+    c, _ = chain(steering, chat_tokenizer)
+    write(PAIRS_FILE, DRAFT)(steering)
+    output: list[str] = []
+    try:
+        assert "steer" in COMMANDS, "no /steer command"
+        ChatLoop(c.session, "chat", read=lambda d: "", write=output.append).handle(
+            "/steer brief chat"
+        )
+    finally:
+        c.session.close()
+    assert "".join(output).splitlines()[-1] == READ_DONE
+
+
+def test_a_stop_in_the_make_from_a_saved_file_says_the_pairs_are_still_there(
+    steering, chat_tokenizer
+):
+    c, _ = chain(steering, chat_tokenizer)
+    write(PAIRS_FILE, DRAFT)(steering)
+    said, emit = stop_on(c, "making", lambda e: e["done"] == 4)
+    try:
+        assert refused(c, "brief chat", emit) == (
+            f"Stopped: no vector was written. The pairs are in {PAIRS_FILE}, as they were."
+        )
+        assert said == [{"cancelled": True, "command": "steer"}]
+    finally:
+        c.session.close()
+    assert (steering / PAIRS_FILE).read_text("utf-8") == DRAFT
 
 
 def test_draft_again_regenerates_then_goes_on_from_the_reply(steering, chat_tokenizer):

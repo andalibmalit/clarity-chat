@@ -162,8 +162,9 @@ def test_two_makers_are_refused_by_name(tmp_path):
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
     write(root / "local" / "profiles" / "my-smol.toml", hf)
     assert refusal(lambda: find(root, "smol-chat")) == (
-        "my-smol and smol-chat-hf both read the same prompt as smol-chat; Clarity makes with "
-        "one. Rename or move one."
+        "Two profiles can make smol-chat's vector: local/profiles/my-smol.toml and "
+        "profiles/smol-chat-hf.toml both read the same prompt as smol-chat. Clarity needs exactly "
+        "one, so move one of them out of its folder."
     )
 
 
