@@ -445,10 +445,8 @@ def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat,
         page.wait_for_selector("#panel .waits")
         page.click(box, force=True)  # a person can click a box that waits
         page.keyboard.press("ControlOrMeta+a")
-        assert page.evaluate(
-            "() => { const b = document.getElementById('set-steering_scale');"
-            " return [b.selectionStart, b.selectionEnd, b.value.length]; }"
-        ) == [0, 3, 3], "the value isn't selected"
+        # A number box doesn't let a script read its selection, so the outcome below is the test.
+        assert page.evaluate("document.activeElement.id") == "set-steering_scale"
     finally:
         gate.set()
     page.wait_for_selector("#panel .waits", state="detached", timeout=20_000)
