@@ -238,12 +238,16 @@ def test_plain_setup_asks_and_says_nothing_of_steering(steering):
     assert not any("torch" in line or OFFICIAL in line for line in says.lines)
 
 
-def test_the_flag_reaches_setup(official, monkeypatch, capsys):
+def test_the_flag_reaches_setup(official, tmp_path, monkeypatch, capsys):
     import io
 
     from clarity_chat import cli
 
     root = official
+    home = tmp_path / "home"  # cmd_setup's Path.home(): never the real Desktop
+    (home / "Desktop").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() on Windows
     monkeypatch.setattr(clarity_setup, "this_mac", lambda r: MAC)
     monkeypatch.setattr(clarity_setup, "SETUP_MODELS", ())
     monkeypatch.setenv("UV", UV)
