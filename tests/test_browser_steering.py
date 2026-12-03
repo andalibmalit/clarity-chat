@@ -443,7 +443,7 @@ def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat,
     try:
         say(page, "Hi")
         page.wait_for_selector("#panel .waits")
-        page.click(box)
+        page.click(box, force=True)  # a person can click a box that waits
         page.keyboard.press("ControlOrMeta+a")
         assert page.evaluate(
             "() => { const b = document.getElementById('set-steering_scale');"
