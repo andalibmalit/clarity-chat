@@ -338,6 +338,45 @@ def test_a_turn_whose_reasoning_isnt_text_is_refused(fetched_root, gemma_tokeniz
         session.resume(log)
 
 
+# --- text mode: the reply continues the document, so it is never split
+
+
+def text_chat(root, tokenizer, replies: list[str]):
+    session, backend = chat(root, tokenizer, replies)
+    session.new_conversation("text")
+    session.set_setting("max_tokens", "400")
+    return session, backend
+
+
+def test_a_text_mode_reply_on_a_harmony_tokenizer_keeps_its_words(fetched_root, harmony_tokenizer):
+    reply = " upon a time there was a fox."
+    session, _ = text_chat(fetched_root, harmony_tokenizer, [reply, " The end."])
+    events: list[dict[str, Any]] = []
+    Commands(session).run("say", "Once", events.append)
+    assert records(session, "turn")[-1]["text"] == reply
+    call = records(session, "call")[-1]
+    assert not {"thinking_format", "output_spans"} & set(call)
+    assert call["flags"] == []
+    assert [e for e in events if e["event"] == "text" and "part" in e] == []
+    session.say("More")
+    assert reply in harmony_tokenizer.decode(records(session, "call")[-1]["prompt_ids"])
+
+
+def test_a_text_mode_reply_with_gemma_s_markers_resumes_and_replays(fetched_root, gemma_tokenizer):
+    reply = "<|channel>thought\nHmm.<channel|> upon a time."
+    session, _ = text_chat(fetched_root, gemma_tokenizer, [reply, reply])
+    outcome = session.say("Once")
+    assert (outcome.turn.text, outcome.turn.reasoning) == (reply, None)
+    assert outcome.record["flags"] == ["control_tokens_in_output"]  # the markers show
+    assert "reasoning" not in records(session, "turn")[-1]
+    assert session.replay_current()["flags"] == ["control_tokens_in_output"]
+    assert session.conversation is not None
+    log, before = session.conversation.log.path, session.history()
+    session.new_conversation("chat")
+    session.resume(log)
+    assert session.history() == before
+
+
 # --- spans with no texts: the Transformers backend's
 
 
