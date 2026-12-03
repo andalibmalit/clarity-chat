@@ -244,7 +244,8 @@ def fake_llama(
 
     A start whose argv has a control vector has `vector_lines` in `seen["cvec"]`'s mode
     ("loads" unless set) in place of `LOADED`, then `seen["after"]` if a test set it, and calls
-    `seen["during_start"]` if a test set it. Each start's argv is in `seen["argv"]`."""
+    `seen["during_start"]` if a test set it. Each start's argv is in `seen["argv"]`.
+    `seen["final"]`, if a test sets it, is called with each reply's final chunk to change it."""
     import json
 
     from clarity_chat.profiles import load_server_config
@@ -293,6 +294,8 @@ def fake_llama(
             "prompt": tokenizer.decode(json["prompt"]),
             "generation_settings": echoed(json),
         }
+        if seen.get("final"):  # a test's change to the final chunk, as a server might send it
+            seen["final"](final)
         chunks = [{"content": text, "tokens": ids}, final]
         return Stream(["data: " + dumps(chunk) for chunk in chunks])
 
