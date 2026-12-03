@@ -17,6 +17,7 @@ Two headings are Clarity's own, used when they apply:
 - `clarity setup --steering` also installs torch and fetches `gemma-4-e4b-official`, what one click needs for Gemma, with both sizes in setup's one question. Plain `clarity setup` is unchanged.
 
 ### Changed
+- On a model with a thinking format, a reply streams by part: each `text` event in `--json` carries `part`, `reasoning` or `answer`, and `/state` adds `reply_parts`, the text so far by part. Marker text reaches no event. The terminal heads the reasoning "— reasoning —" and the answer after it "— answer —". Other models' events are as before.
 - Each llama.cpp call checks the server's context size again. After the reply, Clarity reads `/props` and logs the `n_ctx` check: the size the server was started with and the one it reports. A different size, none, or a `/props` that can't be read fails it, and the reply is kept.
 - A chat template that writes today's date, such as gpt-oss-20b's, gets a fixed date: the profile's `template_date`, a date as `"YYYY-MM-DD"` or `"today"`, the date when the chat starts. The date is logged as the call's `template.date`, a resumed chat keeps it, and exports check a call under its own date. Without the key, a chat on such a template doesn't start. This replaces the warning that a template could write the date.
 

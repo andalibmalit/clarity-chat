@@ -75,6 +75,7 @@ def echoed(request: dict[str, Any]) -> dict[str, Any]:
 
 class FakeBackend:
     name = "fake"
+    texts_by_id = True  # as llama.cpp, on a tokenizer with a thinking format
 
     def __init__(
         self, replies: list[str] | None = None, n_ctx: int | None = None, tokenizer: Any = None
@@ -162,7 +163,7 @@ class FakeBackend:
         token_ids: list[int],
         settings: dict[str, Any],
         stop: list[str],
-        on_text: Callable[[str], None] | None = None,
+        on_text: Callable[[str, list[int]], None] | None = None,
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: Any = None,
@@ -204,9 +205,9 @@ class FakeBackend:
         }
         streamed: list[str] = []
 
-        def cancelled(text: str) -> Result:
+        def cancelled(text: str, arrived: tuple[list[int], list[str]] | None = None) -> Result:
             # As llama.cpp: the stream ends before the final chunk, so no counts or timings.
-            ids, texts = self._pieces(self._encode(text))
+            ids, texts = arrived or self._pieces(self._encode(text))
             return Result(
                 text="".join(texts) if texts else text,
                 token_ids=ids,
@@ -222,10 +223,13 @@ class FakeBackend:
         if cancel is not None and cancel.is_set() and cancel_after is None:
             cancel_after = 0  # as a backend checks between tokens: nothing arrived yet
         if cancel_after is not None:
-            text = reply[:cancel_after]
-            if on_text and text:
-                on_text(text)
-            return cancelled(text)
+            result = cancelled(reply[:cancel_after])
+            texts = result.token_texts
+            pieces = self._streamed(result.token_ids, texts, "") if texts else [(result.text, [])]
+            for piece, piece_ids in pieces:
+                if on_text and (piece or piece_ids):
+                    on_text(piece, piece_ids)
+            return result
         stop_type, stopping_word = "eos", ""
         for word in stop:
             if word in reply:
@@ -238,13 +242,14 @@ class FakeBackend:
         generated = len(ids)
         ids, texts = self._pieces(ids)
         reply = "".join(texts) if texts else reply
-        # In pieces, a word at a time, with a cancel checked between them as llama.cpp does.
-        for piece in re.findall(r"\s*\S+\s*", reply) or [reply]:
+        # In pieces, with a cancel checked between them as llama.cpp does.
+        for n, (piece, piece_ids) in enumerate(self._streamed(ids, texts, reply)):
             if cancel is not None and cancel.is_set():
-                return cancelled("".join(streamed))
+                arrived = (ids[:n], texts[:n]) if texts else None
+                return cancelled("".join(streamed), arrived)
             streamed.append(piece)
-            if on_text and piece:
-                on_text(piece)
+            if on_text and (piece or piece_ids):
+                on_text(piece, piece_ids)
             if self.piece_delay:
                 time.sleep(self.piece_delay)
             while self.gate is not None and not self.gate.wait(0.05):
@@ -305,6 +310,14 @@ class FakeBackend:
             logprobs=self.logprobs,
             token_texts=texts,
         )
+
+    @staticmethod
+    def _streamed(ids: list[int], texts: list[str], reply: str) -> list[tuple[str, list[int]]]:
+        """The pieces the stream sends: each ID with its text, as llama-server sends them, on a
+        tokenizer with a thinking format; on any other, a word at a time with no IDs."""
+        if texts:
+            return [(text, [token]) for token, text in zip(ids, texts, strict=True)]
+        return [(piece, []) for piece in re.findall(r"\s*\S+\s*", reply) or [reply]]
 
     def _pieces(self, ids: list[int]) -> tuple[list[int], list[str]]:
         """The IDs that arrive and each one's text, as llama-server streams them, on a

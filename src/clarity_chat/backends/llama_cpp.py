@@ -979,6 +979,7 @@ class LlamaServer:
 
 class LlamaCppBackend:
     name = NAME
+    texts_by_id = True
 
     def __init__(
         self,
@@ -1079,7 +1080,7 @@ class LlamaCppBackend:
         token_ids: list[int],
         settings: dict[str, Any],
         stop: list[str],
-        on_text: Callable[[str], None] | None = None,
+        on_text: Callable[[str, list[int]], None] | None = None,
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
@@ -1196,8 +1197,8 @@ class LlamaCppBackend:
                         pieces[-1] += text
                     else:
                         lead += text
-                    if text and on_text:
-                        on_text(text)
+                    if (text or new) and on_text:
+                        on_text(text, new)
                     if chunk.get("stop"):
                         final = chunk
                         break

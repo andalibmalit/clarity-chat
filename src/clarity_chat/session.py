@@ -151,6 +151,28 @@ NO_ANSWER = (
     "The reply stopped at the token limit before its answer began. Raise max_tokens to leave "
     "room for one.",
 )
+# Each piece of a reply as it streams, and its part: `reasoning` or `answer` on a model with
+# a thinking format, else None.
+OnText = Callable[[str, str | None], None]
+
+
+def streamer(
+    on_text: OnText, tokenizer: Tokenizer, backend: Backend
+) -> tuple[Callable[[str, list[int]], None], Callable[[], None]]:
+    """What the backend streams to, and what to call when it's done: on a model with a
+    thinking format, each piece goes to `on_text` by its IDs' part (`thinking.Stream`)."""
+    fmt = thinking.format_of(tokenizer)
+    stream = thinking.Stream(fmt, tokenizer, backend.texts_by_id) if fmt else None
+
+    def show(pairs: Iterable[tuple[str | None, str]]) -> None:
+        for part, text in pairs:
+            if text:
+                on_text(text, part)
+
+    def feed(text: str, ids: list[int]) -> None:
+        show(stream.feed(text, ids) if stream else [(None, text)])
+
+    return feed, lambda: show(stream.finish() if stream else [])
 
 
 class ContextError(Exception):
@@ -1009,7 +1031,7 @@ class Session:
     def say(
         self,
         text: str,
-        on_text: Callable[[str], None] | None = None,
+        on_text: OnText | None = None,
         seed: Setting | None = None,
         cancel: threading.Event | None = None,
         block: dict[str, Any] | None = None,
@@ -1692,7 +1714,7 @@ class Session:
 
     def regen(
         self,
-        on_text: Callable[[str], None] | None = None,
+        on_text: OnText | None = None,
         cancel: threading.Event | None = None,
         seed: int | None = None,
     ) -> CallOutcome:
@@ -1712,7 +1734,7 @@ class Session:
     def edit(
         self,
         text: str,
-        on_text: Callable[[str], None] | None = None,
+        on_text: OnText | None = None,
         cancel: threading.Event | None = None,
         drop: Sequence[int] = (),
     ) -> CallOutcome:
@@ -2128,7 +2150,7 @@ class Session:
         user_turn: Turn,
         seed: Setting | None = None,
         regen_of: str | None = None,
-        on_text: Callable[[str], None] | None = None,
+        on_text: OnText | None = None,
         cancel: threading.Event | None = None,
         back_to: str | None = None,
         refused: SearchRefused | None = None,
@@ -2244,14 +2266,17 @@ class Session:
                     flags=["cancelled"],
                 )
             else:
+                pieces = streamer(on_text, self.tokenizer, self.backend) if on_text else None
                 result = self.backend.complete(
                     prompt.ids,
                     values,
                     profile.stop,
-                    on_text=on_text,
+                    on_text=pieces[0] if pieces else None,
                     cancel=cancel,
                     steering=steer,
                 )
+                if pieces:
+                    pieces[1]()
             if result.stop_type == "cancelled" and not result.token_ids:
                 raise CancelledBeforeReply("Stopped before the reply started.", result)
         except (ContextError, BackendError, ConfigError) as e:

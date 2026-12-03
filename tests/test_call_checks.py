@@ -196,7 +196,7 @@ def test_a_call_cancelled_during_the_reply_reads_no_context_size(monkeypatch, ro
     backend, _ = backend_with(monkeypatch, root, whole_final(build_request([1, 2], SETTINGS, [])))
     cancel = threading.Event()
     result = backend.complete(
-        [1, 2], SETTINGS, [], on_text=lambda text: cancel.set(), cancel=cancel
+        [1, 2], SETTINGS, [], on_text=lambda text, ids: cancel.set(), cancel=cancel
     )
     assert (result.stop_type, result.text) == ("cancelled", "Hi")
     assert isinstance(backend.server, RunningServer)

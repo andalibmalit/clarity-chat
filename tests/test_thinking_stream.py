@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from clarity_chat import thinking
 from clarity_chat.backends.llama_cpp import LlamaCppBackend
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import Commands
@@ -19,6 +20,7 @@ from clarity_chat.profiles import load_server_config
 from tests.conftest import GEMMA_MARKERS, HARMONY_MARKERS
 from tests.fake_llama import fake_llama, startup
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, chunked, records
+from tests.test_thinking_labels import GEMMA, HARMONY, made_up
 
 # Each reply's shape, as S1's labels cover them; the fake adds the end token.
 HARMONY_SHAPES = {
@@ -193,3 +195,49 @@ def test_llama_cpp_streams_each_chunk_by_its_id_s_part(
     assert (by_part(events, "answer"), by_part(events, "reasoning")) == last_turn(session)
     assert last_turn(session) == ("Made-up crème.", "Made-up café.")
     assert [t for t in (e["text"] for e in texts(events)) if any(w in t for w in NEVER)] == []
+
+
+# --- the stream itself, on the label tests' tokenizers (a few words are one token each)
+
+LABELLED = [
+    (HARMONY, "<|channel|>analysis<|message|>Blip café.<|end|><|start|>assistant"
+     "<|channel|>analysis<|message|>Zorp.<|end|><|start|>assistant<|channel|>final"
+     "<|message|>A frob is teal.<|return|>"),
+    (HARMONY, "Zip.<|channel|>final<|message|>Teal<|weird|> or not.<|return|>"),
+    (HARMONY, "<|channel|>analysis<|message|>Blip wa"),
+    (GEMMA, "<|channel>thought\nZorp blip.<channel|>Teal crème.<turn|>"),
+    (GEMMA, "<|channel>notes\nZorp.<channel|>Teal.<|tool_call>call:zap{}<tool_call|><eos>"),
+    (GEMMA, "<|channel>though"),
+]  # fmt: skip
+
+
+def each_id_s_text(tokenizer, ids: list[int]) -> list[str]:
+    """As llama-server sends them: a character split across IDs comes with the last."""
+    texts, given = [], 0
+    for i in range(len(ids)):
+        now = tokenizer.decode(ids[: i + 1])
+        whole = not now.endswith("\ufffd")
+        texts.append(now[given:] if whole else "")
+        given = len(now) if whole else given
+    return texts
+
+
+@pytest.mark.parametrize(("special", "reply"), LABELLED)
+@pytest.mark.parametrize("size", [1, 3], ids=["an ID a piece", "three IDs a piece"])
+@pytest.mark.parametrize("texts", [True, False], ids=["texts by ID", "decoded"])
+def test_the_stream_by_part_is_the_split_s_parts(special, reply, size, texts):
+    """A piece's text belongs to its last ID; with no texts by ID, the stream decodes."""
+    tokenizer = made_up(special)
+    fmt = thinking.format_of(tokenizer)
+    assert fmt is not None
+    ids, each = tokenizer.encode(reply), each_id_s_text(tokenizer, tokenizer.encode(reply))
+    stream, pairs, sent = thinking.Stream(fmt, tokenizer, texts), [], []
+    for at in range(0, len(ids), size):
+        piece = "".join(each[at : at + size])
+        sent += [""] * (len(ids[at : at + size]) - 1) + [piece]
+        pairs += stream.feed(piece if texts else "not read", ids[at : at + size])
+    pairs += stream.finish()
+    answer, reasoning = thinking.parts(thinking.split(fmt, tokenizer, ids, sent if texts else []))
+    got = ["".join(t for p, t in pairs if p == part) for part in ("answer", "reasoning")]
+    assert got == [answer, reasoning or ""]
+    assert all(text for _, text in pairs) and {p for p, _ in pairs} <= {"reasoning", "answer"}

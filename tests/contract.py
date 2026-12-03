@@ -99,7 +99,7 @@ def run_one(session: Any, scenario: str, chat: str, text: str) -> dict[str, Any]
     pieces: list[str] = []
     cancel = threading.Event()
 
-    def on_text(piece: str) -> None:
+    def on_text(piece: str, part: str | None) -> None:
         pieces.append(piece)
         if scenario == "cancelled" and len(pieces) == 1:
             # From another thread, between two pieces, as a UI's Stop button does.

@@ -531,7 +531,7 @@ def test_a_cancel_is_checked_between_stream_lines(monkeypatch, root):
     lines = [{"content": "Hi", "tokens": [5]}, {"content": "!", "tokens": [6]}, FINAL]
     backend = fake_backend(monkeypatch, root, lines)
     result = backend.complete(
-        [1, 2], SETTINGS, [], on_text=lambda text: cancel.set(), cancel=cancel
+        [1, 2], SETTINGS, [], on_text=lambda text, ids: cancel.set(), cancel=cancel
     )
     assert (result.stop_type, result.cancelled_during, result.text) == ("cancelled", "reply", "Hi")
     assert result.flags == ["cancelled"]

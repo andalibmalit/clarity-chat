@@ -169,6 +169,7 @@ class Result:
 
 class Backend(Protocol):
     name: str
+    texts_by_id: bool  # it sends each output ID's text beside it; else each text is decoded
 
     def start(
         self,
@@ -200,12 +201,13 @@ class Backend(Protocol):
         token_ids: list[int],
         settings: dict[str, Any],
         stop: list[str],
-        on_text: Callable[[str], None] | None = None,
+        on_text: Callable[[str, list[int]], None] | None = None,
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: Steering | None = None,
     ) -> Result:
-        """Generate a reply. `request`, for replay, is a logged request body: send it
+        """Generate a reply. `on_text` gets each piece as it streams: its text and the IDs
+        it came with. `request`, for replay, is a logged request body: send it
         exactly as logged, or raise BackendError; never rebuild it from `settings`.
         `cancel`, set from any thread, stops the call and returns what arrived so far.
         `steering`: the vector to add, live or on replay; a backend that can't apply it

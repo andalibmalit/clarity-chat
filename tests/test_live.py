@@ -155,7 +155,7 @@ def test_over_long_prompt_is_refused_before_sending(session):
 def test_ctrl_c_cancels_the_reply_and_the_server_keeps_working(session):
     session.new_conversation("smol-text")
 
-    def interrupt(_text: str) -> None:
+    def interrupt(_text: str, _part: str | None) -> None:
         raise KeyboardInterrupt
 
     outcome = session.say("Write a long poem about the sea.", on_text=interrupt)

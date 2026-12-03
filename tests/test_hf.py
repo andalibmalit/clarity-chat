@@ -408,7 +408,7 @@ def check_steering(root: Path, tmp_path: Path, zero: str, real: str, message: st
         cancel = threading.Event()
         session.new_conversation(real)
         session.set_setting("temperature", "0")
-        cut = session.say(message, on_text=lambda text: cancel.set(), cancel=cancel).record
+        cut = session.say(message, on_text=lambda text, part: cancel.set(), cancel=cancel).record
         assert cut["stop_type"] == "cancelled" and cut["output_ids"]
         assert "steering" not in cut["checks"]
         assert run(real, "0", scale="0")["output_ids"] == plain["output_ids"]

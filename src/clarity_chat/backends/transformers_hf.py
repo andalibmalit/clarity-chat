@@ -309,6 +309,7 @@ def first_five(names: list[str]) -> str:
 
 class TransformersBackend:
     name = NAME
+    texts_by_id = False
 
     def __init__(self, device: str, n_ctx: int) -> None:
         self.device = device
@@ -473,7 +474,7 @@ class TransformersBackend:
         token_ids: list[int],
         settings: dict[str, Any],
         stop: list[str],
-        on_text: Callable[[str], None] | None = None,
+        on_text: Callable[[str, list[int]], None] | None = None,
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
@@ -550,12 +551,12 @@ class TransformersBackend:
                     first_token_at.append(time.perf_counter())
                 if cancel is not None and cancel.is_set():
                     raise Cancelled
-                ids.extend(int(t) for t in value.reshape(-1).tolist())
+                new = [int(t) for t in value.reshape(-1).tolist()]
+                ids.extend(new)
                 if on_text:
                     text = visible()
-                    if len(text) > shown:
-                        on_text(text[shown:])
-                        shown = len(text)
+                    on_text(text[shown:], new)
+                    shown = max(shown, len(text))
 
             def end(self) -> None:
                 pass
@@ -624,7 +625,7 @@ class TransformersBackend:
         else:
             stop_type = "none"
         if on_text and not cancelled and len(text) > shown:
-            on_text(text[shown:])
+            on_text(text[shown:], [])
         flags = ["cancelled"] if cancelled else []
         if stop_type == "limit":
             flags.append("length")

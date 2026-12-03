@@ -678,6 +678,7 @@ class ChatLoop:
         self.draft = ""  # prefilled in the next input
         self.listed = False  # the waiting line was just printed: not again before the prompt
         self.mid_line = False  # streamed text ended without a newline (/steer's draft)
+        self.part: str | None = None  # the part of the reply streaming, once one has one
         self.commands = Commands(session)
         self.attach = attach or {}  # --attach's files, read before the start
 
@@ -773,7 +774,7 @@ class ChatLoop:
 
     def command(self, name: str, args: str) -> bool:
         """Run a registry command and show its result. Returns False to quit."""
-        self.mid_line = False
+        self.mid_line, self.part = False, None
         try:
             result = self.run_cancellable(name, args)
         except CancelledBeforeReply as e:
@@ -964,12 +965,18 @@ class ChatLoop:
 
     def on_event(self, event: dict[str, Any]) -> None:
         if event["event"] == "text":
+            part = event.get("part")
+            if part != self.part and (part == "reasoning" or self.part == "reasoning"):
+                self.line_end()  # a reply's reasoning, and the answer after it, get a heading
+                self.write(f"— {part} —\n")
+            self.part = part
             self.write(event["text"])
             if event["text"]:
                 self.mid_line = not event["text"].endswith("\n")
         elif event["event"] == "steer":  # the draft's reply ends mid-line, as a reply does
             self.line_end()
         elif event["event"] == "reply_start" and event["n"] > 1:
+            self.part = None
             gap = "\n\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")
         elif event["event"] == "building" and event["done"] == 0:  # said once

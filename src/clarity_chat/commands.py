@@ -93,6 +93,7 @@ class Commands:
         self.progress = threading.Lock()
         self.streamed: list[str] = []
         self.streamed_end = 0  # characters (code points) streamed into the current reply
+        self.streamed_parts: dict[str, str] | None = None  # the same by part, once one has one
         self.running_args = ""
         self.reply_k_of_n: dict[str, int | None] = {"k": None, "n": None}
         self.starting = False  # a model start is under way (from the status events)
@@ -145,6 +146,7 @@ class Commands:
             self.running, self.running_args = name, args
             self.reply_k_of_n = {"k": None, "n": None}
             self.streamed, self.streamed_end, self.written = [], 0, None
+            self.streamed_parts = None
         self.paths = paths
 
         def tracked(event: dict[str, Any]) -> None:
@@ -153,10 +155,15 @@ class Commands:
                     at = self.streamed_end
                     self.streamed.append(event["text"])
                     self.streamed_end = at + len(event["text"])
+                    if "part" in event:
+                        parts = self.streamed_parts or {"reasoning": "", "answer": ""}
+                        parts[event["part"]] += event["text"]
+                        self.streamed_parts = parts
                 event = {**event, "at": at, "end": self.streamed_end}
             elif event["event"] == "reply_start":
                 with self.progress:
                     self.streamed, self.streamed_end, self.written = [], 0, None
+                    self.streamed_parts = None
                     self.reply_k_of_n = {"k": event["k"], "n": event["n"]}
             elif event["event"] == "status":
                 with self.progress:
@@ -189,7 +196,7 @@ class Commands:
             self.cancel_event = None
             with self.progress:  # done, or failed: /state reads what runs now
                 self.streamed, self.streamed_end, self.running = [], 0, None
-                self.written = None
+                self.written, self.streamed_parts = None, None
                 self.starting = False
                 self.step = None
             self.paths = False
@@ -211,9 +218,10 @@ class Commands:
             return self.running in {*REPLY_COMMANDS, "attach"} and not self.starting
 
     def call(self, emit: Emit, start: Callable[..., CallOutcome]) -> dict[str, Any]:
-        outcome = start(
-            on_text=lambda text: emit({"event": "text", "text": text}), cancel=self.cancel_event
-        )
+        def on_text(text: str, part: str | None) -> None:
+            emit({"event": "text", "text": text, **({"part": part} if part else {})})
+
+        outcome = start(on_text=on_text, cancel=self.cancel_event)
         reasoning = outcome.turn.reasoning if outcome.turn else None
         return {
             "call": outcome.record,
@@ -1356,6 +1364,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             }
         )
         reply_so_far, reply_end = "".join(c.streamed), c.streamed_end
+        reply_parts = dict(c.streamed_parts) if c.streamed_parts is not None else None
         written = c.written  # the reply's turn, once logged (it joins the turns soon after)
         model = model_state(c)
         reading = {"name": c.reading} if c.reading is not None else None
@@ -1363,6 +1372,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "running": running,
         "reply_so_far": reply_so_far,
         "reply_end": reply_end,
+        "reply_parts": reply_parts,
         "model": model,
         "start": c.start,
         "clarity": {"version": version("clarity-chat"), **client_git()},

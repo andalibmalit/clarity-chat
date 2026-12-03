@@ -288,6 +288,8 @@ There is no general "results may vary" notice. Replay flags the one case that ne
 
 **The IDs give the labels and the backend gives the words.** The markers are special tokens, so the IDs say exactly where each part starts, where the text can't: a reply's words can spell a marker. Each part's words are the text the backend sent with its IDs, so what you read is what the backend wrote, a character split across tokens included. The text check then compares each reasoning and answer span with its IDs decoded. It doesn't compare markers or what the rule can't place: llama.cpp writes some special tokens as text and Transformers doesn't, so no one decoding fits both, and such a span is flagged `unplaced_output` already. The rule never fails: what it can't place is kept as `other` and flagged, and goes in neither the turn nor a later prompt.
 
+**A reply streams by part.** Each piece the backend streams is labelled by its IDs, as the record's spans are, so the reasoning and the answer show apart as they arrive, and the terminal heads them "— reasoning —" and "— answer —". Marker text never shows, nor text the rule can't place: the record keeps it and the flag says so. Gemma 4's `thought` label waits until its newline arrives, so it never shows either. Transformers sends text without IDs, so there each part's text is its IDs decoded as they grow.
+
 **A control token hidden in any other model's reply is flagged.** The backends leave control tokens out of a reply's text, so a model with no known format could write one mid-reply and its text wouldn't show it. `control_tokens_in_output` marks that case on every model, the general net for the problem the split fixes for two formats; the call's `output_ids` show the token.
 
 ### Earlier reasoning

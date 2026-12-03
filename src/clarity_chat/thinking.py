@@ -127,6 +127,73 @@ def labels(fmt: Format, decode: Callable[[list[int]], str], ids: Iterable[int]) 
     return out + labeller.finish()
 
 
+class Stream:
+    """The reply's reasoning and answer as they arrive, from the pieces a backend streams.
+    `feed` and `finish` return `(part, text)` pairs to show; the text of a marker or an
+    `other` stretch is never among them. Joined by part, they are what `parts` gives the
+    whole reply's spans. `texts`: the backend sends each ID's text (a piece's text belongs to
+    its last ID, as `Result.token_texts` has it); otherwise each run is decoded as it grows."""
+
+    def __init__(self, fmt: Format, tokenizer: Any, texts: bool) -> None:
+        self.labeller, self.tokenizer, self.texts = (
+            Labeller(fmt, tokenizer.decode),
+            tokenizer,
+            texts,
+        )
+        self.waiting: list[tuple[int, str]] = []  # IDs fed but not labelled, with their texts
+        self.lead = ""  # text that came before any ID
+        self.kind = ""  # the current run's label; none before the first
+        self.run: list[int] = []  # its IDs, when decoded
+        self.shown = 0  # its decoded characters shown
+        self.reasoned = False  # a reasoning run has started
+
+    def feed(self, text: str, ids: list[int]) -> list[tuple[str, str]]:
+        if not ids:
+            if self.waiting:
+                self.waiting[-1] = (self.waiting[-1][0], self.waiting[-1][1] + text)
+                return []
+            if not self.kind:
+                self.lead += text
+                return []
+            return self._show(text) if self.texts else []
+        self.waiting += zip(ids, [""] * (len(ids) - 1) + [self.lead + text], strict=True)
+        self.lead = ""
+        return [
+            pair
+            for token in ids
+            for label in self.labeller.feed(token)
+            for pair in self._label(label)
+        ]
+
+    def finish(self) -> list[tuple[str, str]]:
+        out = [pair for label in self.labeller.finish() for pair in self._label(label)]
+        return out + self._flush()
+
+    def _label(self, label: str) -> list[tuple[str, str]]:
+        token, text = self.waiting.pop(0)
+        out: list[tuple[str, str]] = []
+        if label != self.kind:  # a new run, as `spans` cuts them; `parts` joins reasoning runs
+            out = self._flush()
+            if label == REASONING and self.reasoned:
+                out.append((REASONING, "\n\n"))
+            self.reasoned |= label == REASONING
+            self.kind, self.run, self.shown = label, [], 0
+        if self.texts:
+            return out + self._show(text)
+        self.run.append(token)
+        return out + self._show(decoded(self.tokenizer, self.run).rstrip("�"))
+
+    def _show(self, text: str) -> list[tuple[str, str]]:
+        """This run's new text: as sent, or (decoded) its text so far less what was shown."""
+        if not self.texts:
+            text, self.shown = text[self.shown :], max(self.shown, len(text))
+        return [(self.kind, text)] if text and self.kind in (REASONING, ANSWER) else []
+
+    def _flush(self) -> list[tuple[str, str]]:
+        """A decoded run's last characters, a split one included, as `split` decodes it."""
+        return [] if self.texts or not self.run else self._show(decoded(self.tokenizer, self.run))
+
+
 def spans(labels: list[str]) -> list[dict[str, Any]]:
     """Runs of one label: each `{"kind", "tokens": [start, end]}`, half-open, covering every
     ID once, in order."""
