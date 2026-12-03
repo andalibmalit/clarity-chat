@@ -147,12 +147,34 @@ const POLICY = window.trustedTypes
   ? window.trustedTypes.createPolicy("clarity", { createHTML: (html) => html })
   : null;
 
-function swap(element, html, prepare = null) {
+function swap(element, html, prepare = null, keep = null) {
   // The one place server HTML enters the page: parsed, then its nodes moved in. `prepare`
-  // sees the parsed nodes first (to set attributes, never to add HTML).
+  // sees the parsed nodes first (to set attributes, never to add HTML). `keep`, a box you're
+  // typing in, stays in the page if the new HTML has it, holding the same value, in the same
+  // place: taken out and put back, it would lose a selection made in it, which a script can't
+  // read or restore on a number box. Returns whether it was kept.
   const parsed = new DOMParser().parseFromString(POLICY ? POLICY.createHTML(html) : html, "text/html");
   if (prepare) prepare(parsed.body);
-  element.replaceChildren(...parsed.body.childNodes);
+  const twin = keep && parsed.getElementById(keep.id);
+  let [old, now] = [keep, twin];
+  while (now && now !== parsed.body && old !== element && now.tagName === old.tagName) {
+    [old, now] = [old.parentNode, now.parentNode];
+  }
+  if (!twin || old !== element || now !== parsed.body || twin.defaultValue !== keep.defaultValue) {
+    element.replaceChildren(...parsed.body.childNodes);
+    return false;
+  }
+  // Each element from the box up takes its new copy's attributes (but a section stays open or
+  // closed as you left it) and, around it, its new copy's other nodes.
+  for ([old, now] = [keep, twin]; old !== element; [old, now] = [old.parentNode, now.parentNode]) {
+    for (const attr of [...old.attributes]) if (!now.hasAttribute(attr.name) && attr.name !== "open") old.removeAttribute(attr.name);
+    for (const attr of [...now.attributes]) if (old.getAttribute(attr.name) !== attr.value && attr.name !== "open") old.setAttribute(attr.name, attr.value);
+    const around = [...now.parentNode.childNodes];
+    for (const node of [...old.parentNode.childNodes]) if (node !== old) node.remove();
+    old.before(...around.slice(0, around.indexOf(now)));
+    old.after(...around.slice(around.indexOf(now) + 1));
+  }
+  return true;
 }
 
 async function download() {
@@ -1571,27 +1593,18 @@ async function showPanel(name, params, opener) {
   const live = document.activeElement;
   const sameView = !opener && panelOf && panelOf.name === name && panelOf.params.call === params.call;
   const typing = sameView && live && live.matches("#panel .srow input.num") ? live : null;
+  // Kept, if the value in use hasn't changed: a box with an edit not yet sent, or one holding
+  // the value in use (selected to type over, say). Once sent, the redraw shows the value in
+  // use, so a refused value doesn't stay in the box to be sent again on leaving it.
+  const unsent = typing && "unsent" in typing.dataset;
+  const keep = typing && (unsent || typing.value === typing.defaultValue) ? typing : null;
   redrawing = true; // Chrome fires change on a focused box as it's removed: that isn't you
   try {
-    swap($("panel"), html);
+    // With the new copy's attributes (waiting or not), and still unsent, so the next redraw
+    // keeps it too.
+    if (swap($("panel"), html, null, keep) && unsent) keep.dataset.unsent = "";
   } finally {
     redrawing = false;
-  }
-  // Kept: a box with an edit not yet sent, or one holding the value in use (selected to type
-  // over, say). Once sent, the redraw shows the value in use, so a refused value doesn't stay
-  // in the box to be sent again on leaving it.
-  const unsent = typing && "unsent" in typing.dataset;
-  const twin = typing && (unsent || typing.value === typing.defaultValue) && $(typing.id);
-  if (twin && twin.tagName === typing.tagName && twin.defaultValue === typing.defaultValue) {
-    // The value in use hasn't changed, so the box you're typing in goes back in its new
-    // copy's place, with the new copy's attributes (waiting or not) and what you typed.
-    for (const attr of [...typing.attributes]) if (!twin.hasAttribute(attr.name)) typing.removeAttribute(attr.name);
-    for (const attr of [...twin.attributes]) typing.setAttribute(attr.name, attr.value);
-    if (unsent) typing.dataset.unsent = ""; // still unsent, so the next redraw keeps it too
-    twin.replaceWith(typing);
-    // The swap used up the browser's change event for what you typed, so Enter or leaving
-    // the box would send nothing: marked, the page sends it then (sendTyped).
-    if (typing.value !== typing.defaultValue) typing.dataset.typed = "";
   }
   for (const section of $("panel").querySelectorAll("details[data-key]")) {
     if (sections.has(section.dataset.key)) section.open = sections.get(section.dataset.key); // as left
@@ -1854,29 +1867,12 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   // A row sends /set when a slider is released, or on Enter in a box or leaving it.
   const input = event.target.closest("#panel input");
-  if (input && !redrawing && input !== typedSent) sendRow(input);
+  if (input && !redrawing) sendRow(input);
 });
-
-// A box a redraw kept while you typed in it (marked "typed" by showPanel) gets no change
-// event for what you'd typed, so Enter or leaving it sends that here, once.
-let typedSent = null; // the box just sent this way, should the browser fire change too
-function sendTyped(event) {
-  const box = event.target.closest?.("#panel .srow input.num[data-typed]");
-  if (!box || redrawing) return;
-  delete box.dataset.typed;
-  typedSent = box;
-  setTimeout(() => (typedSent = null), 0);
-  sendRow(box);
-}
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.isComposing) sendTyped(event);
-});
-document.addEventListener("focusout", sendTyped);
 
 function sendRow(input) {
   const box = input.type === "range" ? $(input.dataset.mirror) : input;
   delete box.dataset.unsent; // sent (or refused here): a redraw shows the value in use
-  delete box.dataset.typed;
   if (input.getAttribute("aria-disabled") === "true") {
     box.value = box.defaultValue; // it waits: back to the value in use, which a redraw keeps
     if (panelOf) showPanel(panelOf.name, panelOf.params); // not once Escape has closed it
