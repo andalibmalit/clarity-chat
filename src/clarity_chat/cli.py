@@ -422,6 +422,10 @@ def format_compare(result: dict[str, Any]) -> str:
     for pair in result["pairs"]:
         if pair["first_different_token"] is None:
             where = "identical"
+        elif pair.get("reasoning_differs"):
+            where = (
+                f"part at token {pair['first_different_token']}. These replies' reasoning differs"
+            )
         elif pair["prefix"]:
             where = f"agree until one stops, at token {pair['first_different_token']}"
         else:

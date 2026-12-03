@@ -1197,6 +1197,8 @@ def pair_note(pair: dict[str, Any]) -> str | None:
     """What a matched pair shows instead of a split marker, if anything."""
     if pair["first_different_token"] is None:
         return "the same text"
+    if pair.get("reasoning_differs"):
+        return "These replies' reasoning differs."
     return "the same until the shorter one ends" if pair["prefix"] else None
 
 

@@ -313,8 +313,9 @@ def run_batch(
                     warn(f"{call['call_id']} ({where}): flags: {', '.join(call['flags'])}")
                 for warning in outcome.warnings:
                     warn(warning)
-                replies[i, name, seed] = Reply(
-                    name, seed, call["call_id"], conversation.conversation_id, call["output_text"]
+                assert outcome.turn is not None  # a call that wasn't cancelled has its turn
+                replies[i, name, seed] = Reply(  # the turn's text: a thinking reply's answer
+                    name, seed, call["call_id"], conversation.conversation_id, outcome.turn.text
                 )
                 write(f"\r{len(replies)}/{total}")
     write("\n")

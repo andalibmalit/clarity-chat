@@ -1629,6 +1629,16 @@ class Session:
                 token = None if same else first_difference(a["output_ids"], b["output_ids"])
                 texts = (a["output_text"], b["output_text"])
                 shorter = min(len(a["output_ids"]), len(b["output_ids"]))
+                # A thinking reply is cut in its answer, and not when the reasoning differs.
+                thinking_pair = "thinking_format" in a or "thinking_format" in b
+                differs = replies[i].reasoning != replies[j].reasoning
+                answers = (replies[i].text, replies[j].text)
+                if token is None or thinking_pair and (differs or answers[0] == answers[1]):
+                    cut = None
+                elif thinking_pair:
+                    cut = first_difference(*answers)
+                else:
+                    cut = self._chars_before(b, token)
                 pairs.append(
                     {
                         "seed": replies[i].seed,
@@ -1640,11 +1650,11 @@ class Session:
                         "prefix": token is not None
                         and token >= shorter - 1
                         and (texts[1].startswith(texts[0]) or texts[0].startswith(texts[1])),
-                        "first_different_char": None
-                        if token is None
-                        else self._chars_before(b, token),
+                        "first_different_char": cut,
                     }
                 )
+                if thinking_pair:
+                    pairs[-1]["reasoning_differs"] = differs
         head = conversation.turns.get(conversation.head or "")
         again = None
         if head is not None and head.role == "assistant" and head.parent_id == message.turn_id:
