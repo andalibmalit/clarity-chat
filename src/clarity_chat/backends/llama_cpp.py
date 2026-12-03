@@ -1130,6 +1130,8 @@ class LlamaCppBackend:
             backend_settings["suppress_tokens"] = {"value": banned, "origin": "model file"}
         texts: list[str] = []
         ids: list[int] = []
+        pieces: list[str] = []  # each ID's text: a chunk's goes with its last ID
+        lead = ""  # text that came before any ID
 
         def partial(stop_type: str, flags: list[str]) -> Result:
             return Result(
@@ -1142,6 +1144,7 @@ class LlamaCppBackend:
                 request=logged_request,
                 backend_settings=backend_settings,
                 flags=flags,
+                token_texts=list(pieces),
             )
 
         final: dict[str, Any] | None = None
@@ -1184,7 +1187,15 @@ class LlamaCppBackend:
                         )
                     text = chunk.get("content", "")
                     texts.append(text)
-                    ids.extend(chunk.get("tokens", []))
+                    new = chunk.get("tokens", [])
+                    ids.extend(new)
+                    if new:
+                        pieces += [""] * (len(new) - 1) + [lead + text]
+                        lead = ""
+                    elif pieces:
+                        pieces[-1] += text
+                    else:
+                        lead += text
                     if text and on_text:
                         on_text(text)
                     if chunk.get("stop"):
@@ -1254,6 +1265,7 @@ class LlamaCppBackend:
             not_applied=[],
             flags=flags,
             checks=checks,
+            token_texts=pieces,
         )
 
     def check_n_ctx(self, running: bool) -> dict[str, Any]:

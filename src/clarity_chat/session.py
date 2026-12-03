@@ -22,7 +22,7 @@ from typing import Any, cast
 
 import jinja2
 
-from clarity_chat import steering
+from clarity_chat import steering, thinking
 from clarity_chat.backends import MODEL_ERRORS, Backend, BackendError, Result, start_args, typed
 from clarity_chat.documents import (
     EMBEDDER_MODEL,
@@ -144,6 +144,12 @@ from clarity_chat.replay import (
 from clarity_chat.resume import label_set_file, rebuild, settings_diff, what_differs
 
 CONTEXT_WARN_FRACTION = 0.8
+# A reply with reasoning and no answer: why there's none, by whether it hit the token limit.
+NO_ANSWER = (
+    "The reply ended without an answer.",
+    "The reply stopped at the token limit before its answer began. Raise max_tokens to leave "
+    "room for one.",
+)
 
 
 class ContextError(Exception):
@@ -356,6 +362,7 @@ class Conversation:
                 "role": role,
                 "origin": origin,
                 "text": text,
+                **({"reasoning": turn.reasoning} if turn.reasoning is not None else {}),
                 "call_id": turn.call_id,
                 **{k: v for k, v in extra.items() if k in ("regen_of", "edit_of") and v},
                 **turn.attached_fields(),
@@ -1969,6 +1976,7 @@ class Session:
                 "role": t.role,
                 "origin": t.origin,
                 "text": t.text,
+                **({"reasoning": t.reasoning} if t.reasoning is not None else {}),
                 "call_id": t.call_id,
                 "regen_of": t.regen_of,
                 "edit_of": t.edit_of,
@@ -2253,7 +2261,9 @@ class Session:
             )
         if prompt.special_in_content:
             record["flags"].append("special_tokens_in_content")
-        self._check_output(prompt.ids, result, server_prompt, record)
+        answer, reasoning = self._check_output(prompt.ids, result, server_prompt, record)
+        if reasoning is not None and not answer.strip() and result.stop_type != "cancelled":
+            warnings.append(NO_ANSWER[result.stop_type == "limit"])
         record["warnings"] = warnings
         # The call record names the reply's turn, and is written before the turn record.
         reply_id = new_id("turn")
@@ -2262,12 +2272,13 @@ class Session:
         reply = conversation.add_turn(
             "assistant",
             "model",
-            result.text,
+            answer,
             user_turn.turn_id,
             turn_id=reply_id,
             call_id=call_id,
             seed=values["seed"],
             regen_of=regen_of,
+            reasoning=reasoning,
         )
         conversation.head = reply.turn_id
         conversation.unanswered = conversation.resume_differ = None
@@ -2291,9 +2302,10 @@ class Session:
         server_prompt: str | None,
         record: dict[str, Any],
         tokenizer: Tokenizer | None = None,
-    ) -> None:
+    ) -> tuple[str, str | None]:
         """Checks that need the tokenizer: the server's decoding of the prompt, and whether
-        the text matches the output IDs."""
+        the text matches the output IDs. On a model with a thinking format, the reply is
+        split first, and its answer and reasoning (or None) returned; else its text."""
         tokenizer = tokenizer or self.tokenizer
         assert tokenizer is not None
         flags, checks = record["flags"], record["checks"]
@@ -2304,16 +2316,42 @@ class Session:
             if not ok:
                 checks["prompt_echo"].update(server=server_prompt, client=expected)
                 flags.append("check_failed:prompt_echo")
-        if not result.text.strip():
+        fmt, ids = thinking.format_of(tokenizer), result.token_ids
+        if fmt is None:
+            answer, reasoning, spans = result.text, None, []
+            end = ids[-1:] if result.stop_type == "eos" else []  # the end token isn't one
+            tok = tokenizer.tok
+            special = {i for i, t in tok.added_tokens_decoder.items() if t.special}
+            if (special | set(tok.all_special_ids)) & set(ids[: len(ids) - len(end)]):
+                flags.append("control_tokens_in_output")
+        else:
+            spans = thinking.split(fmt, tokenizer, ids, result.token_texts)
+            answer, reasoning = thinking.parts(spans)
+            record["thinking_format"], record["output_spans"] = fmt.name, spans
+            if any(span["kind"] == thinking.OTHER for span in spans):
+                flags.append("unplaced_output")
+        if not answer.strip():
             flags.append("empty_reply")
-        if result.stop_type in ("eos", "limit"):
-            decoded = tokenizer.tok.decode(
-                result.token_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False
-            )
+        if result.stop_type in ("eos", "limit") and fmt is None:
+            decoded = thinking.decoded(tokenizer, ids)
             if decoded != result.text:
                 # e.g. text llama-server held back as a possible stop string when the limit hit
                 flags.append("text_differs_from_ids")
                 record["decoded_output_text"] = decoded
+        elif result.stop_type in ("eos", "limit") and "incomplete_output_ids" not in flags:
+            # Span by span: a marker's text and an `other` span's are the backend's own
+            # rendering of special tokens, so only reasoning and the answer are compared.
+            words = (thinking.REASONING, thinking.ANSWER)
+            texts = [
+                thinking.decoded(tokenizer, ids[slice(*span["tokens"])])
+                if span["kind"] in words
+                else span["text"]
+                for span in spans
+            ]
+            if texts != [span["text"] for span in spans]:
+                flags.append("text_differs_from_ids")
+                record["decoded_output_text"] = "".join(texts)
+        return answer, reasoning
 
     # --- replay ---------------------------------------------------------------------------
 
@@ -2602,6 +2640,10 @@ class Session:
             call = state.calls.get(t.get("call_id") or "")
             seed = call["settings"]["seed"]["value"] if call else None
             attached = checked_attachments(t)  # a missing field: KeyError, refused
+            if "reasoning" in t:  # Clarity writes it as text, and leaves it out when none
+                if not isinstance(t["reasoning"], str):
+                    raise TypeError("a turn's reasoning that isn't text isn't one Clarity writes")
+                attached["reasoning"] = t["reasoning"]
             if text_mode and attached:
                 raise TypeError("a text-mode chat's turn with documents isn't one Clarity writes")
             conversation.turns[t["turn_id"]] = Turn(

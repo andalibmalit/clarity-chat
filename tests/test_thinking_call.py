@@ -14,10 +14,12 @@ from typing import Any
 import pytest
 
 from clarity_chat import thinking
+from clarity_chat.backends.llama_cpp import LlamaCppBackend
 from clarity_chat.commands import Commands
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import ConfigError, load_server_config
 from clarity_chat.session import Session
 from tests.conftest import TOY_TEMPLATE, build_tokenizer
+from tests.fake_llama import fake_llama, startup
 from tests.fakes import FakeBackend
 
 LIMIT = "The reply stopped at the token limit before its answer began. Raise max_tokens to leave room for one."  # noqa: E501
@@ -64,7 +66,7 @@ class Altered(FakeBackend):
         return result
 
 
-# --- state 7: reasoning and an answer
+# --- reasoning and an answer
 
 
 def test_a_harmony_reply_is_split_into_reasoning_and_answer(fetched_root, harmony_tokenizer):
@@ -149,7 +151,7 @@ def test_an_answer_whose_text_differs_from_its_ids_is_flagged(
     assert "Made-up answer." in record["output_text"]
 
 
-# --- states 8 and 9: reasoning and no answer
+# --- reasoning and no answer
 
 
 def test_a_reply_that_hit_the_limit_while_reasoning_says_so(fetched_root, harmony_tokenizer):
@@ -197,7 +199,7 @@ def test_a_reply_with_no_reasoning_and_no_answer_has_no_sentence(fetched_root, g
     assert outcome.warnings == []
 
 
-# --- state 10: text the rule can't place
+# --- text the rule can't place
 
 
 @pytest.mark.parametrize("written", [True, False], ids=["tool tokens as text", "no text"])
@@ -216,7 +218,7 @@ def test_a_gemma_tool_call_after_an_answer_is_unplaced(fetched_root, gemma_token
     assert outcome.warnings == []
 
 
-# --- state 11: cancelled while reasoning
+# --- cancelled while reasoning
 
 
 def test_a_reply_cancelled_while_reasoning_keeps_it(fetched_root, gemma_tokenizer):
@@ -233,7 +235,7 @@ def turn_reasoning(session: Session) -> str | None:
     return records(session, "turn")[-1].get("reasoning")
 
 
-# --- state 12: a character split across IDs
+# --- a character split across IDs
 
 
 def test_a_character_split_across_ids_reads_whole(fetched_root, gemma_tokenizer):
@@ -251,7 +253,7 @@ def test_a_character_split_across_ids_reads_whole(fetched_root, gemma_tokenizer)
     assert "Made-up crème." in sent and "�" not in sent
 
 
-# --- state 13: no format, and a control token in the reply
+# --- no format, and a control token in the reply
 
 
 def test_a_control_token_in_a_reply_with_no_format_is_flagged(fetched_root, tmp_path):
@@ -262,7 +264,7 @@ def test_a_control_token_in_a_reply_with_no_format_is_flagged(fetched_root, tmp_
     assert "thinking_format" not in outcome.record
 
 
-# --- states 14, 14a, 14b: as today
+# --- as today: no format, or Gemma 4 with no thought
 
 
 def test_a_model_with_no_format_writes_today_s_records(fetched_root, chat_tokenizer):
@@ -288,7 +290,7 @@ def test_a_gemma_reply_with_no_thought_reads_as_today(fetched_root, gemma_tokeni
     assert outcome.record["flags"] == [] and outcome.warnings == []
 
 
-# --- branches and resume (state 29)
+# --- branches and resume
 
 
 def test_regen_edit_and_switch_keep_each_reply_s_reasoning(fetched_root, gemma_tokenizer):
@@ -352,3 +354,46 @@ def test_a_reply_with_no_ids_texts_is_split_by_decoding(gemma_tokenizer):
         ("marker", "<turn|>"),
     ]
     assert thinking.parts(spans) == ("Made-up answer.", "Made-up reasoning.")
+
+
+# --- on the llama.cpp backend: each chunk's text beside its ID
+
+
+def chunked(tokenizer, before: bool):
+    """llama-server's chunks: one ID each with its text, the end token's with none, and no
+    chunk for an ID that leaves a character split. `before`: the first ID's text comes in
+    a chunk of its own, with no ID, just before it."""
+
+    def chunks(text: str, ids: list[int]) -> list[dict[str, Any]]:
+        out, given = [], 0
+        for i, token in enumerate(ids):
+            now = tokenizer.decode(ids[: i + 1])
+            if now.endswith("\ufffd"):
+                continue
+            end = tokenizer.tok.convert_ids_to_tokens(token) == "<turn|>"
+            out.append({"content": "" if end else now[given:], "tokens": [token]})
+            given = len(now)
+        if before:
+            out[:1] = [{"content": out[0]["content"], "tokens": []}, {**out[0], "content": ""}]
+        return out
+
+    return chunks
+
+
+@pytest.mark.parametrize("before", [False, True], ids=["with its ID", "before its ID"])
+def test_llama_cpp_keeps_each_chunk_s_text_beside_its_id(
+    monkeypatch, fetched_root, gemma_tokenizer, before
+):
+    reply = "<|channel>thought\nMade-up café.<channel|>Made-up crème."
+    seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, gemma_tokenizer, [reply])
+    seen["chunks"] = chunked(gemma_tokenizer, before)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)  # ty: ignore[invalid-argument-type]
+    try:
+        outcome = session.say("Hello")
+    finally:
+        session.close()
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up crème.", "Made-up café.")
+    assert outcome.record["output_text"] == reply
+    assert "incomplete_output_ids" in outcome.record["flags"]
+    assert kinds(outcome.record)[0] == ("marker", "<|channel>thought\n")

@@ -11,7 +11,8 @@ Two headings are Clarity's own, used when they apply:
 ### Added
 - A quantized model file is flagged where you choose a profile. `models.toml` takes `quantization` on a `gguf` entry, and `as_released = true` beside it when that's the format the maker released. The picker and `/profiles` in a terminal chat head Gemma 4 E4B "quantized (Q4_0)", with "Its weights differ from the official release." under it; each call's record logs the keys in `model`, and `/profiles` rows carry them.
 - A steered call logs the model its vector was made on, as `vector_made_on`, from the record `clarity vector make` wrote beside the vector; a vector without its record logs why that isn't known. When that model isn't the one that answered, as with one click's vector on Gemma's Q4_0 file, a line under the reply says so, in the terminal and on the page.
-- `gpt-oss-20b` in `models.toml`: OpenAI's reasoning model, as ggml-org's GGUF of the released MXFP4 weights, on llama.cpp only. Two profiles: `gpt-oss-20b`, and `gemma-4-e4b-think`, Gemma 4 E4B with thinking on. For now a reply's text holds the reasoning and the answer together, gpt-oss's with its markers. `clarity fetch gpt-oss-20b` downloads 12.1 GB.
+- `gpt-oss-20b` in `models.toml`: OpenAI's reasoning model, as ggml-org's GGUF of the released MXFP4 weights, on llama.cpp only. Two profiles: `gpt-oss-20b`, and `gemma-4-e4b-think`, Gemma 4 E4B with thinking on. `clarity fetch gpt-oss-20b` downloads 12.1 GB.
+- A thinking model's reply is split into its reasoning and its answer. On gpt-oss and Gemma 4, the reply's turn holds the answer as its text and the reasoning apart, as `reasoning`; the next prompt holds the answer alone. The call record adds `thinking_format` and `output_spans`, every output ID labelled marker, reasoning, answer or other. Two flags: `unplaced_output`, for part of a reply that is neither reasoning nor answer, such as a tool call; and `control_tokens_in_output`, for a control token in another model's reply that its text doesn't show. A reply with reasoning and no answer says why. `empty_reply` looks at the answer, and the text check compares the reasoning and answer span by span.
 - `clarity setup --steering` also installs torch and fetches `gemma-4-e4b-official`, what one click needs for Gemma, with both sizes in setup's one question. Plain `clarity setup` is unchanged.
 
 ### Changed
@@ -24,6 +25,9 @@ Two headings are Clarity's own, used when they apply:
 - In the page's Settings, a value refused after the panel closed, as Escape on a box sends it, or after another view replaced it, as clicking a reply's Details from the box does, shows as a notice. It went under its row in a panel you couldn't see.
 - When Steer a model's draft fails its check after you've closed the view, the notice adds where the draft is: "The draft is the last reply in your open chat."
 - The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. A null `prompt`, `generation_settings` or `timings` fails its check too, where it was skipped or lost the reply. The reference lists the ten fields llama-server doesn't report.
+
+### Output may change
+- On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.
 
 ### Migration
 - A profile of your own on a chat template that writes today's date needs `template_date`, or its chat doesn't start. A chat already logged on such a template can be read, replayed and exported, but takes no new message: start a new chat on a profile with the key.

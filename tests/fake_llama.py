@@ -245,6 +245,7 @@ def fake_llama(
     A start whose argv has a control vector has `vector_lines` in `seen["cvec"]`'s mode
     ("loads" unless set) in place of `LOADED`, then `seen["after"]` if a test set it, and calls
     `seen["during_start"]` if a test set it. Each start's argv is in `seen["argv"]`.
+    `seen["chunks"]`, if a test sets it, gives a reply's chunks before the final one.
     `seen["final"]`, if a test sets it, is called with each reply's final chunk to change it,
     and `seen["props"]` with what /props would return, to return what it does instead (or
     raise). `seen["reads"]` lists the endpoints asked, in order."""
@@ -307,7 +308,11 @@ def fake_llama(
         }
         if seen.get("final"):  # a test's change to the final chunk, as a server might send it
             seen["final"](final)
-        chunks = [{"content": text, "tokens": ids}, final]
+        # One chunk for the whole reply, or a test's own (`seen["chunks"](text, ids)`).
+        chunks = (
+            seen["chunks"](text, ids) if seen.get("chunks") else [{"content": text, "tokens": ids}]
+        )
+        chunks.append(final)
         return Stream(["data: " + dumps(chunk) for chunk in chunks])
 
     dumps = json.dumps

@@ -282,6 +282,14 @@ There is no general "results may vary" notice. Replay flags the one case that ne
 
 **Not attempted:** identical output across machines, builds or backends; llama.cpp's experimental batch-invariant kernels, which fix a variation Clarity's single-slot setup doesn't have; and a determinism guarantee for the Transformers backend on Apple GPUs, which PyTorch doesn't provide. The live tests check that case instead.
 
+## Thinking models
+
+**A thinking model's reply is split into reasoning and an answer, by its token IDs.** gpt-oss and Gemma 4 write their reasoning first, between marker tokens, and their templates expect only the answer back in the next prompt. Clarity labels each output ID as a marker, reasoning, answer or other, by the format the tokenizer's special tokens name (harmony or gemma4), not by a list of models, so another size or a fine-tune is split too. The turn keeps the answer as its text and the reasoning apart, and the next prompt holds the answer alone. The call record keeps the spans, so nothing is lost.
+
+**The IDs give the labels and the backend gives the words.** The markers are special tokens, so the IDs say exactly where each part starts, where the text can't: a reply's words can spell a marker. Each part's words are the text the backend sent with its IDs, so what you read is what the backend wrote, a character split across tokens included. The text check then compares each reasoning and answer span with its IDs decoded. It doesn't compare markers or what the rule can't place: llama.cpp writes some special tokens as text and Transformers doesn't, so no one decoding fits both, and such a span is flagged `unplaced_output` already. The rule never fails: what it can't place is kept as `other` and flagged, and goes in neither the turn nor a later prompt.
+
+**A control token hidden in any other model's reply is flagged.** The backends leave control tokens out of a reply's text, so a model with no known format could write one mid-reply and its text wouldn't show it. `control_tokens_in_output` marks that case on every model, the general net for the problem the split fixes for two formats; the call's `output_ids` show the token.
+
 ## The web layer
 
 **The page is a view of the same command table.** Every action and every read goes through the commands the terminal and `--json` use, so the web interface can't do or show something a script can't. One worker thread owns the session: commands queue and run in order, as with `--json`; the ones the table lets run during another (`state`, `cancel`, `chats`, `profiles`, and `settings`, `prompt` and `pairs` during a reply) don't wait.

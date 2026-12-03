@@ -140,10 +140,29 @@ def spans(labels: list[str]) -> list[dict[str, Any]]:
 
 
 def split(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[dict[str, Any]]:
-    """The reply's spans, each with its text."""
-    return []
+    """The reply's spans, each with its `text`: a marker's IDs decoded with special tokens
+    shown; another span's text as the backend sent it beside its IDs (`texts`, one per ID),
+    or decoded without special tokens when the backend sent none."""
+    out = spans(labels(fmt, tokenizer.decode, ids))
+    for span in out:
+        part = slice(*span["tokens"])
+        if span["kind"] == MARKER:
+            span["text"] = tokenizer.decode(ids[part])
+        elif texts:
+            span["text"] = "".join(texts[part])
+        else:
+            span["text"] = decoded(tokenizer, ids[part])
+    return out
+
+
+def decoded(tokenizer: Any, ids: list[int]) -> str:
+    """These IDs' text with no special token in it, as the text check compares."""
+    return tokenizer.tok.decode(ids, skip_special_tokens=True, clean_up_tokenization_spaces=False)
 
 
 def parts(spans: list[dict[str, Any]]) -> tuple[str, str | None]:
-    """The answer, and the reasoning or None."""
-    return "", None
+    """The answer, and the reasoning or None: several reasoning messages are joined with a
+    blank line. Text that is neither goes in neither."""
+    answer = "".join(s["text"] for s in spans if s["kind"] == ANSWER)
+    reasoning = [s["text"] for s in spans if s["kind"] == REASONING]
+    return answer, "\n\n".join(reasoning) if reasoning else None

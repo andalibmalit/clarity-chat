@@ -214,7 +214,12 @@ class Commands:
         outcome = start(
             on_text=lambda text: emit({"event": "text", "text": text}), cancel=self.cancel_event
         )
-        return {"call": outcome.record, "warnings": outcome.warnings}
+        reasoning = outcome.turn.reasoning if outcome.turn else None
+        return {
+            "call": outcome.record,
+            "warnings": outcome.warnings,
+            **({"reasoning": reasoning} if reasoning is not None else {}),
+        }
 
 
 def target(c: Commands, args: str) -> tuple[dict[str, Any] | None, str]:
