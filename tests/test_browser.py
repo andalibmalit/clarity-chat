@@ -987,6 +987,21 @@ def test_settings_change_a_value_go_back_and_a_refusal(clarity, page):
     assert page.evaluate("document.activeElement.dataset.action") == "settings"
 
 
+def test_a_value_refused_as_settings_closes_shows_as_a_notice(clarity, page):
+    """Escape with a value typed and not sent sends it as the panel closes. A refusal can't
+    show under its row, which is hidden, so it shows above the message box."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    open_settings(page)
+    page.fill("#set-top_p", "1.5")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#panel")
+    page.wait_for_selector("#notice [role=alert]", timeout=5_000)
+    assert page.text_content("#notice [role=alert]") == (
+        "! top_p must be a number from 0 to 1, got 1.5."
+    )
+
+
 def test_settings_wait_while_a_reply_is_written(clarity, page):
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")

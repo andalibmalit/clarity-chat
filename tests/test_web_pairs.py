@@ -760,6 +760,24 @@ def test_a_draft_again_that_fails_still_shows_its_drafter(steer_page):
     assert 'data-pick="drafter" aria-pressed="true"' in drafters, "not the draft chat's drafter"
 
 
+def test_a_failed_draft_again_seen_from_another_chat_offers_the_default_drafter(steer_page):
+    """Draft again's drafter is the model of the chat it ended on. Seen from another chat,
+    that model isn't known, so Draft with offers the default, as before any click, and not
+    the open chat's profile."""
+    client, _, server = steer_page
+    pressed = r'data-action="steer-drafter" data-pick="([^"]+)" aria-pressed="true"'
+    default = re.findall(pressed, steer_part(raw_view(client).text))
+    assert default == ["chat"]
+    unchecked = 'description = "Made up."\nauthor = "a test", made up\n'
+    server.replies[:] = [unchecked, unchecked]
+    assert "error" in post(client, "steer", f"brief chat chat\n{DESCRIPTION}").json()
+    assert "result" in post(client, "regen").json()  # Draft again: the reply, then the chain
+    assert "error" in post(client, "steer", "brief chat").json()
+    assert post(client, "profile", "drafter").json()["result"]  # another chat
+    part = steer_part(raw_view(client).text)
+    assert re.findall(pressed, part) == default, "the open chat's profile offered as drafter"
+
+
 def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monkeypatch):
     client, root, _ = steer_page
     stub = StubMake(root, hold="read")

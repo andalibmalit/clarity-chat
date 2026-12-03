@@ -952,6 +952,26 @@ def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: 
     assert page.locator("#notice [role=alert]").count() == 1
 
 
+def test_a_failed_draft_with_the_view_closed_says_where_the_draft_is(steer_clarity, page):  # noqa: F811, E501
+    """The notice says the draft is in the open chat, and nothing of the view's buttons,
+    which aren't on screen."""
+    redirect, _, _, stub = steer_clarity
+    sentence = "The draft didn't pass the check, so nothing was made: made up."
+    click = stub(hold="check", fail=("check", sentence))
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the check held")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#pairs")
+    click.go.set()
+    page.wait_for_selector("#notice [role=alert]")
+    assert page.text_content("#notice [role=alert]") == (
+        f"! {sentence} The draft is the last reply in your open chat."
+    )
+
+
 def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F811
     redirect, _, _, stub = steer_clarity
     click = stub(hold="make")
