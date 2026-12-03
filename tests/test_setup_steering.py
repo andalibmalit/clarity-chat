@@ -1,0 +1,252 @@
+"""`clarity setup --steering`: setup, then what one click needs (torch, through the `hf`
+extra, and the maker's official weights), with both sizes in setup's one question. On
+setup's fakes (tests/test_setup.py): nothing here downloads or runs uv."""
+
+from __future__ import annotations
+
+import json
+import shlex
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from clarity_chat import setup as clarity_setup
+from clarity_chat import steer
+from clarity_chat.models import lock_entry, source_weights, write_lock_entry
+from clarity_chat.profiles import ConfigError, load_models
+from clarity_chat.setup import GIB, SIZES, Mac
+from tests.fakes import FakeRunner
+from tests.test_setup import MAC, Says, done_root, made, question
+
+OFFICIAL = "gemma-4-e4b-official"  # one click's maker, under a made-up repo
+OFFICIAL_ENTRY = f"""
+[{OFFICIAL}]
+route = "safetensors"
+repo = "test/official"
+revision = "0123456789abcdef0123456789abcdef01234567"
+tokenizer_repo = "test/official"
+tokenizer_revision = "0123456789abcdef0123456789abcdef01234567"
+"""
+WEIGHTS = 16_000_000_000  # the shipped models.lock's size for the official weights
+TORCH = (150 * 10**6, 700 * 10**6)  # the hf extra: what it downloads, what it keeps
+UV = "/Users/made-up/.local/bin/uv"
+SYNC = [UV, "sync", "--locked", "--inexact", "--no-dev", "--extra", "hf"]
+INSTALLING = f"Installing torch for the Transformers backend: {steer.SYNC} …"
+TORCH_DONE = "torch for the Transformers backend: already done."
+NOTE = (
+    "This Mac has 16 GB of memory. Making a vector for Gemma takes about 15 GB, so it may "
+    "not finish."
+)
+
+
+class Both(Says):
+    """Says, with each question in `lines` too, so their order shows."""
+
+    def ask(self, prompt: str) -> str:
+        self.lines.append(f"? {prompt}")
+        return super().ask(prompt)
+
+
+class Fetch:
+    """models.fetch for the official weights: records each name, then leaves the files and
+    the local lock entry a real fetch would, at sizes of their own."""
+
+    def __init__(self, says: Says | None = None) -> None:
+        self.names: list[str] = []
+        self.says = says
+
+    def __call__(self, root: Path, model: Any, server: Any) -> dict[str, Any]:
+        self.names.append(model.name)
+        if self.says is not None:
+            self.says.lines.append(f"fetched {model.name}")
+        return fetched(root)
+
+
+def fetched(root: Path) -> dict[str, Any]:
+    folder = root / "models" / "official"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "model.safetensors").write_bytes(b"fake")
+    entry = {
+        **load_models(root)[OFFICIAL].to_json(),
+        "source_dir": "models/official",
+        "source_files": [{"file": "model.safetensors", "size": 4, "sha256": "0" * 64}],
+    }
+    write_lock_entry(root, OFFICIAL, entry)
+    return entry
+
+
+@pytest.fixture
+def official(root, monkeypatch):
+    """The official entry in models.toml and its size in the shipped models.lock, and
+    torch not installed."""
+    with (root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(OFFICIAL_ENTRY)
+    shipped = {
+        "schema_version": 1,
+        "models": {
+            OFFICIAL: {
+                "name": OFFICIAL,
+                "source_dir": "models/official",
+                "source_files": [
+                    {"file": "model.safetensors", "size": WEIGHTS, "sha256": "0" * 64}
+                ],
+            }
+        },
+    }
+    (root / "models.lock").write_text(json.dumps(shipped), encoding="utf-8")
+    monkeypatch.setattr(steer, "torch_installed", lambda: False)
+    return root
+
+
+@pytest.fixture
+def steering(official):
+    """`official`, with setup's own steps already done."""
+    return done_root(official)
+
+
+def with_steering(root: Path, state: Any, **kw: Any) -> clarity_setup.Setup:
+    """A Setup on fakes that also sets up one click, as `--steering` makes it."""
+    setup = made(root, state=state, uv=UV, **kw)
+    setup.steering = OFFICIAL  # ty: ignore[unresolved-attribute]
+    return setup
+
+
+def folder(root: Path) -> str:
+    return f"~/{root.name}"  # the home folder is root's parent here
+
+
+def test_the_question_adds_torch_and_the_official_weights(steering):
+    root, state = steering
+    says = Says(answers=["n"])
+    with_steering(root, state, says=says).go()
+    assert says.asked == [question(TORCH[0] + WEIGHTS, TORCH[1] + WEIGHTS, folder(root))]
+
+
+@pytest.mark.parametrize("done", ["torch", "weights"])
+def test_a_step_already_done_says_so_and_leaves_the_question_the_other(steering, monkeypatch, done):
+    root, state = steering
+    if done == "torch":
+        monkeypatch.setattr(steer, "torch_installed", lambda: True)
+        sizes = (WEIGHTS, WEIGHTS)
+    else:
+        fetched(root)
+        sizes = TORCH
+    says, run, fetch = Says(), FakeRunner(), Fetch()
+    with_steering(root, state, says=says, run=run, fetch=fetch).go()
+    assert says.asked == [question(*sizes, folder(root))]
+    if done == "torch":
+        assert TORCH_DONE in says.lines and fetch.names == [OFFICIAL]
+        assert SYNC not in [argv[: len(SYNC)] for argv in run.argvs]
+    else:
+        assert f"{OFFICIAL}: already done." in says.lines and fetch.names == []
+
+
+def test_both_done_asks_nothing_and_says_each_is_done(steering, monkeypatch):
+    root, state = steering
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    fetched(root)
+    says, fetch = Says(answers=[]), Fetch()
+    with_steering(root, state, says=says, fetch=fetch).go()
+    assert says.asked == [] and fetch.names == []
+    assert TORCH_DONE in says.lines and f"{OFFICIAL}: already done." in says.lines
+
+
+def test_the_steps_run_in_order_each_said_before_it_runs(steering):
+    root, state = steering
+    says, run = Both(), FakeRunner()
+    run.effects[UV] = lambda argv: says.lines.append("ran uv sync")
+    with_steering(root, state, says=says, run=run, fetch=Fetch(says)).go()
+    syncs = [argv for argv in run.argvs if argv[0] == UV]
+    assert syncs == [[*SYNC, "--directory", str(root)]]  # in this folder, as one click says
+    steps = [line for line in says.lines if not line.startswith("Made Clarity.command")]
+    assert steps[:-1] == [
+        f"? {question(TORCH[0] + WEIGHTS, TORCH[1] + WEIGHTS, folder(root))}",
+        "llama.cpp's source: already done.",
+        "llama-server: already done.",
+        INSTALLING,
+        "ran uv sync",
+        "torch is installed.",
+        f"fetched {OFFICIAL}",
+    ]
+    assert steps[-1].startswith("Setup is done.")
+
+
+@pytest.mark.parametrize("no", ["n", "no"])
+def test_no_downloads_nothing(steering, no):
+    root, state = steering
+    says, run, fetch = Says(answers=[no]), FakeRunner(), Fetch()
+    with_steering(root, state, says=says, run=run, fetch=fetch).go()
+    assert [argv for argv in run.argvs if argv[0] == UV] == [] and fetch.names == []
+    assert says.lines[-1:] == ["Setup stopped. Nothing was downloaded."]
+
+
+def test_at_16_gb_the_memory_sentence_comes_before_the_question(steering):
+    root, state = steering
+    says = Both(answers=["n"])
+    with_steering(root, state, says=says, mac=Mac("Darwin", "arm64", 16 * GIB, MAC.free)).go()
+    asked = question(TORCH[0] + WEIGHTS, TORCH[1] + WEIGHTS, folder(root))
+    assert says.lines[:2] == [NOTE, f"? {asked}"]
+    says = Both(answers=["n"])
+    with_steering(root, state, says=says).go()  # 32 GB
+    assert NOTE not in says.lines
+
+
+def test_a_failed_sync_stops_before_the_fetch_and_a_second_run_goes_on(steering):
+    root, state = steering
+    run, fetch = FakeRunner([(1, "Resolved 90 packages\nerror: made-up failure\n")]), Fetch()
+    try:
+        with_steering(root, state, run=run, fetch=fetch).go()
+        said = "no refusal"
+    except ConfigError as e:
+        said = str(e)
+    assert said == (
+        "Installing torch failed: error: made-up failure. Run the same command again: it goes "
+        "on from there."
+    )
+    assert fetch.names == []
+    again = Fetch()
+    with_steering(root, state, fetch=again).go()
+    assert again.names == [OFFICIAL]
+
+
+def test_afterwards_one_click_finds_the_official_weights(steering):
+    """What one click's check reads, the Transformers backend's weights, is there, and setup
+    counts it as done the next time."""
+    root, state = steering
+    fetch = Fetch()
+    with_steering(root, state, fetch=fetch).go()
+    assert fetch.names == [OFFICIAL]
+    assert source_weights(root, lock_entry(root, load_models(root)[OFFICIAL])).is_dir()
+    says = Says(answers=["n"])
+    with_steering(root, state, says=says).go()
+    assert says.asked == [question(*TORCH, folder(root))]  # torch is still the fake's "no"
+
+
+def test_plain_setup_asks_and_says_nothing_of_steering(steering):
+    root, state = steering
+    says, run = Says(answers=[]), FakeRunner()
+    made(root, state=state, says=says, run=run, uv=UV).go()
+    assert says.asked == [] and [argv for argv in run.argvs if argv[0] == UV] == []
+    assert not any("torch" in line or OFFICIAL in line for line in says.lines)
+
+
+def test_the_flag_reaches_setup(official, monkeypatch, capsys):
+    import io
+
+    from clarity_chat import cli
+
+    root = official
+    monkeypatch.setattr(clarity_setup, "this_mac", lambda r: MAC)
+    monkeypatch.setattr(clarity_setup, "SETUP_MODELS", ())
+    monkeypatch.setenv("UV", UV)
+    monkeypatch.setattr("sys.stdin", io.StringIO("n\n"))
+    try:
+        code = cli.main(["--root", str(root), "setup", "--steering"])
+    except SystemExit as e:  # an unknown flag
+        code = e.code
+    assert code == 0
+    out = capsys.readouterr().out
+    total = f"{(SIZES['source'][0] + SIZES['build'][0] + TORCH[0] + WEIGHTS) / 1e9:.1f}"
+    assert f"Setup will download about {total} GB" in out
+    assert shlex.join(SYNC[1:]) not in out  # "no": nothing ran
