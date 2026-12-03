@@ -617,11 +617,11 @@ def test_each_taken_name_carries_the_path_the_click_names(steer_page):
     assert "data-paths='" in line, "Steer can't say which path a taken name holds"
     paths = json.loads(html.unescape(line.split("data-paths='")[1].split("'")[0]))
     assert paths == {
-        "brief": "local/pairs/{name}.toml",
-        "hf": "profiles/{name}-chat.toml",
-        "plain": "local/vectors/{name}-hf-chat.json",
-        "terse": "local/profiles/{name}-chat.toml",
-    }
+        "brief": "local/pairs/brief.toml",
+        "hf": "profiles/hf-chat.toml",
+        "plain": "local/vectors/plain-hf-chat.json",
+        "terse": "local/profiles/terse-chat.toml",
+    }, "a taken name doesn't carry the path of the file found"
     said = html.unescape(line.split('data-said="')[1].split('"')[0])
     assert said == "{path} exists. Choose another name: one click never replaces a file."
 
@@ -630,8 +630,12 @@ def test_a_taken_name_is_compared_in_lower_case(steer_page):
     client, root, _ = steer_page
     (root / "local" / "pairs").mkdir(parents=True, exist_ok=True)
     (root / "local" / "pairs" / "Brief.toml").write_text("", encoding="utf-8")
-    taken = ready(steer_part(raw_view(client).text)).split('data-taken="')[1].split('"')[0]
+    line = ready(steer_part(raw_view(client).text))
+    taken = line.split('data-taken="')[1].split('"')[0]
     assert taken == "brief hf", "Brief.toml doesn't take brief, which /steer refuses on a Mac"
+    paths = json.loads(html.unescape(line.split("data-paths='")[1].split("'")[0]))
+    # The file as found: on a disk that tells case apart, the name typed isn't the file's.
+    assert paths["brief"] == "local/pairs/Brief.toml", "the wait names a file that isn't there"
 
 
 @pytest.mark.parametrize("folder", ["pairs", "vectors", "profiles"])

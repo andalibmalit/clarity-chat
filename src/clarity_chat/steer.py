@@ -280,26 +280,23 @@ def taken(path: str) -> str:
 def taken_names(root: Path, maker: str, target: str) -> dict[str, str]:
     """The names one click with a drafter refuses as taken for this maker and target: a
     pairs file, a vector or its record, or the steered profile, none of which it replaces.
-    Each maps to the path the click names in its refusal, the first it checks, with
-    "{name}" for the name. In lower case, since a Mac's disk takes Brief.toml for
-    brief.toml; read through no link, as the click writes through none."""
+    Each maps to the file found, in the order the click checks them, so the page names
+    the one the click would. In lower case, since a Mac's disk takes Brief.toml for
+    brief.toml; the path keeps the file's own case. Read through no link, as the click
+    writes through none."""
     for folder in ("pairs", "vectors", "profiles"):
         mk.local_folder(root, folder)
     found: dict[str, str] = {}
 
-    def add(folder: Path, suffix: str, path: str) -> None:
+    def add(folder: Path, suffix: str) -> None:
         for p in sorted(folder.glob(f"*{suffix}")):
-            found.setdefault(p.name.removesuffix(suffix).lower(), path)
+            found.setdefault(p.name.removesuffix(suffix).lower(), p.relative_to(root).as_posix())
 
-    add(root / "local" / "pairs", ".toml", "local/pairs/{name}.toml")
+    add(root / "local" / "pairs", ".toml")
     for suffix in (".gguf", ".json"):
-        add(
-            root / "local" / "vectors",
-            f"-{maker}{suffix}",
-            f"local/vectors/{{name}}-{maker}{suffix}",
-        )
+        add(root / "local" / "vectors", f"-{maker}{suffix}")
     for folder in ("profiles", "local/profiles"):
-        add(root / folder, f"-{target}.toml", f"{folder}/{{name}}-{target}.toml")
+        add(root / folder, f"-{target}.toml")
     return dict(sorted(found.items()))
 
 
