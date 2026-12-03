@@ -343,6 +343,8 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
         "steered": False,
         "local": False,
         "fetched": True,
+        "quantization": None,
+        "as_released": False,
         "error": None,
     }
     assert by_name["mine"]["local"] and by_name["mine"]["description"] == "Made up."
