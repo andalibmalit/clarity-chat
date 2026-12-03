@@ -83,13 +83,41 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
             "table."
         )
     if len(found) > 1:
-        a, b = sorted(path for path, _ in found)[:2]
-        raise ConfigError(
-            f"Two profiles can make {target.name}'s vector: {a} and {b} both read the same "
-            f"prompt as {target.name}. Clarity needs exactly one, so move one of them out of "
-            "its folder."
-        )
+        raise ConfigError(too_many_makers(target.name, sorted(path for path, _ in found)))
     return found[0][1]
+
+
+def too_many_makers(target: str, paths: list[str]) -> str:
+    """The refusal for more than one maker, naming them all. When one is shipped, the ones
+    to move are yours in local/profiles/, since moving a shipped file would change the
+    install."""
+    n = len(paths)
+    count = (
+        ("Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")[n - 2] if n < 10 else n
+    )
+
+    def listed(names: list[str]) -> str:
+        return f"{', '.join(names[:-1])} and {names[-1]}"
+
+    shipped = [path for path in paths if path.startswith("profiles/")]
+    yours = [path for path in paths if path not in shipped]
+    if len(shipped) == 1:
+        move = (
+            f"{yours[0]} out of its folder"
+            if len(yours) == 1
+            else f"{listed(yours)} out of their folder"
+        )
+    else:
+        move = (
+            "one of them out of its folder"
+            if n == 2
+            else "all but one of them out of their folders"
+        )
+    return (
+        f"{count} profiles can make {target}'s vector: {listed(paths)} "
+        f"{'both' if n == 2 else 'all'} read the same prompt as {target}. Clarity needs "
+        f"exactly one, so move {move}."
+    )
 
 
 def steered_description(vector: str, pairs: str, maker: str, description: str) -> str:

@@ -164,8 +164,21 @@ def test_two_makers_are_refused_by_name(tmp_path):
     assert refusal(lambda: find(root, "smol-chat")) == (
         "Two profiles can make smol-chat's vector: local/profiles/my-smol.toml and "
         "profiles/smol-chat-hf.toml both read the same prompt as smol-chat. Clarity needs exactly "
-        "one, so move one of them out of its folder."
-    )
+        "one, so move local/profiles/my-smol.toml out of its folder."
+    ), "the refusal lets you move a shipped profile"
+
+
+def test_three_makers_are_all_named_and_the_shipped_one_stays(tmp_path):
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    write(root / "local" / "profiles" / "my-smol.toml", hf)
+    write(root / "local" / "profiles" / "your-smol.toml", hf)
+    assert refusal(lambda: find(root, "smol-chat")) == (
+        "Three profiles can make smol-chat's vector: local/profiles/my-smol.toml, "
+        "local/profiles/your-smol.toml and profiles/smol-chat-hf.toml all read the same prompt "
+        "as smol-chat. Clarity needs exactly one, so move local/profiles/my-smol.toml and "
+        "local/profiles/your-smol.toml out of their folder."
+    ), "the refusal doesn't name every profile, or lets you move a shipped one"
 
 
 @pytest.mark.parametrize(
