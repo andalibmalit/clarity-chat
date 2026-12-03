@@ -252,6 +252,28 @@ def test_a_final_chunk_with_no_prompt_fails_prompt_echo(llama):
     assert record["output_text"] == " ok"
 
 
+@pytest.mark.parametrize(
+    ("key", "check"),
+    [
+        ("prompt", "prompt_echo"),
+        ("generation_settings", "settings_echo"),
+        ("timings", "no_cache_reuse"),
+    ],
+)
+def test_a_null_from_the_server_fails_its_check_and_keeps_the_reply(llama, key, check):
+    """A server's reply is untrusted input: null where a value goes fails that value's
+    check, rather than counting as present or raising and losing the reply."""
+    session, seen = llama
+    seen["final"] = lambda final: final.update({key: None})
+    try:
+        record = session.say("Hello there").record
+        flags, text = record["flags"], record["output_text"]
+    except Exception as e:  # noqa: BLE001 - shown in the assertion: the reply was lost
+        flags, text = [f"raised {type(e).__name__}: {e}"], None
+    assert f"check_failed:{check}" in flags
+    assert text == " ok"
+
+
 def test_a_plain_call_on_the_fake_server_fails_no_check(llama):
     session, _ = llama
     record = session.say("Hello there").record
