@@ -1,0 +1,195 @@
+"""A thinking model's reply as it streams: each `text` event says which part its text is,
+`reasoning` or `answer`, and no event carries a marker's or a header's text. Joined by part,
+the events are the turn's reasoning and answer, and `/state` gives the text so far by part.
+
+The fake backend streams each ID with its text as llama-server does (tests/fakes.py), on
+made-up tokenizers that hold each format's markers (tests/conftest.py); the words are made up.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from clarity_chat.backends.llama_cpp import LlamaCppBackend
+from clarity_chat.cli import ChatLoop
+from clarity_chat.commands import Commands
+from clarity_chat.profiles import load_server_config
+from tests.conftest import GEMMA_MARKERS, HARMONY_MARKERS
+from tests.fake_llama import fake_llama, startup
+from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, chunked, records
+
+# Each reply's shape, as S1's labels cover them; the fake adds the end token.
+HARMONY_SHAPES = {
+    "reasoning then the answer": HARMONY_REPLY,
+    "two reasoning messages": (
+        "<|channel|>analysis<|message|>First.<|end|><|start|>assistant<|channel|>analysis"
+        "<|message|>Second.<|end|><|start|>assistant<|channel|>final<|message|>Done."
+    ),
+    "reasoning to a recipient": (
+        "<|channel|>analysis to=functions.zap<|message|>{}<|end|>"
+        "<|start|>assistant<|channel|>final<|message|>Made-up answer."
+    ),
+    "text before any channel": "Zip.<|channel|>final<|message|>Zap.",
+    "cut in a header": "<|channel|>analy",
+    "cut in the reasoning": "<|channel|>analysis<|message|>Made-up reas",
+}
+GEMMA_SHAPES = {
+    "a thought block then the answer": GEMMA_REPLY,
+    "no block": "Made-up answer.",
+    "a block that isn't a thought": "<|channel>notes\nZorp.<channel|>Teal.",
+    "two blocks": "<|channel>thought\nOne.<channel|>Two.<|channel>thought\nThree.<channel|>Four.",
+    "a block never closed": "<|channel>thought\nMade-up reas",
+    "a tool call after the answer": "Teal.<|tool_call>call:zap{}<tool_call|>",
+}
+# Text no event may hold: each marker's, the header words around them, and Gemma's label.
+NEVER = (*HARMONY_MARKERS, *GEMMA_MARKERS, "analysis", "final", "assistant", "thought", "to=")
+
+
+def texts(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [e for e in events if e["event"] == "text"]
+
+
+def by_part(events: list[dict[str, Any]], part: str) -> str:
+    return "".join(e["text"] for e in texts(events) if e.get("part") == part)
+
+
+def last_turn(session) -> tuple[str, str]:
+    """The last reply's answer and reasoning ("" for none), as its turn logged them."""
+    turn = records(session, "turn")[-1]
+    return turn["text"], turn.get("reasoning") or ""
+
+
+@pytest.mark.parametrize(
+    ("tokenizer", "reply"),
+    [("harmony_tokenizer", r) for r in HARMONY_SHAPES.values()]
+    + [("gemma_tokenizer", r) for r in GEMMA_SHAPES.values()],
+    ids=[*HARMONY_SHAPES, *GEMMA_SHAPES],
+)
+def test_the_events_by_part_are_the_turn_s_reasoning_and_answer(
+    fetched_root, request, tokenizer, reply
+):
+    session, _ = chat(fetched_root, request.getfixturevalue(tokenizer), [reply])
+    events: list[dict[str, Any]] = []
+    Commands(session).run("say", "Hello", events.append)
+    answer, reasoning = last_turn(session)
+    assert (by_part(events, "answer"), by_part(events, "reasoning")) == (answer, reasoning)
+    said = [e["text"] for e in texts(events)]
+    assert {e.get("part") for e in texts(events)} <= {"reasoning", "answer"}
+    assert [t for t in said if any(word in t for word in NEVER)] == []
+    assert all(t for t in said)  # no empty event
+
+
+def test_a_model_with_no_format_sends_today_s_text_events(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, [" Made-up answer."])
+    events: list[dict[str, Any]] = []
+    Commands(session).run("say", "Hello", events.append)
+    assert {tuple(sorted(e)) for e in texts(events)} == {("at", "end", "event", "text")}
+    assert "".join(e["text"] for e in texts(events)) == " Made-up answer."
+
+
+def test_state_mid_reasoning_has_the_reasoning_so_far(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    c = Commands(session)
+    seen: list[dict[str, Any]] = []
+
+    def on_event(event):
+        if event["event"] == "text" and not seen:
+            seen.append({"event": event, "state": c.run("state", "", lambda e: None)})
+
+    c.run("say", "Hello", on_event)
+    first, state = seen[0]["event"], seen[0]["state"]
+    assert first.get("part") == "reasoning" and first["text"] == "M"
+    assert state.get("reply_parts") == {"reasoning": "M", "answer": ""}
+    assert state["reply_end"] == first["end"]
+
+
+@pytest.mark.parametrize("command", ["say Hi", "regen 2"])
+def test_a_page_that_reads_state_mid_reply_joins_each_part_exactly(
+    fetched_root, gemma_tokenizer, command
+):
+    """Wherever the page reads /state, it draws the last reply's two parts exactly: each from
+    the snapshot's part plus that part's events at or past reply_end, or from the reply's own
+    events if it began after the snapshot."""
+    reply = "<|channel>thought\nOne two.<channel|>Three four."
+    session, backend = chat(fetched_root, gemma_tokenizer, [])
+    c = Commands(session)
+    if command.startswith("regen"):
+        backend.replies = [reply]
+        c.run("say", "Hi", lambda e: None)
+    joined_some = False
+    for moment in range(1, 40):
+        backend.replies = [reply, reply]
+        events: list[dict[str, Any]] = []
+        seen: dict[str, Any] = {}
+
+        def on_event(event, moment=moment, events=events, seen=seen):
+            events.append(event)
+            if event["event"] == "text" and len(texts(events)) == moment and not seen:
+                seen.update(state=c.run("state", "", lambda e: None), index=len(events))
+
+        name, _, args = command.partition(" ")
+        c.run(name, args, on_event)
+        if not seen:
+            continue  # the reply had fewer pieces than this moment
+        snapshot, after = seen["state"], events[seen["index"] :]
+        starts = [i for i, e in enumerate(after) if e["event"] == "reply_start"]
+        if starts:  # the last reply began after the snapshot
+            parts = {"reasoning": by_part(after[starts[-1] :], "reasoning")}
+            parts["answer"] = by_part(after[starts[-1] :], "answer")
+        else:
+            end = snapshot["reply_end"]
+            tail = [e for e in texts(after) if e["at"] >= end]
+            so_far = snapshot.get("reply_parts") or {}
+            parts = {p: so_far.get(p, "") + by_part(tail, p) for p in ("reasoning", "answer")}
+        assert (parts["answer"], parts["reasoning"]) == last_turn(session), (command, moment)
+        joined_some = True
+    assert joined_some
+
+
+def test_a_cancel_mid_reasoning_keeps_what_streamed(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    c = Commands(session)
+    events: list[dict[str, Any]] = []
+
+    def on_event(event):
+        events.append(event)
+        if by_part(events, "reasoning") == "Made":
+            c.run("cancel", "", lambda e: None)
+
+    result = c.run("say", "Hello", on_event)
+    assert result["call"]["stop_type"] == "cancelled"
+    assert last_turn(session) == ("", by_part(events, "reasoning"))
+    assert by_part(events, "reasoning").startswith("Made") and by_part(events, "answer") == ""
+
+
+def test_the_terminal_heads_the_reasoning_and_the_answer(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY, "Plain answer."])
+    output: list[str] = []
+    loop = ChatLoop(session, "chat", read=lambda default: "", write=output.append)
+    loop.handle("Hello")
+    shown = "".join(output)
+    assert "— reasoning —\nMade-up reasoning.\n— answer —\nMade-up answer.\n" in shown
+    output.clear()
+    loop.handle("And?")  # a reply with no reasoning reads as on any other model
+    assert "Plain answer.\n" in "".join(output) and "—" not in "".join(output)
+
+
+@pytest.mark.parametrize("before", [False, True], ids=["with its ID", "before its ID"])
+def test_llama_cpp_streams_each_chunk_by_its_id_s_part(
+    monkeypatch, fetched_root, gemma_tokenizer, before
+):
+    reply = "<|channel>thought\nMade-up café.<channel|>Made-up crème."
+    seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, gemma_tokenizer, [reply])
+    seen["chunks"] = chunked(gemma_tokenizer, before)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)  # ty: ignore[invalid-argument-type]
+    events: list[dict[str, Any]] = []
+    try:
+        Commands(session).run("say", "Hello", events.append)
+    finally:
+        session.close()
+    assert (by_part(events, "answer"), by_part(events, "reasoning")) == last_turn(session)
+    assert last_turn(session) == ("Made-up crème.", "Made-up café.")
+    assert [t for t in (e["text"] for e in texts(events)) if any(w in t for w in NEVER)] == []
