@@ -9,6 +9,7 @@ sits outside `request`, so replay neither compares nor copies it. Made-up text o
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 import pytest
@@ -16,6 +17,7 @@ import pytest
 from clarity_chat import steering, web
 from clarity_chat.cli import ChatLoop
 from clarity_chat.logs import read_records
+from tests.test_documents_security import finishes
 from tests.test_steering import sha, steer_root, steered
 
 RECORD = "local/vectors/calm.json"  # beside steer_root's calm.gguf
@@ -124,6 +126,33 @@ def test_a_record_over_the_limit_isn_t_read(session, monkeypatch):
     monkeypatch.setattr(steering, "RECORD_BYTES", size - 1, raising=False)
     call = steered_call(session, steered(session.root))
     assert call.get("vector_made_on") == {"unknown": f"{RECORD} is over 64 MB"}
+
+
+def test_a_record_linked_from_outside_the_project_is_never_read(session, tmp_path):
+    """The record gets the vector's own check: inside the project folder after links."""
+    if os.name == "nt":
+        pytest.skip("symlinks need privileges on Windows")
+    outside = tmp_path / "outside.json"  # a record that would name a maker, were it read
+    outside.write_text(json.dumps(made(session)), encoding="utf-8")
+    (session.root / RECORD).symlink_to(outside)
+    call = steered_call(session, steered(session.root))
+    assert call.get("vector_made_on") == {"unknown": f"{RECORD} is outside the project folder"}
+
+
+def test_a_record_that_isn_t_a_regular_file_is_never_read(session):
+    """A FIFO (a folder on Windows, which has none) where the record goes: made_on returns at
+    once, rather than waiting on the FIFO for a writer that never comes."""
+    record = session.root / RECORD
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(record)
+    else:
+        record.mkdir()
+    vector = sha((session.root / "local" / "vectors" / "calm.gguf").read_bytes())
+    done, result = finishes(
+        lambda: steering.made_on(session.root, "local/vectors/calm.gguf", vector)
+    )
+    assert done, "made_on waited on the FIFO"
+    assert result == {"unknown": f"{RECORD} isn't a regular file"}
 
 
 def test_an_unsteered_call_and_one_at_strength_0_have_no_key(session):
