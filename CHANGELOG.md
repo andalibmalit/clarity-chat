@@ -10,6 +10,8 @@ Two headings are Clarity's own, used when they apply:
 
 ## [0.4.9] - 2026-12-02
 
+Live tests on an M2 Max (macOS), 2026-12-02, every tier at commit `1b84bea` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 267 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 36 passed, `-m olmo` 14 passed and `-m llama` 5 passed.
+
 ### Added
 - `clarity vector make` reads a plain list of pairs: `[[pair]]` tables, each with a message, and a system message and an opening if you want them. Each is text, or a table with a positive and a negative side, so a pair's sides can differ in the message or the opening too. A pair without a system message uses the profile's. The record says `"form": "list"`.
 - `/pairs` lists the pairs files in `local/pairs/` and the profiles a make can use. `/pairs NAME` checks one file as `make` would, and `/pairs NAME PROFILE` shows each prompt as that profile would send it. It reads by name, never through a link, and changes nothing. `/profiles` gives each profile's `mode`.
