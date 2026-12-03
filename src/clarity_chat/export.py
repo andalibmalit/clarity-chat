@@ -227,13 +227,15 @@ def export_call(
     turns: dict[str, dict[str, Any]],
     annotations: dict[str, list[dict[str, Any]]],
 ) -> dict[str, Any]:
-    path = path_to(turns, call["turn_id"])
+    path, reply = path_to(turns, call["turn_id"]), turns[call["turn_id"]]
     spans = call.get("message_spans")
     if spans is None:  # logged before v0.2.1
         spans = derive_spans(session, call, [turns[t] for t in path[:-1]])
     return {
         "type": "call",
         **{k: call.get(k) for k in CALL_FIELDS},
+        **{k: call[k] for k in ("thinking_format", "output_spans") if k in call},
+        **({"reasoning": reply["reasoning"]} if "reasoning" in reply else {}),
         "edit_of": turns.get(call["parent_id"], {}).get("edit_of"),  # on the message
         "path": path,
         "cancelled": call.get("stop_type") == "cancelled",

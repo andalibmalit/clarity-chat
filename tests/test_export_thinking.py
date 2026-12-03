@@ -21,13 +21,20 @@ from tests.test_export import GOLDEN, read_export
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, records
 
 REPLY = {"harmony_tokenizer": HARMONY_REPLY, "gemma_tokenizer": GEMMA_REPLY}
+# A reply with no reasoning: harmony's answer is a final message, Gemma's needs no marker.
+PLAIN = {
+    "harmony_tokenizer": "<|channel|>final<|message|>No thought.",
+    "gemma_tokenizer": "No thought.",
+}
 FORMAT = {"harmony_tokenizer": "harmony", "gemma_tokenizer": "gemma4"}
 SPLIT = ("thinking_format", "output_spans", "reasoning")
 
 
 def thinking_chat(root, request, tokenizer):
     """A reply with reasoning, then one with none."""
-    session, _ = chat(root, request.getfixturevalue(tokenizer), [REPLY[tokenizer], "No thought."])
+    session, _ = chat(
+        root, request.getfixturevalue(tokenizer), [REPLY[tokenizer], PLAIN[tokenizer]]
+    )
     session.say("Hello")
     session.say("And?")
     assert session.conversation is not None
@@ -69,7 +76,8 @@ def test_inspect_s_reply_is_the_reasoning_then_the_answer(fetched_root, request,
     session, log = thinking_chat(fetched_root, request, tokenizer)
     from inspect_ai.model import ContentReasoning, ContentText
 
-    first, second = read_inspect(session, log)
+    samples = {s.metadata["call_id"]: s for s in read_inspect(session, log)}
+    first, second = (samples[c["call_id"]] for c in records(session, "call"))
     for sample in (first, second):
         reply = sample.messages[-1]
         assert sample.output.choices[0].message.content == reply.content

@@ -343,6 +343,8 @@ def sample(
         ChatMessageAssistant,
         ChatMessageSystem,
         ChatMessageUser,
+        ContentReasoning,
+        ContentText,
         ModelOutput,
     )
     from inspect_ai.scorer import Score
@@ -404,9 +406,12 @@ def sample(
         if isinstance(spans, list)
         else []
     )
-    reply = ChatMessageAssistant(
-        id=f"{call_id}-{len(messages)}", content=row["output_text"], model=model
-    )
+    # On a model with a thinking format, the reply's answer, after its reasoning if it has any.
+    answer = turns[row["turn_id"]]["text"] if "thinking_format" in row else row["output_text"]
+    content: Any = answer
+    if "reasoning" in row:
+        content = [ContentReasoning(reasoning=row["reasoning"]), ContentText(text=answer)]
+    reply = ChatMessageAssistant(id=f"{call_id}-{len(messages)}", content=content, model=model)
     reason = STOP_REASONS.get(row["stop_type"], "unknown")
     if row["stop_type"] == "limit":
         reason = next((LIMIT_REASONS[f] for f in row["flags"] if f in LIMIT_REASONS), "unknown")
@@ -423,7 +428,7 @@ def sample(
         scores={
             "mark": Score(
                 value=", ".join(labels) or "unmarked",
-                answer=row["output_text"],
+                answer=answer,
                 explanation="\n\n".join(note["text"] for note in row["notes"]) or None,
                 metadata={"marks": row["marks"], "notes": row["notes"]},
             )
