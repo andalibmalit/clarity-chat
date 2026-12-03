@@ -205,6 +205,7 @@ class Turn:
     framing_origin: str | None = None
     placement: str | None = None
     found: dict[str, Any] | None = None  # a searched message's (v0.3.2)
+    reasoning: str | None = None  # a reply's reasoning, on a model with a thinking format
 
     @property
     def content(self) -> str:

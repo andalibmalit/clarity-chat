@@ -1,0 +1,354 @@
+"""A call on a model with a thinking format: the reply split into reasoning and answer, on
+the record and the turn, and the checks that follow from the split.
+
+The fake backend streams each ID with its text as llama-server does (tests/fakes.py), on
+made-up tokenizers that hold each format's markers (tests/conftest.py). The replies' shapes
+are gpt-oss's and Gemma 4's on llama.cpp; the words are made up.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from clarity_chat import thinking
+from clarity_chat.commands import Commands
+from clarity_chat.profiles import ConfigError
+from clarity_chat.session import Session
+from tests.conftest import TOY_TEMPLATE, build_tokenizer
+from tests.fakes import FakeBackend
+
+LIMIT = "The reply stopped at the token limit before its answer began. Raise max_tokens to leave room for one."  # noqa: E501
+NO_ANSWER = "The reply ended without an answer."
+
+# gpt-oss: an analysis message, then the final one; the fake ends it with <|return|>.
+HARMONY_REPLY = (
+    "<|channel|>analysis<|message|>Made-up reasoning.<|end|>"
+    "<|start|>assistant<|channel|>final<|message|>Made-up answer."
+)
+# Gemma 4: a thought block, then the answer; the fake ends it with <turn|>.
+GEMMA_REPLY = "<|channel>thought\nMade-up reasoning.<channel|>Made-up answer."
+
+
+def quiet(event: dict) -> None:
+    pass
+
+
+def chat(root, tokenizer, replies: list[str], backend: FakeBackend | None = None):
+    backend = backend or FakeBackend(replies, tokenizer=tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    session.new_conversation("chat")
+    session.set_setting("max_tokens", "400")
+    return session, backend
+
+
+def records(session: Session, kind: str) -> list[dict[str, Any]]:
+    assert session.conversation is not None
+    lines = session.conversation.log.path.read_text(encoding="utf-8").splitlines()
+    return [r for r in map(json.loads, lines) if r.get("type") == kind]
+
+
+def kinds(record: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(span["kind"], span["text"]) for span in record.get("output_spans", [])]
+
+
+class Altered(FakeBackend):
+    """Writes the answer's capital A as a lower-case a: text that really differs from its IDs."""
+
+    def complete(self, *args, **kwargs):
+        result = super().complete(*args, **kwargs)
+        result.token_texts = [text.replace("A", "a") for text in result.token_texts]
+        result.text = "".join(result.token_texts)
+        return result
+
+
+# --- state 7: reasoning and an answer
+
+
+def test_a_harmony_reply_is_split_into_reasoning_and_answer(fetched_root, harmony_tokenizer):
+    session, _ = chat(fetched_root, harmony_tokenizer, [HARMONY_REPLY])
+    outcome = session.say("Hello")
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up answer.", "Made-up reasoning.")
+    record = outcome.record
+    assert record.get("thinking_format") == "harmony"
+    assert kinds(record) == [
+        ("marker", "<|channel|>analysis<|message|>"),
+        ("reasoning", "Made-up reasoning."),
+        ("marker", "<|end|><|start|>assistant<|channel|>final<|message|>"),
+        ("answer", "Made-up answer."),
+        ("marker", "<|return|>"),
+    ]
+    spans = record.get("output_spans", [])
+    assert spans and spans[0]["tokens"][0] == 0
+    assert spans[-1]["tokens"][1] == len(record["output_ids"])
+    assert all(a["tokens"][1] == b["tokens"][0] for a, b in zip(spans, spans[1:], strict=False))
+    assert record["output_text"] == HARMONY_REPLY  # the backend's text, markers and all
+    assert record["flags"] == []
+    turn = records(session, "turn")[-1]
+    assert (turn["text"], turn.get("reasoning")) == ("Made-up answer.", "Made-up reasoning.")
+
+
+def test_a_gemma_reply_is_split_into_reasoning_and_answer(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    outcome = session.say("Hello")
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up answer.", "Made-up reasoning.")
+    assert outcome.record.get("thinking_format") == "gemma4"
+    assert kinds(outcome.record) == [
+        ("marker", "<|channel>thought\n"),
+        ("reasoning", "Made-up reasoning."),
+        ("marker", "<channel|>"),
+        ("answer", "Made-up answer."),
+        ("marker", "<turn|>"),
+    ]
+    assert outcome.record["flags"] == []
+
+
+def test_two_reasoning_messages_join_with_a_blank_line(fetched_root, harmony_tokenizer):
+    reply = (
+        "<|channel|>analysis<|message|>First.<|end|><|start|>assistant<|channel|>analysis"
+        "<|message|>Second.<|end|><|start|>assistant<|channel|>final<|message|>Done."
+    )
+    session, _ = chat(fetched_root, harmony_tokenizer, [reply])
+    outcome = session.say("Hello")
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Done.", "First.\n\nSecond.")
+
+
+def test_the_next_prompt_holds_the_answer_and_not_the_reasoning(fetched_root, gemma_tokenizer):
+    session, backend = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY, "Again."])
+    session.say("Hello")
+    session.say("And?")
+    sent = gemma_tokenizer.decode(backend.calls[-1]["token_ids"])
+    assert "<assistant>Made-up answer.</s>" in sent
+    assert "reasoning" not in sent
+
+
+def test_the_reply_s_result_and_history_carry_the_reasoning(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    result = Commands(session).run("say", "Hello", quiet)
+    assert result.get("reasoning") == "Made-up reasoning."
+    reply = session.history()[-1]
+    assert (reply["text"], reply.get("reasoning")) == ("Made-up answer.", "Made-up reasoning.")
+    assert "reasoning" not in session.history()[-2]  # the message
+
+
+# --- the text check, span by span
+
+
+@pytest.mark.parametrize("reply", [HARMONY_REPLY, GEMMA_REPLY], ids=["harmony", "gemma4"])
+def test_an_answer_whose_text_differs_from_its_ids_is_flagged(
+    fetched_root, harmony_tokenizer, gemma_tokenizer, reply
+):
+    tokenizer = harmony_tokenizer if reply == HARMONY_REPLY else gemma_tokenizer
+    backend = Altered([reply.replace("answer", "Answer")], tokenizer=tokenizer)
+    session, _ = chat(fetched_root, tokenizer, [], backend)
+    record = session.say("Hello").record
+    assert "text_differs_from_ids" in record["flags"]
+    assert "Made-up Answer." in record.get("decoded_output_text", "")
+    assert "Made-up answer." in record["output_text"]
+
+
+# --- states 8 and 9: reasoning and no answer
+
+
+def test_a_reply_that_hit_the_limit_while_reasoning_says_so(fetched_root, harmony_tokenizer):
+    session, _ = chat(fetched_root, harmony_tokenizer, [HARMONY_REPLY])
+    session.set_setting("max_tokens", "40")
+    outcome = session.say("Hello")
+    assert outcome.record["stop_type"] == "limit"
+    assert outcome.turn.text == ""
+    assert outcome.turn.reasoning and "Made-up reasoning.".startswith(outcome.turn.reasoning)
+    assert "empty_reply" in outcome.record["flags"]
+    assert "text_differs_from_ids" not in outcome.record["flags"]
+    assert LIMIT in outcome.warnings and LIMIT in outcome.record["warnings"]
+
+
+def test_a_harmony_tool_call_ends_without_an_answer(fetched_root, harmony_tokenizer):
+    reply = (
+        "<|channel|>analysis<|message|>Made-up reasoning.<|end|><|start|>assistant"
+        "<|channel|>commentary to=functions.made_up <|constrain|>json<|message|>{}"
+    )
+    backend = FakeBackend([reply], tokenizer=harmony_tokenizer)
+    backend.end = "<|call|>"
+    session, _ = chat(fetched_root, harmony_tokenizer, [], backend)
+    outcome = session.say("Hello")
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("", "Made-up reasoning.")
+    assert ("other", "{}") in kinds(outcome.record)
+    assert kinds(outcome.record)[-1] == ("marker", "<|call|>")
+    assert {"empty_reply", "unplaced_output"} <= set(outcome.record["flags"])
+    assert "text_differs_from_ids" not in outcome.record["flags"]
+    assert NO_ANSWER in outcome.warnings
+
+
+def test_a_gemma_reply_that_ends_after_its_thought_says_so(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, ["<|channel>thought\nMade-up.<channel|>"])
+    outcome = session.say("Hello")
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("", "Made-up.")
+    assert outcome.record["flags"] == ["empty_reply"]
+    assert outcome.warnings == [NO_ANSWER]
+
+
+def test_a_reply_with_no_reasoning_and_no_answer_has_no_sentence(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [" "])
+    outcome = session.say("Hello")
+    assert outcome.turn.reasoning is None
+    assert outcome.record["flags"] == ["empty_reply"]
+    assert outcome.warnings == []
+
+
+# --- state 10: text the rule can't place
+
+
+@pytest.mark.parametrize("written", [True, False], ids=["tool tokens as text", "no text"])
+def test_a_gemma_tool_call_after_an_answer_is_unplaced(fetched_root, gemma_tokenizer, written):
+    reply = GEMMA_REPLY + "<|tool_call>call:made_up{}<tool_call|>"
+    backend = FakeBackend([reply], tokenizer=gemma_tokenizer)
+    backend.end = "<|tool_response>"
+    if not written:
+        backend.textless |= {"<|tool_call>", "<tool_call|>"}
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)
+    outcome = session.say("Hello")
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up answer.", "Made-up reasoning.")
+    other = [text for kind, text in kinds(outcome.record) if kind == "other"]
+    assert other == ["<|tool_call>call:made_up{}<tool_call|>" if written else "call:made_up{}"]
+    assert outcome.record["flags"] == ["unplaced_output"]
+    assert outcome.warnings == []
+
+
+# --- state 11: cancelled while reasoning
+
+
+def test_a_reply_cancelled_while_reasoning_keeps_it(fetched_root, gemma_tokenizer):
+    session, backend = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    backend.cancel_after = len("<|channel>thought\nMade-up")
+    outcome = session.say("Hello")
+    assert outcome.record["stop_type"] == "cancelled"
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("", "Made-up")
+    assert turn_reasoning(session) == "Made-up"
+    assert outcome.warnings == []
+
+
+def turn_reasoning(session: Session) -> str | None:
+    return records(session, "turn")[-1].get("reasoning")
+
+
+# --- state 12: a character split across IDs
+
+
+def test_a_character_split_across_ids_reads_whole(fetched_root, gemma_tokenizer):
+    reply = "<|channel>thought\nMade-up café.<channel|>Made-up crème."
+    session, backend = chat(fetched_root, gemma_tokenizer, [reply, "Again."])
+    backend.split_characters = True
+    outcome = session.say("Hello")
+    record = outcome.record
+    assert "incomplete_output_ids" in record["flags"]
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up crème.", "Made-up café.")
+    assert "�" not in json.dumps(records(session, "call")[-1], ensure_ascii=False)
+    assert "�" not in json.dumps(records(session, "turn")[-1], ensure_ascii=False)
+    session.say("And?")
+    sent = gemma_tokenizer.decode(backend.calls[-1]["token_ids"])
+    assert "Made-up crème." in sent and "�" not in sent
+
+
+# --- state 13: no format, and a control token in the reply
+
+
+def test_a_control_token_in_a_reply_with_no_format_is_flagged(fetched_root, tmp_path):
+    tokenizer = build_tokenizer(tmp_path, True, True, TOY_TEMPLATE, ("<|weird|>",))
+    session, _ = chat(fetched_root, tokenizer, ["Made-up<|weird|> answer."])
+    outcome = session.say("Hello")
+    assert "control_tokens_in_output" in outcome.record["flags"]
+    assert "thinking_format" not in outcome.record
+
+
+# --- states 14, 14a, 14b: as today
+
+
+def test_a_model_with_no_format_writes_today_s_records(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, ["Made-up answer."])
+    outcome = session.say("Hello")
+    assert outcome.record["flags"] == []  # its end token isn't a control token in the reply
+    assert not {"thinking_format", "output_spans"} & set(records(session, "call")[-1])
+    assert "reasoning" not in records(session, "turn")[-1]
+    assert outcome.turn.reasoning is None
+    assert "reasoning" not in Commands(session).run("say", "Again", quiet)
+
+
+@pytest.mark.parametrize("end", ["<turn|>", "<eos>"])
+def test_a_gemma_reply_with_no_thought_reads_as_today(fetched_root, gemma_tokenizer, end):
+    backend = FakeBackend(["Made-up answer."], tokenizer=gemma_tokenizer)
+    backend.end = end
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)
+    outcome = session.say("Hello")
+    assert outcome.record.get("thinking_format") == "gemma4"
+    assert kinds(outcome.record) == [("answer", "Made-up answer."), ("marker", end)]
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up answer.", None)
+    assert "reasoning" not in records(session, "turn")[-1]
+    assert outcome.record["flags"] == [] and outcome.warnings == []
+
+
+# --- branches and resume (state 29)
+
+
+def test_regen_edit_and_switch_keep_each_reply_s_reasoning(fetched_root, gemma_tokenizer):
+    replies = [GEMMA_REPLY.replace("reasoning", f"reasoning {i}") for i in range(3)]
+    session, _ = chat(fetched_root, gemma_tokenizer, replies)
+    first = session.say("Hello").turn
+    second = session.regen().turn
+    third = session.edit("Hello again").turn
+    assert [t.reasoning for t in (first, second, third)] == [
+        f"Made-up reasoning {i}." for i in range(3)
+    ]
+    turn, _ = session.switch(first.turn_id)
+    assert turn.reasoning == "Made-up reasoning 0."
+    assert session.history()[-1].get("reasoning") == "Made-up reasoning 0."
+
+
+def test_resume_rebuilds_each_turn_s_reasoning(fetched_root, gemma_tokenizer):
+    replies = [GEMMA_REPLY, "Made-up, no thought.", GEMMA_REPLY.replace("answer", "end")]
+    session, _ = chat(fetched_root, gemma_tokenizer, replies)
+    for text in ("One", "Two", "Three"):
+        session.say(text)
+    assert session.conversation is not None
+    log, before = session.conversation.log.path, session.history()
+    session.new_conversation("chat")
+    record = session.resume(log)
+    assert record["render"] is None or record["render"]["identical"], record["render"]
+    after = session.history()
+    assert [t.get("reasoning") for t in after] == [t.get("reasoning") for t in before]
+    assert [t["text"] for t in after] == [t["text"] for t in before]
+
+
+@pytest.mark.parametrize("reasoning", [5, None, ["Made-up."]])
+def test_a_turn_whose_reasoning_isnt_text_is_refused(fetched_root, gemma_tokenizer, reasoning):
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    session.say("Hello")
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        if row.get("type") == "turn" and "reasoning" in row:
+            row["reasoning"] = reasoning
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    session.new_conversation("chat")
+    with pytest.raises(ConfigError, match="^Can't read the records of"):
+        session.resume(log)
+
+
+# --- spans with no texts: the Transformers backend's
+
+
+def test_a_reply_with_no_ids_texts_is_split_by_decoding(gemma_tokenizer):
+    fmt = thinking.format_of(gemma_tokenizer)
+    assert fmt is not None
+    ids = gemma_tokenizer.encode(GEMMA_REPLY + "<turn|>")
+    spans = thinking.split(fmt, gemma_tokenizer, ids, [])
+    assert [(s["kind"], s["text"]) for s in spans] == [
+        ("marker", "<|channel>thought\n"),
+        ("reasoning", "Made-up reasoning."),
+        ("marker", "<channel|>"),
+        ("answer", "Made-up answer."),
+        ("marker", "<turn|>"),
+    ]
+    assert thinking.parts(spans) == ("Made-up answer.", "Made-up reasoning.")

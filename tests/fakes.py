@@ -20,6 +20,7 @@ from clarity_chat.backends.llama_cpp import (
     check_generation_settings,
 )
 from clarity_chat.profiles import ModelEntry
+from clarity_chat.thinking import format_of
 
 # llama-server's timing names (its final chunk), which the fake reports as zero.
 TIMINGS = (
@@ -96,6 +97,16 @@ class FakeBackend:
         # left the end token out of the output IDs. True replays them as they were made.
         self.before_v0_2_3 = False
         self.stopped = False  # the server has exited: calls fail until the next start
+        # On a tokenizer with a thinking format, each ID comes with its text as llama-server
+        # sends it: a marker's text as written, and no text for these tokens (the ends of
+        # gpt-oss's and Gemma 4's replies; tests/contract.py names the live tests behind it).
+        self.textless = {"<|return|>", "<|call|>", "<|endoftext|>", "<turn|>", "<eos>"}
+        self.textless |= {"<|tool_response>"}
+        # The token an ended reply's IDs end with, by its text; None: the tokenizer's eos.
+        self.end: str | None = None
+        # True: as llama-server, an ID that leaves a character split sends nothing, and the
+        # next carries the whole character (a thinking format's tokenizer only).
+        self.split_characters = False
         self.piece_delay = 0.0  # seconds between streamed pieces (a page can reload meanwhile)
         # Set to an unset Event, a reply holds after its first piece until the test sets it
         # (or a cancel), so a test can act during a reply without racing its end.
@@ -195,9 +206,11 @@ class FakeBackend:
 
         def cancelled(text: str) -> Result:
             # As llama.cpp: the stream ends before the final chunk, so no counts or timings.
+            ids, texts = self._pieces(self._encode(text))
             return Result(
-                text=text,
-                token_ids=self._encode(text),
+                text="".join(texts) if texts else text,
+                token_ids=ids,
+                token_texts=texts,
                 stop_type="cancelled",
                 cancelled_during="reply" if text else "prompt",
                 request=logged,
@@ -222,6 +235,9 @@ class FakeBackend:
             ids = ids[: settings["max_tokens"]]
             reply = self.tokenizer.decode(ids) if self.tokenizer else reply[: len(ids)]
             stop_type, stopping_word = "limit", ""
+        generated = len(ids)
+        ids, texts = self._pieces(ids)
+        reply = "".join(texts) if texts else reply
         # In pieces, a word at a time, with a cancel checked between them as llama.cpp does.
         for piece in re.findall(r"\s*\S+\s*", reply) or [reply]:
             if cancel is not None and cancel.is_set():
@@ -235,8 +251,12 @@ class FakeBackend:
                 if cancel is not None and cancel.is_set():
                     break
         end = self.tokenizer.tok.eos_token_id if self.tokenizer else None
+        if self.end is not None and self.tokenizer:
+            end = self.tokenizer.tok.convert_tokens_to_ids(self.end)
         if stop_type == "eos" and end is not None and not self.before_v0_2_3:
             ids.append(end)  # the end token is in the output IDs, as on both real backends
+            generated += 1
+            texts += [""] if texts else []  # with no text, as llama-server sends it
         timings = {name: 0.0 for name in TIMINGS} | {"cache_n": 0, "prompt_n": len(token_ids)}
         echo = echoed(sent)
         checks = check_generation_settings(sent, echo)
@@ -259,9 +279,9 @@ class FakeBackend:
             "stopping_word": stopping_word,
             "timings": timings,
             "tokens": [],
-            "tokens_cached": len(token_ids) + len(ids),
+            "tokens_cached": len(token_ids) + generated,
             "tokens_evaluated": len(token_ids),
-            "tokens_predicted": len(ids),
+            "tokens_predicted": generated,
             "truncated": False,
             "generation_settings": echo,
             **({"prompt": self.tokenizer.decode(token_ids)} if self.tokenizer else {}),
@@ -272,16 +292,39 @@ class FakeBackend:
             stop_type=stop_type,
             stopping_word=stopping_word,
             n_prompt=len(token_ids),
-            n_predicted=len(ids),
+            n_predicted=generated,
             timings=timings,
             request=logged,
             response=response,
             backend_settings=backend_settings,
-            flags=(["length"] if stop_type == "limit" else []) + list(self.result_flags),
+            flags=(["length"] if stop_type == "limit" else [])
+            + (["incomplete_output_ids"] if len(ids) < generated else [])
+            + list(self.result_flags),
             checks=checks,
             not_applied=list(self.not_applied),
             logprobs=self.logprobs,
+            token_texts=texts,
         )
+
+    def _pieces(self, ids: list[int]) -> tuple[list[int], list[str]]:
+        """The IDs that arrive and each one's text, as llama-server streams them, on a
+        tokenizer with a thinking format; on any other, the IDs and no texts."""
+        if self.tokenizer is None or format_of(self.tokenizer) is None:
+            return ids, []
+        arrived, texts, given = [], [], 0  # given: the decoded reply's characters sent
+        for i, token in enumerate(ids):
+            now = self.tokenizer.decode(ids[: i + 1])
+            if now.endswith("\ufffd") and i + 1 < len(ids):  # a character not yet whole
+                if not self.split_characters:
+                    arrived.append(token)
+                    texts.append("")
+                continue
+            text, given = now[given:], len(now)
+            arrived.append(token)
+            texts.append(
+                "" if self.tokenizer.tok.convert_ids_to_tokens(token) in self.textless else text
+            )
+        return arrived, texts
 
     def _encode(self, text: str) -> list[int]:
         return self.tokenizer.encode(text) if self.tokenizer else list(range(len(text)))

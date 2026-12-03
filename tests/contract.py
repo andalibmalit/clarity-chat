@@ -30,6 +30,16 @@ CANCELLED = frozenset({"cancelled"})
 # entry must still be a real difference in each scenario it names, so none goes stale.
 FAKE_DIFFERS: Allowances = {}
 
+# The live tests behind the fake's thinking replies (FakeBackend._pieces): llama-server
+# sends each marker's ID with the marker's text, each end token's ID with no text, and a
+# character split across IDs as one chunk with the character whole and an ID missing.
+THINKING_LIVE = {
+    "harmony": "-m gptoss: test_a_gptoss_reply_s_chunks_are_as_the_fake_sends_them",
+    "gemma4": "-m gemma: test_a_gemma_reply_s_chunks_are_as_the_fake_sends_them",
+}
+# No live test stands behind the fake's text for `<|constrain|>` (the marker as written, as
+# for gpt-oss's other markers): no gpt-oss reply seen so far held one.
+
 # Where Transformers' record differs from llama.cpp's, why, and in which scenarios.
 BACKENDS_DIFFER: Allowances = {
     ("keys", "request"): ("each backend logs its own request body", ALL),

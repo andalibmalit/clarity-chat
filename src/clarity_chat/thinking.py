@@ -137,3 +137,13 @@ def spans(labels: list[str]) -> list[dict[str, Any]]:
         else:
             out.append({"kind": kind, "tokens": [i, i + 1]})
     return out
+
+
+def split(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[dict[str, Any]]:
+    """The reply's spans, each with its text."""
+    return []
+
+
+def parts(spans: list[dict[str, Any]]) -> tuple[str, str | None]:
+    """The answer, and the reasoning or None."""
+    return "", None

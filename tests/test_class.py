@@ -640,8 +640,13 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
     path.write_text("Made-up line one.\nMade-up line two.\n", encoding="utf-8")
     run = lambda line: c.run(*line.partition(" ")[::2], quiet)  # noqa: E731
     run("profile chat")
+    if name == "thinking":  # replies with reasoning, on a model with Gemma 4's markers
+        run("set max_tokens 200")
     first = run("say Hello there")["call"]["call_id"]
-    if name == "regen":
+    if name == "thinking":
+        run("regen")
+        run("say And then?")
+    elif name == "regen":
         run("regen")
     elif name == "edit":
         run("edit Hello again")
@@ -715,15 +720,19 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
 
 WRITERS = [
     "say", "regen", "edit", "set", "title", "mark", "note", "attach", "failed call", "search",
-    "meaning", "set search", "set ctx_size", "set label_set",
+    "meaning", "set search", "set ctx_size", "set label_set", "thinking",
 ]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", WRITERS)
 def test_t3_a_chat_that_uses_it_resumes_exports_and_replays(
-    fetched_root, chat_tokenizer, tmp_path, name
+    fetched_root, chat_tokenizer, gemma_tokenizer, tmp_path, name
 ):
-    backend = FakeBackend([f" R{i}." for i in range(20)], tokenizer=chat_tokenizer)
+    replies = [f" R{i}." for i in range(20)]
+    if name == "thinking":
+        replies = [f"<|channel>thought\nMade-up {i}.<channel|>R{i}." for i in range(20)]
+        chat_tokenizer = gemma_tokenizer
+    backend = FakeBackend(replies, tokenizer=chat_tokenizer)
     session = Session(
         fetched_root,
         backend=backend,
@@ -746,6 +755,9 @@ def test_t3_a_chat_that_uses_it_resumes_exports_and_replays(
         assert {f["method"] for row in rows for f in row.get("found") or []} == {"meaning"}
     calls = [r for r in read_records(log) if r["type"] == "call" and r.get("turn_id")]
     assert calls
+    if name == "thinking":  # each reply kept its reasoning through the resume
+        reasoning = [t.get("reasoning") for t in session.history() if t["role"] == "assistant"]
+        assert reasoning == ["Made-up 1.", "Made-up 2."], reasoning
     if name == "set ctx_size":  # set back, so resumed at the logged size
         assert session.conversation is not None
         assert session.conversation.ctx_size.to_json() == {"value": 8192, "origin": "log"}
