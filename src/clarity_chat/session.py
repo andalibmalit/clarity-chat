@@ -692,13 +692,12 @@ class Session:
         else:
             weights = self.weights_for(profile.backend, entry)
         if steered and profile.steering is not None:
-            profile.vector, profile.layers = self.load_vector(
-                profile.steering.file,
-                profile.steering.sha256,
-                profile.steering.layers,
-                weights,
-                profile.backend,
+            file = profile.steering.file
+            vector, profile.layers = self.load_vector(
+                file, profile.steering.sha256, profile.steering.layers, weights, profile.backend
             )
+            made_on = steering.made_on(self.root, file, vector.sha256)  # for the call records
+            profile.vector = replace(vector, made_on=made_on)
             if profile.backend == "llama.cpp":
                 scale = profile.settings["steering_scale"].value
                 steering.check_float32(profile.vector, profile.layers, scale)
@@ -738,7 +737,6 @@ class Session:
         Transformers, the GGUF's three facts and llama-server's rules on llama.cpp. Returns
         it and the blocks it steers. The caller has checked `file` is inside the project."""
         vector = steering.load(self.root / file, sha256)
-        vector = replace(vector, made_on=steering.made_on(self.root, file, vector.sha256))
         if backend == "transformers":
             return vector, steering.check(vector, model_config(weights), layers)
         config = steering.file_config(steering.model_file(weights), vector.model_hint)
