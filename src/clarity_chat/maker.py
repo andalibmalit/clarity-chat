@@ -35,14 +35,14 @@ from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError, Profile, load_
 from clarity_chat.render import library_versions, render_chat, tokenize
 from clarity_chat.session import Prepared, Session, model_config
 
-LEGEND = (  # teaching text (T11): docs/reference.md quotes it
+LEGEND = (  # teaching text: docs/reference.md quotes it
     "Activation size: the average length of the block's output at the last token. Gap: the "
     "length of this vector, the average difference between the two sides. Agreement: the "
     "average cosine similarity between each pair's difference and this vector, from -1 to 1."
 )
-# The prompt that asks a model for a pairs file (decision 15): docs/pairs-prompt.md quotes it,
+# The prompt that asks a model for a pairs file: docs/pairs-prompt.md quotes it,
 # and one click sends it filled. The author and openings lines are the first drafting run's
-# revisions (v0.4.9): one draft's author ran on past its quote, and most wrote 3 openings.
+# revisions: one draft's author ran on past its quote, and most wrote 3 openings.
 PROMPT = """Write a pairs file for making a steering vector. The behaviour to steer toward:
 
 {DESCRIPTION}
@@ -165,7 +165,7 @@ def pairs_names(root: Path) -> list[str]:
 
 def read_named(root: Path, name: str) -> tuple[Path, bytes]:
     """local/pairs/NAME.toml's path, as the sentences give it, and up to MAX_BYTES + 1 of its
-    bytes, read by name through no link (decision 6)."""
+    bytes, read by name through no link."""
     if not STEM.fullmatch(name):
         raise ConfigError(NAME_RULE)
     path = Path(f"local/pairs/{name}.toml")
@@ -197,9 +197,9 @@ def check_name(name: str) -> None:
 
 def save_named(root: Path, name: str, text: str, *, replace: bool = True) -> dict[str, Any]:
     """/pairs save: the text, exactly as sent, as local/pairs/NAME.toml, readable only by you
-    and through no link (decision 4). A text that isn't a pairs file is still saved: its
+    and through no link. A text that isn't a pairs file is still saved: its
     check says why. `replace=False` (one click's save step) raises FileExistsError when the
-    name is taken, and never replaces it (decision 20)."""
+    name is taken, and never replaces it."""
     check_name(name)
     shown_path = f"local/pairs/{name}.toml"
     if not text.strip():
@@ -231,7 +231,7 @@ def fill(description: str) -> str:
 
 def check_draft(text: str, stop_type: str, max_tokens: int, flags: Sequence[str] = ()) -> Pairs:
     """A drafted reply checked as the pairs file it will be saved as. One that didn't end at
-    the model's own end is named as cut (state 60) before the reader can call it bad TOML.
+    the model's own end is named as cut before the reader can call it bad TOML.
     The sentences name the draft: no file is written yet."""
     if "context_full" in flags:  # llama.cpp's truncated reply, which can also stop as limit
         raise ConfigError(
@@ -438,7 +438,7 @@ def check_vector_name(gguf: Path) -> None:
 
 
 def local_folder(root: Path, folder: str) -> None:
-    """Refuses a write into local/FOLDER when it's a link or a file (decision 6)."""
+    """Refuses a write into local/FOLDER when it's a link or a file."""
     try:
         local_path(root, folder, folder=True)
     except NotPlain as e:
@@ -581,7 +581,7 @@ def err(line: str) -> None:
 @dataclasses.dataclass(frozen=True)
 class Made:
     """What a make wrote, as plain data. It holds no model, so the model can be freed as
-    soon as the make ends (G6)."""
+    soon as the make ends."""
 
     vector: str  # relative to the root, as the snippet and the record give it
     record: str
@@ -591,7 +591,7 @@ class Made:
     first_pair: tuple[str, str]  # its two prompts, as the model read them
     snippet: str
     unsteered: bool  # the profile has [steering], not applied while making
-    ended: dict[str, Any] | None  # the chat a make from inside Clarity ended (C3)
+    ended: dict[str, Any] | None  # the chat a make from inside Clarity ended
     model: str
     transformers_only: bool  # a safetensors-route model, which only Transformers runs
 
@@ -609,7 +609,7 @@ def make_vector(
     """Make a vector: everything a file or profile can refuse is checked before the model
     loads, and the record is written before the vector, so no vector lacks its record.
     `pairs`: the file at `path`, already read (/vector reads it by name). `on_started` runs
-    once the model has started; what it returns is the result's `ended` (C3)."""
+    once the model has started; what it returns is the result's `ended`."""
     prepared = prepare(session, name)
     profile, pairs = prepared.profile, pairs or read_pairs(path)
     local_folder(session.root, "vectors")
@@ -747,7 +747,7 @@ def readout(made: Made) -> list[str]:
         LEGEND,
         "These are facts about the pairs, not a score.",
         "",
-        # States 14 and 24: a safetensors-route model has no GGUF, so only Transformers runs it.
+        # A safetensors-route model has no GGUF, so only Transformers runs it.
         f"To try it, add this to a Transformers profile of {model_name}, and steering_scale = "
         "1.0 to its [settings]:"
         if made.transformers_only
@@ -781,5 +781,5 @@ def toml_string(text: str) -> str:
 
 def escaped(text: str) -> str:
     """Rendered text as the readout prints it: newlines and tabs kept, any other control or
-    invisible character written as Python writes it (S7)."""
+    invisible character written as Python writes it."""
     return "\n".join("\t".join(map(shown, line.split("\t"))) for line in text.split("\n"))

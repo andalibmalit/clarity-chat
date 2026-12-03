@@ -1,4 +1,4 @@
-"""Word search (v0.3.2 decision 8): the parts of the chat's documents that share your
+"""Word search: the parts of the chat's documents that share your
 message's words, ranked by SQLite's FTS5. An in-memory table, built when needed and kept by
 the documents' build IDs, never stored. Standard library only."""
 
@@ -22,9 +22,9 @@ WORD_RULE = 1
 COMMON_WORDS_VERSION = 1
 TOKENIZER = "porter unicode61"
 WEIGHTS = {"title": 2, "text": 1}
-CONSIDERED = 8  # the best matches the budget fill considers (decision 9)
+CONSIDERED = 8  # the best matches the budget fill considers
 LEFT_OUT_LISTED = 50
-# Version 1 of the common English words a message's search drops (Q5): words that carry
+# Version 1 of the common English words a message's search drops: words that carry
 # no subject. Changing the list is a new version, logged on every turn.
 COMMON_WORDS = frozenset(
     """
@@ -55,8 +55,8 @@ def words_of(message: str) -> tuple[list[str], list[str]]:
     and the words dropped, each in order, each once."""
     kept: list[str] = []
     dropped: list[str] = []
-    seen: set[str] = set()  # a long paste: each word looked up once (the review's C1)
-    # NFC first: a decomposed accent is one word, as FTS5's unicode61 reads it (its C2).
+    seen: set[str] = set()  # a long paste: each word looked up once
+    # NFC first: a decomposed accent is one word, as FTS5's unicode61 reads it.
     for word in RUN.findall(unicodedata.normalize("NFC", message).lower()):
         if word in seen:
             continue
@@ -83,7 +83,7 @@ class Loaded:
 
 def load(root: Path, name: str) -> Loaded:
     """A document ready to search: refused as `missing` (Stale) or unreadable, and its parts
-    read and checked against its build ID (one that isn't is refused: cut 1)."""
+    read and checked against its build ID (one that isn't is refused)."""
     manifest = read_manifest(root, name)  # missing, or a refusal that says why
     parts, build = parts_of(root, name, manifest)  # one read: its build is the one searched
     return Loaded(name, build, manifest["original"]["sha256"], parts)
@@ -177,7 +177,7 @@ def search(docs: list[Loaded], message: str) -> dict[str, Any]:
     order = sorted(
         rows, key=lambda r: (r[1], built.parts[r[0]][0].name, built.parts[r[0]][1]["ordinal"])
     )
-    # Reasons only for the matches a fill considers (Checkpoint 1's C2): two queries a word,
+    # Reasons only for the matches a fill considers: two queries a word,
     # over those rows only, so a long message on a large library stays quick.
     considered = [rowid for rowid, _ in order[:CONSIDERED]]
     title_rows = {w: matched_in(built, "title", w, considered) for w in words}
@@ -203,7 +203,7 @@ def search(docs: list[Loaded], message: str) -> dict[str, Any]:
 
 
 def shown_score(score: float, minimum: float) -> str:
-    """A similarity as Clarity says it (the whole-branch review's could 6): rounded down to
+    """A similarity as Clarity says it: rounded down to
     the larger of 2 places and the minimum's own, so it's never more than it was, and a
     part at or above the minimum never reads below it (the float nearest 0.552 is a little
     under 0.552)."""
@@ -211,7 +211,7 @@ def shown_score(score: float, minimum: float) -> str:
     exponent = least.normalize().as_tuple().exponent  # an int for a finite minimum
     places = max(2, -min(0, int(exponent)))
     # Enough digits for any finite float at any minimum's places (309 + 324): the default
-    # 28 raised past them (the fix review's F2).
+    # 28 raised past them.
     with localcontext(prec=700):
         shown = Decimal(score).quantize(Decimal(1).scaleb(-places), rounding=ROUND_FLOOR)
     if score >= minimum:
@@ -221,7 +221,7 @@ def shown_score(score: float, minimum: float) -> str:
 
 def similarity(a: Sequence[float], b: Sequence[float]) -> float:
     """The dot product of two vectors, which for L2-normalized ones is their similarity,
-    from -1 to 1 (decision 10). Each product of two float32 values is exact in float64, and
+    from -1 to 1. Each product of two float32 values is exact in float64, and
     math.fsum rounds the sum once. The Python docs make that depend on IEEE 754 double
     arithmetic with round-half-even and no extended-precision addition, which holds on
     x86-64 (SSE2) and arm64, the platforms CI checks the golden order on."""
@@ -234,7 +234,7 @@ def meaning_search(
     query: Sequence[float],
 ) -> list[dict[str, Any]]:
     """Every part with its similarity to `query`, highest first, then by document name,
-    then ordinal: a total order (decision 11). In word search's shape, with no words:
+    then ordinal: a total order. In word search's shape, with no words:
     `score` is the similarity. The chat keeps those at or above its minimum (session's
     `_meaning`), and the best of all is /try's closest."""
     scored = [

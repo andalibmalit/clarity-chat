@@ -80,7 +80,7 @@ class Commands:
     ) -> None:
         self.session = session
         # The page's uploads, by ID: set only for the page, whose /attach takes upload IDs
-        # and never a path (decision 16). The terminal and --json read paths.
+        # and never a path. The terminal and --json read paths.
         self.uploads = uploads
         self.reading: str | None = None  # the file /attach is reading, for /state
         self.cancelled_upload: str | None = None  # the page's Cancel, by its upload ID
@@ -206,7 +206,7 @@ class Commands:
         """A reply is being written or replayed, or a file read, not a model started: /set
         can't run meanwhile, so the settings hold, and Settings can open with its controls
         waiting. A file's read changes no setting or call, so a page drawn during it (a
-        reload mid-read) needn't wait for it (the whole-branch review's could 13)."""
+        reload mid-read) needn't wait for it."""
         with self.progress:
             return self.running in {*REPLY_COMMANDS, "attach"} and not self.starting
 
@@ -241,11 +241,11 @@ def needs(args: str, usage: str) -> str:
 
 def _say(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     pending = c.session.conversation.pending if c.session.conversation else []
-    if not args and pending:  # S6
+    if not args and pending:
         names = [a["name"] for a in pending]
         listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
         raise ConfigError(SENTENCES["empty_with_attachments"].format(names=listed))
-    if not args:  # one sentence for the terminal and the page (the whole-branch review, 17)
+    if not args:  # one sentence for the terminal and the page
         raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.say(args, **kw))
 
@@ -307,7 +307,7 @@ def regen_replies(c: Commands, emit: Emit, seeds: list[int | None]) -> dict[str,
 
 def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The message again with new text, keeping its attachments but those `--drop N` names
-    (N its place in the message, from 1: the owner's Q2, Edit's ×)."""
+    (N is its place in the message, from 1; Edit's × on the page sends it)."""
     drop, text = split_drops(args)
     text = needs(text, "/edit [--drop N]... TEXT")
     return c.call(emit, lambda **kw: c.session.edit(text, drop=drop, **kw))
@@ -319,8 +319,7 @@ DROP = re.compile(r"--drop ([0-9]{1,9})(?: |$)")
 
 def split_drops(args: str) -> tuple[list[int], str]:
     """/edit's `--drop N`s and the text after them. A --drop that isn't one (not a number,
-    or a place given twice) is refused, never sent as your message (the part 2 whole-branch
-    review's S1)."""
+    or a place given twice) is refused, never sent as your message."""
     drops: list[int] = []
     while (found := DROP.match(args)) is not None:
         if int(found[1]) in drops:
@@ -338,7 +337,7 @@ NUMBER = re.compile(r"[0-9]{1,9}")  # int() refuses over 4,300 digits; 9 is plen
 
 def attach_args(args: str) -> tuple[str, str | None, int, int, bool]:
     """The path (or upload ID), the range and `check`: the path is everything before an
-    optional `pages A-B` or `lines A-B` and `check` (decision 16). Split from the right,
+    optional `pages A-B` or `lines A-B` and `check`. Split from the right,
     with no pattern that can backtrack: a long run of spaces once froze every thread."""
     source, check = args, False
     parts = source.rsplit(None, 1)
@@ -385,7 +384,7 @@ def _attach(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             new = ""
         aside = c.session.aside()
         return {"check": c.session.check(doc, unit, first, last, c.cancel_event, new, aside)}
-    already = c.session.already_in_chat(doc.sha256)  # a note, as the sheet's (QA 3)
+    already = c.session.already_in_chat(doc.sha256)  # a note, as the sheet's
     try:
         _, fit = c.session.attach(doc, unit, first, last, c.cancel_event, c.session.aside())
     except DoesntFit as e:
@@ -406,15 +405,14 @@ def _attach(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 def suggestion(c: Commands, e: DoesntFit, doc: documents.Document, source: str) -> str:
     """What a refusal of a whole file offers: the start that still leaves max_tokens for
-    your message, as the sheet preselects it (the lead's ruling, extending M1 to the
-    terminal), and how far the start that fits goes. The terminal names the command; the
-    page, which shows no terminal command, names the range."""
+    your message, as the sheet preselects it, and how far the start that fits goes. The
+    terminal names the command; the page, which shows no terminal command, names the range."""
     conversation = c.session.conversation
     assert conversation is not None
     if e.start is None:
         return SENTENCES["none_fits"].format(unit=doc.unit)
     max_tokens = f"{conversation.settings['max_tokens'].value:,}"
-    # Range ends in a sentence take separators; a command to copy stays bare (ruling 2).
+    # Range ends in a sentence take separators; a command to copy stays bare.
     fits = SENTENCES["fits_up_to"].format(Units=f"{doc.unit}s".capitalize(), last=f"{e.start:,}")
     if e.roomy is None:
         return f"{SENTENCES['no_start'].format(unit=doc.unit, max_tokens=max_tokens)} {fits}"
@@ -425,18 +423,18 @@ def suggestion(c: Commands, e: DoesntFit, doc: documents.Document, source: str) 
     )
     roomy = SENTENCES["preselected"].format(max_tokens=max_tokens).removesuffix(".")
     aside = c.session.aside()
-    if aside:  # a searching chat's start leaves the budget free too (the walk's S14)
+    if aside:  # a searching chat's start leaves the budget free too
         origin = SENTENCES[f"budget_{c.session.budget()[1]}"]
         roomy = SENTENCES["preselected_search"].format(
             max_tokens=max_tokens, budget=f"{aside:,}", origin=origin
         )
-    pages = f" {SENTENCES['pdf_pages']}" if doc.kind == "pdf" else ""  # the walkthrough's F2
+    pages = f" {SENTENCES['pdf_pages']}" if doc.kind == "pdf" else ""
     return f"{roomy}: {taken}. {fits}{pages}"
 
 
 def check_lines(check: dict[str, Any]) -> list[str]:
-    """`check`'s numbers in the sheet's words, a line each, every sentence from SENTENCES
-    (decision 20): the terminal prints them, and the page's sheet shows them."""
+    """`check`'s numbers in the sheet's words, a line each, every sentence from SENTENCES:
+    the terminal prints them, and the page's sheet shows them."""
     max_tokens = f"{check['max_tokens']:,}"  # the value its numbers were counted with
     unit, units = check["unit"], f"{check['unit']}s"
     facts = [check["kind"], documents.counted(check["total"], unit)]
@@ -445,7 +443,7 @@ def check_lines(check: dict[str, Any]) -> list[str]:
     if check["encrypted"]:
         facts.append(SENTENCES["encrypted"])
     lines = [f"{check['name']}: {', '.join(facts)}."]
-    if check["kind"] == "pdf":  # before any range is typed (the walkthrough's F2)
+    if check["kind"] == "pdf":  # before any range is typed
         lines.append(SENTENCES["pdf_pages"])
     lines.append(SENTENCES["free"].format(free=f"{check['free']:,}", max_tokens=max_tokens))
     left = SENTENCES["left_search" if check["aside"] else "left"]
@@ -471,7 +469,7 @@ def check_lines(check: dict[str, Any]) -> list[str]:
                 lines.append(SENTENCES["no_start"].format(unit=unit, max_tokens=max_tokens))
             else:
                 reason = SENTENCES["preselected"].format(max_tokens=max_tokens).removesuffix(".")
-                if check["aside"]:  # the budget folded in (the board walk's S14)
+                if check["aside"]:  # the budget folded in
                     reason = SENTENCES["preselected_search"].format(
                         max_tokens=max_tokens,
                         budget=f"{check['aside']:,}",
@@ -512,7 +510,7 @@ def check_lines(check: dict[str, Any]) -> list[str]:
 
 def read_document(c: Commands, source: str, emit: Emit) -> documents.Document:
     """The file `source` names, read and extracted (or read already, by --attach). Any error
-    is a refusal with a sentence, never a stopped session (M5)."""
+    is a refusal with a sentence, never a stopped session."""
     if c.uploads is None and source in c.preread:
         return c.preread.pop(source)
     if c.uploads is not None:
@@ -558,8 +556,8 @@ def document_add(
     on_read: Callable[[], None] | None = None,
     on_write: Callable[[str, bool], None] | None = None,
 ) -> dict[str, Any]:
-    """`clarity document add`: a file into the library (v0.3.2 A1). ~ is the home folder. A
-    document of that name is replaced (cut 1)."""
+    """`clarity document add`: a file into the library. ~ is the home folder. A
+    document of that name is replaced."""
     data, filename = documents.read_path(os.path.expanduser(path))
     if name is not None:
         name = documents.checked_library_name(name)
@@ -567,23 +565,23 @@ def document_add(
 
 
 def document_list(root: Path) -> dict[str, Any]:
-    """The library, and its folder as an absolute path, for showing once (the board's W10):
+    """The library, and its folder as an absolute path, for showing once:
     a result only, never written to a log."""
     folder = str((root / documents.LIBRARY).resolve())
     return {"documents": documents.library_documents(root), "folder": folder}
 
 
 def _try(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
-    """/try TEXT: what a message with TEXT would find now, with no model call (v0.3.2 B4)."""
+    """/try TEXT: what a message with TEXT would find now, with no model call."""
     conversation = c.session.conversation
-    if conversation is not None and conversation.profile.mode != "chat":  # N71 (surface C3)
+    if conversation is not None and conversation.profile.mode != "chat":  # no search in text mode
         raise ConfigError(SENTENCES["text_mode_search"].format(profile=conversation.profile.name))
     found, problem = c.session.try_search(needs(args, "/try TEXT"))
-    # The one result worded by the front end that asked (fix 2's C6): the page serves
+    # The one result worded by the front end that asked: the page serves
     # uploads, so its Commands has them; the terminal and --json name their commands.
     terminal = c.uploads is None
     refused = SearchRefused([problem]).words(terminal) if problem else None
-    # Nothing reached the minimum: how close the best part came (decision 12; /try only).
+    # Nothing reached the minimum: how close the best part came (/try only).
     nothing = found["method"] == "meaning" and not found["matched"]
     return {
         "found": found,
@@ -602,7 +600,7 @@ def document_try(root: Path, names: list[str], profile: str, text: str) -> dict[
 
 def _search(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """/search: the documents this chat searches, with their state; /search NAME …: these
-    from now on; /search none: none (v0.3.2 B1)."""
+    from now on; /search none: none."""
     conversation = c.session.conversation
     assert conversation is not None
     if args:
@@ -618,14 +616,14 @@ def _search(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 def _documents(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """/documents: the library; /documents add PATH [NAME] (the page sends an upload ID for
-    PATH), which replaces a document of that name (cut 1)."""
+    PATH), which replaces a document of that name."""
     root = c.session.root
     action, _, rest = args.partition(" ")
     rest = rest.strip()
     if not args:
         return document_list(root)
     if action == "add" and rest:
-        # Said before and after (S11): reading the file, then where it's written.
+        # Said before and after: reading the file, then where it's written.
         def told(name: str) -> Callable[[], None]:
             return lambda: emit({"event": "reading", "name": name})
 
@@ -649,7 +647,7 @@ def _documents(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             return added
         if not os.path.exists(os.path.expanduser(source)) and " " in rest:
             path, last = rest.rsplit(" ", 1)  # a path, then the name, when that path is one
-            if os.path.exists(os.path.expanduser(path)):  # else the whole is named (surface C2)
+            if os.path.exists(os.path.expanduser(path)):  # else the whole is named
                 source, name = path, last
         filename = os.path.basename(source)
         try:
@@ -665,7 +663,7 @@ def _documents(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def read_files(
     paths: list[str], on_read: Callable[[str], None] | None = None
 ) -> dict[str, documents.Document]:
-    """--attach's files, read and extracted before any model starts (S12), so a file that
+    """--attach's files, read and extracted before any model starts, so a file that
     can't be attached is refused before a long load. Only their count waits. `on_read`
     gets each file's name as it's read. A file named twice is refused: one copy of it
     would otherwise be dropped without a word."""
@@ -698,12 +696,12 @@ def _detach(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def _cancel(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """Stop the running command if it can be stopped; say what was stopped, or why not.
     The page names an upload: its read stops if it runs, and is refused if it hasn't
-    started yet (the whole-branch review's should 4)."""
+    started yet."""
     if args:
         if c.uploads is None or not UPLOAD_ID.fullmatch(args):
             raise ConfigError("Usage: /cancel")
         # The mark first: a read that starts after it sees it, and one that started before
-        # is running below (the final fix review's could 9).
+        # is running below.
         c.cancelled_upload = args
         with c.progress:
             event, running, running_args = c.cancel_event, c.running, c.running_args
@@ -724,7 +722,7 @@ def _undo(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     assert conversation is not None
     reply = conversation.current_reply("undo")
     assert reply.parent_id is not None
-    message = conversation.turns[reply.parent_id]  # its attachments go with it (QA 9)
+    message = conversation.turns[reply.parent_id]  # its attachments go with it
     head = c.session.undo()
     return {
         "head": head.turn_id if head else None,
@@ -737,10 +735,10 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     name, _, value = needs(args, "/set NAME [VALUE]").partition(" ")
     if name == "ctx_size":
         return _set_ctx_size(c, value.strip(), emit)
-    if name == "label_set":  # its own kind: no start, and the set's labels said (state 1)
+    if name == "label_set":  # its own kind: no start, and the set's labels said
         record = c.session.set_setting(name, value.strip())
         assert c.session.conversation is not None
-        in_force = c.session.conversation.label_set  # as taken: no second read (could 5)
+        in_force = c.session.conversation.label_set  # as taken: no second read
         labels = in_force.value["labels"] if in_force.value else []
         return {"record": record, "setting": _named(in_force), "labels": labels}
     record = set_said_as_a_start(c, name, value.strip(), emit)
@@ -748,7 +746,7 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     assert conversation is not None
     values = conversation.search_values() if name in CHAT_KEYS else conversation.settings
     result = {"record": record, "setting": values[name].to_json()}
-    if name == "search_method":  # meaning without bge-m3 is said as /search says it (state 12)
+    if name == "search_method":  # meaning without bge-m3 is said as /search says it
         result["warnings"] = c.session.search_warnings(conversation)
     return result
 
@@ -756,7 +754,7 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def set_said_as_a_start(c: Commands, name: str, value: str, emit: Emit) -> dict[str, Any]:
     """set_setting, with a start said as one: "starting" once the value's checks pass, and
     "ready" after it, a refused start too, at the old value, unless that couldn't start
-    either. A value refused before any start says none (QA finding 1)."""
+    either. A value refused before any start says none."""
     running = c.session.conversation
     assert running is not None
     starting = []
@@ -774,7 +772,7 @@ def set_said_as_a_start(c: Commands, name: str, value: str, emit: Emit) -> dict[
 
 
 def _set_ctx_size(c: Commands, value: str, emit: Emit) -> dict[str, Any]:
-    """A new size starts the model again, said as a start is (decision 6)."""
+    """A new size starts the model again, said as a start is."""
     record = set_said_as_a_start(c, "ctx_size", value, emit)
     conversation = c.session.conversation
     assert conversation is not None
@@ -787,7 +785,7 @@ def _set_ctx_size(c: Commands, value: str, emit: Emit) -> dict[str, Any]:
 
 def memory_view(session: Session) -> dict[str, Any] | None:
     """The memory the running model measured at its start, on Metal, and the sentence that
-    says it (decision 8, state 20); None without Metal's figures (state 21)."""
+    says it; None without Metal's figures."""
     from clarity_chat.backends.llama_cpp import memory_sentence, metal_memory
 
     conversation = session.conversation
@@ -814,8 +812,8 @@ def _profiles(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """/pairs: the pairs files and the Transformers chat profiles a make can use; /pairs
     NAME: one file's check; /pairs NAME PROFILE: each prompt as that profile would send it.
-    Each reads by name through no link, and changes no chat, model or file (v0.4.9 C1).
-    /pairs save NAME: the lines after the first, saved exactly (C2)."""
+    Each reads by name through no link, and changes no chat, model or file.
+    /pairs save NAME: the lines after the first, saved exactly."""
     from clarity_chat import maker
     from clarity_chat.models import list_profiles
 
@@ -867,14 +865,14 @@ def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
                 {**dataclasses.asdict(p), "entries": pairs.pairs[p.pair - 1].entries}
                 for p in maker.render_pairs(prepared, pairs, size)
             ]
-    except ConfigError as e:  # the file's problem, or the profile's check of it (state 17)
+    except ConfigError as e:  # the file's problem, or the profile's check of it
         result["problem"] = str(e)
     return result
 
 
 def _vector(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """/vector make NAME PROFILE: make a vector from local/pairs/NAME.toml, as `clarity
-    vector make` does. Once its model starts, the open chat ends (v0.4.9 C3, decision 8)."""
+    vector make` does. Once its model starts, the open chat ends."""
     words = args.split()
     if len(words) != 3 or words[0] != "make":
         raise ConfigError("Usage: /vector make NAME PROFILE")
@@ -942,7 +940,7 @@ def make_in_chat(c: Commands, name: str, profile: str, emit: Emit) -> Any:
 
 
 def _steer(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
-    """/steer: one click, from a description to a steered chat (v0.4.9 O3)."""
+    """/steer: one click, from a description to a steered chat."""
     from clarity_chat import steer
 
     return steer.click(c, args, emit)
@@ -1038,7 +1036,7 @@ def _prompt(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     assert conversation is not None
     call = call or conversation.last_call
     # What search found for the message the call answered, as its turn logged it, and where
-    # its block went (Details' Documents section, v0.3.2 C3); None when it wasn't searched.
+    # its block went (Details' Documents section); None when it wasn't searched.
     turn = conversation.turns.get(call.get("parent_id")) if call else None
     found = turn.found if turn is not None else None
     return {
@@ -1052,8 +1050,8 @@ def _prompt(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 def prompt_attachments(conversation: Any, call: dict[str, Any]) -> list[dict[str, Any]]:
     """The messages in a call's prompt that had attachments, each with its text and
-    SUMMARYs, from every branch (the whole-branch review's must 1: a failed send's message,
-    or one left by Edit or Undo, isn't on today's path)."""
+    SUMMARYs, from every branch: a failed send's message, or one left by Edit or Undo,
+    isn't on today's path."""
     parent = call.get("parent_id")
     if parent not in conversation.turns:
         return []
@@ -1215,7 +1213,7 @@ def _export(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         )
     conversation = c.session.conversation
     assert conversation is not None
-    if args == "inspect":  # in-process: G0's S3 found the import and the write change nothing
+    if args == "inspect":  # in-process: inspect_ai leaves env, SIGINT and logging as they were
         from clarity_chat.export_inspect import export_chat
 
         return export_chat(c.session, conversation.log.path)
@@ -1239,7 +1237,7 @@ def _new(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 def new_profile(c: Commands) -> str:
     """The profile /new starts: this chat's profile file as it is today. The check's
-    new-chat numbers count with it too (the siblings finder, S3)."""
+    new-chat numbers count with it too."""
     conversation = c.session.conversation
     assert conversation is not None
     profile = conversation.profile
@@ -1298,7 +1296,7 @@ def _start(c: Commands, profile: str, emit: Emit) -> dict[str, Any]:
 
 def search_not_kept(chosen: list[str] | None, now: list[str]) -> dict[str, str]:
     """The search list a chat chose with /search, when a new chat doesn't keep it, said as
-    a dropped attachment is (the close batch: siblings C1)."""
+    a dropped attachment is."""
     if chosen is None or chosen == now:
         return {}
     names = joined(chosen) if chosen else "none"
@@ -1307,7 +1305,7 @@ def search_not_kept(chosen: list[str] | None, now: list[str]) -> dict[str, str]:
 
 
 def joined(names: list[str], last: str = "and") -> str:
-    """Names in a sentence: "a", "a and b", "a, b and c" (the page's too: fix review C2)."""
+    """Names in a sentence: "a", "a and b", "a, b and c" (the page's too)."""
     return f"{', '.join(names[:-1])} {last} {names[-1]}" if len(names) > 1 else "".join(names)
 
 
@@ -1400,9 +1398,9 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "searching": session.searching(conversation),
         "searching_origin": conversation.searching_origin,
         "search_method": conversation.search_method,
-        # One conversation for every field (the part 2 whole-branch review's could 1).
+        # One conversation for every field.
         "budget": dict(zip(("tokens", "origin"), session.budget(conversation), strict=True)),
-        # Meaning search's minimum, as Search it says it (the C1 review's ruling).
+        # Meaning search's minimum, as Search it says it.
         "min_similarity": conversation.search_values()["min_similarity"].to_json(),
         "head": conversation.head,
         "turns": turns,
@@ -1451,8 +1449,8 @@ def _named(setting: Setting) -> dict[str, Any]:
 
 
 def label_set_view(session: Session) -> dict[str, Any]:
-    """The chat's label set as /settings has it (state 9), from its own state, and the sets
-    the file has now, or why it can't be read, for the page's buttons (decision 11)."""
+    """The chat's label set as /settings has it, from its own state, and the sets
+    the file has now, or why it can't be read, for the page's buttons."""
     conversation = session.conversation
     assert conversation is not None
     in_force = conversation.label_set
@@ -1517,14 +1515,14 @@ def settings_view(session: Session) -> dict[str, Any]:
         "eog_tokens": model_file.get("eog_tokens"),
         "recommended": recommended and {**recommended, "used": profile.use_recommended},
         "not_applied": not_applied_now(profile.backend, conversation.settings),
-        # The search keys a chat can /set (v0.4.4 B1), each with the base it goes back to.
+        # The search keys a chat can /set, each with the base it goes back to.
         "documents": {
             name: {**value.to_json(), "base": conversation.search_bases()[name].to_json()}
             for name, value in conversation.search_values().items()
         }
         if profile.mode == "chat"
         else None,
-        # The size in use and the base its row's Back to returns to (v0.4.4 B3b).
+        # The size in use and the base its row's Back to returns to.
         "ctx_size": {**conversation.ctx_size.to_json(), "base": conversation.ctx_base.to_json()},
         "label_set": label_set_view(session),
         "memory": memory_view(session),
@@ -1738,7 +1736,7 @@ def format_added(result: dict[str, Any]) -> str:
     folder = result["written"][0].rsplit("/", 1)[0]
     *rest, last = (path.rsplit("/", 1)[1] for path in result["written"])
     done = "replaced" if result["replaced"] else "wrote"
-    return (  # the point first (the board walk's S17; N12)
+    return (  # the point first
         f"Clarity {done} {folder}/: {', '.join(rest)} and {last} "
         f"({counted(manifest['parts'], 'part')}, {manifest['titled']:,} with a title)."
     )

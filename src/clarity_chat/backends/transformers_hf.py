@@ -382,7 +382,7 @@ class TransformersBackend:
             config=config,
             dtype=torch.bfloat16,
             attn_implementation=ATTN_IMPLEMENTATION,
-            # Never a pytorch_model.bin found beside them, unlisted and unhashed (v0.4.7 M1).
+            # Never a pytorch_model.bin found beside them, unlisted and unhashed.
             use_safetensors=True,
             output_loading_info=True,
         )

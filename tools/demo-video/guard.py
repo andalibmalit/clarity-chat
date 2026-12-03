@@ -11,10 +11,10 @@ LocalHostName, and git's user.name (and each word of it) and user.email match in
 word, and the guard refuses to run when one comes back empty. The links to Clarity's own
 repository (github.com/ACCOUNT/clarity-chat and raw.githubusercontent.com/ACCOUNT/
 clarity-chat, ACCOUNT read from the shipped index.html) are cut before matching and
-counted, since the account can hold a word of the owner's name; the account anywhere else
+counted, since the account can hold a word of your name; the account anywhere else
 still hits. The folder names under
-~/git match only as a path part, leaving out those the checkout's top level also has. The
-owner's own terms, in local/demo-denylist.txt one a line (gitignored), match inside any
+~/git match only as a path part, leaving out those the checkout's top level also has. Your
+own terms, in local/demo-denylist.txt one a line (gitignored), match inside any
 word. Any link key and any home path but /Users/Shared are hits too. A hit names its kind
 only, never the word, and the count each rule set aside is printed by kind.
 """
@@ -82,8 +82,8 @@ def set_aside(denied: Denied) -> list[str]:
 def terms(home: Path | None = None, local: Path = LOCAL, checkout: Path = REPO) -> Denied:
     """The denylist. A folder name under ~/git counts only as a path part, and one the
     checkout's top level also has (logs, scripts) is set aside: it would match the demo's
-    own paths. The owner's single private words, in local/demo-denylist.txt, match anywhere,
-    however short: the owner typed them.
+    own paths. Your single private words, in local/demo-denylist.txt, match anywhere,
+    however short: you typed them.
     Each rule's count is kept for set_aside()."""
     home = home or Path.home()
     denied = Denied()

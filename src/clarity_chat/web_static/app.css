@@ -1,5 +1,5 @@
-/* Clarity's page: the shell's layout (v0.3.0 item C1), on clarity-ds.css's tokens and
-   classes. Values follow the boards V3Start, V3Picker and V3Chat. */
+/* Clarity's page: the shell's layout, on clarity-ds.css's tokens and
+   classes. */
 
 /* The fonts clarity-ds.css names, shipped as their publishers' files (fonts/, with each
    family's OFL.txt). Weights the page doesn't use aren't shipped. */
@@ -22,7 +22,7 @@ body[data-page="not-live"] .plain[data-for="not-live"],
 body[data-page="stopped"] .plain[data-for="stopped"],
 body[data-page="lost"] .plain[data-for="lost"] { display: flex; }
 
-#app { height: 100vh; min-height: 0; overflow: clip; } /* only the thread and panels scroll (state 53) */
+#app { height: 100vh; min-height: 0; overflow: clip; } /* only the thread and panels scroll */
 .mn { position: relative; min-height: 0; }
 
 /* Top bar */
@@ -106,7 +106,7 @@ dialog.sheet::backdrop { background: oklch(0% 0 0 / 0.18); }
 .plain :focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 .plain .errbox { text-align: left; max-width: 540px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn); font-family: var(--mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* The thread (C2): messages as plain text, your message's bar, replies and their toolbars */
+/* The thread: messages as plain text, your message's bar, replies and their toolbars */
 ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
 .msg { white-space: pre-wrap; overflow-wrap: anywhere; }
 .turn.user { align-items: flex-end; gap: 4px; }
@@ -150,7 +150,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .pop .noted { color: var(--muted); font-size: var(--small); }
 .pop form { display: flex; flex-direction: column; gap: 8px; }
 .pop .row { flex-wrap: wrap; }
-/* A label set (P1, the design advisor's M1, M2, shoulds 7 to 9): each label a toggle with its
+/* A label set: each label a toggle with its
    definition run in after it, under a hanging indent; the list scrolls, with shadows as the cue. */
 .pop .lhead { font-size: var(--small); color: var(--muted); }
 .pop .lhead .pname { font-size: var(--small); color: var(--ink); overflow-wrap: anywhere; }
@@ -179,7 +179,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .starting { display: flex; flex-direction: column; gap: 2px; }
 .starting .d2 { padding-left: 16px; font-size: 12.5px; }
 
-/* The replies pop-out (C3): below the reply's toolbar, over what follows */
+/* The replies pop-out: below the reply's toolbar, over what follows */
 .listpop { position: absolute; z-index: 9; left: 0; width: min(600px, 100%); margin-top: 4px; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); box-shadow: var(--shadow); padding: 8px; display: flex; flex-direction: column; gap: 2px; font-family: var(--sans); }
 .reply > .listpop { top: 100%; } /* under the reply and its toolbar, not over them */
 .listpop .lh { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 6px; font-size: var(--small); color: var(--muted); }
@@ -201,7 +201,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .num { width: 60px; padding: 4px 6px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13px var(--mono); text-align: right; }
 .listpop .foot { display: flex; justify-content: flex-end; padding: 8px 4px 2px; border-top: 1px solid var(--rule); margin-top: 6px; }
 
-/* Compare (C3): the thread's place, matched seeds in rows, else cards */
+/* Compare: the thread's place, matched seeds in rows, else cards */
 .compare { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1100px; margin: 0 auto; padding: 10px 32px 32px 72px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
 .cmp-h { margin: 6px 0 0; font-size: 15px; font-weight: 500; }
 .cmp-msg { font-family: var(--read); font-size: 17px; }
@@ -216,18 +216,18 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .card { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cmp-row > .card:empty { background: none; border-style: dashed; }
 .card .msg { font-size: 16px; }
-.card { position: relative; } /* Compare's cards: the thread's bookmark in the foot (E3) */
+.card { position: relative; } /* Compare's cards: the thread's bookmark in the foot */
 .card .bm { position: static; width: 28px; height: 28px; flex: none; }
-.card .pop { left: 0; right: 0; width: auto; top: calc(100% - 4px); } /* within its card (F13) */
+.card .pop { left: 0; right: 0; width: auto; top: calc(100% - 4px); } /* within its card */
 .cardh, .cellh { font-size: 12.5px; color: var(--muted); }
 .cellh { display: none; }
 .cfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
 .cfoot .sp { flex: 1; }
 .cfoot .note { color: var(--ink); }
 .split { display: inline-block; width: 0; height: 1.1em; border-left: 2px solid var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 25%, transparent); vertical-align: -0.15em; margin: 0 1px; }
-/* Steer a model (v0.4.9 P1): the pairs editor, folded under the heading */
+/* Steer a model: the pairs editor, folded under the heading */
 #pairs .warn { margin: 0; color: var(--warn); font-size: 13px; }
-/* One click (v0.4.9 P5): the description, its choices, the steps and how it ended. */
+/* One click: the description, its choices, the steps and how it ended. */
 .steer { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; min-width: 0; }
 .steer .cmp-lead { margin: 0; }
 #steer-text { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; resize: vertical; }
@@ -292,7 +292,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
   .cellh { display: block; }
 }
 
-/* The side panel (C4): Settings and Details, beside the thread; over it in a narrow window */
+/* The side panel: Settings and Details, beside the thread; over it in a narrow window */
 #panel { flex: 0 0 420px; height: 100vh; overflow-y: auto; }
 #panel .head { position: sticky; top: 0; background: var(--side); z-index: 1; }
 #panel .head .t { margin: 0; font-size: inherit; }
@@ -307,7 +307,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .srow .key { font-family: var(--mono); font-size: 13px; color: var(--ink); }
 .srow .gl, .srow .marks { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .srow .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.srow .ctl .btn { overflow-wrap: anywhere; } /* a set's long name (P2, should 11) */
+.srow .ctl .btn { overflow-wrap: anywhere; } /* a set's long name */
 .srow .ctl input[type="range"] { flex: 1; accent-color: var(--accent); }
 .srow .num { width: 84px; flex: none; }
 .srow .num[aria-invalid="true"] { border: 2px solid var(--warn); }
@@ -320,7 +320,7 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 .kv.unused dd { font-family: var(--sans); }
 #panel .body > .btn { align-self: flex-start; }
 
-/* Details (C4b) */
+/* Details */
 #panel details.sec { border-bottom: 1px solid var(--rule); padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 #panel details.sec > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; font-weight: 500; padding: 4px 0; }
 #panel details.sec > summary .n { margin-left: auto; font-weight: 400; font-size: var(--small); color: var(--muted); }
@@ -340,7 +340,7 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel ul.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
 #panel .result { font-weight: 500; }
 
-/* Probabilities (C4c): the reply shaded by token, with lane D's --shade-* tokens */
+/* Probabilities: the reply shaded by token, with the --shade-* tokens */
 .msg.shaded .tok { font: inherit; padding: 0; border-radius: 2px; white-space: pre-wrap; }
 .msg.shaded .tok.p0, .probs-legend .sw.p0 { background: var(--shade-1); text-decoration: var(--shade-line-1); text-underline-offset: 3px; }
 .msg.shaded .tok.p1, .probs-legend .sw.p1 { background: var(--shade-2); text-decoration: var(--shade-line-2); text-underline-offset: 3px; }
@@ -358,7 +358,7 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel ul.changed { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
 #panel .sh3 { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 
-/* Branches (C4d) */
+/* Branches */
 #branches-button .ct { font-variant-numeric: tabular-nums; color: var(--ink); }
 #panel .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #panel .bcard { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
@@ -369,8 +369,8 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #marked-only[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 li.revealed .msg { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-sm); }
 
-/* Chats and export (C5): the drawer, the title menu and renaming, the line after a resume,
-   and the export sheet. Values follow the boards V3Chats and V3Export. */
+/* Chats and export: the drawer, the title menu and renaming, the line after a resume,
+   and the export sheet. */
 .scrim { position: absolute; inset: 0; z-index: 6; background: oklch(0% 0 0 / 0.18); }
 .drawer { position: absolute; z-index: 8; left: 0; top: 0; bottom: 0; width: min(300px, calc(100vw - 32px)); background: var(--side); border-right: 1px solid var(--rule); box-shadow: var(--shadow); padding: 12px 10px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .drawer .dh { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 0 4px; }
@@ -411,9 +411,8 @@ li.revealed .msg { outline: 2px solid var(--accent); outline-offset: 4px; border
 #export-sheet .actions { gap: 8px; }
 #export-sheet .problem { margin-bottom: 10px; }
 
-/* Appearance and access (C6): the focus ring from the tokens, the Appearance dialog, the
-   Sky and Space scenery behind the solid page, and narrow windows. Values follow the
-   boards V3Appearance and V3Access. */
+/* Appearance and access: the focus ring from the tokens, the Appearance dialog, the
+   Sky and Space scenery behind the solid page, and narrow windows. */
 html { color-scheme: light dark; } /* Match system: light-dark() follows the browser */
 html[data-scheme="light"] { color-scheme: light; }
 html[data-scheme="dark"] { color-scheme: dark; }
@@ -533,7 +532,7 @@ html.scenic .pn { z-index: 1; }
 }
 @media (max-width: 480px) { .ctx { flex-basis: 100%; margin-left: 4px; } }
 
-/* The design walkthrough's small faults (finding 19): the Chats handle sits on the page
+/* Small layout fixes: the Chats handle sits on the page
    (inside the main column, so in Sky and Space it's on the card, not the scenery); a picked
    token is marked under it, not over its neighbours; High contrast's name fits on one line
    (the tick moves onto the swatch); the open chat's row has its own mark, apart from hover. */
@@ -543,7 +542,7 @@ html.scenic .pn { z-index: 1; }
 .appearance .cn { white-space: nowrap; }
 .crow[aria-current="true"] { box-shadow: inset 3px 0 0 var(--accent); font-weight: 500; }
 
-/* Attach (v0.3.1 C1): the paperclip, the chips and the sheet, as the board V31Attach draws them */
+/* Attach: the paperclip, the chips and the sheet */
 .clip { width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--muted); display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
 .clip:hover { background: var(--hover); color: var(--ink); }
 .clip[disabled] { opacity: 0.4; cursor: not-allowed; }
@@ -568,7 +567,7 @@ dialog.sheet.attach { width: min(620px, calc(100vw - 32px)); max-height: calc(10
 .attach .sheet-error { color: var(--warn); }
 .attach .opts { display: flex; flex-direction: column; gap: 8px; }
 .attach .opt { border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 8px 10px; }
-/* The board's chosen and disabled choices (the walkthrough's F6). */
+/* The chosen and disabled choices. */
 .attach .opt:has(> .optbtn[aria-checked="true"]) { border-color: var(--accent); }
 .attach .opt:has(> .optbtn[aria-disabled="true"]) { background: var(--sunken); }
 .attach .optbtn { display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 500; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; }
@@ -583,7 +582,7 @@ dialog.sheet.attach { width: min(620px, calc(100vw - 32px)); max-height: calc(10
 .attach .frame { margin-top: 12px; background: var(--sunken); border-radius: var(--r-sm); padding: 8px 10px; font-size: 13px; }
 .attach .fl { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
 .attach .ft { margin: 2px 0 8px; overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }
-.attach .range .ct { font-weight: 500; color: var(--ink); } /* the row's key number (F18) */
+.attach .range .ct { font-weight: 500; color: var(--ink); } /* the row's key number */
 .attach .preview { margin-top: 10px; max-height: 240px; overflow: auto; border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 8px 10px; }
 .attach .preview pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
 .attach .preview .more { margin: 6px 0; font-size: 12.5px; color: var(--muted); }
@@ -609,7 +608,7 @@ dialog.sheet.attach { width: min(620px, calc(100vw - 32px)); max-height: calc(10
 .found .pnote, .found .words { color: var(--muted); font-size: 12.5px; padding-top: 6px; }
 .problem.refused .ln { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-/* "Search it" and the Searching chooser (v0.3.2 C2, the board's ①) */
+/* "Search it" and the Searching chooser */
 .srchbtn { font-variant-numeric: tabular-nums; }
 .srchbtn.hot { color: var(--warn); }
 .menu.searchmenu { left: 72px; bottom: calc(100% - 2px); width: 400px; max-width: calc(100% - 104px); overflow-y: auto; }
@@ -634,7 +633,7 @@ dialog.sheet.attach { width: min(620px, calc(100vw - 32px)); max-height: calc(10
 .attach .od.ink { color: var(--ink); }
 .attach .name .btn { align-self: flex-start; }
 
-/* "From documents" above a reply, built like the board's Thinking line (v0.3.2 C3, ②) */
+/* "From documents" above a reply: a closed line that opens the parts found */
 .found { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 .srcline { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 3px 8px 3px 4px; margin-left: -4px; border-radius: var(--r-sm); color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .srcline:hover, .srcline[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
@@ -647,5 +646,5 @@ dialog.sheet.attach { width: min(620px, calc(100vw - 32px)); max-height: calc(10
 .problem.refused .ln p { flex: 1 1 100%; margin: 0; }
 .problem .newwith { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-/* Edit's kept attachments as chips with an × (v0.3.2, Q2; the board's ⑥) */
+/* Edit's kept attachments as chips with an × */
 .editbox .keeps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

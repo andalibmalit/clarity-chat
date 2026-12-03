@@ -83,7 +83,7 @@ class NotPlain(OSError):
 
 
 def local_path(root: Path, *parts: str, folder: bool = False) -> Path:
-    """root/local/parts, checked without following a link (v0.4.9 decision 6): `local` and
+    """root/local/parts, checked without following a link: `local` and
     each folder below it must be a folder, and the last part a plain file (a folder with
     `folder`). Raises NotPlain naming the first that isn't. A part that doesn't exist ends
     the check, so the caller's open or write finds it missing."""

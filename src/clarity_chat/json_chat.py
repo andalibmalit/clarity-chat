@@ -141,7 +141,7 @@ class JsonChat:
             result = self.commands.run(name, args, self.emit, paths=start, at_once=at_once)
         except (ConfigError, ContextError, BackendError) as e:
             error = {"event": "error", **tag, "type": type(e).__name__, "message": str(e)}
-            if isinstance(e, SearchRefused):  # its commands, and why as data (PM1)
+            if isinstance(e, SearchRefused):  # its commands, and why as data
                 error.update(message=e.terminal, problems=e.problems)
             self.emit(error)
             if start:

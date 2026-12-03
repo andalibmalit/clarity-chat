@@ -308,7 +308,7 @@ def git_state(
     git walks up past a folder whose .git it can't read to any repository around it, and
     ~/Clarity is a clone. So only a repository whose top level is `folder` answers, unless
     `enclosing` (Clarity's package folder, inside its clone); otherwise `commit` is None
-    and `error` starts with NOT_OWN_CHECKOUT (v0.4.2 QA, F3)."""
+    and `error` starts with NOT_OWN_CHECKOUT."""
     if not enclosing:
         top = _git(folder, "rev-parse", "--show-toplevel", env=env)
         if top.returncode != 0:
@@ -316,7 +316,7 @@ def git_state(
             return {"commit": None, "dirty": None, "error": f"{NOT_OWN_CHECKOUT}: {found}"}
         found = top.stdout.strip()
         # The same folder, not the same spelling: on a Mac `--root ~/clarity` reaches the
-        # folder Clarity, and git names it in its own case (the sprint audit, S3).
+        # folder Clarity, and git names it in its own case.
         try:
             own = os.path.samefile(found, folder)
         except OSError:  # either one missing: not the same folder

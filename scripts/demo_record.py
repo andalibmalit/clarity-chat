@@ -30,7 +30,7 @@ the page, never on the narration; a step's wait marked in the shot list as a cut
 written as one, for a card that says so. The recorder never clicks Copy or Download, and
 never fills an endpoint, key, token or password field. It stops DEADLINE_S after it
 starts, so its cleanup runs inside a foreground command's 10 minutes, then names any
-llama-server or demo `clarity ui` still running: stopping one is the owner's step.
+llama-server or demo `clarity ui` still running: stopping one is yours to do.
 """
 
 from __future__ import annotations
@@ -156,7 +156,7 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         raise qa.Refused(f"{', '.join(missing)} not fetched: run uv run clarity fetch NAME")
     with session.Folder.reach(base, base / "root") as top:
         session.no_links(top)
-        session.left_server(top)  # a crashed run's server record stays till the owner looks
+        session.left_server(top)  # a crashed run's server record stays until someone checks it
         for name in top.names():
             if name != "models":
                 top.remove(name)

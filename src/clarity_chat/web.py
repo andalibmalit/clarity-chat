@@ -129,8 +129,8 @@ templates = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "web_templates"),
     autoescape=select_autoescape(default=True, default_for_string=True),
 )
-templates.filters["bidi"] = visible_bidi  # a document's text on screen (QA 1)
-# A label's definition, which a resumed chat takes from its log: every control shown (P1).
+templates.filters["bidi"] = visible_bidi  # a document's text on screen
+# A label's definition, which a resumed chat takes from its log: every control shown.
 templates.filters["controls"] = visible_controls
 
 
@@ -153,13 +153,13 @@ class Worker:
         # for (by its file name: a copied log has the same conversation ID).
         self.exported: tuple[str, dict[str, Any]] | None = None
         self.probs: dict[str, dict[str, Any]] = {}  # /probs by call ID, for Details
-        # The last refused send's sentence and problems: the failed box's lines and buttons
-        # (W6), which a call record's error, a sentence, doesn't carry.
+        # The last refused send's sentence and problems: the failed box's lines and buttons,
+        # which a call record's error, a sentence, doesn't carry.
         self.refused: tuple[str, list[dict[str, Any]]] | None = None
         # This start's last /vector answer, with its arguments: the Make part's readout or
-        # its stop, refusal or failure (v0.4.9 P3, states 45 and 46). And, by arguments,
+        # its stop, refusal or failure. And, by arguments,
         # what the part said before Make was pressed: a page loaded during the make shows
-        # it again without asking /pairs, which waits behind the make (state 47).
+        # it again without asking /pairs, which waits behind the make.
         self.made: tuple[str, dict[str, Any]] | None = None
         self.make_lines: dict[str, dict[str, Any]] = {}
         # One click's last step (from its events: Commands.step is gone once it ends) and
@@ -310,14 +310,14 @@ class Refused(Exception):
         self.status = status
 
 
-# Where a command's control is on the page (states 31 and 32); the others name no place.
+# Where a command's control is on the page; the others name no place.
 PLACES = {"mark": "box_marks", "unmark": "box_marks", "note": "box_marks"} | {
     "set": "box_settings", "settings": "box_settings"
 }  # fmt: skip
 
 
 def from_the_box(text: str) -> tuple[str, str | None]:
-    """A message from the page's box (decision 12): "//" sends it with one slash removed; a
+    """A message from the page's box: "//" sends it with one slash removed; a
     first word that is "/" and a command's name isn't sent, and the refusal says where that
     control is. Not --json's rule: it names its commands, so nothing there can be misread."""
     if text.startswith("//"):
@@ -397,9 +397,9 @@ def make_app(
 
     def shell(request: Request) -> Response:
         # Sentences from SENTENCES the page says before or without the server: the sheet's
-        # "Stopped reading NAME." for a Cancel before the server has answered (the lead's
-        # ruling on Checkpoint 3's point 2), the slow read's line, and "Not kept: NAMES."
-        # after New chat, a profile, a chat or Quit drops attachments (the close's must A).
+        # "Stopped reading NAME." for a Cancel before the server has answered,
+        # the slow read's line, and "Not kept: NAMES."
+        # after New chat, a profile, a chat or Quit drops attachments.
         page = (STATIC / "index.html").read_text(encoding="utf-8")
         for attribute, sentence in (
             ("data-stopped", SENTENCES["stopped"]),
@@ -441,8 +441,8 @@ def make_app(
 
     async def upload(request: Request) -> Response:
         """A file's bytes, kept in memory for /attach. Every check runs before any of the
-        body is read (S4): the secret, the Origin, the type, the length's form, the tab, the
-        name, then the length itself, so its refusal names the file (the board's ruling 4)."""
+        body is read: the secret, the Origin, the type, the length's form, the tab, the
+        name, then the length itself, so its refusal names the file."""
         try:
             check(request, post=True, kind="application/octet-stream")
             length = request.headers.get("content-length", "")
@@ -820,7 +820,7 @@ async def context_figure(worker: Worker, state: dict[str, Any]) -> dict[str, Any
 
 
 CHECK = "check_failed:"
-FLAG_WARNINGS = {  # the facts line's words (teaching check, item 15)
+FLAG_WARNINGS = {  # the facts line's words, checked against the code
     "special_tokens_in_content": "! text read as a control token",
     "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
     "text_differs_from_ids": "! the text differs from its token IDs",
@@ -867,7 +867,7 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
 
 
 def replay_facts(replay: dict[str, Any], call: dict[str, Any]) -> dict[str, Any]:
-    """A replay's own flags in the facts line's words (v0.4.9 T, W3). The replay ran with
+    """A replay's own flags in the facts line's words. The replay ran with
     the call's settings, so its max_tokens is the call's."""
     facts = facts_line({"flags": replay.get("flags"), "settings": call["settings"]}, False)
     full = ["stopped: the context is full"] if facts["context_full"] else []
@@ -875,13 +875,13 @@ def replay_facts(replay: dict[str, Any], call: dict[str, Any]) -> dict[str, Any]
 
 
 def label_set_in_force(settings: dict[str, Any]) -> dict[str, Any] | None:
-    """The popover's set (decision 10), from /settings: the chat's own, not the file's."""
+    """The popover's set, from /settings: the chat's own, not the file's."""
     view = settings["label_set"]
     return {"name": view["value"], "labels": view["labels"]} if view["value"] else None
 
 
 def mark_label(turn: dict[str, Any]) -> str:
-    """The bookmark's accessible name, by what the reply has (lanes file, rule 6)."""
+    """The bookmark's accessible name, by what the reply has."""
     if turn["marks"]:
         labels = ", ".join(m["label"] for m in turn["marks"])
         return f"Marked: {labels}. Edit marks and note"
@@ -928,7 +928,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
     turns = state["turns"]
     for turn in turns:  # a reply's controls name its call: none without a call ID (old logs)
         turn["controls"] = bool(CALL_ID.fullmatch(turn["call_id"] or ""))
-        # Your message's attachments, each with its cost when attached, and Edit's line (C2).
+        # Your message's attachments, each with its cost when attached, and Edit's line.
         attached = turn.get("attachments") or []
         turn["attached"] = [
             SENTENCES["attached_line"].format(
@@ -936,7 +936,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
             )
             for a in attached
         ]
-        # Edit keeps them as chips, each with an × that leaves it out (Q2, the board's ⑥):
+        # Edit keeps them as chips, each with an × that leaves it out:
         # the Keeps sentence around the chips, its place for `/edit --drop N`.
         lead, rule = SENTENCES["keeps"].split(" {names}. ")
         turn["keeps"] = {
@@ -954,7 +954,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
                 for n, a in enumerate(attached, 1)
             ],
         } if attached else None  # fmt: skip
-    # Edit can't take waiting chips along: its box says which stay (the walkthrough's F10).
+    # Edit can't take waiting chips along: its box says which stay.
     waiting = [a["name"] for a in state["pending"]]
     stays = (
         SENTENCES["stays_waiting" if len(waiting) == 1 else "stay_waiting"].format(
@@ -963,14 +963,14 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         if waiting
         else None
     )
-    # Your message's attachment line opens Details for its reply, at Attachments (F16).
+    # Your message's attachment line opens Details for its reply, at Attachments.
     for turn, after in zip(turns, turns[1:], strict=False):
         if after["role"] == "assistant" and after["controls"]:
             turn["reply_call"] = after["call_id"]
     starting = has_chats = intro = facts = failed = in_force = None
     idle = changing(state) is None
     # Reopened with your last message unanswered: one sentence says it's back in the box,
-    # in place of the failed line (V3Chats L5).
+    # in place of the failed line.
     back_in_box = state["resume_differ"] is not None and state["unanswered"] is not None
     if state["model"] == "starting":
         starting = starting_profile(state, (await result_of(worker, "profiles"))["profiles"])
@@ -993,7 +993,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
             facts = facts_line(call, steerable=settings["steering"] is not None)
         if not back_in_box:
             failed = failed_line((await result_of(worker, "prompt"))["call"], state)
-    for turn, after in zip(turns, turns[1:], strict=False):  # "From documents" (C3)
+    for turn, after in zip(turns, turns[1:], strict=False):  # "From documents"
         if turn["role"] == "user" and turn.get("found") is not None:
             # Keyed by the message: a list opened while the reply is written stays open.
             after["found_line"] = {**found_line(turn["found"]), "key": turn["turn_id"]}
@@ -1033,7 +1033,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         changed_lines=changed_lines,
         back_in_box=back_in_box,
         stays=stays,
-        edit_searched=SENTENCES["edit_searched"] if state["searching"] else None,  # N60
+        edit_searched=SENTENCES["edit_searched"] if state["searching"] else None,
     )
 
 
@@ -1054,7 +1054,7 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
     )
     changed = context = None
     # /settings waits behind one click's chain, which keeps a chat open from its draft: a page
-    # drawn mid-chain (a reload, state 74) would wait for the whole chain. The view covers the
+    # drawn mid-chain (a reload) would wait for the whole chain. The view covers the
     # row meanwhile, so it's drawn without Settings until the chain ends.
     if in_chat and running != "steer":
         changed = len(changed_names(await result_of(worker, "settings")))
@@ -1089,16 +1089,16 @@ STATE_LABELS = {"ready": "Ready", "missing": "! Missing",
 
 
 def searching_chooser(state: dict[str, Any], docs: list[dict[str, Any]] | None) -> dict[str, Any]:
-    """The Searching button and its chooser (v0.3.2 C2): the chat's documents, ticked, each
-    with its state and its way out (N21-N26), then the rest of the library; a control-token
-    count (N13); sending /search when a row is ticked or unticked."""
+    """The Searching button and its chooser: the chat's documents, ticked, each
+    with its state and its way out, then the rest of the library; a control-token
+    count; sending /search when a row is ticked or unticked."""
     searching = state["searching"]
     n = len(searching)
     label = SENTENCES["searching_some"].format(documents=counted(n, "document")) if n else (
         SENTENCES["searching_none"])  # fmt: skip
     hot = any(d["state"] != "ready" for d in searching)
     chooser: dict[str, Any] = {"label": label, "hot": hot, "rows": [], "text_mode": None}
-    if state["mode"] != "chat":  # N71, pressing Searching in a text-mode chat; Q-c, its label
+    if state["mode"] != "chat":  # pressing Searching in a text-mode chat; its label
         chooser["label"] = SENTENCES["searching_off"]
         chooser["text_mode"] = SENTENCES["text_mode_search"].format(profile=state["profile"])
         return chooser
@@ -1128,12 +1128,12 @@ def searching_chooser(state: dict[str, Any], docs: list[dict[str, Any]] | None) 
         )
         if d["state"] == "missing":
             row["note"] = SENTENCES["searching_missing"]
-        elif d["state"] == "unreadable":  # the reason, then the page's way out (surface S2)
+        elif d["state"] == "unreadable":  # the reason, then the page's way out
             row["note"] = page_why(d)
         chooser["rows"].append(row)
     others = [d for d in docs if d["name"] not in {s["name"] for s in searching}]
     for i, doc in enumerate(others):
-        unreadable = doc["state"] == "unreadable"  # its state, as /documents says it (C8)
+        unreadable = doc["state"] == "unreadable"  # its state, as /documents says it
         chooser["rows"].append({
             "name": doc["name"], "checked": False, "others": i == 0,
             "state": STATE_LABELS["unreadable"] if unreadable else None, "bad": unreadable,
@@ -1151,15 +1151,15 @@ async def _about(worker: Worker, params: dict[str, str | None]) -> str:
     )
 
 
-# --- The replies pop-out and Compare (C3), from /compare
+# --- The replies pop-out and Compare, from /compare
 
 
 def value_words(value: Any, name: str = "") -> str:
     """A value as Python writes it (1.0, 1e-05), so the screen matches the log and /set; an
-    amount of 1,000 or more has separators, as the page's other numbers do (Round 8, ruling
-    5). `name` (a setting, or a record's dotted path) keeps an ID plain, to be copied: a
-    seed, a token ID, anything `*_id` (a list of IDs is joined plain). A number box keeps
-    the plain number."""
+    amount of 1,000 or more has separators, as the page's other numbers do. `name` (a setting,
+    or a record's dotted path) keeps an
+    ID plain, to be copied: a seed, a token ID, anything `*_id` (a list of IDs is joined
+    plain). A number box keeps the plain number."""
     if isinstance(value, list):
         return ", ".join(str(v) for v in value)
     last = name.rsplit(".", 1)[-1]
@@ -1267,7 +1267,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
             words += [setting_words(n, v) for n, v in groups[reply["group"]]["settings"].items()]
         reply["head"] = f"reply {reply['k']} of {len(replies)} · " + " · ".join(words)
         reply["stop"] = STOPS.get(reply["stop_type"])
-        # The thread's bookmark on each card (E3), named for its reply as the board does; none
+        # The thread's bookmark on each card, named for its reply ("reply K of N"); none
         # while a command changes the chat, or without a call ID (a log another program wrote).
         which = f"reply {reply['k']} of {len(replies)}"
         named = reply["marks"] or reply["notes"]
@@ -1340,7 +1340,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
     )
 
 
-# --- Settings (C4a), from /settings
+# --- Settings, from /settings
 
 COMMON = ("temperature", "top_p", "max_tokens", "seed")
 SLIDERS = {"temperature": (0, 2, 0.05), "top_p": (0, 1, 0.01), "min_p": (0, 1, 0.01)}
@@ -1357,7 +1357,7 @@ def at_rest(name: str, value: Any) -> str | None:
 
 
 def setting_row(name: str, setting: dict[str, Any], model: dict[str, Any]) -> dict[str, Any]:
-    """One row: its value and origin, its line of help, a slider where the boards draw one
+    """One row: its value and origin, its line of help, a slider where SLIDERS has one
     (with the neutral and the model's value marked), and its one way back when changed."""
     value, origin = setting["value"], setting["origin"]
     row: dict[str, Any] = {
@@ -1377,7 +1377,7 @@ def setting_row(name: str, setting: dict[str, Any], model: dict[str, Any]) -> di
             row["marks"].append((NEUTRAL[name], f"neutral {value_words(NEUTRAL[name])}"))
         if name in model:
             row["marks"].append((model[name], f"model {value_words(model[name])}"))
-    if name == "steering_scale" and value != 0:  # rule 10: Off whenever it's on
+    if name == "steering_scale" and value != 0:  # Off (0) whenever steering is on
         row["buttons"].append(("steering_scale 0", "Off (0)"))
     if origin == "chat":
         back = setting["profile"]
@@ -1393,14 +1393,14 @@ def setting_row(name: str, setting: dict[str, Any], model: dict[str, Any]) -> di
 
 def changed_names(settings: dict[str, Any]) -> list[str]:
     """What this chat changed, from /settings: for Reset all and the picker's count. The
-    Documents rows count; ctx_size doesn't, as it has its own way back (S4)."""
+    Documents rows count; ctx_size doesn't, as it has its own way back."""
     both = {**settings["settings"], **(settings.get("documents") or {})}
-    both["label_set"] = settings["label_set"]  # P2: its row is in the panel too
+    both["label_set"] = settings["label_set"]  # its row is in the panel too
     return [name for name, setting in both.items() if setting["origin"] == "chat"]
 
 
 def labels_row(view: dict[str, Any]) -> dict[str, Any] | None:
-    """The Labels section's row (decision 11, state 27): a button per set in the file, the
+    """The Labels section's row: a button per set in the file, the
     one in force pressed, and its way back when this chat changed it. None when there's no
     file, no set in force and nothing to say about the file."""
     value, base = view["value"], view["base"]
@@ -1420,14 +1420,14 @@ def labels_row(view: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-CTX_PRESETS = (4096, 8192, 16384, 32768)  # decision 5: the four sizes the row offers
+CTX_PRESETS = (4096, 8192, 16384, 32768)  # the four sizes the row offers
 
 
 def choice_row(
     name: str, setting: dict[str, Any], choices: list[Any] | None, integer: bool
 ) -> dict[str, Any]:
-    """A Documents row (B2) or the Context row (B3b): a button for each choice, the one in
-    use pressed, or a number box; and Back to the base (decision 16) when this chat set it.
+    """A Documents row or the Context row: a button for each choice, the one in
+    use pressed, or a number box; and Back to the base when this chat set it.
     The template reads a missing slider, marks or choices as none."""
     value, origin, base = setting["value"], setting["origin"], setting["base"]
     row = {
@@ -1458,7 +1458,7 @@ def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any
     if "penalties" in samplers:
         more += ["repeat_penalty"] if transformers else list(PENALTY_ROWS)
     unused = [{**e, "value": value_words(e["value"], e["name"])} for e in settings["not_applied"]]
-    found = settings.get("documents")  # chat mode only (B2)
+    found = settings.get("documents")  # chat mode only
     documents = found and [
         choice_row(
             n,
@@ -1466,7 +1466,7 @@ def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any
             ["meaning", "words"] if n == "search_method" else None,
             integer=n == "budget",
         )  # fmt: skip
-        for n in CHAT_KEYS  # words search has no minimum, so its row goes (state 17)
+        for n in CHAT_KEYS  # words search has no minimum, so its row goes
         if n != "min_similarity" or found["search_method"]["value"] == "meaning"
     ]
     return {
@@ -1477,7 +1477,7 @@ def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any
         "applies": SENTENCES["searching_applies"],
         "context": (size := settings.get("ctx_size"))
         and choice_row("ctx_size", size, sorted({*CTX_PRESETS, size["value"]}), integer=True),
-        "memory": (settings.get("memory") or {}).get("text"),  # Metal's figures only (state 21)
+        "memory": (settings.get("memory") or {}).get("text"),  # Metal's figures only
         "no_embedder": problem_words(
             {"state": "no_embedder"}, terminal=False, where="chat", at_send=False
         ),
@@ -1501,7 +1501,7 @@ def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any
 
 async def _settings(worker: Worker, params: dict[str, str | None]) -> str:
     """The Settings panel. /settings answers during a reply or a file's read; its controls
-    then wait, and say until when (the final fix review's should 5)."""
+    then wait, and say until when."""
     state = await result_of(worker, "state")
     settings = await result_of(worker, "settings")
     command = (state["running"] or {}).get("command")
@@ -1515,7 +1515,7 @@ async def _settings(worker: Worker, params: dict[str, str | None]) -> str:
     return templates.get_template("settings.html").render(**settings_panel(settings, waits))
 
 
-# --- Details (C4b), from /prompt CALL_ID
+# --- Details, from /prompt CALL_ID
 
 STOP_WORDS = {  # Stopped, in words, then the record's own code
     "eos": "end of text",
@@ -1540,7 +1540,7 @@ def unhighlighted(call: dict[str, Any]) -> str | None:
 def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
     """The prompt text in pieces, each with who put it there: "template" when the template
     or the profile wrote it, "added" for a framing line or a document Clarity put in your
-    message (`added`, C2), else None; one piece when the spans aren't there (see
+    message (`added`), else None; one piece when the spans aren't there (see
     unhighlighted)."""
     text, pieces, at = call.get("prompt_text") or "", [], 0
     spans = call.get("message_spans")
@@ -1568,16 +1568,16 @@ def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
 
 def attachment_rows(call: dict[str, Any], turns: list[dict[str, Any]]) -> list[dict[str, str]]:
     # `turns`: /prompt's prompt_attachments, the call's own messages with attachments, on
-    # whatever branch (the whole-branch review's must 1).
-    """Details' Attachments row (C2): each document in this prompt and each framing line,
-    the message it was sent with, and where it sits in the prompt's tokens with its count
-    (the walkthrough's F3), from the spans' `added`."""
+    # whatever branch.
+    """Details' Attachments row: each document in this prompt and each framing line,
+    the message it was sent with, and where it sits in the prompt's tokens with its count,
+    from the spans' `added`."""
     by_id = {turn["turn_id"]: turn for turn in turns}
     spans = call.get("message_spans")
     rows = []
     for entry in spans if isinstance(spans, list) else []:
         turn = by_id.get(entry.get("turn_id"))
-        if turn is None:  # no attachments: its framing line and parts are search's (C3)
+        if turn is None:  # no attachments: its framing line and parts are search's
             continue
         for added in entry.get("added", []):
             if added["what"] == "attachment":
@@ -1585,7 +1585,7 @@ def attachment_rows(call: dict[str, Any], turns: list[dict[str, Any]]) -> list[d
                 what = f"{attachment['name']} · {how_words(attachment)}"
             elif added["what"] == "framing":
                 what = "Framing line"
-            else:  # a found part: Details draws those in their own section (C3)
+            else:  # a found part: Details draws those in their own section
                 continue
             start, end = added["tokens"]
             said = turn["text"] if len(turn["text"]) <= 40 else turn["text"][:40].rstrip() + "…"
@@ -1618,7 +1618,7 @@ SHOWN_CHANGES = 5  # per fact, as the terminal shows them; the record has the re
 
 
 def changed_lines(differences: dict[str, list[dict[str, Any]]], record: str) -> list[str]:
-    """Each recorded difference as "machine · macos.version 26.0.1 → 26.1" (board G4), at
+    """Each recorded difference as "machine · macos.version 26.0.1 → 26.1", at
     most SHOWN_CHANGES per fact, then how many more `record` holds. A replay's result in
     Details and a reopened chat's list of what changed both say changes this way."""
 
@@ -1638,7 +1638,7 @@ def changed_lines(differences: dict[str, list[dict[str, Any]]], record: str) -> 
 
 
 def replay_result(replay: dict[str, Any]) -> dict[str, Any]:
-    """A replay's short label (labels: v030-teaching-check, item 22), what changed since the
+    """A replay's short label, what changed since the
     call (changed_lines), its notes and its own flags."""
     differences = replay.get("differences") or {}
     facts = [n for n in differences if n not in CANNOT_CHANGE_OUTPUT]
@@ -1816,7 +1816,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str:
     )
 
 
-# --- Branches (C4d), from /branches all
+# --- Branches, from /branches all
 
 
 def branch_source(source: dict[str, Any] | None) -> str:
@@ -1866,7 +1866,7 @@ async def _branches(worker: Worker, params: dict[str, str | None]) -> str:
     return templates.get_template("branches.html").render(waits=False, ends=ends, marked=marked)
 
 
-# --- Chats and export (C5), from /chats, /state and /export
+# --- Chats and export, from /chats, /state and /export
 
 
 NOT_EXPORTED = "Export this chat first; the file is made when you export it."
@@ -1890,7 +1890,7 @@ def chat_date(chat_id: str, today: date) -> tuple[str, str | None]:
 
 
 def differ_line(differ: dict[str, Any]) -> str:
-    """ "2 things differ", from /resume's count (teaching check, item 23)."""
+    """ "2 things differ", from /resume's count."""
     n = differ["count"]
     return f"{n} thing differs" if n == 1 else f"{n} things differ"
 
@@ -1913,7 +1913,7 @@ async def _chats(worker: Worker, params: dict[str, str | None]) -> str:
     )
 
 
-# --- Attach (v0.3.1 B3): the sheet from `/attach ID [range] check`, and the waiting chips
+# --- Attach: the sheet from `/attach ID [range] check`, and the waiting chips
 
 
 def attach_params(query: Any) -> dict[str, str | None]:
@@ -1932,9 +1932,9 @@ def attach_params(query: Any) -> dict[str, str | None]:
 
 
 async def _attach(worker: Worker, params: dict[str, str | None]) -> str:
-    """The attach sheet for an upload (C1), from `/attach ID [range] check`: the choices and
+    """The attach sheet for an upload, from `/attach ID [range] check`: the choices and
     their numbers in the table's words, or the refusal. With no range, a file that doesn't
-    fit opens on the part the sheet preselects (Q11); a range the file doesn't have shows
+    fit opens on the part the sheet preselects; a range the file doesn't have shows
     its sentence in the part, with the rest drawn."""
     upload, chosen = params["upload"], params["range"]
     assert upload is not None  # attach_params checked it
@@ -1952,17 +1952,17 @@ async def _attach(worker: Worker, params: dict[str, str | None]) -> str:
     pre = check["preselected"]
     if not chosen and not check["fits"] and pre:
         units = pre["unit"]
-        # The cache makes this second read count only the range (Checkpoint 3, could 16).
+        # The cache makes this second read count only the range.
         found = await read_or_refusal(
             worker, "attach", f"{upload} {units} 1-{pre['range'][1]} check"
         )
-        if "error" in found:  # a cancel or a refusal here is shown, not dropped (should 7)
+        if "error" in found:  # a cancel or a refusal here is shown, not dropped
             return templates.get_template("attach.html").render(error=found["error"])
         check = found["result"]["check"]
     state = await result_of(worker, "state")
     typed = (params["first"], params["last"]) if part_error else None
     sheet = attach_sheet(check, upload, state["pending"], part_error, typed)
-    if state["mode"] == "chat" and upload in worker.uploads:  # C2: "Search it"
+    if state["mode"] == "chat" and upload in worker.uploads:  # "Search it"
         sheet["search"] = search_choice(worker.uploads[upload][1], state)
         sheet.update(searched_sentence=SENTENCES["searches_next"],
                      replaced_sentence=SENTENCES["replaced"])  # fmt: skip
@@ -1970,9 +1970,9 @@ async def _attach(worker: Worker, params: dict[str, str | None]) -> str:
 
 
 def search_choice(filename: str, state: dict[str, Any]) -> dict[str, Any]:
-    """The sheet's third choice, "Search it" (v0.3.2 C2): what it does (N2), where the copy
-    goes, whatever the box names, a document of that name replaced (the page QA's should
-    2), and the name box (N9). A control token is said when a message finds its part."""
+    """The sheet's third choice, "Search it": what it does, where the copy
+    goes, whatever the box names, a document of that name replaced,
+    and the name box. A control token is said when a message finds its part."""
     budget = state["budget"]
     origin = SENTENCES[f"budget_{budget['origin']}"]
     how = SENTENCES["search_it_words"]
@@ -1984,7 +1984,7 @@ def search_choice(filename: str, state: dict[str, Any]) -> dict[str, Any]:
     note = SENTENCES["search_it"].format(how=how, considered=CONSIDERED,
                                          budget=f"{budget['tokens']:,}", origin=origin)  # fmt: skip
     name, why = document_name(filename, None)
-    # O1's warning (state 5), said once Search it's /search answers with it.
+    # The warning that bge-m3 isn't fetched, said once Search it's /search answers with it.
     no_embedder = problem_words({"state": "no_embedder"}, terminal=False, where="chat",
                                 at_send=False)  # fmt: skip
     return {"note": note, "ok": True, "name": name, "lines": [SENTENCES["keeps_copy"]],
@@ -2009,9 +2009,8 @@ PREVIEW_LINE = 2000  # characters of each line the preview shows
 
 def preview(text: str) -> dict[str, Any]:
     """The extracted text the sheet shows: its first six lines, then, past eight, how many
-    are left out and the last two (the board's ruling 8). Each line is cut at PREVIEW_LINE
-    characters, saying how many more it has, so the whole is at most eight cut lines
-    (Checkpoint 3, should 6)."""
+    are left out and the last two. Each line is cut at PREVIEW_LINE
+    characters, saying how many more it has, so the whole is at most eight cut lines."""
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
@@ -2040,8 +2039,8 @@ def attach_sheet(
     part_error: str | None,
     typed: tuple[str | None, str | None] | None,
 ) -> dict[str, Any]:
-    """Everything the sheet draws, in the table's words (decision 20)."""
-    max_tokens = check["max_tokens"]  # what its numbers were counted with (could 15)
+    """Everything the sheet draws, in the table's words."""
+    max_tokens = check["max_tokens"]  # what its numbers were counted with
     unit, units = check["unit"], f"{check['unit']}s"
     free = f"{check['free']:,}"
     facts = KINDS[check["kind"]] + " · " + counted(check["total"], unit)
@@ -2050,7 +2049,7 @@ def attach_sheet(
     if check["encrypted"]:
         facts += ", " + SENTENCES["encrypted"]
     facts += " · " + size_words(check["bytes"])
-    # A searching chat's numbers name the parts search adds (the board walk's S14).
+    # A searching chat's numbers name the parts search adds.
     left = SENTENCES["left_search" if check["aside"] else "left"]
     if check["fits"]:
         whole_note = (
@@ -2063,8 +2062,8 @@ def attach_sheet(
             tokens=more_than(check["tokens_whole"], check["tokens_whole_at_least"]), free=free
         )
     start, pre, chosen = check["start_that_fits"], check["preselected"], check["chosen"]
-    # With nothing counted, the boxes open on 1 to the preselected end, else 1 to 1, as the
-    # board does; choosing the part counts them (Checkpoint 3, should 4).
+    # With nothing counted, the boxes open on 1 to the preselected end, else 1 to 1;
+    # choosing the part counts them.
     opening = pre["range"][1] if pre else 1
     part: dict[str, Any] = {"first": 1, "last": opening, "ok": False, "notes": []}
     part["counted"] = bool(typed or chosen)
@@ -2084,7 +2083,7 @@ def attach_sheet(
             needed = more_than(chosen["tokens"], chosen["tokens_at_least"])
             part["notes"].append(SENTENCES["doesnt_fit"].format(tokens=needed, free=free))
     # The suggested range, what it buys, and the most that fits with what that leaves, so
-    # the two don't read as a contradiction (the design walkthrough's F1).
+    # the two don't read as a contradiction.
     suggested = bool(pre and chosen and chosen["range"] == pre["range"])
     if start:
         part["max"] = start["range"][1]
@@ -2130,7 +2129,7 @@ def attach_sheet(
         "upload": upload,
         "facts": facts,
         "free": SENTENCES["free"].format(free=free, max_tokens=f"{max_tokens:,}"),
-        # A PDF's boxes take file pages, not printed ones (F2).
+        # A PDF's boxes take file pages, not printed ones.
         "pdf_pages": SENTENCES["pdf_pages"] if check["kind"] == "pdf" else None,
         "already": SENTENCES["already"] if check["already_in_chat"] else None,
         "choice": choice,
@@ -2164,7 +2163,7 @@ def attach_sheet(
         "marker_label": SENTENCES["marker_label"].format(origin=marker_origin),
         "marker": marker,
         "preview": preview(chosen["text"] if chosen else check["text"]),
-        # Open for a PDF or a web page, the one check that the text came out right (F7).
+        # Open for a PDF or a web page, the one check that the text came out right.
         "preview_open": check["kind"] in ("pdf", "html"),
         "choose": SENTENCES["choose"],
         "described_by": {"whole": "attach-whole-note", "part": "attach-part-note"}.get(
@@ -2176,9 +2175,9 @@ def attach_sheet(
 async def _pending(worker: Worker, params: dict[str, str | None]) -> str:
     """The attachments waiting for your next message, as chips."""
     state = await result_of(worker, "state")
-    for a in state["pending"]:  # the cost when attached, as the thread's line says (F3)
+    for a in state["pending"]:  # the cost when attached, as the thread's line says
         a["cost"] = SENTENCES["chip_tokens"].format(tokens=f"{a['tokens']:,}")
-        a["shown"] = how_words(a)  # as your sent message's line says it (surface could 6)
+        a["shown"] = how_words(a)  # as your sent message's line says it
     return templates.get_template("pending.html").render(pending=state["pending"])
 
 
@@ -2189,14 +2188,15 @@ def pairs_params(query: Any) -> dict[str, str | None]:
     if name is not None and not maker.STEM.fullmatch(name):
         raise Refused(400, maker.NAME_RULE)
     picked = {"profile": profile, "drafter": query.get("drafter"), "target": query.get("target")}
-    for value in picked.values():  # the profile What the model reads shows, and P5's two
+    # The profile What the model reads uses, and one click's drafter and target.
+    for value in picked.values():
         if value is not None and not (value and is_profile_name(value)):
             raise Refused(400, "That isn't a profile name.")
     return {"name": name, **picked}
 
 
 async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
-    """Steer a model (v0.4.9 P1 to P3, decisions 2, 8 to 10 and 14): a view in the thread's
+    """Steer a model: a view in the thread's
     place. The pairs editor lists local/pairs/ from `/pairs` and opens a file from `/pairs
     NAME`; a refusal of either shows above it, with the box empty. An open file's check shows
     under the box, and, once it passes, What the model reads: `/pairs NAME PROFILE`'s prompts
@@ -2216,7 +2216,7 @@ async def _pairs(worker: Worker, params: dict[str, str | None]) -> str:
     result = opened.get("result") or {}
     text = result.get("text")
     check = None
-    if "name" in result:  # a file read: its problem, or its counts and description (state 39)
+    if "name" in result:  # a file read: its problem, or its counts and description
         check = result["problem"] or maker.about(
             result["counts"], result["description"], result["author"]
         )
@@ -2255,9 +2255,9 @@ STEER_STEPS = [
 async def steer_top(
     worker: Worker, state: dict[str, Any], params: dict[str, str | None]
 ) -> dict[str, Any]:
-    """One click's part of the view (v0.4.9 P5, states 55 to 74). While /steer runs: its
+    """One click's part of the view. While /steer runs: its
     steps, at /state's step (a step the chain skips shows as done). Otherwise: the choices,
-    from /profiles by decision 21's rule; what Steer writes, or what's missing, read on the
+    from /profiles, each chat profile that loads; what Steer writes, or what's missing, read on the
     worker's thread as the click's first checks read it; and this start's last click: why
     it ended, with its way on, or, once, its notice for the thread."""
     from clarity_chat import steer
@@ -2294,7 +2294,7 @@ async def steer_top(
         args, answer, step, ended_on = worker.steered
         first, _, description = args.strip().partition("\n")
         words = first.split()
-        if "result" in answer:  # state 69, once
+        if "result" in answer:  # once
             result, worker.steered = answer["result"], None
             top["done"] = {
                 "name": result["name"],
@@ -2368,7 +2368,7 @@ def ended_line(title: str | None, model: str) -> str:
 def make_part(
     worker: Worker, state: dict[str, Any], name: str, profile: str | None, read: Any
 ) -> dict[str, Any]:
-    """The Make part (states 42, 43, 45 and 46): what Make writes, or why it waits; and this
+    """The Make part: what Make writes, or why it waits; and this
     start's last make of this file with this profile, its readout or why it ended."""
     args = f"make {name} {profile}" if profile else ""
     part: dict[str, Any] = {"args": args, "making": False, "line": None, "waits": None}
@@ -2394,12 +2394,12 @@ def make_part(
         }
         worker.make_lines[args] = lines
         part |= lines
-        if part["waits"] is None:  # state 42
+        if part["waits"] is None:  # Make can run
             part["line"] = f"Makes {shown(result['vector']['file'])} and its record, reading "
             part["line"] += f"{prompts} prompts {on}." + (f" {ENDS_CHAT}" if chat else "")
     if worker.made is not None and args and worker.made[0] == args:
         answer = worker.made[1]
-        if "error" in answer:  # state 46
+        if "error" in answer:  # stopped, refused or failed
             part["said"] = page_words(answer["error"])
         else:
             part["made"] = made_readout(answer["result"])
@@ -2407,7 +2407,7 @@ def make_part(
 
 
 def made_readout(result: dict[str, Any]) -> dict[str, Any]:
-    """State 45: the readout as `clarity vector make` prints it, its table as rows, and the
+    """The readout as `clarity vector make` prints it, its table as rows, and the
     lines to add, copied only when every line is printable."""
     made = maker.Made(**result)
     lines = maker.readout(made)
@@ -2435,7 +2435,7 @@ def made_readout(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def making(worker: Worker, state: dict[str, Any], running: dict[str, Any]) -> dict[str, Any]:
-    """State 47: the make that runs, as the part said it before Make was pressed, its count
+    """The make that runs, as the part said it before Make was pressed, its count
     from the next step. Its chat's line shows once that chat has ended."""
     lines = worker.make_lines.get(running["args"]) or {}
     ended = lines.get("ended")
@@ -2449,7 +2449,7 @@ def making(worker: Worker, state: dict[str, Any], running: dict[str, Any]) -> di
 
 
 def pairs_reads(answer: dict[str, Any]) -> dict[str, Any]:
-    """What the model reads (state 41): the profile's problem, or one row per pair with its
+    """What the model reads: the profile's problem, or one row per pair with its
     two prompts, each shown as the readout prints it (`maker.escaped`)."""
     result = answer.get("result") or {}
     if "error" in answer or result["problem"] is not None:
@@ -2481,7 +2481,7 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
     return {
         "error": None,
         "path": result["path"],
-        # An Inspect log isn't read in a notebook or by the recompute check (decision 18).
+        # An Inspect log isn't read in a notebook or by the recompute check.
         "notebook": result.get("format") != "inspect",
         "replaced": result["replaced"],
         "holds": holds(result),
@@ -2496,7 +2496,7 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
             {**v, "file": shown(v["file"]), "can_copy": v["file"].isprintable()}
             for v in result["steered"]
         ],
-        "apply_vector": result["steered_on_transformers"],  # as the file's note says (B5)
+        "apply_vector": result["steered_on_transformers"],  # as the file's note says
     }
 
 
@@ -2540,15 +2540,15 @@ def json_response(content: dict[str, Any]) -> Response:
 
 def page_why(doc: dict[str, Any]) -> str:
     """An unreadable document's reason, then the page's way out when it's adding the file
-    again (the close batch: surface S2)."""
+    again."""
     way = f" {way_out(doc['name'], 'page')}" if doc.get("add_again") else ""
     return f"{doc.get('why')}{way}"
 
 
 def found_view(found: dict[str, Any]) -> dict[str, Any]:
     """What a search found, from /history's summary of it (session.found_summary), as "From
-    documents" (C3) shows it: the count, each part with its rank and why (its tokens are in
-    Details: cut 4), the notes on what was left out, the words."""
+    documents" shows it: the count, each part with its rank and why (its tokens are in
+    Details), the notes on what was left out, the words."""
     if found.get("method") == "meaning":
         return meaning_view(found)
     counts = found["left_out"]
@@ -2587,9 +2587,9 @@ def found_view(found: dict[str, Any]) -> dict[str, Any]:
 
 
 def meaning_view(found: dict[str, Any]) -> dict[str, Any]:
-    """A meaning search's "From documents" (v0.4.1 C1): each part with its similarity; when
+    """A meaning search's "From documents": each part with its similarity; when
     none reached the minimum, what the minimum did. /history's summary of it has no left-out
-    counts (the plan's shape), so Details says why parts were left out."""
+    counts, so Details says why parts were left out."""
     view: dict[str, Any] = {"rows": [], "notes": [], "words": None, "empty": None}
     if not found["matched"]:
         return {
@@ -2616,7 +2616,7 @@ def similar(part: dict[str, Any], minimum: float) -> str:
 
 
 def below_minimum(found: dict[str, Any]) -> str:
-    """What the minimum did when no part reached it (the states table's 3)."""
+    """What the minimum did when no part reached it."""
     names = found["documents"]
     documents = joined([d if isinstance(d, str) else d["name"] for d in names], "or")
     return SENTENCES["found_below_minimum"].format(
@@ -2625,13 +2625,13 @@ def below_minimum(found: dict[str, Any]) -> str:
 
 
 def found_line(found: dict[str, Any]) -> dict[str, Any]:
-    """ "From documents" above a reply (C3): found_view, and what Regenerate does with it."""
+    """ "From documents" above a reply: found_view, and what Regenerate does with it."""
     footer = SENTENCES["found_footer" if found["parts"] else "searched_footer"]
     return {**found_view(found), "footer": footer}
 
 
 def match_words(part: dict[str, Any]) -> str:
-    """Why a part matched (N48): the words found in its title, then in its text."""
+    """Why a part matched: the words found in its title, then in its text."""
     why = []
     if part["title_words"]:
         why.append(SENTENCES["found_in_title"].format(words=", ".join(part["title_words"])))
@@ -2641,7 +2641,7 @@ def match_words(part: dict[str, Any]) -> str:
 
 
 def part_label(part: dict[str, Any]) -> str:
-    """A part as the lists name it (N47): its document and title (and page), else its page
+    """A part as the lists name it: its document and title (and page), else its page
     and number; a part named only by its ID (one left out) by its document and number."""
     document, _, ordinal = part["id"].rpartition(":")
     page = part.get("page")
@@ -2654,7 +2654,7 @@ def part_label(part: dict[str, Any]) -> str:
 def documents_section(
     call: dict[str, Any], found: dict[str, Any] | None, placement: str | None
 ) -> dict[str, Any] | None:
-    """Details' Documents section (C3, N61-N66): what search found for this call's message,
+    """Details' Documents section: what search found for this call's message,
     as its turn logged it (/prompt's `found`), and where its framing line and parts sit in
     the prompt (the spans' `added`)."""
     if found is None:
@@ -2667,7 +2667,7 @@ def documents_section(
     framing = next((a["tokens"] for a in added if a["what"] == "framing"), None)
     if any(a["what"] == "attachment" for a in added):
         framing = None  # an attachment brought it: Details' Attachments lists it
-    meaning = found.get("method") == "meaning"  # v0.4.1 C1: no words, a minimum instead
+    meaning = found.get("method") == "meaning"  # no words, a minimum instead
     parts, budget = found["parts"], found["budget"]
     words = [] if meaning else found["words"]
 
@@ -2688,7 +2688,7 @@ def documents_section(
     if at:
         ranges = [*([framing] if framing else []), *at.values()]
         where = span(min(a for a, _ in ranges), max(b for _, b in ranges))
-        where["placement"] = placement or "start"  # as the turn logged it (could 4)
+        where["placement"] = placement or "start"  # as the turn logged it
         rows.append(("Where", SENTENCES["details_where"].format(**where)))
         if framing is not None:
             rows.append(("Framing line", SENTENCES["details_framing"].format(**span(*framing))))
@@ -2698,7 +2698,7 @@ def documents_section(
             rule=engine["word_rule"], common=engine["common_words"], sqlite=engine["sqlite"]
         )
         rows.append(("Search", search))
-    elif meaning:  # one line for the method, model and minimum (the states table's 2)
+    elif meaning:  # one line for the method, model and minimum
         search = SENTENCES["details_search_meaning"].format(
             model=found["engine"]["model"],
             minimum=f"{found['min_similarity']:g}",
@@ -2739,19 +2739,19 @@ def documents_section(
         )
     builds = " · ".join(f"{d['name']} {d['build_id'][:8]}…" for d in found["documents"])
     caption = SENTENCES["details_caption"].format(builds=builds) if words else None
-    if meaning and not found["matched"]:  # what the minimum did (state 3); no caption (C4)
+    if meaning and not found["matched"]:  # what the minimum did; no caption
         caption = below_minimum(found)
     return {"head": head, "rows": rows, "table": table, "caption": caption}
 
 
-# Meaning search's refusals (v0.4.1 B1, states 5 to 7): the chat's, or (too_long) a part's.
+# Meaning search's refusals: the chat's, or (too_long) a part's.
 MEANING_STATES = ("no_embedder", "embedder", "too_long")
 
 
 def send_refusal_lines(
     refused: tuple[str, list[dict[str, Any]]] | None, message: str, searching: list[dict[str, Any]]
 ) -> list[dict[str, Any]] | None:
-    """A refused Send's box (W6): a line for each problem the chat still has, with its
+    """A refused Send's box: a line for each problem the chat still has, with its
     buttons, from the Worker's last refusal when it is this failed message's; a line goes
     once its document is ready, no longer searched, or clear of control tokens. Without
     that refusal (another start), the call's sentence as one line."""
@@ -2773,8 +2773,7 @@ def send_refusal_lines(
 
 
 def refusal_line(problem: dict[str, Any], at_send: bool) -> dict[str, Any]:
-    """One problem's line and its button: Stop searching it, for any document (the board's
-    W6)."""
+    """One problem's line and its button: Stop searching it, for any document."""
     return {
         "text": problem_words(problem, terminal=False, where="chat", at_send=at_send),
         "stop": problem.get("document"),

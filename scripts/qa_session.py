@@ -12,9 +12,9 @@ without waiting for quiet (to cancel a reply while it streams); `<wait N>` waits
 seconds; lines starting with `#` are skipped. Clarity runs in ROOT, so relative paths in
 CLARITY_ARGS are relative to ROOT.
 
-The owner allowlists this script to run outside the sandbox, which blocks pseudo-terminals
+You allowlist this script to run outside the sandbox, which blocks pseudo-terminals
 and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bge-m3
-(v0.4.1: meaning search's embedder) as the run starts. Every run rewrites the root's
+(meaning search's embedder) as the run starts. Every run rewrites the root's
 models.toml, models.lock and profiles from this checkout, listing those two only (Clarity
 loads models by name through models.lock), plus `smol-steer-hf`, steered by the repeng test
 vector that `--init` copies into the root's local/vectors/. It checks that server.toml
@@ -34,13 +34,13 @@ alone, see check_command) must name a file in the root: the path as given and as
 Clarity's own attach_args reads it, with `~` expanded, resolved from the root with links
 followed, with no `..` and not a file with a second name. Otherwise Clarity, outside the
 sandbox, could read a file the sandbox denies into the transcript. The document library's
-reads (v0.3.2: `clarity document add FILE`, `/documents add PATH [NAME]` typed, inside a
+reads (`clarity document add FILE`, `/documents add PATH [NAME]` typed, inside a
 message or in `--json`) are judged by the same rule; `/documents add` is judged both whole
 and with its last word taken as the name, as Clarity may read it. A batch run's openings
-(`clarity run --openings FILE`) and a vector's pairs file (v0.4.5: `clarity vector make
+(`clarity run --openings FILE`) and a vector's pairs file (`clarity vector make
 PAIRS`, which prints the first pair, the description and the author) are judged by the
 same rule, and `--profiles` must be names. So must each word of a `/pairs`, `/vector` or
-`/steer` step, judged stripped as Clarity reads it (v0.4.9: they name files in local/ by
+`/steer` step, judged stripped as Clarity reads it (they name files in local/ by
 name). Only `/steer` and `/pairs save` carry text after their first line, a description or
 the pairs, never read as a path, so only their first line is judged.
 A mark's label and a note's text may hold no control character, as a step may not: they go
@@ -80,11 +80,11 @@ REPO = Path(__file__).resolve().parents[1]
 QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and transcripts
 QA_COMMANDS = {"chat", "chats", "replay", "export", "document", "run", "mark", "note", "vector"}
 QA_MODEL = "smollm2-135m-instruct"
-QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedder (v0.4.1 E1)
+QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedder
 QA_PROFILES = ("smol-chat", "smol-text")
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
-NAMES = {"pairs", "vector", "steer"}  # v0.4.9: each word is a name (names_only)
+NAMES = {"pairs", "vector", "steer"}  # each word is a name (names_only)
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
 QUIET_S = 2.0  # output silent this long means the program is waiting for input
 STEP_TIMEOUT_S = 600.0
@@ -124,7 +124,7 @@ class Folder:
         made if it's missing and `make` (see sub): a parent that is a link is refused, not
         followed.
         So is a path that names another folder with links followed: after a link, `..`
-        names one folder by text, which this walks, and another on disk (driver batch 3 M2)."""
+        names one folder by text, which this walks, and another on disk."""
         if os.path.realpath(path) != os.path.abspath(path):
             raise Refused(f"{path} must name its folder without a link or a `..` after one")
         try:
@@ -253,7 +253,7 @@ def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
             left_server(top)
             no_local_models(top)
             fill_root(top, repo, init)
-            left_server(top)  # again, last: a record written while it was prepared (should 1)
+            left_server(top)  # again, last: a record written while it was prepared
     except OSError as e:
         raise Refused(f"{root} couldn't be prepared: {e}") from e
 
@@ -282,7 +282,7 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     # checkout's. Checked by hash each run: Clarity checks only size and time, which can be
     # set by hand.
     files = {name: Path(entry["gguf"]["path"]) for name, entry in entries.items()}
-    for name, weights in files.items():  # nothing else may reach Folder.sub (could 3)
+    for name, weights in files.items():  # nothing else may reach Folder.sub
         parts = weights.parts
         if (
             weights.is_absolute()
@@ -451,11 +451,11 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
     log = getattr(args, "log", None)  # replay's, mark's and note's LOG: always a path
     if log is not None and not inside(root, str(log)):
         raise Refused(f"{log} must be a path inside {root}")
-    attach = getattr(args, "attach", None)  # `chat --attach FILE` (v0.3.1), once or more
+    attach = getattr(args, "attach", None)  # `chat --attach FILE`, once or more
     for value in [attach] if isinstance(attach, (str, Path)) else attach or []:
         if (problem := attach_problem(root, str(value))) is not None:
             raise Refused(f"--attach {problem}")
-    if args.command == "document" and args.action == "add":  # v0.3.2: it reads FILE
+    if args.command == "document" and args.action == "add":  # it reads FILE
         if problem := path_problem(root, args.file, {args.file, args.file.strip()}):
             raise Refused(f"document add {problem}")
     if args.command == "run":  # it reads --openings; --profiles also takes paths in Clarity
@@ -465,7 +465,7 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
         openings = str(args.openings)
         if problem := path_problem(root, openings, {openings}):
             raise Refused(f"run --openings {problem}")
-    if args.command == "vector":  # make reads PAIRS and prints parts of it (v0.4.5)
+    if args.command == "vector":  # make reads PAIRS and prints parts of it
         pairs = str(args.pairs)
         if problem := path_problem(root, pairs, {pairs}):
             raise Refused(f"vector make {problem}")
@@ -501,7 +501,7 @@ def attach_problem(root: Path, value: str) -> str | None:
 
 def documents_problem(root: Path, args: str) -> str | None:
     """Why `/documents ARGS` may not run here; None when it may. `/documents add PATH
-    [NAME]` reads PATH (v0.3.2): Clarity takes the rest whole when that exists, and
+    [NAME]` reads PATH: Clarity takes the rest whole when that exists, and
     otherwise splits off the last word as the name, so both readings are judged."""
     action, _, rest = args.strip().partition(" ")
     if not (action and "add".startswith(action)):  # the list reads no path
@@ -731,10 +731,10 @@ def main() -> int:
     for path in (args.root, args.out, args.steps):
         if path is not None and not path.resolve().is_relative_to(QA_DIR):
             parser.error(f"{path} must be inside {QA_DIR}")
-    # One path from here on (M2): after a link, `..` names one folder by text and another
+    # One path from here on: after a link, `..` names one folder by text and another
     # on disk, so the check, prepare_root, Clarity and the chdir all get the resolved one.
     # The transcript's and the steps' own names aren't resolved: the one is replaced and the
-    # other read, never followed (M3).
+    # other read, never followed.
     root = args.root.resolve()
     out = args.out.parent.resolve() / args.out.name
     steps_file = args.steps.parent.resolve() / args.steps.name if args.steps else None

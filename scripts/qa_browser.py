@@ -49,7 +49,7 @@ status is 0 when every step ran, 1 when one failed (the rest are skipped), 2 whe
 root, the paths or the steps are refused. Every file is created new: DIR must not hold an
 earlier run, and nothing is written through a link.
 
-Session mode (v0.4.8) runs the same steps one per command, so each can be chosen after
+Session mode runs the same steps one per command, so each can be chosen after
 reading the screen before it. `start` prepares ROOT and starts Clarity and Chrome as a
 run does, and returns once the page has loaded, printing the paths of its shot
 (DIR/00-start.png, .txt and .aria.yml); the session itself (`--session run`, which only
@@ -66,12 +66,12 @@ stop, ended, and run.log for the session's own output), never a port, and none o
 files is read through a link. Before each step, a run or a session ends if DIR or
 DIR/session no longer resolves to where it did at the start (a folder swapped for a link).
 
-Not driven here; these stay in the owner's by-hand script, so report them as not
+Not driven here; these stay on the release's by-hand list, so report them as not
 covered: a second tab and "Use it here", Enter in the terminal, a closed terminal,
 opening by the printed link, Safari and Firefox, the file Download saves, and what Copy
-put on the clipboard (a click on Copy may still write to the owner's real clipboard).
+put on the clipboard (a click on Copy may still write to your real clipboard).
 
-The owner allowlists this script to run outside the sandbox (which hides the GPU and
+You allowlist this script to run outside the sandbox (which hides the GPU and
 can't launch Chrome), so the root, DIR and STEPS must be in folders below notes/qa/.
 """
 
@@ -271,7 +271,7 @@ def upload_file(where: str, arg: str, root: Path | None) -> Path:
 def upload_payload(path: Path) -> dict[str, Any]:
     """The file an upload step gives the page, as the bytes the driver read. Given a path,
     Playwright would open it itself, outside the sandbox, following a link planted there
-    since upload_file's check (batch 3 S6). Read without following a link or waiting on a
+    since upload_file's check. Read without following a link or waiting on a
     pipe, as a plain file with one name, under Playwright's limit for bytes."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
@@ -291,7 +291,7 @@ def upload_payload(path: Path) -> dict[str, Any]:
 def allowed(url: str) -> bool:
     """Whether the browser may load `url`: Clarity's own address, or a data:, blob: or about:
     URL. No file: URL: the agent can write files that Chrome, outside the sandbox, would run
-    as a page able to read other local files (the v0.4.8 safety read's must 1)."""
+    as a page able to read other local files."""
     return url.startswith((CLARITY, "data:", "blob:", "about:"))
 
 
@@ -420,7 +420,7 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
     finally:
         # A stop signal from here on would raise inside the wait below and skip the kill,
         # leaving Clarity and llama-server up: this is the cleanup the signal asks for.
-        # Ctrl-C too: its handler raises KeyboardInterrupt (batch 3 could 8).
+        # Ctrl-C too: its handler raises KeyboardInterrupt.
         for name in ("SIGTERM", "SIGHUP", "SIGINT"):  # Windows has no SIGHUP
             if (signum := getattr(signal, name, None)) is not None:
                 signal.signal(signum, signal.SIG_IGN)
@@ -755,7 +755,7 @@ def start_session(root: Path, out: Path, init: bool) -> int:
     command = [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "--out"]
     command += [str(out), "--session", "run", *(["--init"] if init else [])]
     code, child = 1, None
-    try:  # from before the session starts, so a signal just after still stops it (could 9)
+    try:  # from before the session starts, so a signal just after still stops it
         with create(folder / "run.log", "x") as output:  # the session's own output
             child = subprocess.Popen(
                 command,

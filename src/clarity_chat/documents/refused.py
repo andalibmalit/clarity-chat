@@ -1,7 +1,7 @@
-"""A search's refusal, carried as data and worded by each front end (v0.3.2 decision 6, M4;
-part 1's whole-branch PM1): "Each refusal names a way out that exists on that front end."
-The page says the board's sentences (N29-N33); the terminal and --json name their
-commands. The log keeps the page's words, the record every front end reads."""
+"""A search's refusal, carried as data and worded by each front end:
+Each refusal names a way out that exists on that front end. The page names the way out
+it offers; the terminal and --json name their commands. The log keeps the page's words,
+the record every front end reads."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from clarity_chat.documents.library import way_out
 from clarity_chat.documents.search import NO_FTS5
 from clarity_chat.profiles import WORDS_WAY_OUT, ConfigError, fetch_hint, shown
 
-NOTHING_SENT = "Nothing was sent."  # N29: a refusal at Send's first line
+NOTHING_SENT = "Nothing was sent."  # a refusal at Send's first line
 WITHOUT_SEARCH = "To send without searching, stop searching every document in this chat."
 
 
@@ -22,7 +22,7 @@ KEY = "take it out of search under [documents] in the profile's file"
 STOPPING = {  # how the terminal stops searching a document, by where the search ran
     "chat": "stop searching {it} with /search",
     "run": "take {it} out of the profile's search list",
-    "try": "leave {it} out of the documents you try",  # typed, not a profile's (fix 2's S1)
+    "try": "leave {it} out of the documents you try",  # typed, not a profile's
 }
 
 
@@ -32,16 +32,16 @@ def problem_words(problem: dict[str, Any], terminal: bool, where: str, at_send: 
     name = problem.get("document", "")
     state = problem["state"]
     # A chat's way out is the chat's own command; `clarity document …` is the command
-    # line's, for a run and `document try` (the main session's PM1 ruling).
+    # line's, for a run and `document try`.
     chat = where == "chat"
     add = f"`/documents add PATH {name}`" if chat else f"`clarity document add FILE --name {name}`"
     if state == "no_fts5":
         if not at_send:
             return NO_FTS5
-        if terminal:  # the command that turns it off (fix 2's C2)
+        if terminal:  # the command that turns it off
             return f"{NO_FTS5} `/search none` turns search off for this chat."
         return f"{NO_FTS5} {WITHOUT_SEARCH}"
-    if state == "unreadable":  # N32: the reason, then this front end's way out (surface S2)
+    if state == "unreadable":  # the reason, then this front end's way out
         front = "page" if not terminal else "chat" if where == "chat" else "cli"
         why = problem["why"].removeprefix(name + "'s ")
         way = f" {way_out(name, front)}" if problem.get("add_again") else ""
@@ -49,18 +49,19 @@ def problem_words(problem: dict[str, Any], terminal: bool, where: str, at_send: 
             said = f"Profile {profile} searches {name}, but its {why}"
             return f"{said}{way} Or {KEY}." if terminal else f"{said} {KEY.capitalize()}."
         return f"Clarity can't search {name}: its {why}{way}"
-    if state == "profile_missing":  # N37; the page's start has no chat to add it in
+    if state == "profile_missing":  # the page's start has no chat to add it in
         said = f"Profile {problem['profile']} searches {name}, which isn't in your documents."
         return f"{said} Add it with {add}, or {KEY}." if terminal else f"{said} {KEY.capitalize()}."
-    if state == "no_embedder":  # state 5: fetch it, or search by words (S4; advisor D6)
+    if state == "no_embedder":  # fetch it, or search by words
         fetch = fetch_hint(EMBEDDER) if terminal else "Getting started shows how to fetch it."
         return f"Meaning search needs {EMBEDDER}, which isn't fetched. {fetch} {WORDS_WAY_OUT}"
-    if state == "embedder":  # state 6: the reason, then how to send without searching
+    if state == "embedder":  # the reason, then how to send without searching
         if not at_send:
             return problem["why"]
         off = "`/search none` turns search off for this chat." if terminal else WITHOUT_SEARCH
         return f"{problem['why']} {off}"
-    if state == "too_long" and not name:  # state 7, the message (decision 8)
+    # The message itself is past 8,192 tokens: refused, never cut.
+    if state == "too_long" and not name:
         off = (
             "Shorten it, or turn search off with `/search none`."
             if terminal
@@ -71,14 +72,15 @@ def problem_words(problem: dict[str, Any], terminal: bool, where: str, at_send: 
             f"{MAX_TOKENS:,}). {off}"
         )
     stop = STOPPING[where] if terminal else "stop searching {it}"
-    if state == "missing":  # N31
+    if state == "missing":  # its folder is gone
         page = "add the file again with the paperclip's Search it"
         way = f"add the file again: {add}" if terminal else page
         return (
             f"Clarity can't search {name}: its folder in local/documents/ is gone. "
             f"{stop.format(it='it').capitalize()}, or {way}."
         )
-    assert state in ("control_tokens", "too_long")  # N33; a part past 8,192 tokens (DS7)
+    # A found part with a control token, or past 8,192 tokens.
+    assert state in ("control_tokens", "too_long")
     tokens = problem["tokens"]
     if state == "too_long":
         what, it = f"is too long for meaning search ({tokens:,} tokens of {MAX_TOKENS:,})", "it"
@@ -87,13 +89,13 @@ def problem_words(problem: dict[str, Any], terminal: bool, where: str, at_send: 
         one, it = ("a control token", "it") if len(tokens) == 1 else ("control tokens", "them")
         what = f"holds {held}, which this model reads as {one}, not text"
     where = (
-        f' ("{shown(problem["title"])}")'  # a heading can hold ESC (the fix review's S2)
+        f' ("{shown(problem["title"])}")'  # a heading can hold ESC
         if problem["title"]
         else f" (page {problem['page']})"
         if problem["page"]
         else ""
     )
-    # Out of your own file, then added again (cut 1: the library's copy isn't edited).
+    # Out of your own file, then added again (the library's copy isn't edited).
     again = f": {add}" if terminal else " with the paperclip's Search it, under the same name"
     return (
         f"Part {problem['ordinal']} of {name}{where} {what}. Take {it} out of your file, then "

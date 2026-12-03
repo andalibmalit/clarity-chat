@@ -1,4 +1,4 @@
-"""Export for Inspect (v0.4.3): a finished batch run as one Inspect log per profile, and a
+"""Export for Inspect: a finished batch run as one Inspect log per profile, and a
 chat as one Inspect log.
 
 Written through inspect_ai's own writer, at the one version the inspect extra pins, and
@@ -109,8 +109,8 @@ def export_run(session: Session, run_dir: Path) -> dict[str, Any]:
 def export_chat(session: Session, log_path: Path) -> dict[str, Any]:
     """Write a conversation as logs/exports/ID.eval, ID the log file's name, replacing any
     there. Each reply is its own sample, `id` TURN-N (its message's turn and its place among
-    that message's replies) and `epoch` 1: the viewer reads uneven epochs as missing replies
-    (G0, V5). Returns what the plain export returns."""
+    that message's replies) and `epoch` 1: the viewer reads uneven epochs as missing replies.
+    Returns what the plain export returns."""
     write = inspect_writer()
     require_log(log_path)
     # Named by the log's file, as the plain export is: it must be a name Clarity writes.
@@ -133,7 +133,7 @@ def export_chat(session: Session, log_path: Path) -> dict[str, Any]:
 
 
 def inspect_writer() -> Callable[..., object]:  # write_eval_log
-    """inspect_ai's writer, at the pinned version (states 4 and 5)."""
+    """inspect_ai's writer, at the pinned version."""
     try:
         from inspect_ai.log import write_eval_log
     except ImportError as e:
@@ -156,7 +156,7 @@ def by_profile(
     """The conversations by profile, in the run record's order. key.json names each
     conversation's profile as --profiles gave it, so two profile files with one name stay
     apart, and the log's order (by model) doesn't matter. The file's name is the calls'
-    logged `profile.name`, so it must be one Clarity writes (state 11)."""
+    logged `profile.name`, so it must be one Clarity writes."""
     key = json.loads((run_dir / "key.json").read_text(encoding="utf-8"))
     given = {
         label["conversation_id"]: label["profile"]
@@ -308,7 +308,7 @@ def eval_log(
         ),
         samples=samples,
         results=EvalResults(total_samples=len(samples), completed_samples=len(samples), scores=[]),
-        # The calls' own times: an empty EvalStats shows as 1969 and a NaN duration (G0, V7).
+        # The calls' own times: an empty EvalStats shows as 1969 and a NaN duration.
         stats=EvalStats(started_at=times[0], completed_at=times[1]),
     )
 
@@ -317,7 +317,7 @@ OwnText = Callable[[dict[str, Any], str, str], slice]
 
 
 def own_text(session: Session) -> OwnText:
-    """Where a call's template wrote text of its own before the first message (X2)."""
+    """Where a call's template wrote text of its own before the first message."""
 
     def own(call: dict[str, Any], before: str, role: str) -> slice:
         profile, _, template = logged_template(session, call)
@@ -358,8 +358,8 @@ def sample(
     own_failed: dict[str, str] | None = None
     if chat and isinstance(spans, list):
         # A call with no system message of its own: what the template wrote of its own before
-        # the first message is a system message, exact, markers included (X2, the owner's yes
-        # to Q3; the main session's ruling: not the first message's header or BOS).
+        # the first message is a system message, exact, markers included, but not the first
+        # message's header or BOS.
         first = spans[0]
         if first["kind"] == "template" and all(s.get("role") != "system" for s in spans):
             at = first["chars"][0]

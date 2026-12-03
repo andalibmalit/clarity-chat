@@ -49,16 +49,16 @@ GENERATION_CONFIG_SETTINGS = {
 LOCK_FILE = "models.lock"
 LOCK_SCHEMA_VERSION = 1
 # What a conversion needs from the source repo: config, tokenizer and weights. No pickle
-# (`.bin`, `.pt`): an entry's `weights` key adds the one file it names (v0.4.1 decision 2).
+# (`.bin`, `.pt`): an entry's `weights` key adds the one file it names.
 # The safetensors route hashes what these match, so a narrower list would leave a file each
-# shipped entry lists unhashed, and every such fetch would stop (v0.4.7 R, state 18).
+# shipped entry lists unhashed, and every such fetch would stop.
 SOURCE_PATTERNS = ["*.json", "*.safetensors", "*.txt", "*.jinja", "*.model"]
 # The two files the Transformers load looks for, now that it takes safetensors only.
 LOADED_WEIGHTS = {"model.safetensors", "model.safetensors.index.json"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 CONVERTER_PYTHON = "3.13"
 # Shipped with the code that uses it, as convert_shim.py is: a root holds only what fetch
-# writes, so any root converts (A9's fix: -m live's scratch root had no copy).
+# writes, so any root converts (-m live's scratch root had no copy).
 CONVERTER_REQUIREMENTS = Path(__file__).with_name("converter-requirements.txt")
 CONVERTER_ENV = "models/.converter"
 CONVERTER_MARKER = "clarity-requirements.sha256"  # the sha256 of what it was made by
@@ -121,9 +121,9 @@ def read_lock_file(path: Path) -> dict[str, Any]:
 
 
 def read_lock(root: Path) -> dict[str, Any]:
-    """Each model's lock entry: the one in local/models.lock, which every fetch writes
-    (v0.4.2 A10), else the shipped models.lock's, which only the maintainer changes
-    (scripts/refresh_lock.py). Your own entries (local/models.toml, v0.4.0 B4) are read
+    """Each model's lock entry: the one in local/models.lock, which every fetch writes,
+    else the shipped models.lock's, which only the maintainer changes
+    (scripts/refresh_lock.py). Your own entries (local/models.toml) are read
     from local/models.lock alone; an entry there for a model in neither models.toml (one
     since removed) isn't read."""
     lock = read_lock_file(root / LOCK_FILE)
@@ -141,7 +141,7 @@ def write_lock_file(path: Path, lock: dict[str, Any]) -> None:
 
 
 def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
-    """Record `entry` in local/models.lock, for a shipped model as for yours (v0.4.2 A10),
+    """Record `entry` in local/models.lock, for a shipped model as for yours,
     so no fetch changes a tracked file."""
     path = root / LOCAL_LOCK
     lock = read_lock_file(path)
@@ -225,7 +225,7 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
                 if profile.backend == "transformers":
                     source_weights(root, locked)
                     fetched = True
-                else:  # never hashed here (v0.4.4 decision 15)
+                else:  # never hashed here
                     fetched = fetched_size(root, locked)
             except ConfigError:
                 fetched = False
@@ -245,7 +245,7 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
 
 
 def official_only(name: str) -> str:
-    """State 20: a safetensors-route model has no GGUF."""
+    """A safetensors-route model has no GGUF."""
     return (
         f'{name} is fetched as official weights only (route = "{SAFETENSORS_ROUTE}"), and '
         "llama.cpp needs a GGUF."
@@ -253,7 +253,7 @@ def official_only(name: str) -> str:
 
 
 def no_llama_cpp(profile: str, name: str) -> str:
-    """State 19: a llama.cpp profile on a safetensors-route model."""
+    """A llama.cpp profile on a safetensors-route model."""
     return (
         f'Profile {profile}: {official_only(name)} Set backend = "transformers" in the '
         "profile, or use a model that has a GGUF."
@@ -275,7 +275,7 @@ def weights_path(root: Path, entry: dict[str, Any]) -> Path:
 
 def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
     """A safetensors-route entry's `source_files`, each {file, size, sha256}: the one reader,
-    so an empty or hand-broken list can't pass a check as "0 files" (state 26)."""
+    so an empty or hand-broken list can't pass a check as "0 files"."""
     files = entry.get("source_files")
     usable = (
         "source_dir" in entry
@@ -304,7 +304,7 @@ def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
 def source_weights(root: Path, entry: dict[str, Any]) -> Path:
     """The official weights, for the Transformers backend: the folder a converted GGUF came
     from, or the safetensors route's download, where each listed file must be there at its
-    recorded size. Nothing is hashed here; `clarity verify` re-hashes (v0.4.7 decision 9)."""
+    recorded size. Nothing is hashed here; `clarity verify` re-hashes."""
     name = entry["name"]
     if entry.get("route") == SAFETENSORS_ROUTE:
         lock = model_files(root, name)[1]
@@ -347,13 +347,13 @@ def check_weights_quick(root: Path, entry: dict[str, Any]) -> Path:
 
 def fetched_size(root: Path, entry: dict[str, Any]) -> bool:
     """The listing's and setup's check: the GGUF is there at its fetched size. A changed
-    time alone still counts as fetched; a start checks it again (v0.4.4 decision 15)."""
+    time alone still counts as fetched; a start checks it again."""
     path = weights_path(root, entry)
     return path.is_file() and path.stat().st_size == entry["gguf"]["size"]
 
 
 def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path, str | None]:
-    """check_weights_quick for a start (v0.4.4 decision 15): a file of the fetched size whose
+    """check_weights_quick for a start: a file of the fetched size whose
     modified time changed is hashed, as `clarity verify` does, and if its bytes match, the
     new time is recorded. Returns the GGUF and the line that says so, or None."""
     path, name = weights_path(root, entry), entry["name"]
@@ -403,7 +403,7 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
 
 
 def verify_files(root: Path, entry: dict[str, Any], lock: str) -> tuple[bool, str]:
-    """`verify` of a safetensors-route entry: each listed file re-hashed (state 21)."""
+    """`verify` of a safetensors-route entry: each listed file re-hashed."""
     name = entry["name"]
     try:
         files = source_files(entry, lock)
@@ -469,7 +469,7 @@ def fetch_gguf(root: Path, model: ModelEntry) -> dict[str, Any]:
     print(f"Hashing {path.name} …", flush=True)
     digest = sha256_file(path)
     if digest != model.sha256:
-        raise ConfigError(  # a fetch writes local/models.lock alone (A10, C20)
+        raise ConfigError(  # a fetch writes local/models.lock alone
             f"{model.repo}/{model.file} at {model.revision[:12]} has sha256 {digest}, but "
             f"{model_files(root, model.name)[0]} says {model.sha256}. "
             "Not recorded in local/models.lock."
@@ -517,7 +517,7 @@ def _download_tokenizer(model: ModelEntry, source: Path) -> Path:
 def fetch_safetensors(root: Path, model: ModelEntry) -> dict[str, Any]:
     """Download `repo` at `revision` as it is, for the Transformers backend: no GGUF, no
     pickle. Each file it downloads from `repo` is hashed and recorded, and checked against
-    the shipped models.lock's entry for the same route, repo and commit (v0.4.7 R)."""
+    the shipped models.lock's entry for the same route, repo and commit."""
     print(f"Downloading {model.repo}@{model.revision[:12]} …", flush=True)
     source = _download(model.repo, model.revision, SOURCE_PATTERNS)
     from huggingface_hub.utils import filter_repo_objects
@@ -543,7 +543,7 @@ def fetch_safetensors(root: Path, model: ModelEntry) -> dict[str, Any]:
         for item in source_files(shipped, LOCK_FILE):
             if (digest := ours.get(item["file"])) != item["sha256"]:
                 found_as = "is missing" if digest is None else f"has sha256 {digest}"
-                raise ConfigError(  # a fetch writes local/models.lock alone (A10, C20)
+                raise ConfigError(  # a fetch writes local/models.lock alone
                     f"{model.repo}/{item['file']} at {model.revision[:12]} {found_as}, but "
                     f"{LOCK_FILE} says {item['sha256']}. Not recorded in local/models.lock."
                 )
@@ -568,10 +568,10 @@ def fetch_safetensors(root: Path, model: ModelEntry) -> dict[str, Any]:
 def converter_commands(root: Path) -> list[list[str]]:
     """A conversion's three commands: make the converter's environment, install its
     requirements, and run its Python. `uv run --with-requirements` doesn't check a file's
-    hashes, so Clarity makes the environment itself (v0.4.2 decision 15): a fresh venv,
+    hashes, so Clarity makes the environment itself: a fresh venv,
     with nothing from Clarity's project or uv's config files (--no-project, --no-config), on
-    a Python uv installed itself, which it downloads if it has none (--managed-python, v0.4.6
-    decision 4: conda's, Homebrew's or the system's could be upgraded or removed under it),
+    a Python uv installed itself, which it downloads if it has none (--managed-python: conda's,
+    Homebrew's or the system's could be upgraded or removed under it),
     then converter-requirements.txt installed with every file's sha256 checked, wheels only
     (--no-build). uv's environment variables still apply, except UV_PYTHON_PREFERENCE,
     which can't be used with --managed-python (uv 0.11.19 refuses the two together): an
@@ -690,11 +690,11 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
     print(f"Downloading {model.repo}@{model.revision[:12]} …", flush=True)
     weights = [] if model.weights is None else [model.weights]
     source = _download(model.repo, model.revision, [*SOURCE_PATTERNS, *weights])
-    if model.weights is not None:  # the reviewed bytes, before the converter loads them (S1)
+    if model.weights is not None:  # the reviewed bytes, before the converter loads them
         print(f"Hashing {model.weights} …", flush=True)
         digest = sha256_file(source / model.weights)
         if digest != model.weights_sha256:
-            raise ConfigError(  # a fetch writes local/models.lock alone (A10, C20)
+            raise ConfigError(  # a fetch writes local/models.lock alone
                 f"{model.repo}/{model.weights} at {model.revision[:12]} has sha256 {digest}, "
                 f"but {model_files(root, model.name)[0]} says {model.weights_sha256}. "
                 "Not converted or recorded in local/models.lock."
@@ -729,7 +729,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         print("Converting:", " ".join(shown[-1]), flush=True)
         # Offline: it reads only the snapshot, so a tokenizer's auto_map can't fetch code
         # from another repo. No stdin: a "run the custom code?" prompt is refused, not left
-        # waiting in convert.log (v0.4.1's security review, S2).
+        # waiting in convert.log.
         if _logged(command, log, env={**os.environ, "HF_HUB_OFFLINE": "1"}) != 0:
             raise ConfigError(f"The converter failed; see {out_dir / 'convert.log'}.")
     os.replace(partial, out)
@@ -772,7 +772,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
     }
     write_lock_entry(root, model.name, entry)
     # local/models.lock wins over the shipped entry, so a conversion that came out
-    # different would be used without a word (v0.4.2's security review, S6): a flag.
+    # different would be used without a word: a flag.
     shipped = read_lock_file(root / LOCK_FILE)["models"].get(model.name, {})
     same_source = shipped.get("revision") == model.revision
     if same_source and shipped.get("llama_cpp", {}).get("commit") == checkout["commit"]:

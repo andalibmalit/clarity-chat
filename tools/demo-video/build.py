@@ -4,7 +4,7 @@ runs, the narration with a source for each sentence, and the coverage table.
     uv run --no-project --python 3.12 tools/demo-video/build.py
 
 writes tools/demo-video/out/shots.json, which scripts/demo_record.py reads. Standard library
-only, and Python 3.12, like the other tools here (notes/plans/demo-video.md, "Pipeline").
+only, and Python 3.12, like the other tools here.
 
 A shot is page steps (the QA driver's grammar: scripts/qa_browser.py) or a card (cards.py
 draws its text). A page shot with no steps isn't written yet, and the recorder refuses its

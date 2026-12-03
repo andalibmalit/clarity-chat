@@ -29,7 +29,7 @@ class ConfigError(Exception):
     """A config file is missing, malformed or asks for something the client can't do exactly."""
 
 
-# The project folder run_hint names (v0.4.2 A8, decision 14). Set per run: run_command sets
+# The project folder run_hint names. Set per run: run_command sets
 # it once it knows the root and sets it back to None when the command ends (its finally), so
 # a later command, a second run_command in one process, or a test never reads a stale one.
 # None: the hint says "in Clarity's folder", its words from before.
@@ -55,7 +55,7 @@ def run_hint(command: str) -> str:
     """How to run a `clarity` command as written, for someone whose terminal is busy
     running Clarity (the web interface): a new window, `uv run`, and what to do after;
     with the folder, when the run knows it."""
-    if HINT_FOLDER is None or sys.platform == "win32":  # "cd … && …" is a POSIX shell's (S12)
+    if HINT_FOLDER is None or sys.platform == "win32":  # "cd … && …" is a POSIX shell's
         return (
             f"In a new terminal window, in Clarity's folder, run: uv run clarity {command}. "
             "Then try again."
@@ -138,18 +138,18 @@ DOCUMENTS_KEYS = {
     "min_similarity",
 }
 MARKER_FIELDS = {"units", "first", "last", "total"}
-BUDGET = 1500  # tokens search may add to a message, by default (v0.3.2 decision 9)
-SEARCH_METHOD = "meaning"  # a chat's search method by default (v0.4.1, Q15)
-MIN_SIMILARITY = 0.5  # the lowest that drops small talk on A5's made-up text (decision 12)
-# The [documents] keys a chat can /set (v0.4.4 B1). They change what a message's search adds,
+BUDGET = 1500  # tokens search may add to a message, by default
+SEARCH_METHOD = "meaning"  # a chat's search method by default
+MIN_SIMILARITY = 0.5  # the lowest that drops small talk ("hi", "ok, thanks") on made-up text
+# The [documents] keys a chat can /set. They change what a message's search adds,
 # not the call, so they stay out of a call's settings; `found` logs them.
 CHAT_KEYS = ("search_method", "min_similarity", "budget")
-# The way out by words, in a chat or a run (v0.4.4, advisor D6): it names the setting, not
+# The way out by words, in a chat or a run: it names the setting, not
 # where to set it, so it holds for /set, a profile and a run's profiles alike.
 WAY_BY_WORDS = 'search by words: set search_method to "words".'
 WORDS_WAY_OUT = f"Or {WAY_BY_WORDS}"
 PLACEMENTS = ("start", "end")
-# A library document's name (v0.3.2 decision 20), here so a profile's `search` list and the
+# A library document's name, here so a profile's `search` list and the
 # library check names by one rule: the documents package imports it.
 LIBRARY_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 RESERVED_NAMES = frozenset(
@@ -182,7 +182,7 @@ def shown(text: str) -> str:
 
 
 def library_name_problem(name: object) -> str | None:
-    """Why `name` can't name a library document, or None: decision 20's rule, checked
+    """Why `name` can't name a library document, or None, checked
     before a name ever becomes a path."""
     if not isinstance(name, str) or not LIBRARY_NAME.fullmatch(name):
         return NAME_RULE
@@ -226,7 +226,7 @@ class Setting:
 
 
 # tomllib raises TOMLDecodeError, a ValueError, for bad TOML, and a plain ValueError for an
-# integer of over 4,300 digits: both are refusals (part 1's fix review, should 6).
+# integer of over 4,300 digits: both are refusals.
 
 
 def read_toml(path: Path) -> dict:
@@ -241,7 +241,7 @@ def read_toml(path: Path) -> dict:
 LABELS_FILE = Path("local") / "labels.toml"  # the user's label sets; Clarity only reads it
 LABELS_MAX = 64 * 1024  # bytes, checked before the file is parsed
 CALL_ID = re.compile(r"call-[0-9a-f]{12}")  # as logs.new_id makes them
-# One rule for a set's name and a label: the documents' (O7, the owner, 2026-11-28).
+# One rule for a set's name and a label: the documents'.
 LABEL_RULE = (
     "A set's name and a label are 1 to 64 characters: a to z, 0 to 9, - and _, starting "
     "with a letter or a digit."
@@ -251,7 +251,7 @@ LABEL_RULE = (
 def is_regular_file(path: Path) -> bool:
     """Whether path is a file, by stat: no such path is False, and any other OSError (a
     folder Clarity can't search) is raised. Path.is_file can't tell those apart the same
-    way on every Python: 3.13 raises, 3.14 says False (fix review should 1)."""
+    way on every Python: 3.13 raises, 3.14 says False."""
     try:
         return stat.S_ISREG(path.stat().st_mode)
     except (FileNotFoundError, NotADirectoryError):
@@ -260,7 +260,7 @@ def is_regular_file(path: Path) -> bool:
 
 def labels_file_present(root: Path) -> bool:
     """Whether root has local/labels.toml. A folder Clarity can't search counts as one, so
-    label_sets says why (whole-branch could 2)."""
+    label_sets says why."""
     try:
         return is_regular_file(root / LABELS_FILE)
     except OSError:
@@ -269,16 +269,16 @@ def labels_file_present(root: Path) -> bool:
 
 def as_listed(label: str) -> str:
     """A label in a list of them: quoted when a space, a comma or a quote in it would read
-    as two labels or none (QA's finding 3), in double quotes when it holds an apostrophe.
-    Quoted, not escaped: a control character is left for visible_controls (could 2)."""
+    as two labels or none, in double quotes when it holds an apostrophe.
+    Quoted, not escaped: a control character is left for visible_controls."""
     if not any(c.isspace() or c in ",'\"" for c in label):
         return label
     return f'"{label}"' if "'" in label else f"'{label}'"
 
 
 def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
-    """The label sets in `root`'s local/labels.toml, in the file's order (G4): each a list
-    of {"label", "definition"}. Read whole each time, never written (v0.4.8 decision 1)."""
+    """The label sets in `root`'s local/labels.toml, in the file's order: each a list
+    of {"label", "definition"}. Read whole each time, never written."""
     path = root / LABELS_FILE
 
     def refused(reason: str) -> ConfigError:
@@ -287,7 +287,7 @@ def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
 
     try:
         present = is_regular_file(path)
-    except OSError as e:  # local/ can't be searched (whole-branch could 2)
+    except OSError as e:  # local/ can't be searched
         raise refused(e.strerror or str(e)) from e
     if not present:
         raise ConfigError(
@@ -318,7 +318,7 @@ def label_sets(root: Path, where: str) -> dict[str, list[dict[str, str]]]:
         for label, definition in labels.items():
             if not LIBRARY_NAME.fullmatch(label):
                 raise refused(f"{name}.{shown(label)}: {LABEL_RULE}")
-            if CALL_ID.fullmatch(label):  # `/mark call-…` names a call (O1)
+            if CALL_ID.fullmatch(label):  # `/mark call-…` names a call
                 raise refused(f"{name}: {label} looks like a call ID")
             if not one_line_or_empty(definition):
                 raise refused(f"{name}.{label}'s definition must be one line of text")
@@ -336,15 +336,15 @@ def label_in_set(labels: list[dict[str, str]], label: str) -> bool:
 
 
 def check_label_set_name(value: object, where: str) -> str:
-    """A profile's or a log's `label_set`: a set's name by the rule (state 7)."""
+    """A profile's or a log's `label_set`: a set's name by the rule."""
     if not isinstance(value, str) or not LIBRARY_NAME.fullmatch(value):
         raise ConfigError(f"{where}: label_set must be a set's name. {LABEL_RULE}")
     return value
 
 
 def label_set_snapshot(root: Path, name: str, where: str) -> dict[str, Any]:
-    """The set `name` from root's local/labels.toml, as a log holds it (decision 4), or
-    state 4's refusal naming the sets the file has."""
+    """The set `name` from root's local/labels.toml, as a log holds it, or
+    the refusal that names the sets the file has."""
     sets = label_sets(root, where)
     if name not in sets:
         raise ConfigError(
@@ -355,7 +355,7 @@ def label_set_snapshot(root: Path, name: str, where: str) -> dict[str, Any]:
 
 
 def check_label_snapshot(value: object, where: str) -> dict[str, Any] | None:
-    """A logged set, checked as untrusted input: null, or decision 4's shape with every name
+    """A logged set, checked as untrusted input: null, or a name and its labels, with every name
     and label by the rule. A TypeError says it isn't one Clarity writes."""
     if value is None:
         return None
@@ -433,9 +433,8 @@ FLOAT32_TINY, FLOAT32_MAX = 1.1754943508222875e-38, 3.4028234663852886e38
 
 # What each setting does, in one line: the one place for this text (AGENTS.md). The web
 # interface shows it under each row, and docs/reference.md's Settings table repeats it
-# (tests/test_docs.py checks they match). Checked against sources before it ships:
-# notes/research/teaching-text-check.md (2026-11-10) and v030-teaching-check.md #2, #3, #4,
-# #10, #11; logprobs, steering_scale and samplers use docs/reference.md's own words.
+# (tests/test_docs.py checks they match). Checked against sources before it ships.
+# logprobs, steering_scale and samplers keep the wording the docs had before this table.
 SETTING_HELP = {
     "temperature": "Lower is steadier, higher more varied. 0 always picks the likeliest token.",
     "top_p": (
@@ -475,7 +474,7 @@ SETTING_HELP = {
         "likeliest tokens with theirs."
     ),
     "steering_scale": "Strength: the profile’s vector is multiplied by it before it’s added.",
-    # The search keys a chat can /set (v0.4.4 B1), as the release's fact-check left them.
+    # The search keys a chat can /set.
     "search_method": (
         "How search picks the parts of your documents to add to a message: by meaning, the "
         "parts closest in meaning to it, or by words, the parts that share a word with it."
@@ -747,7 +746,7 @@ def _text_or_file(
         else:
             path = base / value["file"]
             # Outside first, before the file is touched, so a profile can't learn whether a
-            # file elsewhere exists (the QA-driver review's could 3), as steering_path does.
+            # file elsewhere exists, as steering_path does.
             if not path.resolve().is_relative_to(root.resolve()):
                 raise ConfigError(
                     f"{where}: {key} file {value['file']!r} is outside the project folder "
@@ -1050,8 +1049,8 @@ def load_profile(
 # --- models.toml ------------------------------------------------------------------------
 
 LOCAL_MODELS = Path("local") / "models.toml"  # your own entries; the same keys
-LOCAL_LOCK = Path("local") / "models.lock"  # every fetch's lock entries (v0.4.2 A10)
-# The route that fetches official weights and converts nothing (v0.4.7 decision 9): the one
+LOCAL_LOCK = Path("local") / "models.lock"  # every fetch's lock entries
+# The route that fetches official weights and converts nothing: the one
 # place its name is written.
 SAFETENSORS_ROUTE = "safetensors"
 
@@ -1072,7 +1071,7 @@ class ModelEntry:
     tokenizer_revision: str
     file: str | None = None  # gguf route
     sha256: str | None = None  # gguf route
-    weights: str | None = None  # convert route: "pytorch_model.bin" (v0.4.1 decision 2)
+    weights: str | None = None  # convert route: "pytorch_model.bin"
     weights_sha256: str | None = None  # with weights
 
     def to_json(self) -> dict:
@@ -1086,7 +1085,7 @@ class ModelEntry:
 
 
 def load_models(root: Path) -> dict[str, ModelEntry]:
-    """models.toml's entries, and your own from local/models.toml (v0.4.0 B4). A name in
+    """models.toml's entries, and your own from local/models.toml. A name in
     both is an error: a name must say which entry it means."""
     models = read_models(root / "models.toml")
     if (root / LOCAL_MODELS).is_file():
@@ -1104,7 +1103,7 @@ def load_models(root: Path) -> dict[str, ModelEntry]:
 def model_files(root: Path, name: str) -> tuple[str, str]:
     """The models.toml and lock file that hold a model's entry, for the sentences that name
     them: local/models.toml for your own entries; local/models.lock for yours and for any
-    entry a fetch here wrote (v0.4.2 A10), models.lock for a shipped one not fetched here."""
+    entry a fetch here wrote, models.lock for a shipped one not fetched here."""
     local = root / LOCAL_MODELS
     if local.is_file() and name in read_toml(local):
         return "local/models.toml", "local/models.lock"
@@ -1138,7 +1137,7 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
             )
         elif route == "convert" and "weights" in entry and not yours:
             # The one pickle, never a pattern or a path, and on the convert route alone.
-            keys |= {"weights", "weights_sha256"}  # the file's reviewed hash (S1)
+            keys |= {"weights", "weights_sha256"}  # the file's reviewed hash
             if entry["weights"] != "pytorch_model.bin":
                 raise ConfigError(
                     f'{where}: weights can only be "pytorch_model.bin", got {entry["weights"]!r}.'

@@ -116,7 +116,7 @@ def to_float32(value: float) -> float:
 
 
 def steering_argv(steering: vectors.Steering | None) -> list[str]:
-    """llama-server's two control-vector flags (decision 4). The scale is written as the
+    """llama-server's two control-vector flags. The scale is written as the
     float32 Transformers multiplies by, in text std::stof reads back as that float32; the
     range runs from the first steered block to the last, both included."""
     if steering is None:
@@ -256,7 +256,7 @@ NAMED_RE = re.compile(
 )
 
 # The dump's announced size, and every key line in any shape: a dump cut short is refused,
-# not read as no ban (v0.4.1 X2). A key's name can add lines; a value can't (llama.cpp
+# not read as no ban. A key's name can add lines; a value can't (llama.cpp
 # writes its newlines as \n), so a file can't make a short dump look whole.
 ANNOUNCED_RE = re.compile(
     r"^(?:[\d.]+ \S )?llama_model_loader: loaded meta data with (\d+) key-value pairs", re.M
@@ -311,7 +311,7 @@ TRAINING_CONTEXT_RE = re.compile(r"exceeds the training context of the model \((
 
 def graph_splits(startup_output: str) -> dict[str, int] | None:
     """How many pieces llama.cpp cut the compute graph into, for prompt processing and for
-    generation. On Metal, 2 is normal with the whole model on the GPU (measured: M2); what
+    generation. On Metal, 2 is normal with the whole model on the GPU (measured); what
     matters is a change between a call and its replay."""
     found = list(SPLITS_RE.finditer(startup_output))
     if not found:
@@ -346,7 +346,7 @@ def model_load(startup_output: str) -> str:
 def forged_marker(startup_output: str) -> str | None:
     """Why the start log can't be read, if it can't: a real start prints the context's
     line and the slots line once each, since `fit` is off and there's no draft, MTP or
-    mmproj model (fix review, finding 1)."""
+    mmproj model."""
     for marker, line in (
         (CONTEXT_RE, "llama_context: constructing llama_context"),
         (SLOTS_RE, "load_model: initializing, n_slots"),
@@ -362,7 +362,7 @@ def forged_marker(startup_output: str) -> str | None:
 
 
 def check_vector_start(startup_output: str, steering: vectors.Steering) -> None:
-    """Decision 6's checks once a steered server is up. The file is the one hashed just
+    """The checks once a steered server is up. The file is the one hashed just
     before the start (its inode, size and times are unchanged), and the log shows the vector added:
     llama.cpp reserves the graph again with one more node per block in the range. A failed
     load leaves a healthy server that answers unsteered, so this is the only sign."""
@@ -396,7 +396,7 @@ def last_reservation(startup_output: str) -> str:
     """The log from the last graph reservation's compute buffers on. A loaded control
     vector makes llama.cpp reserve the graph a second time (`sched_reserve`, which prints
     each compute buffer and then the graph line); the second one's buffers replace the
-    first's (G13: the same sizes, so summing both would double them)."""
+    first's (the same sizes, so summing both would double them)."""
     graphs = list(SPLITS_RE.finditer(startup_output))
     return startup_output[graphs[-2].end() :] if len(graphs) >= 2 else startup_output
 
@@ -466,7 +466,7 @@ def memory_use(startup_output: str, placement: dict[str, Any]) -> list[dict[str,
     (ggml-metal-device.m), so at start it is about the limit itself: other apps' memory
     isn't counted (measured: 25,558 of 25,559 MiB "free" with other apps open)."""
     model = [(b["buffer"], b["mib"]) for b in placement["model_buffers"]]
-    loaded = model_load(startup_output)  # no model file text (review finding 2)
+    loaded = model_load(startup_output)  # no model file text
     kv = [(m[1], float(m[2])) for m in KV_RE.finditer(loaded)]
     compute = [(m[1], float(m[2])) for m in COMPUTE_RE.finditer(last_reservation(loaded))]
 
@@ -492,13 +492,13 @@ def memory_use(startup_output: str, placement: dict[str, Any]) -> list[dict[str,
     return found
 
 
-# The servers this process runs that have started (v0.4.1 A4): the chat server, and meaning
+# The servers this process runs that have started: the chat server, and meaning
 # search's embedder. Each is removed once it has exited.
 RUNNING: list[LlamaServer] = []
 
 
 def metal_memory(memory: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The Metal device's measured memory, if the start logged one (decision 8)."""
+    """The Metal device's measured memory, if the start logged one."""
     return next((m for m in memory if m["device"].startswith("MTL")), None)
 
 
@@ -515,7 +515,7 @@ def metal_limit(m: dict[str, Any]) -> str:
 
 def memory_sentence(ctx_size: int, m: dict[str, Any]) -> str:
     """What a size uses on Metal (`m`, metal_memory's entry), said after `/set ctx_size` and
-    on /settings (state 20)."""
+    on /settings."""
     return f"At {ctx_size:,} tokens, the model uses {memory_breakdown(m)}, out of {metal_limit(m)}"
 
 
@@ -530,8 +530,8 @@ def memory_problem(
     performance". Other GPUs log the figures only (until the Linux release).
 
     Metal's limit counts only this process's memory, so a start beside the other server
-    (`beside`: its ctx_size and memory) adds that one's total on the same GPU (v0.4.1 A4,
-    decision 14). The embedder's 8,192 is fixed: its ways out are the chat model's."""
+    (`beside`: its ctx_size and memory) adds that one's total on the same GPU.
+    The embedder's 8,192 is fixed: its ways out are the chat model's."""
     for m in memory:
         if not m["device"].startswith("MTL"):
             continue
@@ -1067,7 +1067,7 @@ class LlamaCppBackend:
         between stream lines; the request asks llama-server for a ping each second while it
         reads the prompt (sse_ping_interval), so this returns within about a second even
         then. The server stops once it finishes its current batch of prompt tokens
-        (measured: M1)."""
+        (measured)."""
         if self.server is None:
             raise BackendError("No model loaded.")
         if vectors.start_key(self.server.steering) != vectors.start_key(steering):

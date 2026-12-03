@@ -199,7 +199,7 @@ def format_settings(view: dict[str, Any]) -> str:
         value = setting["value"]
         note = "  (a new seed is drawn and logged for every call)" if value == "random" else ""
         lines.append(f"  {name:<{width}}  {value!r:<44} {setting['origin']}{note}")
-    if search:  # v0.4.4 B1: what a message's search adds, not a setting of the call
+    if search:  # what a message's search adds, not a setting of the call
         lines.append("search, for each message you send:")
         for name, setting in search.items():
             lines.append(f"  {name:<{width}}  {setting['value']!r:<44} {setting['origin']}")
@@ -235,7 +235,7 @@ def format_settings(view: dict[str, Any]) -> str:
     lines += [f"  {n['name']}: {n.get('reason', 'no reason given')}" for n in not_applied]
     ctx = view["ctx_size"]
     lines.append(f"context {ctx['value']} tokens ({ctx['origin']}); stop {view['stop']!r}")
-    if memory := view.get("memory"):  # measured at the start, on Metal (decision 8)
+    if memory := view.get("memory"):  # measured at the start, on Metal
         lines.append(f"  {memory['text']}")
     label_set = view["label_set"]
     name = "none" if label_set["value"] is None else repr(label_set["value"])
@@ -311,8 +311,9 @@ def format_history(result: dict[str, Any]) -> str:
 
 def searched_line(found: dict[str, Any]) -> str:
     """/history's line under a searched message: the words and what search added, or which
-    empty state it was (Checkpoint 2's S7)."""
-    if found.get("method") == "meaning":  # the states table's 2 and 3
+    empty state it was."""
+    # By meaning: nothing matched, matched but none added, or each part added with its similarity.
+    if found.get("method") == "meaning":
         if not found["matched"]:
             return "  searched by meaning: nothing matched"
         if not found["parts"]:
@@ -328,7 +329,7 @@ def searched_line(found: dict[str, Any]) -> str:
     words = f"  searched for {', '.join(found['words'])}"
     if not found["matched"]:
         return f"{words}: nothing matched"
-    if not found["parts"]:  # why, from what was left out (part 1's whole-branch S1)
+    if not found["parts"]:  # why, from what was left out
         said = {"already in the chat": "already in the chat", "budget": "didn't fit the budget"}
         reason = ", or ".join(s for why, s in said.items() if found["left_out"].get(why))
         return f"{words}: {found['matched']:,} matched, none added ({reason})"
@@ -678,7 +679,7 @@ class ChatLoop:
         while True:
             draft, self.draft = self.draft, ""
             conversation = self.session.conversation
-            listed, self.listed = self.listed, False  # the command just printed it (QA 4)
+            listed, self.listed = self.listed, False  # the command just printed it
             if conversation is not None and conversation.pending and not listed:
                 self.write(format_pending(summaries(conversation.pending)) + "\n")
             try:
@@ -721,8 +722,8 @@ class ChatLoop:
         never a command ("//quit", not "/quit")."""
         if name not in ("say", "edit"):
             return ""
-        # An edit comes back as the edit, so Enter edits again, with its attachments (the
-        # fix review's confirmation, should 2); "/edit /…" needs no escape.
+        # An edit comes back as the edit, so Enter edits again, with its attachments;
+        # "/edit /…" needs no escape.
         if name == "edit":
             self.draft = "/edit " + args
         else:
@@ -731,7 +732,7 @@ class ChatLoop:
 
     def searched(self, call: dict[str, Any]) -> None:
         """After a searched message's status line, what search added, as /history says it
-        (the close batch: siblings S2; the page's "From documents")."""
+        (the page's "From documents")."""
         conversation = self.session.conversation
         turn = conversation.turns.get(call.get("parent_id")) if conversation else None
         if turn is not None and turn.found is not None:
@@ -807,7 +808,7 @@ class ChatLoop:
                 self.write(f"! {warning}\n")
             if result.get("dropped"):
                 self.write(not_kept(result["dropped"]) + "\n")
-            if result.get("search_not_kept"):  # siblings C1
+            if result.get("search_not_kept"):
                 self.write(result["search_not_kept"] + "\n")
         elif name == "undo":
             text = result["head_text"]
@@ -818,17 +819,17 @@ class ChatLoop:
         elif name == "set":
             record = result["record"]
             now = result["setting"]
-            if record["name"] == "label_set" and now["value"] is None:  # state 2
+            if record["name"] == "label_set" and now["value"] is None:  # no set in force
                 self.write("label_set is back to none: this chat has no label set.\n")
             elif record["value"] is None:
                 self.write(f"{record['name']} is back to {now['value']!r} ({now['origin']}).\n")
             else:
                 self.write(f"{record['name']} = {record['value']!r} for this chat.\n")
-            for line in label_lines(result.get("labels", [])):  # state 1
+            for line in label_lines(result.get("labels", [])):  # the set's labels and definitions
                 self.write(line + "\n")
-            for w in result.get("warnings", []):  # meaning without bge-m3 (state 12)
+            for w in result.get("warnings", []):  # meaning without bge-m3
                 self.write(f"! {problem_words(w, True, 'chat', False)}\n")
-            if memory := result.get("memory"):  # what the new size uses (state 20)
+            if memory := result.get("memory"):  # what the new size uses
                 self.write(memory["text"] + "\n")
         elif name == "title":
             self.write(f"Titled {result['record']['title']!r}.\n")
@@ -944,9 +945,9 @@ class ChatLoop:
         elif event["event"] == "reply_start" and event["n"] > 1:
             gap = "\n\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")
-        elif event["event"] == "building" and event["done"] == 0:  # state 4, said once
+        elif event["event"] == "building" and event["done"] == 0:  # said once
             self.write(preparing_line(event["name"], event["total"]) + "\n")
-        elif event["event"] == "notice":  # the embedder's A5 line (v0.4.4)
+        elif event["event"] == "notice":  # a line to print as it is
             self.write(event["text"] + "\n")
         elif event["event"] == "reading":
             self.write(f"Reading {shown(event['name'])}…\n")
@@ -959,7 +960,7 @@ class ChatLoop:
 
     def edit(self, arg: str) -> bool:
         """/edit with no text prefills your last message to edit, then runs the command;
-        `--drop N` before it is kept (Q2)."""
+        `--drop N` before it is kept."""
         conversation = self.session.conversation
         try:
             numbers, arg = split_drops(arg)
@@ -1237,7 +1238,7 @@ def cmd_fetch(root: Path, name: str) -> int:
             f"{name!r} isn't in models.toml or local/models.toml. Known: {sorted(models)}."
         )
     entry = fetch(root, models[name], load_server_config(root))
-    if "gguf" not in entry:  # the safetensors route (v0.4.7 R)
+    if "gguf" not in entry:  # the safetensors route
         print(
             f"Fetched {name}: the official weights, {len(entry['source_files'])} files in "
             f"{entry['source_dir']}. No GGUF: it runs on the Transformers backend only."
@@ -1283,7 +1284,7 @@ def cmd_document(root: Path, args: argparse.Namespace) -> int:
         listed = document_list(root)
         if args.json:
             print(json.dumps(listed))
-        else:  # the folder once, for finding it (the board's W10)
+        else:  # the folder once, for finding it
             print(f"Your documents, in {listed['folder']}:")
             print(format_documents(listed["documents"], "cli"))
         return 0
@@ -1298,7 +1299,7 @@ def cmd_document(root: Path, args: argparse.Namespace) -> int:
 
 
 def writing_words(folder: str, replacing: bool) -> str:
-    """Said before a document is written (decision 5: before and after)."""
+    """Said before a document is written (before and after)."""
     if replacing:
         name = folder.rsplit("/", 1)[1]
         return (
@@ -1310,7 +1311,7 @@ def writing_words(folder: str, replacing: bool) -> str:
 
 def format_documents(listed: list[dict[str, Any]], front: str) -> str:
     """The library's rows; an unreadable one's reason ends with `front`'s way out (`chat`
-    or `cli`) when adding the file again is it (the close batch: surface S2)."""
+    or `cli`) when adding the file again is it."""
     if not listed:
         add = "`/documents add PATH`" if front == "chat" else "`clarity document add FILE`"
         return f"No documents yet. {add} adds one."
@@ -1364,7 +1365,7 @@ def format_found(found: dict[str, Any], closest: float | None = None) -> str:
     )
     for p in found["parts"]:
         title = f' "{shown(p["title"])}"' if p["title"] else ""  # a heading can hold ESC
-        # N48, as the page says it: "title matches" read as the whole title matching (S19).
+        # As the page says it: "title matches" read as the whole title matching.
         if found.get("method") == "meaning":
             reasons = [f"similar in meaning: {shown_score(p['score'], found['min_similarity'])}"]
         else:
@@ -1375,7 +1376,7 @@ def format_found(found: dict[str, Any], closest: float | None = None) -> str:
         )
     unconsidered = [o["id"] for o in found["left_out"] if o["why"] == "not considered"]
     more = found["matched"] - min(found["matched"], found["considered"])  # all, not the 50
-    for o in found["left_out"]:  # by rank; those not considered in one line (part 1's C8)
+    for o in found["left_out"]:  # by rank; those not considered in one line
         if o["why"] != "not considered":
             lines.append(f"  {o['rank']}. {o['id']}: left out ({o['why']})")
     unlisted = f", and {more - len(unconsidered):,} more" if more > len(unconsidered) else ""
@@ -1404,7 +1405,7 @@ def format_searching(result: dict[str, Any]) -> str:
             shown_.append(f"{d['name']} (missing: /search without it)")
     said = f"Searching by {result.get('method', 'words')} ({origin}): {', '.join(shown_)}."
     warned = [f"! {problem_words(w, True, 'chat', False)}" for w in result.get("warnings", [])]
-    return "\n".join([said, *warned])  # O1: bge-m3 not fetched, said before a Send
+    return "\n".join([said, *warned])  # bge-m3 not fetched, said before a Send
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1424,7 +1425,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def outside_chat(refused: SearchRefused) -> SearchRefused:
     """A refusal said at the shell (a `clarity chat` that didn't start): the command line's
-    ways out, as a run says them, since no chat is open for a chat command (PM1)."""
+    ways out, as a run says them, since no chat is open for a chat command."""
     if refused.where != "chat":
         return refused
     return SearchRefused(refused.problems, refused.at_send, "run")
@@ -1432,7 +1433,7 @@ def outside_chat(refused: SearchRefused) -> SearchRefused:
 
 def parse_args(parser: argparse.ArgumentParser, argv: list[str] | None) -> argparse.Namespace:
     """The command line, parsed. `document try NAME … --profile P TEXT` takes the words on
-    both sides of --profile, which argparse alone won't (the close batch: surface S1)."""
+    both sides of --profile, which argparse alone won't."""
     args, extra = parser.parse_known_args(argv)
     trying = getattr(args, "command", None) == "document" and args.action == "try"
     if extra and (not trying or any(word.startswith("-") for word in extra)):
@@ -1583,8 +1584,8 @@ def run_command(args: argparse.Namespace) -> int:
         if args.command == "note":
             return cmd_annotate(args.log, "note", args.call_id, args.text)
         root = args.root.resolve() if args.root else find_root()
-        set_hint_folder(root)  # cleared in the finally below: per run (A8)
-        # Read before any model starts (S12): a file that can't be attached stops here.
+        set_hint_folder(root)  # cleared in the finally below: per run
+        # Read before any model starts: a file that can't be attached stops here.
         attach = {}
         if args.command == "chat" and args.attach:
 

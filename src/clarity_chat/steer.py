@@ -1,6 +1,6 @@
 """One click (v0.4.9): the profile that makes a target's vector, the target's steered copy
-and its writer (O2), and `/steer`, which chains a draft, its check, the save, the make, the
-profile and the open (O3)."""
+and its writer, and `/steer`, which chains a draft, its check, the save, the make, the
+profile and the open."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from clarity_chat.commands import Commands, Emit
 
 SHIPPED_PAIR = ("gemma-4-e4b-official", "gemma-4-e4b")  # the maker's model, the target's
-# A copy may differ from its target in these fields only (decision 20's three changes).
+# A copy may differ from its target in these fields only.
 COPY_CHANGES = {"name", "path", "toml_text", "description", "steering", "settings", "raw_settings"}
 # A table's header, where the top level ends; not a line of a multi-line array. Each line
 # may end in CRLF: its \r is kept, and an added line ends in \n, which TOML takes mixed.
@@ -45,8 +45,8 @@ DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 
 
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
-    """The one unsteered Transformers chat profile that reads the same prompt as `target`
-    (decision 18), in profiles/ or local/profiles/. A profile that doesn't load can't make
+    """The one unsteered Transformers chat profile that reads the same prompt as `target`,
+    in profiles/ or local/profiles/. A profile that doesn't load can't make
     anything, so it isn't one."""
     models = load_models(root)
 
@@ -121,7 +121,7 @@ def too_many_makers(target: str, paths: list[str]) -> str:
 
 
 def steered_description(vector: str, pairs: str, maker: str, description: str) -> str:
-    """The steered profile's description (decision 20): the pairs' description's lines
+    """The steered profile's description: the pairs' description's lines
     joined by single spaces, since a profile's is one line. The pairs file keeps it as
     written."""
     return f"Steered by {vector}, made from {pairs} on {maker}: {joined(description)}"
@@ -140,7 +140,7 @@ def steered_profile_text(
     scale: float,
     description: str,
 ) -> str:
-    """The target's file, byte for byte, with three changes (decision 20): its description
+    """The target's file, byte for byte, with three changes: its description
     line replaced (or one added first), steering_scale added under [settings] (or the
     table added), and a [steering] table appended. Loaded back and compared with the
     target, so a copy that would read differently is refused here, before anything is made.
@@ -176,8 +176,8 @@ def steered_profile_text(
     else:
         text += f"\n[settings]\n{strength}\n"
     text += f'\n[steering]\nfile = {toml_string(vector)}\nsha256 = "{digest}"\nlayers = [{block}]\n'
-    # Loaded as a log would hold it, and compared with the target but for the three changes
-    # (A12): a line the edits above misread shows here, before anything is made.
+    # Loaded as a log would hold it, and compared with the target but for the three changes:
+    # a line the edits above misread shows here, before anything is made.
     logged = {"path": target.path.as_posix(), "toml": text, "files": {}}
     try:
         copy = load_profile(root, target.name, load_defaults(root), logged=logged)
@@ -193,7 +193,7 @@ def steered_profile_text(
 
 def write_profile(root: Path, name: str, text: str, record: str) -> str:
     """The steered profile, as local/profiles/NAME.toml in normal mode (it holds no pair),
-    through no link and never replacing a profile in either folder (decision 20)."""
+    through no link and never replacing a profile in either folder."""
     shown_path = f"local/profiles/{name}.toml"
     for taken in (root / "profiles" / f"{name}.toml", root / shown_path):
         if taken.exists() or taken.is_symlink():
@@ -213,7 +213,7 @@ def write_profile(root: Path, name: str, text: str, record: str) -> str:
 
 
 def appeared(path: str, record: str) -> str:
-    """State 68: the profile step found its name taken."""
+    """The profile step found its name taken."""
     return (
         f"Didn't write the profile: {path} appeared while the vector was made. The vector is "
         f"made; its lines to add are in its record, {record}."
@@ -221,13 +221,13 @@ def appeared(path: str, record: str) -> str:
 
 
 def wrote_line(path: str, target: str, scale: float, block: int) -> str:
-    """State 67's line."""
+    """The notice after the profile step: the file written, its target, strength and block."""
     return f"Wrote {path}: {target} with the vector at strength {float(scale)!r}, block {block}."
 
 
 def weights_note(maker_model: str, target_model: str) -> str | None:
-    """State 69's last line: what is known of a vector made on one model's weights and added
-    to another's (decision 18). None when they're the same model."""
+    """The open step's last line: what is known of a vector made on one model's weights and added
+    to another's. None when they're the same model."""
     if (maker_model, target_model) == SHIPPED_PAIR:
         return (
             "The vector was made on Google's official weights and is added to the Q4_0 file "
@@ -256,9 +256,9 @@ def differences(target: Profile, copy: Profile) -> list[str]:
     return out
 
 
-# --- /steer (O3) ------------------------------------------------------------------------------
+# --- /steer ------------------------------------------------------------------------------
 
-# The written steering_scale. In v0.4.9's G10 run (Gemma 4 E4B, block 21), brevity, formal and
+# The written steering_scale. In a live run on Gemma 4 E4B (block 21), brevity, formal and
 # cheerful steered visibly at 1.0 on the Q4_0 file and the official weights; at 2.0, brevity's
 # replies already broke into fragments.
 STRENGTH = 1.0
@@ -316,7 +316,7 @@ def memory_gb() -> int | None:
 
 
 def memory_note(maker_model: str) -> str | None:
-    """State 57's fact, not a refusal: Gemma's make may not finish in 16 GB or less."""
+    """A fact, not a refusal: Gemma's make may not finish in 16 GB or less."""
     gb = memory_gb()
     if maker_model != SHIPPED_PAIR[0] or gb is None or gb > 16:
         return None
@@ -342,7 +342,7 @@ def download_gb(root: Path, model: str) -> float | None:
 
 
 def setup_lines(root: Path, fetch: str | None, torch: bool) -> list[str]:
-    """State 57's one-time setup: what to run, in the root's folder, then a restart. The
+    """The one-time setup: what to run, in the root's folder, then a restart. The
     total is left out when a size isn't known."""
     size = download_gb(root, fetch) if fetch else 0.0
     total = None if size is None else size + (0.0 if torch else TORCH_GB)
@@ -372,8 +372,8 @@ class Checked:
 
 
 def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
-    """`/steer NAME DRAFTER TARGET` and a description, or `/steer NAME TARGET` (decision 20):
-    the first checks, then draft, check, save, make, profile and open (decision 11)."""
+    """`/steer NAME DRAFTER TARGET` and a description, or `/steer NAME TARGET`:
+    the first checks, then draft, check, save, make, profile and open."""
     first, _, rest = args.strip().partition("\n")  # names from the first line only
     words, description = first.split(), rest.strip()
     if not (len(words) == 3 and description) and not (len(words) == 2 and not description):
@@ -402,7 +402,7 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     if reply is not None:
         chat = session.conversation
         assert chat is not None and reply.call_id is not None
-        call = chat.calls[reply.call_id]  # the reply's own stop and limit (state 60)
+        call = chat.calls[reply.call_id]  # the reply's own stop and limit
     try:
         if call is None:
             path, data = mk.read_named(root, ok.name)
@@ -455,7 +455,7 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "ended": made.ended,
         "readout": made.readout,
         "warnings": opened["warnings"],
-        "weights_note": weights_note(ok.maker.model, ok.target.model),  # state 69, its own line
+        "weights_note": weights_note(ok.maker.model, ok.target.model),  # its own line
     }
 
 
@@ -477,7 +477,7 @@ def drafted(c: Commands, drafter: str, description: str, emit: Emit) -> Any:
     ]:  # as a new chat says them
         emit({"event": "notice", "text": line})
     emit({"event": "steer", "step": "draft", "conversation_id": started["conversation_id"]})
-    cancel = c.cancel_event  # a Stop while the model loaded is said by say (state 71)
+    cancel = c.cancel_event  # a Stop while the model loaded is said by say
     session = c.session
     try:
         result = c.call(emit, lambda **kw: session.say(mk.fill(description), **kw))
@@ -490,7 +490,7 @@ def drafted(c: Commands, drafter: str, description: str, emit: Emit) -> Any:
 
 
 def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
-    """Everything that can refuse the click before anything runs (states 57 and 58): the
+    """Everything that can refuse the click before anything runs: the
     open chat, the model and the files stay as they were."""
     from clarity_chat.commands import is_profile_name, named_profile
 
@@ -507,7 +507,7 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     target = load_profile(root, names[-1], session.defaults)
     try:
         maker, held = maker_for(root, target, session.defaults), None
-    except ConfigError as e:  # a taken name is said first (decision 20)
+    except ConfigError as e:  # a taken name is said first
         maker, held = None, e
     pairs_file = f"local/pairs/{name}.toml"
     from_file = drafter is None and os.path.lexists(root / pairs_file)
@@ -547,13 +547,13 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     assert found.maker_weights is not None and found.target_weights is not None
     config = matched(maker, found.maker_weights, target, found.target_weights)
     prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
-    # The readout's middle block, which G10 kept (block 21 on E4B).
+    # The readout's middle block: block 21 on Gemma 4 E4B, where a live run steered visibly.
     block = steering.size_section(config)["num_hidden_layers"] // 2
     return Checked(name, drafter, target, maker, reply, block, prepared)
 
 
 class Gathered(NamedTuple):
-    """State 57's lines, which the first checks refuse with, and the page can show before a
+    """The setup lines, which the first checks refuse with, and the page can show before a
     click: torch and the maker's weights as a one-time setup, then the Mac's memory, then any
     drafter or target not fetched. Empty when nothing is missing, and `note` is then said."""
 
@@ -564,7 +564,7 @@ class Gathered(NamedTuple):
 
 
 def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) -> Gathered:
-    """Everything missing, at once (state 57), as Gathered's lines; nothing is said."""
+    """Everything missing, at once, as Gathered's lines; nothing is said."""
     session = c.session
     problems: list[str] = []
 

@@ -95,7 +95,7 @@ def not_recorded(logged: dict[str, Any], now: dict[str, Any]) -> list[str]:
     hides the chip's name; a newer Clarity records a new key). Listed in the replay record,
     so the gap is visible."""
     names = [name for name in now if logged.get(name) is None and now[name] is not None]
-    for fact in ("machine", "build"):  # a value known on one side only (S2 for build)
+    for fact in ("machine", "build"):  # a value known on one side only
         if logged.get(fact) is not None and now.get(fact) is not None:
             found = deep_diff(logged[fact], now[fact])
             names += [f"{fact}.{d['path']}" for d in found if one_sided(d)]
@@ -132,15 +132,15 @@ def environment_diff(logged: dict[str, Any], now: dict[str, Any]) -> dict[str, l
 # system_info's thread counts (n_threads, n_threads_batch, the CPU count), which describe
 # the start, not the build; the flags fact holds the threads asked for.
 # The build number N isn't kept: a shallow clone (setup's) counts 1 where a full one counts
-# 162 for the same commit (Checkpoint 1's S3). An older system_info has no n_threads_batch.
+# 162 for the same commit. An older system_info has no n_threads_batch.
 BUILD_LINE = re.compile(r"common_params_print_info: build \d+ \((\S+)\) with (.+) for (.+)$", re.M)
 FEATURES = re.compile(
     r"system_info: n_threads = \d+(?: \(n_threads_batch = \d+\))? / \d+ \| (.*)$", re.M
 )
 
 
-# llama-server's build_info is "bN-COMMIT": compared without N, for the same reason (Q14,
-# the owner's answer). Any other form is compared as it is.
+# llama-server's build_info is "bN-COMMIT": compared without N, for the same reason.
+# Any other form is compared as it is.
 BUILD_INFO = re.compile(r"b\d+-(\S+)")
 
 
@@ -153,7 +153,7 @@ def build_info_commit(build_info: Any) -> Any:
 def build_of(startup_output: Any) -> dict[str, str | None] | None:
     """The build line (commit, compiler and target) and the CPU features from a start's
     output, or None when it holds neither (a fake server's, say). Either half the patterns
-    can't read (an older form) is None, and not_recorded lists it (S2)."""
+    can't read (an older form) is None, and not_recorded lists it."""
     if not isinstance(startup_output, str):
         return None
     line, features = BUILD_LINE.search(startup_output), FEATURES.search(startup_output)
@@ -271,13 +271,13 @@ def unexplained(identical: bool, diffs: dict[str, Any]) -> bool:
 def model_for_call(
     call_model: dict[str, Any], backend: str, lock: dict[str, dict[str, Any]]
 ) -> str | None:
-    """The models.toml entry `clarity replay` runs a call on (v0.4.0, decision 9): the call's
+    """The models.toml entry `clarity replay` runs a call on: the call's
     own name if its lock entry has the call's file; else the first name, in sorted order,
     whose entry has it (equal pins mean the same bytes, so the choice can't change the
     output); else the call's name if it's still there (replay then lists the file as a
     difference); else None. The file is the GGUF's sha256 on llama.cpp, and the official
     weights' repo and revision on Transformers, which loads those: a convert-route and a
-    safetensors-route entry download the same folder for them (v0.4.7 R). Tokenizer pins
+    safetensors-route entry download the same folder for them. Tokenizer pins
     aren't compared: replay loads the call's own. `lock`: each models.toml name's lock entry,
     {} if it isn't fetched."""
     if backend == "transformers":

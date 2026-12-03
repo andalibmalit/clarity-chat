@@ -1,4 +1,4 @@
-"""The insertion path (v0.3.1 decision 1): every attachment, and later every search result,
+"""The insertion path: every attachment, and later every search result,
 ends as a block of text at the start of your message. A plain function of the message, its
 attachments and the profile: it reads no file and keeps no state. Counting is passed in as
 `Room`, so this package never needs the session or the renderer."""
@@ -34,7 +34,7 @@ CLOSING_TAG = "</document>"
 PART_CLOSING_TAG = "</part>"
 
 # The sheet's words, in one place: the page, the terminal, the refusals that explain a fit,
-# and reference.md use these (decision 20). Each was fact-checked (Lane 3).
+# and docs/reference.md use these. Each was checked against the code before it shipped.
 SENTENCES = {
     "whole": "It takes up {tokens} tokens in every later prompt of this chat.",
     "excerpt": "Only the {units} you choose are sent, after a line that says they're an excerpt "
@@ -43,7 +43,7 @@ SENTENCES = {
     "free": "{free} tokens free in this chat, after setting aside {max_tokens} for the reply "
     "(your max_tokens).",
     "left": "That leaves {left} tokens for your messages and the replies.",
-    # The part's suggested range, said with what it buys (the design walkthrough, F1).
+    # The part's suggested range, said with what it buys.
     "reply_share": "Each later reply can use up to {max_tokens} of them (your max_tokens).",
     "filled_in": "Clarity filled in {units} 1 to {last}: the largest start it found that "
     "leaves at least {max_tokens}.",
@@ -77,46 +77,45 @@ SENTENCES = {
     "choose": "Choose how to attach it.",
     "stopped": STOPPED,
     # Your sent message's line: the cost when attached, so it doesn't read as a contradiction
-    # of Details' tokens in the prompt (the fact-check's rows 50-52).
+    # of Details' tokens in the prompt.
     "attached_line": "Attached: {name} · {how} · {tokens} tokens when attached",
     "chip_tokens": "{tokens} tokens when attached",
-    "keeps": "Keeps: {names}. An edit can't add attachments.",  # N73: Edit's × removes one
-    "keeps_none": "Keeps no attachments.",  # N74
-    "keeps_drop": "Remove {name} from the edited message",  # N75: a chip's ×
-    "keeps_group": "Attachments this edit keeps",  # N76
+    "keeps": "Keeps: {names}. An edit can't add attachments.",  # Edit's × removes one
+    "keeps_none": "Keeps no attachments.",
+    "keeps_drop": "Remove {name} from the edited message",  # a chip's ×
+    "keeps_group": "Attachments this edit keeps",
     "stays_waiting": "{names} stays waiting for your next message.",
     "stay_waiting": "{names} stay waiting for your next message.",
     "highlight_added": "Highlighted: the framing line, documents and parts Clarity put in your "
-    "messages.",  # T20
-    # Details' Attachments row, under the counts (the walkthrough's F3, as the lead ruled).
+    "messages.",
+    # Details' Attachments row, under the counts.
     "attachments_caption": "Your message's line counts each attachment as it cost when it was "
     "attached: its block and the blank line after it (not highlighted here). The first "
     "attachment in a message also counts the framing line then in use and its blank line. A "
     "later change to the framing line, or an edit that leaves an attachment out, doesn't "
     "recount them; this table shows what each span holds.",
-    # The stop (the final fact-check's FIX 1, F8, ruling 9 and row 53b).
+    # By how much a prompt and max_tokens overrun the context.
     "too_long": "It's {over} tokens too long.",
-    # State 30 (v0.4.4): ctx_size is the way out a full context names.
+    # ctx_size is the way out a full context names.
     "stop_advice": "Shorten your message, start a new chat, lower max_tokens, or raise ctx_size.",
     "remove_waiting": "Shorten your message, remove an attachment and attach a shorter part, "
     "start a new chat, lower max_tokens, or raise ctx_size.",
     "slow_read": SLOW_READ,
-    # An empty /say, on the page and in the terminal (the whole-branch review's could 17).
+    # An empty /say, on the page and in the terminal.
     "empty_message": "Type a message to send.",
     "empty_with_attachments": "Type a message to send with {names}.",
-    # The page's message box, given a command's name (v0.4.8 M1): where that control is.
+    # The page's message box, given a command's name: where that control is.
     "box_command": "The message box sends messages, and this one starts with a command's "
     "name.{place} To send it as a message, add one more / in front.",
     "box_marks": "Marks and notes are on the bookmark beside each reply.",
     "box_settings": "Settings are under the Settings button below the message box.",
-    # Settings' Labels section's first line (v0.4.8 P2, the design advisor's should 11).
+    # Settings' Labels section's first line.
     "labels_keep": "A chat keeps a label set as it was when you chose it, and logs it. "
     "Choose the set again to take an edit to local/labels.toml.",
     "stopped_counting": "Stopped counting {name}.",
-    # A range of a file with no text in it: refused, never sent empty (the records finder, 3).
+    # A range of a file with no text in it: refused, never sent empty.
     "empty_excerpt": "{Units} {first} to {last} of {name} have no text Clarity can read.",
-    # A searching chat's numbers: the suggested start leaves the budget free too (v0.3.2's
-    # S1, folded in by the board walk's S14; the board's N14, N15).
+    # A searching chat's numbers: the suggested start leaves the budget free too.
     "left_search": "That leaves {left} tokens for your messages, the parts search adds, and "
     "the replies.",
     "filled_in_search": "Clarity filled in {units} 1 to {last}: the largest start it found that "
@@ -126,8 +125,8 @@ SENTENCES = {
     "a reply and {budget} for the parts search can add to your next message ({origin})",
     "budget_profile": "the profile's budget",
     "budget_default": "Clarity's default budget",
-    "budget_chat": "this chat's budget",  # v0.4.4 B1: /set budget
-    # /undo of a message that had attachments (QA 9): they were part of it.
+    "budget_chat": "this chat's budget",  # /set budget
+    # /undo of a message that had attachments: they were part of it.
     "undone_attachments": "Its attachments went with it: {names}.",
     # Refusals the reader and its child write: their texts live beside the code that raises
     # them (insert.py imports both), and are listed here so reference.md lists them too.
@@ -142,19 +141,19 @@ SENTENCES = {
     "origin_profile": "this profile",
     "origin_chat": "this chat",
     "search_not_kept": "Not kept: this chat's search list ({names}). The new chat searches "
-    "its profile's: {searched}.",  # the close batch: siblings C1
+    "its profile's: {searched}.",
     "encrypted": "encrypted (it opens without a password)",
     "empty_units": "{count} with no text",
-    # Adding a document with "Search it" (v0.3.2 C2; cuts 1 and 2)
+    # Adding a document with "Search it"
     "keeps_copy": "Clarity keeps a copy in local/documents/, under the name in the box. A "
-    "document that already has that name is replaced.",  # the page QA's should 2
+    "document that already has that name is replaced.",
     "searches_next": "This chat searches {name} from your next message.",
     "replaced": "Clarity replaced {name} in your documents with this file.",
-    # "Search it" on the attach sheet and the Searching chooser (v0.3.2 C2; N2-N27, N60)
+    # "Search it" on the attach sheet and the Searching chooser
     "search_it": "For each message you send, Clarity adds the parts of this document {how}. A "
     "message gets at most {considered} parts and {budget} tokens ({origin}), shared by every "
     "document this chat searches. Added parts stay in the chat with that message.",
-    # search_it's slot, how parts are chosen (v0.4.1 C1, the states table's 13)
+    # search_it's slot, how parts are chosen
     "search_it_words": "that share a word with your message, best match first; common words such "
     'as "the" don\'t count',
     "search_it_meaning": "whose meaning is close enough to your message (similarity at least "
@@ -163,9 +162,9 @@ SENTENCES = {
     "searching_none": "Searching: no documents",
     "searching_off": "Searching: off (text mode)",
     "searching_head": "Searched by words for each message you send",
-    "searching_head_meaning": "Searched by meaning for each message you send",  # state 14
+    "searching_head_meaning": "Searched by meaning for each message you send",
     "searching_applies": "A change applies from your next message. Regenerate keeps the parts a "
-    "message already has.",  # the walkthrough's M2, T1
+    "message already has.",
     "searching_profile": "From this chat's profile, {profile}. A change here applies to this "
     "chat only.",
     "searching_chat": "Changed in this chat.",
@@ -176,14 +175,13 @@ SENTENCES = {
     "edit_searched": "The new text will be searched again. The parts found before stay with the "
     "old version.",
     "text_mode_search": "Searching needs a chat-mode profile; {profile} is in text mode.",
-    # "From documents" above a reply, and Details' Documents section (C3)
+    # "From documents" above a reply, and Details' Documents section
     "found_footer": "Found when you sent this message. Regenerating reuses these parts; it "
-    "doesn't search again.",  # N54
-    "searched_footer": "Searched when you sent this message. Regenerating doesn't search "
-    "again.",  # N55
-    "new_with_documents": "New chat with these documents",  # N35
+    "doesn't search again.",
+    "searched_footer": "Searched when you sent this message. Regenerating doesn't search again.",
+    "new_with_documents": "New chat with these documents",
     "new_with_documents_does": "Starts a new chat on this profile that searches {names}. This "
-    "chat stays in Chats.",  # N36
+    "chat stays in Chats.",
     "details_where": "{placement} of your message · tokens {first} to {last}",
     "details_framing": "tokens {first} to {last} · {n} tokens, counted in the budget",
     "details_search": "words, titles weighted double (word rule {rule} · common words {common} · "
@@ -194,20 +192,20 @@ SENTENCES = {
     "details_caption": "Rank 1 is the best match; a word in a title counts more than one in the "
     "text. Searched: "
     "{builds} (each document’s build). Each part’s text and score are in this message’s log "
-    "record.",  # N66
-    # What a search found, in "From documents" (N44-N53, N57-N59)
+    "record.",
+    # What a search found, in "From documents"
     "found_parts": "{parts} · {tokens} tokens",
     "found_already_more": "{n} more already in the chat",
     "found_nothing_words": "nothing to search for",
     "found_nothing_matched": "nothing matched",
     "found_nothing_new": "nothing new · {n} already in the chat",
     "found_nothing_fit": "nothing added · {n} didn't fit the budget",
-    "found_nothing_added": "nothing added",  # Details' header (N61)
+    "found_nothing_added": "nothing added",  # Details' header
     "found_in_title": "in its title: {words}",
     "found_in_text": "in its text: {words}",
-    "found_similar": "similar in meaning: {score}",  # v0.4.1 C1, the states table's 2
+    "found_similar": "similar in meaning: {score}",
     "found_below_minimum": "No part of {documents} reached the minimum similarity of {minimum}, "
-    "so nothing was added.",  # state 3
+    "so nothing was added.",
     "found_left_budget": "{n} more matched but were left out: Clarity adds parts in order and "
     "stops at the first that doesn't fit the budget of {budget} tokens.",
     "found_left_budget_none": "{n} matched but were left out: Clarity adds parts in order and "
@@ -241,7 +239,7 @@ def counted(n: int, unit: str) -> str:
 
 def how_words(attachment: Mapping[str, Any]) -> str:
     """ "whole", or an excerpt's range: "pages 1–23 of 131". The chips, your message's line
-    and the terminal say an attachment this way (ruling 2: range ends take separators)."""
+    and the terminal say an attachment this way (range ends take separators)."""
     if attachment["how"] == "whole":
         return "whole"
     first, last = attachment["range"]
@@ -347,7 +345,7 @@ def content(
     """The message's content as the model gets it: the block (the framing line, unless
     empty; each attachment; each found part), then your message, a blank line apart; at
     placement "end", your message first, then the block."""
-    if placement not in ("start", "end"):  # never sent as start without a word (C4)
+    if placement not in ("start", "end"):  # never sent as start without a word
         raise ValueError(f"placement must be start or end, not {placement!r}")
     if not attached and not found:
         return message
@@ -364,7 +362,7 @@ def parts(
     attached: list[Attached], framing: str, found: Sequence[Mapping[str, Any]] = ()
 ) -> list[tuple[dict[str, Any], str]]:
     """What the block holds, each piece with what it is, in order: the framing line, each
-    attachment's <document>, each found part's <part> (v0.3.2 decision 1)."""
+    attachment's <document>, each found part's <part>."""
     block: list[tuple[dict[str, Any], str]] = [({"what": "framing"}, framing)] if framing else []
     for i, a in enumerate(attached):
         marker = f"{a.marker}\n" if a.marker else ""
@@ -403,7 +401,8 @@ def attached_in(fields: Mapping[str, Any]) -> list[Attached]:
     return [Attached(a["name"], a["text"], a["marker"]) for a in fields.get("attachments") or []]
 
 
-# A turn record's attachment fields, and each attachment's (the plan's Shapes).
+# A turn record's attachment fields, and each attachment's (as docs/reference.md's Log
+# records list them).
 TURN_FIELDS = ("attachments", "framing", "framing_origin", "placement")
 
 
@@ -416,7 +415,7 @@ def _strings(value: Any) -> bool:
 
 
 # What each field must be, as Clarity writes it: the readers format and index these, so a
-# log someone else wrote can't crash a view or the terminal (the records finder, 2).
+# log someone else wrote can't crash a view or the terminal.
 ATTACHMENT_TYPES: dict[str, Callable[[Any], bool]] = {
     "name": lambda v: isinstance(v, str),
     "kind": lambda v: v in ("text", "html", "pdf"),
@@ -466,7 +465,7 @@ def _dicts(types: Mapping[str, Callable[[Any], bool]]) -> Callable[[Any], bool]:
     return check
 
 
-# The turn's `found` (v0.3.2 B2), as the Shapes table gives it: a log someone else wrote is
+# The turn's `found`, as docs/reference.md's Log records give it: a log someone else wrote is
 # read as untrusted, so each field a reader uses is of the type Clarity writes. A part's page
 # goes into the block, so it's an int or null before any render.
 FOUND_PART_TYPES: dict[str, Callable[[Any], bool]] = {
@@ -506,7 +505,7 @@ FOUND_BY_METHOD: dict[str, dict[str, Callable[[Any], bool]]] = {
         "words": _strings,
         "ignored": _strings,
         "documents": _dicts(DOCUMENT_TYPES),
-        "engine": lambda v: (  # each value too, before Details shows them (the review's C8)
+        "engine": lambda v: (  # each value too, before Details shows them
             isinstance(v, dict)
             and set(v)
             == {"name", "sqlite", "tokenizer", "weights", "word_rule", "common_words", "query"}
@@ -525,7 +524,7 @@ FOUND_BY_METHOD: dict[str, dict[str, Callable[[Any], bool]]] = {
             isinstance(v, dict)
             and set(v) == {*ENGINE_FACTS, "setup"}
             and v["setup"] == setup_of({k: v[k] for k in ENGINE_FACTS})
-            and isinstance(v["model"], str)  # Details shows it (the whole-branch review's S5)
+            and isinstance(v["model"], str)  # Details shows it
         ),
         "query": lambda v: (
             isinstance(v, dict)
@@ -535,7 +534,7 @@ FOUND_BY_METHOD: dict[str, dict[str, Callable[[Any], bool]]] = {
         ),
         "min_similarity": lambda v: _number(v) and -1 <= v <= 1,
         "min_similarity_origin": lambda v: v in ("default", "profile", "chat"),
-        # A similarity is finite: a log's Infinity is refused, not shown (the fix review's F2).
+        # A similarity is finite: a log's Infinity is refused, not shown.
         "parts": _dicts({**FOUND_PART_TYPES, "score": lambda v: _number(v) and math.isfinite(v)}),
     },
 }
@@ -575,7 +574,7 @@ def checked_attachments(record: Mapping[str, Any]) -> dict[str, Any]:
         if missing := set(types) - set(found):
             raise KeyError(", ".join(sorted(missing)))
         _typed(found, types)
-        for part in found["parts"]:  # `already` trusts it (Checkpoint 2's C5)
+        for part in found["parts"]:  # `already` trusts it
             text = part["text"].encode("utf-8", "surrogatepass")  # a lone one: no match
             if part["sha256"] != hashlib.sha256(text).hexdigest():
                 raise TypeError("a found part's sha256 isn't its text's")
@@ -634,7 +633,7 @@ def fit(
     """What attaching `new` costs, after what's waiting, and what it leaves. `before`: the
     prompt's tokens without it, if already counted.
 
-    Bounded first (the security review's must 1): the prompt with it holds at least the
+    Bounded first: the prompt with it holds at least the
     frame's bytes plus the content's (trimmed, as a template may), and no token covers more
     than `token_bytes` of them. When that least cost is more than is free, it doesn't fit,
     and nothing renders the whole: a 64 MB text would take gigabytes and minutes to."""
@@ -645,7 +644,7 @@ def fit(
     if room.token_bytes:
         written = room.frame_bytes + len(text.strip().encode("utf-8"))
         # Every shown fit runs after a check that at least one token is free, so a bound of
-        # zero or less never decides (the whole-branch review, 11: no clamp needed).
+        # zero or less never decides: no clamp is needed.
         at_least = -(-written // room.token_bytes) - before
         if at_least > available:
             return Fit(tokens=None, free=available, left=None, fits=False, at_least=at_least)
@@ -664,7 +663,7 @@ def fill(
     placement: str = "start",
     already: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """The parts a search adds to a message (v0.3.2 decision 9): the best CONSIDERED
+    """The parts a search adds to a message: the best CONSIDERED
     matches, in rank order, each counted exactly as it goes into the block, stopping at the
     first that would take the block past `budget` tokens. A part whose text is already in
     the chat on this branch (`already`, by sha256) isn't added again and costs nothing.
@@ -675,7 +674,7 @@ def fill(
     added: list[dict[str, Any]] = []
     left_out: list[dict[str, Any]] = []
     cost, full = 0, False
-    seen = set(already)  # earlier messages', then this one's as they're added (S6)
+    seen = set(already)  # earlier messages', then this one's as they're added
     for match in matches[:CONSIDERED]:
         why = None
         if match["sha256"] in seen:

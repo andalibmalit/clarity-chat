@@ -218,7 +218,7 @@ class Turn:
 
 @dataclass(frozen=True)
 class NewChat:
-    """What /new would start on, for the check's new-chat numbers (the siblings finder, S3):
+    """What /new would start on, for the check's new-chat numbers:
     today's profile file, its tokenizers, and the context the new chat gets."""
 
     profile: Profile
@@ -252,7 +252,7 @@ class Prepared:
     template: dict[str, Any] | None
     unread_kwargs: list[str] = field(default_factory=list)  # template_kwargs it never reads
     writes_date: bool = False  # the chat template can write today's date
-    rechecked: str | None = None  # the weights' changed time, checked again (A5)
+    rechecked: str | None = None  # the weights' changed time, checked again
     label_set: Setting | None = None  # a batch run's, read once before any model loads
 
 
@@ -273,9 +273,9 @@ class Conversation:
     profile: Profile
     log: LogFile
     ctx_size: Setting  # the context size it runs at
-    ctx_base: Setting  # what `/set ctx_size` goes back to (decision 16)
+    ctx_base: Setting  # what `/set ctx_size` goes back to
     # v0.4.8: the label set in force, a snapshot as logged or None, and what `/set label_set`
-    # goes back to: the set the chat started with (decision 5)
+    # goes back to: the set the chat started with
     label_set: Setting = NO_SET
     label_base: Setting = NO_SET
     turns: dict[str, Turn] = field(default_factory=dict)
@@ -298,7 +298,7 @@ class Conversation:
     # changes it ("chat"), logged as `search` records and resumed.
     searching: list[str] = field(default_factory=list)
     searching_origin: str = "profile"
-    # A resumed chat's last searched message's method (decision 3): its base when the
+    # A resumed chat's last searched message's method: its base when the
     # logged profile names none and the chat never set one.
     searched_method: str | None = None
 
@@ -311,7 +311,7 @@ class Conversation:
         return {**self.profile.settings, **chat}
 
     def search_bases(self) -> dict[str, Setting]:
-        """What each search key goes back to with `/set NAME` (decision 16)."""
+        """What each search key goes back to with `/set NAME`."""
         return search_bases(self.profile, self.searched_method)
 
     def search_values(self) -> dict[str, Setting]:
@@ -513,7 +513,7 @@ class Conversation:
 
 def start_key(backend: str, steer: steering.Steering | None) -> tuple | None:
     """The steering a start is made with: llama.cpp's start carries the vector and its
-    strength (decision 5); Transformers applies them per call, so its start has none."""
+    strength; Transformers applies them per call, so its start has none."""
     return steering.start_key(steer) if backend == "llama.cpp" else None
 
 
@@ -548,7 +548,7 @@ class Session:
         self.backend = backend or self.backend_for("llama.cpp", None)
         self.conversation: Conversation | None = None
         self._checked: tuple[tuple, Counts] | None = None  # the last check's counts
-        # /state's parts reads, by build ID and parts.jsonl's size and time (cut 1)
+        # /state's parts reads, by build ID and parts.jsonl's size and time
         self._parts_checked: dict[tuple, DocumentRefused | None] = {}
         self.model: ModelEntry | None = None
         self.model_lock: dict[str, Any] = {}
@@ -559,7 +559,7 @@ class Session:
         self._tokenizers: dict[tuple[str, str], Tokenizer] = {}
         self._embedder = embedder
         self.on_building: Callable[[str, int, int], None] | None = None
-        self.on_notice: Callable[[str], None] | None = None  # the embedder's start's A5 line
+        self.on_notice: Callable[[str], None] | None = None  # the embedder's changed-time line
         self.last_closest: float | None = None  # the last meaning search's best similarity
 
     # --- setup ----------------------------------------------------------------------------
@@ -605,10 +605,9 @@ class Session:
 
     def embedder(self) -> Embedder:
         """bge-m3's server, made on a meaning search's first need, stopped when a chat that
-        doesn't search by meaning starts and at close (v0.4.1 decision 3, as the fix review's
-        F1 amends it); its first vector starts it."""
+        doesn't search by meaning starts, and at close; its first vector starts it."""
         if self._embedder is None:
-            on_server = self.on_server  # D4: recorded as "embedder", beside the chat's server
+            on_server = self.on_server  # recorded as "embedder", beside the chat's server
             self._embedder = Embedder(
                 self.root,
                 self.server_config,
@@ -621,7 +620,7 @@ class Session:
     def _free_embedder(self, method: str) -> None:
         """Before a chat that doesn't search by meaning starts its model (a new chat or a
         resume), stop the embedder, so its memory is free for the chat server: the memory
-        refusal's way out works in a running session (the fix review's F1). Its next need
+        refusal's way out works in a running session. Its next need
         starts it again, and the vectors are cached."""
         if method != "meaning" and self._embedder is not None:
             self._embedder.close()
@@ -650,7 +649,7 @@ class Session:
                 f"Profile {profile.name}: model {profile.model!r} isn't in models.toml or "
                 "local/models.toml."
             )
-        if profile.model == EMBEDDER_MODEL:  # its pickle would load unhashed (fix review M1)
+        if profile.model == EMBEDDER_MODEL:  # its pickle would load unhashed
             raise ConfigError("bge-m3 is meaning search's model; a profile can't chat with it.")
         model = self.models[profile.model]
         if model.route == SAFETENSORS_ROUTE and profile.backend != "transformers":
@@ -679,7 +678,7 @@ class Session:
         """Load a profile and everything it needs short of starting the model: its model
         entry and lock, the weights (size and time only), tokenizers and chat template.
         `logged`: a log's `profile` field, to use the profile as it was logged. `recheck`
-        (a new chat, a resume): a GGUF whose time alone changed is hashed (decision 15).
+        (a new chat, a resume): a GGUF whose time alone changed is hashed.
         `steered=False` (vector make) leaves its [steering] vector unread and unapplied."""
         profile, model, entry = self.profile_for(profile_name, logged)
         rechecked = None
@@ -755,7 +754,7 @@ class Session:
     def start_steering(
         cls, profile: Profile, settings: dict[str, Setting]
     ) -> steering.Steering | None:
-        """What a model starts with for these settings (decision 5): none without a vector
+        """What a model starts with for these settings: none without a vector
         or at scale 0. Transformers takes it per call; llama.cpp only at its start."""
         if profile.vector is None:
             return None
@@ -802,7 +801,7 @@ class Session:
         return Setting(self.server_config.ctx_size, "server.toml")
 
     def weights_for(self, backend: str, entry: dict[str, Any]) -> Path:
-        """llama.cpp loads the GGUF; Transformers loads the official weights (v0.4.7 R)."""
+        """llama.cpp loads the GGUF; Transformers loads the official weights."""
         if backend == "transformers":
             return source_weights(self.root, entry)
         return check_weights_quick(self.root, entry)
@@ -864,8 +863,7 @@ class Session:
         return conversation
 
     def profile_label_set(self, profile: Profile) -> Setting:
-        """A new chat's label set: the profile's, read from local/labels.toml now, or none
-        (decision 6)."""
+        """A new chat's label set: the profile's, read from local/labels.toml now, or none."""
         if profile.label_set is None:
             return NO_SET
         snapshot = label_set_snapshot(self.root, profile.label_set, str(profile.path))
@@ -931,7 +929,7 @@ class Session:
         again", a Replay or /new on the same profile after a crash make, the same start
         would fail the same way: the conversation stays, its model stopped, to be tried
         again. A new strength that fails is another start on llama.cpp: the old one runs
-        again. On Transformers the strength isn't part of the start (review finding 7)."""
+        again. On Transformers the strength isn't part of the start."""
         conversation = self.conversation
         if conversation is None or self.model is None or self.weights is None:
             return
@@ -964,16 +962,16 @@ class Session:
             conversation.log.servers_logged.add(record["server_id"])
 
     def end_conversation(self) -> None:
-        """End the chat without starting another, for a make from inside it (v0.4.9 C3). Its
+        """End the chat without starting another, for a make from inside it. Its
         log is whole already, so /resume opens it as it was. Meaning search's embedder stops
-        with it (decision 9)."""
+        with it."""
         self.conversation = None
         if self._embedder is not None:
             self._embedder.close()
 
     def free_model(self) -> None:
         """Stop the loaded model and forget it, so the next start is a fresh one (a make
-        from inside a chat, v0.4.9 C3). No conversation may be running on it."""
+        from inside a chat). No conversation may be running on it."""
         self.backend.close()
         self.model, self.model_lock, self.weights = None, {}, None
         self.tokenizer = self.template_tokenizer = self.template = None
@@ -1017,8 +1015,8 @@ class Session:
         where: str = "chat",
     ) -> tuple[dict[str, Any], SearchRefused | None]:
         """A new message's block fields: its attachments and, when the chat searches, what
-        its text found in the chat's documents (decisions 2, 3, 9), counted after the turns
-        to `parent`. A stale document is a refusal the call logs as failed (decision 6),
+        its text found in the chat's documents, counted after the turns
+        to `parent`. A stale document is a refusal the call logs as failed,
         returned rather than raised so the message is logged first; `at_send` heads it
         "Nothing was sent." (a message or an edit, not /try or a run)."""
         conversation = self._require_conversation()
@@ -1069,9 +1067,8 @@ class Session:
     ) -> dict[str, Any]:
         """What `text` finds in the documents `names`, searched with `search`'s method,
         minimum and budget, filled into a block holding `fields`' attachments: one function
-        for a message, /try and a batch
-        run (SYS: "one object, three uses"). Every document a search can't read is named in
-        one refusal, each with its way out (the board walk's point 6); `at_send` heads it
+        for a message, /try and a batch run. Every document a search can't read is named in
+        one refusal, each with its way out; `at_send` heads it
         "Nothing was sent."; `where` (a chat, a run, `document try`) says how the
         terminal stops searching."""
         problems: list[dict[str, Any]] = []
@@ -1084,7 +1081,7 @@ class Session:
                     continue
                 except Stale as e:  # gone since the check just now
                     problem = {"document": name, "state": e.state}
-                except DocumentRefused as e:  # parts.jsonl isn't the one built (cut 1)
+                except DocumentRefused as e:  # parts.jsonl isn't the one built
                     problem = unreadable_problem(name, e)
             problems.append(problem)
         if problems:
@@ -1112,16 +1109,16 @@ class Session:
     def _meaning(
         self, docs: list[Loaded], text: str, minimum: Setting, at_send: bool, where: str
     ) -> dict[str, Any]:
-        """What `text` finds in `docs` by meaning (decisions 9 to 12), unfilled: the
+        """What `text` finds in `docs` by meaning, unfilled: the
         embedder started, each document's vectors read or built, the message's vector,
-        and the parts at or above the minimum. States 5 to 7 are refused as problems; a
-        vectors file Clarity can't write is said as it is."""
+        and the parts at or above the minimum. A missing or failed embedder, or a message or part
+        too long, is refused as a problem; a vectors file Clarity can't write is said as it is."""
 
         def refused(problem: dict[str, Any]) -> SearchRefused:
             return SearchRefused([problem], at_send, where)
 
         embedder = self.embedder()
-        if not embedder.fetched():  # state 5, a file check: before any process
+        if not embedder.fetched():  # a file check: before any process
             raise refused({"state": "no_embedder"})
         embedder.on_notice = self.on_notice
         try:
@@ -1176,7 +1173,7 @@ class Session:
         }
 
     def _unsearchable(self, name: str) -> dict[str, Any] | None:
-        """Why a search can't read `name` (N30, N31, N32), as a problem, or None."""
+        """Why a search can't read `name`, as a problem, or None."""
         state = library_state(self.root, name)
         if state == "ready":
             return None
@@ -1194,7 +1191,7 @@ class Session:
             return {name: load_document(self.root, name).build_id for name in names}
         except Stale as e:
             raise SearchRefused([{"document": e.name, "state": e.state}], where="run") from None
-        except Unreadable as e:  # its parts aren't the ones built: add it again (cut 1)
+        except Unreadable as e:  # its parts aren't the ones built: add it again
             raise SearchRefused([unreadable_problem(e.name, e)], where="run") from None
 
     def block(self, text: str, where: str = "chat") -> dict[str, Any]:
@@ -1208,8 +1205,8 @@ class Session:
 
     def try_search(self, text: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
         """/try: what a message with `text` would find now, with no model call and nothing
-        logged: the same object a message's turn would hold (decision 14), and the problem
-        Send would refuse it for, a found part's control token, or None (part 1's S4)."""
+        logged: the same object a message's turn would hold, and the problem
+        Send would refuse it for, a found part's control token, or None."""
         conversation = self._require_conversation()
         if not conversation.searching:
             raise ConfigError("This chat searches no documents yet.")
@@ -1235,11 +1232,11 @@ class Session:
         if named_twice(names) is not None:
             raise ConfigError("Name each document once.")
         profile, model, _ = self.profile_for(profile_name)
-        if profile.mode != "chat":  # N71, as /search says it
+        if profile.mode != "chat":  # no search in text mode, as /search says it
             raise ConfigError(SENTENCES["text_mode_search"].format(profile=profile.name))
         search = search_bases(profile)  # a new chat's values, not this chat's /set ones
         method = search["search_method"].value
-        if where == "try" and method == "meaning":  # decision 17: no embedder, no lock
+        if where == "try" and method == "meaning":  # no embedder, no lock
             raise ConfigError(
                 "clarity document try searches by words only; /try in a chat searches by meaning."
             )
@@ -1342,7 +1339,7 @@ class Session:
         """Add `doc`, whole or units `first` to `last`, to the attachments waiting for your
         next message, if it fits. Returns its record, as the turn will log it, and its fit:
         the free context before it and what it leaves. A refusal's suggested start leaves
-        max_tokens and `aside` (a searching chat's budget, v0.3.2's S1)."""
+        max_tokens and `aside` (a searching chat's budget)."""
         conversation, profile, framing = self.attaching()
         assert self.tokenizer is not None
         new = with_text(doc, piece(doc, profile, unit, first, last), unit, first, last)
@@ -1409,9 +1406,9 @@ class Session:
         room = self.room(cancel=cancel, name=doc.name)
         new = self.new_chat(str(conversation.profile.path) if new_profile is None else new_profile)
         # The whole, the new chat and the two starts are kept for the last document and chat
-        # state, so a range change in the sheet renders only the range (part 1's fix review,
-        # should 5: at a 128K context one whole render takes seconds and gigabytes). A name
-        # is inside its block, so it changes every count (the records finder, 1).
+        # state, so a range change in the sheet renders only the range, since at
+        # a 128K context one whole render takes seconds and gigabytes. A name
+        # is inside its block, so it changes every count.
         key = (
             doc.sha256, doc.kind, doc.name, profile.name, conversation.conversation_id,
             conversation.head,
@@ -1462,7 +1459,7 @@ class Session:
             excerpt = with_text(doc, piece(doc, profile, unit, first, last), unit, first, last)
             chosen = shown((last, fit(room, pending, excerpt, framing, counts.before)), first)
             assert chosen is not None
-            chosen["text"] = excerpt.text  # for the sheet's extracted text (C1)
+            chosen["text"] = excerpt.text  # for the sheet's extracted text
         return {
             "name": doc.name,
             "kind": doc.kind,
@@ -1492,7 +1489,7 @@ class Session:
             "framing": framing,
             "framing_origin": framing_of(profile)[1],
             # The sheet's excerpt sentence follows the profile's setting, not one range's
-            # marker: a range that covers the whole file has none (Checkpoint 3, must 3).
+            # marker: a range that covers the whole file has none.
             "excerpt_marker_origin": "default"
             if profile.excerpt_marker is None
             else "profile"
@@ -1504,7 +1501,7 @@ class Session:
     @staticmethod
     def _room_for_a_file(room: Room, pending: list[Attached], framing: str) -> int:
         """The prompt's tokens with what's waiting, refusing first when the chat has no room
-        left at all (part 1's fix review, should 3): no count then, and no negative number."""
+        left at all: no count then, and no negative number."""
         before = room.tokens(content("", pending, framing))
         if room.room_left(before) < 1:
             raise DocumentRefused(SENTENCES["no_room"])
@@ -1685,7 +1682,7 @@ class Session:
         drop: Sequence[int] = (),
     ) -> CallOutcome:
         """Replace the current message with `text`, as a new branch, and get a reply. `drop`:
-        the attachments to leave out, by their place in the message, from 1 (Q2)."""
+        the attachments to leave out, by their place in the message, from 1."""
         conversation = self._require_conversation()
         reply = conversation.current_reply("edit the message of")
         assert reply.parent_id is not None
@@ -1700,8 +1697,7 @@ class Session:
                     f"Use a number from 1 to {n}."
                 )
         kept = [a for i, a in enumerate(original.attachments, 1) if i not in drop]
-        # The attachments are kept, but those dropped; the new text is searched again
-        # (decision 2, Q6).
+        # The attachments are kept, but those dropped; the new text is searched again.
         attached, refused = self._block(text, kept, original.parent_id, True)
         user = conversation.add_turn(
             "user", "edit", text, original.parent_id, edit_of=original.turn_id, **attached
@@ -1722,10 +1718,10 @@ class Session:
 
     def _profile_documents(self, profile: Profile, where: str = "chat") -> None:
         """A profile's `search` list names documents in the library: one that isn't there
-        is refused when a chat starts, naming the key (v0.3.2 B1)."""
+        is refused when a chat starts, naming the key."""
         for name in profile.search:
             state = library_state(self.root, name)
-            if state == "missing":  # N37, each front end its way to add it
+            if state == "missing":  # each front end its way to add it
                 problem = {"document": name, "state": "profile_missing", "profile": profile.name}
                 raise SearchRefused([problem], where=where)
             if state == "unreadable":  # a link, or a manifest Clarity can't read: why
@@ -1741,11 +1737,11 @@ class Session:
         """The documents this chat searches, from now on; logged as a `search` record with
         the whole list. A document being added must be in the library and readable; one
         already in the list stays whatever its state, and Send refuses until it's stopped
-        (the board walk's W3: "Search it" can never write a copy and be refused for another
+        (so "Search it" can never write a copy and be refused for another
         document)."""
         conversation = self._require_conversation()
         profile = conversation.profile
-        if profile.mode != "chat":  # N71
+        if profile.mode != "chat":  # no search in text mode
             raise ConfigError(SENTENCES["text_mode_search"].format(profile=profile.name))
         for name in names:
             checked_library_name(name)
@@ -1761,10 +1757,10 @@ class Session:
                     raise SearchRefused([unreadable_problem(name, e)]) from None
             if state == "ready":
                 try:
-                    library_parts(self.root, name)  # read as untrusted (the review's S2)
-                except Stale as e:  # gone under the quick check (the fix review's C6)
+                    library_parts(self.root, name)  # read as untrusted
+                except Stale as e:  # gone under the quick check
                     raise SearchRefused([{"document": name, "state": e.state}]) from None
-                except Unreadable as e:  # not the parts it built: add it again (cut 1)
+                except Unreadable as e:  # not the parts it built: add it again
                     raise SearchRefused([unreadable_problem(name, e)]) from None
         if named_twice(names) is not None:
             raise ConfigError("Name each document once.")
@@ -1785,19 +1781,19 @@ class Session:
 
     def aside(self) -> int:
         """What a suggested start leaves free for search: the budget, when this chat searches
-        any document (v0.3.2's S1); else 0."""
+        any document; else 0."""
         conversation = self.conversation
         return self.budget()[0] if conversation is not None and conversation.searching else 0
 
     def search_warnings(self, conversation: Conversation) -> list[dict[str, Any]]:
-        """What /search says before a message is sent (O1): bge-m3 not fetched, for a chat
+        """What /search says before a message is sent: bge-m3 not fetched, for a chat
         that searches by meaning. A file check: nothing starts."""
         meaning = conversation.searching and conversation.search_method == "meaning"
         return [{"state": "no_embedder"}] if meaning and not self.embedder().fetched() else []
 
     def searching(self, conversation: Conversation | None = None) -> list[dict[str, Any]]:
         """The documents this chat searches, each with its state: ready, missing or
-        unreadable (with why). A control token is said when a message finds its part (cut 5)."""
+        unreadable (with why). A control token is said when a message finds its part."""
         conversation = conversation or self.conversation
         if conversation is None:
             return []
@@ -1808,9 +1804,9 @@ class Session:
             try:
                 if state == "ready":
                     self._parts_read(name)
-                elif state == "unreadable":  # why, as /documents says it (the review's C7)
+                elif state == "unreadable":  # why, as /documents says it
                     library_manifest(self.root, name)
-            except Stale as e:  # gone under the quick check: its state (the review's C6)
+            except Stale as e:  # gone under the quick check: its state
                 entry["state"] = e.state
             except DocumentRefused as e:  # a manifest or parts Clarity can't read: the reason
                 problem = unreadable_problem(name, e)
@@ -1838,28 +1834,28 @@ class Session:
     ) -> dict[str, Any]:
         """Change a setting for this conversation (`text` empty: back to its base). Checked
         like a profile, and logged as a `settings` record with every /set value. A search key
-        (v0.4.4 B1) applies from the next message; words stops the embedder (state 13). A new
-        ctx_size starts the model again, and is the chat's only once that start worked (G3):
-        a refused one leaves the old size running (decision 6), and `on_start` is called once
-        the value's checks pass. So does a new strength on llama.cpp (v0.4.7 decision 5),
+        applies from the next message; words stops the embedder. A new
+        ctx_size starts the model again, and is the chat's only once that start worked:
+        a refused one leaves the old size running, and `on_start` is called once
+        the value's checks pass. So does a new strength on llama.cpp,
         calling `on_start` once the vector's checks pass too, just before the old server
-        stops: a value refused before any start says none (QA finding 1)."""
+        stops: a value refused before any start says none."""
         conversation = self._require_conversation()
         if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
             raise ConfigError(f"/set: unknown setting {name!r}. Known: {known}.")
-        if name in CHAT_KEYS and conversation.profile.mode != "chat":  # state 9
+        if name in CHAT_KEYS and conversation.profile.mode != "chat":  # no search in text mode
             raise ConfigError(
                 SENTENCES["text_mode_search"].format(profile=conversation.profile.name)
             )
         chat = dict(conversation.chat_settings)
-        if name == "label_set" and len(text.split(maxsplit=1)) > 1:  # QA's finding 6
+        if name == "label_set" and len(text.split(maxsplit=1)) > 1:  # /set label_set takes one name
             rest = text.split(maxsplit=1)[1]
             raise ConfigError(
                 f"/set: label_set takes one name, so {rest!r} is left over. "
                 "Usage: /set label_set [NAME]"
             )
-        if text:  # a set's name as typed (v0.4.8 decision 3): no TOML read
+        if text:  # a set's name as typed: no TOML read
             chat[name] = text if name == "label_set" else parse_setting(name, text, "/set")
         elif name in chat:
             del chat[name]
@@ -1874,7 +1870,7 @@ class Session:
         check_backend_settings(trial, conversation.profile.backend, "/set", steered)
         if name == "ctx_size":
             # llama.cpp calls `on_start` inside the start; Transformers reloads nothing, but
-            # shows the model-start state (decision 6).
+            # shows the model-start state.
             llama = conversation.profile.backend == "llama.cpp"
             if on_start and not llama:
                 on_start()
@@ -1897,8 +1893,8 @@ class Session:
 
     def _set_label_set(self, conversation: Conversation, chat: dict[str, Any]) -> dict[str, Any]:
         """`/set label_set NAME`: the set as the file has it now. With no name, back to the
-        set the chat started with, as logged (decision 5). The record carries the set now in
-        force (decision 4)."""
+        set the chat started with, as logged. The record carries the set now in
+        force."""
         if "label_set" in chat:
             label_set = Setting(label_set_snapshot(self.root, chat["label_set"], "/set"), "chat")
         else:
@@ -1917,7 +1913,7 @@ class Session:
 
     def restarts_for(self, conversation: Conversation, settings: dict[str, Setting]) -> bool:
         """Whether `settings` need the chat's model started again: on llama.cpp, a strength
-        that isn't the one in force (decision 5). Transformers steers each call."""
+        that isn't the one in force. Transformers steers each call."""
         return conversation.profile.backend == "llama.cpp" and steering.start_key(
             self.start_steering(conversation.profile, settings)
         ) != steering.start_key(self.start_steering(conversation.profile, conversation.settings))
@@ -1930,7 +1926,7 @@ class Session:
     ) -> None:
         """Run the chat's model at `size` (None: the base), starting it again if the size
         is new. `conversation.ctx_size` changes only after the start worked: on a failure
-        start_model's restore runs the old size again, or says it couldn't (state 31)."""
+        start_model's restore runs the old size again, or says it couldn't."""
         size = size or conversation.ctx_base
         self._restart(conversation, size, conversation.settings, on_start)
         conversation.ctx_size = size
@@ -1951,7 +1947,7 @@ class Session:
             conversation.profile, model, self.model_lock, weights,
             tokenizer, template_tokenizer, self.template,
         )  # fmt: skip
-        # None at the same size: the server runs on, and so do its warnings (S5).
+        # None at the same size: the server runs on, and so do its warnings.
         started = self.start_model(running, size, settings, on_start)
         conversation.started_server = started or conversation.started_server
 
@@ -2049,7 +2045,7 @@ class Session:
         path = prompt_turns(conversation, user_turn)
         turns = [(t.role, t.content) for t in path]
         prompt = build_prompt(tokenizer, conversation.profile, turns, template_tokenizer)
-        for i, t in enumerate(path):  # control tokens in an attachment: name it (M4)
+        for i, t in enumerate(path):  # control tokens in an attachment: name it
             found = [
                 {"index": n, "name": a["name"], "tokens": tokenizer.special_tokens_in(a["text"])}
                 for n, a in enumerate(t.attachments)
@@ -2122,7 +2118,7 @@ class Session:
             "backend": self.backend.describe(),
             "model": {
                 **self.model.to_json(),
-                # a safetensors-route model has none (v0.4.7 decision 9)
+                # a safetensors-route model has none
                 **(
                     {
                         "gguf_sha256": self.model_lock["gguf"]["sha256"],
@@ -2183,11 +2179,10 @@ class Session:
             if over > 0:
                 of_them = attached_tokens(record["message_spans"], conversation, user_turn)
                 # Only a failed send puts its attachments back as chips, so removing one is
-                # advice you can follow only then: not after /regen or /edit (ruling 9,
-                # the fact-check's row 53b, the whole-branch review's must 2).
+                # advice you can follow only then: not after /regen or /edit.
                 waiting = back_to is None and bool(user_turn.attachments)
                 advice = SENTENCES["remove_waiting" if waiting else "stop_advice"]
-                # max_tokens as typed, a setting; the counts with separators (ruling 2).
+                # max_tokens as typed, a setting; the counts with separators.
                 raise ContextError(
                     f"The prompt is {len(prompt.ids):,} tokens{of_them}; with max_tokens "
                     f"{max_tokens} it doesn't fit in the context of {n_ctx:,} tokens. Nothing "
@@ -2270,13 +2265,13 @@ class Session:
         return CallOutcome(record, result, reply, warnings)
 
     def _control_tokens_in_found(self, user_turn: Turn) -> None:
-        """A found part holding this model's control token stops the call (decision 12): you
+        """A found part holding this model's control token stops the call: you
         didn't choose that text for this message, and a stray end-of-turn token ends your
         turn early. The refusal names the part and the way out."""
         assert self.tokenizer is not None
         problem = self._control_token_problem({"parts": found_in(user_turn.attached_fields())},
                                               self.tokenizer)  # fmt: skip
-        if problem is not None:  # the board's N33
+        if problem is not None:  # a found part holding the model's control token
             raise SearchRefused([problem], at_send=True)
 
     def _check_output(
@@ -2327,8 +2322,8 @@ class Session:
     def _check_chat_steering(
         self, call_id: str, steer: steering.Steering | None, conversation: Conversation
     ) -> None:
-        """Refuse a llama.cpp replay whose steering isn't the chat's server's (decision 5):
-        a strength the chat can set (state 10a), or a vector or blocks it can't (10b)."""
+        """Refuse a llama.cpp replay whose steering isn't the chat's server's:
+        a strength the chat can set, or a vector or blocks it can't."""
         profile = conversation.profile
         running = self.start_steering(profile, conversation.settings)
         if steering.start_key(steer) == steering.start_key(running):
@@ -2392,7 +2387,7 @@ class Session:
                 "Resume the conversation it's from to replay it there."
             )
         if self.conversation is not None and call["n_ctx"] != self.backend.n_ctx:
-            raise ConfigError(  # decision 12: the size is a condition the chat can meet
+            raise ConfigError(  # the size is a condition the chat can meet
                 f"Call {call_id} ran with a context of {call['n_ctx']:,} tokens, but this chat "
                 f"uses {self.backend.n_ctx:,}. Set ctx_size to {call['n_ctx']} to replay it "
                 "here."
@@ -2530,17 +2525,17 @@ class Session:
         logged = {**filled, **start["settings"]}
         prepared.profile.settings = {k: Setting(v["value"], v["origin"]) for k, v in logged.items()}
         last = state.last_call
-        # Decision 11: the chat's /set size, else the conversation record's, else (a log
+        # The chat's /set size, else the conversation record's, else (a log
         # from before that field) the last call's, else the profile's today. The base, what
-        # a reset goes back to, is the logged one (decision 16).
+        # a reset goes back to, is the logged one.
         n_ctx = (start.get("ctx_size") or {}).get("value") or (last["n_ctx"] if last else None)
         base = Setting(n_ctx, "log") if n_ctx else self.ctx_size_for(prepared.profile)
         where = f"{path}: a setting changed in the chat"
         chat = {k: check_chat_setting(k, v, where) for k, v in state.chat_settings.items()}
-        if prepared.profile.mode != "chat" and set(chat) & set(CHAT_KEYS):  # state 9
+        if prepared.profile.mode != "chat" and set(chat) & set(CHAT_KEYS):  # no search in text mode
             raise TypeError("a text-mode chat's search setting isn't one Clarity writes")
-        # v0.4.8 decisions 4 and 7: the sets as logged (rebuild checked their shape), never
-        # today's file. chat_settings' name must be the set in force's (state 16).
+        # The sets as logged (rebuild checked their shape), never
+        # today's file. chat_settings' name must be the set in force's.
         start_set = start.get("label_set")
         label_base = Setting(start_set, "log") if start_set is not None else NO_SET
         chosen = chat.get("label_set", start_set and start_set["name"])
@@ -2581,7 +2576,7 @@ class Session:
                 None,
             ),
         )
-        text_mode = prepared.profile.mode != "chat"  # no documents (Checkpoint 2's S5)
+        text_mode = prepared.profile.mode != "chat"  # no documents
         if text_mode and state.searching:
             raise TypeError("a text-mode chat's search record isn't one Clarity writes")
         for t in state.turns:
@@ -2595,7 +2590,7 @@ class Session:
                 t.get("call_id"), seed, t.get("regen_of"), t.get("edit_of"), **attached,
             )  # fmt: skip
         conversation.head = state.head
-        # D4 and decision 3: the chat's /set, else the logged profile's method, else the
+        # The chat's /set, else the logged profile's method, else the
         # last searched message's if the chat never set one (a log from before meaning
         # search), else the default today (search_values).
         searched = [t["found"]["method"] for t in state.turns if "found" in t]
@@ -2604,7 +2599,7 @@ class Session:
         )
         conversation.searched_method = searched[-1] if searched and not chosen else None
         if state.searching is not None:  # a `search` record: this chat's own list
-            for name in state.searching:  # refused before it's ever a path (S14), said
+            for name in state.searching:  # refused before it's ever a path, said
                 if (problem := library_name_problem(name)) is not None:  # with its record
                     raise DocumentRefused(
                         f"{path}: its search record names {shown(name)}, which can't name a "
@@ -2799,7 +2794,7 @@ def annotate_call(
 
 
 def label_warning(label_set: dict[str, Any] | None, records: list[dict[str, Any]]) -> str | None:
-    """v0.4.8 decision 8: a mark whose label isn't in the set in force is made, with this
+    """A mark whose label isn't in the set in force is made, with this
     warning. Its label is quoted as on the Marked line (as_listed), not escaped: the
     terminal's writers show a control character in it as ⟨U+001B⟩ (`visible_controls`).
     A set's labels follow the label rule, so they never need quoting."""
@@ -2824,7 +2819,7 @@ def annotate_log(
     """A review-time mark, unmark or note on a logged call. Starts no server, reads no
     model, and only appends to the log. `on_record` sees each record appended, and
     `on_warning` a mark's label_warning, by the set the log has in force for the call's
-    conversation (decision 9): it reads no labels.toml."""
+    conversation: it reads no labels.toml."""
     if not path.is_file():
         raise ConfigError(f"Log file {path} not found.")
     call = None
@@ -2871,10 +2866,10 @@ def attached_tokens(spans: Any, conversation: Conversation, user_turn: Turn) -> 
         kinds = {a["what"] for a in added}
         what = ", ".join(
             [*(["attached documents"] if "attachment" in kinds else []),
-             *(["parts found in your documents"] if "part" in kinds else [])]  # N34
+             *(["parts found in your documents"] if "part" in kinds else [])]
         )  # fmt: skip
         return f", {n:,} of them in {what} and their framing lines" if n else ""
-    path = prompt_turns(conversation, user_turn)  # Checkpoint 2's C3: found parts too
+    path = prompt_turns(conversation, user_turn)  # found parts too
     attached = sum(a["tokens"] for t in path for a in t.attachments)
     found = sum(t.found["tokens"] for t in path if t.found is not None)
     n, what, when = attached + found, [], []
@@ -2888,8 +2883,8 @@ def attached_tokens(spans: Any, conversation: Conversation, user_turn: Turn) -> 
 
 
 def search_bases(profile: Profile, searched: str | None = None) -> dict[str, Setting]:
-    """What each search key goes back to (decision 16): the profile's value, else, for the
-    method, the last searched message's in a resumed chat that never set one (decision 3),
+    """What each search key goes back to: the profile's value, else, for the
+    method, the last searched message's in a resumed chat that never set one,
     else Clarity's default."""
     if profile.search_method is not None:
         method = Setting(profile.search_method, "profile")
@@ -2908,7 +2903,7 @@ def budget_of(profile: Profile) -> tuple[int, str]:
 
 
 def preparing_line(name: str, total: int) -> str:
-    """Said once before a document's vectors are built (state 4), by the terminal and a run."""
+    """Said once before a document's vectors are built, by the terminal and a run."""
     parts = f"{total:,} part" + ("" if total == 1 else "s")
     return f"Preparing {name} for meaning search: {parts}, saved in local/documents/{name}/."
 
@@ -2921,8 +2916,8 @@ def minimum_of(profile: Profile) -> tuple[float, str]:
 
 
 def left_out_counts(found: dict[str, Any]) -> dict[str, int]:
-    """How many matches were left out, by why: every one, not only the 50 listed (fix 2's
-    S2). The considered ones are all listed; the rest weren't considered."""
+    """How many matches were left out, by why: every one, not only the 50 listed.
+    The considered ones are all listed; the rest weren't considered."""
     counts = Counter(o["why"] for o in found["left_out"] if o["why"] != "not considered")
     unconsidered = found["matched"] - min(found["matched"], found["considered"])
     return {**counts, **({"not considered": unconsidered} if unconsidered else {})}
@@ -2930,7 +2925,7 @@ def left_out_counts(found: dict[str, Any]) -> dict[str, int]:
 
 def unreadable_problem(name: str, refused: DocumentRefused) -> dict[str, Any]:
     """A document search can't read, as a problem: its reason, and whether adding the file
-    again is the way out (`add_again`), which each front end words (surface S2). A linked
+    again is the way out (`add_again`), which each front end words. A linked
     folder's sentence holds its own."""
     return {
         "document": name,
@@ -2941,18 +2936,17 @@ def unreadable_problem(name: str, refused: DocumentRefused) -> dict[str, Any]:
 
 
 def reason(refused: DocumentRefused) -> str:
-    """What a library refusal says is wrong, without a way out: each front end adds its own
-    (the close batch: surface S2)."""
+    """What a library refusal says is wrong, without a way out: each front end adds its own."""
     return refused.said if isinstance(refused, Unreadable) else str(refused)
 
 
 def found_summary(found: dict[str, Any]) -> dict[str, Any]:
     """/history's view of a turn's `found`, which /state's turns repeat: counts, tokens,
     words, the budget, what was left out by why, and each part's ID, title, page, tokens and
-    why it matched, with no text (the Shapes table's commands; part 1's whole-branch S1).
-    By meaning (v0.4.1): the minimum, and each part's ID, title, rank and similarity."""
+    why it matched, with no text (docs/reference.md's `history` row).
+    By meaning: the minimum, and each part's ID, title, rank and similarity."""
     if found["method"] == "meaning":
-        keys = ("id", "title", "page", "rank", "score")  # page: could 5
+        keys = ("id", "title", "page", "rank", "score")
         return {
             "method": "meaning",
             "documents": [d["name"] for d in found["documents"]],

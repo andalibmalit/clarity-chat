@@ -1,4 +1,4 @@
-"""Parts, version 1 (v0.3.2 decision 7): a document's `text.md` cut into the pieces search
+"""Parts, version 1: a document's `text.md` cut into the pieces search
 finds. Headings start parts and title them; paragraphs under one title are packed up to
 250 words; a longer paragraph splits at sentence ends, then at word boundaries. Each part
 is a range of the text, so the parts rebuild it: what lies between them is whitespace."""

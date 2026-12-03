@@ -160,7 +160,7 @@ def conversation_rows(
 def steered_on_transformers(conditions: Iterable[dict[str, Any]]) -> bool:
     """Whether a steered call ran on Transformers. Only those can be recomputed in a notebook
     under the same conditions: a llama.cpp call ran on a GGUF file, so its vector is listed,
-    but `steering.applied` isn't said of it (v0.4.7 B5)."""
+    but `steering.applied` isn't said of it."""
     return any(c["backend"] == "transformers" and c["steering"] != "none" for c in conditions)
 
 
@@ -275,7 +275,7 @@ def attachments_on(
 def found_on(
     path: list[str], turns: dict[str, dict[str, Any]], spans: list[dict] | dict[str, str]
 ) -> list[dict[str, Any]]:
-    """Each searched message on a call's path (v0.3.2 decision 16): its words, the
+    """Each searched message on a call's path: its words, the
     documents' builds, and each part added with its tokens in the prompt (from the spans'
     `added`; null when the spans are unavailable)."""
     added = {
@@ -321,7 +321,7 @@ def derive_spans(
     session: Session, call: dict[str, Any], path: list[dict[str, Any]]
 ) -> list[dict[str, Any]] | dict[str, str]:
     """A call's message spans, for a call logged without them: the profile and tokenizers as
-    logged, and B3's function, which proves its result against the logged prompt or says why
+    logged, and `message_spans`, which proves its result against the logged prompt or says why
     it can't. A template that inserts today's date can't be proved on a later day."""
     try:
         profile, tokenizer, template = logged_template(session, call)

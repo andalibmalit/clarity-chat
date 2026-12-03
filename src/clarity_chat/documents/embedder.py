@@ -1,4 +1,4 @@
-"""Meaning search's embedder: bge-m3 on a second llama-server (v0.4.1 decisions 3 to 6).
+"""Meaning search's embedder: bge-m3 on a second llama-server.
 
 Its flags are constants here, never server.toml's or a profile's, so a change to the chat
 server's flags never changes a vector. Each text goes alone, as bge-m3's own token IDs, and
@@ -30,7 +30,7 @@ from clarity_chat.profiles import ConfigError, ModelEntry, ServerConfig, load_mo
 MODEL = "bge-m3"
 DIMENSIONS = 1024
 MAX_TOKENS = 8192  # what bge-m3 reads; attention that isn't causal needs it in one ubatch
-INPUT_RULE = 1  # a part's input: its title, a blank line, then its text (decision 7)
+INPUT_RULE = 1  # a part's input: its title, a blank line, then its text
 FLAGS: dict[str, Any] = {
     "embedding": True,
     "pooling": "cls",  # bge-m3's 1_Pooling/config.json
@@ -41,7 +41,7 @@ FLAGS: dict[str, Any] = {
     "batch-size": MAX_TOKENS,
     "ubatch-size": MAX_TOKENS,
     "n-gpu-layers": "all",
-    "flash-attn": "on",  # no full attention matrix at 8,192 tokens (decision 5)
+    "flash-attn": "on",  # no full attention matrix at 8,192 tokens
     "cache-type-k": "f16",
     "cache-type-v": "f16",
     "cache-ram": 0,
@@ -59,12 +59,12 @@ FLAGS: dict[str, Any] = {
 
 
 def input_of(title: str | None, text: str) -> str:
-    """A part's input, rule 1 (decision 7): its title, a blank line, then its text; the text
+    """A part's input, rule 1: its title, a blank line, then its text; the text
     alone when it has no title."""
     return f"{title}\n\n{text}" if title else text
 
 
-# The facts a meaning found's `engine` logs, beside `setup`, their hash (decision 9).
+# The facts a meaning found's `engine` logs, beside `setup`, their hash.
 ENGINE_FACTS = (
     "name", "model", "gguf_sha256", "tokenizer_repo", "tokenizer_revision", "tokenizers",
     "llama_cpp", "flags", "input_rule", "device", "machine",
@@ -76,7 +76,7 @@ class EmbedderFailed(Exception):
 
 
 class TooLong(Exception):
-    """A text past MAX_TOKENS: refused, never cut (decision 8)."""
+    """A text past MAX_TOKENS: refused, never cut."""
 
     def __init__(self, tokens: int) -> None:
         super().__init__(tokens)
@@ -84,7 +84,7 @@ class TooLong(Exception):
 
 
 def setup_of(facts: dict[str, Any]) -> str:
-    """The setup: the sha256 of the embedder's facts as canonical JSON (decision 9)."""
+    """The setup: the sha256 of the embedder's facts as canonical JSON."""
     text = json.dumps(facts, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return sha256(text.encode("utf-8")).hexdigest()
 
@@ -130,18 +130,18 @@ class Embedder:
         on_change: Callable[[dict[str, Any] | None], None] | None = None,
     ) -> None:
         self.root = root
-        self.on_change = on_change  # told its port, PID and key on start, None on stop (D4)
-        self.on_notice: Callable[[str], None] | None = None  # its start's A5 line (v0.4.4)
+        self.on_change = on_change  # told its port, PID and key on start, None on stop
+        self.on_notice: Callable[[str], None] | None = None  # at start: its file's time changed
         self.config = dataclasses.replace(server_config, flags=dict(FLAGS))
         self.logs_dir = logs_dir
         self.load_tokenizer = load_tokenizer
         self.server: LlamaServer | None = None
         self.engine: dict[str, Any] = {}  # the setup's facts, while it runs
-        self.model: ModelEntry | None = None  # bge-m3's entry, read once per start (could 1)
+        self.model: ModelEntry | None = None  # bge-m3's entry, read once per start
 
     def fetched(self) -> bool:
         """Whether bge-m3 is fetched: its entry, its lock entry and its file are there. A
-        file check, no process (state 5; O1's warning at /search). A file that changed since
+        file check, no process. A file that changed since
         the fetch counts as fetched: the start refuses it with the lock's own remedy."""
         model = load_models(self.root).get(MODEL)
         if model is None:
@@ -186,7 +186,7 @@ class Embedder:
                 raise BackendError(
                     f"llama-server reports {record['props'].get('total_slots')!r} slots, not 1"
                 )
-            # The setup records neither of these, and either can change a vector (M2).
+            # The setup records neither of these, and either can change a vector.
             reasons = []
             if kept := record["env_llama_ggml_kept"]:
                 reasons.append(
@@ -220,7 +220,7 @@ class Embedder:
         return self.engine
 
     def vector(self, ids: list[int]) -> bytes:
-        """`ids`' vector: 1,024 little-endian float32s, checked (decision 6)."""
+        """`ids`' vector: 1,024 little-endian float32s, checked."""
         self.start()
         assert self.server is not None
         try:

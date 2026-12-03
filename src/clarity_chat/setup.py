@@ -1,10 +1,10 @@
-"""`clarity setup` (v0.4.2): a Mac with Apple silicon, from a clone of Clarity to a first chat.
+"""`clarity setup`: a Mac with Apple silicon, from a clone of Clarity to a first chat.
 
 Each step checks its state first and says "already done" when it is, so setup can be run
-again after an interruption (decision 10). In order: the platform, the memory, the source
+again after an interruption. In order: the platform, the memory, the source
 setup never made (refused untouched), the disk, one question with sizes before anything is
-downloaded, then llama.cpp's source. The build, the models and the launcher follow (A2's
-build step, A3, A7). The Mac's facts, the home folder, the commands run (`run`), the
+downloaded, then llama.cpp's source. The build, the models and the launcher follow.
+The Mac's facts, the home folder, the commands run (`run`), the
 question's answer (`ask`), what's said (`say`) and git_state are parameters, so the tests
 need no Mac, network or git.
 """
@@ -38,17 +38,17 @@ from clarity_chat.profiles import (
 )
 
 GIB = 1024**3
-MEMORY_FLOOR = 16 * GIB  # decision 2 (Q6b): the first model beside bge-m3
-SPARE = 5 * 10**9  # free disk left after everything setup keeps (decision 9)
+MEMORY_FLOOR = 16 * GIB  # the first model beside bge-m3
+SPARE = 5 * 10**9  # free disk left after everything setup keeps
 LLAMA_URL = "https://github.com/ggml-org/llama.cpp"
-# What each missing piece downloads and keeps, in bytes (decision 9). The source: a shallow
+# What each missing piece downloads and keeps, in bytes. The source: a shallow
 # fetch at the pin (its .git) and the checkout; the build: llama-server's build folder.
-# Measured on the owner's checkout at the pin (2026-11-22: .git 41 MB, the tree 193 MB, a
-# build 148 MB), rounded up; A2's -m setup run confirms them. A model keeps what it
+# Measured on a checkout at the pin (2026-11-22: .git 41 MB, the tree 193 MB, a
+# build 148 MB), rounded up. A model keeps what it
 # downloads (the Hugging Face cache) and, for the convert route, its GGUF: bge-m3's pickle
 # is 2,271,145,830 bytes (its file on Hugging Face) and its GGUF 1,157,671,136 (models.lock),
 # plus its tokenizer. The converter's environment (torch, transformers and the rest, in
-# uv's cache and in models/.converter) is an estimate until the owner's fresh-account run
+# uv's cache and in models/.converter) is an estimate until a fresh-account run
 # measures it.
 SIZES: dict[str, tuple[int, int]] = {
     "source": (50 * 10**6, 250 * 10**6),
@@ -59,7 +59,7 @@ SIZES: dict[str, tuple[int, int]] = {
     # the gguf route keeps both in the Hugging Face cache, nothing more.
     "gemma-4-e4b": (4_630 * 10**6, 4_630 * 10**6),
 }
-# The models setup fetches, in order: the first chat model (decision 8, Q6a to Q6c), then
+# The models setup fetches, in order: the first chat model, then
 # bge-m3, meaning search's embedder.
 SETUP_MODELS: tuple[str, ...] = ("gemma-4-e4b", "bge-m3")
 # What can change a build from the environment; the build runs without all of it.
@@ -67,8 +67,8 @@ BUILD_CHANGERS = re.compile(
     r"(CC|CXX|CFLAGS|CXXFLAGS|CPPFLAGS|LDFLAGS|OBJC|OBJCXX|SDKROOT|MACOSX_DEPLOYMENT_TARGET"
     r"|CMAKE_\w*|GGML_\w*|LLAMA_\w*)"
 )
-# Getting started's two build lines (decision 4), N the CPU count; a test checks the doc says
-# the same. Setup runs them (cmake_argvs), and says them when it won't build (S2).
+# Getting started's two build lines, N the CPU count; a test checks the doc says
+# the same. Setup runs them (cmake_argvs), and says them when it won't build.
 BUILD_LINES = (
     "cmake -S vendor/llama.cpp -B vendor/llama.cpp/build -DCMAKE_BUILD_TYPE=Release "
     "-DLLAMA_CURL=OFF -DLLAMA_USE_PREBUILT_UI=OFF",
@@ -109,9 +109,8 @@ def run_logged(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
 
 
 def check_mac(mac: Mac) -> None:
-    """States 1 and 2, before anything runs or is written: `clarity setup` checks them
-    before it looks for uv or cmake, so state 1's sentence comes first (the whole-branch
-    review's C4)."""
+    """The platform and memory checks, before anything runs or is written: `clarity setup`
+    runs them before it looks for uv or cmake, so the platform's sentence comes first."""
     if (mac.system, mac.machine) != ("Darwin", "arm64"):
         raise ConfigError(
             f"Setup needs a Mac with Apple silicon; this computer is {mac.system} on "
@@ -150,7 +149,7 @@ class Setup:
         config = self.config = load_server_config(root)
         self.pin = config.llama_cpp_commit
         # server.toml's folder as written, not resolved: load_server_config follows a link,
-        # and setup must see one to leave it alone (Checkpoint 1's S7).
+        # and setup must see one to leave it alone.
         written = tomllib.loads((root / "server.toml").read_text(encoding="utf-8"))
         self.source = Path(os.path.normpath(root / written["llama_cpp_dir"]))
         # The variable again: the file may have changed since load_server_config checked it.
@@ -201,15 +200,15 @@ class Setup:
                 "Setup is done. Next time, double-click Clarity.command on your Desktop to "
                 "start Clarity, or run the same command again to check the setup."
             )
-        else:  # no launcher of setup's own to name (v0.4.7 C6)
+        else:  # no launcher of setup's own to name
             self.say("Setup is done. Run the same command again to check the setup.")
 
     def launcher(self) -> bool:
-        """~/Desktop/Clarity.command (state 15; decision 13): three lines, #!/bin/sh (so it
-        runs under sh whatever the login shell: Checkpoint 1's C6), `cd` to this folder and
+        """~/Desktop/Clarity.command: three lines, #!/bin/sh (so it
+        runs under sh whatever the login shell), `cd` to this folder and
         `exec` uv's absolute path, so it needs no shell profile; `--locked --no-dev`, as the
-        install runs it (v0.4.6 S1). The lines v0.4.2 to v0.4.5 wrote, for this folder and
-        uv, are setup's own and replaced (v0.4.6 decision 2). A file of that name setup
+        install runs it. The lines v0.4.2 to v0.4.5 wrote, for this folder and
+        uv, are setup's own and replaced. A file of that name setup
         didn't write, or can't read, is left alone; a Desktop macOS won't let setup write to
         is said. Either way the lines are printed, and setup still ends without an error.
         True when the Desktop's Clarity.command is setup's own, made or already there."""
@@ -258,16 +257,16 @@ class Setup:
         return True
 
     def fetched(self, model: ModelEntry) -> bool:
-        """Its lock entry, and its weights' size against it (state 13): never hashed here; a
-        changed time is checked again at the start (v0.4.4 decision 15)."""
+        """Its lock entry, and its weights' size against it: never hashed here; a
+        changed time is checked again at the start."""
         try:
             return fetched_size(self.root, lock_entry(self.root, model))
         except ConfigError:
             return False
 
     def built(self) -> bool:
-        """Whether llama-server is there and reports the pin (state 13); one from another
-        commit is built again (state 10), in a build folder setup made (check_build_folder)."""
+        """Whether llama-server is there and reports the pin; one from another
+        commit is built again, in a build folder setup made (check_build_folder)."""
         try:
             binary = server_binary(self.source)
         except ConfigError:
@@ -276,7 +275,7 @@ class Setup:
 
     def reported(self, binary: Path) -> str | None:
         """The commit `llama-server --version` says it was built from; None if it can't
-        run (a build cut off mid-link leaves a truncated file: the whole-branch review's C5),
+        run (a build cut off mid-link leaves a truncated file),
         so it's built again."""
         try:
             _, output = self.run([str(binary), "--version"], self.build_env())
@@ -287,16 +286,15 @@ class Setup:
 
     def build_env(self) -> dict[str, str]:
         """cmake's environment: PATH, HOME, TMPDIR and LANG only, so nothing else from the
-        user's (CC, CFLAGS, SDKROOT, CMAKE_*, GGML_*, LLAMA_* …) changes the build unseen
-        (decision 4)."""
+        user's (CC, CFLAGS, SDKROOT, CMAKE_*, GGML_*, LLAMA_* …) changes the build unseen."""
         env = {k: os.environ[k] for k in ("PATH", "TMPDIR", "LANG") if k in os.environ}
         return {**env, "HOME": str(self.home)}
 
     def build(self) -> None:
         """llama-server at the pin, with Getting started's two lines and the venv's cmake
-        (decisions 4 and 6). Its output goes to the build folder's clarity-build.log,
+        Its output goes to the build folder's clarity-build.log,
         which starts with cmake's version; a failure, or a binary that doesn't report the
-        pin, is refused naming it (state 11)."""
+        pin, is refused naming it."""
         env, build = self.build_env(), self.source / "build"
         log, named = build / "clarity-build.log", f"{self.named}/build/clarity-build.log"
         build.mkdir(parents=True, exist_ok=True)
@@ -331,7 +329,7 @@ class Setup:
         self.say("llama-server is built.")
 
     def cmake_argvs(self) -> list[list[str]]:
-        """BUILD_LINES as argvs: the venv's cmake by path, in server.toml's folder (S3)."""
+        """BUILD_LINES as argvs: the venv's cmake by path, in server.toml's folder."""
         source = "vendor/llama.cpp"
         return [
             [
@@ -349,11 +347,9 @@ class Setup:
     def check_build_folder(self) -> None:
         """A llama-server to build goes only into a build folder setup made, which holds
         clarity-build.log (written before cmake, so an interrupted build resumes) or nothing
-        yet, and never
-        through a link, in the folder's path or as build/ (the security review's S2, and the
-        fix review's N2). Anything else is refused untouched, before the question, with
-        Getting started's two lines: it may be the user's own build, whose CMakeCache.txt
-        would also outlive the cleared environment."""
+        yet, and never through a link, in the folder's path or as build/. Anything else is
+        refused untouched, before the question, with Getting started's two lines: it may be the
+        user's own build, whose CMakeCache.txt would also outlive the cleared environment."""
         build = self.source / "build"
         if link := self.link_on_the_way():
             thing = link
@@ -375,13 +371,13 @@ class Setup:
         )
 
     def check_mac(self) -> None:
-        """States 1 and 2, before anything runs or is written."""
+        """The platform and memory checks, before anything runs or is written."""
         check_mac(self.mac)
 
     def link_on_the_way(self) -> str | None:
         """The link on the way to the source folder, as a sentence says it, if there is
-        one: setup fetches and builds only in a folder it reaches without a link (the fix
-        review's N2; the root is already resolved)."""
+        one: setup fetches and builds only in a folder it reaches without a link (the root is
+        already resolved)."""
         resolved = self.source.resolve()
         if resolved == self.source:
             return None
@@ -393,9 +389,9 @@ class Setup:
 
     def check_source(self) -> bool:
         """Whether server.toml's folder is there at the pin; one setup didn't make is
-        refused, untouched (state 9: it may be the user's own work, decision 5)."""
+        refused, untouched (it may be the user's own work)."""
         named, parent = self.named, Path(self.named).parent.as_posix()
-        if self.source.is_symlink():  # the rename would replace a link: never touch it (S7)
+        if self.source.is_symlink():  # the rename would replace a link: never touch it
             if not self.source.exists():
                 target = os.readlink(self.source)
                 raise ConfigError(
@@ -405,7 +401,7 @@ class Setup:
                 )
             named = f"{self.named} (a link to {self.source.resolve()})"
         if not self.source.exists():
-            if link := self.link_on_the_way():  # the fetch would write outside (N2)
+            if link := self.link_on_the_way():  # the fetch would write outside
                 raise ConfigError(
                     f"llama.cpp's source needs fetching into {named}, but {link}, so setup "
                     "leaves it alone: it fetches and builds only in a folder it reaches "
@@ -413,7 +409,7 @@ class Setup:
                 )
             self.check_partial()
             return False
-        # Only its own .git: git_state in a plain folder finds the clone around it (S1).
+        # Only its own .git: git_state in a plain folder finds the clone around it.
         state = self.state(self.source, self.git_env()) if (self.source / ".git").exists() else {}
         if state.get("commit") is None:
             why = "isn't a git checkout"
@@ -432,7 +428,7 @@ class Setup:
         """The .partial fetch_source deletes is one it started: a folder, not a link,
         either empty (made, then stopped) or with a .git, as `git init` leaves it, and either
         nothing fetched yet (`git rev-parse
-        HEAD` fails) or the pin checked out (the security review's C2, the fix review's R1)."""
+        HEAD` fails) or the pin checked out."""
         partial = f"{self.named}.partial"
         if self.partial.is_symlink():
             why = f"is a link to {os.readlink(self.partial)}"
@@ -444,7 +440,7 @@ class Setup:
             why = "isn't a fetch setup started (it has no .git)"
         elif str((state := self.state(self.partial, self.git_env())).get("error", "")).startswith(
             NOT_OWN_CHECKOUT
-        ):  # a .git git can't read: git init's is a repository, even before a fetch (F3)
+        ):  # a .git git can't read: git init's is a repository, even before a fetch
             why = "isn't a fetch setup started (its .git isn't a git repository of its own)"
         elif (head := state.get("commit")) not in (None, self.pin):
             why = (
@@ -459,7 +455,7 @@ class Setup:
         )
 
     def agreed(self, download: int, keep: int) -> bool:
-        """The one question (state 12), before anything is downloaded."""
+        """The one question, before anything is downloaded."""
         answer = self.ask(
             f"Setup will download about {gb(download)} GB and keep about {gb(keep)} GB in "
             f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches. Free: "
@@ -481,7 +477,7 @@ class Setup:
 
     def fetch_source(self) -> None:
         """llama.cpp at the pin, fetched into .partial and renamed only once git_state says
-        it's at the pin and clean (state 8; decision 5). A .partial left by a setup that
+        it's at the pin and clean. A .partial left by a setup that
         didn't finish is deleted first."""
         if self.partial.exists():
             self.say(f"Deleting {self.named}.partial, left by a setup that didn't finish.")
@@ -501,7 +497,7 @@ class Setup:
                     f"Fetching llama.cpp's source failed: {message}. Run setup again: it "
                     "starts the fetch over."
                 )
-        state = self.state(self.partial, self.git_env())  # as the fetch ran (C7)
+        state = self.state(self.partial, self.git_env())  # as the fetch ran
         if state.get("commit") != self.pin or state.get("dirty") is not False:
             raise ConfigError(
                 f"llama.cpp's source didn't check out at {self.pin[:12]} cleanly. Run setup "
@@ -513,7 +509,7 @@ class Setup:
 
 def empty(folder: Path) -> bool:
     """A folder with nothing in it: what setup leaves when it stops between making build/
-    or .partial and writing into it (the whole-branch fix review's N2), so it's setup's."""
+    or .partial and writing into it, so it's setup's."""
     return folder.is_dir() and not any(folder.iterdir())
 
 
@@ -525,7 +521,7 @@ def build_words() -> list[list[str]]:
 
 def answer(prompt: str) -> str:
     """The question's answer from the terminal; the end of stdin (no terminal under
-    `curl | sh`) is "no" (Checkpoint 1's M3)."""
+    `curl | sh`) is "no"."""
     try:
         return input(prompt)
     except EOFError:
@@ -541,7 +537,7 @@ def venv_cmake() -> Path:
 def cmd_setup(root: Path) -> int:
     """`clarity setup`, in the terminal: the real Mac, commands and question, the real home
     folder and Desktop. uv's path, for the launcher: `uv run` gives it in UV, else the one
-    on PATH; absolute, not resolved, so a link that an update repoints still works (S6)."""
+    on PATH; absolute, not resolved, so a link that an update repoints still works."""
     mac = this_mac(root)
     check_mac(mac)
     uv = os.environ.get("UV") or shutil.which("uv")

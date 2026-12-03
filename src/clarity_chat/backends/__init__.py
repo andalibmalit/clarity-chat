@@ -38,8 +38,8 @@ def start_args(steering: Steering | None, on_start: Callable[[], None] | None = 
 
 # What each check after a call checks, and what its failure means: the one place for this
 # text. The web interface's Details panel shows it, and docs/reference.md's table of checks
-# repeats it (tests/test_docs.py checks they match). The failures' words: notes/research/
-# v030-teaching-check.md, item 16. server_props is in logs before v0.2.1 only.
+# repeats it (tests/test_docs.py checks they match). The failures' words were checked
+# against the code. server_props is in logs before v0.2.1 only.
 CHECK_HELP: dict[str, tuple[str, str]] = {
     "prompt_echo": (
         "The server’s decoding of the token IDs equals the prompt text.",

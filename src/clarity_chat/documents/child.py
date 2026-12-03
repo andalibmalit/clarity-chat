@@ -3,7 +3,7 @@
 It reads a request line (JSON: the file's name and kind) and then the file's bytes on stdin,
 extracts the text, and writes one JSON object on stdout: the document's units and facts, or
 `{"refused": SENTENCE}`. A watchdog thread ends it past its memory cap or its own deadline,
-so a parser stuck on a hostile file can't freeze Clarity or outlive it (v0.3.1 decision 13).
+so a parser stuck on a hostile file can't freeze Clarity or outlive it.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ def watch(memory_cap: int, seconds: float, interval: float = 0.02) -> bool:
     return limited
 
 
-# Two refusals SENTENCES lists (insert.py imports them; the design walkthrough's F11, F25).
+# Two refusals that SENTENCES lists (insert.py imports them).
 PROTECTED = (
     "{name} is protected, even if it opens without a password. Export or print it to a new "
     "PDF and use that."
@@ -103,7 +103,7 @@ def utf8(data: bytes, name: str) -> tuple[str, bool]:
 SAVE_AS = "Save it as PDF or as UTF-8 text and use that copy."
 
 
-# HTML, version 1 of Clarity's rules (listed in the plan; reference.md lists them with B1).
+# HTML, version 2 of Clarity's rules, as docs/reference.md lists them.
 HTML_SPACE = " \t\n\r\f"  # HTML's whitespace: a no-break space is kept, as text
 # title, not head: a page may omit </head> (valid HTML5), and head holds no other text.
 HTML_SKIPPED = {"title", "script", "style", "template", "noscript"}
@@ -118,7 +118,7 @@ HTML_BLOCKS = {
 class HtmlText(HTMLParser):
     """Text by Clarity's HTML rules, version 2: skipped elements leave nothing; each block
     element ends a paragraph (a blank line), `br` a line; h1 to h6 become Markdown headings,
-    so a saved web page gets paragraphs and titled parts (v0.3.2's WB7); whitespace
+    so a saved web page gets paragraphs and titled parts; whitespace
     collapses to one space inside a line, which is then stripped, and empty lines are
     dropped; text inside `pre` is kept as written; entities are decoded."""
 
@@ -266,7 +266,7 @@ def main() -> None:
     # On Linux the address-space limit turns going past twice the cap into a MemoryError,
     # wherever it happens: it's the memory refusal, as the watchdog's exit is (CI at c6bd51a).
     # Without the limit (macOS, Windows), one impossible allocation isn't the process using
-    # its cap: it's the reader failing (the final fix review's could 10).
+    # its cap: it's the reader failing.
     try:
         data = sys.stdin.buffer.read()
         try:

@@ -34,7 +34,7 @@ class Rebuilt:
     last_call: dict[str, Any] | None = None  # the last call that has a reply
     unanswered: dict[str, Any] | None = None  # the last message, if it got no reply
     failed_call: dict[str, Any] | None = None  # that message's failed call, if logged
-    label_set: dict[str, Any] | None = None  # the set in force at the end (v0.4.8 decision 4)
+    label_set: dict[str, Any] | None = None  # the set in force at the end
 
 
 def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
@@ -89,7 +89,7 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
             out.searching = names
         elif kind == "server_start":
             out.servers.setdefault(record["server_id"], record)
-        elif kind == "framing":  # /framing, cut before v0.3.2 shipped (the cuts review's S2)
+        elif kind == "framing":  # /framing, cut before v0.3.2 shipped
             raise TypeError(f"{where}: a framing record, from a development build of v0.3.2")
     last = out.turns[-1] if out.turns else None
     # Your last message, if its call failed or Clarity stopped during it. Not an edit: a
@@ -129,7 +129,7 @@ def render_line(render: dict[str, Any]) -> str:  # a check of a reply (not None)
 
 def label_set_file(root: Path, logged: dict[str, Any] | None) -> str | None:
     """The resume record's `label_set_file`: the logged set in force against the file's set
-    of that name (v0.4.8 decision 7). A file that can't be read is said, never a refusal."""
+    of that name. A file that can't be read is said, never a refusal."""
     if logged is None:
         return None
     if not labels_file_present(root):

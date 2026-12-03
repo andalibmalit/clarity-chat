@@ -2,7 +2,7 @@
 
     uv run python scripts/refresh_lock.py NAME [NAME …] [--root PATH]
 
-Every fetch writes local/models.lock (v0.4.2 A10), so the shipped lock changes only here:
+Every fetch writes local/models.lock, so the shipped lock changes only here:
 the maintainer fetches a shipped model at its new pin, then copies its entry. A name not in
 local/models.lock, or not in the shipped models.toml (your own entries never go in the
 shipped lock), is refused, and nothing is written. So is an entry models.toml no longer
@@ -33,7 +33,7 @@ def paths(entry: dict[str, Any]) -> list[str]:
         entry.get("tokenizer_dir"),
         entry.get("gguf", {}).get("path"),
     ]
-    files = [item.get("file") for item in entry.get("source_files", [])]  # v0.4.7 R
+    files = [item.get("file") for item in entry.get("source_files", [])]  # safetensors route
     return [text for text in [*fields, *files, *words] if isinstance(text, str)]
 
 

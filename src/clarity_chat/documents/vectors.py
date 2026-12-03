@@ -1,4 +1,4 @@
-"""The vectors a meaning search compares: a cache beside a document's parts (decision 9).
+"""The vectors a meaning search compares: a cache beside a document's parts.
 
 `local/documents/NAME/vectors-KEY.f32` holds one little-endian float32 vector per part, in
 part order, with no header. KEY is the sha256 of the document's build ID and the embedder's
@@ -21,7 +21,7 @@ from clarity_chat.documents.search import Loaded
 
 
 class PartTooLong(Exception):
-    """A part whose input passes the embedder's 8,192 tokens (decision 8)."""
+    """A part whose input passes the embedder's 8,192 tokens."""
 
     def __init__(self, document: str, part: dict[str, Any], tokens: int) -> None:
         super().__init__(document)

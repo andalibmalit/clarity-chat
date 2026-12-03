@@ -1,7 +1,7 @@
-// Clarity's page. The core (v0.3.0 item B6): the secret, the requests, the event stream,
-// the page load and the live tab. The shell (C1): the top bar, the Clarity menu, the
+// Clarity's page. The core: the secret, the requests, the event stream,
+// the page load and the live tab. The shell: the top bar, the Clarity menu, the
 // picker and the row under the message box, the first screen and a model starting, About,
-// Quit, and the plain pages. The thread (C2): sending, writing and Stop, Edit, the
+// Quit, and the plain pages. The thread: sending, writing and Stop, Edit, the
 // counter, Copy, Regenerate, marks and notes, and failed and refused calls. Later screens
 // build on `clarity` below; THREAD holds every control's handler, by its data-action.
 //
@@ -19,7 +19,7 @@ const clarity = {
   key: null, // the start's secret
   live: false,
   state: null, // the latest /state
-  foundOpen: new Set(), // the "From documents" lists left open, kept on redraws (C3)
+  foundOpen: new Set(), // the "From documents" lists left open, kept on redraws
   start: null, // the first /state's `start`: this Clarity's start
   writing: { k: null, text: "", end: 0 }, // the reply being written, joined by numbers
   listeners: [], // screens' event handlers
@@ -28,8 +28,8 @@ const clarity = {
   failedCall: null, // the last failed call's ID, from its record on the stream
   focusBox: false, // a start from the picker or New chat is running: focus to the box
   alerted: new Set(), // sentences already announced, so a redraw doesn't repeat them
-  noEmbedder: false, // the last /set chose meaning without bge-m3 (state 12)
-  following: false, // the thread follows the reply being written (state 52)
+  noEmbedder: false, // the last /set chose meaning without bge-m3
+  following: false, // the thread follows the reply being written
   panelDrawn: null, // the open panel's last redraw, not awaited by the page's (tests await it)
 };
 window.clarity = clarity;
@@ -58,7 +58,7 @@ function readKey() {
 }
 
 function noKey() {
-  // Board state A3: no secret, or one from an earlier start.
+  // No secret, or one from an earlier start.
   try {
     sessionStorage.removeItem(KEY_NAME);
   } catch (e) {}
@@ -67,7 +67,7 @@ function noKey() {
 }
 
 function stopped(reason) {
-  // Board state A5: Quit, a lost connection, or an unexpected error, shown whole.
+  // Quit, a lost connection, or an unexpected error, shown whole.
   document.body.dataset.page = "stopped";
   const crash = Boolean(reason);
   $("stopped-plain").hidden = crash;
@@ -170,7 +170,7 @@ async function download() {
 }
 
 function notLive() {
-  // Board state A4: another tab is live; this one can take over.
+  // Another tab is live; this one can take over.
   clarity.live = false;
   document.body.dataset.page = "not-live";
 }
@@ -257,9 +257,9 @@ async function load() {
   await refresh();
   document.body.dataset.page = "ready";
   if (making(clarity.state.running) || steers(clarity.state.running)) {
-    await openPairs(null); // a make or one click runs: its view, not the first screen (47, 74)
+    await openPairs(null); // a make or one click runs: its view, not the first screen
   } else if (!clarity.state.conversation_id && clarity.state.model !== "starting") {
-    showMenu($("picker-button")); // the first screen: choose a profile to start (B1)
+    showMenu($("picker-button")); // the first screen: choose a profile to start
   }
 }
 
@@ -278,7 +278,7 @@ function connect(onHello) {
 function reconnect() {
   // A dropped stream: try again, waiting longer each time, then load the page again. After
   // 3 tries the page says Clarity isn't answering and keeps asking (lost()).
-  // A tab showing A4 waits for "Use it here": polling would take over when the live tab
+  // A tab showing the not-live page waits for "Use it here": polling would take over when the live tab
   // drops its stream for a moment (a reload). Checked again when the wait is over, since a
   // tab learns it isn't live from a command's answer, after its stream has closed.
   const waiting = () => !clarity.key || ["stopped", "not-live"].includes(document.body.dataset.page);
@@ -308,7 +308,7 @@ function lost() {
   }, 2000);
 }
 
-// --- The shell (C1)
+// --- The shell
 
 let drawn = 0;
 let newest = null; // the newest redraw's promise
@@ -334,7 +334,7 @@ async function draw(number) {
   const [thread, row, chips] = await Promise.all([view("thread"), view("picker"), view("pending")]);
   if (number !== drawn) return newest;
   if (answer.result.conversation_id !== clarity.state?.conversation_id) {
-    // A refusal under a row and O1's words belong to the chat they came from (review, should 1).
+    // A refusal under a row and the bge-m3 notice belong to the chat they came from.
     clarity.rowRefused = null;
     clarity.noEmbedder = false;
     // Another chat: show it. Not when a make ended this one: the view stays on its result.
@@ -368,14 +368,14 @@ async function draw(number) {
   const state = clarity.state;
   const starting = state.model === "starting";
   const chat = Boolean(state.conversation_id) && !starting;
-  // The same chat's model starting again: Start the model again, or a new ctx_size (B3b).
+  // The same chat's model starting again: Start the model again, or a new ctx_size.
   const again = starting && state.running && ["resume", "set"].includes(state.running.command);
-  // Nothing to rename or export before the first message (design walkthrough, finding 9).
+  // Nothing to rename or export before the first message.
   const said = state.turns.some((turn) => turn.role === "user");
   $("title").hidden = (!chat && !again) || !said || clarity.renaming;
   if (changing(state.running)) $("title").setAttribute("aria-disabled", "true");
   else $("title").removeAttribute("aria-disabled");
-  // Its reason, shown when pressed while it waits (E1); hidden again on each redraw.
+  // Its reason, shown when pressed while it waits; hidden again on each redraw.
   $("title-waits").textContent = changing(state.running) ? waitsFor(state.running) : "";
   $("title-waits").classList.add("vh");
   $("title-text").textContent = state.title || "New chat";
@@ -383,7 +383,7 @@ async function draw(number) {
   $("message").disabled = !chat && !starting; // you can type while a model starts
   if (clarity.focusBox && starting) {
     clarity.focusBox = false; // once: a later redraw mustn't take the focus back
-    $("message").focus(); // a start from the picker (QA 4)
+    $("message").focus(); // a start from the picker
   }
   $("send").disabled = !chat && !starting;
   $("clip").disabled = !chat && !starting; // starting, it waits and says why (showWriting)
@@ -397,7 +397,7 @@ async function draw(number) {
   $("new-chat").setAttribute("aria-disabled", String(waits));
   showWriting(state.running);
   readingLine(state);
-  // /settings waits behind a model start, so the panel waits here until it's over (B3b).
+  // /settings waits behind a model start, so the panel waits here until it's over.
   if (panelOf && starting && panelOf.name === "settings") settingsWait();
   else if (panelOf) clarity.panelDrawn = showPanel(panelOf.name, panelOf.params);
   if (!$("drawer").hidden) await showDrawer();
@@ -405,7 +405,7 @@ async function draw(number) {
   if (state.unanswered && clarity.filled !== state.unanswered.turn_id) {
     clarity.filled = state.unanswered.turn_id; // your failed message, back in the box once
     // One that starts with "/" goes back with one more, as the terminal's give_back does,
-    // so sending the draft sends the same message (decision 13).
+    // so sending the draft sends the same message.
     if (!$("message").value) $("message").value = state.unanswered.text.replace(/^\//, "//");
   }
   saveWaits();
@@ -415,7 +415,7 @@ async function draw(number) {
   }
   steerWaits();
   if ($("steer")?.dataset.running !== undefined && !steers(state.running) && !clarity.sending) {
-    await steered(); // likewise for one click (state 74)
+    await steered(); // likewise for one click
   }
   clearTimeout(clarity.poll);
   if (changing(state.running) && !clarity.sending) clarity.poll = setTimeout(waitForEnd, 1000);
@@ -453,7 +453,7 @@ function alertOnce(body) {
 }
 
 function notice(strong, text, action = null, label = "", call = null) {
-  // A refusal's sentence, whole, above the message box (B3, B4, E5, E7), with the one thing
+  // A refusal's sentence, whole, above the message box, with the one thing
   // to do next, if any. A status, not an alert, when nothing failed (strong null).
   if (text === null) {
     $("notice").replaceChildren();
@@ -494,7 +494,7 @@ function notice(strong, text, action = null, label = "", call = null) {
 async function start(name, args, keepsSearch = false) {
   // A new chat: with a profile from the picker, or the same profile (New chat). With
   // `keepsSearch`, the next command keeps the search list, so /new's "Not kept" for it is
-  // false and isn't shown (the page QA's should 1; dropped attachments still are).
+  // false and isn't shown (dropped attachments still are).
   const label = name === "profile" ? args : clarity.state.profile;
   closeDrawer(false);
   notice(null, null);
@@ -535,7 +535,7 @@ async function quit() {
 }
 
 function notKeptSentence(dropped) {
-  // "Not kept: NAMES, …", SENTENCES' words as the terminal prints them (the close's must A).
+  // "Not kept: NAMES, …", SENTENCES' words as the terminal prints them.
   const names = dropped.map((a) => a.name).join(", ");
   return $("notice").dataset.notKept.replace("{names}", () => names);
 }
@@ -544,7 +544,7 @@ function notKept(result) {
   // New chat, a profile, a chat or Start the model again dropped what was waiting: say so.
   const said = [];
   if (result && result.dropped && result.dropped.length) said.push(notKeptSentence(result.dropped));
-  if (result && result.search_not_kept) said.push(result.search_not_kept); // siblings C1
+  if (result && result.search_not_kept) said.push(result.search_not_kept); // a search list the new chat doesn't keep
   if (said.length) notice(null, said.join(" "));
 }
 
@@ -561,7 +561,7 @@ function waits(control, line, why) {
 function act(element) {
   if (element.getAttribute("aria-disabled") === "true") {
     if (element.id === "clip") $("clip-waits").textContent = element.dataset.why || "";
-    // A control that waits with a screen-reader reason shows it when pressed (E1, extended).
+    // A control that waits with a screen-reader reason shows it when pressed.
     const why = $(element.getAttribute("aria-describedby") || "");
     if (why) why.classList.remove("vh");
     if (element.id === "steer-go" && why?.textContent === $("steer-name").dataset.rule) {
@@ -601,7 +601,7 @@ function showMenu(button, which = "first") {
   if (!menu) return;
   menu.hidden = false;
   if (menu.matches(".pickmenu, .searchmenu")) {
-    // It opens up from the message box, whose height varies, so it fits the room above (C7).
+    // It opens up from the message box, whose height varies, so it fits the room above.
     const room = menu.offsetParent.getBoundingClientRect().top - 8;
     menu.style.maxHeight = `${Math.max(room, 120)}px`;
   }
@@ -634,7 +634,7 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest('[aria-haspopup="menu"]');
   if (button) {
     if (button.getAttribute("aria-disabled") === "true") {
-      // A menu that waits says why on screen, not only to a screen reader (E1).
+      // A menu that waits says why on screen, not only to a screen reader.
       const why = $(button.getAttribute("aria-describedby") || "");
       if (why) why.classList.remove("vh");
       return;
@@ -725,7 +725,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.key === "Escape" && openPop && openPop.contains(event.target)) {
-    // An open box closes first, then the popover (P1, could 5).
+    // An open box closes first, then the popover.
     if (event.target.closest("[data-note], [data-other]")) popBox(openPop, null);
     else hidePop(true);
     return;
@@ -778,7 +778,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// --- The thread (C2)
+// --- The thread
 
 const WRITES = new Set(["say", "regen", "edit"]);
 
@@ -795,7 +795,7 @@ function showWriting(running) {
   $("clip").dataset.why = why;
   if (why) $("clip").setAttribute("aria-disabled", "true");
   else $("clip").removeAttribute("aria-disabled");
-  $("clip-waits").textContent = why; // shown while it waits, not only when pressed (QA 2)
+  $("clip-waits").textContent = why; // shown while it waits, not only when pressed
   if (!on) {
     $("writing-status").textContent = ""; // the region stays in the page, empty
     $("writing-dots").replaceChildren();
@@ -822,7 +822,7 @@ async function write(name, args, keep = null, from = null) {
   // A command that writes replies. A failure the thread doesn't draw (it draws a failed
   // message from its call) shows here, with its sentence whole. Sent from the message box,
   // focus stays there; otherwise it goes to Stop while it writes, then to the new reply's
-  // toolbar, on the button that started it (`from`; V3Writing, V3Access).
+  // toolbar, on the button that started it (`from`).
   notice(null, null);
   closeReplies(false); // it lists the replies this changes
   const before = failedShown();
@@ -859,7 +859,7 @@ async function write(name, args, keep = null, from = null) {
 
 function follow() {
   // While a reply is written, the thread keeps its end in view until your message reaches
-  // the top, so you see both (state 52). Never scrolls up; scrolling it yourself stops it.
+  // the top, so you see both. Never scrolls up; scrolling it yourself stops it.
   if (!clarity.following) return;
   const area = $("threadarea");
   const mine = [...$("thread").querySelectorAll(".turn.user")].pop();
@@ -898,13 +898,13 @@ function send() {
   if ($("send").getAttribute("aria-disabled") === "true") {
     // It waits (a model starting, from the picker too, which is still sending its start):
     // the reason shows beside Send, not only to a screen reader, and the text stays for
-    // Enter once it's ready (board B2; QA 1). The redraw after the start hides it again.
+    // Enter once it's ready. The redraw after the start hides it again.
     $("send-waits").classList.remove("vh");
     return;
   }
   if (clarity.sending || $("send").hidden) {
     // A reply being written, or a command this page sent (a Replay): said beside Send, and
-    // the text stays (fix review, batch 6). The redraw after it hides the line again.
+    // the text stays. The redraw after it hides the line again.
     const what = $("send").hidden ? "reply" : "command";
     $("send-waits").textContent = `Waits until the ${what} is done.`;
     $("send-waits").classList.remove("vh");
@@ -912,8 +912,8 @@ function send() {
   }
   if ($("send").disabled) return;
   if (!text) {
-    // No text: the command table says why ("Type a message to send.", or S6's with the
-    // chips), beside Send, as its waits are (E1, F12); one sentence, the server's (could 17).
+    // No text: the command table says why ("Type a message to send.", or with the waiting
+    // attachments' names), beside Send, as its waits are; one sentence, the server's.
     command("say", "")
       .catch(unanswered)
       .then((answer) => {
@@ -931,7 +931,7 @@ let openPop = null;
 
 function showPop(button, back = null, top = 0) {
   // Focus goes back to the control used (`back`), or to the first label, or the first button;
-  // a set's list keeps its scroll, and the popover scrolls into view (P1: M3, M4, could 1).
+  // a set's list keeps its scroll, and the popover scrolls into view.
   hidePop(false);
   openPop = $(button.getAttribute("aria-controls"));
   fillLabels(openPop);
@@ -945,7 +945,7 @@ function showPop(button, back = null, top = 0) {
 }
 
 function fillLabels(pop) {
-  // The set's rows are drawn once per view (whole-branch should 1): a popover copies them in
+  // The set's rows are drawn once per view: a popover copies them in
   // when it first opens, each toggle pressed by this reply's marks, each definition with its
   // own id: def-CALL-N in the thread, cdef-CALL-N on a card.
   const list = pop.querySelector(".labels");
@@ -973,7 +973,7 @@ function hidePop(returnFocus) {
   if (returnFocus) button.focus();
 }
 
-let annotating = false; // one at a time: a double click logs one mark (P1, should 10)
+let annotating = false; // one at a time: a double click logs one mark
 
 async function annotate(kind, call, text = "", back = null) {
   if (annotating) return;
@@ -987,21 +987,21 @@ async function annotate(kind, call, text = "", back = null) {
 
 async function annotated(kind, call, text, back) {
   // /mark, /unmark or /note on this reply by its call ID; the popover opens again after,
-  // in the thread or on its Compare card (E3), which is drawn again too.
+  // in the thread or on its Compare card, which is drawn again too.
   const top = openPop?.querySelector(".labels")?.scrollTop || 0;
   const answer = await command(kind, `${call} ${text}`.trim());
   await refresh();
   const comparing = !$("compare").hidden;
   if (comparing) {
     const html = await view("compare", { call: compareFor }).catch((error) => {
-      // Said in Compare, where you are (the notice line is under the hidden thread): could 14.
+      // Said in Compare, where you are (the notice line is under the hidden thread).
       const lost = unanswered(error);
       if (!lost.handled) compareProblem(lost.error);
       return null;
     });
     if (html !== null) swap($("compare"), html);
   }
-  if (answer.error && comparing) compareProblem(answer.error); // where you are (could 6)
+  if (answer.error && comparing) compareProblem(answer.error); // where you are
   else if (answer.error) notice("!", answer.error);
   const root = comparing ? $("compare") : $("thread");
   const button = root.querySelector(`[data-call="${CSS.escape(call)}"] .bm`);
@@ -1011,11 +1011,11 @@ async function annotated(kind, call, text, back) {
 function editing(item, on) {
   item.querySelector(".msg").hidden = on;
   item.querySelector(".msgbar").hidden = on;
-  for (const line of item.querySelectorAll(":scope > .att")) line.hidden = on; // "Keeps" says it (F9)
+  for (const line of item.querySelectorAll(":scope > .att")) line.hidden = on; // "Keeps" says it
   item.querySelector("[data-edit]").hidden = !on;
   const keeps = item.querySelector("[data-edit] .keeps");
   if (keeps && !on) {
-    // Cancel brings every chip back (the board's ⑥).
+    // Cancel brings every chip back.
     for (const chip of keeps.querySelectorAll(".chip")) chip.hidden = false;
     keeps.querySelector(".lead").textContent = keeps.dataset.lead;
     keeps.querySelector(".att:not(.lead)").hidden = false;
@@ -1026,7 +1026,7 @@ function editing(item, on) {
 
 function popBox(pop, which) {
   // One box open at a time, "note" or "other" (another label), each in place of the line
-  // that opened it; null closes it, with focus back on that line's button (P1, should 9).
+  // that opened it; null closes it, with focus back on that line's button.
   const open = pop.querySelector("[data-note]:not([hidden]), [data-other]:not([hidden])");
   for (const line of pop.querySelectorAll("[data-view], [data-other-view]")) line.hidden = false;
   pop.querySelector("[data-note]").hidden = which !== "note";
@@ -1039,12 +1039,12 @@ function popBox(pop, which) {
   }
 }
 
-// The replies pop-out and Compare (C3), drawn by the `replies` and `compare` views.
+// The replies pop-out and Compare, drawn by the `replies` and `compare` views.
 let openList = null; // the open pop-out and the button that opened it
 let compareFor = null; // the reply whose message Compare shows
 
 async function openReplies(button) {
-  // Opens below the reply's toolbar, with focus on its first control (V3Replies, focus).
+  // Opens below the reply's toolbar, with focus on its first control.
   const again = openList && openList.button === button;
   closeReplies(false);
   if (again) return;
@@ -1121,7 +1121,7 @@ function closeCompare() {
   (button || $("message")).focus();
 }
 
-// Steer a model (v0.4.9 P1, decision 14): the `pairs` view in the thread's place, as
+// Steer a model: the `pairs` view in the thread's place, as
 // Compare. Back or Escape returns to where it was opened from. Unsaved text stays while the
 // page does: opening it again shows it as it was left, and only a reload loses it.
 let pairsOpener = null;
@@ -1210,12 +1210,12 @@ function pairsDirty() {
 }
 
 function pairsChanged() {
-  // State 37: "Not saved", Discard, and the Open list waits; state 38: a name that's taken.
+  // Edited: "Not saved", Discard, and the Open list waits. A name another file has: "Save replaces it."
   steerWaits();
-  if (!$("pairs-text")) return; // the view of a make or one click that runs (states 47, 74)
+  if (!$("pairs-text")) return; // the view of a make or one click that runs
   const dirty = pairsDirty();
   const name = $("pairs-name").value;
-  if ($("pairs-reads-saved")) $("pairs-reads-saved").hidden = !dirty; // state 37
+  if ($("pairs-reads-saved")) $("pairs-reads-saved").hidden = !dirty;
   $("pairs-dirty").hidden = $("pairs-discard").hidden = !dirty;
   const opens = $("pairs-open-waits");
   for (const button of $("pairs").querySelectorAll("[data-action=pairs-open]")) {
@@ -1259,11 +1259,11 @@ async function savePairs() {
   $("pairs-save").focus();
 }
 
-// Make (v0.4.9 P3, decisions 8 to 10): pairs_make.html, which P5's make step reuses.
+// Make: the part pairs_make.html draws.
 const making = (running) => Boolean(running) && running.command === "vector";
 
 function makeWaits() {
-  // State 43: Make waits, and says why when pressed. The part's own reason (no profile, a
+  // Make waits, and says why when pressed. The part's own reason (no profile, a
   // problem, the vector exists) comes first, then unsaved text, then whatever changes the chat.
   const button = $("pairs-make-button");
   if (!button) return;
@@ -1277,7 +1277,7 @@ function makeWaits() {
 }
 
 function makingHere() {
-  // State 44: the read's line and Stop in Make's place; every other control in the view
+  // The read's line and Stop in Make's place; every other control in the view
   // waits, and the box and the name can't change, until the make ends.
   const part = $("pairs-make");
   part.dataset.making = "";
@@ -1307,7 +1307,7 @@ async function makeVector(button) {
 }
 
 async function madeHere() {
-  // States 45 and 46: the view drawn again, with the readout, or why no vector was written.
+  // The view drawn again, with the readout, or why no vector was written.
   const part = $("pairs-make");
   if (!part || part.dataset.making === undefined) return;
   delete part.dataset.making;
@@ -1318,7 +1318,7 @@ async function madeHere() {
 }
 
 function stopMake() {
-  // Decision 10: Stop stays pressable while the model loads, and says it acts once the
+  // Stop stays pressable while the model loads, and says it acts once the
   // model has started (the count's first step).
   if (!$("pairs-making-count").textContent) $("pairs-stop-note").classList.remove("vh");
   command("cancel");
@@ -1337,7 +1337,7 @@ clarity.listeners.push((event) => {
   }
 });
 
-// One click (v0.4.9 P5, states 55 to 74): pairs_steer.html, Steer a model's top part. A
+// One click: pairs_steer.html, Steer a model's top part. A
 // press sends /steer NAME DRAFTER TARGET with the description; its events move the steps.
 const steers = (running) => Boolean(running) && running.command === "steer";
 let steerNamed = false; // the name was typed: the description no longer fills it
@@ -1370,7 +1370,7 @@ function steerTaken(name) {
 const steerPick = (action) => $("steer").querySelector(`[data-action=${action}][aria-pressed=true]`)?.dataset.pick || "";
 
 function steerWaits() {
-  // States 55 to 58: what Steer writes, with Name filled in; or, when pressed, why it waits.
+  // What Steer writes, with Name filled in; or, when pressed, why it waits.
   const go = $("steer-go");
   if (!go || $("steer").dataset.running !== undefined) return;
   const text = $("steer-text").value.trim();
@@ -1415,7 +1415,7 @@ async function steerChoose(element) {
 }
 
 function steerHere(drafter, regen) {
-  // State 59: the steps in Steer's place, the first one running. The box can't change, the
+  // The steps in Steer's place, the first one running. The box can't change, the
   // choices wait, and the rest of the view is hidden until the chain ends.
   const part = $("steer");
   part.dataset.running = "";
@@ -1452,7 +1452,7 @@ async function runSteer(args, drafter = null, regen = false) {
   clarity.sending = true; // this page hears the end from the answer, not by asking /state
   let failed = null;
   try {
-    // Draft again (state 62): the draft's reply written again, then the chain goes on from it.
+    // Draft again: the draft's reply written again, then the chain goes on from it.
     // A stopped regen ends the click as a Stop in the first draft does.
     const first = regen ? await command("regen").catch(unanswered) : null;
     if (first && first.handled) return;
@@ -1496,13 +1496,13 @@ async function steered(failed = null) {
 }
 
 async function readPairs(element) {
-  // State 69's Read the pairs: the editor on the file one click saved.
+  // Read the pairs: the editor on the file one click saved.
   pairsProfile = null;
   await openPairs(element, element.closest("[data-name]").dataset.name);
 }
 
 function stopSteer() {
-  // State 71: Stop stays pressable while a model loads, and says when it acts.
+  // Stop stays pressable while a model loads, and says when it acts.
   const at = $("steer-steps").querySelector("[data-state=running]")?.dataset.step;
   const note = $("steer-stop-note");
   if (at === "open") note.textContent = note.dataset.opening;
@@ -1513,7 +1513,7 @@ function stopSteer() {
 
 clarity.listeners.push((event) => {
   // Each step as it begins, the make's count, and the ended chat's line once the drafter has
-  // started (state 59).
+  // started.
   if (!$("steer-run") || $("steer-run").hidden) return;
   if (event.event === "making") {
     steerStep("make", `${event.done} of ${event.total}`);
@@ -1522,7 +1522,7 @@ clarity.listeners.push((event) => {
   }
   const draft = $("steer-draft");
   if (event.event === "text" && $("steer-steps").querySelector("[data-state=running]")?.dataset.step === "draft") {
-    draft.textContent = clarity.writing.text; // state 59: the draft, read-only, as it streams
+    draft.textContent = clarity.writing.text; // the draft, read-only, as it streams
     draft.hidden = false;
     draft.scrollTop = draft.scrollHeight;
   }
@@ -1536,7 +1536,7 @@ clarity.listeners.push((event) => {
   ended.hidden = !ended.dataset.ended;
 });
 
-// The side panel (C4a Settings, C4b Details): a view drawn beside the thread. It's drawn
+// The side panel (Settings and Details): a view drawn beside the thread. It's drawn
 // again after every redraw, so its controls wait, or stop waiting, with the page.
 let panelOf = null; // { name, params, opener }
 
@@ -1546,7 +1546,7 @@ let panelOpening = 0; // the call asked by a control (an opener) still on its wa
 async function showPanel(name, params, opener) {
   // The newest call wins; a redraw (no opener) for a panel closed or changed meanwhile
   // draws nothing, so a late view can't reopen it or take the focus. A redraw never
-  // outranks a panel you asked for that's still on its way (fix review, batch 6, item 7):
+  // outranks a panel you asked for that's still on its way:
   // it isn't asked at all, and the panel you asked for redraws itself when it lands.
   if (!opener && panelOpening) return;
   const asked = ++panelAsked;
@@ -1628,7 +1628,7 @@ async function showPanel(name, params, opener) {
 
 function settingsWait() {
   // The panel as drawn before the start, its controls waiting and saying why, as the
-  // server draws them during a reply (ruling 8).
+  // server draws them during a reply.
   const body = $("panel").querySelector(".body");
   if (!body) return;
   let waits = $("settings-waits");
@@ -1695,14 +1695,14 @@ function refuseRow(row, box, sentence) {
 
 async function setting(args, row = null, box = null) {
   // /set NAME VALUE, or /set NAME (back to the profile's value). A row's refusal shows
-  // under it: a box's, or a button's (a preset's, B3b).
+  // under it: a box's, or a button's (a preset's).
   clarity.rowRefused = null;
   const chat = clarity.state && clarity.state.conversation_id;
   const answer = await command("set", args);
   const sentence = answer.error && answer.error.replace(/^\/set: /, ""); // no command line here
   const now = answer.error && chat && (await command("state")).result;
   if (now && !now.conversation_id && now.model !== "starting") {
-    // State 31 (ruling 10): a new size failed and so did the old one, so no chat runs.
+    // A new size failed and so did the old one, so no chat runs.
     await refresh();
     closePanel();
     notice("! Failed:", sentence);
@@ -1716,13 +1716,13 @@ async function setting(args, row = null, box = null) {
     return;
   }
   if (answer.error) notice("!", sentence);
-  // O1 (state 12): meaning chosen and bge-m3 isn't fetched. Its words go under the method
+  // The bge-m3 notice: meaning chosen and bge-m3 isn't fetched. Its words go under the method
   // row each time the panel is drawn, until the next change.
   clarity.noEmbedder = (answer.result?.warnings || []).some((w) => w.state === "no_embedder");
   await refresh();
 }
 
-// Branches (C4d): the top bar's count of branch ends, shown from the second one, and the
+// Branches: the top bar's count of branch ends, shown from the second one, and the
 // panel of branch ends and marked replies ("Marked only" filters it in the page).
 async function countBranches(chat) {
   // /branches waits its turn (behind a reply, say), so one count at a time, and one more
@@ -1765,7 +1765,7 @@ function reveal(turn) {
   item.classList.add("revealed");
 }
 
-// Probabilities (C4c): while its section is open, the reply is drawn shaded, token by
+// Probabilities: while its section is open, the reply is drawn shaded, token by
 // token, from the panel's copy; picking a token shows its chance and alternatives. Tokens
 // that can't be placed in the reply are listed in the panel instead.
 const TOKENS = "#thread .msg.shaded .tok, #panel .toklist .tok";
@@ -1887,19 +1887,19 @@ function sendRow(input) {
   else setting(`${box.dataset.name} ${box.value}`, box.closest(".srow"), box);
 }
 
-// --- Attach (v0.3.1 C1): the paperclip, the sheet and the chips (board V31Attach)
+// --- Attach: the paperclip, the sheet and the chips
 //
 // The file goes to /upload as it is; the sheet is the `attach` view, drawn from `/attach ID
 // [range] check`, so every number and sentence is the server's. A changed range asks for
 // the sheet again (the extraction is cached: no second reading). Add sends the checked
-// choice's command, and only once its count is the boxes' range (Checkpoint 3, must 1).
+// choice's command, and only once its count is the boxes' range.
 
 // phase: uploading, reading, sheet or stopped; attempt numbers each file, asked each read.
 const attaching = { upload: null, name: "", phase: null, attempt: 0, asked: 0, abort: null, timer: null, adding: false };
 
 function readingLine(state) {
   // A file read that this page didn't start (a reload or another tab's, mid-read) still
-  // shows, with its Cancel (the whole-branch review's could 13; the plan's S1).
+  // shows, with its Cancel.
   const running = state.running;
   const on = Boolean(state.reading) && Boolean(running) && running.command === "attach" && !attaching.phase;
   $("reading-line").hidden = !on;
@@ -1914,7 +1914,7 @@ function readingLine(state) {
 
 function newWithoutAChat() {
   // New chat with no chat open (the first screen, or a model starting): the picker, where
-  // you choose the profile; it waits during a start and says why (E1, extended).
+  // you choose the profile; it waits during a start and says why.
   closeDrawer(false);
   if ($("picker-button").getAttribute("aria-disabled") === "true") {
     const why = $("picker-waits");
@@ -1938,7 +1938,7 @@ function compareProblem(sentence) {
 
 function clipWhy(running) {
   // The paperclip waits while a model starts or anything that changes the chat runs (a
-  // reply, a Replay), and says why when pressed (Checkpoint 3, must 2 and could 13).
+  // reply, a Replay), and says why when pressed.
   if (clarity.state && clarity.state.model === "starting") return "Waits until the model has started.";
   if (changing(running) || clarity.sending) return waitsFor(running);
   return "";
@@ -1950,9 +1950,8 @@ function waitsFor(running) {
 
 function pickFile() {
   // In a chat-mode chat the picker opens in the press itself, so the browser keeps the
-  // press's permission to open it (the whole-branch review's should 6). In text mode
-  // nothing opens: the session's refusal says why, as a refusal (Checkpoint 3's should 5,
-  // the walkthrough's F12).
+  // press's permission to open it. In text mode
+  // nothing opens: the session's refusal says why, as a refusal.
   const why = clipWhy(clarity.state.running); // a Replay this page sent, not yet drawn
   if (why) {
     $("clip-waits").textContent = why;
@@ -1960,8 +1959,8 @@ function pickFile() {
   }
   $("clip-waits").textContent = "";
   if (clarity.state.mode === "chat") {
-    // A fresh input for each press, with the same id (the QA driver's upload step): Firefox
-    // sometimes never opened a second picker on one input (CI, run 43766644268).
+    // A fresh input for each press, with the same id, which the QA driver uploads to: Firefox
+    // sometimes never opened a second picker on one input.
     const fresh = $("attach-file").cloneNode();
     $("attach-file").replaceWith(fresh);
     fresh.click();
@@ -2007,7 +2006,7 @@ function sheetButton(label, action, cls) {
 }
 
 function sheetReading(name) {
-  // "Reading NAME…" with Cancel, while the file goes up and its text is read (S1).
+  // "Reading NAME…" with Cancel, while the file goes up and its text is read.
   const status = document.createElement("p");
   status.className = "reading";
   status.setAttribute("role", "status");
@@ -2022,7 +2021,7 @@ function sheetReading(name) {
   $("attach-body").replaceChildren(sheetHead(name, false), status, actions);
   if (!$("attach-sheet").open) $("attach-sheet").showModal();
   cancel.focus();
-  // A slow file: after a few seconds, how long it may take (F15; the sentence is SENTENCES').
+  // A slow file: after a few seconds, how long it may take (the sentence is SENTENCES').
   const attempt = attaching.attempt;
   setTimeout(() => {
     if (attempt !== attaching.attempt || !["uploading", "reading"].includes(attaching.phase)) return;
@@ -2035,7 +2034,7 @@ function sheetReading(name) {
 
 function sheetEnded(sentence, refused = true) {
   // Not attached: a refusal (an alert), or a read you stopped (a status), with Close. The
-  // title is the read refusals' one, which the template draws (could 16).
+  // title is the read refusals' one, which the template draws.
   const line = document.createElement("p");
   line.setAttribute("role", refused ? "alert" : "status");
   if (refused) {
@@ -2089,9 +2088,9 @@ async function attachFile(file) {
 }
 
 async function cancelRead(draw = true) {
-  // Cancel stops only this file's read (Checkpoint 3's must 2). An upload still sending is
+  // Cancel stops only this file's read. An upload still sending is
   // aborted: nothing reads it. Otherwise /cancel names the upload: its read stops if it
-  // runs, and is refused if it hasn't started (the whole-branch review's should 4). The
+  // runs, and is refused if it hasn't started. The
   // sheet then says what the read's own answer says, once it has stopped.
   const { phase, upload, name } = attaching;
   if (phase !== "uploading" && phase !== "reading") return;
@@ -2136,21 +2135,21 @@ async function loadSheet(range, first = false) {
     return;
   } finally {
     // A redraw while the read ran drew "attach" running. It has ended: draw what runs now,
-    // before the sheet, so the picker opens when pressed (Firefox CI, run 43755817667).
+    // before the sheet, so the picker opens when pressed (Firefox).
     if (changing(clarity.state.running)) await refresh();
   }
   // Only the newest answer, for the range the boxes still hold, is drawn: an older one, or
-  // one for keys typed over since, would show a count for another range (must 1).
+  // one for keys typed over since, would show a count for another range.
   if (!current() || !$("attach-sheet").open || !boxesHold(range)) return;
   if (attaching.phase === "cancelling") {
     // Cancel was pressed while this answer was on its way: the read stops here, as asked,
-    // whatever the answer (the final fix review's could 9; the surface finder's should 3).
+    // whatever the answer.
     attaching.phase = "stopped";
     sheetEnded($("attach-sheet").dataset.stopped.replace("{name}", () => attaching.name), false); // SENTENCES
     return;
   }
   attaching.phase = "sheet";
-  // The preview stays as you left it; a new sheet opens as the server drew it (F7).
+  // The preview stays as you left it; a new sheet opens as the server drew it.
   const opened = $("attach-preview") ? !$("attach-preview").hidden : null;
   const focus = document.activeElement;
   const typing = focus && ["attach-from", "attach-to"].includes(focus.id) ? focus : null;
@@ -2163,7 +2162,7 @@ async function loadSheet(range, first = false) {
   }
   docsLinks($("attach-body"));
   rove($("attach-body"));
-  const preview = $("attach-preview"); // a refusal's sheet has none (the final fix review, 1)
+  const preview = $("attach-preview"); // a refusal's sheet has none
   if (preview) showPreview(opened === null ? !preview.hidden : opened);
   updateAdd();
   const back = focus && focus.id && $(focus.id);
@@ -2239,7 +2238,7 @@ document.addEventListener("change", (event) => {
 });
 
 async function searchIt(choice) {
-  // "Search it" (v0.3.2 C2): the file into your documents, then /search with the chat's
+  // "Search it": the file into your documents, then /search with the chat's
   // list and it; the notice says so, and says when it replaced a document.
   // /documents add for the upload and the name in its box (one of that name is replaced).
   const args = ["add", choice.dataset.args, $("attach-search-name").value.trim()].join(" ").trim();
@@ -2250,8 +2249,8 @@ async function searchIt(choice) {
   if (answer.error || answer.handled) return answer;
   const box = $("attach-search-note");
   const lines = [box.dataset.searched.replace("{name}", () => name)];
-  if (added.result.replaced) lines.unshift(box.dataset.replaced.replace("{name}", () => name)); // said after (cut 1)
-  // O1 (v0.4.1, state 5): the chat searches by meaning and bge-m3 isn't fetched.
+  if (added.result.replaced) lines.unshift(box.dataset.replaced.replace("{name}", () => name)); // said after
+  // The bge-m3 notice: the chat searches by meaning and bge-m3 isn't fetched.
   if ((answer.result.warnings || []).some((w) => w.state === "no_embedder")) lines.push(box.dataset.noEmbedder);
   clarity.searchNotice = lines;
   return answer;
@@ -2260,7 +2259,7 @@ async function searchIt(choice) {
 async function addAttachment() {
   const choice = checkedChoice();
   if (!choice || choice.dataset.ok !== "true" || attaching.adding) return;
-  // One press: a second can't send a second /new or attach (the whole-branch review, 5).
+  // One press: a second can't send a second /new or attach.
   attaching.adding = true;
   $("attach-body").querySelector("[data-action=attach-add]").setAttribute("aria-disabled", "true");
   try {
@@ -2293,13 +2292,13 @@ async function adding(choice) {
   $("attach-sheet").close();
   await refresh();
   if (clarity.searchNotice) {
-    notice(null, clarity.searchNotice.join(" ")); // statuses, not warnings (the page QA's C3)
+    notice(null, clarity.searchNotice.join(" ")); // statuses, not warnings
     clarity.searchNotice = null;
   }
   $("message").focus();
 }
 
-// --- Chats and export (C5)
+// --- Chats and export
 
 async function showDrawer(opener = null) {
   // The Chats drawer, from /view/chats. Redrawn with the page, it keeps a refusal under the
@@ -2353,7 +2352,7 @@ function closeDrawer(returnFocus) {
 
 async function openChat(row) {
   // Picking a row sends /resume. A refusal before anything starts stays under the row and
-  // the chat you were in stays as it was (L6); once open, the drawer closes.
+  // the chat you were in stays as it was; once open, the drawer closes.
   if (row.getAttribute("aria-disabled") === "true" || clarity.opening) return;
   if (row.getAttribute("aria-current") === "true") {
     closeDrawer(true); // the chat that's open: nothing to reopen
@@ -2390,7 +2389,7 @@ async function openChat(row) {
 }
 
 function showDiffer(on) {
-  // "Show what changed" after a resume: closed at first (L3), kept as left on redraws.
+  // "Show what changed" after a resume: closed at first, kept as left on redraws.
   clarity.differOpen = on;
   const button = $("thread").querySelector('[data-action="differ"]');
   if (!button) return;
@@ -2400,7 +2399,7 @@ function showDiffer(on) {
 
 async function restartModel() {
   // "Start the model again": /resume for this chat. A refusal says so, with the server's
-  // output after its first line in a box that scrolls (C23).
+  // output after its first line in a box that scrolls.
   notice(null, null);
   clarity.sending = true;
   const answer = await command("resume", clarity.state.log_id)
@@ -2540,8 +2539,7 @@ document.addEventListener("mousedown", (event) => {
 });
 
 document.addEventListener("focusout", (event) => {
-  // Tab past the popover closes it, so it can't hide what has focus (WCAG 2.2 2.4.11; P1,
-  // should 6). A click on nothing focusable has no relatedTarget, and leaves it open.
+  // Tab past the popover closes it, so it can't hide what has focus (WCAG 2.2 2.4.11). A click on nothing focusable has no relatedTarget, and leaves it open.
   const to = event.relatedTarget;
   if (openPop && to && openPop.contains(event.target) && !openPop.contains(to)) {
     if (to !== openPop.closest("[data-call]").querySelector(".bm")) hidePop(false);
@@ -2557,7 +2555,7 @@ document.addEventListener("focusout", (event) => {
   }, 0);
 });
 
-// --- Appearance and access (C6)
+// --- Appearance and access
 
 // Appearance lives in the browser's own storage, so Clarity writes no file for it.
 const THEMES = {
@@ -2683,10 +2681,10 @@ document.addEventListener("keydown", (event) => {
 });
 
 const THREAD = {
-  // Details (C4b): one call's record, from the toolbar, the facts line or a failed line.
+  // Details: one call's record, from the toolbar, the facts line or a failed line.
   details: (element, call) => showPanel("details", { call }, element),
-  // Your message's attachment line: Details for its reply, at Attachments (F16); "Show in
-  // Details" under "From documents", at Documents (C3).
+  // Your message's attachment line: Details for its reply, at Attachments; "Show in
+  // Details" under "From documents", at Documents.
   attached: async (element) => {
     await showPanel("details", { call: element.dataset.reply }, element);
     const key = element.dataset.section || "attachments";
@@ -2771,7 +2769,7 @@ const THREAD = {
     else openChooser();
   },
   "search-toggle": (element) => {
-    // The chooser (v0.3.2 C2): a row ticked or unticked sends /search with the new list.
+    // The chooser: a row ticked or unticked sends /search with the new list.
     const name = element.dataset.name;
     const names = searchedNames();
     const next = element.getAttribute("aria-checked") === "true" ? names.filter((n) => n !== name) : [...names, name];
@@ -2781,7 +2779,7 @@ const THREAD = {
     const key = element.closest("[data-found]").dataset.found;
     showFound(key, element.getAttribute("aria-expanded") !== "true");
   },
-  // A refused Send's buttons (W6): each fixes its own line; the box goes with the last.
+  // A refused Send's buttons: each fixes its own line; the box goes with the last.
   "refused-stop": (element) => {
     const rest = searchedNames().filter((n) => n !== element.dataset.name);
     fixCommand("search", rest.length ? rest.join(" ") : "none");
@@ -2793,14 +2791,14 @@ const THREAD = {
   },
   "attach-pick": () => pickFile(),
   "attach-choose": (element) => {
-    // A choice made while a range is counted stays: that count's answer is dropped (could 15).
+    // A choice made while a range is counted stays: that count's answer is dropped.
     clearTimeout(attaching.timer);
     attaching.asked += 1;
     for (const radio of $("attach-body").querySelectorAll("[role=radio]")) {
       radio.setAttribute("aria-checked", String(radio === element));
     }
     updateAdd();
-    if (element.dataset.counted === "false") rangeChanged(); // the part: count its boxes (should 4)
+    if (element.dataset.counted === "false") rangeChanged(); // the part: count its boxes
   },
   "attach-preview": () => showPreview($("attach-preview").hidden),
   "attach-add": () => addAttachment(),
@@ -2810,11 +2808,11 @@ const THREAD = {
     const answer = await command("cancel", element.dataset.upload).catch(unanswered);
     if (answer.error) notice("!", answer.error);
     await refresh();
-  }, // only this read stops, and the sheet says so (ruling 8)
+  }, // only this read stops, and the sheet says so
   "attach-close": () => $("attach-sheet").close(),
   detach: async (element) => {
     // By the number it was drawn with: every × waits until this one's redraw lands, so a
-    // second press is on chips drawn afresh (the whole-branch review's should 5).
+    // second press is on chips drawn afresh.
     for (const x of $("chips").querySelectorAll("[data-action=detach]")) x.setAttribute("aria-disabled", "true");
     const answer = await command("detach", element.dataset.n).catch(unanswered);
     if (answer.handled) return;
@@ -2832,7 +2830,7 @@ const THREAD = {
   edit: (element) => editing(element.closest("li"), true),
   "edit-cancel": (element) => editing(element.closest("li"), false),
   "edit-drop": (element) => {
-    // Q2's ×: the chip leaves this edit only; Send names it with --drop (the board's ⑥).
+    // The ×: the chip leaves this edit only; Send names it with --drop.
     const keeps = element.closest(".keeps");
     element.closest(".chip").hidden = true;
     const left = keeps.querySelectorAll(".chip:not([hidden])").length;
@@ -2844,7 +2842,7 @@ const THREAD = {
   "pop-close": () => hidePop(true),
   mark: (element, call) => annotate("mark", call),
   label: (element, call) => {
-    // A set's toggle marks, or unmarks every mark with its label (decision 10).
+    // A set's toggle marks, or unmarks every mark with its label.
     const kind = element.getAttribute("aria-pressed") === "true" ? "unmark" : "mark";
     annotate(kind, call, element.dataset.label, `.ltog[data-label="${CSS.escape(element.dataset.label)}"]`);
   },
@@ -2864,7 +2862,7 @@ document.addEventListener("submit", (event) => {
   } else if (form.matches("[data-edit]")) {
     const text = form.querySelector("textarea").value;
     const dropped = [...form.querySelectorAll(".keeps .chip[hidden] .x")].flatMap((x) => ["--drop", x.dataset.n]);
-    if (text.trim()) write("edit", [...dropped, text].join(" "), text); // never a blank edit (S1)
+    if (text.trim()) write("edit", [...dropped, text].join(" "), text); // never a blank edit
   } else if (form.matches("[data-more]")) {
     const n = form.querySelector("input").value;
     closeReplies(false);
@@ -2912,7 +2910,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (file) attachFile(file);
   });
   $("attach-sheet").addEventListener("cancel", (event) => {
-    // Escape while reading stops the read, and the sheet says so (must 2); then it closes.
+    // Escape while reading stops the read, and the sheet says so; then it closes.
     if (attaching.phase !== "uploading" && attaching.phase !== "reading") return;
     event.preventDefault();
     cancelRead();

@@ -37,7 +37,7 @@ MAX_BYTES = 16 * 1024 * 1024  # a 7B model's 32 blocks x 4,096 x 4 bytes is 0.5 
 MAX_TENSORS = 1024
 MAX_KEYS = 1024
 MAX_WIDTH = 1024 * 1024
-MODEL_HEADER = 1024 * 1024  # G7: the sizes are among the first 20 keys of every shipped model
+MODEL_HEADER = 1024 * 1024  # The sizes are among the first 20 keys of every shipped model
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,7 @@ class Steering:
 
 
 def start_key(steering: Steering | None) -> tuple | None:
-    """What a llama.cpp server must have been started with to answer a call (decision 5)."""
+    """What a llama.cpp server must have been started with to answer a call."""
     if steering is None:
         return None
     return (steering.vector.sha256, steering.scale, tuple(steering.layers))

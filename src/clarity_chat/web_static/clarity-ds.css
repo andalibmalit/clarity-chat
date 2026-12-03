@@ -1,4 +1,4 @@
-/* Clarity design system, draft 2 (copied from the v0.3.0 reference canvas, version 86).
+/* Clarity design system, draft 2.
    The named fonts ship with Clarity (app.css declares them); nothing loads from the network.
    Samandari's paper, ink and ochre; three typefaces with one job each:
    serif for what was said, sans for what you can do, mono for what is exact.
@@ -252,8 +252,8 @@
 .t-hc .cp, .t-hc .menu { border-width: 2px; }
 
 
-/* v0.3.0 tokens (2026-11-14). Added only: nothing above changed, so every board looks as before.
-   Each is checked for contrast in every theme and scheme on the V3Appearance board. */
+/* Tokens for the focus ring, probability shading and motion. Added only: nothing above changed.
+   Their contrast was checked in every theme and scheme when they were designed; no test repeats it. */
 :root, .clarity {
   /* Focus ring for every focusable control. 2 px solid, in the accent: at least 5.3:1 against page, panel and dialog in every theme. */
   --focus: var(--accent);
@@ -285,7 +285,7 @@
   --shade-line-2: underline dotted 2px;
 }
 
-/* v0.3.1 tokens (C2, the board's ruling 7). Added only. Details' second highlight, for the
+/* Added only. Details' second highlight, for the
    framing line and documents Clarity put in your message: a fill in another hue than --you's,
    with an underline so it differs by more than colour. tests/test_attach_c2.py checks every
    theme and scheme: ink on the fill at least 4.5:1, the underline at least 3:1 on the fill

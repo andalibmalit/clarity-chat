@@ -1,4 +1,4 @@
-"""The library (v0.3.2 decisions 5, 6 and 20): documents Clarity searches, kept on disk under
+"""The library: documents Clarity searches, kept on disk under
 `local/documents/NAME/` as four files:
 
     original.EXT   the bytes you added (EXT by kind: pdf, html or txt)
@@ -8,7 +8,7 @@
 
 A document is built in a temporary folder beside its target and renamed into place, so a
 crash leaves no half document. Nothing in the folder is yours: a document is ready, missing
-or unreadable, and the way out of unreadable is adding the file again (cut 1)."""
+or unreadable, and the way out of unreadable is adding the file again."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ PARTS_BYTES = 4 * reading.MAX_BYTES  # parts.jsonl, read whole; add refuses a bi
 
 
 def checked_library_name(name: str) -> str:
-    """A library name, refused unless it's decision 20's (profiles' rule, which a profile's
+    """A library name, refused unless it passes profiles' name rule (which a profile's
     `search` list uses too): it only ever becomes one folder under local/documents/."""
     problem = library_name_problem(name)
     if problem is not None:
@@ -63,7 +63,7 @@ def default_name(filename: str) -> str | None:
     """A file's default name: its stem lowercased, other characters as `-`, from its first
     letter or digit, at most 64 characters. None when no letter or digit is left (a name in
     another script, say), or the result is reserved: then you name it."""
-    # Accents folded first, so été.md is ete, not t- (the close batch: surface C6).
+    # Accents folded first, so été.md is ete, not t-
     folded = unicodedata.normalize("NFKD", Path(filename).stem).encode("ascii", "ignore")
     stem = folded.decode("ascii").lower()
     name = re.sub(r"[^a-z0-9_-]", "-", stem)
@@ -73,8 +73,8 @@ def default_name(filename: str) -> str | None:
 
 def document_name(filename: str, name: str | None) -> tuple[str, str | None]:
     """The name a file is added under (`name`, or one made from `filename`) and why it
-    can't be, or None: one check for `add` and the page's name box (the C1 tripwire
-    review's should 5). A name that's taken is fine: adding replaces it (cut 1)."""
+    can't be, or None: one check for `add` and the page's name box.
+    A name that's taken is fine: adding replaces it."""
     if name is None:
         name = default_name(filename) or ""
         if not name:
@@ -85,8 +85,8 @@ def document_name(filename: str, name: str | None) -> tuple[str, str | None]:
 
 
 def folder(root: Path, name: str) -> Path:
-    """A document's folder: one folder under local/documents/, never a link (Checkpoint 1's
-    M1: replacing through a link would delete and move files outside the project)."""
+    """A document's folder: one folder under local/documents/, never a link:
+    replacing through a link would delete and move files outside the project."""
     library = root / LIBRARY  # itself may be a link: a library on another disk is followed
     path = library / checked_library_name(name)
     if path.is_symlink() or path.is_junction() or path.resolve().parent != library.resolve():
@@ -102,7 +102,7 @@ def original_name(kind: str) -> str:
 
 
 def page_starts(doc: Document) -> list[int] | None:
-    """Where each page starts in a PDF's text (pages joined by a blank line, as v0.3.1's
+    """Where each page starts in a PDF's text (pages joined by a blank line, as an attachment's
     whole is); None for text and HTML."""
     if doc.unit != "page":
         return None
@@ -163,16 +163,16 @@ def add(
     on_read: Callable[[], None] | None = None,
     on_write: Callable[[str, bool], None] | None = None,
 ) -> dict[str, Any]:
-    """Add a file to the library: read it as v0.3.1 does (its child, its limits), then write
-    the four files. A document of that name is replaced: nothing in its folder is yours (the
-    simplicity cuts, cut 1). `on_write` gets the folder (relative to the project), and
+    """Add a file to the library: read it as an attachment is (its child, its limits), then write
+    the four files. A document of that name is replaced: nothing in its folder is yours.
+    `on_write` gets the folder (relative to the project), and
     whether it replaces a document there, just before anything is written. Nothing is
     written on a refusal."""
     name, why = document_name(filename, name)
     if why is not None:
         raise DocumentRefused(why)
     target = folder(root, name)  # a link is refused before anything is read
-    if target.exists() and not target.is_dir():  # never moved aside (the security review's S4)
+    if target.exists() and not target.is_dir():  # never moved aside
         raise DocumentRefused(
             f"local/documents/{name} isn't a folder, so Clarity can't replace it. Move it away, "
             "then add the file again."
@@ -180,7 +180,7 @@ def add(
     doc = extract(data, filename, cancel, on_read)
     original = {"name": doc.name, "kind": doc.kind, "bytes": doc.bytes, "sha256": doc.sha256}
     text_md, jsonl, manifest = built(doc.text, name, original, doc.extractor, page_starts(doc))
-    if len(jsonl) > PARTS_BYTES:  # what a search reads at most (cut 1)
+    if len(jsonl) > PARTS_BYTES:  # what a search reads at most
         raise DocumentRefused(
             f"Clarity can't add {name}: its parts would be over {PARTS_BYTES // 2**20:,} MB. Use a "
             "smaller file, or split it and use the part you need."
@@ -228,7 +228,7 @@ KNOWN = ("original.pdf", "original.html", "original.txt", "text.md", "parts.json
 
 def swap_in(building: Path, target: Path) -> None:
     """The new folder renamed into place. A folder that appeared there meanwhile (another
-    add) stays, and this one is refused (Checkpoint 1's S5). A document already there is
+    add) stays, and this one is refused. A document already there is
     renamed aside first, its four known files deleted, and anything else you put in its
     folder moved across."""
     if not target.exists():
@@ -240,7 +240,7 @@ def swap_in(building: Path, target: Path) -> None:
             raise
         return
     # A prefix no name makes (a name holds no "."), so another document's stale-build
-    # cleanup can never match it (part 1's whole-branch C5).
+    # cleanup can never match it.
     aside = Path(tempfile.mkdtemp(prefix=f".{target.name}.old-", dir=target.parent))
     os.rmdir(aside)
     os.replace(target, aside)
@@ -249,7 +249,7 @@ def swap_in(building: Path, target: Path) -> None:
     except OSError:  # Windows refusing a folder another program holds: the old one back
         try:
             os.replace(aside, target)
-        except OSError as e:  # that failed too: say where it is (the fix review's C9)
+        except OSError as e:  # that failed too: say where it is
             raise DocumentRefused(
                 f"Clarity couldn't replace {target.name} or put it back "
                 f"({e.strerror or type(e).__name__}). It's in local/documents/{aside.name}/."
@@ -287,15 +287,15 @@ def read_manifest(root: Path, name: str) -> dict[str, Any]:
     except OSError as e:  # the reason, never the path (str(e) holds it)
         why = e.strerror or type(e).__name__
         raise unreadable(name, "manifest.json", why) from None
-    except RecursionError:  # nested too deep: this document only (the security review's S3)
+    except RecursionError:  # nested too deep: this document only
         raise unreadable(name, "manifest.json", "it's nested too deep") from None
     except ValueError as e:
         raise unreadable(name, "manifest.json", str(e)) from None
     return manifest
 
 
-# Adding the file again over the document, on each front end (the close batch: surface S2,
-# siblings C2): the way out of a file in a document's folder that Clarity can't read.
+# Adding the file again over the document, on each front end: the way out
+# of a file in a document's folder that Clarity can't read.
 WAYS = {
     "page": "Add the file again with the paperclip's Search it, under the same name.",
     "chat": "`/documents add PATH {name}` adds the file again.",
@@ -309,7 +309,7 @@ def way_out(name: str, front: str) -> str:
 
 
 class Unreadable(DocumentRefused):
-    """A file in a document's folder Clarity can't read (the board walk's W4). `said` is the
+    """A file in a document's folder Clarity can't read. `said` is the
     reason, which each front end ends with its own way out; str() is the page's words."""
 
     def __init__(self, name: str, said: str) -> None:
@@ -322,9 +322,9 @@ def unreadable(name: str, file: str, why: str) -> Unreadable:
 
 
 def read_file(name: str, path: Path, limit: int) -> bytes:
-    """A file in a document's folder, read as untrusted (the security review's S1): never
+    """A file in a document's folder, read as untrusted: never
     through a link, never a FIFO or a device (opened without blocking and checked on its
-    descriptor, as v0.3.1's reader is), and at most `limit` + 1 bytes, so a file swapped in
+    descriptor, as an attachment's reader does), and at most `limit` + 1 bytes, so a file swapped in
     can't fill memory: its hash then differs from the manifest's."""
     link = unreadable(name, path.name, "it's a link")
     if path.is_symlink() or path.is_junction():
@@ -355,7 +355,7 @@ def _int(value: Any) -> bool:
 
 def typed(manifest: Any) -> bool:
     """Whether a manifest holds what the readers rely on, each of the type Clarity writes:
-    read from disk, it's untrusted (Checkpoint 1's S4)."""
+    read from disk, it's untrusted."""
     try:
         original, text = manifest["original"], manifest["text"]
         starts = text["page_starts"]
@@ -390,7 +390,7 @@ class Stale(DocumentRefused):
 def state(root: Path, name: str) -> str:
     """`ready` when its manifest reads, `missing`, or `unreadable` (a manifest Clarity can't
     read, or a folder that's a link): the quick check before each search. A search reads
-    parts.jsonl against the build ID, and refuses one that isn't it (cut 1)."""
+    parts.jsonl against the build ID, and refuses one that isn't it."""
     try:
         read_manifest(root, name)
     except Stale as e:
@@ -414,7 +414,7 @@ def documents(root: Path) -> list[dict[str, Any]]:
             manifest = read_manifest(root, path.name)
         except DocumentRefused as e:
             # The reason; `add_again`: adding the file again is the way out, which each
-            # front end words (the close batch: surface S2). A linked folder's holds its own.
+            # front end words. A linked folder's holds its own.
             again = isinstance(e, Unreadable)
             why = e.said if again else str(e)
             found.append({"name": path.name, "state": "unreadable", "why": why, "add_again": again})
@@ -428,7 +428,7 @@ def documents(root: Path) -> list[dict[str, Any]]:
                 "bytes": manifest["original"]["bytes"],
                 "parts": manifest["parts"],
                 "titled": manifest["titled"],
-                "state": "ready",  # its manifest read (cut 1)
+                "state": "ready",  # its manifest read
             }
         )
     return found
@@ -448,9 +448,9 @@ def parts_of(
     root: Path, name: str, manifest: dict[str, Any] | None = None
 ) -> tuple[list[dict[str, Any]], str]:
     """A document's parts, read from parts.jsonl, and the build ID they are: the one in
-    `manifest` (read now, if not given), or the document can't be searched: add it again
-    (cut 1). Each line is read as untrusted (the security review's S2), split on "\n" only:
-    a part's text may hold U+2028, U+2029 or U+0085, which JSON writes raw (its M1)."""
+    `manifest` (read now, if not given), or the document can't be searched: add it again.
+    Each line is read as untrusted, split on "\n" only:
+    a part's text may hold U+2028, U+2029 or U+0085, which JSON writes raw."""
     if manifest is None:
         manifest = read_manifest(root, name)
     path = folder(root, name) / "parts.jsonl"

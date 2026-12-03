@@ -143,7 +143,7 @@ def check_run(
                     f"max_tokens {limit} it doesn't fit the context of {n_ctx} tokens."
                 )
         if p.profile.search:  # searched now: a stale document or a control token stops the
-            for opening in openings:  # run here, before any model loads (fix 2's M1)
+            for opening in openings:  # run here, before any model loads
                 _, problem = session.try_documents(
                     list(p.profile.search), str(p.profile.path), opening, where="run"
                 )
@@ -156,11 +156,11 @@ NOT_COMPARED = object()  # a value a profile doesn't use: no difference to any o
 
 DIFFERS = {  # what can give two profiles different parts for one opening
     "tokenizers": lambda p: (p.model.tokenizer_repo, p.model.tokenizer_revision),
-    "budgets": lambda p: budget_of(p.profile)[0],  # none written is the default (fix 2's C3)
+    "budgets": lambda p: budget_of(p.profile)[0],  # none written is the default
     "search lists": lambda p: tuple(p.profile.search),
     "placements": lambda p: p.profile.placement,
-    "search methods": lambda p: p.profile.search_method or SEARCH_METHOD,  # v0.4.1 review S2
-    "minimum similarities": lambda p: (  # a words profile's minimum does nothing (could 2)
+    "search methods": lambda p: p.profile.search_method or SEARCH_METHOD,
+    "minimum similarities": lambda p: (  # a words profile's minimum does nothing
         minimum_of(p.profile)[0]
         if (p.profile.search_method or SEARCH_METHOD) == "meaning"
         else NOT_COMPARED
@@ -171,7 +171,7 @@ DIFFERS = {  # what can give two profiles different parts for one opening
 def parts_differ(i: int, got: dict[str, list[str]], prepared: dict[str, Any]) -> str | None:
     """The notice when the profiles got different parts for opening `i` (a confound a
     reader of blind.md must know), naming what differs between them; None when they got
-    the same (part 1's whole-branch S2)."""
+    the same."""
     if len({tuple(ids) for ids in got.values()}) < 2:
         return None
     said = "; ".join(f"{name}: {', '.join(ids) or 'none'}" for name, ids in got.items())
@@ -208,12 +208,12 @@ def run_batch(
     meanwhile. A server that restarts mid-run (say, after a crash) stops the run."""
     text, openings = read_openings(openings_path)
 
-    def building(name: str, done: int, total: int) -> None:  # state 4: said once a document
+    def building(name: str, done: int, total: int) -> None:  # said once a document
         if done == 0:
             write(preparing_line(name, total) + "\n")
 
     session.on_building = building  # the pre-check builds before any chat model loads
-    session.on_notice = lambda text: write(text + "\n")  # the embedder's A5 line
+    session.on_notice = lambda text: write(text + "\n")  # the embedder's changed-time line
     checked = check_run(session, profile_names, openings, n_seeds)
     prepared = dict(zip(profile_names, checked, strict=True))
     # Each searched document's build before the run: the run stops if one changes.
@@ -235,8 +235,8 @@ def run_batch(
     log = LogFile(run_dir / "calls.jsonl")
     log.append({"type": "run", **facts, "client": client_git(), "machine": machine()})
 
-    # Group the calls by backend, model, context size and, on llama.cpp, steering (decision
-    # 5 of v0.4.7), so each server starts once.
+    # Group the calls by backend, model, context size and, on llama.cpp, steering,
+    # so each server starts once.
     def loaded(name: str) -> tuple[str, str | None, str, int, tuple | None]:
         profile = prepared[name].profile
         ctx_size = session.ctx_size_for(profile).value
@@ -316,7 +316,7 @@ def run_batch(
                 write(f"\r{len(replies)}/{total}")
     write("\n")
     for i in range(1, len(openings) + 1):  # the confound a reader of blind.md must know
-        got = {  # a profile that doesn't search got none (the close batch: siblings S1)
+        got = {  # a profile that doesn't search got none
             name: [p["id"] for p in blocks[i, name].get("found", {}).get("parts", [])]
             for name in profile_names
         }

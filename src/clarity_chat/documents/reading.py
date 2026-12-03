@@ -1,5 +1,5 @@
 """Reading a file's text for an attachment: one function from (bytes, name) to a document,
-used by every front end, the extraction run in a child process with limits (v0.3.1 A1)."""
+used by every front end, the extraction run in a child process with limits."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ OUTPUT_CAP = 256 * 1024 * 1024  # the child's answer, in bytes
 CHILD = [sys.executable, "-I", "-m", "clarity_chat.documents.child"]  # tests run stubs
 # SENTENCES' "stopped": the page shows it too, for a Cancel before the bytes are up.
 STOPPED = "Stopped reading {name}."
-SMALLER = "Use a smaller file, or split it and use the part you need."  # F11; the walk's S1
+SMALLER = "Use a smaller file, or split it and use the part you need."
 TOO_SLOW = "{name} took longer than {seconds} seconds to read. " + SMALLER
 TOO_MUCH_MEMORY = "{name} took more than {memory} of memory to read. " + SMALLER
 SLOW_READ = "A long file can take a minute to read. Clarity stops reading at {seconds} seconds."
@@ -79,7 +79,7 @@ SHOWN_BIDI = {ord(c): f"⟨U+{ord(c):04X}⟩" for c in BIDI}
 
 def visible_bidi(text: str) -> str:
     """Text as the page shows a document's text: each text-direction control written as
-    ⟨U+202E⟩, so none can reorder what's on screen (QA 1). The text sent stays exact."""
+    ⟨U+202E⟩, so none can reorder what's on screen. The text sent stays exact."""
     return text.translate(SHOWN_BIDI)
 
 
@@ -146,13 +146,13 @@ def read_path(path: str) -> tuple[bytes, str]:
 
 
 def size_words(n: int) -> str:
-    """A memory cap in words: 1 GB, 200 MB (the board's ruling 5: never "1024 MB")."""
+    """A memory cap in words: 1 GB, 200 MB (never "1024 MB")."""
     gb = 1024 * 1024 * 1024
     return f"{n // gb} GB" if n % gb == 0 else f"{n // 1024 // 1024} MB"
 
 
 def slow_read() -> str:
-    """What the page's reading state says after a few seconds (the walkthrough's F15)."""
+    """What the page's reading state says after a few seconds."""
     return SLOW_READ.format(seconds=f"{TIME_LIMIT:.0f}")
 
 

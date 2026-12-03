@@ -115,7 +115,7 @@ def cut_text(label: str, seconds: float) -> str:
 
 def load_fonts(image_font: Any) -> dict[str, Any]:
     """Pillow's fonts from the page's files. No fallback: a card in another font isn't the
-    page's. Pillow reads WOFF2 only when its FreeType has Brotli; the pilot checks."""
+    page's. Pillow reads WOFF2 only when its FreeType has Brotli; without it, loading stops here."""
     fonts = {}
     for kind, (path, size) in FONTS.items():
         try:

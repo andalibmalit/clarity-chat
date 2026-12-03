@@ -104,7 +104,7 @@ class Tokenizer:
         covers. It holds for tokenizers whose tokens decode back to the text, as byte-level
         BPE's do (Clarity's are). None for any other tokenizer: a normalizer (NFC can shrink
         text) or another decoder (SentencePiece's drops a lone token's leading space) breaks
-        the premise, and its counts are then taken exactly (part 1's fix review, should 4)."""
+        the premise, and its counts are then taken exactly."""
         from tokenizers import decoders
 
         backend = getattr(self.tok, "backend_tokenizer", None)
@@ -256,7 +256,7 @@ def chat_messages(profile: Profile, turns: list[tuple[str, str]]) -> list[dict[s
 
 def template_own_text(template: Tokenizer, profile: Profile, before: str, role: str) -> slice:
     """Where in `before`, the text before a call's first message, is what the chat template
-    wrote of its own (v0.4.4 X2): less the first message's header, `before`'s longest common
+    wrote of its own: less the first message's header, `before`'s longest common
     suffix with what the template writes between a turn's end and a later message of the same
     role, and less the BOS text at the start if the template writes it (SmolLM2's BOS text is
     its role marker, which its template writes as a marker). Three messages, so a template

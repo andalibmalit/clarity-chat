@@ -3,7 +3,7 @@
     uv run python scripts/junit_summary.py browser.xml ENGINE >> "$GITHUB_STEP_SUMMARY"
 
 Reads pytest's JUnit XML (`--junitxml`). The other browsers' job is allowed to fail until
-its failures are read (v0.3.1, E2), so the summary shows them without opening the log.
+its failures are read, so the summary shows them without opening the log.
 Always exits 0: the pytest step's own result is the job's.
 """
 

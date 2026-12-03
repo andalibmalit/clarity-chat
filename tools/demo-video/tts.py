@@ -6,7 +6,7 @@
 
 writes tools/demo-video/out/voice/CHAPTER/SHOT-N.wav and durations.json. Kokoro's files come
 from one pinned snapshot in the Hugging Face cache, and nothing here downloads: fetching them
-and spaCy's `en_core_web_sm` are owner steps. The captions keep the written text; only the
+and spaCy's `en_core_web_sm` are yours to do. The captions keep the written text; only the
 voice reads the spoken form.
 """
 
@@ -27,12 +27,12 @@ OUT = HERE / "out"
 SHOTS = OUT / "shots.json"
 
 REPO_ID = "hexgrad/Kokoro-82M"
-REVISION = ""  # the snapshot the owner fetched; set at the pilot
+REVISION = ""  # the snapshot you fetched; set it once the files are fetched
 VOICE, SPEED, RATE = "am_michael", 1.0, 24_000
 FILES = ("config.json", "kokoro-v1_0.pth", f"voices/{VOICE}.pt")
 
 
-SAID = (  # (written, spoken), matched as whole words; the pilot listens to each
+SAID = (  # (written, spoken), matched as whole words; listen to each once it's voiced
     (r"GGUF", "G G U F"),
     (r"BOS", "B O S"),
     (r"top_p", "top P"),
@@ -48,7 +48,7 @@ def spoken(text: str) -> str:
 
 
 def ready(revision: str, cache: Path, find_spec: Callable[[str], Any]) -> dict[str, Path]:
-    """The pinned snapshot's files, or a stop naming every owner step still to do."""
+    """The pinned snapshot's files, or a stop naming every step still to do."""
     if not revision:
         raise SystemExit(
             f"tts: REVISION is unset. Fetch {REPO_ID}'s {', '.join(FILES)} and set tts.py's "
@@ -83,8 +83,8 @@ def jobs(chapter: dict[str, Any]) -> list[tuple[str, str]]:
 
 def speak(texts: list[str], files: dict[str, Path]) -> list[Any]:
     """Kokoro's audio for each text, from the pinned files only."""
-    # This API was checked against Kokoro's main branch, not the v0.9.4 tag: the pilot checks
-    # the pinned version, and whether misaki loads or downloads en_core_web_sm (unknown).
+    # This API was checked against Kokoro's main branch, not the v0.9.4 tag. Unknown until a
+    # first run: whether v0.9.4 has it, and whether misaki loads or downloads en_core_web_sm.
     os.environ["HF_HUB_OFFLINE"] = "1"  # a file not in the snapshot stops the run
     import numpy as np
     from kokoro import KModel, KPipeline
