@@ -397,3 +397,92 @@ def test_llama_cpp_keeps_each_chunk_s_text_beside_its_id(
     assert outcome.record["output_text"] == reply
     assert "incomplete_output_ids" in outcome.record["flags"]
     assert kinds(outcome.record)[0] == ("marker", "<|channel>thought\n")
+
+
+# --- Compare and a batch run take the answer
+
+
+def same_seed_pair(fetched_root, gemma_tokenizer, first: str, second: str):
+    """Two replies with seed 42, the second under another temperature: Compare's pair."""
+    from tests.test_compare import again_with_seed
+
+    session, _ = chat(fetched_root, gemma_tokenizer, [first, second])
+    session.say("Hello")
+    session.set_setting("temperature", "0.9")
+    again_with_seed(session, 42)
+    result = Commands(session).run("compare", "", quiet)
+    session.close()
+    (pair,) = result["pairs"]
+    return result, pair
+
+
+def test_compare_cuts_where_the_answers_part_counted_from_the_answer(fetched_root, gemma_tokenizer):
+    _, pair = same_seed_pair(
+        fetched_root,
+        gemma_tokenizer,
+        "<|channel>thought\nMade-up reasoning.<channel|>Abcdefgh.",
+        "<|channel>thought\nMade-up reasoning.<channel|>AbcdeXgh.",
+    )
+    assert pair["first_different_char"] == 5
+    assert pair.get("reasoning_differs") is False
+
+
+def test_compare_says_the_reasoning_differs_and_cuts_nothing(fetched_root, gemma_tokenizer):
+    from clarity_chat.cli import format_compare
+    from clarity_chat.web import pair_note
+
+    result, pair = same_seed_pair(
+        fetched_root,
+        gemma_tokenizer,
+        "<|channel>thought\nOne way.<channel|>Made-up answer.",
+        "<|channel>thought\nTwo ways.<channel|>Made-up answer.",
+    )
+    assert pair.get("reasoning_differs") is True
+    assert pair["first_different_char"] is None
+    assert pair_note(pair) == "These replies' reasoning differs."
+    assert format_compare(result).count("These replies' reasoning differs.") == 1
+
+
+def test_compare_on_a_model_with_no_format_gives_today_s_pair(fetched_root, chat_tokenizer):
+    _, pair = same_seed_pair(fetched_root, chat_tokenizer, "Abcdefgh.", "AbcdeXgh.")
+    assert set(pair) == {
+        "seed",
+        "a",
+        "b",
+        "first_different_token",
+        "prefix",
+        "first_different_char",
+    }
+    assert pair["first_different_char"] == 5
+
+
+def test_a_batch_run_writes_the_answers(fetched_root, gemma_tokenizer):
+    from clarity_chat.batch import run_batch
+
+    (fetched_root / "openings.txt").write_text("Hello\n---\nAnd then?\n", encoding="utf-8")
+    profiles = fetched_root / "profiles"
+    chat_profile = (profiles / "chat.toml").read_text(encoding="utf-8")
+    (profiles / "think.toml").write_text(
+        chat_profile.replace("max_tokens = 16", "max_tokens = 200"), encoding="utf-8"
+    )
+    backend = FakeBackend([GEMMA_REPLY, GEMMA_REPLY], tokenizer=gemma_tokenizer)
+    run_dir = fetched_root / "runs" / "run-test"
+    session = Session(
+        fetched_root,
+        backend=backend,
+        logs_dir=run_dir,
+        tokenizer_loader=lambda r, v: gemma_tokenizer,
+    )
+    blind = run_batch(
+        session, "run-test", run_dir, fetched_root / "openings.txt", ["think"], 1, [].append
+    )
+    text = blind.read_text(encoding="utf-8")
+    assert text.count("\n\nMade-up answer.\n\nRating:") == 2
+    assert "Made-up reasoning." not in text and "channel" not in text
+    lines = (run_dir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    turns = [
+        r for r in map(json.loads, lines) if r.get("type") == "turn" and r["role"] == "assistant"
+    ]
+    assert [(t["text"], t["reasoning"]) for t in turns] == [
+        ("Made-up answer.", "Made-up reasoning.")
+    ] * 2
