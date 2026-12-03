@@ -725,6 +725,8 @@ def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
     assert error.startswith("The draft didn't pass the check, so nothing was made: ")
     part = steer_part(raw_view(client).text)
     assert f'id="steer-said" tabindex="-1">! {error}</p>' in part  # state 61
+    alert = re.search(r'<div role="alert">(.*?)</div>', part, re.S)
+    assert alert and "Back to the chat shows it." in alert[1], "the alert doesn't say where"
     assert 'data-action="steer-again" data-args="brief chat">Draft again<' in part
     assert "steer-remake" not in part
     assert part.split('id="steer-text"')[1].split("</textarea>")[0].endswith(DESCRIPTION)

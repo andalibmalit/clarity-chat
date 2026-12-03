@@ -243,7 +243,7 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .steer-steps { margin: 0; padding-left: 22px; font-size: 13px; }
 .steer-steps li[data-state=running] { font-weight: 500; }
 .steer-steps li[data-state=waiting], .steer-state { color: var(--muted); font-variant-numeric: tabular-nums; }
-.steer-end { display: flex; flex-direction: column; gap: 8px; }
+.steer-end, .steer-end > [role="alert"] { display: flex; flex-direction: column; gap: 8px; }
 #steer-said { outline: none; }
 .pairs-own > summary { cursor: pointer; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
 .pairs-own[open] > summary ~ * { margin-bottom: 10px; }
