@@ -1577,15 +1577,17 @@ async function showPanel(name, params, opener) {
   } finally {
     redrawing = false;
   }
-  // Only an edit not yet sent is kept: once sent, the redraw shows the value in use, so a
-  // refused value doesn't stay in the box to be sent again on leaving it.
-  const twin = typing && "unsent" in typing.dataset && $(typing.id);
+  // Kept: a box with an edit not yet sent, or one holding the value in use (selected to type
+  // over, say). Once sent, the redraw shows the value in use, so a refused value doesn't stay
+  // in the box to be sent again on leaving it.
+  const unsent = typing && "unsent" in typing.dataset;
+  const twin = typing && (unsent || typing.value === typing.defaultValue) && $(typing.id);
   if (twin && twin.tagName === typing.tagName && twin.defaultValue === typing.defaultValue) {
     // The value in use hasn't changed, so the box you're typing in goes back in its new
     // copy's place, with the new copy's attributes (waiting or not) and what you typed.
     for (const attr of [...typing.attributes]) if (!twin.hasAttribute(attr.name)) typing.removeAttribute(attr.name);
     for (const attr of [...twin.attributes]) typing.setAttribute(attr.name, attr.value);
-    typing.dataset.unsent = ""; // still unsent, so the next redraw keeps it too
+    if (unsent) typing.dataset.unsent = ""; // still unsent, so the next redraw keeps it too
     twin.replaceWith(typing);
     // The swap used up the browser's change event for what you typed, so Enter or leaving
     // the box would send nothing: marked, the page sends it then (sendTyped).
@@ -1844,7 +1846,6 @@ async function replay(call, button) {
 
 document.addEventListener("input", (event) => {
   if (event.target.closest("#pairs")) pairsChanged();
-  delete event.target.dataset.typed; // a new edit: the browser's change event sends it again
   if (event.target.matches?.("#panel .srow input.num")) event.target.dataset.unsent = ""; // till sendRow
   const slider = event.target.closest('#panel input[type="range"]');
   if (slider) $(slider.dataset.mirror).value = slider.value; // the box follows the slider
@@ -1875,10 +1876,10 @@ document.addEventListener("focusout", sendTyped);
 function sendRow(input) {
   const box = input.type === "range" ? $(input.dataset.mirror) : input;
   delete box.dataset.unsent; // sent (or refused here): a redraw shows the value in use
+  delete box.dataset.typed;
   if (input.getAttribute("aria-disabled") === "true") {
     box.value = box.defaultValue; // it waits: back to the value in use, which a redraw keeps
-    delete box.dataset.typed;
-    showPanel(panelOf.name, panelOf.params);
+    if (panelOf) showPanel(panelOf.name, panelOf.params); // not once Escape has closed it
     return;
   }
   // An empty box (or one a number box can't read) would send /set NAME, which puts the
