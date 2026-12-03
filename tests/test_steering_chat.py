@@ -186,6 +186,29 @@ def test_a_new_strength_sent_during_a_reply_is_refused_until_it_ends(chat):
     assert scales(seen) == [4.0, 2.0]
 
 
+def test_pairs_runs_at_once_during_a_reply_and_answers_before_it_ends(chat):
+    """/pairs only reads files, so the page's Steer a model can check names and files while
+    a reply is written: it runs at once, beside the reply, and answers before it ends."""
+    c, seen = chat
+    c.run("profile", "steered", quiet)
+    during: list[Any] = []
+
+    def meanwhile(event: dict[str, Any]) -> None:
+        if event["event"] == "text" and not during:
+            during.append(c.at_once_now("pairs"))
+            try:
+                during.append(c.run("pairs", "", quiet))
+            except Exception as e:  # a red test fails on its assertion, not on this
+                during.append(e)
+            during.append(c.reply_running())  # answered while the reply is still written
+
+    c.run("say", "Hi", meanwhile)
+    at_once, answer, unfinished = during
+    assert at_once is True, "/pairs waits behind the reply"
+    assert isinstance(answer, dict), f"/pairs during a reply: {answer!r}"
+    assert unfinished
+
+
 def test_a_new_strength_that_cant_start_leaves_the_old_one_running(chat):
     c, seen = chat
     c.run("profile", "steered", quiet)

@@ -179,6 +179,86 @@ def test_a_redraw_while_you_type_a_strength_keeps_what_you_typed(steered_chat, p
     assert scales(seen) == [4.0, 2.0]
 
 
+def type_over_the_strength(page, text: str) -> None:
+    """Select the strength box's value and type `text` over it, as a person would."""
+    page.click(f"{ROW} #set-steering_scale")
+    page.evaluate("document.getElementById('set-steering_scale').select()")
+    page.keyboard.type(text)
+
+
+def redraw_the_panel(page) -> None:
+    """Redraw the open panel, as a status event does, and wait until the new view lands."""
+    page.evaluate("document.querySelector('#panel .body').dataset.before = ''")
+    page.evaluate("clarity.refresh()")
+    drawn = "document.querySelector('#panel .body')?.dataset.before === undefined"
+    until(page, lambda: page.evaluate(drawn), what="the panel drawn again")
+
+
+def test_enter_after_a_redraw_sends_the_whole_value_you_typed(steered_chat, page):
+    """You type the whole new strength, a redraw lands, and you press Enter: the strength
+    you typed is sent, as it would be with no redraw between."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    type_over_the_strength(page, "2")
+    redraw_the_panel(page)
+    settled(page)
+    assert scales(seen) == [4.0], "the redraw sent what you'd typed"
+    assert page.input_value(f"{ROW} #set-steering_scale") == "2"
+    page.keyboard.press("Enter")
+    until(page, lambda: len(scales(seen)) > 1, what="a /set from Enter after the redraw")
+    settled(page)
+    assert scales(seen) == [4.0, 2.0]
+
+
+def test_a_reply_that_starts_while_you_type_makes_the_box_wait(steered_chat, page, monkeypatch):
+    """A reply started meanwhile (from another tab, say) redraws the panel while you type:
+    the box keeps what you typed but waits as every row does, and Enter sends nothing."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    gate = threading.Event()
+    stream = llama_cpp.httpx.stream
+
+    def held(*args, **kwargs):  # the reply waits here until the test lets it go
+        gate.wait(30)
+        return stream(*args, **kwargs)
+
+    monkeypatch.setattr(llama_cpp.httpx, "stream", held)
+    try:
+        type_over_the_strength(page, "2")
+        page.evaluate("() => { clarity.command('say', 'Hi'); }")
+        page.wait_for_selector("#panel .waits")
+        box = f"{ROW} #set-steering_scale"
+        assert page.get_attribute(box, "aria-disabled") == "true", "the kept box doesn't wait"
+        assert not page.is_editable(box)
+        assert page.evaluate("document.activeElement.id") == "set-steering_scale"
+        page.keyboard.press("Enter")
+        assert scales(seen) == [4.0], "Enter started the model again during the reply"
+    finally:
+        gate.set()
+    page.wait_for_selector("#panel .waits", state="detached", timeout=20_000)
+    page.wait_for_selector(FACTS)
+    settled(page)
+    assert steering_fact(page) == "steered ×4.0"
+    assert scales(seen) == [4.0], "a strength typed while the row waited was sent after it"
+
+
+def test_a_new_value_in_use_while_you_type_replaces_the_box(steered_chat, page):
+    """The value in use changes while you type (Reset all or another tab, say): the box
+    shows the new value, not your text, and the redraw sends nothing of what you'd typed."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    type_over_the_strength(page, "2")
+    page.evaluate("() => { clarity.command('set', 'steering_scale 3.0'); }")
+    until(page, lambda: scales(seen) == [4.0, 3.0], what="the model started at 3.0")
+    box = f"{ROW} #set-steering_scale"
+    settled(page)
+    assert page.input_value(box) == "3.0", "the box kept your text over the new value in use"
+    assert scales(seen) == [4.0, 3.0]
+
+
 def test_during_a_reply_strength_waits_and_a_change_applies_after_it(
     steered_chat, page, monkeypatch
 ):
