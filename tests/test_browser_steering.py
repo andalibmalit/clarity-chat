@@ -430,6 +430,21 @@ def test_typing_more_after_a_redraw_then_leaving_starts_the_model_once(steered_c
     assert scales(seen) == [4.0, 2.5]
 
 
+# What a failure needs to say about the strength box: whether it's the element selected
+# during the reply, still waiting (readonly), or one of two with its ID.
+THE_BOX = """() => {
+  const box = document.activeElement;
+  return {
+    focused: box.id,
+    kept: box.selectedDuringTheReply === true,
+    readOnly: box.readOnly,
+    value: box.value,
+    attributes: [...box.attributes].map((a) => `${a.name}=${a.value}`),
+    withItsId: document.querySelectorAll(`[id="${box.id}"]`).length,
+  };
+}"""
+
+
 def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat, page, monkeypatch):
     """As a person does it: send a message; while the reply is written, click the strength
     box, which waits, and select its value with the keyboard; the reply ends with a failed
@@ -447,6 +462,7 @@ def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat,
         page.keyboard.press("ControlOrMeta+a")
         # A number box doesn't let a script read its selection, so the outcome below is the test.
         assert page.evaluate("document.activeElement.id") == "set-steering_scale"
+        page.evaluate("document.activeElement.selectedDuringTheReply = true")
     finally:
         gate.set()
     page.wait_for_selector("#panel .waits", state="detached", timeout=20_000)
@@ -454,6 +470,8 @@ def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat,
     settled(page)
     assert page.evaluate("document.activeElement.id") == "set-steering_scale"
     page.keyboard.type("2")
-    assert page.input_value(box) == "2", "the reply's end lost the selection"
+    assert page.input_value(box) == "2", (
+        f"the reply's end lost the selection; {page.evaluate(THE_BOX)}"
+    )
     enter_sends(page, seen)
     assert scales(seen) == [4.0, 2.0]
