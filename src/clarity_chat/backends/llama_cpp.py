@@ -1204,8 +1204,9 @@ class LlamaCppBackend:
                 "llama-server's stream ended without a final response.", partial("none", [])
             )
 
-        gs = final.get("generation_settings", {})
-        timings = final.get("timings", {})
+        # Untrusted input: a value that's null or not a table fails its checks below.
+        gs, timings = final.get("generation_settings"), final.get("timings")
+        gs, timings = (v if isinstance(v, dict) else {} for v in (gs, timings))
         checks = check_generation_settings(request, gs)
         checks["tokens_evaluated"] = {
             "ok": final.get("tokens_evaluated") == len(token_ids),
@@ -1224,7 +1225,7 @@ class LlamaCppBackend:
         if exit_code is not None:
             checks["server_running"]["exit_code"] = exit_code
         checks["n_ctx"] = self.check_n_ctx(running=exit_code is None)
-        if "prompt" not in final:  # the session compares a reported prompt with its own
+        if final.get("prompt") is None:  # the session compares a reported prompt with its own
             checks["prompt_echo"] = {"ok": False, "server": None}
         if banned:  # the reply and the list are in the same record, so only ok is logged
             checks["suppress_tokens"] = {"ok": not set(ids) & set(banned)}
