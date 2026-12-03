@@ -4,7 +4,9 @@ reports another one, and the reply is kept. Made-up text only."""
 from __future__ import annotations
 
 import json
+import threading
 
+import httpx
 import pytest
 
 from clarity_chat.backends import llama_cpp
@@ -100,11 +102,20 @@ class StaysUp:
 
 
 class RunningServer(ExitedServer):
-    """A server whose process is running before and after the reply."""
+    """A server whose process is running before and after the reply, and whose /props
+    reports the size it was started with, or raises `props_raises`."""
 
     def __init__(self) -> None:
         super().__init__()
         self.proc = StaysUp()
+        self.props_raises: BaseException | None = None
+        self.props_reads = 0
+
+    def get_props(self) -> dict:
+        self.props_reads += 1
+        if self.props_raises is not None:
+            raise self.props_raises
+        return {"default_generation_settings": {"n_ctx": self.config.ctx_size}}
 
 
 def backend_with(monkeypatch, root, final: dict) -> tuple[LlamaCppBackend, list[dict]]:
@@ -170,6 +181,29 @@ def test_tokens_evaluated_fails_unless_it_is_the_prompts_length(monkeypatch, roo
     assert "check_failed:tokens_evaluated" in result.flags
 
 
+def test_a_ctrl_c_while_props_is_read_is_a_failed_check_not_a_lost_reply(monkeypatch, root):
+    backend, _ = backend_with(monkeypatch, root, whole_final(build_request([1, 2], SETTINGS, [])))
+    assert isinstance(backend.server, RunningServer)
+    backend.server.props_raises = KeyboardInterrupt()
+    result = backend.complete([1, 2], SETTINGS, [])
+    assert result.text == "Hi"
+    check = result.checks.get("n_ctx") or {}
+    assert (check.get("ok"), check.get("asked"), check.get("server")) == (False, 8192, None)
+    assert check.get("error")
+
+
+def test_a_call_cancelled_during_the_reply_reads_no_context_size(monkeypatch, root):
+    backend, _ = backend_with(monkeypatch, root, whole_final(build_request([1, 2], SETTINGS, [])))
+    cancel = threading.Event()
+    result = backend.complete(
+        [1, 2], SETTINGS, [], on_text=lambda text: cancel.set(), cancel=cancel
+    )
+    assert (result.stop_type, result.text) == ("cancelled", "Hi")
+    assert isinstance(backend.server, RunningServer)
+    assert backend.server.props_reads == 0
+    assert "n_ctx" not in result.checks
+
+
 def test_a_replay_sends_the_logged_request_not_todays(monkeypatch, root):
     """A logged request whose neutral values differ from today's table, one changed and one
     absent, is sent as logged, with the prompt and without its steering key."""
@@ -223,3 +257,51 @@ def test_a_plain_call_on_the_fake_server_fails_no_check(llama):
     record = session.say("Hello there").record
     assert [f for f in record["flags"] if f.startswith("check_failed")] == []
     assert record["checks"]["prompt_echo"] == {"ok": True}
+
+
+# --- the context size, read from /props after each call ---
+
+
+def after_the_reply(seen: dict) -> list[str]:
+    """The endpoints asked after the last reply's stream."""
+    reads = seen["reads"]
+    return reads[len(reads) - reads[::-1].index("/completion") :]
+
+
+def test_a_plain_call_reads_the_context_size_once_after_the_reply(llama):
+    session, seen = llama
+    record = session.say("Hello there").record
+    assert record["checks"].get("n_ctx") == {"ok": True, "asked": 8192, "server": 8192}
+    assert after_the_reply(seen) == ["/props"]
+
+
+def test_a_server_at_another_context_size_fails_the_check(llama):
+    session, seen = llama
+
+    def smaller(found: dict) -> dict:
+        found["default_generation_settings"]["n_ctx"] = 4096
+        return found
+
+    seen["props"] = smaller
+    record = session.say("Hello there").record
+    assert record["checks"].get("n_ctx") == {"ok": False, "asked": 8192, "server": 4096}
+    assert "check_failed:n_ctx" in record["flags"]
+
+
+@pytest.mark.parametrize(
+    "props",
+    [
+        lambda found: {},  # no size in it
+        lambda found: (_ for _ in ()).throw(httpx.ConnectError("refused")),
+    ],
+    ids=["no size", "can't be read"],
+)
+def test_props_without_a_size_or_unread_fails_the_check_and_keeps_the_reply(llama, props):
+    session, seen = llama
+    seen["props"] = props
+    record = session.say("Hello there").record
+    check = record["checks"].get("n_ctx") or {}
+    assert (check.get("ok"), check.get("asked"), check.get("server")) == (False, 8192, None)
+    assert check.get("error")
+    assert "check_failed:n_ctx" in record["flags"]
+    assert record["output_text"] == " ok"

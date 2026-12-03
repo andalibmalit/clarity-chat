@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from clarity_chat.backends import BackendError
@@ -225,6 +227,7 @@ class ExitedServer:
     url = "http://127.0.0.1:1"
     headers = {"Authorization": "Bearer test-key"}
     steering = None  # started unsteered
+    config = SimpleNamespace(ctx_size=8192)
 
     def __init__(self) -> None:
         self.proc = ExitsAfterSending()
@@ -262,6 +265,9 @@ def test_a_server_gone_after_the_reply_is_a_failed_check_not_a_lost_reply(monkey
     assert result.text == "Hi"
     assert result.checks["server_running"] == {"ok": False, "exit_code": 1}
     assert "check_failed:server_running" in result.flags
+    # The context size isn't read from a server that has stopped: that check fails too.
+    assert result.checks.get("n_ctx") == {"ok": False, "asked": 8192, "server": None}
+    assert "check_failed:n_ctx" in result.flags
 
 
 def test_a_malformed_stream_chunk_is_a_backend_error_with_the_partial_reply(monkeypatch, root):

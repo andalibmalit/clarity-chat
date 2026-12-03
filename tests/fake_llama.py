@@ -245,7 +245,9 @@ def fake_llama(
     A start whose argv has a control vector has `vector_lines` in `seen["cvec"]`'s mode
     ("loads" unless set) in place of `LOADED`, then `seen["after"]` if a test set it, and calls
     `seen["during_start"]` if a test set it. Each start's argv is in `seen["argv"]`.
-    `seen["final"]`, if a test sets it, is called with each reply's final chunk to change it."""
+    `seen["final"]`, if a test sets it, is called with each reply's final chunk to change it,
+    and `seen["props"]` with what /props would return, to return what it does instead (or
+    raise). `seen["reads"]` lists the endpoints asked, in order."""
     import json
 
     from clarity_chat.profiles import load_server_config
@@ -254,7 +256,13 @@ def fake_llama(
     pinned = load_server_config(root).llama_cpp_commit
 
     queue = list(replies or [])
-    seen: dict[str, Any] = {"procs": [], "requests": [], "replies": queue, "argv": []}
+    seen: dict[str, Any] = {
+        "procs": [],
+        "requests": [],
+        "replies": queue,
+        "argv": [],
+        "reads": [],
+    }
 
     def launch(self, argv: list[str], env: dict[str, str]) -> None:
         printed = startups[self.gguf.parent.name]  # or a function of the size
@@ -271,14 +279,17 @@ def fake_llama(
         return None
 
     def props(self) -> dict[str, Any]:
-        return {
+        seen["reads"].append("/props")
+        found = {
             "model_path": str(self.gguf),
             "default_generation_settings": {"n_ctx": self.config.ctx_size},
             "build_info": "b1-" + self.config.llama_cpp_commit[:7],
         }
+        return seen["props"](found) if seen.get("props") else found
 
     def stream(method, url, headers, json, **kwargs):  # noqa: A002 (httpx's own name)
         seen["requests"].append(json)
+        seen["reads"].append("/completion")
         text = queue.pop(0) if queue else " ok"
         ids = [*tokenizer.encode(text), tokenizer.tok.eos_token_id]
         final = {
