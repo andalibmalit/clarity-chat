@@ -17,7 +17,14 @@ from clarity_chat.models import lock_entry, source_weights, write_lock_entry
 from clarity_chat.profiles import ConfigError, load_models
 from clarity_chat.setup import GIB, SIZES, Mac
 from tests.fakes import FakeRunner
-from tests.test_setup import MAC, Says, done_root, made, question
+from tests.test_setup import (
+    MAC,
+    Says,
+    done_root,
+    made,
+    made_up_cmake,  # noqa: F401  autouse: a made-up cmake, as CI syncs none
+    question,
+)
 
 OFFICIAL = "gemma-4-e4b-official"  # one click's maker, under a made-up repo
 OFFICIAL_ENTRY = f"""
