@@ -240,7 +240,7 @@ def measure(call: dict[str, Any], model: Any, backend: str | None) -> dict[str, 
     logprobs = call.get("logprobs")
     output = call["output_ids"]
     if backend != "transformers":
-        why = "llama.cpp calls have no logged probabilities yet (they come in v0.4.0)"
+        why = "llama.cpp calls have no logged probabilities: they're logged on Transformers only"
     elif not logprobs:
         why = "the call has no logprobs; the measured part needs them on (/set logprobs 5)"
     elif "tokens" not in logprobs:

@@ -574,7 +574,7 @@ def check_backend_settings(
     if backend == "llama.cpp" and resolved["logprobs"].value > 0:
         raise ConfigError(
             f"{where}: logprobs is {resolved['logprobs'].value}, but token probabilities run "
-            "on the Transformers backend for now; llama.cpp's come in v0.4.0."
+            "on the Transformers backend only."
         )
 
 

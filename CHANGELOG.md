@@ -11,9 +11,12 @@ Two headings are Clarity's own, used when they apply:
 ### Added
 - A quantized model file is flagged where you choose a profile. `models.toml` takes `quantization` on a `gguf` entry, and `as_released = true` beside it when that's the format the maker released. The picker and `clarity profiles` head Gemma 4 E4B "quantized (Q4_0)", with "Its weights differ from the official release." under it; each call's record logs the keys in `model`, and `/profiles` rows carry them.
 
-### Fixed
-- The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. The reference lists the ten fields llama-server doesn't report.
+### Changed
 - Each llama.cpp call checks the server's context size again. After the reply, Clarity reads `/props` and logs the `n_ctx` check: the size the server was started with and the one it reports. A different size, none, or a `/props` that can't be read fails it, and the reply is kept.
+
+### Fixed
+- The refusal of token probabilities on a llama.cpp profile, and the recompute check's reason for a llama.cpp call, no longer promise them in v0.4.0, a past release. They say token probabilities run on the Transformers backend only; the roadmap gives llama.cpp's their release.
+- The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. The reference lists the ten fields llama-server doesn't report.
 
 ## [0.4.9] - 2026-12-02
 
