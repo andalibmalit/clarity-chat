@@ -469,6 +469,13 @@ WATCH_THE_BOX = """() => {
 }"""
 
 
+def typed_after_refocus(page) -> str:
+    """Take the focus off the strength box and put it back, then type 2: what the box holds."""
+    page.evaluate("() => { const b = document.activeElement; b.blur(); b.focus(); }")
+    page.keyboard.type("2")
+    return page.input_value(f"{ROW} #set-steering_scale")
+
+
 def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat, page, monkeypatch):
     """As a person does it: send a message; while the reply is written, click the strength
     box, which waits, and select its value with the keyboard; the reply ends with a failed
@@ -499,7 +506,8 @@ def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat,
     settled(page)
     assert page.input_value(box) == "2", (
         f"the reply's end lost the selection; right after the key: {typed};"
-        f" {page.evaluate(THE_BOX)}"
+        f" {page.evaluate(THE_BOX)}; after blur and focus, typing 2 gives"
+        f" {typed_after_refocus(page)}"
     )
     enter_sends(page, seen)
     assert scales(seen) == [4.0, 2.0]
