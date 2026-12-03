@@ -128,12 +128,12 @@ def test_a_record_over_the_limit_isn_t_read(session, monkeypatch):
     assert call.get("vector_made_on") == {"unknown": f"{RECORD} is over 64 MB"}
 
 
-def test_a_record_linked_from_outside_the_project_is_never_read(session, tmp_path):
+def test_a_record_linked_from_outside_the_project_is_never_read(session, tmp_path_factory):
     """The record gets the vector's own check: inside the project folder after links."""
     if os.name == "nt":
         pytest.skip("symlinks need privileges on Windows")
-    outside = tmp_path / "outside.json"  # a record that would name a maker, were it read
-    outside.write_text(json.dumps(made(session)), encoding="utf-8")
+    outside = tmp_path_factory.mktemp("elsewhere") / "outside.json"  # root is tmp_path
+    outside.write_text(json.dumps(made(session)), encoding="utf-8")  # it names a maker
     (session.root / RECORD).symlink_to(outside)
     call = steered_call(session, steered(session.root))
     assert call.get("vector_made_on") == {"unknown": f"{RECORD} is outside the project folder"}

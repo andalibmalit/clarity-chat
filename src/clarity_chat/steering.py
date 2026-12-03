@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import struct
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from clarity_chat.backends import BackendError
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import ConfigError, steering_path
 
 if TYPE_CHECKING:
     import numpy as np
@@ -146,15 +147,29 @@ def made_on(root: Path, file: str, sha256: str) -> dict[str, Any]:
     """What a vector was made on, from the record `clarity vector make` wrote beside it: the
     record's path, and the maker's model entry and backend. `{"unknown": reason}` when there's
     no record, it's another vector's, or it can't be read. Read as a file Clarity didn't write:
-    up to a size, and checked for the fields it uses."""
+    inside the project folder after links, a regular file, up to a size, and checked for the
+    fields it uses."""
     record = Path(file).with_suffix(".json").as_posix()
-    try:
-        with (root / record).open("rb") as f:
-            data = f.read(RECORD_BYTES + 1)
+    try:  # the vector's own check: the record may be a link out of the project
+        steering_path(root, record, record)
+    except ConfigError:
+        return {"unknown": f"{record} is outside the project folder"}
+    path, not_file = root / record, {"unknown": f"{record} isn't a regular file"}
+    try:  # O_NONBLOCK: a FIFO opens at once, and fstat refuses it
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
     except FileNotFoundError:
         return {"unknown": f"no record beside the vector ({record}); another tool may have made it"}
     except (OSError, ValueError) as e:  # ValueError: a NUL in the path
+        return not_file if path.is_dir() else {"unknown": f"{record} can't be read: {e}"}
+    try:  # Windows won't open a folder (above); POSIX opens it and fstat says what it is
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return not_file
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            data = f.read(RECORD_BYTES + 1)
+    except OSError as e:
         return {"unknown": f"{record} can't be read: {e}"}
+    finally:
+        os.close(fd)
     if len(data) > RECORD_BYTES:
         return {"unknown": f"{record} is over 64 MB"}
     try:
