@@ -183,6 +183,18 @@ def test_replay_neither_compares_nor_copies_it(session):
     assert replay["differences"] == {}
 
 
+def test_replay_doesn_t_read_the_record(session, monkeypatch):
+    """The record can be 64 MB, and replay uses nothing from it."""
+    write_record(session, made(session))
+    call = steered_call(session, steered(session.root))
+    read: list[str] = []
+    monkeypatch.setattr(steering, "made_on", lambda root, file, sha256: read.append(file) or {})
+    session.backend.replies.append(call["output_text"])
+    replay = session.replay(session.conversation.log.path, call["call_id"])
+    assert replay["identical"]
+    assert read == []
+
+
 # --- the line under the reply
 
 
