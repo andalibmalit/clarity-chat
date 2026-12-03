@@ -441,7 +441,31 @@ THE_BOX = """() => {
     value: box.value,
     attributes: [...box.attributes].map((a) => `${a.name}=${a.value}`),
     withItsId: document.querySelectorAll(`[id="${box.id}"]`).length,
+    events: window.boxEvents,
   };
+}"""
+
+# Logs, from now on, each key and input event on the focused box (with the value then and
+# whether the page cancelled it) and each change the page makes to the panel's nodes.
+WATCH_THE_BOX = """() => {
+  const log = (window.boxEvents = []);
+  const box = document.activeElement;
+  for (const type of ["keydown", "beforeinput", "input", "keyup"]) {
+    box.addEventListener(type, (event) => {
+      log.push(`${type} ${event.key || event.inputType || ""} -> ${box.value}`);
+    });
+    window.addEventListener(type, (event) => {
+      if (event.defaultPrevented) log.push(`${type} cancelled`);
+    });
+  }
+  new MutationObserver((changes) => {
+    for (const c of changes) {
+      const on = c.target.id || c.target.className;
+      log.push(`panel ${c.type} ${c.attributeName || ""} on ${on}`);
+    }
+  }).observe(document.getElementById("panel"), {
+    childList: true, subtree: true, attributes: true
+  });
 }"""
 
 
@@ -469,9 +493,13 @@ def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat,
     page.wait_for_selector(f"{FACTS} .warn")
     settled(page)
     assert page.evaluate("document.activeElement.id") == "set-steering_scale"
+    page.evaluate(WATCH_THE_BOX)
     page.keyboard.type("2")
+    typed = page.evaluate("document.activeElement.value")
+    settled(page)
     assert page.input_value(box) == "2", (
-        f"the reply's end lost the selection; {page.evaluate(THE_BOX)}"
+        f"the reply's end lost the selection; right after the key: {typed};"
+        f" {page.evaluate(THE_BOX)}"
     )
     enter_sends(page, seen)
     assert scales(seen) == [4.0, 2.0]
