@@ -1,5 +1,5 @@
 """A quantized model file is flagged: models.toml's `quantization` and `as_released` keys, in
-the record, in /profiles, the picker and `clarity profiles`. Made-up models only."""
+the record, in /profiles' rows, the picker and /profiles in a terminal chat. Made-up models only."""
 
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def test_the_keys_take_one_line_of_text_and_true(root, keys):
     )
 
 
-# --- /profiles, the picker and `clarity profiles` ---
+# --- /profiles' rows, the picker and /profiles in a terminal chat ---
 
 
 def test_a_quantized_model_is_flagged_where_a_profile_is_chosen(client):

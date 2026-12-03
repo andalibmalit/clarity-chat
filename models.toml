@@ -15,8 +15,9 @@
 # weights_sha256:    with `weights`: the file's sha256, checked before the converter
 #                    loads it. A mismatch stops the fetch.
 # quantization:      gguf route, optional: the file's own name for its weights' format,
-#                    such as "Q4_0". The picker and `clarity profiles` flag the model with
-#                    it, and every call logs it. Clarity doesn't read it from the file.
+#                    such as "Q4_0". The picker and `/profiles` in a terminal chat flag
+#                    the model with it, and every call logs it. Clarity doesn't read it
+#                    from the file.
 # as_released = true: with `quantization`: the file is in the format its maker released,
 #                    so it isn't flagged as differing from the official weights.
 # Revisions are full commit hashes, so a name always means the same files.
