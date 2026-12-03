@@ -16,7 +16,7 @@ import secrets
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -730,6 +730,7 @@ class Session:
         Transformers, the GGUF's three facts and llama-server's rules on llama.cpp. Returns
         it and the blocks it steers. The caller has checked `file` is inside the project."""
         vector = steering.load(self.root / file, sha256)
+        vector = replace(vector, made_on=steering.made_on(self.root, file, vector.sha256))
         if backend == "transformers":
             return vector, steering.check(vector, model_config(weights), layers)
         config = steering.file_config(steering.model_file(weights), vector.model_hint)
@@ -2105,6 +2106,7 @@ class Session:
         call_id = new_id("call")
         settings, seed_drawn = self.resolve_settings(conversation.settings, seed)
         values = {name: s.value for name, s in settings.items()}
+        steer = self.steering_for(profile, values)
         record: dict[str, Any] = {
             "type": "call",
             "conversation_id": conversation.conversation_id,
@@ -2146,6 +2148,8 @@ class Session:
             "client": client_git(),
             "n_ctx": self.backend.n_ctx,
             "stop": profile.stop,
+            # Outside `request`, which replay compares: older steered calls replay as before.
+            **({"vector_made_on": steer.vector.made_on} if steer is not None else {}),
         }
         warnings: list[str] = []
         try:
@@ -2208,7 +2212,7 @@ class Session:
                     profile.stop,
                     on_text=on_text,
                     cancel=cancel,
-                    steering=self.steering_for(profile, values),
+                    steering=steer,
                 )
             if result.stop_type == "cancelled" and not result.token_ids:
                 raise CancelledBeforeReply("Stopped before the reply started.", result)

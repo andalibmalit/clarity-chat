@@ -447,6 +447,8 @@ The context size comes from the profile's `ctx_size` or `server.toml` here too, 
 
 On the page, open the Clarity menu and choose **Steer a model**. Describe the behaviour in the box at the top, then press **Steer**. Clarity drafts with `gemma-4-e4b` when it's listed, and names the pairs from the description's first words, adding `-2` when that name is used; **Draft with** picks another drafter, and **Change** another name or profile to steer. The line under Steer says the files it writes and, with a chat open, that it ends that chat, which stays in Chats. If something is missing, a list says what and gives the commands to run, and Steer waits. While it runs, the page lists the steps and shows the draft as it's written, and **Stop** stops the draft with nothing saved, or the make with the pairs saved. After a draft that fails the check, **Draft again** writes the reply again and goes on from it. To fix the draft yourself, press **Back to the chat** to see it, copy it into **Write or edit pairs yourself**, then save it and use **Make** under it. In the terminal, `/steer NAME TARGET` goes on from the saved file to the steered chat. After a stopped make, **Make the vector and open the chat** goes on from the saved pairs. When it's done, the page returns to the steered chat with a notice; **Read the pairs** opens the file.
 
+The vector is made on the official weights and the chat runs the Q4_0 file, so a line under each steered reply says the vector was made on `gemma-4-e4b-official`, not on this model's weights.
+
 The steered profile's strength is 1.0. Useful strengths are a narrow band: in one test on Gemma, strength 2 already broke some replies into fragments.
 
 For `gemma-4-e4b`, the vector is made on the official weights and added to the Q4_0 file that profile runs. In one test the two followed a vector alike on the first token only ([the test](#make-a-steering-vector)); compare replies to see how it does. To steer the official weights instead, name `gemma-4-e4b-official` as the target: it holds about 15 GB on the GPU for the whole chat.
@@ -516,7 +518,7 @@ A steering vector nudges a model's replies in a direction, such as calm rather t
 
 To steer only some of the vector's blocks, add `layers = [10, 11]` to the table. Block 0 can't be steered ([why](reference.md#steering-vectors)).
 
-Each steered reply logs the vector's file, sha256, scale and blocks, and replays steered. `/replay` in a chat on llama.cpp runs a call only at the steering its model runs, and says which strength to set if that's the difference. From the terminal, `clarity replay LOG CALL_ID` starts llama-server with the call's own vector, strength and blocks. In a notebook, apply the same steering to a Transformers model with `clarity_chat.steering` before recomputing or reading activations:
+Each steered reply logs the vector's file, sha256, scale and blocks, and replays steered. It also logs the model the vector was made on, from the record `clarity vector make` wrote beside it, or why that isn't known; when it isn't the model that answered, a line under the reply says so. `/replay` in a chat on llama.cpp runs a call only at the steering its model runs, and says which strength to set if that's the difference. From the terminal, `clarity replay LOG CALL_ID` starts llama-server with the call's own vector, strength and blocks. In a notebook, apply the same steering to a Transformers model with `clarity_chat.steering` before recomputing or reading activations:
 
 ```python
 from pathlib import Path

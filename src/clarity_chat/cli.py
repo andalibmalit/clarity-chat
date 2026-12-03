@@ -583,6 +583,16 @@ def format_status(record: dict[str, Any], steerable: bool) -> str:
     return "[" + " · ".join(parts) + "]"
 
 
+def made_elsewhere(call: dict[str, Any]) -> str | None:
+    """The line under a steered reply whose vector was made on another model entry than the
+    one that answered, from the call's record. None when they match or the maker is unknown."""
+    made = call.get("vector_made_on")
+    maker = made.get("model") if isinstance(made, dict) else None
+    if not isinstance(maker, str) or maker == (call.get("model") or {}).get("name"):
+        return None
+    return f"steered with a vector made on {visible_controls(maker)}, not on this model's weights"
+
+
 def short(value: Any, width: int = 70) -> str:
     text = repr(value)
     return text if len(text) <= width else text[: width - 1] + "…"
@@ -909,6 +919,8 @@ class ChatLoop:
             self.write(f"! {warning}\n")
         if result["call"].get("flags"):
             self.write("! flags: " + ", ".join(result["call"]["flags"]) + "\n")
+        if line := made_elsewhere(result["call"]):
+            self.write(f"! {line}\n")
         conversation = self.session.conversation
         steerable = conversation is not None and conversation.profile.steering is not None
         self.write(format_status(result["call"], steerable) + "\n")

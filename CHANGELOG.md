@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Added
 - A quantized model file is flagged where you choose a profile. `models.toml` takes `quantization` on a `gguf` entry, and `as_released = true` beside it when that's the format the maker released. The picker and `clarity profiles` head Gemma 4 E4B "quantized (Q4_0)", with "Its weights differ from the official release." under it; each call's record logs the keys in `model`, and `/profiles` rows carry them.
+- A steered call logs the model its vector was made on, as `vector_made_on`, from the record `clarity vector make` wrote beside the vector; a vector without its record logs why that isn't known. When that model isn't the one that answered, as with one click's vector on Gemma's Q4_0 file, a line under the reply says so, in the terminal and on the page.
 
 ### Changed
 - Each llama.cpp call checks the server's context size again. After the reply, Clarity reads `/props` and logs the `n_ctx` check: the size the server was started with and the one it reports. A different size, none, or a `/props` that can't be read fails it, and the reply is kept.

@@ -50,7 +50,7 @@ from starlette.types import Message, Receive, Scope, Send
 from clarity_chat import maker
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
-from clarity_chat.cli import visible_controls
+from clarity_chat.cli import made_elsewhere, visible_controls
 from clarity_chat.commands import (
     CALL_ID,
     COMMANDS,
@@ -858,6 +858,8 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
             {"text": f"! {len(checks)} {noun} failed: {', '.join(checks)}", "details": True}
         )
     warn += [{"text": f"! {w}", "details": False} for w in call.get("warnings") or []]
+    if line := made_elsewhere(call):
+        warn.append({"text": f"! {line}", "details": False})
     return {
         "plain": plain,
         "context_full": "context_full" in flags,

@@ -18,6 +18,7 @@ the three facts `check` needs on llama.cpp.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import struct
@@ -38,6 +39,7 @@ MAX_TENSORS = 1024
 MAX_KEYS = 1024
 MAX_WIDTH = 1024 * 1024
 MODEL_HEADER = 1024 * 1024  # The sizes are among the first 20 keys of every shipped model
+RECORD_BYTES = 64 * 1024 * 1024  # a make's record holds its pairs (up to 4 MB) and prompts
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,7 @@ class Vector:
     directions: dict[int, np.ndarray]  # block number: float32 values, all the same length
     model_hint: str | None  # the model type the vector was made for, if the file says
     identity: tuple[int, ...] = ()  # file_identity when read: llama.cpp's start check
+    made_on: dict[str, Any] | None = None  # made_on's answer, for a profile's vector
 
     @property
     def width(self) -> int:
@@ -137,6 +140,34 @@ def load(path: Path, sha256: str | None) -> Vector:
     except (struct.error, IndexError, ValueError, UnicodeDecodeError, OverflowError) as e:
         raise ConfigError(f"{path} isn't a control-vector GGUF ({e}).") from None
     return Vector(path, actual, directions, model_hint, file_identity(st))
+
+
+def made_on(root: Path, file: str, sha256: str) -> dict[str, Any]:
+    """What a vector was made on, from the record `clarity vector make` wrote beside it: the
+    record's path, and the maker's model entry and backend. `{"unknown": reason}` when there's
+    no record, it's another vector's, or it can't be read. Read as a file Clarity didn't write:
+    up to a size, and checked for the fields it uses."""
+    record = Path(file).with_suffix(".json").as_posix()
+    try:
+        with (root / record).open("rb") as f:
+            data = f.read(RECORD_BYTES + 1)
+    except FileNotFoundError:
+        return {"unknown": f"no record beside the vector ({record}); another tool may have made it"}
+    except (OSError, ValueError) as e:  # ValueError: a NUL in the path
+        return {"unknown": f"{record} can't be read: {e}"}
+    if len(data) > RECORD_BYTES:
+        return {"unknown": f"{record} is over 64 MB"}
+    try:
+        made = json.loads(data)
+        digest, backend = made["vector"]["sha256"], made["backend"]
+        model, name = backend["model"]["name"], backend["backend"]
+    except (ValueError, KeyError, TypeError, RecursionError):  # a decode error is a ValueError
+        model = name = digest = None
+    if not (isinstance(model, str) and isinstance(name, str) and isinstance(digest, str)):
+        return {"unknown": f"{record} isn't a record clarity vector make writes"}
+    if digest != sha256:
+        return {"unknown": f"{record} is the record of another vector"}
+    return {"record": record, "model": model, "backend": name}
 
 
 class ModelFile(NamedTuple):
