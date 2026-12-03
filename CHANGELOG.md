@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. The reference lists the ten fields llama-server doesn't report.
+
 ## [0.4.9] - 2026-12-02
 
 Live tests on an M2 Max (macOS), 2026-12-02, every tier at commit `1b84bea` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 267 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 36 passed, `-m olmo` 14 passed and `-m llama` 5 passed.

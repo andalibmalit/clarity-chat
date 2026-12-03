@@ -96,7 +96,7 @@ def test_a_failed_check_comes_first(chat):
     fragment = details(client, call["call_id"])
     line = (
         "! 1 check failed: settings_echo. "
-        "A value Clarity sent didn’t come back unchanged from the server."
+        "A value Clarity sent came back changed from the server, or didn’t come back."
     )
     assert line in fragment and fragment.index(line) < fragment.index("Stopped")
     assert "1 check failed" in fragment.split("</summary>")[1]

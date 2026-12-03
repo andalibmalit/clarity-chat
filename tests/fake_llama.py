@@ -249,7 +249,7 @@ def fake_llama(
     import json
 
     from clarity_chat.profiles import load_server_config
-    from tests.test_llama_cpp import echoed
+    from tests.fakes import echoed
 
     pinned = load_server_config(root).llama_cpp_commit
 

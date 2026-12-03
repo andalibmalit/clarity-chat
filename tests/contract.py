@@ -28,12 +28,7 @@ CANCELLED = frozenset({"cancelled"})
 
 # Where FakeBackend may differ from llama.cpp's record, why, and in which scenarios. Each
 # entry must still be a real difference in each scenario it names, so none goes stale.
-FAKE_DIFFERS: Allowances = {
-    ("keys", "generation_settings"): (
-        "llama-server's own echo; the fake echoes what was sent",
-        REPLIED,
-    ),
-}
+FAKE_DIFFERS: Allowances = {}
 
 # Where Transformers' record differs from llama.cpp's, why, and in which scenarios.
 BACKENDS_DIFFER: Allowances = {

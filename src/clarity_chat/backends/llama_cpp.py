@@ -99,6 +99,23 @@ EXPECTED_UNSENT: dict[str, Any] = {
     "reasoning_format": None,
 }
 
+# Sent fields llama-server doesn't report in `generation_settings` at the pinned commit. Every
+# other sent field must come back. tests/fixtures/backend_shapes.json holds the keys it reports.
+NOT_ECHOED = frozenset(
+    {
+        "return_tokens",
+        "cache_prompt",  # its effect is checked: no_cache_reuse
+        "return_progress",
+        "sse_ping_interval",
+        "n_cache_reuse",
+        "n_cmpl",
+        "n_indent",
+        "t_max_predict_ms",
+        "reasoning_budget_tokens",
+        "reasoning_control",
+    }
+)
+
 # Settings that are floats on the server (compared at float32 precision).
 FLOAT_FIELDS = {
     "temperature",
@@ -185,19 +202,24 @@ def build_request(token_ids: list[int], settings: dict[str, Any], stop: list[str
 
 
 def check_generation_settings(request: dict, gs: dict) -> dict[str, dict[str, Any]]:
-    """Every value sent must come back unchanged; every reported key must be accounted for."""
-    mismatched = {}
+    """Every value sent must come back unchanged, and a missing one fails; every reported key
+    must be accounted for."""
+    mismatched: dict[str, dict[str, Any]] = {}
     for name, sent in request.items():
-        if name == "prompt" or name not in gs:
+        if name == "prompt" or name in NOT_ECHOED:
             continue
-        if not same_value(name, sent, gs[name]):
+        if name not in gs:
+            mismatched[name] = {"sent": sent}
+        elif not same_value(name, sent, gs[name]):
             mismatched[name] = {"sent": sent, "got": gs[name]}
     for name, expected in EXPECTED_UNSENT.items():
-        if expected is None or name not in gs:
+        if expected is None:
             continue
         if expected == "n_predict":
             expected = request["n_predict"]
-        if gs[name] != expected:
+        if name not in gs:
+            mismatched[name] = {"expected": expected}
+        elif gs[name] != expected:
             mismatched[name] = {"expected": expected, "got": gs[name]}
     unaccounted = sorted(set(gs) - set(request) - set(EXPECTED_UNSENT))
     return {
@@ -1203,6 +1225,8 @@ class LlamaCppBackend:
         checks["server_running"] = {"ok": exit_code is None}
         if exit_code is not None:
             checks["server_running"]["exit_code"] = exit_code
+        if "prompt" not in final:  # the session compares a reported prompt with its own
+            checks["prompt_echo"] = {"ok": False, "server": None}
         if banned:  # the reply and the list are in the same record, so only ok is logged
             checks["suppress_tokens"] = {"ok": not set(ids) & set(banned)}
         if steering is not None:  # the server's start passed check_vector_start

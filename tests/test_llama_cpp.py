@@ -19,6 +19,7 @@ from clarity_chat.backends.llama_cpp import (
     start_warnings,
 )
 from tests.fake_llama import DEVICE_LINES, LOADED, PREFIX, loaded, loading, startup
+from tests.fakes import echoed
 
 SETTINGS = {
     "temperature": 0.6,
@@ -33,42 +34,6 @@ SETTINGS = {
     "max_tokens": 1024,
     "samplers": ["top_k", "top_p", "min_p", "temperature"],
 }
-
-
-def echoed(request):
-    """What llama-server would report back: floats at float32, plus its own keys."""
-    import struct
-
-    gs = {}
-    for key, value in request.items():
-        if key in (
-            "prompt",
-            "return_tokens",
-            "cache_prompt",
-            "return_progress",
-            "sse_ping_interval",
-            "n_cache_reuse",
-            "n_cmpl",
-            "n_indent",
-            "t_max_predict_ms",
-            "reasoning_budget_tokens",
-            "reasoning_control",
-        ):
-            continue
-        if isinstance(value, float):
-            value = struct.unpack("f", struct.pack("f", value))[0]
-        gs[key] = value
-    gs.update(
-        max_tokens=request["n_predict"],
-        generation_prompt="",
-        grammar_triggers=[],
-        preserved_tokens=[],
-        chat_format="Content-only",
-        reasoning_format="none",
-        reasoning_in_content=False,
-        **{"speculative.types": "none"},
-    )
-    return gs
 
 
 def test_request_sends_ids_every_setting_and_neutral_extras():

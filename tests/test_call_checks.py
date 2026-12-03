@@ -9,15 +9,52 @@ import pytest
 
 from clarity_chat.backends import llama_cpp
 from clarity_chat.backends.llama_cpp import (
+    EXPECTED_UNSENT,
     NEUTRAL_REQUEST,
+    NOT_ECHOED,
     LlamaCppBackend,
     build_request,
     check_generation_settings,
 )
+from clarity_chat.logs import read_records
 from clarity_chat.profiles import load_server_config
 from clarity_chat.session import Session
+from tests.contract import SHAPES
 from tests.fake_llama import fake_llama, startup
-from tests.test_llama_cpp import FINAL, SETTINGS, ExitedServer, FakeStream, echoed
+from tests.fakes import echoed
+from tests.test_llama_cpp import FINAL, SETTINGS, ExitedServer, FakeStream
+
+# --- which keys the real server reports ---
+
+GOLDEN = SHAPES.parent / "golden"
+
+
+def reported() -> set[str]:
+    """The `generation_settings` keys llama-server reported on the live tier."""
+    shapes = json.loads(SHAPES.read_text(encoding="utf-8"))
+    return set(shapes["llama.cpp"]["eos"]["keys"]["generation_settings"])
+
+
+def test_the_fields_not_echoed_are_the_sent_ones_the_live_server_left_out():
+    sent = set(build_request([1], SETTINGS, [])) - {"prompt"}
+    assert sent - reported() == NOT_ECHOED
+    assert NOT_ECHOED <= sent
+    fixed = {name for name, value in EXPECTED_UNSENT.items() if value is not None}
+    assert fixed <= reported()
+
+
+def test_every_logged_llama_cpp_request_key_is_echoed_or_known_not_to_be():
+    """So replaying an old call can't newly fail the echo check on a key of its own. (The
+    request's keys don't depend on the profile, so today's build covers every profile.)"""
+    logs = sorted(GOLDEN.glob("*.jsonl"))
+    assert len(logs) >= 19
+    for log in logs:
+        for record in read_records(log):
+            if record["type"] != "call" or record["backend"]["backend"] == "transformers":
+                continue
+            unknown = set(record.get("request") or {}) - {"steering"} - reported() - NOT_ECHOED
+            assert not unknown, (log.name, record["call_id"], unknown)
+
 
 # --- the echo check, on its own ---
 

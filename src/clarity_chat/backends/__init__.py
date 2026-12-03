@@ -45,12 +45,15 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
         "The server’s decoding of the token IDs equals the prompt text.",
         (
             "The server’s text for the token IDs differs from Clarity’s, so the model file and "
-            "the tokenizer may disagree."
+            "the tokenizer may disagree, or the server didn’t send its text."
         ),
     ),
     "settings_echo": (
-        "Every value sent comes back unchanged in the server’s generation_settings.",
-        "A value Clarity sent didn’t come back unchanged from the server.",
+        (
+            "Every value sent comes back unchanged in the server’s generation_settings, "
+            "except the ten fields the server doesn’t report."
+        ),
+        "A value Clarity sent came back changed from the server, or didn’t come back.",
     ),
     "unaccounted_settings": (
         "The server reports no setting Clarity didn’t send or expect.",

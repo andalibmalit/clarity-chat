@@ -16,7 +16,6 @@ from typing import Any
 from clarity_chat.backends import BackendError, Result
 from clarity_chat.backends.llama_cpp import (
     NEUTRAL_REQUEST,
-    PROTOCOL_REQUEST,
     build_request,
     check_generation_settings,
 )
@@ -33,6 +32,44 @@ TIMINGS = (
     "prompt_per_second",
     "prompt_per_token_ms",
 )
+
+
+def echoed(request: dict[str, Any]) -> dict[str, Any]:
+    """What llama-server reports back in `generation_settings` for a request: each sent value
+    but the ten it doesn't report, floats at float32, plus its own keys. The keys are the
+    live tier's (fixtures/backend_shapes.json)."""
+    import struct
+
+    gs = {}
+    for key, value in request.items():
+        if key in (
+            "prompt",
+            "return_tokens",
+            "cache_prompt",
+            "return_progress",
+            "sse_ping_interval",
+            "n_cache_reuse",
+            "n_cmpl",
+            "n_indent",
+            "t_max_predict_ms",
+            "reasoning_budget_tokens",
+            "reasoning_control",
+        ):
+            continue
+        if isinstance(value, float):
+            value = struct.unpack("f", struct.pack("f", value))[0]
+        gs[key] = value
+    gs.update(
+        max_tokens=request["n_predict"],
+        generation_prompt="",
+        grammar_triggers=[],
+        preserved_tokens=[],
+        chat_format="Content-only",
+        reasoning_format="none",
+        reasoning_in_content=False,
+        **{"speculative.types": "none"},
+    )
+    return gs
 
 
 class FakeBackend:
@@ -201,11 +238,7 @@ class FakeBackend:
         if stop_type == "eos" and end is not None and not self.before_v0_2_3:
             ids.append(end)  # the end token is in the output IDs, as on both real backends
         timings = {name: 0.0 for name in TIMINGS} | {"cache_n": 0, "prompt_n": len(token_ids)}
-        echo = {
-            k: v
-            for k, v in sent.items()
-            if k != "prompt" and (k not in PROTOCOL_REQUEST or k == "stream")
-        }
+        echo = echoed(sent)
         checks = check_generation_settings(sent, echo)
         checks["tokens_evaluated"] = {
             "ok": True,
