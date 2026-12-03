@@ -34,8 +34,6 @@ from clarity_chat.session import Session
 
 pytestmark = pytest.mark.gate
 
-DATE_WARNING = "This model's chat template can write today's date"
-
 
 @pytest.fixture
 def gate(tmp_path):
@@ -66,8 +64,8 @@ def test_the_first_model_passes_the_gate(gate):
     assert start is not None, "the model didn't start a server"
     banned = start["model_file"]["suppress_tokens"]
     print(f"\n{name}: suppress_tokens {banned!r}")
-    assert not any(w.startswith(DATE_WARNING) for w in conversation.warnings), conversation.warnings
     record = session.say("Name one made-up bird and its song.").record
+    assert "date" not in record["template"], "the chat template writes the date"
     ending = record["prompt_text"][-40:]
     print(f"prompt ends {ending!r}")
     assert record["prompt_text"].endswith("<|turn>model\n"), "thinking isn't off"

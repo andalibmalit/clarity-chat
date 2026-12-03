@@ -28,7 +28,7 @@ from clarity_chat.backends import BackendError
 from clarity_chat.files import read_text, sha256_text, write_text_atomic
 from clarity_chat.logs import LogFile, client_git, machine
 from clarity_chat.models import portable_path
-from clarity_chat.profiles import SEARCH_METHOD, SEED_MAX, ConfigError, Setting
+from clarity_chat.profiles import SEARCH_METHOD, SEED_MAX, ConfigError, Setting, today
 from clarity_chat.render import build_prompt
 from clarity_chat.session import (
     ContextError,
@@ -118,8 +118,11 @@ def check_run(
     if n_seeds < 1 or FIRST_SEED + n_seeds - 1 > SEED_MAX:
         raise ConfigError(f"--seeds must be from 1 to {SEED_MAX - FIRST_SEED + 1}.")
     prepared = [session.prepare(name) for name in profile_names]
+    run_day = today()  # "today" is the run's start, for every conversation in it
     for p in prepared:  # read once: every conversation of the run logs this snapshot
         p.label_set = session.profile_label_set(p.profile)
+        if p.profile.template_date == "today":
+            p.profile.date = run_day
     files = [p.profile.path.resolve() for p in prepared]
     if len(set(files)) != len(files):
         raise ConfigError(f"A profile is listed twice: {profile_names} name {files}.")

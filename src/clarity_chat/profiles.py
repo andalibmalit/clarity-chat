@@ -16,6 +16,7 @@ import string
 import sys
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -207,7 +208,14 @@ RESERVED_TEMPLATE_KWARGS = {
     "return_tensors",
     "chat_template",
 }
-PROFILE_KEYS_CHAT = {"template_repo", "template_revision", "template_kwargs", "system", "priming"}
+PROFILE_KEYS_CHAT = {
+    "template_repo",
+    "template_revision",
+    "template_kwargs",
+    "template_date",
+    "system",
+    "priming",
+}
 PROFILE_KEYS_TEXT = {"header", "user_name", "assistant_name", "priming"}
 MODES = ("chat", "text")
 BACKENDS = ("llama.cpp", "transformers")
@@ -684,6 +692,9 @@ class Profile:
     template_repo: str | None = None
     template_revision: str | None = None
     template_kwargs: dict[str, Any] = field(default_factory=dict)
+    template_date: str | None = None  # as written: YYYY-MM-DD or "today"
+    date: str | None = None  # what strftime_now writes from: "today" taken when the chat starts
+    writes_date: bool = False  # the template calls strftime_now, from Session.prepare
     # text mode
     header: str = ""
     priming_text: str = ""
@@ -702,6 +713,22 @@ class Profile:
     @property
     def stop(self) -> list[str]:
         return [f"\n{self.user_name}:"] if self.mode == "text" else []
+
+
+def today() -> str:
+    """The machine's date, as a template_date of "today" takes it."""
+    return date.today().isoformat()
+
+
+def is_date(value: Any) -> bool:
+    """A real date, written as YYYY-MM-DD."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def one_line(value: Any) -> bool:
@@ -1029,6 +1056,15 @@ def load_profile(
                 "chat_template would replace the logged template."
             )
         profile.template_kwargs = kwargs
+        if "template_date" in data:
+            written = data["template_date"]
+            if written != "today" and not is_date(written):
+                raise ConfigError(
+                    f"Profile {profile.name}: template_date must be a date as YYYY-MM-DD, or "
+                    '"today".'
+                )
+            profile.template_date = written
+            profile.date = today() if written == "today" else written
     else:
         for key in ("user_name", "assistant_name"):
             value = data.get(key)

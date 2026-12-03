@@ -1527,6 +1527,13 @@ def settings_view(session: Session) -> dict[str, Any]:
         "label_set": label_set_view(session),
         "memory": memory_view(session),
         "stop": profile.stop,
+        # The date a dated chat template writes, and whether the profile or the chat's start set it.
+        "template_date": {
+            "value": profile.date,
+            "origin": "today" if profile.template_date == "today" else "profile",
+        }
+        if profile.writes_date and profile.date
+        else None,
         "steering": {
             "file": profile.steering.file,
             "sha256": profile.vector.sha256,

@@ -219,13 +219,14 @@ def test_derived_spans_match_the_logged_ones(make):
     assert [row["message_spans"] for row in rows] == logged
 
 
-def test_a_template_with_a_date_exported_on_a_later_day_has_no_spans(fetched_root, tmp_path):
+def test_a_dated_template_logged_before_its_date_was_pinned_has_no_spans(fetched_root, tmp_path):
     template = (
         "Today is {{ strftime_now('%Y-%m-%d') }}.\n"
         "{% for m in messages %}<{{ m.role }}>{{ m.content }}</s>{% endfor %}<assistant>"
     )
     tokenizer = build_tokenizer(tmp_path / "toy", None, False, template)
-    (fetched_root / "profiles" / "dated.toml").write_text(CHAT_PROFILE, encoding="utf-8")
+    dated = 'template_date = "2026-11-30"\n' + CHAT_PROFILE
+    (fetched_root / "profiles" / "dated.toml").write_text(dated, encoding="utf-8")
     session = Session(
         fetched_root,
         backend=FakeBackend([" Hello!"], tokenizer=tokenizer),
@@ -236,9 +237,10 @@ def test_a_template_with_a_date_exported_on_a_later_day_has_no_spans(fetched_roo
     assert session.conversation is not None
     log = session.conversation.log.path
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
-    for row in rows:  # as if logged on 2001-01-01 by a Clarity that logged no spans
+    for row in rows:  # as if logged on 2001-01-01 by a Clarity that logged no spans or date
         if row["type"] == "call":
             row.pop("message_spans")
+            row["template"].pop("date")
             text = "Today is 2001-01-01." + row["prompt_text"].split(".", 1)[1]
             row["prompt_text"], row["prompt_ids"] = text, tokenizer.encode(text)
     log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")

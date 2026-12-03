@@ -10,8 +10,10 @@ import bisect
 import json
 import os
 import secrets
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cache, cached_property
 from importlib.metadata import version
 from pathlib import Path
@@ -254,6 +256,59 @@ def chat_messages(profile: Profile, turns: list[tuple[str, str]]) -> list[dict[s
     return messages
 
 
+def undated(name: str) -> str:
+    return (
+        f"Profile {name}: this model's chat template writes today's date into the prompt, so "
+        "the same messages would make a different prompt tomorrow. Set template_date in the "
+        'profile: a date such as 2026-11-30, or "today" to take the date when each chat starts.'
+    )
+
+
+class TemplateClock:
+    """A chat template's strftime_now: midnight of the profile's date. Without a date, a
+    template that asks is refused. `called` says whether it asked."""
+
+    def __init__(self, profile: Profile) -> None:
+        self.profile, self.called = profile, False
+
+    def __call__(self, form: str) -> str:
+        self.called = True
+        if self.profile.date is None:
+            raise ConfigError(undated(self.profile.name))
+        return datetime.strptime(self.profile.date, "%Y-%m-%d").strftime(form)
+
+
+RENDER_LOCK = threading.Lock()
+
+
+def render_template(
+    template: Tokenizer,
+    profile: Profile,
+    messages: list[dict[str, Any]],
+    generation_prompt: bool,
+    clock: Any = None,
+    **extra: Any,
+) -> str:
+    """Every chat template render. Transformers compiles a template once per text and gives
+    it the machine's clock as strftime_now; here the template's own globals hold `clock`
+    (default: the profile's date) for this render only, under a lock, so no other render or
+    thread sees it."""
+    from transformers.utils.chat_template_utils import _compile_jinja_template
+
+    compiled = _compile_jinja_template(template.tok.get_chat_template())
+    with RENDER_LOCK:
+        compiled.globals["strftime_now"] = clock or TemplateClock(profile)
+        try:
+            return template.tok.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=generation_prompt,
+                **{**profile.template_kwargs, **extra},
+            )
+        finally:
+            del compiled.globals["strftime_now"]
+
+
 def template_own_text(template: Tokenizer, profile: Profile, before: str, role: str) -> slice:
     """Where in `before`, the text before a call's first message, is what the chat template
     wrote of its own: less the first message's header, `before`'s longest common
@@ -264,11 +319,12 @@ def template_own_text(template: Tokenizer, profile: Profile, before: str, role: 
     other = "assistant" if role == "user" else "user"
     marks = [f"Clarity{secrets.token_hex(6)}M{i}z" for i in range(3)]
     bos_mark = f"Clarity{secrets.token_hex(6)}Bz"
-    text = template.tok.apply_chat_template(
+    text = render_template(
+        template,
+        profile,
         [{"role": r, "content": m} for r, m in zip((role, other, role), marks, strict=True)],
-        tokenize=False,
-        add_generation_prompt=False,
-        **{**profile.template_kwargs, "bos_token": bos_mark},
+        False,
+        bos_token=bos_mark,
     )
     gap = text[text.index(marks[1]) + len(marks[1]) : text.index(marks[2])]
     end = len(before) - len(os.path.commonprefix([before[::-1], gap[::-1]]))
@@ -277,15 +333,14 @@ def template_own_text(template: Tokenizer, profile: Profile, before: str, role: 
     return slice(start, max(start, end))
 
 
-def render_chat(template: Tokenizer, profile: Profile, turns: list[tuple[str, str]]) -> str:
+def render_chat(
+    template: Tokenizer, profile: Profile, turns: list[tuple[str, str]], clock: Any = None
+) -> str:
     """The chat template's output for this conversation, ending with the generation prompt."""
     try:
-        text = template.tok.apply_chat_template(
-            chat_messages(profile, turns),
-            tokenize=False,
-            add_generation_prompt=True,
-            **profile.template_kwargs,
-        )
+        text = render_template(template, profile, chat_messages(profile, turns), True, clock)
+    except ConfigError:
+        raise
     except Exception as e:  # Jinja errors, raise_exception() in the template, bad kwargs
         raise ConfigError(
             f"Profile {profile.name}: the chat template failed: {type(e).__name__}: {e}"
@@ -337,7 +392,10 @@ def build_prompt(
         return Prompt(text=text, ids=ids, bos=bos, template=None, special_in_content=found)
     source = template or tokenizer
     template_info = chat_template_source(source, profile)  # checks there is a template first
-    text = prompt_text(profile, turns, source)
+    clock = TemplateClock(profile)
+    text = render_chat(source, profile, turns, clock)  # prompt_text's render, with its clock
+    if clock.called:
+        template_info["date"] = profile.date
     ids, bos = tokenize(tokenizer, text, "chat")
     found = special_in_content(tokenizer, profile, turns)
     return Prompt(text=text, ids=ids, bos=bos, template=template_info, special_in_content=found)
@@ -434,11 +492,11 @@ def _chat_parts(
     # Mixed case, so a template that upper- or lowercases content changes every placeholder,
     # even when the random part is all digits.
     marks = [f"Clarity{nonce}M{i}z" for i in range(len(messages))]
-    placeheld = template.tok.apply_chat_template(
+    placeheld = render_template(
+        template,
+        profile,
         [{**m, "content": mark} for m, mark in zip(messages, marks, strict=True)],
-        tokenize=False,
-        add_generation_prompt=True,
-        **profile.template_kwargs,
+        True,
     )
     pieces, end = [], 0
     for i, mark in enumerate(marks):
@@ -528,16 +586,3 @@ def _within(
     if end > start and offsets[end - 1][1] > last:
         found["edge_token"] = "end"
     return found
-
-
-def writes_date(template_text: str) -> bool:
-    """Whether the chat template can write today's date: it calls strftime_now, which
-    Transformers gives templates as a global (the machine's local time). Its globals are left
-    out of find_undeclared_variables, so the parse's names are walked instead. "Can": a
-    template may skip the call, say when the caller gives a date."""
-    from jinja2 import nodes
-    from transformers.utils.chat_template_utils import _compile_jinja_template
-
-    environment = _compile_jinja_template(template_text).environment
-    tree = environment.parse(template_text)
-    return any(name.name == "strftime_now" for name in tree.find_all(nodes.Name))

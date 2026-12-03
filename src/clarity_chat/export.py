@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from clarity_chat.documents import added_ranges, checked_attachments, message_content
 from clarity_chat.files import write_text_atomic
 from clarity_chat.logs import LOG_NAME, client_git, read_records, unreadable
-from clarity_chat.profiles import ConfigError, Profile, load_profile
+from clarity_chat.profiles import ConfigError, Profile, is_date, load_profile
 from clarity_chat.render import Prompt, Tokenizer, message_spans
 from clarity_chat.replay import facts_from_call
 from clarity_chat.resume import rebuild
@@ -352,6 +352,8 @@ def logged_template(session: Session, call: dict[str, Any]) -> tuple[Profile, To
     profile = load_profile(
         session.root, call["profile"]["name"], session.defaults, logged=call["profile"]
     )
+    date = (call.get("template") or {}).get("date")  # untrusted, like the rest of the log
+    profile.date = date if is_date(date) else None  # the call's own, not today's
     model = call["model"]
     tokenizer = session.load_tokenizer(model["tokenizer_repo"], model["tokenizer_revision"])
     template = tokenizer

@@ -155,6 +155,14 @@ def what_differs(record: dict[str, Any], label_set: str | None = None) -> list[d
             record["profile_file"], "is outside the project folder, so it wasn't read"
         )
         items.append((f"The profile's file {state}; this chat uses the profile as logged.", 1))
+    if record.get("date_not_logged"):
+        items.append(
+            (
+                "This chat's template writes today's date, and the chat was logged before "
+                "Clarity pinned it. Start a new chat on a profile with template_date to go on.",
+                1,
+            )
+        )
     if record["ctx_size"]["origin"] not in ("log", "chat"):  # a /set size is in the log too
         items.append(
             (

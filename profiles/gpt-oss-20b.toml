@@ -7,6 +7,9 @@ description = "gpt-oss-20b, OpenAI's open-weight reasoning model, in chat format
 backend = "llama.cpp"
 model = "gpt-oss-20b"
 mode = "chat"
+# The template writes today's date into its system message, so it is pinned: the same
+# messages make the same prompt on any day. "today" takes the date when each chat starts.
+template_date = "2026-12-03"
 # The template's own default, written here so every call logs it. Also "low" or "high".
 template_kwargs = { reasoning_effort = "medium" }
 

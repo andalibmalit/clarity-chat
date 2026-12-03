@@ -99,6 +99,7 @@ from clarity_chat.profiles import (
     check_server_flags,
     check_setting,
     fetch_hint,
+    is_date,
     label_in_set,
     label_set_snapshot,
     library_name_problem,
@@ -116,14 +117,16 @@ from clarity_chat.profiles import (
 )
 from clarity_chat.render import (
     Prompt,
+    TemplateClock,
     Tokenizer,
     build_prompt,
     chat_template_source,
     library_versions,
     message_spans,
     prompt_text,
+    render_chat,
+    undated,
     unread_kwargs,
-    writes_date,
 )
 from clarity_chat.replay import (
     REPLAY_NEEDS,
@@ -251,7 +254,6 @@ class Prepared:
     template_tokenizer: Tokenizer
     template: dict[str, Any] | None
     unread_kwargs: list[str] = field(default_factory=list)  # template_kwargs it never reads
-    writes_date: bool = False  # the chat template can write today's date
     rechecked: str | None = None  # the weights' changed time, checked again
     label_set: Setting | None = None  # a batch run's, read once before any model loads
 
@@ -674,12 +676,15 @@ class Session:
         logged: dict[str, Any] | None = None,
         recheck: bool = False,
         steered: bool = True,
+        refuse_undated: bool = True,
     ) -> Prepared:
         """Load a profile and everything it needs short of starting the model: its model
         entry and lock, the weights (size and time only), tokenizers and chat template.
         `logged`: a log's `profile` field, to use the profile as it was logged. `recheck`
         (a new chat, a resume): a GGUF whose time alone changed is hashed.
-        `steered=False` (vector make) leaves its [steering] vector unread and unapplied."""
+        `steered=False` (vector make) leaves its [steering] vector unread and unapplied.
+        A chat template that writes the date with no template_date to give it is refused,
+        unless `refuse_undated` is False (a log's profile, which may predate the key)."""
         profile, model, entry = self.profile_for(profile_name, logged)
         rechecked = None
         if recheck and profile.backend != "transformers":
@@ -701,15 +706,19 @@ class Session:
         if profile.mode == "chat":
             template = chat_template_source(template_tokenizer, profile)
             text = template_tokenizer.tok.chat_template
-            try:  # each parses the template: refused here, as the first message's would be
+            try:  # parses the template: refused here, as the first message's would be
                 unread = unread_kwargs(text, profile.template_kwargs)
-                dated = writes_date(text)
             except jinja2.TemplateError as e:
                 raise ConfigError(
                     f"Profile {profile.name}: the chat template failed: {type(e).__name__}: {e}"
                 ) from e
+            probe = TemplateClock(replace(profile, date="2000-01-01"))  # does it ask?
+            render_chat(template_tokenizer, profile, [("user", "Hi")], probe)
+            profile.writes_date = probe.called
+            if profile.writes_date and profile.date is None and refuse_undated:
+                raise ConfigError(undated(profile.name))
         else:
-            template, unread, dated = None, [], False
+            template, unread = None, []
         return Prepared(
             profile,
             model,
@@ -719,7 +728,6 @@ class Session:
             template_tokenizer,
             template,
             unread,
-            dated,
             rechecked,
         )
 
@@ -850,6 +858,7 @@ class Session:
                 "conversation_id": conversation_id,
                 **({"run": run} if run else {}),
                 "profile": prepared.profile.to_json(),
+                **({"template_date": date} if (date := prepared.profile.date) else {}),
                 "settings": {k: s.to_json() for k, s in prepared.profile.settings.items()},
                 "ctx_size": ctx_size.to_json(),
                 "label_set": label_set.value,
@@ -880,12 +889,9 @@ class Session:
                 "they change nothing. Check their names against the template: the prompt "
                 "shows its output."
             )
-        if prepared.writes_date:
-            warnings.append(
-                "This model's chat template can write today's date, so the same messages can "
-                "make a different prompt on another day; replay sends the logged token IDs, so "
-                "it isn't affected."
-            )
+        profile = prepared.profile
+        if profile.template_date is not None and not profile.writes_date:
+            warnings.append("The chat template writes no date, so template_date changes nothing.")
         return warnings
 
     def start_model(
@@ -2155,6 +2161,7 @@ class Session:
         try:
             prompt = self.build_prompt(user_turn)
             record.update(
+                template=prompt.template,  # with the date the template wrote, if it wrote one
                 bos=prompt.bos,
                 prompt_text=prompt.text,
                 prompt_ids=prompt.ids,
@@ -2517,8 +2524,17 @@ class Session:
         records = list(read_records(path))
         state = rebuild(records, str(path))
         start = state.start
-        prepared = self.prepare(start["profile"]["name"], logged=start["profile"], recheck=True)
-        profile_file, now = self._profile_now(start["profile"])
+        logged_profile = start["profile"]
+        prepared = self.prepare(
+            logged_profile["name"], logged=logged_profile, recheck=True, refuse_undated=False
+        )
+        date = start.get("template_date")  # "today" as the chat took it; untrusted
+        if date is not None and not is_date(date):
+            raise ConfigError(f"{path}: the conversation record's template_date isn't a date.")
+        prepared.profile.date = date
+        # A chat logged before the date was pinned: it reads, replays and exports.
+        undated_log = prepared.profile.writes_date and date is None
+        profile_file, now = self._profile_now(logged_profile)
         today = {k: s.to_json() for k, s in (now or prepared).profile.settings.items()}
         # A setting the log doesn't have (one added since) comes from the logged profile
         # resolved today, and is listed.
@@ -2624,7 +2640,7 @@ class Session:
         )
         # Checks that read the log or the disk run before the model starts: a failure
         # after it would leave the running conversation on another model or size.
-        render = self.check_render(conversation, head, prepared)
+        render = None if undated_log else self.check_render(conversation, head, prepared)
         if not os.access(path, os.W_OK):
             raise ConfigError(f"Clarity can't write to {path}, so it can't continue it there.")
         self._free_embedder(conversation.search_method)
@@ -2658,6 +2674,7 @@ class Session:
                 "differences": environment,
                 "not_recorded": missing,
                 "render": render,
+                **({"date_not_logged": True} if undated_log else {}),
                 "label_set_file": label_set_file(self.root, state.label_set),
             }
         )
@@ -2679,7 +2696,7 @@ class Session:
         if not found.resolve().is_relative_to(self.root.resolve()):
             return "outside the project folder", None
         try:
-            now = self.prepare(name)
+            now = self.prepare(name, refuse_undated=False)
         except ConfigError:  # gone, or no longer loads
             return ("changed" if profile_path(self.root, name).is_file() else "missing"), None
         same = (now.profile.toml_text, now.profile.files) == (logged["toml"], logged["files"])

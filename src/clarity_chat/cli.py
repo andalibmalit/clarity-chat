@@ -212,6 +212,11 @@ def format_settings(view: dict[str, Any]) -> str:
             f"steering vector {steering['file']} (sha256 {steering['sha256'][:12]}…, "
             f"blocks {blocks})" + ("  (off: steering_scale 0)" if off else "")
         )
+    if date := view.get("template_date"):
+        origin = (
+            "today, when this chat started" if date["origin"] == "today" else "from the profile"
+        )
+        lines.append(f"The template's date: {date['value']} ({origin})")
     lines.append(f"backend {view['backend']}: fixed values for its other sampling fields")
     for name, entry in view["backend_settings"].items():
         origin = "" if entry["origin"] == "backend" else f"  {entry['origin']}"

@@ -128,10 +128,10 @@ def test_a_template_that_inserts_the_date_has_it_as_template_text(root, tmp_path
     tokenizer = toy(
         tmp_path, "Today is {{ strftime_now('%Y-%m-%d') }}.\n" + LOOP.replace("BODY", "m.content")
     )
-    profile = profile_for(root, CHAT_PROFILE)
+    profile = profile_for(root, 'template_date = "2026-11-30"\n' + CHAT_PROFILE)
     prompt, spans = spans_for(tokenizer, profile, TURNS)
     assert_covers(prompt, spans)
-    assert spans[0]["kind"] == "template" and prompt.text.startswith("Today is 20")
+    assert spans[0]["kind"] == "template" and prompt.text.startswith("Today is 2026-11-30.")
 
 
 def test_a_template_that_fails_on_placeholders_gives_a_reason_not_an_error(root, tmp_path):

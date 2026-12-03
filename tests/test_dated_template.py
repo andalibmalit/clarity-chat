@@ -17,7 +17,7 @@ import pytest
 from starlette.testclient import TestClient
 from transformers.utils import chat_template_utils
 
-from clarity_chat import profiles, render, web
+from clarity_chat import maker, profiles, render, web
 from clarity_chat.batch import run_batch
 from clarity_chat.cli import ChatLoop, format_settings
 from clarity_chat.commands import settings_view
@@ -31,6 +31,9 @@ from tests.conftest import REPO, TOY_TEMPLATE, build_tokenizer
 from tests.fakes import FakeBackend
 from tests.test_export import read_export, without_spans
 from tests.test_json_chat import line, run
+from tests.test_maker_render import hf_root, pairs_file
+from tests.test_maker_render import profile as maker_profile
+from tests.test_maker_render import session_for as maker_session
 from tests.test_web import ORIGIN, PORT, SECRET, command
 
 SRC = REPO / "src"
@@ -221,6 +224,9 @@ def test_today_is_logged_and_a_resumed_chat_keeps_it(dated, clock, monkeypatch):
     resumed = dated.resume(log)
     assert resumed["render"]["identical"], resumed["render"]
     assert dated.say("More").record["prompt_text"].startswith("01 Dec 2026\n")
+    without_spans(log)  # the export renders each call again, under its own date
+    _, rows = read_export(Path(export_log(dated, log)["path"]))
+    assert all(isinstance(row["message_spans"], list) for row in rows), rows
 
 
 def test_a_batch_runs_conversations_share_one_date(
@@ -228,7 +234,7 @@ def test_a_batch_runs_conversations_share_one_date(
 ):
     days = iter(f"2026-12-{d:02}" for d in range(1, 29))
     monkeypatch.setattr(profiles, "today", lambda: next(days), raising=False)
-    write(fetched_root, "today2", 'template_date = "today"\nsystem = "Be kind."\n' + CHAT_TOML)
+    write(fetched_root, "today2", 'template_date = "today"\n' + CHAT_TOML.replace("brief", "kind"))
     (fetched_root / "openings.txt").write_text("One.\n---\nTwo.\n", encoding="utf-8")
     run_dir = fetched_root / "runs" / "run-test"
     backend = FakeBackend([" R."] * 4, tokenizer=dated_tokenizer)
@@ -246,6 +252,15 @@ def test_a_batch_runs_conversations_share_one_date(
     logged = calls(run_dir / "calls.jsonl")
     dates = {c["template"].get("date") for c in logged}
     assert len(logged) == 4 and len(dates) == 1 and None not in dates, dates
+    assert clock == []  # the room check and every call rendered the run's date
+
+
+def test_the_vector_makers_render_uses_the_pin(root, tmp_path, dated_tokenizer, clock):
+    session = maker_session(hf_root(root), dated_tokenizer)
+    prepared = maker.prepare(session, maker_profile(root, extra=PIN))
+    rendered = maker.render_pairs(prepared, pairs_file(tmp_path), 4096)
+    assert rendered and all(r.text.startswith("30 Nov 2026\n") for r in rendered)
+    assert clock == []
 
 
 # --- refusals, and the start warning
@@ -434,12 +449,14 @@ def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     dated.say("Hi")
     log = conversation.log.path
     logged_before_the_pin(log)
-    start(dated, "pinned")
+    write(dated.root, "pinned", CHAT_TOML)  # the file as it was then
+    start(dated, "today")
     dated.resume(log)
     differ = [i["text"] for i in dated.conversation.resume_differ["items"]]
     assert any(NOT_PINNED in text for text in differ), differ
     assert not any("has changed since" in text for text in differ), differ
-    assert dated.replay_current()["identical"]
+    replay = dated.replay_current()  # the fake's next reply differs; the prompt is the log's
+    assert replay["type"] == "replay" and replay["checks"]["prompt_echo"]["ok"], replay
     _, rows = read_export(Path(export_log(dated, log)["path"]))
     assert len(rows) == 1
     assert REFUSED in refusal(lambda: dated.say("More"))

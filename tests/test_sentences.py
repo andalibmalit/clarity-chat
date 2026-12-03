@@ -49,14 +49,15 @@ def test_the_control_token_warning(make):
 
 
 def test_the_unread_template_kwargs_warning():
-    prepared = SimpleNamespace(unread_kwargs=["greting"], writes_date=False, rechecked=None)
+    profile = SimpleNamespace(template_date=None, writes_date=False)
+    prepared = SimpleNamespace(unread_kwargs=["greting"], rechecked=None, profile=profile)
     (warning,) = Session._profile_warnings(prepared)  # ty: ignore[invalid-argument-type]
     assert "greting" in warning and names_no_command(warning)
 
 
 def test_the_date_changes_nothing_warning():
     profile = SimpleNamespace(template_date="today", writes_date=False)
-    prepared = SimpleNamespace(unread_kwargs=[], writes_date=False, rechecked=None, profile=profile)
+    prepared = SimpleNamespace(unread_kwargs=[], rechecked=None, profile=profile)
     warnings = Session._profile_warnings(prepared)  # ty: ignore[invalid-argument-type]
     assert [w for w in warnings if "writes no date" in w and names_no_command(w)], warnings
 
