@@ -1474,6 +1474,16 @@ def label_set_view(session: Session) -> dict[str, Any]:
     }
 
 
+def earlier_reasoning_line(seen: str | dict[str, str]) -> str:
+    """/settings' and Details' line for what the chat template does with earlier reasoning."""
+    if isinstance(seen, dict):
+        said = f"Clarity couldn't tell ({seen['unknown']})"
+    else:
+        done = {"kept": "kept in", "dropped": "left out of"}[seen]
+        said = f"{done} the prompt by this model's chat template, in a plain chat"
+    return f"Earlier replies' reasoning: {said}."
+
+
 def settings_view(session: Session) -> dict[str, Any]:
     """Everything /settings shows, as data: each value with its origin."""
     conversation = session.conversation
@@ -1539,6 +1549,8 @@ def settings_view(session: Session) -> dict[str, Any]:
         }
         if profile.writes_date and profile.date
         else None,
+        # What the template does with an earlier reply's reasoning, on a thinking model.
+        "earlier_reasoning": profile.earlier_reasoning,
         "steering": {
             "file": profile.steering.file,
             "sha256": profile.vector.sha256,

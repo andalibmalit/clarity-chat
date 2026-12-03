@@ -121,6 +121,7 @@ from clarity_chat.render import (
     Tokenizer,
     build_prompt,
     chat_template_source,
+    earlier_reasoning,
     library_versions,
     message_spans,
     prompt_text,
@@ -722,6 +723,8 @@ class Session:
             probe = TemplateClock(replace(profile, date="2000-01-01"))  # does it ask?
             render_chat(template_tokenizer, profile, [("user", "Hi")], probe)
             profile.writes_date = probe.called
+            if thinking.format_of(tokenizer) is not None:
+                profile.earlier_reasoning = earlier_reasoning(template_tokenizer, profile)
             if profile.writes_date and profile.date is None and refuse_undated:
                 raise ConfigError(undated(profile.name))
         else:
@@ -865,6 +868,11 @@ class Session:
                 **({"run": run} if run else {}),
                 "profile": prepared.profile.to_json(),
                 **({"template_date": date} if (date := prepared.profile.date) else {}),
+                **(
+                    {"earlier_reasoning": seen}
+                    if (seen := prepared.profile.earlier_reasoning)
+                    else {}
+                ),
                 "settings": {k: s.to_json() for k, s in prepared.profile.settings.items()},
                 "ctx_size": ctx_size.to_json(),
                 "label_set": label_set.value,
@@ -1291,17 +1299,21 @@ class Session:
         else:  # a new chat starts from its profile's settings, not this chat's /set values
             tokenizer, template, profile, turns = new.tokenizer, new.template, new.profile, []
             settings, n_ctx = new.profile.settings, new.n_ctx
-        path = [(t.role, t.content) for t in turns if t.origin != "priming"]
+        turns = [t for t in turns if t.origin != "priming"]
+        path, reasoning = [(t.role, t.content) for t in turns], [t.reasoning for t in turns]
         max_tokens = settings["max_tokens"].value
 
         def tokens(next_content: str) -> int:
             if cancel is not None and cancel.is_set():
                 raise DocumentRefused(SENTENCES["stopped_counting"].format(name=name))
+            next_turns = [*path, ("user", next_content)]
             return len(
-                build_prompt(tokenizer, profile, [*path, ("user", next_content)], template).ids
+                build_prompt(tokenizer, profile, next_turns, template, [*reasoning, None]).ids
             )
 
-        frame = prompt_text(profile, [*path, ("user", "")], template or tokenizer)
+        frame = prompt_text(
+            profile, [*path, ("user", "")], template or tokenizer, [*reasoning, None]
+        )
         return Room(
             tokens,
             lambda n: room_left(n_ctx, n, max_tokens),
@@ -2068,7 +2080,8 @@ class Session:
         assert tokenizer is not None
         path = prompt_turns(conversation, user_turn)
         turns = [(t.role, t.content) for t in path]
-        prompt = build_prompt(tokenizer, conversation.profile, turns, template_tokenizer)
+        reasoning = [t.reasoning for t in path]
+        prompt = build_prompt(tokenizer, conversation.profile, turns, template_tokenizer, reasoning)
         for i, t in enumerate(path):  # control tokens in an attachment: name it
             found = [
                 {"index": n, "name": a["name"], "tokens": tokenizer.special_tokens_in(a["text"])}
@@ -2093,6 +2106,7 @@ class Session:
             prompt,
             self.template_tokenizer,
             [added_ranges(t.text, t.attached_fields()) for t in path],
+            [t.reasoning for t in path],
         )
 
     @staticmethod

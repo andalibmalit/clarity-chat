@@ -21,6 +21,7 @@ from clarity_chat.commands import (
     document_add,
     document_list,
     document_try,
+    earlier_reasoning_line,
     format_added,
     how_words,
     problem_words,
@@ -217,6 +218,8 @@ def format_settings(view: dict[str, Any]) -> str:
             "today, when this chat started" if date["origin"] == "today" else "from the profile"
         )
         lines.append(f"The template's date: {date['value']} ({origin})")
+    if seen := view.get("earlier_reasoning"):
+        lines.append(earlier_reasoning_line(seen))
     lines.append(f"backend {view['backend']}: fixed values for its other sampling fields")
     for name, entry in view["backend_settings"].items():
         origin = "" if entry["origin"] == "backend" else f"  {entry['origin']}"

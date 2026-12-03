@@ -695,6 +695,9 @@ class Profile:
     template_date: str | None = None  # as written: YYYY-MM-DD or "today"
     date: str | None = None  # what strftime_now writes from: "today" taken when the chat starts
     writes_date: bool = False  # the template calls strftime_now, from Session.prepare
+    # What the template does with an earlier reply's reasoning, on a thinking model, from
+    # Session.prepare: "kept", "dropped" or {"unknown": reason}.
+    earlier_reasoning: str | dict[str, str] | None = None
     # text mode
     header: str = ""
     priming_text: str = ""

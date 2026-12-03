@@ -12,7 +12,7 @@ import os
 import secrets
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cache, cached_property
 from importlib.metadata import version
@@ -246,14 +246,40 @@ def unread_kwargs(template_text: str, kwargs: dict[str, Any]) -> list[str]:
     return sorted(k for k in kwargs if k not in read)
 
 
-def chat_messages(profile: Profile, turns: list[tuple[str, str]]) -> list[dict[str, str]]:
-    """System (if set), then priming, then the conversation, in that order."""
+Reasoning = Sequence[str | None] | None  # each turn's reasoning or None, in turn order
+
+
+def chat_messages(
+    profile: Profile, turns: list[tuple[str, str]], reasoning: Reasoning = None
+) -> list[dict[str, str]]:
+    """System (if set), then priming, then the conversation, in that order. A turn's
+    reasoning, where it has one, goes in `reasoning_content`, the field chat templates read."""
     messages = []
     if profile.system is not None:
         messages.append({"role": "system", "content": profile.system})
     messages.extend(dict(m) for m in profile.priming_messages)
-    messages.extend({"role": role, "content": text} for role, text in turns)
+    for (role, text), thought in zip(turns, reasoning or [None] * len(turns), strict=True):
+        message = {"role": role, "content": text}
+        messages.append(message if thought is None else {**message, "reasoning_content": thought})
     return messages
+
+
+def earlier_reasoning(template: Tokenizer, profile: Profile) -> str | dict[str, str]:
+    """What the chat template does with an earlier reply's reasoning in a plain chat: `kept`
+    or `dropped`, seen by rendering one whose reasoning is a placeholder, or `{"unknown":
+    reason}` when the template refuses these made-up messages."""
+    mark = f"Clarity{secrets.token_hex(6)}Rz"
+    messages = [
+        {"role": "user", "content": "Hi"},
+        {"role": "assistant", "content": "Hello", "reasoning_content": mark},
+        {"role": "user", "content": "Hi"},
+    ]
+    clock = TemplateClock(replace(profile, date="2000-01-01"))  # an undated profile renders
+    try:
+        text = render_template(template, profile, messages, True, clock)
+    except Exception as e:  # raise_exception() in the template, Jinja errors
+        return {"unknown": f"{type(e).__name__}: {e}"}
+    return "kept" if mark in text else "dropped"
 
 
 def undated(name: str) -> str:
@@ -334,11 +360,16 @@ def template_own_text(template: Tokenizer, profile: Profile, before: str, role: 
 
 
 def render_chat(
-    template: Tokenizer, profile: Profile, turns: list[tuple[str, str]], clock: Any = None
+    template: Tokenizer,
+    profile: Profile,
+    turns: list[tuple[str, str]],
+    clock: Any = None,
+    reasoning: Reasoning = None,
 ) -> str:
     """The chat template's output for this conversation, ending with the generation prompt."""
+    messages = chat_messages(profile, turns, reasoning)
     try:
-        text = render_template(template, profile, chat_messages(profile, turns), True, clock)
+        text = render_template(template, profile, messages, True, clock)
     except ConfigError:
         raise
     except Exception as e:  # Jinja errors, raise_exception() in the template, bad kwargs
@@ -369,11 +400,16 @@ def special_in_content(
     return found
 
 
-def prompt_text(profile: Profile, turns: list[tuple[str, str]], template: Tokenizer) -> str:
+def prompt_text(
+    profile: Profile,
+    turns: list[tuple[str, str]],
+    template: Tokenizer,
+    reasoning: Reasoning = None,
+) -> str:
     """The prompt's text, as build_prompt renders it, without tokenizing it."""
     if profile.mode == "text":
         return render_text(profile, turns)
-    return render_chat(template, profile, turns)
+    return render_chat(template, profile, turns, reasoning=reasoning)
 
 
 def build_prompt(
@@ -381,9 +417,11 @@ def build_prompt(
     profile: Profile,
     turns: list[tuple[str, str]],
     template: Tokenizer | None = None,
+    reasoning: Reasoning = None,
 ) -> Prompt:
     """The prompt for `turns`. `tokenizer` is always the model's; in chat mode `template`
-    (default: the same tokenizer) supplies only the chat template."""
+    (default: the same tokenizer) supplies only the chat template, and `reasoning` holds each
+    turn's reasoning or None."""
     # The same render prompt_text gives the bound's frame, so the two can't drift.
     if profile.mode == "text":
         text = prompt_text(profile, turns, tokenizer)
@@ -393,7 +431,7 @@ def build_prompt(
     source = template or tokenizer
     template_info = chat_template_source(source, profile)  # checks there is a template first
     clock = TemplateClock(profile)
-    text = render_chat(source, profile, turns, clock)  # prompt_text's render, with its clock
+    text = render_chat(source, profile, turns, clock, reasoning)  # prompt_text's, with its clock
     if clock.called:
         template_info["date"] = profile.date
     ids, bos = tokenize(tokenizer, text, "chat")
@@ -414,6 +452,7 @@ def message_spans(
     prompt: Prompt,
     template: Tokenizer | None = None,
     added: Sequence[list[dict[str, Any]]] | None = None,
+    reasoning: Reasoning = None,
 ) -> list[dict[str, Any]] | dict[str, str]:
     """Where each message, and the text around it, sits in `prompt`: a list of entries that
     covers every prompt token in order, each with half-open `chars` (in `prompt.text`) and
@@ -425,7 +464,8 @@ def message_spans(
         if profile.mode == "text":
             parts: list[Part] | str = _text_parts(profile, turns, turn_ids)
         else:
-            parts = _chat_parts(template or tokenizer, profile, turns, turn_ids, prompt.text, added)
+            source = template or tokenizer
+            parts = _chat_parts(source, profile, turns, turn_ids, prompt.text, added, reasoning)
         if isinstance(parts, str):
             return {"unavailable": parts}
         if "".join(text for _, text in parts) != prompt.text:
@@ -483,21 +523,24 @@ def _chat_parts(
     turn_ids: Sequence[str | None],
     rendered: str,
     added: Sequence[list[dict[str, Any]]] | None = None,
+    reasoning: Reasoning = None,
 ) -> list[Part] | str:
     """The chat template's own text and each message, found by rendering again with each
     message replaced by a unique placeholder. Proved by rebuilding `rendered` exactly: each
     message as written, else stripped of edge whitespace (marked `trimmed`)."""
-    messages = chat_messages(profile, turns)
+    messages = chat_messages(profile, turns, reasoning)
     nonce = secrets.token_hex(6)
     # Mixed case, so a template that upper- or lowercases content changes every placeholder,
     # even when the random part is all digits.
     marks = [f"Clarity{nonce}M{i}z" for i in range(len(messages))]
-    placeheld = render_template(
-        template,
-        profile,
-        [{**m, "content": mark} for m, mark in zip(messages, marks, strict=True)],
-        True,
-    )
+    held = [{**m, "content": mark} for m, mark in zip(messages, marks, strict=True)]
+    for i, m in enumerate(held):  # reasoning gets a placeholder too, to see if it's written
+        if "reasoning_content" in m:
+            m["reasoning_content"] = f"Clarity{nonce}R{i}z"
+    placeheld = render_template(template, profile, held, True)
+    for i, m in enumerate(held):
+        if "reasoning_content" in m and m["reasoning_content"] in placeheld:
+            return f"the chat template writes message {i + 1}'s reasoning into the prompt"
     pieces, end = [], 0
     for i, mark in enumerate(marks):
         at = placeheld.find(mark)
