@@ -1,5 +1,5 @@
-"""A4 (v0.3.1): where the framing line and each attached document sit in a call's prompt,
-and what an export says about them. Made-up documents only."""
+"""Where the framing line and each attached document sit in a call's prompt, and what an
+export says about them. Made-up documents only."""
 
 from __future__ import annotations
 
@@ -173,7 +173,7 @@ def test_the_export_sheet_says_it_holds_the_attached_documents_text(attachments)
         "steered": [],
         "steered_on_transformers": False,
         "attachments": attachments,
-        "found": False,  # v0.3.2: the parts search added
+        "found": False,  # the export holds no text the parts search added
     }
     sheet = web.templates.get_template("export.html").render(**web.export_sheet({"result": answer}))
     said = "It holds the text of the documents attached in this chat." in sheet
@@ -182,7 +182,7 @@ def test_the_export_sheet_says_it_holds_the_attached_documents_text(attachments)
 
 @pytest.mark.parametrize("framing", [" Note", "Note"])
 def test_a_template_that_trims_the_message_moves_the_ranges_with_it(root, tmp_path, framing):
-    """Tripwire should 7: a template that strips the message (as Llama 3.1's `| trim`)
+    """A template that strips the message (as Llama 3.1's `| trim`)
     moves each range by what it dropped at the start."""
     from tests.test_spans import LOOP, toy
 
@@ -204,8 +204,8 @@ def test_a_template_that_trims_the_message_moves_the_ranges_with_it(root, tmp_pa
 
 @pytest.mark.parametrize("framing", ["Read this:\n", "Read this: "])
 def test_a_framing_line_ending_in_whitespace_flags_its_edge_token(olmo_tokenizer, root, framing):
-    """Tripwire should 7: its last token runs into the blank line after it, as C2's
-    highlight will meet with a profile's own framing."""
+    """A framing line ending in whitespace shares its last token with the blank line after it,
+    so its range is flagged edge_token "end"; a profile's own framing can do the same."""
     prompt, entry = spans_of(olmo_tokenizer, root, {**FIELDS, "framing": framing})
     first = entry["added"][0]
     assert prompt.text[slice(*first["chars"])] == framing

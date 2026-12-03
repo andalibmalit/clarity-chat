@@ -1,4 +1,4 @@
-"""The Check 0 profiles shipped in profiles/ differ only as intended."""
+"""Four shipped OLMo 3 profiles, the ones in CHECK0, differ only as intended."""
 
 from __future__ import annotations
 

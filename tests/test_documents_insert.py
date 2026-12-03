@@ -1,4 +1,4 @@
-"""v0.3.1 A2: the insertion path. The block that goes at the start of your message, its cost,
+"""The insertion path. The block that goes at the start of your message, its cost,
 the free context, what's left, the start that fits and the preselected range, the marker and
 the framing line. Made-up text only."""
 
@@ -99,8 +99,7 @@ def test_no_attachments_is_the_message_alone():
 )
 @example(text="x", name="it's.md", message="Q")  # an apostrophe stays as it is
 def test_the_block_for_any_text_and_name(text, name, message):
-    """The block from a name and a text, for any of them (A3 adds the record it's rebuilt
-    from)."""
+    """The block from a name and a text, for any of them."""
     attached = [Attached(name, text, None)]
     escaped = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     escaped = escaped.replace('"', "&quot;")
@@ -140,7 +139,7 @@ def test_pages_only_for_a_pdf_and_lines_otherwise(root):
 
 
 def test_a_one_line_file_says_1_line(root):
-    """Fact-check row 17: never "1 lines"."""
+    """Never "1 lines"."""
     with pytest.raises(DocumentRefused) as e:
         piece(doc(["a\n"]), profile(root), "lines", 1, 2)
     assert str(e.value).startswith("notes.md has 1 line: give a range from 1 to 1,")
@@ -342,13 +341,14 @@ def test_the_cost_is_counted_with_the_model_s_own_render(root, which, olmo_token
     assert re.search(r'<document name="notes.md">\nMade-up notes.\n</document>', with_block.text)
 
 
-# --- Checkpoint 1's findings
+# --- the leftover room, the search's cost, exact boundaries and the sheet's words
 
 
 def test_what_the_leftover_is_for_and_who_reads_control_tokens():
-    """Should 9: room_left already keeps max_tokens for the reply, so the preselection's
-    extra max_tokens is room for your message (Q11). Could 15: the tokenizer reads them."""
-    # Fact-check rows 14 and 16: at least, and the largest found (no global maximum).
+    """The sentences say that room_left already keeps max_tokens for the reply, so the
+    preselection's extra max_tokens is room for your message, and that the tokenizer reads
+    control tokens."""
+    # "at least", and "the largest start found" (no global maximum)
     assert SENTENCES["preselected"] == (
         "The largest start found that still leaves at least {max_tokens} tokens (your "
         "max_tokens) for your message and the rest of the chat."
@@ -367,7 +367,7 @@ def rendered_ks(renders: list[str]) -> list[int]:
 
 
 def test_the_search_climbs_from_the_start_and_two_searches_share_their_renders(root):
-    """Should 10: plain bisection rendered half the document first; 64 MB of text would
+    """Plain bisection rendered half the document first; 64 MB of text would
     block the worker for about a minute. Climbing 1, 2, 4, … then bisecting keeps every
     render within twice the answer, and the second search reuses the first's."""
     d = doc([f"{n:03}\n" for n in range(1000)])
@@ -385,7 +385,7 @@ def test_the_search_climbs_from_the_start_and_two_searches_share_their_renders(r
 
 
 def test_cost_equal_to_free_fits(root):
-    """Could 13: the boundary, both ways."""
+    """The boundary, both ways."""
     room, _ = counting_room(n_ctx=1000, max_tokens=50)
     new = Attached("b.md", "B", None)
     cost = fit(room, [], new, FRAMING).tokens
@@ -397,7 +397,7 @@ def test_cost_equal_to_free_fits(root):
 
 
 def test_a_document_that_fits_whole_is_found_whole(root):
-    """Could 13: the search reaches the whole document."""
+    """The search reaches the whole document."""
     d = doc(["a\n", "b\n", "c\n"])
     room, _ = counting_room(n_ctx=5000, max_tokens=50)
     found = start_that_fits(room, [], FRAMING, d, profile(root))
@@ -417,8 +417,8 @@ def test_a_framing_that_isn_t_a_string_is_refused_at_load(root):
 
 
 def test_a_start_that_leaves_exactly_keep_tokens_counts(root):
-    """Checkpoint 1's mutation run: `left > keep` survived. The boundary: an excerpt that
-    leaves exactly `keep` tokens qualifies."""
+    """The boundary: an excerpt that leaves exactly `keep` tokens qualifies (a `left > keep`
+    comparison passes every other test)."""
     d = doc([f"{n:03}\n" for n in range(100)])
     room, _ = counting_room(n_ctx=600, max_tokens=50)
     p = profile(root)
@@ -429,16 +429,15 @@ def test_a_start_that_leaves_exactly_keep_tokens_counts(root):
 
 
 def test_the_sheet_s_words_are_all_in_the_one_table():
-    """Part 1's whole-branch review, should 5, and the fact-check's rows 4, 12 and 15: the
-    terminal and the sheet take every sentence from SENTENCES."""
+    """SENTENCES holds the sheet's sentences in these words."""
     assert SENTENCES["free"] == (
         "{free} tokens free in this chat, after setting aside {max_tokens} for the reply "
         "(your max_tokens)."
-    )  # the walkthrough's F4
+    )
     assert SENTENCES["excerpt"] == (
         "Only the {units} you choose are sent, after a line that says they're an excerpt unless "
         "the profile sets no marker."
-    )  # the walkthrough's F14, and the final fact-check's row 18
+    )
     assert SENTENCES["no_marker"] == "No excerpt marker (this profile)."
     assert SENTENCES["fits_up_to"] == "{Units} 1 to {last} fit."
     assert SENTENCES["none_fits"] == "Not even its first {unit} fits."

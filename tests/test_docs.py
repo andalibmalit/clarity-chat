@@ -69,13 +69,13 @@ def settings_table() -> dict[str, dict[str, str]]:
 def test_every_setting_has_one_line_of_help_and_the_docs_show_the_same():
     """AGENTS.md: each explanation lives in one place, the settings table, which the UI and
     the docs reuse. profiles.SETTING_HELP is that place; the docs' column repeats it."""
-    names = {*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"}  # what /set takes (v0.4.8 S1)
+    names = {*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"}  # what /set takes
     assert names <= set(SETTING_HELP), "a setting has no help"
     table = settings_table()
     assert set(table) == names
     for name, help_text in SETTING_HELP.items():
         assert table[name].get("What it does") == help_text, name
-    # S8: the profile's [documents] row points to the table, which holds their explanation.
+    # The profile's [documents] row points to the table, which holds their explanation.
     (documents,) = [
         line for line in REFERENCE.splitlines() if line.startswith("| `documents` | A table")
     ]
@@ -100,8 +100,8 @@ CHECK_NAMES = written_checks() | {"server_props"}
 
 
 def test_the_check_names_are_found_in_the_code():
-    """The scan behind CHECK_NAMES finds each backend's checks (the tripwire review after
-    C5: derive them rather than list them by hand)."""
+    """CHECK_NAMES comes from a scan of the code, not a hand-made list; the scan finds each
+    backend's checks."""
     assert {"prompt_echo", "settings_echo", "server_running", "generation_config"} <= (
         written_checks()
     )
@@ -122,7 +122,7 @@ def checks_table() -> dict[str, dict[str, str]]:
 
 
 def test_every_check_has_its_lines_and_the_docs_show_the_same():
-    """Checkpoint 4, finding 9: what a check checks and what its failure means live in one
+    """What a check checks and what its failure means live in one
     place, backends.CHECK_HELP, which Details shows; the docs' table repeats it."""
     from clarity_chat import backends
 
@@ -170,7 +170,7 @@ def test_relative_links_lead_to_a_file_and_heading(doc):
 
 
 def test_the_readmes_screenshots_have_alt_text_and_stay_small():
-    """v0.4.4 S1: each screenshot the README shows has alt text and is under about 300 KB.
+    """Each screenshot the README shows has alt text and is under about 300 KB.
     The link test checks that each one exists."""
     text = outside_code((REPO / "README.md").read_text(encoding="utf-8"))
     images = [

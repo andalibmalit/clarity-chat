@@ -1,8 +1,8 @@
-"""v0.4.3 I4 and C1, in the browser: Inspect's viewer on Clarity's own export of a run (a
+"""Inspect's viewer on Clarity's own export of a run, in the browser (a
 FakeBackend run of the chat and text profiles), served as the guide says, with
-`inspect view --log-dir runs/RUN_ID/inspect`. G0's checks V1, V2, V4 and V8 hold for the
-real writer, and the run's times show where G0's hand-made logs showed 1969 and NaN (V7).
-A chat's export, a sample per reply (V5's ruling), shows every reply and claims none missing.
+`inspect view --log-dir runs/RUN_ID/inspect`. The tags, note, metadata, mark score and model show,
+with no error, and the run's own times show, not 1969 or NaN.
+A chat's export, a sample per reply, shows every reply and claims none missing.
 
 Run with `uv run pytest -m browser` (needs `uv sync --group browser --extra inspect`).
 """
@@ -45,21 +45,21 @@ def test_the_viewer_shows_a_runs_export(run, context):
     with serve(run_dir / "inspect", root, {}) as viewer:
         page = watched(viewer, context)
         text = show(page, viewer, "/logs/1-chat.eval", "not-run-by-inspect")
-        assert "clarity\nnot-run-by-inspect" in text  # V1
-        assert "clarity/chat" in text and "error" not in text.lower()  # V8
-        assert "ANSWER" in text and "SCORE" in text  # V4
+        assert "clarity\nnot-run-by-inspect" in text  # the tags
+        assert "clarity/chat" in text and "error" not in text.lower()  # the model, and no error
+        assert "ANSWER" in text and "SCORE" in text  # the Answer and Score columns
         assert text.count("unmarked") == 3 and "landed" in text
-        assert not [t for t in NO_TIME if t in text]  # V7: the run's times
+        assert not [t for t in NO_TIME if t in text]  # The run's times
         show(page, viewer, "/logs/1-chat.eval/info", "clarity-run")
         page.wait_for_timeout(2000)
         text = page_text(page)
-        assert "Clarity made these calls, not Inspect." in text  # the I4 ruling: no click
+        assert "Clarity made these calls, not Inspect." in text  # the note shows without a click
         for tab, waits_for in (("task", "TASK INFO"), ("models", "clarity/chat")):
             text = show(page, viewer, f"/logs/1-chat.eval/{tab}", waits_for)
             assert not [t for t in NO_TIME if t in text], tab
         text = show(page, viewer, sample_route("1-chat.eval", 1, 1, "info"), "prompt_ids")
         for key in ("call_id", "prompt_text", "message_spans", "output_text", "settings"):
-            assert key in text, key  # V2
+            assert key in text, key  # the sample's metadata
         text = show(page, viewer, "/logs/2-text.eval", "clarity/text")
         assert "error" not in text.lower() and text.count("unmarked") == 4
         only_local(viewer)
@@ -67,8 +67,8 @@ def test_the_viewer_shows_a_runs_export(run, context):
 
 def test_the_viewer_shows_a_chats_export(make, context):
     """Two messages, two /regens of the first, and an /edit of the second: five samples of
-    one epoch, where uneven epochs read as "N / M Samples" (V5). The chat's title, the log's
-    dataset name, is HTML, which shows as text and runs nothing (V9; v0.4.3's review, C4)."""
+    one epoch, where uneven epochs read as "N / M Samples". The chat's title, the log's
+    dataset name, is HTML, which shows as text and runs nothing."""
     from tests.inspect_gate_logs import HTML_REPLY, REMOTE_IMAGE
 
     session = make()
@@ -83,7 +83,7 @@ def test_the_viewer_shows_a_chats_export(make, context):
     with serve(session.logs_dir / "exports", session.root, {}) as viewer:
         page = watched(viewer, context)
         text = show(page, viewer, f"/logs/{name}", "Ask me about herons.")
-        assert "5 Samples" in text and not re.search(r"\d+ / \d+ Samples", text)  # V5
+        assert "5 Samples" in text and not re.search(r"\d+ / \d+ Samples", text)  # none missing
         assert text.count("unmarked") == 5
         assert not [t for t in NO_TIME if t in text]
         route = sample_route(name, f"{first['turn_id']}-2", 1, "messages")
@@ -98,8 +98,8 @@ def test_the_viewer_shows_a_chats_export(make, context):
 
 
 def test_the_viewer_shows_an_exports_text_as_written(make, chat_tokenizer, context):
-    """The log asks for its text untrusted, so the Messages tab shows V11's reply as written,
-    not as Markdown: its leading spaces, its `* ` line and its `<think>` tag, and a hidden
+    """The log asks for its text untrusted, so the Messages tab shows a Markdown-looking reply as
+    written, not as Markdown: its leading spaces, its `* ` line and its `<think>` tag, and a hidden
     character as a marker. The note still shows on Info unopened."""
     from tests.fakes import FakeBackend
     from tests.inspect_gate_logs import MARKDOWN_REPLY

@@ -1,5 +1,4 @@
-"""The setting `label_set`, and its restore on resume (v0.4.8 S1; decisions 2 to 7; states 1
-to 4, 7 to 9, 11, 15 and 16).
+"""The setting `label_set`, and its restore on resume.
 
 A label set is read from `local/labels.toml` when a chat starts on a profile that names one,
 and at `/set label_set NAME`; the chat logs it as a snapshot and resumes it from the log
@@ -86,7 +85,8 @@ def records(session: Session, kind: str) -> list[dict[str, Any]]:
 
 
 def view(session: Session) -> Any:
-    """/settings' label_set without P2's `sets` and `problem`, the file's, read each time."""
+    """/settings' label_set without the `sets` and `problem` keys, which come from the file and
+    are read each time."""
     found = settings_view(session).get("label_set", "missing")
     return found if found == "missing" else {k: found[k] for k in found if k not in FILE_KEYS}
 
@@ -358,7 +358,7 @@ def test_no_call_holds_the_set_and_the_prompt_is_the_same(text_chat):
 
 
 def test_settings_reads_the_set_in_force_from_no_file(text_chat):
-    """Only P2's `sets` and `problem` come from the file (decision 11)."""
+    """Only `sets` and `problem` come from the file."""
     session, _ = text_chat
     assert setting(session, "label_set weather") is None
     before = view(session)
@@ -485,7 +485,7 @@ def test_a_log_whose_set_isnt_as_clarity_writes_it_is_refused(fetched_root, tiny
     assert backend.started == [] and fresh.conversation is None
 
 
-# --- resume compares the logged set with the file (S2)
+# --- resume compares the logged set with the file
 
 CHANGED = (
     "The label set {name} has changed in local/labels.toml since this chat took it. The chat "
@@ -584,7 +584,7 @@ def test_a_resume_record_from_before_label_sets_adds_no_line():
     assert what_differs(record) == []
 
 
-# --- the warning (W1)
+# --- the warning
 
 MARK_KEYS = {
     "schema_version", "time", "type", "conversation_id", "call_id", "turn_id", "origin",
@@ -751,7 +751,7 @@ def test_clarity_mark_refuses_a_log_whose_set_isnt_as_clarity_writes_it(
     assert path.read_bytes() == before
 
 
-# --- a definition reaches the terminal escaped (checkpoint 1, should 3)
+# --- a definition reaches the terminal escaped
 
 HOSTILE = "\x1b[2Jx\u202e"  # clears the screen, then reverses the text after it
 
@@ -775,7 +775,7 @@ def test_a_definition_reaches_the_terminal_escaped_from_the_file_and_from_a_log(
         assert r"\x1b[2Jx\u202e" in text, where
 
 
-# --- the guide's lines read each mark's set from a log (P1, T3)
+# --- the guide's lines read each mark's set from a log
 
 
 def test_the_guide_s_lines_print_the_set_each_mark_was_made_under(
@@ -794,16 +794,16 @@ def test_the_guide_s_lines_print_the_set_each_mark_was_made_under(
     marked(session, "mark", "1")
     assert session.conversation is not None
     path = str(session.conversation.log.path)
-    with open(path, "a", encoding="utf-8") as log:  # a torn line, cut off mid-write (could 3)
+    with open(path, "a", encoding="utf-8") as log:  # a torn line, cut off mid-write
         log.write('{"type": "mark", "conversation_id": "')
     assert raised(lambda: exec(code.replace("logs/CONVERSATION_ID.jsonl", path), {})) is None
     assert capsys.readouterr().out == f"{call} sunny {WEATHER}\n{call} 1 {RATING}\n"
 
 
 def unsearchable(monkeypatch) -> None:
-    """local/ can't be searched (whole-branch could 2): stat raises PermissionError on
-    labels.toml. is_file says False, as Python 3.14 does there; 3.13 raises instead (fix
-    review should 1), so a check through is_file is wrong on one version or the other."""
+    """local/ can't be searched: stat raises PermissionError on labels.toml. is_file says
+    False, as Python 3.14 does there; 3.13 raises instead, so a check through is_file is
+    wrong on one version or the other."""
     real_stat, real_is_file = Path.stat, Path.is_file
 
     def stat(self: Path, *args: Any, **kwargs: Any) -> Any:
@@ -822,7 +822,7 @@ DENIED = "local/labels.toml isn't a label file Clarity can read: Permission deni
 
 
 def test_settings_gives_a_local_folder_it_can_t_search_as_its_problem(text_chat, monkeypatch):
-    """Whole-branch could 2: the page asks for /settings on each redraw, and an error there
+    """The page asks for /settings on each redraw, and an error there
     would end the page's session."""
     session, _ = text_chat
     unsearchable(monkeypatch)
@@ -862,7 +862,7 @@ def opens_of_the_file(monkeypatch) -> list[str]:
 
 
 def test_set_reads_the_file_once_and_answers_from_the_chat_s_set(text_chat, monkeypatch):
-    """Whole-branch could 5: /set label_set NAME answers with the set it took, not a second
+    """/set label_set NAME answers with the set it took, not a second
     read of the file."""
     session, _ = text_chat
     opened = opens_of_the_file(monkeypatch)
@@ -879,7 +879,7 @@ ONE_NAME = "/set: label_set takes one name, so 'extra' is left over. Usage: /set
 
 
 def test_a_second_word_after_the_set_s_name_is_refused_for_itself(text_chat):
-    """QA's finding 6: "tone extra" isn't read as one name the file lacks."""
+    """A second word: "tone extra" isn't read as one name the file lacks."""
     session, _ = text_chat
     assert str(setting(session, "label_set weather extra")) == ONE_NAME
     assert view(session)["value"] is None
@@ -887,7 +887,7 @@ def test_a_second_word_after_the_set_s_name_is_refused_for_itself(text_chat):
 
 @pytest.mark.parametrize("line", ["/help", "/help set"])
 def test_help_says_set_takes_label_set(text_chat, line):
-    """QA's finding 7."""
+    """/help and /help set list `label_set NAME` in the /set usage line."""
     session, _ = text_chat
     said = terminal(session, line)
     usage = [row for row in said.splitlines() if row.startswith("  /set NAME [VALUE]")]
@@ -895,7 +895,7 @@ def test_help_says_set_takes_label_set(text_chat, line):
 
 
 def test_history_quotes_a_label_with_a_space_or_a_comma(text_chat):
-    """QA's finding 3: one mark "sunny cloudy" doesn't read as two."""
+    """One mark "sunny cloudy" doesn't read as two."""
     session, _ = text_chat
     session.say("Hi")
     for line in ("/mark sunny cloudy", "/mark a,b", "/mark windy", "/mark it's"):
@@ -913,8 +913,8 @@ def marked_twice(session: Session) -> str:
 
 
 def test_the_unmark_refusal_quotes_a_label_with_a_space(text_chat):
-    """Fix review could 1: "sunny cloudy, windy" read as three marks, so /unmark sunny
-    then failed."""
+    """Unquoted, "sunny cloudy, windy" would read as three marks, and /unmark sunny would then
+    fail."""
     session, _ = text_chat
     marked_twice(session)
     said = terminal(session, "/unmark")
@@ -922,7 +922,6 @@ def test_the_unmark_refusal_quotes_a_label_with_a_space(text_chat):
 
 
 def test_compare_quotes_a_label_with_a_space(text_chat):
-    """Fix review could 1."""
     session, _ = text_chat
     call = marked_twice(session)
     terminal(session, "/regen")
@@ -931,7 +930,7 @@ def test_compare_quotes_a_label_with_a_space(text_chat):
 
 
 def test_branches_all_quotes_a_label_with_a_space(text_chat):
-    """Fix review could 1: the marked replies under /branches all."""
+    """The marked replies under /branches all."""
     session, _ = text_chat
     marked_twice(session)
     terminal(session, "/regen")
@@ -941,7 +940,7 @@ def test_branches_all_quotes_a_label_with_a_space(text_chat):
 
 
 def test_marked_and_unmarked_quote_a_label_with_a_space(text_chat):
-    """Fix review could 1: the confirmations, which `clarity mark` prints too."""
+    """The confirmations, which `clarity mark` prints too."""
     session, _ = text_chat
     session.say("Hi")
     call = records(session, "call")[-1]["call_id"]
@@ -950,8 +949,8 @@ def test_marked_and_unmarked_quote_a_label_with_a_space(text_chat):
 
 
 def test_the_mark_s_warning_quotes_a_label_with_a_space_as_the_marked_line_does(text_chat):
-    """v0.4.9 tidy-up: the warning said "sunny cloudy isn't in the label set", which reads
-    as two labels; it quotes the label with as_listed, as the line above it does."""
+    """The warning quotes the label with as_listed, as the line above it does; unquoted,
+    "sunny cloudy isn't in the label set" reads as two labels."""
     session, _ = text_chat
     assert setting(session, "label_set weather") is None
     session.say("Hi")
@@ -962,7 +961,7 @@ def test_the_mark_s_warning_quotes_a_label_with_a_space_as_the_marked_line_does(
 
 
 def test_a_quoted_label_keeps_its_backslash(text_chat):
-    """Fix review could 2: quoted, not escaped; repr doubled the backslash."""
+    """Quoted, not escaped: repr would double the backslash."""
     session, _ = text_chat
     session.say("Hi")
     terminal(session, "/mark back\\ x")
@@ -971,7 +970,7 @@ def test_a_quoted_label_keeps_its_backslash(text_chat):
 
 
 def test_a_quoted_label_shows_a_control_character_as_the_reference_says(text_chat):
-    """Fix review could 2: ⟨U+001B⟩, as /prompt and /history show one, not repr's \\x1b."""
+    """⟨U+001B⟩, as /prompt and /history show one, not repr's \\x1b."""
     session, _ = text_chat
     session.say("Hi")
     terminal(session, "/mark a\x1b b")
@@ -980,7 +979,7 @@ def test_a_quoted_label_shows_a_control_character_as_the_reference_says(text_cha
 
 
 def test_help_s_set_line_says_no_value_before_label_set(text_chat):
-    """Fix review could 3: "no value: back to the profile's" isn't label_set's rule, which
+    """Help's "no value: back to the profile's" isn't label_set's rule, which
     goes back to the set the chat started with."""
     session, _ = text_chat
     (line,) = [r for r in terminal(session, "/help").splitlines() if r.startswith("  /set NAME")]
@@ -988,8 +987,8 @@ def test_help_s_set_line_says_no_value_before_label_set(text_chat):
 
 
 def test_help_s_mark_line_says_what_a_label_outside_the_set_does_and_it_does(text_chat):
-    """v0.4.9 tidy-up: "default interesting" alone hid that, under a set without it, a bare
-    /mark is still made, with the warning. The line says so, and the chat does it."""
+    """Under a set without the label, a bare /mark is still made, with the warning; "default
+    interesting" alone would hide that. The line says so, and the chat does it."""
     session, _ = text_chat
     (line,) = [r for r in terminal(session, "/help").splitlines() if r.startswith("  /mark ")]
     assert line.endswith(
@@ -1004,7 +1003,7 @@ def test_help_s_mark_line_says_what_a_label_outside_the_set_does_and_it_does(tex
 
 
 def test_the_reference_s_mark_row_says_a_call_id_first_word_names_a_call(text_chat):
-    """QA's finding 5: `/mark call-0123456789ab` is refused as no call of this conversation,
+    """`/mark call-0123456789ab` is refused as no call of this conversation,
     and the reference says so where `/mark` is, not only in the label rule."""
     session, _ = text_chat
     session.say("Hi")
@@ -1015,7 +1014,7 @@ def test_the_reference_s_mark_row_says_a_call_id_first_word_names_a_call(text_ch
     assert "A first word shaped like a call ID names a call" in row, row
 
 
-# --- a label's control characters reach the terminal as ⟨U+001B⟩ (close-wave ruling)
+# --- a label's control characters reach the terminal as ⟨U+001B⟩
 
 ESC = "a\x1b b"  # a mark's label holding ESC, which a log can carry into a resumed chat
 SHOWN_ESC = "'a⟨U+001B⟩ b'"
@@ -1048,7 +1047,7 @@ ESCAPED = {  # the line typed in the resumed chat, how it's run, and what the te
         f"! This reply has marks {SHOWN_ESC}, windy. Name the one to remove.\n",
     ),
     "Unmarked": (f"/unmark {ESC}", terminal, "Unmarked {call} " + SHOWN_ESC + ".\n"),
-    "Marked, and the warning": (  # one notation in both (v0.4.9 tidy-up)
+    "Marked, and the warning": (  # one notation in both
         "/mark a\x1b c",
         terminal,
         "Marked {call} 'a⟨U+001B⟩ c'.\n! " + outside("'a⟨U+001B⟩ c'") + "\n",
@@ -1087,7 +1086,7 @@ def test_clarity_mark_prints_a_label_s_control_character_escaped(text_chat, caps
 
 def test_the_mark_s_warning_holds_the_label_exactly_for_json(text_chat):
     """The terminal shows ⟨U+001B⟩ at its writers; `--json` and `POST /command` get the
-    label as typed, quoted as on the Marked line (v0.4.9 tidy-up)."""
+    label as typed, quoted as on the Marked line."""
     session, _ = text_chat
     assert setting(session, "label_set weather") is None
     session.say("Hi")

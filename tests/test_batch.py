@@ -268,7 +268,7 @@ def test_run_command_explains_a_stopped_run(fetched_root, tiny_tokenizer, monkey
 def test_a_stopped_run_shows_a_server_reply_s_control_character_escaped(
     fetched_root, tiny_tokenizer, monkeypatch, capsys
 ):
-    """Fix review 3, could 1: a BackendError can carry llama-server's HTTP error body
+    """A BackendError can carry llama-server's HTTP error body
     (llama_cpp.py), which isn't Clarity's text, so the stop line shows ESC as ⟨U+001B⟩."""
     (fetched_root / "openings.txt").write_text(OPENINGS, encoding="utf-8")
     backend = FakeBackend(tokenizer=tiny_tokenizer)
@@ -287,7 +287,7 @@ def test_a_stopped_run_shows_a_server_reply_s_control_character_escaped(
     assert "\x1b" not in err
 
 
-# --- review fixes -------------------------------------------------------------------------
+# --- openings files, profile checks, interruptions, starts, warnings and file modes
 
 
 def test_a_missing_openings_file_is_a_clear_error(fetched_root, tiny_tokenizer):

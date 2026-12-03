@@ -1,5 +1,6 @@
-"""A llama.cpp profile may steer (v0.4.7 B2): `prepare` checks its vector against the model
-file's three facts, then against decision 4's three llama.cpp rules, before any model starts.
+"""A llama.cpp profile may steer: `prepare` checks its vector against the model
+file's three facts, then against three llama.cpp rules (the block range, the path's characters,
+a scale finite in float32), before any model starts.
 
 Offline, with made-up model files and the fake backend.
 """

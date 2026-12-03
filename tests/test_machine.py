@@ -1,20 +1,21 @@
 """Generated command sequences against the chat, with the guarantees `docs/design.md` states
-checked after every step (v0.4.7 M2, a trial: `notes/plans/v0.4.7.md`'s side lane).
+checked after every step.
 
 Hypothesis writes the sequences: start a chat; send a message that works, fails, is
 cancelled before or during the reply, or finds the server stopped; regenerate, edit, undo,
 switch; set a setting or the label set; set the context size, with a start that works or is
 refused; title, mark, note, replay, resume; replace the weights file; and run /state,
 /settings or /cancel while a reply is written. After every step it checks the eight
-guarantees frozen in `notes/qa/v0.4.7/machine-guarantees.md`, each only as far as its
+guarantees `docs/design.md` states, each only as far as its
 sentence says: it replays the calls the step added, and resumes a copy of the log. A second
 machine sets the steering strength on the real llama.cpp backend over the fake
 llama-server, since `FakeBackend.start` ignores steering.
 
-It reaches sequence bugs in the session, the command table and resume, such as E1, E11, E12
-and v0.4.4's G3 (the size changed before its start worked). It doesn't reach E27, E34 or
-E36 (they need the web views or attachments), the page's script, races inside the locked
-sections, or two Clarity processes. The views rule was cut for size, as the plan orders.
+It reaches sequence bugs in the session, the command table and resume, such as an unanswered
+message that differs live and after a resume, a refused restart that left the chat ready with
+no server, and a size changed before its start worked. It doesn't reach bugs that need the web
+views or attachments, the page's script, races inside the locked sections, or two Clarity
+processes.
 
 A failure prints the shortest sequence that breaks a guarantee: make it a named test,
 committed red before its fix.
@@ -51,7 +52,7 @@ from clarity_chat.session import Session
 from tests.conftest import CHAT_PROFILE, MODELS, REPO, TEXT_PROFILE, WORD_SEARCH, fake_fetch
 from tests.fakes import FakeBackend
 
-# The measured run (M2's first report): the file adds about 30 s to the offline tier.
+# The file adds about 30 s to the offline tier.
 CHAT_RUNS = settings(
     max_examples=80,
     stateful_step_count=40,
@@ -62,7 +63,7 @@ CHAT_RUNS = settings(
 )
 STEERING_RUNS = settings(CHAT_RUNS, max_examples=20, stateful_step_count=15)
 
-# Each guarantee's sentence in docs/design.md, as M0 froze them. A changed sentence fails
+# Each guarantee's sentence in docs/design.md. A changed sentence fails
 # here until someone re-reads the check that rests on it.
 GUARANTEES: dict[int | str, str] = {
     1: "Resume continues a conversation as it was logged",
@@ -164,7 +165,7 @@ def project(at: Path) -> Path:
     chat_toml = CHAT_PROFILE + WORD_SEARCH
     (at / "profiles" / "chat.toml").write_text(chat_toml, encoding="utf-8", newline="\n")
     fake_fetch(at)
-    (at / "local" / "labels.toml").write_text(LABELS, encoding="utf-8")  # v0.4.8 S1
+    (at / "local" / "labels.toml").write_text(LABELS, encoding="utf-8")
     entry = read_lock(at)["models"]["tiny"]
     entry["gguf"]["sha256"] = hashlib.sha256(BYTES).hexdigest()
     write_lock_entry(at, "tiny", entry)
@@ -255,7 +256,7 @@ class Machine(RuleBasedStateMachine):
             assert (resumed.head, resumed.unanswered) == (chat.head, chat.unanswered)
             assert resumed.settings == chat.settings
             assert resumed.ctx_size.value == chat.ctx_size.value
-            assert resumed.label_set == chat.label_set  # v0.4.8 S1: the logged set
+            assert resumed.label_set == chat.label_set  # the logged set
 
     def replays_identical(self, backend: Any, call: dict[str, Any]) -> None:
         """4. Replay, by a backend that returns the logged output, says Identical."""
@@ -364,7 +365,7 @@ class Chat(Machine):
     settings = st.sampled_from(["temperature 0.2", "temperature", "top_k 5", "top_k"])
     set_setting = command("set_setting", "set", settings)
     label_sets = st.sampled_from(["label_set weather", "label_set tone", "label_set"])
-    set_label = command("set_label", "set", label_sets)  # v0.4.8 S1
+    set_label = command("set_label", "set", label_sets)
 
     @precondition(lambda self: self.chat is not None and self.chat.turns)
     @rule(i=st.integers(0, 40))
@@ -413,7 +414,7 @@ class Chat(Machine):
         path.write_bytes(new)
         self.weights_good = kind != "changed"
         self.step = {"rule": "replace_weights", "error": None}
-        if new != old:  # a new time alone changes nothing a check reads (review finding 10)
+        if new != old:  # a new time alone changes nothing a check reads
             fired["replace_weights"] += 1
 
     # --- the guarantees, after every step ------------------------------------------------
@@ -498,7 +499,7 @@ class Chat(Machine):
         try:
             other = session.new_conversation(str(chat.profile.path))
             assert (chat.settings, chat.ctx_size) == (other.settings, other.ctx_size)
-            assert chat.label_set == other.label_set  # v0.4.8 S1
+            assert chat.label_set == other.label_set
             assert chat.chat_settings == {}
         finally:
             session.close()
@@ -574,7 +575,7 @@ class Steering(Machine):
         finally:
             self.seen.update(cvec="loads", during_start=None)
         self.step = {"rule": "steer", "error": error, "before": before}
-        if error is None and self.scale() != before:  # a refused start restores (finding 10)
+        if error is None and self.scale() != before:  # a refused start restores
             fired["steering.steer"] += 1
         elif error is not None and len(self.seen["argv"]) > starts:
             fired["steering.restore"] += 1

@@ -1,4 +1,4 @@
-"""The main session's PM1 ruling: in the terminal chat and --json, every refusal's way out
+"""In the terminal chat and --json, every refusal's way out
 is a chat command (`/documents add PATH NAME`);
 `clarity document …` stays for the command line. Made-up documents, scratch roots."""
 

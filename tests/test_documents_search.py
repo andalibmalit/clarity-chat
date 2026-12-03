@@ -1,4 +1,4 @@
-"""A3 (v0.3.2): word search (decision 8). The word rule, the common words, FTS5's ranking and
+"""Word search. The word rule, the common words, FTS5's ranking and
 its reasons, and the order across systems. Made-up documents only."""
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ def test_parts_not_built_or_a_missing_document_are_refused_before_a_search(tmp_p
     assert refused.value.state == "missing"
 
 
-# --- the golden order (S8): the same on macOS, Linux and Windows
+# --- the same on macOS, Linux and Windows
 
 
 GOLDEN = "\n\n".join(
@@ -206,7 +206,7 @@ def test_twenty_thousand_parts_are_searched_within_a_loose_bound():
     assert len(doc.parts) == 20_000
     started = time.monotonic()
     found = search_documents([doc], "headword 19999 meaning")
-    assert time.monotonic() - started < 30  # 0.5 s on the M2 Max; SYS measured 0.46 s
+    assert time.monotonic() - started < 30  # about 0.5 s on an M2 Max
     assert found["matches"][0]["id"] == "big:20000"
 
 

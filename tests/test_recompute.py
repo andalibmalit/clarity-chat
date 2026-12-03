@@ -1,5 +1,5 @@
 """The recompute check: what differs between an export's conditions and a loaded model, and
-how far the logged probabilities move when recomputed (plan item C2)."""
+how far the logged probabilities move when recomputed."""
 
 from __future__ import annotations
 

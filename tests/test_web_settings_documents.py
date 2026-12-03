@@ -1,8 +1,8 @@
-"""v0.4.4 B2: the Settings panel's Documents group in a chat-mode chat (states 16 to 19): the
+"""The Settings panel's Documents group in a chat-mode chat: the
 method as two buttons, the minimum and the budget as number boxes, each with its origin and
 help; the minimum hidden for words; Back to the base; Reset all covering the group but not
-the size; the rows waiting while a reply runs; and none of it in a text-mode chat. Ruling 5:
-whole numbers of 1,000 or more get separators where the page writes them, not in a box.
+the size; the rows waiting while a reply runs; and none of it in a text-mode chat. Whole
+numbers of 1,000 or more get separators where the page writes them, not in a box.
 FakeEmbedder stands in for bge-m3. Made-up text only. The page's own clicks are in
 tests/test_browser_settings_documents.py."""
 
@@ -73,15 +73,15 @@ def method_buttons(fragment: str) -> dict[str, str]:
 
 
 def test_a_chat_mode_panel_has_the_documents_group_after_common(documents):
-    """State 16: "Documents" after Common, its applies line, and three rows with their
-    origins and help (K2's placement row isn't built)."""
+    """ "Documents" after Common, its applies line, and three rows with their
+    origins and help; there's no row for where found parts are placed."""
     client, _ = documents
     fragment = panel(client)
     assert fragment.index('<h3 class="sh">Common</h3>') < fragment.index(
         '<h3 class="sh">Documents</h3>'
     )
     rows = group(fragment)
-    # The small grey style of the panel's other explanatory lines (the main session's look).
+    # The small grey style of the panel's other explanatory lines.
     assert f'<p class="from">{SENTENCES["searching_applies"]}</p>' in rows
     assert re.findall(r'data-setting="(\w+)"', rows) == [
         "search_method",
@@ -101,15 +101,15 @@ def test_a_chat_mode_panel_has_the_documents_group_after_common(documents):
     assert re.search(
         r'<input type="number" class="num" id="set-min_similarity"[^>]* value="0.2"', fragment
     )
-    # Ruling 5: the box keeps the plain number; the page's own words have the separator.
+    # The box keeps the plain number; the page's own words have the separator.
     budget = row(fragment, "budget")
-    assert 'value="1500" step="1">' in budget  # the box has no data-in-use (review C1)
+    assert 'value="1500" step="1">' in budget  # the box has no data-in-use
     assert '<p class="gl note" data-in-use="1,500 (default)" hidden></p>' in budget
     assert 'data-action="reset-all"' not in fragment
 
 
 def test_words_hides_the_minimum_and_offers_the_way_back(documents):
-    """States 17 and 10: words has no minimum, so its row goes; the method row's Back to
+    """Words has no minimum, so its row goes; the method row's Back to
     names the base and its origin."""
     client, _ = documents
     result(client, "set", "search_method words")
@@ -124,7 +124,7 @@ def test_words_hides_the_minimum_and_offers_the_way_back(documents):
 
 
 def test_a_changed_budget_goes_back_to_its_base_and_reset_all_leaves_the_size(documents):
-    """States 7, 10 and 18: the row's Back to has the separator (ruling 5); Reset all names
+    """The row's Back to has the separator; Reset all names
     the Documents rows and not ctx_size, which has its own way back; the picker counts
     them."""
     client, _ = documents
@@ -142,7 +142,7 @@ def test_a_changed_budget_goes_back_to_its_base_and_reset_all_leaves_the_size(do
 
 
 def test_a_sampling_row_s_way_back_has_the_separator(documents):
-    """Ruling 5 on a sampling row: "Back to 2,048 (profile)"; the box keeps 100."""
+    """ "Back to 2,048 (profile)"; the box keeps 100."""
     client, session = documents
     long = (session.root / "profiles" / "meaning.toml").read_text("utf-8")
     (session.root / "profiles" / "long.toml").write_text(
@@ -160,7 +160,7 @@ def test_a_sampling_row_s_way_back_has_the_separator(documents):
 
 
 def test_a_text_mode_chat_has_no_documents_group(documents):
-    """States 9 and 16: search needs a chat-mode profile."""
+    """Search needs a chat-mode profile."""
     client, _ = documents
     command(client, "profile", "text")
     fragment = panel(client)
@@ -169,9 +169,8 @@ def test_a_text_mode_chat_has_no_documents_group(documents):
 
 
 def test_a_resumed_chat_shows_chat_origins_and_logged_bases(documents):
-    """States 11 and 25: the chat's /set values come back with origin chat; a profile with
-    no method gets the last searched message's, origin log, which is also its base
-    (decision 3)."""
+    """The chat's /set values come back with origin chat; a profile with
+    no method gets the last searched message's, origin log, which is also its base."""
     client, _ = documents
     command(client, "profile", "plain")
     result(client, "set", "budget 800")
@@ -190,7 +189,7 @@ def test_a_resumed_chat_shows_chat_origins_and_logged_bases(documents):
 
 
 def test_the_method_row_carries_the_words_for_bge_m3_not_fetched(documents):
-    """State 12: the page shows O1's words under the row when /set answers with the warning
+    """The page shows the warning's words under the row when /set answers with the warning
     (the browser test chooses it)."""
     client, _ = documents
     raw = get_view(client, "settings")  # escaped: the words have quotes of their own
@@ -199,7 +198,7 @@ def test_the_method_row_carries_the_words_for_bge_m3_not_fetched(documents):
 
 
 def test_the_documents_rows_wait_while_a_reply_runs(documents):
-    """State 14: every Documents control waits and says why."""
+    """Every Documents control waits and says why."""
     client, session = documents
     session.backend.replies, session.backend.piece_delay = [" A slow reply"], 1.0
     worker = threading.Thread(target=lambda: command(client, "say", "Hi"))
@@ -225,7 +224,7 @@ def test_the_method_s_help_says_what_each_search_picks(documents):
 
 
 def test_the_method_buttons_are_a_group_named_by_its_key(documents):
-    """Mutation #24, as tests/test_web_settings_context.py checks the Context row."""
+    """As tests/test_web_settings_context.py checks the Context row."""
     client, _ = documents
     r = row(panel(client), "search_method")
     assert '<span class="key" id="key-search_method">search_method</span>' in r

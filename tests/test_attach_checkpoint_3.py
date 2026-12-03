@@ -1,6 +1,6 @@
-"""Checkpoint 3 (v0.3.1 C1): the attach sheet's server side. Its musts 3 and 7, the server
-half of shoulds 4 to 6, should 10's untested lines, and coulds 11 and 12. Made-up
-documents and made-up TOML only."""
+"""The attach sheet's server side: the excerpt and marker sentences, a failed preselect read, the
+boxes' opening values, /attach alone in text mode, the capped preview, the warnings and the chips.
+Made-up documents and made-up TOML only."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def part_notes(text: str) -> str:
     return found.group(1)
 
 
-# --- must 3: the excerpt sentence follows the profile's marker setting
+# --- the excerpt sentence follows the profile's marker setting
 
 
 def test_a_range_that_covers_the_file_still_says_excerpts_carry_a_marker(make):
@@ -69,7 +69,7 @@ def test_the_default_marker_is_labelled_clarity_s(make):
     assert SENTENCES["marker_label"].format(origin=SENTENCES["origin_default"]) in text
 
 
-# --- must 7: a failed preselect read is drawn as its refusal, not as no preselection
+# --- a failed preselect read is drawn as its refusal, not as no preselection
 
 
 def test_a_failed_preselect_read_shows_its_refusal(make, monkeypatch):
@@ -88,7 +88,7 @@ def test_a_failed_preselect_read_shows_its_refusal(make, monkeypatch):
     assert 'role="radiogroup"' not in text
 
 
-# --- should 4: the boxes' opening values, and what Add's description points at
+# --- the boxes' opening values, and what Add's description points at
 
 
 def test_with_nothing_preselected_the_boxes_open_on_one_to_one(make):
@@ -129,7 +129,7 @@ def test_with_nothing_chosen_add_is_described_by_choose(make):
     assert 'aria-describedby="attach-why"' in add_button(sheet(client, upload=upload_id))
 
 
-# --- should 5: in text mode, /attach alone refuses with the session's sentence
+# --- in text mode, /attach alone refuses with the session's sentence
 
 
 def test_attach_alone_refuses_in_text_mode(make):
@@ -139,7 +139,7 @@ def test_attach_alone_refuses_in_text_mode(make):
     assert answer["error"] == "Attaching needs a chat-mode profile; text is in text mode."
 
 
-# --- should 6: the preview is capped, each line and so the whole
+# --- the preview is capped, each line and so the whole
 
 
 def test_a_one_megabyte_line_is_cut_in_the_preview(make):
@@ -152,7 +152,7 @@ def test_a_one_megabyte_line_is_cut_in_the_preview(make):
     assert more in html.unescape(answer.text)
 
 
-# --- should 10: the sheet's lines that no test asserted
+# --- the sheet's other lines: warnings, the facts line, waiting chips and reading limits
 
 
 def test_the_sheet_warns_of_control_tokens_and_the_closing_tag(make):
@@ -244,10 +244,10 @@ def test_hostile_text_with_a_direction_override_and_a_long_line_stays_text(make)
     parser = Unsafe()
     parser.feed(page)
     assert parser.found == [] and len(page) < 60_000
-    assert "⟨U+202E⟩Made-up reversed." in html.unescape(page)  # shown, never reordering (QA 1)
+    assert "⟨U+202E⟩Made-up reversed." in html.unescape(page)  # shown, never reordering
 
 
-# --- could 12: the chips draw a range with an en dash
+# --- the chips draw a range with an en dash
 
 
 def test_a_chip_draws_its_range_with_an_en_dash(make):
@@ -258,7 +258,7 @@ def test_a_chip_draws_its_range_with_an_en_dash(make):
     assert "long.md · lines 2–5 of 200 ·" in chips
 
 
-# --- could 13: the chips are a list
+# --- the chips are a list
 
 
 def test_the_chips_are_list_items(make):
@@ -268,7 +268,7 @@ def test_the_chips_are_list_items(make):
     assert '<span class="chip" role="listitem">' in chips
 
 
-# --- the lead's ruling on point 2: "Stopped reading NAME." has one source, SENTENCES
+# --- "Stopped reading NAME." has one source, SENTENCES
 
 
 def test_stopped_reading_comes_from_the_table_on_the_page_and_in_the_reader(make):

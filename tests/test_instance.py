@@ -186,7 +186,7 @@ def test_a_malformed_record_is_reported_not_a_crash(tmp_path, content):
         assert held.orphan is None or "can't be read; nothing was stopped" in held.orphan
 
 
-# --- v0.4.1 D4: the embedder's record (decision 16) ---------------------------------------
+# --- the embedder's record ---------------------------------------
 
 
 def test_an_embedder_left_by_a_crash_is_stopped_once_its_port_proves_it(tmp_path, orphan):

@@ -1,6 +1,6 @@
-"""Cuts 4 and 5 of the simplicity cuts. Cut 4: "From documents" gives one number per part
+"""The "From documents" line gives one number per part
 (its rank; each part's tokens stay in Details), the parts already in the chat as a count, no
-`framed` and no first-count sentence. Cut 5: no advance control-token or closing-tag counts
+`framed` and no first-count sentence. No advance control-token or closing-tag counts
 (the refusal at Send names the part), and no `scan_depth` in a turn's `found`. Made-up
 documents, scratch roots."""
 

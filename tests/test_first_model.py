@@ -1,8 +1,7 @@
-"""v0.4.2 A4: the first model ships (decision 8; Q6a, Q6b, Q6c answered by default): Gemma 4
-E4B from ggml-org, Q4_0, through the `gguf` route, with a profile that turns thinking off,
-setup's first model. A0's gate (tests/test_gate_e4b.py) checked it on the real server at
-the pin; these check the shipped files offline, and that a chat on its profile resumes,
-exports and replays Identical (T3), on FakeBackend. Made-up text."""
+"""The first model ships: Gemma 4 E4B from ggml-org, Q4_0, through the `gguf` route, with a
+profile that turns thinking off, setup's first model. The live gate (tests/test_gate_e4b.py)
+checks it on the real server at the pin; these check the shipped files offline, and that a
+chat on its profile resumes, exports and replays Identical, on FakeBackend. Made-up text."""
 
 from __future__ import annotations
 
@@ -39,8 +38,8 @@ OFFICIAL = "gemma-4-e4b-official"
 
 
 def test_the_official_entry_fetches_the_revision_the_q4_0_entry_tokenizes_with():
-    """v0.4.7 A2: Google's own weights at the commit gemma-4-e4b already renders with, so a
-    chat on either entry gets the same prompt IDs. R: they're fetched as they are (route =
+    """Google's own weights at the commit gemma-4-e4b already renders with, so a
+    chat on either entry gets the same prompt IDs. They're fetched as they are (route =
     "safetensors"), not converted."""
     models = load_models(REPO)
     assert OFFICIAL in models, f"no {OFFICIAL} in models.toml"
@@ -95,8 +94,9 @@ def test_setup_fetches_it_first_then_bge_m3():
 
 
 def test_a_chat_on_its_profile_resumes_exports_and_replays(tmp_path, chat_tokenizer):
-    """T3 for the first model's profile, on FakeBackend with the tests' chat tokenizer (the
-    shipped profile's settings and kwargs; no Gemma file or template)."""
+    """A chat on the first model's profile resumes, exports and replays Identical, on FakeBackend
+    with the tests' chat tokenizer (the shipped profile's settings and kwargs; no Gemma file or
+    template)."""
     from clarity_chat.export import export_log
     from clarity_chat.models import write_lock_entry
     from clarity_chat.session import Session
@@ -131,7 +131,7 @@ def test_a_chat_on_its_profile_resumes_exports_and_replays(tmp_path, chat_tokeni
     log = session.conversation.log.path
     session.new_conversation(E4B)
     record = session.resume(log)
-    # The whole-branch review's C13: resume re-renders the chat (a None would pass unseen),
+    # Resume re-renders the chat (a None would pass unseen),
     # and replay finds nothing it couldn't compare.
     assert record["render"] is not None and record["render"]["identical"], record["render"]
     assert export_log(session, log)["path"]

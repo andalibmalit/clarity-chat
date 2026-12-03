@@ -1,10 +1,10 @@
-"""v0.4.4 A5: a model file whose modified time changed is checked again (decision 15).
+"""A model file whose modified time changed is checked again.
 
 When the file's size matches models.lock and its time doesn't, a new chat, a resume and the
 embedder's start hash it; if the bytes match, the new time is recorded in local/models.lock
-and one line says so (states 1 and 2). Replay and a batch run refuse as before (state 3).
-Other bytes, or another size, are refused with the fetch hint (states 4 and 5). The listing
-and setup's "fetched" never hash or write (state 6). The weights are a small made-up file,
+and one line says so. Replay and a batch run refuse as before.
+Other bytes, or another size, are refused with the fetch hint. The listing
+and setup's "fetched" never hash or write. The weights are a small made-up file,
 hashed for real; no live test touches a shared Hugging Face cache file.
 """
 
@@ -86,7 +86,7 @@ def session_on(root: Path, tiny_tokenizer) -> Session:
     return Session(root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
 
 
-# --- state 6: the listing and setup's "fetched" ---------------------------------------------
+# --- The listing and setup's "fetched" ------------------------------------------------------
 
 
 def test_the_listing_and_setup_count_a_touched_file_as_fetched_and_hash_nothing(
@@ -107,7 +107,7 @@ def test_the_listing_and_setup_count_a_touched_file_as_fetched_and_hash_nothing(
     assert not made(fetched_root).fetched(model)
 
 
-# --- state 1: a new chat and a resume -------------------------------------------------------
+# --- A new chat and a resume ----------------------------------------------------------------
 
 
 def test_a_new_chat_records_the_new_time_says_so_and_starts(fetched_root, weights, tiny_tokenizer):
@@ -142,7 +142,7 @@ def test_a_resume_hashes_once_and_logs_the_line(fetched_root, weights, tiny_toke
     assert locked_gguf(fetched_root)["mtime_ns"] == TOUCHED_NS
 
 
-# --- state 3: replay and a batch run --------------------------------------------------------
+# --- Replay and a batch run -----------------------------------------------------------------
 
 
 def test_replay_and_a_batch_run_refuse_as_before(
@@ -163,7 +163,7 @@ def test_replay_and_a_batch_run_refuse_as_before(
     assert (fetched_root / LOCAL_LOCK).read_bytes() == lock
 
 
-# --- states 4 and 5: other bytes, another size ----------------------------------------------
+# --- Other bytes, another size --------------------------------------------------------------
 
 
 def test_other_bytes_of_the_same_size_are_refused_with_the_fetch_hint(

@@ -1,4 +1,4 @@
-"""K1 (v0.4.9): the pairs file's plain list, `[[pair]]` tables, each pair written whole. Every
+"""The pairs file's plain list, `[[pair]]` tables, each pair written whole. Every
 pair here is made up and neutral."""
 
 from __future__ import annotations

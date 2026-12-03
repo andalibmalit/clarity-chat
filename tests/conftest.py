@@ -45,7 +45,7 @@ max_tokens = 16
 seed = 42
 """
 
-# The `chat` profile's search method, stated (v0.4.1 B3): tests written for word search keep
+# The `chat` profile's search method, stated: tests written for word search keep
 # it when a chat on a profile with no key searches by meaning.
 WORD_SEARCH = '\n[documents]\nsearch_method = "words"\n'
 
@@ -143,7 +143,7 @@ def root(tmp_path: Path) -> Path:
 
 def fake_fetch(root: Path, name: str = "tiny") -> Path:
     """Pretend `name` was fetched: a dummy weights file and its lock entry (in
-    local/models.lock, as every fetch writes since v0.4.2 A10)."""
+    local/models.lock, as every fetch writes)."""
     from clarity_chat.models import write_lock_entry
     from clarity_chat.profiles import load_models
 
@@ -175,7 +175,7 @@ def fake_fetch(root: Path, name: str = "tiny") -> Path:
             },
             "llama_cpp": {"commit": "f" * 40},
             "converter": {
-                "requirements_sha256": "0" * 64,  # v0.4.6 S4: so the golden log pins the key
+                "requirements_sha256": "0" * 64,  # so the golden log pins the key
                 "torch": "0",
                 "transformers": "0",
                 "packages": {},
@@ -188,7 +188,7 @@ def fake_fetch(root: Path, name: str = "tiny") -> Path:
 def by_backend(session, llama_cpp):
     """`session` with `llama_cpp` (a fake) for its llama.cpp profiles, and the real backend
     for its Transformers ones: one click drafts and chats on the fake, and makes on the real
-    model (v0.4.9 O3). `fixed_backend` would give every profile the fake."""
+    model. `fixed_backend` would give every profile the fake."""
     session.backend.close()
     session.backends[("llama.cpp", None)] = llama_cpp
     session.backends[(llama_cpp.name, None)] = llama_cpp  # a replay asks for the logged name
@@ -229,7 +229,7 @@ CI_SKIPS = (
     "no process groups on Windows",
     "a backslash can't be in a Windows file name",
     "symlinks need privileges on Windows",
-    "no POSIX sh on Windows",  # install.sh is for macOS (v0.4.2 A6)
+    "no POSIX sh on Windows",  # install.sh is for macOS
     # Linux's: there the other letter case is another folder, so the case can't arise
     "this filesystem tells letter case apart",
 )
@@ -251,7 +251,7 @@ def pytest_runtest_makereport(item, call):
 
 @pytest.fixture(autouse=True)
 def no_running_servers(monkeypatch):
-    """Each test starts with no llama-server counted as running (v0.4.1 A4's memory check
+    """Each test starts with no llama-server counted as running (the memory check
     adds the other server's figure): a fake one a test left running can't reach the next."""
     from clarity_chat.backends import llama_cpp
 

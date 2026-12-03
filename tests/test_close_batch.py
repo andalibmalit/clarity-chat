@@ -1,5 +1,4 @@
-"""The v0.3.2 close fix batch (the status file's "finders ruled"): the three finders'
-findings and the QA-driver review's could 3, at the command and terminal level. Made-up
+"""Document search's refusals and notices, as the commands and the terminal word them. Made-up
 documents, scratch roots."""
 
 from __future__ import annotations
@@ -46,7 +45,7 @@ def change_original(project) -> None:
     (folder / "text.md").write_text("## Wren\nEdited.\n", encoding="utf-8")
 
 
-# --- surface S1: `clarity document try` with several names
+# --- `clarity document try` with several names
 
 
 def test_document_try_takes_several_names_then_the_text(
@@ -77,7 +76,7 @@ def test_document_try_with_one_word_asks_for_the_text(root, capsys):  # noqa: F8
     assert "Name at least one document, then the message." in capsys.readouterr().err
 
 
-# --- siblings S1: a blind run says one profile searched and another didn't
+# --- a blind run says one profile searched and another didn't
 
 
 def test_a_run_with_a_searching_and_a_plain_profile_says_they_got_different_parts(
@@ -89,7 +88,7 @@ def test_a_run_with_a_searching_and_a_plain_profile_says_they_got_different_part
     assert "the profiles got different parts" in output
 
 
-# --- QA-driver could 3: a profile's file outside the project is refused before it's touched
+# --- a profile's file outside the project is refused before it's touched
 
 
 def test_a_missing_file_outside_the_project_says_outside_not_missing(root):  # noqa: F811
@@ -101,7 +100,7 @@ def test_a_missing_file_outside_the_project_says_outside_not_missing(root):  # n
     assert "outside the project folder" in said and "not found" not in said, said
 
 
-# --- surface S2 + siblings C2: each front end's way out
+# --- each front end's way out
 
 
 def test_chat_send_with_an_unreadable_document_names_the_chat_s_command(root, chat_tokenizer):  # noqa: F811
@@ -122,7 +121,7 @@ def test_the_library_s_reason_holds_no_way_out(root):  # noqa: F811
     assert row["why"].endswith(").")
 
 
-# --- surface coulds
+# --- a spaced path named whole, /try in a text-mode chat, and a default name's accents
 
 
 def test_a_missing_spaced_path_is_named_whole(root, chat_tokenizer, tmp_path):  # noqa: F811
@@ -147,7 +146,7 @@ def test_a_default_name_folds_accents():
     assert document_name("été.md", None) == ("ete", None)
 
 
-# --- siblings S2: the terminal says what search added, after the status line
+# --- the terminal says what search added, after the status line
 
 
 def test_the_terminal_says_what_search_added_after_say_and_edit(root, chat_tokenizer):  # noqa: F811
@@ -162,7 +161,7 @@ def test_the_terminal_says_what_search_added_after_say_and_edit(root, chat_token
     assert '  searched for heron: added glossary:3 "Heron"' in "".join(output)
 
 
-# --- siblings C1: /new and /profile name the search list they drop
+# --- /new and /profile name the search list they drop
 
 
 def test_new_names_the_chat_s_search_list_it_drops(root, chat_tokenizer):  # noqa: F811
@@ -181,4 +180,4 @@ def test_new_says_nothing_when_the_list_is_the_profile_s(root, chat_tokenizer): 
     assert "search_not_kept" not in c.run("new", "", quiet)
 
 
-# --- siblings C3: parts.jsonl Clarity didn't write is `changed` in the search list too
+# --- parts.jsonl Clarity didn't write is `changed` in the search list too

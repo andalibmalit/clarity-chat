@@ -264,7 +264,7 @@ def test_a_batch_run_with_both_modes(tmp_path):
 
 
 def test_a_run_exported_for_inspect_holds_each_calls_prompt_ids(tmp_path):
-    """v0.4.3 I4: real templates' spans, through inspect_ai's own writer and reader."""
+    """Real templates' spans, through inspect_ai's own writer and reader."""
     from inspect_ai.log import read_eval_log
 
     from clarity_chat.batch import run_batch
@@ -378,7 +378,7 @@ def test_the_gguf_download_route_end_to_end(tmp_path, monkeypatch):
 
 
 def test_the_next_start_stops_a_server_a_killed_clarity_left(tmp_path):
-    """A2 against a real llama-server: a Clarity that dies without stopping its server
+    """Against a real llama-server: a Clarity that dies without stopping its server
     leaves it recorded; the next start proves it's that server (its key and model) and
     stops it."""
     from clarity_chat import instance
@@ -448,8 +448,7 @@ def test_a_quantized_copy_repeats_and_replays(session, tmp_path):
 
 
 def test_smollm2_s_file_gives_its_three_facts():
-    """The facts steering checks a vector against on llama.cpp, as G7 read them with gguf's
-    own reader."""
+    """The facts steering checks a vector against on llama.cpp, as gguf's own reader reads them."""
     from tests.test_model_file import facts
 
     path = check_weights_quick(REPO, lock_entry(REPO, load_models(REPO)[MODEL]))
@@ -457,7 +456,7 @@ def test_smollm2_s_file_gives_its_three_facts():
 
 
 def test_shipped_smollm2_bans_no_tokens(session):
-    """v0.4.0 A1: llama-server's key dump is read, and SmolLM2's file has no
+    """llama-server's key dump is read, and SmolLM2's file has no
     tokenizer.ggml.suppress_tokens. A llama.cpp update that changes the dump's lines
     refuses the start, which shows here."""
     assert session.backend.server_record["model_file"]["suppress_tokens"] == []
@@ -468,7 +467,7 @@ def test_shipped_smollm2_bans_no_tokens(session):
 
 
 def test_a_file_that_bans_tokens_is_recorded_and_applied(session, tmp_path):
-    """v0.4.0 A1: a copy of SmolLM2's file banning the first token of its greedy reply, and
+    """A copy of SmolLM2's file banning the first token of its greedy reply, and
     one more ID. The record lists both, the reply starts differently, and the check passes:
     the only real-file evidence that llama-server applies the ban the log shows."""
     from tests.gguf_ban import with_suppress_tokens
@@ -502,7 +501,7 @@ def test_a_file_that_bans_tokens_is_recorded_and_applied(session, tmp_path):
 
 
 def test_a_message_holding_unicode_line_separators_completes_and_replays(session):
-    """QA's must (v0.4.0, finding 4): the call's final chunk carries the prompt, so a message
+    """The call's final chunk carries the prompt, so a message
     holding U+2028, U+2029 or U+0085 reaches the stream raw whatever the model replies."""
     from clarity_chat.backends import BackendError
 
@@ -519,7 +518,7 @@ def test_converting_twice_gives_the_same_file(tmp_path, capsys):
     """fetch's convert step, run twice on SmolLM2 into scratch folders, writes the same bytes.
     Whether they also equal models.lock's hash is printed, not asserted: the converter's
     environment may have changed since the model was fetched. The sha256 and the converter's
-    Python are printed too, for v0.4.6's A1 (a Python uv installed, against conda-forge's)."""
+    Python are printed too, to compare a Python uv installed with conda-forge's."""
     from clarity_chat.files import sha256_file
     from clarity_chat.models import CONVERTER_REQUIREMENTS, fetch_convert
 
@@ -528,7 +527,7 @@ def test_converting_twice_gives_the_same_file(tmp_path, capsys):
     entries = [fetch_convert(tmp_path / run, model, config) for run in ("a", "b")]
     first, second = (entry["gguf"]["sha256"] for entry in entries)
     assert first == second
-    # v0.4.6 S4: the entry names the requirements file the converter's environment came from
+    # The entry names the requirements file the converter's environment came from
     shipped = sha256_file(CONVERTER_REQUIREMENTS)
     assert [entry["converter"].get("requirements_sha256") for entry in entries] == [shipped] * 2
     with capsys.disabled():
@@ -575,7 +574,7 @@ def test_a_stopped_server_says_so_and_resume_starts_it_again(tmp_path):
         session.close()
 
 
-# --- v0.3.1: attachments (the plan's live tiers)
+# --- attachments
 
 TRAIL_NOTES = b"Made-up trail notes.\nThree cairns mark the ridge.\nNo water after the pass.\n"
 
@@ -613,7 +612,7 @@ def test_a_resumed_chat_with_an_excerpt_renders_identical(tmp_path):
         session.close()
 
 
-# --- v0.3.2: search (the plan's live tiers; part 1's whole-branch S3)
+# --- search
 
 
 def scratch_library(tmp_path, monkeypatch) -> None:
@@ -627,8 +626,8 @@ def scratch_library(tmp_path, monkeypatch) -> None:
 
 
 def words_chat(tmp_path) -> str:
-    """smol-chat searching by words, stated: CI's live-cpu job has no embedder (v0.4.1 Q4),
-    and since meaning became the default (B3) the shipped profile searches by meaning.
+    """smol-chat searching by words, stated: CI's live-cpu job has no embedder,
+    and since meaning became the default the shipped profile searches by meaning.
     Meaning search's replay and resume are test_embed's."""
     text = (REPO / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
     path = tmp_path / "smol-chat-words.toml"
@@ -675,7 +674,7 @@ def searching_profiles(tmp_path) -> list[str]:
     paths = []
     for where in ("start", "end"):
         path = tmp_path / f"trail-{where}.toml"
-        documents = (  # by words: CI's live-cpu job has no embedder (v0.4.1 Q4)
+        documents = (  # by words: CI's live-cpu job has no embedder
             f'\n[documents]\nsearch = ["trail"]\nplacement = "{where}"\nsearch_method = "words"\n'
         )
         path.write_text(text + documents, encoding="utf-8", newline="\n")
@@ -686,7 +685,7 @@ def searching_profiles(tmp_path) -> list[str]:
 def test_a_blind_run_of_two_block_positions_finds_the_same_parts_for_every_seed(
     tmp_path, monkeypatch
 ):
-    """The sprint audit's finding 7: a searching blind run on a real model. Two profiles
+    """A searching blind run on a real model. Two profiles
     that differ only in where the block goes, both searching one made-up document, two
     seeds: each opening's `found` is the same for every seed (searched once per opening),
     and a call replays identical."""
@@ -723,20 +722,20 @@ def test_a_blind_run_of_two_block_positions_finds_the_same_parts_for_every_seed(
     assert replayed["identical"], replayed
 
 
-# --- v0.4.2 A1, first step: what a start's output says about the build (decision 7)
+# --- what a start's output says about the build
 
 
 def test_a_start_s_output_holds_the_build_line_and_system_info(session):
     """llama-server logs "build N (commit) with COMPILER for TARGET" and a system_info line
     (common_params_print_info, common.cpp:418-439) at log-verbosity 4. Replay can compare
-    them only if Clarity's startup_output holds both. Prints them for the status file."""
+    them only if Clarity's startup_output holds both. Prints them."""
     output = session.backend.server_record["startup_output"]
     build = [line for line in output.splitlines() if "common_params_print_info: build " in line]
     info = [line for line in output.splitlines() if "system_info: " in line]
     print("\n" + "\n".join(build + info))
     assert build, "no build line in startup_output"
     assert info, "no system_info line in startup_output"
-    # A1: replay reads both from the start, so a call made on it compares its build.
+    # Replay reads both from the start, so a call made on it compares its build.
     from clarity_chat.replay import facts_from_call
 
     # A conversation of its own: an earlier test leaves the shared session searching a
@@ -744,7 +743,7 @@ def test_a_start_s_output_holds_the_build_line_and_system_info(session):
     session.new_conversation("smol-text")
     record = session.say("Name a colour.").record
     built = facts_from_call(record, session.backend.server_record).get("build") or {}
-    # Checkpoint 1's S3: "COMMIT with COMPILER for TARGET", no build number; the commit as
+    # "COMMIT with COMPILER for TARGET", no build number; the commit as
     # llama.cpp prints it, a short form of server.toml's pin.
     line = built.get("line") or ""
     commit = line.split(" with ")[0]
@@ -754,8 +753,8 @@ def test_a_start_s_output_holds_the_build_line_and_system_info(session):
     assert built.get("features"), built
 
 
-# --- v0.4.4's gates G1 to G3 (notes/plans/v0.4.4.md, "Gates"). Tests only: each prints what
-# it finds, for the status file, and the main session rules on it before Part 1. Run with -s
+# --- SmolLM2's context size: where a start states its trained maximum, whether a new size
+# changes a seeded reply, and start_model at another size. Each prints what it finds. Run with -s
 # to see the lines: uv run pytest -m live -v -s -k gate_g
 
 N_CTX_TRAIN_LINE = re.compile(r"print_info: n_ctx_train\s+=\s+(\d+)")
@@ -763,9 +762,8 @@ CONTEXT_LENGTH_KV = re.compile(r"\b([\w-]+)\.context_length\b.*?=\s*(\d+)")
 
 
 def test_gate_g1_where_a_start_shows_the_trained_maximum(session):
-    """Where a real SmolLM2 start says the size it was trained on, in the order decision 9
-    reads them: the print_info line, the GGUF metadata dump, /v1/models' meta. Records only:
-    with none of them, Q3's option (c) is the build."""
+    """Where a real SmolLM2 start says the size it was trained on: the print_info line, the GGUF
+    metadata dump, /v1/models' meta. It prints what it finds and asserts nothing."""
     import httpx
 
     output = session.backend.server_record["startup_output"]
@@ -853,8 +851,8 @@ def test_gate_g2_does_the_context_size_change_a_seeded_reply(session, tmp_path):
 
 
 def test_gate_g3_the_restart_and_restore_path_today(tmp_path):
-    """start_model at another size in a live chat, as decision 6 will use it: 4,096, then
-    16,384 (above SmolLM2's 8,192, so refused). Two forms: (a) today's, where nothing
+    """start_model at another size in a live chat, as a restart for a new size uses it:
+    4,096, then 16,384 (above SmolLM2's 8,192, so refused). Two forms: (a) where nothing
     changes the conversation's ctx_size; (b) the conversation's ctx_size set to 4,096 after
     the start worked. Prints each call's n_ctx and the server_start records. Asserts the
     16,384 start is refused, the chat goes on after it, and each call's logged server
@@ -912,8 +910,8 @@ def test_gate_g3_the_restart_and_restore_path_today(tmp_path):
         assert records.index(start) < at, f"{label}: its server's start is logged after the call"
 
 
-# --- v0.4.7 G13, B3's first commit: a steered start on Metal (notes/plans/v0.4.7.md, B3).
-# Tests only. The main session runs it on its own line and records the printed lines:
+# --- a steered start's log: compute-buffer lines twice, one more node per steered block
+# Run it on its own line:
 # uv run pytest -m live -v -s -k steered_start
 
 REPENG = REPO / "tests" / "fixtures" / "steering" / "smollm2-repeng.gguf"  # blocks 10, 15, 20
@@ -969,11 +967,11 @@ def figures(log: str) -> dict:
 def test_a_steered_start_logs_the_same_memory_as_an_unsteered_one(tmp_path):
     """llama.cpp reserves the graph a second time after loading a control vector, so its
     compute-buffer lines come twice, and the second graph has one node more per block in the
-    range (probe 1, CPU). Clarity's readers must give a steered start the unsteered figures
-    (must 2). Each device's limit is left out: it's the free memory at that start.
+    range (CPU). Clarity's readers must give a steered start the unsteered figures. Each
+    device's limit is left out: it's the free memory at that start.
 
-    Not marked gpu: only the checks of where the model went are (test_ci_live.py). G13's
-    question is Metal's log, answered on the Mac. On CI's CPU build no GPU is in use, so the
+    Not marked gpu: only the checks of where the model went are (test_ci_live.py). Metal's
+    log is left to a run on a Mac. On CI's CPU build no GPU is in use, so the
     memory lists are empty and the splits and the node count are what's compared."""
     plain = started_log([], tmp_path / "plain")
     flags = ["--control-vector-scaled", f"{REPENG}:4.0", "--control-vector-layer-range"]
@@ -985,8 +983,8 @@ def test_a_steered_start_logs_the_same_memory_as_an_unsteered_one(tmp_path):
     assert figures(steered) == {**figures(plain), "nodes, last less first": 20 - 10 + 1}
 
 
-# --- v0.4.7 B3: steering on llama.cpp (notes/plans/v0.4.7.md, B3's live checks)
-# A replay of a steered llama.cpp call is B4's live check, at the end of this file.
+# --- steering on llama.cpp
+# A replay of a steered llama.cpp call is checked at the end of this file.
 
 
 def steering_project(tmp_path: Path) -> Path:
@@ -1082,7 +1080,8 @@ def test_steering_smollm2_on_llama_cpp(tmp_path):
 def test_a_vector_llama_cpp_cant_load_stops_the_server(tmp_path):
     """llama-server answers unsteered when a vector fails to load. Here the vector is 64
     wide on SmolLM2's 576, given to the backend's start directly, around the profile's
-    checks (B2) on purpose: Clarity's start check must catch llama.cpp's silence."""
+    checks of the vector against the model file on purpose: Clarity's start check must catch
+    llama.cpp's silence."""
     import numpy as np
 
     from clarity_chat.steering import Steering, load
@@ -1105,7 +1104,7 @@ def test_a_vector_llama_cpp_cant_load_stops_the_server(tmp_path):
 
 
 def check_steering_on_llama_cpp(root: Path, logs: Path, zero: str, real: str, message: str):
-    """B3's live checks for a model's own tier (v0.4.7 X3), as test_steering_smollm2_on_llama_cpp
+    """The live checks for a model's own tier, as test_steering_smollm2_on_llama_cpp
     runs them: a zero vector at a non-zero scale gives the reply `/set steering_scale 0`
     gives, greedy and seeded, so the vector's path through llama.cpp adds nothing; the real
     vector changes the reply on a server of its own; the same seed twice gives the same
@@ -1117,7 +1116,7 @@ def check_steering_on_llama_cpp(root: Path, logs: Path, zero: str, real: str, me
         def run(name: str, temperature: str, scale: str | None = None) -> tuple[dict, Path]:
             session.new_conversation(name)
             session.set_setting("temperature", temperature)
-            if scale is not None:  # a new strength starts the model again (B4)
+            if scale is not None:  # a new strength starts the model again
                 session.set_setting("steering_scale", scale)
             record = session.say(message).record
             all_checks_ok(record)
@@ -1146,7 +1145,7 @@ def check_steering_on_llama_cpp(root: Path, logs: Path, zero: str, real: str, me
     assert replayed["identical"], replayed
 
 
-# --- v0.4.7 B4: a new strength in a chat (notes/plans/v0.4.7.md, B4's live check)
+# --- a new strength in a chat
 # uv run pytest -m live -v -s -k new_strength
 
 

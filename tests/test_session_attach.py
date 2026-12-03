@@ -1,4 +1,4 @@
-"""A3 (v0.3.1): attachments in the session. Turns carry them, a conversation holds the
+"""Attachments in the session. Turns carry them, a conversation holds the
 waiting ones, `say` takes them, and every prompt, check and read builds the message's
 content through one function. Made-up documents only."""
 
@@ -120,7 +120,7 @@ def test_an_excerpt_records_its_range_marker_and_the_whole_text_s_hash(chat):
 
 
 def test_a_range_of_every_line_is_recorded_as_whole(chat):
-    """Tripwire should 8: the record's `how` follows piece's rule."""
+    """The record's `how` follows piece's rule."""
     session, _ = chat
     record, _ = session.attach(doc(), "lines", 1, 2)
     assert (record["how"], record["range"], record["marker"]) == ("whole", [1, 2], None)
@@ -244,7 +244,7 @@ def test_a_failed_send_leaves_the_message_unanswered_and_its_attachments_waiting
 
 
 def test_a_chat_that_outgrows_its_context_stops_and_names_the_attachments_tokens(chat):
-    """Decision 9: nothing trimmed. The context lowered between two calls stands in for
+    """Nothing trimmed. The context lowered between two calls stands in for
     the chat growing (and v0.4.0's mid-chat switches)."""
     session, backend = chat
     session.attach(doc())
@@ -263,7 +263,7 @@ def test_a_chat_that_outgrows_its_context_stops_and_names_the_attachments_tokens
 
 
 def test_the_stop_says_when_its_count_is_from_attaching(chat, monkeypatch):
-    """Should 3: without spans, the count is each attachment's cost when attached."""
+    """Without spans, the count is each attachment's cost when attached."""
     import clarity_chat.session as session_module
 
     session, backend = chat
@@ -311,7 +311,7 @@ def test_starting_another_chat_drops_waiting_attachments_and_says_so(chat, comma
 
 
 def test_resuming_after_a_failed_send_drops_nothing_that_comes_back(chat):
-    """Tripwire must 2: the failed message's attachments come back with the resume."""
+    """The failed message's attachments come back with the resume."""
     session, backend = chat
     c = Commands(session)
     session.say("Hi")
@@ -351,7 +351,7 @@ SCRIPTS = {
 
 @pytest.mark.parametrize("script", list(SCRIPTS))
 def test_attachments_live_equal_attachments_after_resuming_the_same_log(chat, script):
-    """v0.3.0's A4 test, with attachments (AUD): resuming must not change what's there."""
+    """Resuming must not change what's there."""
     session, backend = chat
     for line in SCRIPTS[script]:
         fails = line.startswith("FAIL ")
@@ -401,7 +401,7 @@ def rewrite_turns(session, change):
 @pytest.mark.parametrize("field", [*sorted(SHAPE), "framing", "framing_origin", "placement"])
 @pytest.mark.parametrize("branch", ["current", "undone"])
 def test_a_turn_missing_an_attachment_field_is_refused_by_resume_and_export(chat, field, branch):
-    """Must 1: every field the session reads later, not only the content's; should 6: on a
+    """Every field the session reads later, not only the content's, also on a
     branch the head isn't on, where no render check reads it."""
     from clarity_chat.export import export_log
 
@@ -419,7 +419,7 @@ def test_a_turn_missing_an_attachment_field_is_refused_by_resume_and_export(chat
     def readers():
         yield session.resume
         yield lambda p: export_log(session, p)
-        pytest.importorskip("inspect_ai")  # T1: the Inspect export (v0.4.3) refuses it too
+        pytest.importorskip("inspect_ai")  # the Inspect export (v0.4.3) refuses it too
         from clarity_chat.export_inspect import export_chat
 
         yield lambda p: export_chat(session, p)
@@ -435,7 +435,7 @@ def test_a_turn_missing_an_attachment_field_is_refused_by_resume_and_export(chat
 
 
 def test_a_long_chat_with_an_attachment_builds_its_prompt_quickly(chat):
-    """A2's size check, which needs the session: 400 exchanges after an attachment in the
+    """400 exchanges after an attachment in the
     first message. A loose bound: the whole test takes 0.02 s on the M2 Max."""
     session, _ = chat
     session.attach(doc("Made-up line.\n" * 200))
@@ -455,7 +455,7 @@ def test_a_long_chat_with_an_attachment_builds_its_prompt_quickly(chat):
 
 @pytest.mark.parametrize("name", ["\x1b]0;made-up\x07notes.md", "notes\u202edm.txt", "a/b.md"])
 def test_a_log_s_attachment_name_clarity_wouldn_t_write_is_refused(chat, name):
-    """The security review's should 5: a name from a log someone else wrote is checked as an
+    """A name from a log someone else wrote is checked as an
     upload's is, so it never reaches a prompt line or a chip."""
     from clarity_chat.export import export_log
 

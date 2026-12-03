@@ -1,4 +1,4 @@
-"""v0.4.0 A1: the model file's banned tokens (`tokenizer.ggml.suppress_tokens`), read from
+"""The model file's banned tokens (`tokenizer.ggml.suppress_tokens`), read from
 llama-server's startup log, logged, shown by /settings and checked after each reply.
 
 The startup logs are written in llama.cpp's format (tests/fake_llama.py). Made-up text only.
@@ -29,7 +29,7 @@ from tests.fake_llama import (
     startup,
 )
 
-BANNED = [258883, 258882]  # gemma-4-12B-it's list (the plan's Shapes)
+BANNED = [258883, 258882]  # gemma-4-12B-it's list
 REFUSAL = "llama-server's startup log doesn't give this model file's whole list"
 
 
@@ -38,20 +38,20 @@ def parse(text: str):
 
 
 def refused(text: str) -> None:
-    """Refused with A1's sentence, and nothing else escapes (Checkpoint 1's must 1)."""
+    """Refused with the banned-tokens sentence, and nothing else escapes."""
     with pytest.raises(Exception) as caught:
         parse(text)
     assert isinstance(caught.value, ConfigError), repr(caught.value)
     assert REFUSAL in str(caught.value)
 
 
-# A key line naming the suppress key, as text from the file could print it (decision 8's
-# residual risk): `count` is the array's count, as written.
+# A key line naming the suppress key, as text from the file could print it:
+# `count` is the array's count, as written.
 def fake_key_line(count: str, value: str = "[1]") -> str:
     return f"x\n{PREFIX}llama_model_loader: - kv 9: {SUPPRESS_KEY} arr[i32,{count}] = {value}\ny"
 
 
-# --- the parser (decision 2) ----------------------------------------------------------------
+# --- the parser -----------------------------------------------------------------------------
 
 
 def test_a_dump_without_the_key_bans_nothing():
@@ -106,7 +106,7 @@ def test_two_lines_naming_the_key_are_refused():
 
 
 def test_a_fake_type_line_before_the_key_does_not_hide_it():
-    """Decision 8's invariant: the whole output is searched, so text from the file that
+    """The whole output is searched, so text from the file that
     prints a fake end of the dump can't hide the real key line."""
     fake_name = f"x\n{PREFIX}llama_model_loader: - type  f32:   61 tensors\n{PREFIX}y"
     assert parse(dump((fake_name, "str", "z"), banning(BANNED))) == BANNED
@@ -120,7 +120,7 @@ def test_no_key_line_at_all_is_refused_even_with_the_dump_header():
     refused("")
 
 
-# --- the dump is whole (v0.4.1 X2; O5 of v0.4.0) ---------------------------------------------
+# --- the dump is whole -----------------------------------------------------------------------
 
 
 def without_key(text: str, name: str) -> str:
@@ -162,7 +162,7 @@ def test_windows_line_ends():
 
 
 def test_a_count_too_long_for_an_int_is_refused():
-    """Checkpoint 1's must 1: int() raises on over 4,300 digits; the count is compared as
+    """int() raises on over 4,300 digits; the count is compared as
     text, so it's refused like any other mismatch."""
     refused(dump((fake_key_line("1" * 5000), "str", "z")))
 
@@ -178,7 +178,7 @@ def test_a_count_too_long_for_an_int_is_refused():
     ],
 )
 def test_a_value_or_type_in_another_shape_is_refused(kind, value):
-    """Checkpoint 1's should 4: each check of the value and the type has its own row."""
+    """Each check of the value and the type has its own row."""
     refused(dump((SUPPRESS_KEY, kind, value)))
 
 
@@ -193,7 +193,7 @@ def test_a_value_or_type_in_another_shape_is_refused(kind, value):
     ids=["space in the type", "two spaces after the name", "another separator", "level W"],
 )
 def test_a_line_naming_the_key_in_another_shape_is_refused(line):
-    """Checkpoint 1's should 2: every line naming the key is counted, whatever its shape, so
+    """Every line naming the key is counted, whatever its shape, so
     one the key-line pattern can't read is refused, never read as no ban."""
     refused(dump() + line + "\n")
 
@@ -275,7 +275,7 @@ def banned_root(fetched_root, chat_tokenizer):
             encoding="utf-8",
             newline="\n",
         )
-    lock_path = fetched_root / "local" / "models.lock"  # where a fetch writes (v0.4.2 A10)
+    lock_path = fetched_root / "local" / "models.lock"  # where a fetch writes
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     for entry in lock["models"].values():
         entry["recommended"]["not_applied"]["suppress_tokens"] = [z_id(chat_tokenizer)]
@@ -291,7 +291,7 @@ def llama(monkeypatch, banned_root, chat_tokenizer):
         "tiny": startup(),
         "banned": startup(banning(ban)),
         "banned7": startup(banning([12345 + i for i in range(7)])),
-        # Checkpoint 1's must 1: a fake key line whose count int() can't read.
+        # A fake key line whose count int() can't read.
         "crafted": startup(("general.name", "str", fake_key_line("1" * 5000))),
     }
     seen = fake_llama(monkeypatch, banned_root, startups, chat_tokenizer, replies=[])
@@ -351,7 +351,7 @@ def test_settings_without_the_list_keep_the_not_applied_line(banned_root, chat_t
 
 def test_settings_after_resuming_a_log_whose_calls_have_no_entry(llama):
     """A conversation begun before v0.4.0 on a banning file: /settings reads the running
-    server, whatever the last call holds (decision 3)."""
+    server, whatever the last call holds."""
     session, seen = llama
     session.new_conversation("banned")
     session.say("Hi")
@@ -411,7 +411,7 @@ def test_a_refused_start_stops_its_server_and_the_chat_goes_on(llama):
 
 
 def test_a_crafted_count_refuses_the_start_and_the_chat_goes_on(llama):
-    """Checkpoint 1's must 1, through the session: the refusal, not a ValueError, so the
+    """The refusal, not a ValueError, so the
     crafted server is stopped and the chat's own model starts again."""
     session, seen = llama
     first = session.new_conversation("chat")
@@ -470,7 +470,7 @@ def test_a_batch_run_stops_on_a_banned_token(llama, banned_root):
 
 
 def test_a_log_without_the_new_fields_resumes_exports_and_replays(llama):
-    """T1 for v0.4.0's optional fields: a log before v0.4.0 has none of them."""
+    """A log before v0.4.0 has none of them."""
     session, _ = llama
     session.new_conversation("banned")
     call = session.say("Hi").record

@@ -1,10 +1,9 @@
-"""v0.4.2 A6: the install command, install.sh, run as `curl … | sh` runs it: piped into sh,
+"""The install command, install.sh, run as `curl … | sh` runs it: piped into sh,
 with stub commands on PATH that record their arguments, their environment and where their
 standard input comes from. /dev/tty is swapped, in the copy each test pipes, for a file that
 stands for the terminal (or a path that can't be opened, for no terminal), since a sandbox
 has no pseudo-terminals to give. HOME is a temporary folder; nothing is downloaded and
-nothing touches the real home folder. The real run on a fresh Mac is the owner's (the plan's
-By hand).
+nothing touches the real home folder. The real run on a fresh Mac is done by hand, not here.
 """
 
 from __future__ import annotations
@@ -36,7 +35,7 @@ mkdir -p "$HOME/.local/bin"
 cp "{stub_uv}" "$HOME/.local/bin/uv"
 """
 SH_SETS = {"PWD", "SHLVL", "_", "OLDPWD"}  # what sh itself puts in a child's environment
-# v0.4.6 S2: the variables that move the Hugging Face cache and uv's own, passed to uv
+# The variables that move the Hugging Face cache and uv's own, passed to uv
 CACHES = ("HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "XDG_CACHE_HOME")
 
 
@@ -61,7 +60,7 @@ class Bench:
         self.curl_fails = False
         self.tmp = tmp_path / "tmp"  # mktemp's folder, as Terminal's TMPDIR gives it
         # A sha256sum stub, so uv's installer can check its download whatever this computer
-        # has; S4's test of a Mac without one takes it away, with the system's.
+        # has; the test of a Mac without sha256sum takes it away, with the system's.
         self.sha256sum = True
         self.system_path = "/usr/bin:/bin"
         self.env: dict[str, str] = {}  # the user's own variables, beyond HOME, PATH, TMPDIR
@@ -239,11 +238,11 @@ def test_a_mac_installs_clarity_and_runs_setup_and_the_page_on_the_terminal(benc
     assert set(git_env.split()[1:]) - SH_SETS == {
         "HOME", "PATH", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"
     }, git_env  # fmt: skip
-    # The whole-branch review's S2: no system or global git config (a url.insteadOf there
+    # No system or global git config (a url.insteadOf there
     # could send the clone elsewhere), and no prompt.
     assert bench.ran("git-config ") == ["git-config 1 /dev/null 0"]
     uv = bench.ran("uv ")
-    assert uv == [  # (ii): --inexact, so a hand install keeps its extras; v0.4.6 S1: no dev
+    assert uv == [  # --inexact, so a hand install keeps its extras; no dev
         "uv sync --locked --inexact --no-dev --group setup",  # group, and the lock checked
         "uv run --locked --no-dev --group setup clarity setup",
         "uv run --locked --no-dev clarity ui",
@@ -260,10 +259,10 @@ def test_a_mac_installs_clarity_and_runs_setup_and_the_page_on_the_terminal(benc
 
 @pytest.mark.parametrize("given", ["paths", "empty", "unset", "one"])
 def test_the_cache_variables_reach_uv_and_nothing_else(bench, given):
-    """v0.4.6 S2 (decision 3): each of the four that's set, even to an empty value, reaches
+    """Each of the four that's set, even to an empty value, reaches
     the three uv commands as it is, so the install puts the models where the launcher, run
     from the login shell, looks for them; one that isn't set isn't passed. git and uv's
-    installer get none of them. "one" (the second script read's G1): only HF_HUB_CACHE,
+    installer get none of them. "one": only HF_HUB_CACHE,
     with a space, quotes, `$` and `*` in it, reaches uv unsplit and unexpanded."""
     if given == "empty":
         bench.env = {name: "" for name in CACHES}
@@ -321,7 +320,7 @@ def test_another_mac_is_refused_with_nothing_written(bench, fact, value, said):
 
 
 def test_the_refusal_links_getting_started_at_this_release_s_tag(bench):
-    """The sprint audit's S9: a computer that isn't a Mac with Apple silicon is sent to
+    """A computer that isn't a Mac with Apple silicon is sent to
     Getting started's "Install by hand", at the tag the script clones; main's copy can be
     another release's, without that section."""
     bench.facts["SYSTEM"] = "Linux"
@@ -409,12 +408,12 @@ def test_clarity_already_there_goes_straight_to_its_setup(bench):
     )
 
 
-# --- the security review's S1, C1, C3, (i), (ii) and (v)
+# --- ~/Clarity at another version, its tags, finding uv, a bad disk figure, and uv's version range
 
 
 @pytest.mark.parametrize("tag", ["v0.0.1", ""], ids=["another-tag", "no-tag"])
 def test_clarity_at_another_version_is_said_and_not_updated(bench, tag):
-    """C3: an older ~/Clarity keeps its code and pins; the install says so in one sentence."""
+    """An older ~/Clarity keeps its code and pins; the install says so in one sentence."""
     clarity_there(bench)
     bench.facts["TAG"] = tag
     done = bench.run()
@@ -443,7 +442,7 @@ def test_clarity_at_another_version_is_said_and_not_updated(bench, tag):
     ids=["version-among-them", "neither", "version-with-more"],
 )
 def test_several_tags_at_clarity_s_commit_are_each_checked_against_version(bench, tags, said):
-    """R3 (the security fix review): with several tags at ~/Clarity's commit, `git describe`
+    """With several tags at ~/Clarity's commit, `git describe`
     names one of them; VERSION is checked against every one, and the sentence names them all."""
     clarity_there(bench)
     bench.facts["TAG"] = "\n".join(tag.replace("VERSION", version()) for tag in tags)
@@ -484,7 +483,7 @@ def test_a_free_disk_figure_that_isn_t_a_number_is_refused(bench):
 
 
 def test_uv_s_required_version_is_the_build_backend_s_range():
-    """S1: a uv outside uv_build's range would fetch and run the build backend unhashed
+    """A uv outside uv_build's range would fetch and run the build backend unhashed
     (uv.lock doesn't lock it); required-version makes such a uv refuse before it runs."""
     import tomllib
 
@@ -497,7 +496,7 @@ def test_uv_s_required_version_is_the_build_backend_s_range():
 
 
 def test_uv_s_range_reaches_to_1_0():
-    """N1 (the security fix review): a bound at the next minor would refuse every newer uv
+    """A bound at the next minor would refuse every newer uv
     with uv's bare "Required uv version … does not match"; a newer uv also builds with its
     own backend, so nothing is fetched unhashed. <1 strands nobody before uv 1.0, and uv
     0.11.19 warns about no upper bound, not about this one."""
@@ -508,7 +507,7 @@ def test_uv_s_range_reaches_to_1_0():
     assert pyproject["tool"]["uv"]["required-version"] == ">=0.11,<1"
 
 
-# --- the whole-branch review's C3 and C22, and the security review's S4
+# --- the disk and memory floors, and the system folders on uv's installer's PATH
 
 NEED_KB = 14_648_438  # 15 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks
 
@@ -517,8 +516,8 @@ NEED_KB = 14_648_438  # 15 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byt
     "free_kb, has", [(NEED_KB - 1, 14), (9_765_625, 10)], ids=["one-short", "10-gb"]
 )
 def test_the_disk_floor_is_15_gb_in_df_s_kib(bench, free_kb, has):
-    """C22: df -Pk counts 1024-byte blocks; the sentence's GB are 10^9 bytes, as setup's.
-    9,765,625 blocks are exactly 10 GB. C3: one block short of 15 GB is refused."""
+    """df -Pk counts 1024-byte blocks; the sentence's GB are 10^9 bytes, as setup's.
+    9,765,625 blocks are exactly 10 GB. One block short of 15 GB is refused."""
     bench.facts["FREE_KB"] = str(free_kb)
     done = bench.run()
     assert done.returncode != 0
@@ -530,7 +529,7 @@ def test_the_disk_floor_is_15_gb_in_df_s_kib(bench, free_kb, has):
 
 
 def test_exactly_15_gb_free_passes(bench):
-    """C3: the floor's edge."""
+    """The floor's edge."""
     bench.facts["FREE_KB"] = str(NEED_KB)
     done = bench.run()
     assert done.returncode == 0, done.stderr
@@ -538,7 +537,7 @@ def test_exactly_15_gb_free_passes(bench):
 
 
 def test_exactly_16_gib_of_memory_passes_and_a_byte_less_is_refused(bench):
-    """C3: the memory floor's edge, 16 GiB as `sysctl -n hw.memsize` counts it."""
+    """The memory floor's edge, 16 GiB as `sysctl -n hw.memsize` counts it."""
     bench.facts["MEMORY"] = str(16 * GIB - 1)
     done = bench.run()
     assert done.returncode != 0
@@ -549,7 +548,7 @@ def test_exactly_16_gib_of_memory_passes_and_a_byte_less_is_refused(bench):
 
 
 def test_uv_s_installer_runs_with_the_system_folders_on_its_path(bench):
-    """S4: uv's installer checks its archive's sha256 with sha256sum, and skips the check
+    """uv's installer checks its archive's sha256 with sha256sum, and skips the check
     if it finds none; macOS keeps it in /sbin, which a user's PATH may leave out."""
     bench.uv_on_path = False
     done = bench.run()
@@ -559,7 +558,7 @@ def test_uv_s_installer_runs_with_the_system_folders_on_its_path(bench):
 
 
 def test_without_sha256sum_uv_s_installer_isn_t_fetched_or_run(bench):
-    """S4: with no sha256sum on the installer's PATH, it would unpack its download
+    """With no sha256sum on the installer's PATH, it would unpack its download
     unchecked; the install refuses first, having fetched and run nothing. The system's
     folders are copied without sha256sum (on Linux it's in /usr/bin), and the script's
     appended /usr/sbin:/sbin is swapped for an empty folder (macOS keeps it in /sbin)."""

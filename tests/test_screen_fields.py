@@ -1,4 +1,4 @@
-"""Fields the web UI's screens read (v0.2.3 item 10b; notes/plans/v030-data-walk.md)."""
+"""Fields the web UI's screens read."""
 
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def hf_commands(root, tiny_tokenizer, replies):
 
 
 def test_a_setting_an_old_call_didnt_record_was_off_not_unknown(root, tiny_tokenizer):
-    """Final checkpoint, finding 3: an old Transformers chat, then /set logprobs 5: /regen
+    """An old Transformers chat, then /set logprobs 5: /regen
     same must remake the seed, since the old call ran with probabilities off."""
     c = hf_commands(root, tiny_tokenizer, [" one", " two"])
     call = run(c, "say Hi")["call"]

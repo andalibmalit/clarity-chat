@@ -1,6 +1,6 @@
-"""v0.3.2's fix review (notes/research/reviews/v032-fix-review.md; the status file's "fix
-review rulings"): FS1-FS4 and the coulds FC1-FC3, FC5-FC7, FC9 and FC10. Made-up documents
-and logs, scratch roots."""
+"""Document search's edges: where a block at the end is counted, refusal wording, the read bound,
+parts files that can't be read, a rename that fails twice, and a v0.3.1 HTML-attachment log.
+Made-up documents and logs, scratch roots."""
 
 from __future__ import annotations
 
@@ -42,13 +42,13 @@ def folder(root: Path, name: str = "glossary") -> Path:
     return root / "local/documents" / name
 
 
-# --- FS1: placement end counts the block where it goes
+# --- placement end counts the block where it goes
 
 
 @pytest.mark.parametrize("message", ["Tell me about the wren ", "Tell me about the wren.\n"])
 def test_a_block_at_the_end_is_counted_at_the_end(root, olmo_tokenizer, message):
     """With OLMo 3's tokenizer a message ending in whitespace joins the block's blank line
-    at the end, so the block costs a token less there than at the start (CP1 mutation #3)."""
+    at the end, so the block costs a token less there than at the start."""
 
     def tokens(placement: str, budget: int = 1500) -> dict:
         session, c, _ = chat(root, olmo_tokenizer)
@@ -70,7 +70,7 @@ def test_a_block_at_the_end_is_counted_at_the_end(root, olmo_tokenizer, message)
     assert [p["id"] for p in fitted["parts"]] == ["glossary:1"] and fitted["tokens"] == end
 
 
-# --- FS2: the control-token refusal's title through shown()
+# --- the control-token refusal's title through shown()
 
 
 def test_the_control_token_refusal_shows_a_title_s_escapes(root, chat_tokenizer):
@@ -82,7 +82,7 @@ def test_the_control_token_refusal_shows_a_title_s_escapes(root, chat_tokenizer)
     assert '("\\x1b]0;OWNED\\x07Wren \\x1b[31mred")' in said
 
 
-# --- FS3: /history's reason when nothing was added
+# --- /history's reason when nothing was added
 
 
 def test_history_says_already_in_the_chat(root, chat_tokenizer):
@@ -93,7 +93,7 @@ def test_history_says_already_in_the_chat(root, chat_tokenizer):
     assert "  searched for wren: 1 matched, none added (already in the chat)" in lines
 
 
-# --- FS4: the read bound
+# --- the read bound
 
 
 def test_read_file_reads_at_most_its_limit_and_one(tmp_path):
@@ -102,7 +102,7 @@ def test_read_file_reads_at_most_its_limit_and_one(tmp_path):
     assert len(library_module.read_file("big", path, 10)) == 11
 
 
-# --- FC1: an edit's refusal heads "Nothing was sent."
+# --- an edit's refusal heads "Nothing was sent."
 
 
 def test_an_edit_refused_by_search_says_nothing_was_sent(root, chat_tokenizer):
@@ -116,10 +116,10 @@ def test_an_edit_refused_by_search_says_nothing_was_sent(root, chat_tokenizer):
     assert calls[-1]["error"].startswith("SearchRefused: Nothing was sent.")
 
 
-# --- FC2: /search's counts follow the model's tokenizer
+# --- /search's counts follow the model's tokenizer
 
 
-# --- FC3: lstat, and a parts file's last newline
+# --- lstat, and a parts file's last newline
 
 
 def test_a_parts_file_without_its_last_newline_is_refused(root):
@@ -138,7 +138,7 @@ def test_a_parts_file_without_its_last_newline_is_refused(root):
     )
 
 
-# --- FC5 (reworked by part 1's PM1, tests in test_part1_whole.py): the page keeps its words
+# --- a stale document's refusal gives the page's way out (more tests in test_part1_whole.py)
 
 
 def stale(root: Path, how: str) -> str:
@@ -163,7 +163,7 @@ def test_the_page_keeps_the_board_s_words(root, chat_tokenizer):
     assert calls[-1]["error"] == f"SearchRefused: {said}"
 
 
-# --- FC6: parts that aren't the build are unreadable; FC7: an unreadable entry says why
+# --- parts that aren't the build are unreadable; an unreadable entry says why
 
 
 def rebuilt_elsewhere(root: Path) -> None:
@@ -199,13 +199,13 @@ def test_an_unreadable_entry_says_why(root, chat_tokenizer):
     assert entry == {
         "name": "glossary",
         "state": "unreadable",
-        # The reason only: each front end adds its way out (the close batch: surface S2).
+        # The reason only: each front end adds its way out.
         "why": "glossary's manifest.json can't be read (it isn't a manifest Clarity writes).",
         "add_again": True,
     }
 
 
-# --- FC9: a second failed rename names where the document is
+# --- a second failed rename names where the document is
 
 
 def test_when_putting_the_old_folder_back_fails_too_its_folder_is_named(root, monkeypatch):
@@ -229,7 +229,7 @@ def test_when_putting_the_old_folder_back_fails_too_its_folder_is_named(root, mo
     assert (root / "local/documents" / hidden / "text.md").is_file()
 
 
-# --- FC10: v0.3.1's HTML-attachment log, written by v0.3.1's code
+# --- v0.3.1's HTML-attachment log, written by v0.3.1's code
 
 
 def test_a_v0_3_1_html_log_reads_resumes_exports_and_edits(root, chat_tokenizer, tmp_path):

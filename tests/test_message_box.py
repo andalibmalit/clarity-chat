@@ -1,8 +1,8 @@
-"""The page's message box (v0.4.8 M1; decisions 12 and 13, states 30 to 36). Text whose first
-word is "/" and a name in the command table isn't sent: the answer is a refusal whose sentence
-says where that control is on the page. "//" sends the text with one slash removed. Anything
-else, the terminal's /exit and /q included (cut entry 1), is sent as typed. `clarity chat
---json`'s `say` is unchanged: it names its commands, so nothing there can be misread."""
+"""The page's message box. Text whose first word is "/" and a name in the command table isn't
+sent: the answer is a refusal whose sentence says where that control is on the page. "//"
+sends the text with one slash removed. Anything else, the terminal's /exit and /q included, is
+sent as typed. `clarity chat --json`'s `say` is unchanged: it names its commands, so nothing
+there can be misread."""
 
 from __future__ import annotations
 
@@ -19,14 +19,14 @@ from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.test_web import ORIGIN, PORT, SECRET, command
 
-# The states table's words (states 30 to 32), written out: a change to them fails here.
+# The words the box answers with, written out: a change to them fails here.
 LEAD = "The message box sends messages, and this one starts with a command's name."
 TAIL = "To send it as a message, add one more / in front."
 MARKS = "Marks and notes are on the bookmark beside each reply."
 SETTINGS = "Settings are under the Settings button below the message box."
 PLACES = {"mark": MARKS, "unmark": MARKS, "note": MARKS, "set": SETTINGS, "settings": SETTINGS}
 
-# Sent as typed (states 34 and 36): no command's name as the first word, or not first.
+# Sent as typed: no command's name as the first word, or not first.
 AS_TYPED = [
     "/usr/bin is a folder",
     "/",
@@ -82,7 +82,7 @@ def test_a_command_s_name_first_in_the_box_is_refused_and_nothing_is_sent(page, 
 
 
 def test_each_place_is_said_for_its_commands_only():
-    """States 31 and 32: the bookmark for marks and notes, Settings for set and settings; no
+    """The bookmark is for marks and notes, Settings for set and settings; no
     other command gets a place, and the sentence never quotes the command."""
     assert sentence("mark") == f"{LEAD} {MARKS} {TAIL}"
     assert sentence("settings") == f"{LEAD} {SETTINGS} {TAIL}"
@@ -112,7 +112,7 @@ def test_text_that_doesn_t_start_with_a_command_s_name_is_sent_as_typed(page, ty
 
 @pytest.mark.parametrize("typed", ["/mark sunny", "/settings", "/quit", "//mark sunny", *AS_TYPED])
 def test_json_s_say_sends_every_text_as_typed(fetched_root, tiny_tokenizer, typed):
-    """State 36: the rule is the page's route, not the command table's."""
+    """The rule is the page's route, not the command table's."""
     backend = FakeBackend([" Hello!"], tokenizer=tiny_tokenizer)
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
     stdout = io.StringIO()

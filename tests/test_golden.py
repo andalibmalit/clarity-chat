@@ -51,8 +51,8 @@ def steerable(fetched_root) -> Path:
     (weights / "config.json").write_text(json.dumps(config), encoding="utf-8")
     entry = read_lock(fetched_root)["models"]["tiny"]
     write_lock_entry(fetched_root, "tiny", {**entry, "source_dir": "models/tiny-hf"})
-    # v0.4.0's log is on your own entry, `mine` (B4): tiny's pins, in local/models.toml.
-    (fetched_root / "local").mkdir(exist_ok=True)  # the fetch made it (A10)
+    # v0.4.0's log is on your own entry, `mine`: tiny's pins, in local/models.toml.
+    (fetched_root / "local").mkdir(exist_ok=True)  # the fetch made it
     (fetched_root / "local" / "models.toml").write_text(
         MODELS.replace("[tiny]", "[mine]"), encoding="utf-8"
     )
@@ -120,7 +120,7 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
 
 
 def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
-    """v0.4.8 S1, state 15: a log from before label sets has none, by default. v0.4.8's own
+    """A log from before label sets has none, by default. v0.4.8's own
     log resumes with the set it logged last, from the log, since the project has no file."""
     backend = FakeBackend([" More."], tokenizer=golden_tokenizer)
     session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
@@ -202,7 +202,7 @@ def test_the_v0_3_0_golden_log_holds_a_rename_a_stop_and_a_resume_with_a_change(
 
 
 def test_every_golden_log_answers_the_six_reads(golden, steerable, golden_tokenizer):
-    """Fix review, batch 6, item 4 (from the reviewer's scratch test): a resumed golden log
+    """A resumed golden log
     through every read the web interface asks, for each of its calls. None says it can't
     read the chat's records; another refusal (a failed call has no reply to compare) is a
     sentence, not a crash."""
@@ -227,7 +227,7 @@ def test_every_golden_log_answers_the_six_reads(golden, steerable, golden_tokeni
 
 
 def test_every_golden_log_draws_in_every_view(golden, steerable, golden_tokenizer):
-    """Fix review, batch 6, item 4: a golden log opened by the web interface, then each view
+    """A golden log opened by the web interface, then each view
     of the chat and of each of its calls, answers 200 and says nothing about records it
     can't read."""
     from starlette.testclient import TestClient
@@ -286,9 +286,9 @@ def test_the_v0_3_2_golden_log_holds_a_search_found_parts_and_a_miss():
 
 
 def test_the_v0_4_0_golden_log_holds_a_ban_its_check_and_your_own_entry():
-    """A1's three fields (the file's ban on server_start; each call's backend_settings entry
-    with origin `model file`, and its check, failed once), on your own entry `mine` (B4),
-    and a replay that names the entry it ran on (A3's model_used)."""
+    """The v0.4.0 log's three fields (the file's ban on server_start; each call's
+    backend_settings entry with origin `model file`, and its check, failed once), on your own
+    entry `mine`, and a replay that names the entry it ran on (model_used)."""
     rows = list(read_records(GOLDEN / "v0.4.0.jsonl"))
     (start,) = [r for r in rows if r["type"] == "server_start"]
     banned = start["model_file"]["suppress_tokens"]
@@ -326,7 +326,7 @@ def test_the_v0_4_1_golden_log_holds_a_meaning_search_found_parts_and_a_miss():
 
 
 def test_the_v0_4_2_golden_log_holds_a_start_s_build_and_a_replay_that_compared_it():
-    """v0.4.2's replay compares how llama-server was built (A1): the start logged its build
+    """v0.4.2's replay compares how llama-server was built: the start logged its build
     line and system_info's features, /props' build_info is a shallow clone's "b1-COMMIT",
     and the replay, identical, found no difference and listed nothing as not recorded."""
     from clarity_chat.replay import build_info_commit, facts_from_call
@@ -394,7 +394,7 @@ def test_the_v0_4_5_golden_log_holds_a_call_steered_with_a_made_vector_and_regen
 
 
 def test_the_v0_4_6_golden_log_holds_the_converter_s_requirements_sha256():
-    """v0.4.6 S4: a call on a converted model carries the sha256 of the
+    """A call on a converted model carries the sha256 of the
     converter-requirements.txt its converter's environment was installed from, in
     model.converted_with.converter, beside the lock's other converter facts but packages."""
     rows = list(read_records(GOLDEN / "v0.4.6.jsonl"))
@@ -444,7 +444,7 @@ def test_the_v0_4_7_golden_log_holds_steered_llama_cpp_starts_and_their_check():
 
 
 def test_the_v0_4_8_golden_log_holds_its_label_sets():
-    """v0.4.8 S1 and P1: the profile's set is logged with the chat, each /set label_set logs
+    """The profile's set is logged with the chat, each /set label_set logs
     the set it takes (a reset too, with value null and the profile's set), and marks in and
     outside the set are logged alike: the warning is said, never logged."""
     rows = list(read_records(GOLDEN / "v0.4.8.jsonl"))

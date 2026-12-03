@@ -235,7 +235,7 @@ def test_commands_that_parse_names_ignore_edge_spaces_from_scripts(commands):
     ],
 )
 def test_a_command_takes_names_and_ids_not_paths(commands, fetched_root, name, args):
-    """From v0.3.0 the browser sends commands too, and the trust statement counts them as
+    """The browser sends commands too, and the trust statement counts them as
     untrusted: a path could make Clarity read any .toml or append to any log. The command
     line's --profile and --resume, typed by you, keep their paths."""
     c, _ = commands
@@ -455,7 +455,7 @@ def test_a_reply_cancelled_mid_way_can_be_marked_by_its_id(three_replies):
 
 
 def test_profiles_lists_a_profile_that_isnt_utf8_with_its_error(commands, fetched_root):
-    """Checkpoint review, finding 2: one bad file mustn't break the list."""
+    """One bad file mustn't break the list."""
     c, _ = commands
     local = fetched_root / "local" / "profiles"
     local.mkdir(parents=True)
@@ -466,14 +466,14 @@ def test_profiles_lists_a_profile_that_isnt_utf8_with_its_error(commands, fetche
 
 @pytest.mark.parametrize("gap", ["\n", "\t", "  "])
 def test_a_call_id_is_followed_by_any_whitespace(three_replies, gap):
-    """Checkpoint review, finding 3: Alt+Enter or a tab after the ID still names the call."""
+    """Alt+Enter or a tab after the ID still names the call."""
     c, _, (first, _, _) = three_replies
     (note,) = c.run("note", f"{first}{gap}was better", lambda e: None)["records"]
     assert (note["call_id"], note["text"]) == (first, "was better")
 
 
 def test_replaying_a_cancelled_reply_by_its_id_is_refused(three_replies):
-    """Review finding 8: the refusal goes through Session.replay; now tested by ID."""
+    """Replaying a cancelled reply by its ID is refused: the refusal goes through Session.replay."""
     c, backend, _ = three_replies
     backend.cancel_after = 3
     cancelled = run(c, "say d")["call"]
@@ -484,7 +484,7 @@ def test_replaying_a_cancelled_reply_by_its_id_is_refused(three_replies):
 
 
 def test_profiles_says_not_fetched_when_the_weights_file_is_gone(commands, fetched_root):
-    """Review: models.lock still matched, so a deleted GGUF read as fetched."""
+    """With models.lock still matching, a deleted GGUF doesn't read as fetched."""
     c, _ = commands
     (fetched_root / "models" / "tiny" / "tiny-bf16.gguf").unlink()
     by_name = {p["name"]: p for p in c.run("profiles", "", lambda e: None)["profiles"]}
@@ -492,7 +492,7 @@ def test_profiles_says_not_fetched_when_the_weights_file_is_gone(commands, fetch
 
 
 def test_profiles_are_listed_by_name_not_by_file_name(commands, fetched_root):
-    """QA: "smol-chat-hf.toml" sorts before "smol-chat.toml" ('-' < '.')."""
+    """By file name, "smol-chat-hf.toml" sorts before "smol-chat.toml" ('-' < '.')."""
     c, _ = commands
     text = (fetched_root / "profiles" / "text.toml").read_text(encoding="utf-8")
     for name in ("a", "a-b"):
@@ -502,7 +502,7 @@ def test_profiles_are_listed_by_name_not_by_file_name(commands, fetched_root):
 
 
 def test_profiles_lists_an_unreadable_file_with_its_error(commands, fetched_root, monkeypatch):
-    """Final checkpoint, finding 12: the OSError branch (a file the reader can't open)."""
+    """The OSError branch (a file the reader can't open)."""
     from clarity_chat import profiles
 
     c, _ = commands
@@ -519,7 +519,7 @@ def test_profiles_lists_an_unreadable_file_with_its_error(commands, fetched_root
 
 
 def test_a_transformers_profile_without_its_official_weights_isnt_fetched(commands, fetched_root):
-    """Fix review, finding 4: the GGUF is there, but Transformers needs the source weights."""
+    """The GGUF is there, but Transformers needs the source weights."""
     c, _ = commands
     text = (fetched_root / "profiles" / "text.toml").read_text(encoding="utf-8")
     hf = text.replace('backend = "llama.cpp"', 'backend = "transformers"')

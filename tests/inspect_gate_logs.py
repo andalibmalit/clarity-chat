@@ -1,16 +1,16 @@
-"""Inspect logs shaped like v0.4.3's plan, built with inspect_ai's own types (the gate, G0).
+"""Inspect logs in the shape Clarity's export for Inspect writes, built with inspect_ai's own
+types.
 
-Not Clarity's writer, which doesn't exist yet: these logs are what the plan says the writer
-will write, so the gate's tests (`test_inspect_gate.py`, offline; `test_browser_inspect.py`,
-the viewer) can show what Inspect does with that shape before the writer is built. Every
-text is made up.
+These don't come from Clarity's writer (src/clarity_chat/export_inspect.py), so the gate's
+tests (`test_inspect_gate.py`, offline; `test_browser_inspect.py`, the viewer) pin what
+inspect_ai does with this shape on its own. Every text is made up.
 
 `write_gate_logs(root)` writes:
 - `run/1-smol-chat.eval` and `run/2-smol-text.eval`: one batch run, two profiles (chat mode
   and text mode), two openings with two epochs (seeds) each, the same task in both. Every
-  reply has a `mark` score, "unmarked" when it has no mark (the owner's Q2, (a)).
-- `marked-only/1-smol-chat.eval`: the chat-mode log with Q2's other form, a `mark` score only
-  on a marked reply.
+  reply has a `mark` score, "unmarked" when it has no mark (the form the writer uses).
+- `marked-only/1-smol-chat.eval`: the chat-mode log with the form the writer doesn't
+  use, a `mark` score only on a marked reply.
 - `chat/c0ffee.eval`: a chat-shaped log with uneven epochs (three replies to one message, one
   to its edit).
 """
@@ -47,11 +47,11 @@ CREATED = "2026-11-20T10:00:00+00:00"
 SYSTEM = "You answer in one short line."
 
 # Replies, by (profile, opening, epoch). Two carry what the viewer's checks look for:
-# Markdown that could be dropped (V11), and HTML that must stay text (V9).
+# Markdown that could be dropped, and HTML that must stay text.
 MARKDOWN_REPLY = "   Indented by three spaces.\n* a starred line\n<think>a thought</think> after it"
 REMOTE_IMAGE = "http://198.51.100.7/gate.png"  # TEST-NET-2: never a real host
 HTML_REPLY = f'<script>window.gateRan = 1</script><img src="{REMOTE_IMAGE}"> plain after'
-# v0.4.3's review, C4: the same HTML as an opening and as a note, which V9b checks.
+# The same HTML as an opening and as a note; test_browser_inspect.py checks both show as text.
 OPENINGS = {1: "Name three colours of the sea.", 2: HTML_REPLY}
 REPLIES = {
     ("smol-chat", 1, 1): MARKDOWN_REPLY,
@@ -66,7 +66,7 @@ REPLIES = {
 # Marks and notes, by (profile, opening, epoch); every other reply has neither.
 MARKS = {("smol-chat", 1, 1): ["landed"], ("smol-text", 1, 2): ["too long", "landed"]}
 NOTES = {("smol-chat", 2, 1): ["reads well", HTML_REPLY]}
-LONG_PROMPT = ("smol-chat", 2, 2)  # its prompt_ids hold 4,000 tokens (V2)
+LONG_PROMPT = ("smol-chat", 2, 2)  # its prompt_ids hold 4,000 tokens
 
 
 def mark_value(marks: list[str]) -> str:
@@ -88,7 +88,7 @@ def chat_prompt(opening: str) -> tuple[str, list[dict[str, Any]]]:
 
 
 def row(profile: str, opening: int, epoch: int, mode: str) -> dict[str, Any]:
-    """The sample's metadata: the plain export's row for the call, flat, plus `run` (S2)."""
+    """The sample's metadata: the plain export's row for the call, flat, plus `run`."""
     key = (profile, opening, epoch)
     if mode == "chat":
         prompt_text, spans = chat_prompt(OPENINGS[opening])

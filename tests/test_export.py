@@ -1,4 +1,4 @@
-"""Plain export: a conversation as one JSON Lines file a notebook can load (plan item C1)."""
+"""Plain export: a conversation as one JSON Lines file a notebook can load."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def read_export(path: Path) -> tuple[dict, list[dict]]:
 
 
 def both_formats(session: Session, log: Path):
-    """T1: a log the plain export refuses, the Inspect export (v0.4.3) refuses the same way."""
+    """A log the plain export refuses, the Inspect export refuses the same way."""
     yield lambda: export_log(session, log)
     pytest.importorskip("inspect_ai")
     from clarity_chat.export_inspect import export_chat
@@ -303,7 +303,7 @@ def test_slash_export_and_clarity_export_write_the_same_file(make, fetched_root)
 
 
 def test_slash_export_takes_no_path(make, tmp_path):
-    """Commands will also come from the browser (v0.3.0), so /export writes only to
+    """The browser sends commands too, so /export writes only to
     logs/exports/; `clarity export --out` writes elsewhere."""
     from clarity_chat.commands import Commands
 
@@ -407,7 +407,7 @@ def test_a_log_with_a_call_missing_a_field_is_refused(make, tmp_path):
     for export in both_formats(session, edited):
         with pytest.raises(ConfigError) as refused:
             export()
-        assert str(refused.value) == (  # fix review, batch 6, item 3
+        assert str(refused.value) == (  # a record missing its "model" field
             f"Can't read the records of {edited} (KeyError: 'model'). A log another program "
             "wrote or edited can cause this; if not, it's a bug in Clarity."
         )
@@ -514,7 +514,7 @@ def test_conditions_from_real_shaped_server_records(server):
 def test_an_export_is_named_by_its_log_so_a_copy_doesn_t_overwrite_the_original(
     make, fetched_root, capsys
 ):
-    """The tripwire review after C5, finding 6: exports are named by the log's file name,
+    """Exports are named by the log's file name,
     the ID `clarity chats` lists and `clarity export ID` takes, not the conversation ID,
     which a copied log shares. /export, `clarity export ID` and --json agree."""
     from clarity_chat.commands import Commands
@@ -550,7 +550,7 @@ def test_a_log_file_name_clarity_wouldn_t_write_needs_out(make, tmp_path):
 
 
 def test_an_export_row_s_facts_and_conditions_hold_the_build(make, tiny_tokenizer):
-    """Checkpoint 1's C1 (#29): export reads the same build fact replay compares."""
+    """Export reads the same build fact replay compares."""
     from tests.test_replay import BUILD, SYSTEM_INFO
 
     backend = Tagged("one", replies=[" Hello!"], tokenizer=tiny_tokenizer)

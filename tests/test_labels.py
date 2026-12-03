@@ -1,4 +1,4 @@
-"""Label sets: `local/labels.toml`, read and checked (v0.4.8 F1, decision 1; states 5, 6).
+"""Label sets: `local/labels.toml`, read and checked.
 
 Every set and label here is made up.
 """
@@ -79,7 +79,7 @@ def test_two_sets_keep_the_files_order_and_definitions_exact(tmp_path):
             {"label": "2", "definition": long},
         ],
     }
-    assert list(got) == ["weather", "rating"]  # G4: the file's order, not sorted
+    assert list(got) == ["weather", "rating"]  # the file's order, not sorted
 
 
 def test_a_label_in_a_set():

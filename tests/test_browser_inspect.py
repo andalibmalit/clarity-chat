@@ -1,5 +1,5 @@
-"""The gate for v0.4.3's export for Inspect (G0, in the browser): what Inspect's viewer shows
-for a log shaped like the plan's, before Clarity's writer exists. The logs are built with
+"""The gate for the export for Inspect, in the browser: what Inspect's viewer shows
+for hand-built logs in the shape Clarity's export writes. The logs are built with
 inspect_ai's own types (`tests/inspect_gate_logs.py`); the offline half is
 `test_inspect_gate.py`.
 
@@ -96,7 +96,7 @@ def viewer(tmp_path_factory) -> Iterator[Viewer]:
 
 
 def watched(viewer: Viewer, context):
-    """A page whose every request is recorded; one not to the viewer is stopped (V10)."""
+    """A page whose every request is recorded; one not to the viewer is stopped."""
     viewer.requests.clear()
     viewer.stopped.clear()
 
@@ -130,7 +130,7 @@ def show(page, viewer: Viewer, route: str, waits_for: str) -> str:
 
 def page_text(page) -> str:
     """The page's text, each run of newlines made one: WebKit sometimes puts a blank line
-    between two elements where Chromium doesn't (CI run 45601593181), and the asserts that
+    between two elements where Chromium doesn't (seen in CI), and the asserts that
     read across elements shouldn't depend on it."""
     return re.sub(r"\n+", "\n", page.inner_text("body"))
 
@@ -144,7 +144,7 @@ def only_local(viewer: Viewer) -> None:
     assert viewer.stopped == []
 
 
-# --- The design-deciding checks first: V4 to V6
+# --- the mark score, epochs, and both profiles' replies in Inspect's viewer
 
 
 def test_v4_the_mark_score_shows_in_the_grid_the_logs_list_and_the_sample(viewer, page):
@@ -189,8 +189,8 @@ def test_v5_epochs_even_and_uneven(viewer, page):
 def test_v6_the_samples_grid_lists_both_profiles_replies(viewer, page):
     """The cross-log grid lists all 8 replies with Task, Model, Log File, Id, Epoch, Input
     and the MARK score. It has no Answer column and no Tags column, and its Columns
-    picker offers neither: the grid builds Answer only for a single log's list (spec
-    departure, ruled after G0). Sorted by Id, each opening's replies sit together."""
+    picker offers neither: the grid builds Answer only for a single log's
+    list. Sorted by Id, each opening's replies sit together."""
     text = show(page, viewer, "/samples/run", "clarity/smol-text")
     for value in ("clarity/smol-chat", "clarity/smol-text", "clarity-run", *gate.OPENINGS.values()):
         assert value in text, value
@@ -280,7 +280,7 @@ def test_v9_html_in_a_reply_shows_as_text_and_nothing_runs(viewer, page):
 
 
 def test_v9b_html_in_an_opening_and_a_note_shows_as_text_and_nothing_runs(viewer, page):
-    """v0.4.3's review, C4: V9's check for the other text a person writes, an opening (the
+    """HTML in the other text a person writes shows as text and runs nothing: an opening (the
     sample's input, in the log's list and in the sample) and a note (the mark score's
     explanation, on the sample's Scoring tab, beside the note "reads well")."""
     scoring = sample_route("run/1-smol-chat.eval", 2, 1, "scoring")

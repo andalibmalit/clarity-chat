@@ -1,12 +1,12 @@
-"""v0.4.4 B3a: `/set ctx_size` in the terminal (decisions 5 to 8, 10 to 12; states 20 to
-28, 30 and 31).
+"""`/set ctx_size` in the terminal.
 
 A new size starts the chat's model again through `start_model`; the chat's size changes
-only once that start worked (G3), so a refused size leaves the old one running. The size
-is a chat key: kept in `chat_settings`, never in a call's `settings`, resumed by decision
-11 and reset to its base (decision 16). The llama.cpp tests run the real backend on a fake
+only once that start worked, so a refused size leaves the old one running. The size
+is a chat key: kept in `chat_settings`, never in a call's `settings`, resumed from the log
+and reset to its base. The llama.cpp tests run the real backend on a fake
 llama-server (tests/fake_llama.py) whose made-up startup log grows the context cache with
-the size; the live tier's G3 test (tests/test_live.py) runs the same path on SmolLM2.
+the size; the live tier's restart-and-restore test (tests/test_live.py) runs the same path
+on SmolLM2.
 """
 
 from __future__ import annotations
@@ -99,10 +99,10 @@ MEMORY_16384 = (
     "At 16,384 tokens, the model uses 6,012 MiB of GPU memory (4,610 for the model, 1,152 "
     "for the context cache, 250 for computing), out of Metal's recommended maximum for this GPU, "
     "25,559 MiB."
-)  # state 20, as the plan has it
+)
 
 
-# --- a new size, the same size, a refused size (decision 6; states 20 to 24) ------------
+# --- a new size, the same size, a refused size ---------------------------------------
 
 
 def test_a_new_size_starts_a_new_server_at_it(llama):
@@ -161,7 +161,7 @@ def test_a_size_past_the_trained_maximum_is_refused_and_the_old_size_runs_on(lla
 
 
 def test_a_refused_size_on_a_backend_that_sets_it_first_leaves_the_old_size(fake):
-    """S12: the Transformers backend sets its size before its positions check, so a
+    """The Transformers backend sets its size before its positions check, so a
     refused size must be put back: the next call's n_ctx is the old size."""
     session, backend = fake
     started = backend.start
@@ -182,7 +182,7 @@ def test_a_refused_size_on_a_backend_that_sets_it_first_leaves_the_old_size(fake
 
 
 def test_the_transformers_backend_takes_a_new_size_and_puts_a_refused_one_back(tmp_path):
-    """S12 on the real TransformersBackend's start, with its model already loaded: a new
+    """On the real TransformersBackend's start, with its model already loaded: a new
     size within the model's positions is taken without a reload; one past them is
     refused, and the restore's start puts the old size back."""
     from types import SimpleNamespace
@@ -220,7 +220,7 @@ def test_the_transformers_backend_reads_gemmas_positions_from_its_text_config(tm
 
 
 def test_a_failed_restore_says_so_and_no_chat_runs(fake):
-    """State 31: the new size fails, and so does the old one."""
+    """The new size fails, and so does the old one."""
     session, backend = fake
 
     def fails(model, weights, ctx_size, on_start=None, **kwargs):
@@ -242,7 +242,7 @@ def test_a_bad_size_is_refused_as_the_profile_refuses_it(fake):
     assert backend.ctx_sizes == [8192]
 
 
-# --- reset and the base (decision 16; state 26) -------------------------------------------
+# --- reset and the base -------------------------------------------------------------------
 
 
 def test_reset_starts_the_model_again_at_the_base(fake):
@@ -267,7 +267,7 @@ def test_a_profile_s_size_is_the_base_of_a_new_chat(fetched_root, tiny_tokenizer
     assert size_of(session) == Setting(4096, "profile")
 
 
-# --- resume (decision 11) ---------------------------------------------------------------
+# --- resume -----------------------------------------------------------------------------
 
 
 def resume(root: Path, tokenizer, path: Path) -> tuple[Session, FakeBackend]:
@@ -293,7 +293,7 @@ def test_a_resumed_chat_keeps_its_set_size(fake, fetched_root, tiny_tokenizer):
 
 
 def test_only_a_log_with_no_size_warns_on_resume(fake, fetched_root, tiny_tokenizer):
-    """v0.4.4 QA: a chat that set its size resumed with "The log doesn't say its context
+    """A chat that set its size resumed with "The log doesn't say its context
     size: using 4096 (chat)", though its `settings` record and calls hold 4,096. The size
     set in the chat is in the log; only a size that came from today's files is a guess."""
     session, _ = fake
@@ -356,11 +356,10 @@ def test_a_log_older_than_the_conversation_s_size_resumes_at_its_last_call_s(
 
 @pytest.mark.parametrize("log", LOGS, ids=lambda p: p.stem)
 def test_the_new_resume_rule_and_today_s_agree_on_every_golden_log(log):
-    """Advisor D10: decision 11's rule (the chat's set size; else the conversation
-    record's; else the last call's) and the rule before it (the last call's; else the
-    conversation record's) give the same size on every released version's log. Replays
-    write `replay` records, not calls, so the two never differed before B3a. A guard,
-    green before and after."""
+    """Resume's size rule (the chat's set size; else the conversation record's; else the last
+    call's) and the rule before it (the last call's; else the conversation record's) give the
+    same size on every released version's log. Replays write `replay` records, not calls, so
+    on a log from before the size could be set the two can't differ."""
     records = list(read_records(log))
     state = rebuild(records, str(log))
     last = state.last_call
@@ -371,7 +370,7 @@ def test_the_new_resume_rule_and_today_s_agree_on_every_golden_log(log):
     assert after == before
 
 
-# --- replay at another size (decision 12; state 27) ---------------------------------------
+# --- replay at another size ---------------------------------------------------------------
 
 
 def test_replay_at_another_size_says_to_set_it_and_replays_after(fake):
@@ -389,19 +388,19 @@ def test_replay_at_another_size_says_to_set_it_and_replays_after(fake):
     assert session.replay(path, call_id)["identical"]
 
 
-# --- the context-full advice (state 30) -----------------------------------------------------
+# --- the context-full advice --------------------------------------------------------------
 
 
 def test_a_message_that_doesn_t_fit_names_ctx_size(fake):
     session, _ = fake
-    assert raised(lambda: session.set_setting("ctx_size", "16")) is None  # accepted (D4)
+    assert raised(lambda: session.set_setting("ctx_size", "16")) is None  # accepted
     refused = refusal_of(lambda: session.say("A made-up message that is far too long here."))
     assert str(refused).endswith(
         "Shorten your message, start a new chat, lower max_tokens, or raise ctx_size."
     ), str(refused)
 
 
-# --- /settings' memory, the status events and the terminal (decision 8; states 20, 21) ------
+# --- /settings' memory, the status events and the terminal -------------------------------
 
 
 def test_settings_carry_the_memory_measured_at_the_start(llama):
@@ -414,7 +413,7 @@ def test_settings_carry_the_memory_measured_at_the_start(llama):
     assert settings_view(session)["ctx_size"] == {
         "value": 16384,
         "origin": "chat",
-        "base": {"value": 8192, "origin": "server.toml"},  # B3b: the row's Back to
+        "base": {"value": 8192, "origin": "server.toml"},  # The row's Back to
     }
 
 
@@ -425,8 +424,7 @@ def test_settings_carry_no_memory_without_metal_s_figure(fake):
 
 
 def test_settings_carry_no_memory_from_another_gpu(llama):
-    """Another GPU's figures are logged, but the sentence is Metal's (state 21; checkpoint 1,
-    S4 (c))."""
+    """Another GPU's figures are logged, but the sentence is Metal's."""
     session, seen = llama
     on_metal = sized()
     seen["startups"]["tiny"] = lambda ctx_size: on_metal(ctx_size).replace("MTL0", "CUDA0")
@@ -459,7 +457,7 @@ def test_set_ctx_size_sends_the_starting_status(fake):
     ],
 )
 def test_a_size_refused_before_any_start_says_no_start(fake, value, sentence):
-    """QA finding 1's sibling: a size the checks refuse starts nothing, so nothing is
+    """A size the checks refuse starts nothing, so nothing is
     said as a start."""
     session, backend = fake
     events: list[dict[str, Any]] = []
@@ -474,7 +472,7 @@ def test_a_size_refused_before_any_start_says_no_start(fake, value, sentence):
 
 def test_a_new_size_s_server_warnings_are_the_chat_s(fake):
     """After /set ctx_size the screen shows the new server's start warnings, not the first
-    one's (checkpoint 1, S5)."""
+    one's."""
     session, backend = fake
     backend.start_warnings = ["the second server's warning"]
     c = Commands(session)
@@ -514,7 +512,7 @@ def test_the_terminal_s_settings_say_the_memory_under_the_context(llama):
     assert f"context 16384 tokens (chat); stop ['\\nUser:']\n  {MEMORY_16384}\n" in said, said
 
 
-# --- Details (decision 10) ----------------------------------------------------------------
+# --- Details ------------------------------------------------------------------------------
 
 
 def test_details_show_the_call_s_own_context_with_no_origin(fetched_root, tiny_tokenizer):

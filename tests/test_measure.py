@@ -1,15 +1,17 @@
 """Measurements behind design choices (opt-in: `uv run pytest -m measure -v -s`).
 
-M1: does closing the stream stop llama-server's prompt processing, or does the next request
-wait for it? A3 (cancel) needs the answer. M2: how much memory OLMo 3 takes at two context
-sizes, with flash attention on and off. A4 (the memory check) needs it. M3: how fast each
-backend chats with OLMo 3, to decide which one a steered model should run on. M4: how much
-faster llama.cpp gets on a quantized copy of the same model. M5 (v0.4.1 A2): the embedder's
-memory, speed and vectors beside OLMo 3 (needs bge-m3 fetched too; `-k embedder`).
+Cancel: does closing the stream stop llama-server's prompt processing, or does the next request
+wait for it? Cancel rests on the answer. Memory: how much memory OLMo 3 takes at two context
+sizes, with flash attention on and off. The memory check needs it. Backend speed: how fast
+each backend chats with OLMo 3, to decide which one a steered model should run on. Quantized
+speed: how much faster llama.cpp gets on a quantized copy of the same model. Embedder beside
+the chat model: the embedder's memory, speed and vectors beside OLMo 3 (needs bge-m3 fetched
+too; `-k embedder`).
 
-Needs the built llama-server and OLMo 3 Instruct fetched (M3's Transformers half also needs
-`uv sync --extra hf`). Measures and prints; asserts only that the servers started. Each test
-prints the power source and Low Power Mode first: on battery or in Low Power Mode, speeds drop.
+Needs the built llama-server and OLMo 3 Instruct fetched (Backend speed's
+Transformers half also needs `uv sync --extra hf`). Measures and prints; asserts only that the
+servers started. Each test prints the power source and Low Power Mode first: on battery or in
+Low Power Mode, speeds drop.
 """
 
 from __future__ import annotations
@@ -231,9 +233,9 @@ def test_m3_backend_speed(tmp_path, backend):
 
 @pytest.mark.parametrize("quant", ["bf16", "Q8_0", "Q4_K_M"])
 def test_m4_quantized_speed(tmp_path, quant):
-    """M3 compared the backends on the same unquantized weights. This is llama.cpp alone,
-    on the fetched bf16 file and on copies llama-quantize makes of it. Every reply is 128
-    tokens (the end token is ignored), and the copies are deleted afterwards."""
+    """The backend speed test compared the backends on the same unquantized weights. This is
+    llama.cpp alone, on the fetched bf16 file and on copies llama-quantize makes of it. Every
+    reply is 128 tokens (the end token is ignored), and the copies are deleted afterwards."""
     config = load_server_config(REPO)
     assert WEIGHTS is not None
     weights = WEIGHTS
@@ -275,7 +277,7 @@ def test_m4_quantized_speed(tmp_path, quant):
         )
 
 
-# --- M5 (v0.4.1 A2): the embedder beside OLMo 3 7B ------------------------------------------
+# --- the embedder beside OLMo 3 7B ------------------------------------------
 
 
 def embedder_fetched() -> bool:
@@ -304,12 +306,12 @@ def hashes(embedder, ids: list[list[int]]) -> list[str]:
 
 @pytest.mark.skipif(not embedder_fetched(), reason="bge-m3 isn't fetched")
 def test_m5_embedder_beside_the_chat_model(tmp_path):
-    """A2: with OLMo 3 7B's chat server at 8,192, the embedder's "MiB free" (does Metal's
-    figure count the chat server? decision 14), its model and compute buffers and graph
-    splits (decision 5: over 2.5 GB, or more than one split, stops for the owner), a 600-part
-    build's time (under ~15 s cuts D3, 5.2), the embedder's log size after it (C8), and the
-    gate's vectors beside the chat model against the same with none loaded (DS5: any
-    difference is a Metal determinism failure, decision 3). Prints; asserts DS5 only."""
+    """With OLMo 3 7B's chat server at 8,192, the embedder's "MiB free" (does Metal's figure
+    count the chat server?), its model and compute buffers and graph splits (over 2.5 GB, or
+    more than one split, is a stop: ask before going on), a 600-part build's time (under about
+    15 s means the page needs no progress line), the embedder's log size after it, and the
+    gate's vectors beside the chat model against the same with none loaded (any difference is
+    a Metal determinism failure). Prints; asserts only that the vectors match."""
     from clarity_chat.documents import Embedder, library_add, load_document, vectors_for
     from tests.test_embed import hub_tokenizer
 

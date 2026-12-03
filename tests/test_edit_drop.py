@@ -1,4 +1,4 @@
-"""Q2 (the owner's, v0.3.2): an × on Edit's "Keeps" line takes an attachment out of the
+"""An × on Edit's "Keeps" line takes an attachment out of the
 edited message: `/edit --drop N TEXT`, N the attachment's place in the message (1 to n).
 The edited turn holds fewer attachments; no record field changes. Made-up documents only."""
 
@@ -70,7 +70,7 @@ def test_edit_text_that_starts_with_two_dashes_is_kept(make):  # noqa: F811
     assert edited(client)["text"] == "--dropped hints"
 
 
-# --- the page's × (the board's ⑥, N73-N76) and the terminal's prefill
+# --- the page's × and the terminal's prefill
 
 
 def edit_form(client) -> str:
@@ -83,7 +83,7 @@ def edit_form(client) -> str:
     return form.group(0)
 
 
-def test_the_keeps_sentence_says_an_edit_can_t_add():  # N73
+def test_the_keeps_sentence_says_an_edit_can_t_add():
     from clarity_chat.documents import SENTENCES
 
     assert SENTENCES["keeps"] == "Keeps: {names}. An edit can't add attachments."
@@ -137,7 +137,7 @@ def root_and_tokenizer(fetched_root, chat_tokenizer, tmp_path):
 USAGE = "Usage: /edit [--drop N]... TEXT"
 
 
-# --- the part 2 whole-branch review's S1: --drop's parsing
+# --- --drop's parsing
 
 
 def edited_text(client) -> str:
@@ -181,7 +181,7 @@ def test_the_terminal_refuses_a_drop_that_isn_t_a_number(root_and_tokenizer):
     assert f"! {USAGE}\n" in "".join(output)
 
 
-def test_drop_zero_is_out_of_range(make):  # noqa: F811 - the part 2 runner's #306
+def test_drop_zero_is_out_of_range(make):  # noqa: F811
     client, _, backend = make()
     sent(client)
     calls = len(backend.calls)

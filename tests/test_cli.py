@@ -209,7 +209,7 @@ def test_set_in_the_terminal_and_in_settings(loop):
 
 
 def test_a_search_key_in_the_terminal_and_in_settings(fetched_root, chat_tokenizer):
-    """v0.4.4 B1: /settings lists the search keys apart from the call's settings."""
+    """/settings lists the search keys apart from the call's settings."""
     backend = FakeBackend([" Hello!"], tokenizer=chat_tokenizer)
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     output: list[str] = []
@@ -239,7 +239,7 @@ def test_title_and_chats_in_the_terminal(loop, fetched_root, capsys):
 
 
 def test_clarity_chats_shows_a_title_s_control_character_escaped(loop, fetched_root, capsys):
-    """Fix review 2: a log's title (here a /title; a first message is the same) reached the
+    """A log's title (here a /title; a first message is the same) reached the
     terminal raw."""
     from clarity_chat import cli
 
@@ -256,7 +256,7 @@ def test_clarity_chats_shows_a_title_s_control_character_escaped(loop, fetched_r
 def test_clarity_chats_shows_a_description_s_control_character_escaped(
     fetched_root, tiny_tokenizer, capsys
 ):
-    """Fix review 2: the logged profile's description reached the terminal raw."""
+    """The logged profile's description reached the terminal raw."""
     from clarity_chat import cli
     from clarity_chat.session import Session
     from tests.conftest import TEXT_PROFILE
@@ -370,7 +370,7 @@ def test_a_reply_with_no_timings_says_time_unknown_not_zero(loop):
 
 
 def test_prompt_of_a_call_that_failed_before_its_prompt_says_so():
-    """Review: /prompt CALL_ID can name such a call; "No call yet." hid the failure."""
+    """/prompt CALL_ID can name such a call, and shows its failure instead of "No call yet."."""
     from clarity_chat.cli import format_prompt
 
     record = {"call_id": "call-000000000000", "error": "ConfigError: a made-up template error"}
@@ -378,7 +378,7 @@ def test_prompt_of_a_call_that_failed_before_its_prompt_says_so():
     assert "call-000000000000" in text and "a made-up template error" in text
 
 
-# --- a cancelled message that starts with "/" comes back escaped (the QA-driver review, must 1)
+# --- a cancelled message that starts with "/" comes back escaped
 
 
 def cancelled_draft(chat, backend, line: str) -> str:

@@ -1,7 +1,6 @@
-"""The simplicity cuts' review (notes/research/reviews/v032-cuts-review.md): S1, a profile's
-start says only what can be done there (the page: the profile's key; `clarity chat
---profile`: the command line's way out); S2, a `framing` record (a development build of
-v0.3.2, before cut 3) is refused on resume and export, not ignored. Made-up documents,
+"""A profile's start says only what can be done there (the page: the profile's key; `clarity chat
+--profile`: the command line's way out); a `framing` record (a development build of
+v0.3.2 had a /framing command) is refused on resume and export, not ignored. Made-up documents,
 scratch roots."""
 
 from __future__ import annotations

@@ -69,7 +69,7 @@ def test_steps_outside_the_list_are_refused(tmp_path, line):
 @pytest.mark.parametrize(
     "line",
     [
-        "press Meta+v",  # would paste the owner's clipboard into the page
+        "press Meta+v",  # would paste the real clipboard into the page
         "press Control+v",
         "press Alt+x",
         "press Meta+a",
@@ -137,9 +137,9 @@ def test_a_shot_never_writes_through_a_link_planted_in_dir(tmp_path, name):
     [("screenshot", []), ("inner_text", ["01-a.png"]), ("aria_snapshot", ["01-a.png", "01-a.txt"])],
 )
 def test_a_dir_swapped_during_a_shot_gets_none_of_the_files_after(tmp_path, during, kept):
-    """Driver batch 2 S3: DIR is checked before each step, but a shot comes up to 150 s
-    later; DIR swapped for a link meanwhile sent the shot's files wherever it led. A file
-    written before the swap moved with the folder; none goes through the link."""
+    """DIR is checked before each step, but a shot comes up to 150 s later; if DIR is swapped
+    for a link meanwhile, the shot's files must not go wherever it leads. A file written
+    before the swap moved with the folder; none goes through the link."""
     out, elsewhere = tmp_path / "run", tmp_path / "elsewhere"
     out.mkdir()
 
@@ -184,10 +184,10 @@ def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path, monkeypat
 
 @pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP", "SIGINT"])
 def test_a_stop_signal_during_clarity_s_cleanup_doesn_t_cut_it_short(tmp_path, monkeypatch, name):
-    """Driver batch 2 S1: `start`'s SIGTERM, or a second signal in step-list mode, landing
-    while the driver waits for Clarity to stop raised there, so the kill fallback was
-    skipped and Clarity and llama-server stayed up, unseen from the sandbox. Batch 3 could
-    8: Ctrl-C too, whose handler, Python's own, raises KeyboardInterrupt."""
+    """`start`'s SIGTERM, or a second signal in step-list mode, landing while the driver waits
+    for Clarity to stop doesn't raise there; if it did, the kill fallback would be skipped and
+    Clarity and llama-server would stay up, unseen from the sandbox. Ctrl-C too, whose
+    handler, Python's own, raises KeyboardInterrupt."""
     handlers: dict[int, object] = {signal.SIGINT: signal.default_int_handler}
     monkeypatch.setattr(
         qa.signal, "signal", lambda signum, handler: handlers.update({signum: handler})
@@ -224,9 +224,9 @@ def test_a_stop_signal_during_clarity_s_cleanup_doesn_t_cut_it_short(tmp_path, m
 
 
 def test_a_stop_signal_just_after_the_session_starts_still_stops_it(tmp_path, monkeypatch):
-    """Driver batch 3 could 9: start_session started the session, then entered the `try`
-    whose `finally` stops it. A signal in between, here as run.log closes, left the
-    detached session running, unseen from the sandbox."""
+    """start_session starts the session, then enters the `try` whose `finally` stops it. A
+    signal in between, here as run.log closes, mustn't leave the detached session running,
+    unseen from the sandbox."""
     stopped: list[str] = []
 
     class Session:
@@ -331,7 +331,7 @@ def test_each_path_must_be_below_notes_qa(tmp_path, monkeypatch, which):
         ("data:text/plain,x", True),
         ("blob:http://127.0.0.1:8765/3f2a", True),  # a Download's file
         ("about:blank", True),
-        # The v0.4.8 safety read's must 1: a file the agent wrote, run outside the sandbox.
+        # A file the agent wrote, run outside the sandbox.
         ("file:///tmp/clarity-open.html", False),
         ("file:///Users/someone/.ssh/", False),
         ("javascript:alert(1)", False),
@@ -347,11 +347,11 @@ def test_the_browser_reaches_only_clarity(url, ok):
 
 
 def test_a_sleep_lets_the_page_s_requests_through(tmp_path, monkeypatch):
-    """QA of v0.3.0, items 1 and 2: the driver routes every request through a handler that
-    runs in Playwright's own loop, and `sleep` was time.sleep, which stops that loop, so
-    every request the page made during a sleep waited for the next step. Redraws landed
-    after the next click (Details opened the reply that was last before the redraw). A
-    sleep waits in Playwright, which keeps serving the requests."""
+    """The driver routes every request through a handler that runs in Playwright's own loop.
+    time.sleep would stop that loop, so every request the page made during a sleep would
+    wait for the next step, and redraws would land after the next click (Details would open
+    the reply that was last before the redraw). A sleep waits in Playwright, which keeps
+    serving the requests."""
     waited: list[float] = []
     page = FakePage()
     page.wait_for_timeout = waited.append  # ty: ignore[unresolved-attribute]
@@ -364,10 +364,9 @@ def test_a_sleep_lets_the_page_s_requests_through(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("planted", ["local/models.toml", "local/models.lock", "a link"])
 def test_a_file_planted_during_a_run_refuses_the_next_step(tmp_path, planted):
-    """The QA-driver review's must 1 and its link should: Clarity reads the lock afresh at
-    each model start and each time the picker opens, so before each step the root is
-    checked again, as qa_session.py does before typing one. Step 1 runs; something is
-    planted meanwhile; step 2 is refused before the page is touched."""
+    """Clarity reads the lock afresh at each model start and each time the picker opens, so
+    before each step the root is checked again, as qa_session.py does before typing one. Step
+    1 runs; something is planted meanwhile; step 2 is refused before the page is touched."""
     root = tmp_path / "root"
     root.mkdir()
     page = FakePage()

@@ -1,7 +1,6 @@
-"""One click's draft (v0.4.9 O1): the prompt in code, filled with a description, and a
-model's reply checked as a pairs file without one on disk. Decisions 15 and 19, states 60
-and 61. The descriptions and replies are made up; run-on-author.txt is a draft Gemma 4 E4B
-wrote for a made-up description in the plan's first drafting run."""
+"""One click's draft: the prompt in code, filled with a description, and a model's reply
+checked as a pairs file without one on disk. The descriptions and replies are made up;
+run-on-author.txt is a draft Gemma 4 E4B wrote for a made-up description."""
 
 from __future__ import annotations
 
@@ -74,7 +73,7 @@ def read(tmp_path: Path, text: str):
         return str(e).replace(str(path), str(SHOWN))
 
 
-# --- The prompt (decision 15) ----------------------------------------------------------------
+# --- The prompt ----------------------------------------------------------------
 
 
 def test_the_docs_prompt_is_the_one_in_code():
@@ -104,7 +103,7 @@ def test_fill_puts_the_description_in_place_and_changes_nothing_else(description
     assert fill(description) == before + description + after
 
 
-# --- The check (states 60 and 61) ------------------------------------------------------------
+# --- The check ------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -137,7 +136,7 @@ def test_a_draft_cut_at_the_limit_is_named_before_the_reader_runs():
 def test_the_same_text_ended_on_its_own_gets_the_readers_sentence(tmp_path):
     with pytest.raises(ConfigError) as e:
         check(NOT_TOML, stop_type="eos")
-    # The draft's sentence names the draft, since no file is written yet (item 22, D2).
+    # The draft's sentence names the draft, since no file is written yet.
     assert str(e.value) == read(tmp_path, NOT_TOML).replace(str(SHOWN), "the draft", 1)
     assert str(e.value).startswith("the draft isn't a TOML file: ")
 

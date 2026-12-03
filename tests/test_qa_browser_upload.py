@@ -1,8 +1,8 @@
-"""The browser QA driver's `upload` step (v0.3.1, Lane 2): it gives the page only a file
+"""The browser QA driver's `upload` step: it gives the page only a file
 under the scratch root. The driver reads the file outside the sandbox, so a path or link
 outside the root would carry a file the sandbox denies into the page, the log and the
 transcript. The path is judged when the steps are read and again when the step runs, with
-links followed. End to end it needs the page's `/upload` route (v0.3.1 B3); this is the
+links followed. End to end it needs the page's `/upload` route; this is the
 guard alone."""
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def test_an_upload_inside_the_root_parses_and_gives_the_page_that_file(root):
     page = FakePage()
     qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
     payload = {"name": "notes.md", "mimeType": "text/markdown", "buffer": b"made-up notes\n"}
-    assert page.files == [("#attach-file", payload)]  # the bytes, read by the driver (S6)
+    assert page.files == [("#attach-file", payload)]  # the bytes, read by the driver
 
 
 @pytest.mark.parametrize(
@@ -83,11 +83,11 @@ def test_a_file_with_a_second_name_is_refused(root, tmp_path):
         qa.parse_steps(steps(root, "upload #attach-file :: docs/twin.md"), root=root)
 
 
-# --- the Fable review (notes/research/reviews/v031-qa-driver-review.md) ------------------
+# --- paths the guard must judge exactly: a trailing space, an unknown ~user, `..`
 
 
 def test_a_link_whose_name_ends_in_a_space_is_refused_when_the_step_runs(root, tmp_path):
-    """Should 2: the page must get the very path that was judged, unstripped."""
+    """The page must get the very path that was judged, unstripped."""
     (root / "docs" / "later.md ").symlink_to(tmp_path / "secret.txt")
     page = FakePage()
     try:
@@ -99,7 +99,7 @@ def test_a_link_whose_name_ends_in_a_space_is_refused_when_the_step_runs(root, t
 
 @pytest.mark.parametrize("path", ["~nosuchuser-for-qa/x.md", "docs/notes.md/../notes.md"])
 def test_a_path_the_guard_cant_judge_or_with_dot_dot_is_refused(root, path):
-    """Could 1 (an unknown ~user crashed the driver) and should 4 (`..`)."""
+    """An unknown ~user and `..` are refused; neither crashes the driver."""
     try:
         got = qa.parse_steps(steps(root, f"upload #attach-file :: {path}"), root=root)
     except Exception as e:  # a crash is what the driver did, not what it should
@@ -107,7 +107,7 @@ def test_a_path_the_guard_cant_judge_or_with_dot_dot_is_refused(root, path):
     assert isinstance(got, qa.Refused), got
 
 
-# --- driver batch 3 S6: the page gets the bytes the driver read, not a path -----------------
+# --- the page gets the bytes the driver read, not a path -----------------
 
 
 class PlaywrightPage(FakePage):

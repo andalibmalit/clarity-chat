@@ -1,8 +1,7 @@
-"""v0.3.2 Checkpoint 2's shoulds with code (notes/plans/v0.3.2-status.md, "Checkpoint 2
-rulings"): S5 (a text-mode log can't make a chat send documents), S6 (the terminal's /search
-says how many parts hold a control token or </part>), S7 (the terminal's /history shows what
-search added) and S8 (every error type a command can raise is in reference.md's table).
-Made-up documents and logs, scratch roots."""
+"""Search in the terminal and its records: a text-mode log can't make a chat send documents,
+/search says how many parts hold a control token or </part>, /history shows what search added, and
+every error type a command can raise is in reference.md's table. Made-up documents and logs,
+scratch roots."""
 
 from __future__ import annotations
 
@@ -26,7 +25,7 @@ from tests.test_documents_board import chat, quiet, refusal
 REFERENCE = Path(__file__).parent.parent / "docs" / "reference.md"
 
 
-# --- S5: a text-mode log can't make the chat send documents
+# --- a text-mode log can't make the chat send documents
 
 
 def text_chat(root, tokenizer) -> tuple[Session, Path]:
@@ -95,10 +94,10 @@ def root(fetched_root):
     return fetched_root
 
 
-# --- S6: /search's counts in the terminal
+# --- /search's counts in the terminal
 
 
-# --- S7: /history shows what search added
+# --- /history shows what search added
 
 
 def history_of(found: dict) -> list[str]:
@@ -159,7 +158,7 @@ def test_history_prints_a_title_through_shown():
     assert history_of(found) == ['  searched for wren: added odd:1 "\\x1b[31mred" (9 tokens)']
 
 
-# --- S8: the error types
+# --- the error types
 
 
 def raised_types() -> set[str]:

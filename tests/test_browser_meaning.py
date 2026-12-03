@@ -1,4 +1,4 @@
-"""v0.4.1 C1: meaning search on the page in a real browser, live and after a reload: each
+"""Meaning search on the page in a real browser, live and after a reload: each
 part's reason in "From documents", Details' line, "Search it"'s warning when bge-m3 isn't
 fetched, and the refused Send. FakeEmbedder stands in for bge-m3. Made-up text only.
 
@@ -90,7 +90,7 @@ def test_send_refused_names_getting_started(clarity, page):
     start(page, redirect, "meaning")
     page.fill("#message", ASKED)
     page.click("#send")
-    # settled() alone can return before the send starts (CI's Firefox run 45085021195): wait
+    # settled() alone can return before the send starts (seen on Firefox in CI): wait
     # for the refusal's box, as test_browser_search's refused send does.
     page.wait_for_selector("#thread .problem.refused")
     settled(page)  # the refused say has ended and its redraw landed

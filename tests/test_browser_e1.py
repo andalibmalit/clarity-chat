@@ -1,4 +1,4 @@
-"""E1 (v0.3.1, the sprint audit's finding 5): sent or said why. In each waiting state, every
+"""Sent or said why. In each waiting state, every
 control on screen, and one level into whatever it opens (a menu, a popover, a panel, a
 dialog), either sends a command, opens something, or puts a reason on screen; none does
 nothing. A control that waits with `aria-disabled` passes when the reason it's described
@@ -224,7 +224,8 @@ def opened(page) -> list[str]:
 @pytest.mark.parametrize("state", list(STATES))
 def test_every_control_sends_or_says_why(clarity, page, state, monkeypatch):  # noqa: F811
     redirect, backend = clarity
-    # So Copy answers. WebKit and Firefox (E2's CI job) have no such permissions to grant.
+    # So Copy answers. WebKit and Firefox (the other browsers' CI job) have no such permissions
+    # to grant.
     if page.context.browser.browser_type.name == "chromium":
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     sent: list[str] = []

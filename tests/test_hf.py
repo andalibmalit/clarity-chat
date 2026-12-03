@@ -280,7 +280,7 @@ def test_olmo_3_instruct_on_mps_repeats_and_replays(tmp_path):
 
 
 def test_the_recompute_check_on_an_export_of_a_chat_with_probabilities(tmp_path):
-    """C2, as a notebook would run it: the model loaded fresh in bf16 on the CPU gives a gap
+    """As a notebook would run it: the model loaded fresh in bf16 on the CPU gives a gap
     of 0 and no changed top choices; a float32 load is named as a different precision and
     moves the numbers."""
     import torch
@@ -456,7 +456,7 @@ def make_and_steer(
     last; that the snippet's profile steers (the steering check counts each pass) and
     differs from unsteered at seed 42; and that the steered call replays identically. Prints
     each make's time, the vector's path and the largest remake difference per block (run
-    with -s); nothing about that difference is asserted until it is known (decision 11).
+    with -s); that difference isn't asserted, since no bound for it is known yet.
     `then(session, model, vector, profile)`, if given, runs on the make's loaded model.
     Returns the first make's record."""
     import json
@@ -558,7 +558,7 @@ def test_making_a_vector_on_smollm2(tmp_path, capsys, device):
 
 @pytest.mark.parametrize("device", ["cpu", "mps"])
 def test_vector_make_in_a_llama_cpp_chat_ends_it_and_the_vector_steers_llama_cpp(tmp_path, device):
-    """C3 (v0.4.9): /vector make from inside a chat on llama.cpp. The make ends the chat and
+    """/vector make from inside a chat on llama.cpp. The make ends the chat and
     frees its model; the vector it writes then steers a llama.cpp chat on the same model,
     with the snippet it printed."""
     from clarity_chat.commands import Commands
@@ -640,16 +640,17 @@ def first_token_logprobs(reply: dict[str, Any]) -> list[dict[str, Any]]:
 
 def gap(top: dict[int, float], reference: Any) -> float:
     """The largest difference in log-probability over `top`'s tokens, the measure of
-    "nearer" in X1. `reference` gives a log-probability for every token in the vocabulary."""
+    "nearer" in the block-numbering test. `reference` gives a log-probability for every token
+    in the vocabulary."""
     return max(abs(logprob - float(reference[token])) for token, logprob in top.items())
 
 
 def test_block_numbering_matches_on_both_backends(tmp_path, capsys):
-    """X1: llama.cpp's direction.N steers the block that Transformers' direction.N steers.
+    """llama.cpp's direction.N steers the block that Transformers' direction.N steers.
     repeng's block 15 direction is written alone at block b and added at scale 64. llama.cpp's
     first-token top 10 must be nearer to Transformers' at b than at each neighbour, and nearer
     than to llama.cpp's own unsteered numbers. Transformers runs in float32 on the CPU, where
-    the two backends differ least unsteered (probe 2: 0.032; in bf16, 0.114)."""
+    the two backends differ least unsteered (measured: 0.032; in bf16, 0.114)."""
     import httpx
     import torch
     from transformers import AutoModelForCausalLM
@@ -743,7 +744,7 @@ def test_block_numbering_matches_on_both_backends(tmp_path, capsys):
 
 
 def test_the_recompute_check_on_a_steered_export(tmp_path):
-    """C1, as a notebook would run it: under `applied` with the call's vector, scale and
+    """As a notebook would run it: under `applied` with the call's vector, scale and
     blocks, a gap of 0 and no changed top choices; without it, steering is listed and the
     numbers move."""
     import shutil
@@ -803,7 +804,7 @@ def test_the_backend_contract_on_transformers(tmp_path):
 
 
 def test_an_attachment_gives_the_same_prompt_ids_on_both_backends(tmp_path):
-    """v0.3.1: the attachment's block is in the content, which both backends get as IDs."""
+    """The attachment's block is in the content, which both backends get as IDs."""
     from clarity_chat.documents import extract
 
     session = Session(REPO, logs_dir=tmp_path)
@@ -828,10 +829,10 @@ def test_an_attachment_gives_the_same_prompt_ids_on_both_backends(tmp_path):
 def test_a_searched_message_gives_the_same_prompt_ids_on_both_backends(
     tmp_path, monkeypatch, method
 ):
-    """v0.3.2 (Checkpoint 2's S4): the found parts are in the content, which both backends
-    get as IDs. The library is a scratch one: the repo's local/documents/ is never read.
-    v0.4.1 (Checkpoint 1's S4): by meaning too, with FakeEmbedder (the parts block is the
-    same insert path whichever method chose its parts)."""
+    """The found parts are in the content, which both backends get as IDs. The library is a
+    scratch one: the repo's local/documents/ is never read. Searching by meaning works too,
+    with FakeEmbedder (the parts block is the same insert path whichever method chose its
+    parts)."""
     from clarity_chat.documents import library as library_module
     from clarity_chat.documents import library_add
     from tests.fakes import FakeEmbedder

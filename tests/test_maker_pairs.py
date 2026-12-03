@@ -1,4 +1,4 @@
-"""V1: the pairs file `clarity vector make` reads, in its crossed form. Every pair here is
+"""The pairs file `clarity vector make` reads, in its crossed form. Every pair here is
 made up and neutral."""
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ def test_a_file_over_4_mb(tmp_path):
 
 
 def test_a_control_character_in_the_files_path_prints_escaped(tmp_path):
-    """Checkpoint 1's mutation 20: refusals name the file as shown() gives it."""
+    """Refusals name the file as shown() gives it."""
     message = refusal(tmp_path / "a\x1b[2Jb" / "brief.toml")
     # macOS and Linux: it doesn't exist; Windows refuses the name itself, so it can't be read
     assert message.startswith(("The pairs file ", "Can't read the pairs file ")), message
@@ -114,7 +114,7 @@ def test_a_control_character_in_the_files_path_prints_escaped(tmp_path):
 
 
 def test_the_file_is_read_no_further_than_the_cap(tmp_path):
-    """S8 (mutation 19): one read of at most 4 MB and a byte, never the whole file."""
+    """One read of at most 4 MB and a byte, never the whole file."""
     sizes = []
 
     class Reader(io.BytesIO):
@@ -131,7 +131,7 @@ def test_the_file_is_read_no_further_than_the_cap(tmp_path):
 
 
 def test_a_file_nested_too_deeply(tmp_path):
-    """Checkpoint 1's S1: tomllib raises RecursionError, not a ValueError, at 2,000 deep."""
+    """tomllib raises RecursionError, not a ValueError, at 2,000 deep."""
     path = write(tmp_path, "description = " + "[" * 2000 + "]" * 2000 + "\n")
     try:
         got = read_pairs(path)
@@ -161,7 +161,7 @@ def test_a_file_name_that_cant_name_a_vector(tmp_path, name):
 REFUSALS = {
     "an unknown top-level key": (
         CROSSED.replace("author", 'colour = "red"\nauthor'),
-        "{p}: unknown keys ['colour'] at the top level. "  # QA v0.4.5: "in" read oddly
+        "{p}: unknown keys ['colour'] at the top level. "
         "Allowed there: author, description, messages, openings, systems.",
     ),
     "messages written after [[systems]]": (
@@ -275,7 +275,7 @@ def test_1024_pairs_are_accepted(tmp_path):
 
 KEYS = st.sampled_from(
     ["description", "author", "messages", "openings", "systems", "positive", "negative", "x"]
-    + ["pair", "system", "message", "opening"]  # K1's plain list
+    + ["pair", "system", "message", "opening"]  # the plain list
 )
 VALUES = st.recursive(
     st.one_of(st.text(max_size=6), st.integers(), st.booleans()),

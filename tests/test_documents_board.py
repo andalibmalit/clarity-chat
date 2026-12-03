@@ -1,9 +1,7 @@
-"""v0.3.2's board walk and fact-check, in code (notes/plans/v0.3.2-status.md: "board walk
-rulings", "board redraw's open points", "board fact-check rulings"): WB1 (adding to the
-search list checks only what's added), WB2 (an unreadable document, its own way out), point
-6 (one refusal for every stale document), WB4
-(the sentences, as V32Search-notes.md gives them) and WB6 (/documents names its folder).
-Made-up documents, scratch roots."""
+"""Document search's sentences and refusals: adding to the search list checks only what's added,
+an unreadable document's way out, one refusal for every stale document, the sentences, /documents'
+folder, a refusal at Send logged and given back, and a web page's parts. Made-up documents,
+scratch roots."""
 
 from __future__ import annotations
 
@@ -66,7 +64,7 @@ def unreadable(root: Path, name: str) -> None:
     (root / f"local/documents/{name}/manifest.json").write_text('{"schema": 1}', encoding="utf-8")
 
 
-NOT_BUILT = (  # cut 1: parts that aren't the build, and the one way out
+NOT_BUILT = (  # parts that aren't the build, and the one way out
     "Clarity can't search {name}: its parts.jsonl isn't the one Clarity built. Add the file "
     "again with the paperclip's Search it, under the same name."
 )
@@ -74,13 +72,13 @@ MISSING = (
     "Clarity can't search {name}: its folder in local/documents/ is gone. Stop searching it, "
     "or add the file again with the paperclip's Search it."
 )
-UNREADABLE = (  # the close batch (surface S2): the page's way out, as the log keeps it
+UNREADABLE = (  # the page's way out, as the log keeps it
     "Clarity can't search {name}: its manifest.json can't be read (it isn't a manifest Clarity "
     "writes). Add the file again with the paperclip's Search it, under the same name."
 )
 
 
-# --- WB1: adding to the list checks only what's added
+# --- adding to the list checks only what's added
 
 
 def test_adding_a_document_keeps_one_already_listed_whatever_its_state(root, chat_tokenizer):
@@ -99,18 +97,18 @@ def test_a_document_being_added_must_be_there_and_readable(root, chat_tokenizer)
     session, c, _ = chat(root, chat_tokenizer)
     unreadable(root, "notes")
     assert refusal(lambda: c.run("search", "birds", quiet)) == "birds isn't in your documents."
-    assert refusal(lambda: c.run("search", "notes", quiet)).startswith(  # N32 (close batch)
+    assert refusal(lambda: c.run("search", "notes", quiet)).startswith(
         "Clarity can't search notes: its manifest.json can't be read"
     )
 
 
-# --- WB2: an unreadable document's sentence, and its own state at Send
+# --- an unreadable document's sentence, and its own state at Send
 
 
 def test_an_unreadable_manifest_says_delete_the_folder_then_add_again(root):
     unreadable(root, "notes")
     listed = cli.format_documents(cli.document_list(root)["documents"], "cli")
-    assert listed.splitlines()[-1] == (  # `clarity document list`'s way out (close batch S2)
+    assert listed.splitlines()[-1] == (  # `clarity document list`'s way out
         "notes: notes's manifest.json can't be read (it isn't a manifest Clarity writes). "
         "`clarity document add FILE --name notes` adds the file again."
     )
@@ -123,7 +121,7 @@ def test_send_refuses_an_unreadable_document_as_unreadable(root, chat_tokenizer)
     assert said == "Nothing was sent.\n" + UNREADABLE.format(name="notes")
 
 
-# --- point 6: one refusal for every stale document
+# --- one refusal for every stale document
 
 
 def test_one_refusal_names_every_stale_document(root, chat_tokenizer):
@@ -165,10 +163,7 @@ def test_a_control_token_in_a_part_left_out_doesn_t_refuse(root, chat_tokenizer)
     assert [o["id"] for o in user.found["left_out"]] == ["odd:2"]
 
 
-# --- v0.3.1's reader sentences
-
-
-# --- WB4: the sentences
+# --- the sentences
 
 
 @pytest.mark.parametrize(
@@ -308,7 +303,7 @@ def test_nothing_to_search_for_names_single_letters_or_digits():
     )
 
 
-# --- WB6: /documents names the library's folder
+# --- /documents names the library's folder
 
 
 def test_documents_gives_the_library_s_folder(root, capsys):
@@ -323,7 +318,7 @@ def test_documents_gives_the_library_s_folder(root, capsys):
     assert json.loads(capsys.readouterr().out)["folder"].endswith("documents")
 
 
-# --- CM1 (Checkpoint 2's must, with WB2): every refusal at Send takes the logged path
+# --- every refusal at Send takes the logged path
 
 
 def no_fts5(monkeypatch) -> None:
@@ -387,7 +382,7 @@ def test_the_terminal_s_unnamed_file_says_how_to_give_a_name(root, tmp_path, cap
     )
 
 
-# --- WB7 (WB5's finding, ruled): a web page gets paragraphs and titled parts
+# --- a web page gets paragraphs and titled parts
 
 
 def test_a_web_page_gets_paragraphs_and_titled_parts():

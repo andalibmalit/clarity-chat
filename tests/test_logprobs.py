@@ -211,7 +211,7 @@ def test_a_replay_takes_logprobs_from_the_logged_request(tiny_tokenizer):
 
 
 def test_a_replay_records_the_probabilities_it_gets(commands):
-    """B2: a replay of a call with probabilities stores them in the replay record."""
+    """A replay of a call with probabilities stores them in the replay record."""
     backend = commands.session.backend
     backend.logprobs = {"view": "raw logits, before any sampler", "n": 1, "tokens": []}
     call = commands.run("say", "Hi", lambda e: None)["call"]
@@ -222,7 +222,7 @@ def test_a_replay_records_the_probabilities_it_gets(commands):
 
 def test_probs_shows_the_reply_on_screen_after_a_failed_message(commands):
     """A failed /say leaves the earlier reply at head; /probs must describe that one, not
-    the failed call (code review, verifier A)."""
+    the failed call."""
     from clarity_chat.backends import BackendError
 
     backend = commands.session.backend
@@ -317,7 +317,7 @@ def test_probs_of_a_failed_call_says_it_has_no_reply(commands):
 
 def test_probs_offsets_hold_with_a_special_token_inside_the_reply(commands):
     """Transformers writes output_text without special tokens; a base model can write one
-    mid-reply (checkpoint review, finding 1)."""
+    mid-reply."""
     backend, tokenizer = commands.session.backend, commands.session.tokenizer
     backend.replies = [" ab"]
     eos = tokenizer.tok.eos_token_id
@@ -331,7 +331,7 @@ def test_probs_offsets_hold_with_a_special_token_inside_the_reply(commands):
 
 
 def test_probs_of_a_call_cancelled_before_its_reply_says_cancelled(commands):
-    """Review finding 7: logged without a turn, but it was cancelled, not failed."""
+    """Logged without a turn, but it was cancelled, not failed."""
     from clarity_chat.session import CancelledBeforeReply
 
     backend = commands.session.backend
@@ -343,7 +343,7 @@ def test_probs_of_a_call_cancelled_before_its_reply_says_cancelled(commands):
 
 
 def test_reply_spans_are_null_rather_than_wrong():
-    """Final checkpoint, finding 7: both guards, with stand-in decoders."""
+    """Both guards, with stand-in decoders."""
     from types import SimpleNamespace
 
     from clarity_chat.commands import reply_spans
@@ -360,7 +360,7 @@ def test_reply_spans_are_null_rather_than_wrong():
 
 
 def test_a_stop_strings_tokens_sit_at_the_end_of_the_reply(commands):
-    """Mutation 12: the tokens of the stop string run past the reply; their spans don't."""
+    """The tokens of the stop string run past the reply; their spans don't."""
     backend, tokenizer = commands.session.backend, commands.session.tokenizer
     backend.replies = [" Hi\nUser: more"]  # the text profile stops at "\nUser:"
     backend.logprobs = fake_logprobs(tokenizer, tokenizer.encode(" Hi\nUser:"))

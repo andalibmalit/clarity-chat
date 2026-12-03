@@ -21,7 +21,7 @@ qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)
 
 SMOL = "smollm2-135m-instruct"
-BGE = "bge-m3"  # v0.4.1 E1: meaning search's embedder, the drivers' second model
+BGE = "bge-m3"  # meaning search's embedder, the drivers' second model
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ def test_the_root_holds_only_smollm2_bge_m3_and_the_profiles(root, repo):
     hf = tomllib.loads((root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8"))
     assert (hf["backend"], hf["device"], hf["model"]) == ("transformers", "cpu", SMOL)
     # The root's own copy of the weights, with the time models.lock recorded: an agent can
-    # rename over it (QA step 21) without touching the checkout's.
+    # rename over it without touching the checkout's.
     for name in (SMOL, BGE):
         weights = root / "models" / name / f"{name}-bf16.gguf"
         assert not (root / "models").is_symlink() and weights.stat().st_mtime_ns == 1_000_000_100
@@ -104,7 +104,7 @@ def test_each_run_rewrites_what_an_agent_could_have_changed(root, repo):
 
 
 def test_a_profile_qa_adds_to_local_profiles_survives_a_run(root, repo):
-    """v0.4.5's QA writes a profile to steer with the vector it made; the driver rewrites the
+    """A QA step writes a profile to steer with the vector it made; the driver rewrites the
     root's profiles/ each run, and must leave local/profiles/ alone."""
     added = root / "local" / "profiles" / "made-up-steered.toml"
     added.parent.mkdir(parents=True)
@@ -117,7 +117,7 @@ def test_server_toml_may_change_only_its_flags(root, repo):
     path = root / "server.toml"
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("[flags]", "[flags]\ngpu-layers = 99"), encoding="utf-8")
-    qa.prepare_root(root, repo, init=False)  # QA step 18 edits the flags: allowed
+    qa.prepare_root(root, repo, init=False)  # a QA step may edit the flags
     elsewhere = text.replace((repo / "vendor" / "llama.cpp").as_posix(), "/tmp/planted")
     path.write_text(elsewhere, encoding="utf-8")
     with pytest.raises(qa.Refused, match="llama_cpp_dir"):
@@ -135,8 +135,8 @@ def test_a_server_record_left_in_clarity_json_is_refused(root, repo):
 
 
 def test_an_embedder_record_left_in_clarity_json_is_refused(root, repo):
-    """v0.4.1 D4 makes Clarity stop the embedder a crashed run recorded, outside the sandbox,
-    as it does the chat server: the driver won't run on that record either."""
+    """Clarity stops the embedder a crashed run recorded, outside the sandbox, as it does the
+    chat server: the driver won't run on that record either."""
     (root / "local").mkdir(exist_ok=True)
     info = {"embedder": {"pid": 1, "port": 1, "api_key": "k", "model_path": "m"}}
     (root / "local" / "clarity.json").write_text(json.dumps(info), encoding="utf-8")
@@ -177,9 +177,9 @@ def outcome(call) -> object:
 
 
 def test_a_parent_of_the_root_that_is_a_link_is_refused_and_nothing_goes_through_it(tmp_path, repo):
-    """Driver batch 2 S2: the driver checks that the root is below notes/qa with links
-    followed, then prepares it. A parent swapped for a link in between sent mkdir, the
-    older layout's unlinks and every write wherever it led."""
+    """The driver checks that the root is below notes/qa with links followed, then prepares
+    it. A parent swapped for a link in between mustn't send mkdir, the older layout's unlinks
+    or any write wherever it leads."""
     outside = tmp_path / "outside"
     (outside / "scratch").mkdir(parents=True)
     (outside / "scratch" / "profiles").symlink_to(repo / "profiles", target_is_directory=True)
@@ -199,7 +199,7 @@ def test_a_root_outside_the_checkout_is_refused(tmp_path, repo):
 
 @pytest.mark.parametrize("planted", ["a link", "a server record", "local/models.toml"])
 def test_the_root_checks_read_the_folder_opened_not_the_path(root, tmp_path, planted):
-    """Driver batch 2 S2: prepare_root writes through the root's descriptor, so its checks
+    """prepare_root writes through the root's descriptor, so its checks
     read through it too. Here the root moves after it was opened, a clean folder is left at
     its path, and the planted file is in the root the descriptor holds."""
     check = {"a link": qa.no_links, "a server record": qa.left_server}.get(
@@ -226,9 +226,8 @@ def test_the_root_checks_read_the_folder_opened_not_the_path(root, tmp_path, pla
     ids=["dot-dot", "dot-dot inside", "absolute", "no folder"],
 )
 def test_a_weights_path_in_models_lock_that_isnt_models_name_file_is_refused(tmp_path, repo, path):
-    """Driver batch 2 could 3: gguf.path went to Folder.sub unchecked, so `..` or an
-    absolute path walked out of the root, and a path with no folder closed the root's
-    descriptor twice."""
+    """Passed to Folder.sub unchecked, a gguf.path of `..` or an absolute path would walk out
+    of the root, and a path with no folder would close the root's descriptor twice."""
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
     lock["models"][SMOL]["gguf"]["path"] = path.replace("ABSOLUTE", str(tmp_path / "outside"))
     (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
@@ -239,8 +238,8 @@ def test_a_weights_path_in_models_lock_that_isnt_models_name_file_is_refused(tmp
 
 
 def test_a_server_record_that_isnt_a_small_plain_file_is_refused(root):
-    """Driver batch 2 could 4: Folder.read read whatever it opened, whole. A record of more
-    than 1 MiB, here an empty one padded with spaces, is refused unread."""
+    """Folder.read doesn't read whatever it opens, whole. A record of more than 1 MiB, here an
+    empty one padded with spaces, is refused unread."""
     (root / "local").mkdir(exist_ok=True)
     record = '{"server": null}' + " " * (1 << 20)
     (root / "local" / "clarity.json").write_text(record, encoding="utf-8")
@@ -255,8 +254,8 @@ def test_a_server_record_that_is_a_folder_is_refused_as_not_a_file(root):
 
 
 def test_an_os_error_while_the_root_is_prepared_is_a_refusal(root, repo, monkeypatch):
-    """Driver batch 2 could 4: an OSError from a Folder call ended in a traceback, not a
-    refusal (exit 2) that says which root."""
+    """An OSError from a Folder call ends in a refusal (exit 2) that says which root, not a
+    traceback."""
 
     def names(self):
         raise PermissionError(13, "Permission denied", str(self.path))  # made up
@@ -339,7 +338,7 @@ def test_steps_that_could_name_a_file_outside_the_root_are_refused(tmp_path, lin
         qa.parse_steps(steps, json_mode)
 
 
-# v0.4.9's /pairs and /vector name files in local/pairs/ by name (driver batch 3): their
+# v0.4.9's /pairs and /vector name files in local/pairs/ by name: their
 # arguments' first line must be names, as /profile's is.
 @pytest.mark.parametrize(
     ("line", "json_mode"),
@@ -373,7 +372,7 @@ def test_pairs_and_vector_names_pass_and_only_the_first_line_is_judged(tmp_path)
     assert qa.parse_steps(steps, json_mode=True) == lines
 
 
-# v0.4.9's /steer names a pairs file, a vector and a profile (driver batch for /steer):
+# v0.4.9's /steer names a pairs file, a vector and a profile:
 # the first line must be names; the description after it is text for the drafter.
 @pytest.mark.parametrize(
     ("line", "json_mode"),
@@ -392,8 +391,8 @@ def test_steer_arguments_that_arent_names_are_refused(tmp_path, line, json_mode)
     assert isinstance(got, qa.Refused), got
 
 
-# The Fable read of the driver batch: Clarity strips a step's args before its handler, so an
-# empty first line hid the names from the check; and only /steer's description and /pairs
+# Clarity strips a step's args before its handler, so an empty first line would hide the
+# names from the check; and only /steer's description and /pairs
 # save's text follow a first line, so any other step's lines are all names.
 @pytest.mark.parametrize(
     "args",
@@ -491,7 +490,7 @@ def test_a_link_anywhere_in_the_root_is_refused_before_anything_is_written(
 
 @pytest.mark.parametrize("name", ["models.toml", "models.lock"])
 def test_your_own_model_entries_are_refused_before_clarity_starts(root, repo, name):
-    """Since v0.4.0's B4, Clarity merges local/models.toml and local/models.lock, which the
+    """Since v0.4.0, Clarity merges local/models.toml and local/models.lock, which the
     driver doesn't rewrite: a lock entry there could point Clarity, outside the sandbox, at
     any file. qa_browser.py prepares its root with the same prepare_root."""
     (root / "local").mkdir(exist_ok=True)
@@ -589,8 +588,8 @@ def test_steering_scale_goes_under_the_settings_header_not_a_mention(root, repo)
 
 
 def test_each_step_is_checked_for_links_and_your_model_entries_before_typing():
-    """The QA-driver review's should 2: the pseudo-terminal loop is awkward to drive in a
-    test, so this row holds main to both per-step checks, beside the step's own."""
+    """The pseudo-terminal loop is awkward to drive in a test, so this row holds main to both
+    per-step checks, beside the step's own."""
     import inspect
 
     loop = inspect.getsource(qa.main)
@@ -599,7 +598,7 @@ def test_each_step_is_checked_for_links_and_your_model_entries_before_typing():
 
 
 def test_a_record_written_while_the_root_is_prepared_is_refused(root, repo, monkeypatch):
-    """The QA-driver check's should 1: prepare_root checks clarity.json again as its last
+    """prepare_root checks clarity.json again as its last
     step, so a record that appears while it copies (a run started meanwhile) is refused."""
     original = qa.no_local_models
 
@@ -615,7 +614,7 @@ def test_a_record_written_while_the_root_is_prepared_is_refused(root, repo, monk
         qa.prepare_root(root, repo, init=False)
 
 
-# --- a link planted after the root's check (the v0.4.8 safety read's should 6) ----------
+# --- a link planted after the root's check ----------
 
 
 def after_the_check(monkeypatch, plant) -> None:
@@ -690,9 +689,9 @@ def test_a_link_planted_at_a_file_the_root_gets_is_replaced_not_written_through(
 
 
 def test_a_root_with_dot_dot_after_a_link_is_refused_not_prepared_elsewhere(repo):
-    """Driver batch 3 M2: after a link, `..` names one folder by text and another on disk.
-    Folder.reach walked the text (abspath), so it prepared the checkout's own local/, while
-    main's check and Clarity, with links followed, saw notes/qa/local."""
+    """After a link, `..` names one folder by text and another on disk. Folder.reach mustn't
+    walk the text (abspath): it would prepare the checkout's own local/, while main's check
+    and Clarity, with links followed, saw notes/qa/local."""
     qa_dir = repo / "notes" / "qa"
     (qa_dir / "t" / "1" / "2" / "3").mkdir(parents=True)
     (qa_dir / "s").mkdir()

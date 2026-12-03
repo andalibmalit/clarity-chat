@@ -1,7 +1,7 @@
-"""v0.4.1 C1: the page's meaning search, in the views it already has. Each part's reason in
+"""The page's meaning search, in the views it already has. Each part's reason in
 "From documents"; Details' one line for the method, model and minimum, and what the minimum
 did when nothing matched; the chooser's heading; "Search it"'s slot for how parts are
-chosen, and its warning when bge-m3 isn't fetched; states 5 to 7 where the page shows
+chosen, and its warning when bge-m3 isn't fetched; where the page shows
 refusals now; and a words chat drawn exactly as v0.3.2 drew it. FakeEmbedder stands in for
 bge-m3 (its live gate is tests/test_embed.py). Made-up text only."""
 
@@ -83,7 +83,7 @@ def resumed(client) -> None:
     assert "error" not in command(client, "resume", log_id).json()
 
 
-# --- "From documents": each part's reason (state 2)
+# --- "From documents": each part's reason
 
 
 def test_from_documents_gives_each_part_s_similarity(meaning):
@@ -108,7 +108,7 @@ def test_from_documents_gives_each_part_s_similarity(meaning):
     assert found_lines(client) == [expected]
 
 
-# --- Details: one line for the method, model and minimum (state 2)
+# --- Details: one line for the method, model and minimum
 
 
 def test_details_names_the_method_model_and_minimum(meaning):
@@ -120,10 +120,10 @@ def test_details_names_the_method_model_and_minimum(meaning):
         said = documents_section(client, last_call(client))
         assert "Search meaning, by bge-m3 (minimum similarity 0.2, this profile)" in said
         assert f'1 notes · "{best["title"]}" similar in meaning: {floored(best["score"])}' in said
-        assert "Words searched" not in said and "Rank 1 is the best match" not in said  # C4
+        assert "Words searched" not in said and "Rank 1 is the best match" not in said
         n = found["matched"]
         considered = f"Considered {n} part{'s' if n > 1 else ''} matched; Clarity considers the "
-        assert f"{considered}best 8 at most." in said  # the review's #25
+        assert f"{considered}best 8 at most." in said
         resumed(client)
 
 
@@ -136,7 +136,7 @@ def test_the_minimum_s_origin_is_clarity_s_default_when_the_profile_doesn_t_set_
     assert "Search meaning, by bge-m3 (minimum similarity 0.5, Clarity's default)" in said
 
 
-# --- Nothing reached the minimum (state 3)
+# --- Nothing reached the minimum
 
 
 def test_nothing_matched_says_what_the_minimum_did(meaning):
@@ -154,7 +154,7 @@ def test_nothing_matched_says_what_the_minimum_did(meaning):
     assert "Search meaning, by bge-m3 (minimum similarity 0.99, this profile)" in said
 
 
-# --- The chooser's heading (state 14) and "Search it" (states 13 and 5)
+# --- The chooser's heading and "Search it"
 
 
 def test_the_chooser_s_heading_says_meaning(meaning):
@@ -168,7 +168,7 @@ def search_it(client) -> str:
 
 
 def test_search_it_says_parts_are_chosen_by_meaning_and_the_minimum(meaning):
-    """The main session's ruling on C1 (UI matches backend): the sheet names the minimum, so
+    """The sheet names the minimum, so
     nobody expects a part every time ("hi" adds none at 0.5)."""
     client, session, _ = meaning
     assert search_it(client).startswith(
@@ -186,7 +186,7 @@ def test_search_it_says_parts_are_chosen_by_meaning_and_the_minimum(meaning):
 
 
 def test_search_it_carries_the_warning_for_bge_m3_not_fetched(meaning):
-    """O1's warning (state 5): the sheet carries its words; Search it says them after its
+    """The sheet carries its words; Search it says them after its
     /search answers with the warning (the browser test sends it)."""
     client, _, _ = meaning
     upload_id = upload(client, b"## Heron\nTall.\n", "Herons.md").json()["upload"]
@@ -199,7 +199,7 @@ def test_search_it_carries_the_warning_for_bge_m3_not_fetched(meaning):
     )
 
 
-# --- Refused at Send (states 5 to 7): a line in the box the page shows now
+# --- Refused at Send: a line in the box the page shows now
 
 
 def refusal(client) -> str:
@@ -240,7 +240,7 @@ def test_send_refused_for_a_message_past_8192_tokens(meaning):
     )
 
 
-# --- Every view draws a meaning chat (T1's every-view test; Checkpoint 1's could 7)
+# --- Every view draws a meaning chat
 
 
 def test_every_view_draws_a_meaning_chat(meaning):
@@ -266,7 +266,7 @@ def test_every_view_draws_a_meaning_chat(meaning):
 
 # --- A words chat draws v0.3.2's line and section exactly (golden v0.3.2's searched chat)
 
-# Drawn by the page at ac6a83b (v0.4.1 before C1), which draws them as v0.3.2 did.
+# Drawn by the page at ac6a83b, before it showed meaning search, as v0.3.2 drew them.
 V032_LINES = [
     'From documents · 1 part · 186 tokens Rank Part 1 glossary · "Wren" in its title: wren; '
     "in its text: wren Words searched: wren. Ignored (common words and single letters or "
@@ -304,17 +304,17 @@ def test_a_words_chat_draws_v0_3_2_s_line_and_section_exactly(fetched_root, chat
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
         assert "result" in command(client, "resume", GOLDEN.stem).json()
-        # D4's rule on a shipped log (could 8): its last found was by words.
+        # On a shipped log, its last found was by words.
         assert command(client, "state").json()["result"]["search_method"] == "words"
         assert found_lines(client) == V032_LINES
         assert {c: documents_section(client, c) for c in V032_SECTIONS} == V032_SECTIONS
 
 
-# --- The whole-branch review's fix batch
+# --- parts that didn't fit, a part past 8,192 tokens, a part's page, a score's places
 
 
 def test_parts_that_matched_but_didn_t_fit_say_nothing_added(meaning):
-    """#24: a budget smaller than any part."""
+    """A budget smaller than any part."""
     client, session, _ = meaning
     profile(session.root, "tight", MEANING + "budget = 1\n")
     command(client, "profile", "tight")
@@ -326,7 +326,7 @@ def test_parts_that_matched_but_didn_t_fit_say_nothing_added(meaning):
 
 
 def test_a_part_past_8192_tokens_is_named_in_the_box_with_stop_searching_it(meaning):
-    """#28 and #29: a part's too_long is that document's line, with its button."""
+    """A part's too_long is that document's line, with its button."""
     client, session, _ = meaning
     library_add(session.root, b"## Long\n" + b"a." * 8300 + b"\n", "long.md")
     command(client, "search", "notes long")
@@ -338,12 +338,12 @@ def test_a_part_past_8192_tokens_is_named_in_the_box_with_stop_searching_it(mean
     said = text_of(box.group(0))
     assert said.startswith('! Nothing was sent. Part 1 of long ("Long") is too long for meaning')
     assert 'data-action="refused-stop" data-name="long"' in box.group(0)
-    command(client, "search", "notes")  # what its Stop searching it sends: the line goes (#28)
+    command(client, "search", "notes")  # what its Stop searching it sends: the line goes
     assert "Part 1 of long" not in text_of(get(client, "thread"))
 
 
 def test_from_documents_names_a_part_s_page_as_details_does():
-    """Could 5: /history's meaning summary carries each part's page."""
+    """/history's meaning summary carries each part's page."""
     summary = {
         "method": "meaning", "documents": ["notes"], "matched": 1, "tokens": 9,
         "budget": 1500, "considered": 8, "min_similarity": 0.5,
@@ -353,7 +353,7 @@ def test_from_documents_names_a_part_s_page_as_details_does():
 
 
 def test_the_page_shows_a_score_to_the_minimum_s_places():
-    """Could 6: as the terminal, rounded down to the larger of 2 places and the minimum's."""
+    """As the terminal, rounded down to the larger of 2 places and the minimum's."""
     summary = {
         "method": "meaning", "documents": ["notes"], "matched": 1, "tokens": 9,
         "budget": 1500, "considered": 8, "min_similarity": 0.552,

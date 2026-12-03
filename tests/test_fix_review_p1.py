@@ -1,5 +1,5 @@
-"""Part 1's fix review (v0.3.1): its must, the behaviour behind shoulds 3 to 7, and could
-15. Made-up documents and made-up TOML only."""
+"""Attachments' edges: a backslash in a name, no room left, the token bound, a range's render,
+huge numbers, check's lines and the sheet's facts. Made-up documents and made-up TOML only."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def chat(fetched_root, chat_tokenizer):
     return chat_session(fetched_root, chat_tokenizer)
 
 
-# --- must 1: a backslash is a legal character in a POSIX file name
+# --- a backslash is a legal character in a POSIX file name
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a backslash can't be in a Windows file name")
@@ -69,7 +69,7 @@ def test_a_logged_name_with_a_slash_is_still_refused(chat):
         session.resume(path)
 
 
-# --- should 3: a chat with no room left says so, with no negative number
+# --- a chat with no room left says so, with no negative number
 
 
 def test_a_chat_with_no_room_left_refuses_before_counting(chat, tmp_path):
@@ -86,7 +86,7 @@ def test_a_chat_with_no_room_left_refuses_before_counting(chat, tmp_path):
         assert "-" not in str(e.value)
 
 
-# --- should 4: the bound only where its premise holds, and tight where it does
+# --- the bound only where its premise holds, and tight where it does
 
 
 def test_the_bound_is_only_for_byte_level_tokenizers_with_no_normalizer(
@@ -153,7 +153,7 @@ def test_a_trimming_template_s_bound_counts_the_content_trimmed(root, tmp_path):
     assert found.fits is True and found.tokens == cost
 
 
-# --- should 5: a range change renders only the range
+# --- a range change renders only the range
 
 
 def test_a_range_change_renders_only_the_range(chat, monkeypatch):
@@ -182,7 +182,7 @@ def test_a_range_change_renders_only_the_range(chat, monkeypatch):
     assert len(renders) > 2
 
 
-# --- should 6: a number tomllib can't take is a refusal, never a stopped session
+# --- a number tomllib can't take is a refusal, never a stopped session
 
 
 def test_set_with_a_huge_number_is_refused(chat):
@@ -222,7 +222,7 @@ def test_set_with_a_huge_number_from_the_page_leaves_the_session_going(
         assert answer["type"] == "ConfigError" and not answer.get("stopped")
 
 
-# --- should 7: lines the fixes added that no test held
+# --- --json attach's reading line, check's lines and the room-left refusals
 
 
 def test_json_attach_writes_a_reading_event_line_before_the_start(
@@ -288,7 +288,7 @@ def test_the_refusal_with_no_start_that_leaves_room(chat, tmp_path):
     assert str(e.value).endswith(f" {no_start} Lines 1 to {k} fit.")
 
 
-# --- should 2: the sheet's facts; could 15: check says the max_tokens it counted with
+# --- the sheet's facts; check says the max_tokens it counted with
 
 
 def test_the_sheet_shows_a_pdf_s_facts(fetched_root, chat_tokenizer):

@@ -1,10 +1,10 @@
-"""v0.4.1 B2: /try, `clarity run` and the closest score by meaning (decision 12's /try).
+"""/try, `clarity run` and the closest score by meaning.
 
 /try gives what a message would find, logs nothing, and, when no part reaches the minimum,
 says the closest similarity and the minimum. A run searches each opening once per profile
 by that profile's method, prepares a document's vectors before any chat model loads, and
-says so once. Export rows and /history's summary are A3's (test_meaning); `clarity document
-try`'s refusal is the fix review's (81f59e0). FakeEmbedder stands in for bge-m3. Made-up
+says so once. Export rows are tested in test_class; /history's summary and `clarity document
+try`'s refusal in test_meaning. FakeEmbedder stands in for bge-m3. Made-up
 text only.
 """
 
@@ -126,7 +126,7 @@ def test_a_run_searches_each_opening_once_per_profile_by_its_method(
 
 
 def test_a_run_without_bge_m3_isn_t_told_to_start_a_new_chat(fetched_root, chat_tokenizer):
-    """Provider-trial #6b (the whole-branch review's C14): state 5's way out honours where
+    """With bge-m3 not fetched, the refusal's way out honours where
     the search ran. A run has no chat to start: its words say to run the command again."""
     profile(fetched_root, "meaning", MEANING)
     library_add(fetched_root, GLOSSARY.encode(), "notes.md")
@@ -182,14 +182,14 @@ def unfetched_run(root: Path, chat_tokenizer: Any, embedder: Any, backend: Any) 
     raise AssertionError("the run wasn't refused")
 
 
-WORDS_IN_A_RUN = 'search by words: set search_method to "words".'  # D6: a chat's too (v0.4.4)
+WORDS_IN_A_RUN = 'search by words: set search_method to "words".'  # a chat's way out says it too
 
 
 def test_a_run_whose_embedder_is_over_metal_s_limit_isn_t_told_to_start_a_new_chat(
     fetched_root, chat_tokenizer
 ):
-    """#6b's sibling (the S-e ruling): the memory refusal's way out by words, said in a
-    run through state 6's reason, says to run the command again, as state 5 does."""
+    """The memory refusal's way out by words, said in a run as why the embedder didn't start,
+    says to run the command again, as the bge-m3 refusal does."""
     from clarity_chat.backends.llama_cpp import memory_problem
 
     too_big = memory_problem(8192, [metal(1800, 1500)], embedder=True)
@@ -228,9 +228,8 @@ def test_a_run_whose_chat_model_is_over_metal_s_limit_beside_the_embedder_says_r
 
 
 def test_the_closest_is_shown_rounded_down_so_it_never_reads_as_the_minimum():
-    """A5's small-talk case: 0.4987 under the default 0.5 must not read "0.50" (the main
-    session's ruling on B2). The terminal rounds down to two places; the result's `closest`
-    stays exact."""
+    """A small-talk case: 0.4987 under the default 0.5 must not read "0.50". The terminal
+    rounds down to two places; the result's `closest` stays exact."""
     from clarity_chat.cli import format_found
 
     found = {"method": "meaning", "min_similarity": 0.5, "matched": 0}
@@ -239,7 +238,7 @@ def test_the_closest_is_shown_rounded_down_so_it_never_reads_as_the_minimum():
 
 
 def test_a_run_comparing_meaning_and_words_names_the_method_as_what_differs():
-    """The whole-branch review's S2: the guide's "Compare meaning and words" recipe."""
+    """The guide's "Compare meaning and words" recipe."""
     from types import SimpleNamespace
 
     from clarity_chat.batch import parts_differ
@@ -260,7 +259,7 @@ def test_a_run_comparing_meaning_and_words_names_the_method_as_what_differs():
     assert parts_differ(1, got, {"meaning": p(), "words": p("words")}) == (
         f"{said} Their search methods differ, so the replies differ in what they were given too."
     )
-    # A words profile's minimum does nothing, so it's no difference (the fix review's could 2).
+    # A words profile's minimum does nothing, so it's no difference.
     assert parts_differ(1, got, {"meaning": p(minimum=0.2), "words": p("words")}) == (
         f"{said} Their search methods differ, so the replies differ in what they were given too."
     )

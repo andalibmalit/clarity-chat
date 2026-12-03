@@ -1,5 +1,6 @@
-"""v0.3.1's close, the page: the file picker once a read has ended, after a redraw while it
-ran (Firefox CI, run 43755817667), and the fix batch's page findings. Made-up documents only.
+"""The attach sheet in the browser: the file picker after a read and after a redraw while it ran,
+what a new chat and quit drop, and the sheet's focus, chips, Cancel and names. Made-up documents
+only.
 
 Run with `uv run pytest -m browser`.
 """
@@ -64,8 +65,7 @@ NOT_KEPT = (
 
 
 def test_new_chat_says_what_it_didn_t_keep(clarity, page):  # noqa: F811
-    """The close's must A: the terminal says "Not kept" when /new drops attachments; the
-    page now does too."""
+    """Like the terminal, the page says "Not kept" when a new chat drops attachments."""
     redirect, _ = clarity
     chat(page, redirect)
     add(page, "notes.md")
@@ -140,8 +140,8 @@ def test_quit_says_what_it_didn_t_keep(clarity, page):  # noqa: F811
 
 
 def test_a_refusal_in_the_sheet_leaves_the_focus_on_its_title(clarity, page):  # noqa: F811
-    """The final fix review's should 1: every refusal drawn in the sheet threw, so the
-    focus was lost in a modal sheet."""
+    """A refusal drawn in the sheet raises no page error, and the focus stays on the sheet's
+    title."""
     redirect, _ = clarity
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -153,7 +153,8 @@ def test_a_refusal_in_the_sheet_leaves_the_focus_on_its_title(clarity, page):  #
 
 
 def test_x_removes_its_own_chip_when_two_share_bytes(clarity, page):  # noqa: F811
-    """Fix review 7, surface should 2: × on a copy removed the first chip with its bytes."""
+    """× on a copy of a file (the same bytes) removes its own chip, not the first one with those
+    bytes."""
     redirect, _ = clarity
     chat(page, redirect)
     add(page, "a.md")
@@ -164,8 +165,8 @@ def test_x_removes_its_own_chip_when_two_share_bytes(clarity, page):  # noqa: F8
 
 
 def test_a_cancel_that_lands_after_the_read_still_stops_it(clarity, page):  # noqa: F811
-    """Fix review could 1, surface should 3: the read's answer was held until Cancel was
-    pressed; the sheet says the read stopped, and draws no choices to attach."""
+    """A Cancel pressed while the read's answer is held: the sheet says the read stopped and draws
+    no choices to attach."""
     redirect, _ = clarity
     chat(page, redirect)
     held = []
@@ -191,7 +192,8 @@ def test_a_cancel_that_lands_after_the_read_still_stops_it(clarity, page):  # no
 
 
 def test_a_dollar_in_a_name_is_shown_as_typed(clarity, page):  # noqa: F811
-    """Surface could 4: "Stopped reading NAME." replaced `$'` and `$&` as patterns."""
+    """A name with `$'` or `$&` shows as typed in "Stopped reading NAME.", not as a replace
+    pattern."""
     redirect, _ = clarity
     chat(page, redirect)
     held = []
@@ -205,9 +207,9 @@ def test_a_dollar_in_a_name_is_shown_as_typed(clarity, page):  # noqa: F811
 
 
 def test_each_press_opens_the_picker_on_a_fresh_input(clarity, page):  # noqa: F811
-    """Firefox CI (run 43766644268): a second picker on the same input sometimes never
-    opened. Each press gets its own input, still `#attach-file` (the QA driver's upload
-    step), and the file chosen in it is read."""
+    """On Firefox in CI, a second picker on the same input sometimes never opened. Each press
+    gets its own input, still `#attach-file` (the id automated uploads use), and the file chosen
+    in it is read."""
     redirect, _ = clarity
     chat(page, redirect)
     with page.expect_file_chooser() as first:
@@ -221,7 +223,7 @@ def test_each_press_opens_the_picker_on_a_fresh_input(clarity, page):  # noqa: F
 
 
 def test_the_paperclip_says_why_it_waits_during_a_reply(clarity, page):  # noqa: F811
-    """QA 2 (task 17): greyed while a reply streams, with nothing saying why."""
+    """The paperclip is greyed while a reply streams, and says why."""
     redirect, backend = clarity
     chat(page, redirect)
     backend.replies, backend.piece_delay = [" Slowly" * 200], 0.2

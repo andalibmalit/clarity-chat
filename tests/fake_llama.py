@@ -102,7 +102,8 @@ def loading(
 def reservation(nodes: int, splits: int = 2, mtl0: float = 22.17) -> str:
     """One graph reservation as `sched_reserve` prints it (`src/llama-context.cpp:926` and
     `:940`): each device's compute buffer, then the graph. The buffers and the node count
-    are G13's for SmolLM2 on Metal; the input counts are made up, since Clarity reads none."""
+    are from a real SmolLM2 start on Metal; the input counts are made up, since Clarity reads
+    none."""
     buffers = "".join(
         f"{PREFIX}sched_reserve: {device:>10} compute buffer size = {mib:8.2f} MiB\n"
         for device, mib in (("MTL0", mtl0), ("CPU", 12.52))
@@ -113,7 +114,7 @@ def reservation(nodes: int, splits: int = 2, mtl0: float = 22.17) -> str:
     )
 
 
-NODES = 939  # SmolLM2's graph (G13)
+NODES = 939  # SmolLM2's graph, from a real start on Metal
 
 # The lines either side of every graph reservation at the start: the context's
 # construction (`src/llama-context.cpp:180`), which reserves it once, and the server's
@@ -124,7 +125,8 @@ SLOTS_LINE = (
     f"{PREFIX}srv    load_model: initializing, n_slots = 1, n_ctx_slot = 8192, kv_unified = "
     "'false'\n"
 )
-KV_LINE = f"{PREFIX}llama_kv_cache:       MTL0 KV buffer size =   180.00 MiB\n"  # G13's
+# From a real SmolLM2 start on Metal.
+KV_LINE = f"{PREFIX}llama_kv_cache:       MTL0 KV buffer size =   180.00 MiB\n"
 
 
 def loaded(*reservations: str, kv: str = KV_LINE) -> str:
@@ -141,7 +143,7 @@ def startup(*keys: tuple[str, str, str]) -> str:
     return loading(*keys) + LOADED
 
 
-# --- start logs a model file has written into (Checkpoint 1, finding 7) ------------------
+# --- start logs a model file has written into -------------------------------------------
 
 
 def graph_line(nodes: int, splits: int = 2) -> str:
@@ -254,7 +256,7 @@ def fake_llama(
     seen: dict[str, Any] = {"procs": [], "requests": [], "replies": queue, "argv": []}
 
     def launch(self, argv: list[str], env: dict[str, str]) -> None:
-        printed = startups[self.gguf.parent.name]  # or a function of the size (v0.4.4 B3a)
+        printed = startups[self.gguf.parent.name]  # or a function of the size
         text = str(printed(self.config.ctx_size) if callable(printed) else printed)
         seen["argv"].append(argv)
         if "--control-vector-scaled" in argv:  # its load takes the place of the plain one

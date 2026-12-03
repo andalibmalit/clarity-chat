@@ -1,4 +1,4 @@
-"""V2: the prompts `clarity vector make` reads, and the profiles it refuses. Every pair here
+"""The prompts `clarity vector make` reads, and the profiles it refuses. Every pair here
 is made up and neutral."""
 
 from __future__ import annotations

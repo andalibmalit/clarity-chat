@@ -1,4 +1,4 @@
-"""v0.4.2 A2's live tier (`-m setup`): setup's own functions fetch llama.cpp at the pin
+"""The live tier (`-m setup`): setup's own functions fetch llama.cpp at the pin
 from GitHub into a temporary folder and build llama-server there (the source and build steps
 only: no models, no launcher). Needs network to GitHub, `uv sync --group setup` (cmake) and
 about 5 minutes; nothing here touches the checkout's vendor/llama.cpp.
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.setup
 
 def test_setup_fetches_and_builds_llama_cpp_at_the_pin_in_a_new_folder(tmp_path):
     """The source step alone, through setup's own functions: the Mac's checks, the
-    never-touch check, then the .partial fetch and rename. Not go(): since A3 it fetches the
+    never-touch check, then the .partial fetch and rename. Not go(): it also fetches the
     models (bge-m3: 2.27 GB) and writes the launcher on the real Desktop. Without network
     the fetch is refused (a ConfigError), so the test fails; it never skips.
 
@@ -47,7 +47,7 @@ def test_setup_fetches_and_builds_llama_cpp_at_the_pin_in_a_new_folder(tmp_path)
     assert folder.is_relative_to(tmp_path)
     assert git_state(folder) == {"commit": setup.pin, "dirty": False}
     assert not (folder.parent / "llama.cpp.partial").exists()
-    # A2's build step: Getting started's lines, the venv's cmake, the cleared environment.
+    # Getting started's lines, the venv's cmake, the cleared environment.
     setup.build()
     assert setup.built(), "llama-server doesn't report the pin"
     log = (folder / "build" / "clarity-build.log").read_text(encoding="utf-8")

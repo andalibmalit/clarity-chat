@@ -1,4 +1,4 @@
-"""Export for Inspect (v0.4.3 I3): a finished run as one Inspect log per profile, read back
+"""Export for Inspect: a finished run as one Inspect log per profile, read back
 with inspect_ai's own reader. Every text is made up."""
 
 from __future__ import annotations
@@ -98,8 +98,8 @@ def test_a_run_gives_one_log_per_profile_in_the_runs_order(run):
 
 
 def test_two_profiles_with_one_name_keep_their_own_calls(fetched_root, chat_tokenizer):
-    """The probe of Checkpoint 1's M1: profiles/chat.toml and alt/chat.toml share a name,
-    and the run calls them by model group (text, chat, alt), not in --profiles' order."""
+    """Two profiles, profiles/chat.toml and alt/chat.toml, share a name, and the run calls them
+    by model group (text, chat, alt), not in --profiles' order."""
     alt = fetched_root / "alt" / "chat.toml"
     alt.parent.mkdir()
     chat = (fetched_root / "profiles" / "chat.toml").read_text(encoding="utf-8")
@@ -128,7 +128,7 @@ def test_each_sample_is_its_calls_row_and_its_messages_are_slices_of_the_prompt(
     for log in (chat, text):
         for sample in log.samples:
             row = rows[sample.metadata["call_id"]]
-            assert sample.metadata == row  # flat: the plain export's row plus `run` (S2)
+            assert sample.metadata == row  # flat: the plain export's row plus `run`
             assert (sample.id, sample.epoch) == (
                 row["run"]["opening"],
                 row["settings"]["seed"]["value"] - 41,
@@ -153,7 +153,7 @@ def test_each_sample_is_its_calls_row_and_its_messages_are_slices_of_the_prompt(
         [message, _] = sample.messages
         assert (message.role, message.text) == ("user", row["prompt_text"])
         assert message.metadata == {"clarity": {"whole_prompt": WHOLE_TEXT}}
-    # Input is the opening's span in both modes, so one opening's rows match (S6).
+    # Input is the opening's span in both modes, so one opening's rows match.
     inputs = {(s.id, s.input) for s in chat.samples}
     assert inputs == {(s.id, s.input) for s in text.samples}
     assert inputs == {(1, "The kettle sang twice."), (2, "Ask me about otters.")}
@@ -200,7 +200,7 @@ def test_the_log_says_clarity_made_the_calls_and_carries_the_header(run):
         assert log.eval.scorers is None
         assert (log.results.total_samples, log.results.completed_samples) == (4, 4)
         assert log.results.scores == []
-        # V7: the times are the calls', so the viewer shows no 1969 and no NaN.
+        # The times are the calls', so the viewer shows no 1969 and no NaN.
         assert utc(log.stats.started_at) == utc(records[0]["time"])
         assert utc(log.stats.completed_at) == utc(calls[-1]["time"])
     assert INSPECT_NOTE == NOTE  # the note as the gate showed it; the docs point to it
@@ -208,7 +208,7 @@ def test_the_log_says_clarity_made_the_calls_and_carries_the_header(run):
 
 def test_a_runs_logs_ask_the_viewer_to_show_their_text_as_written(run):
     """Not as Markdown: Inspect's viewer shows an untrusted log's text as its source, as
-    Clarity's page shows replies (I4, the fact-check's section 5)."""
+    Clarity's page shows replies."""
     session, run_dir = run
     export_run(session, run_dir)
     for n, profile in enumerate(("chat", "text"), 1):
@@ -266,7 +266,7 @@ def test_marks_and_notes_become_the_mark_score(run):
 
 
 def test_a_label_like_the_value_unmarked_or_with_a_comma_stays_exact(run):
-    """Approval ruling 2: the value can be ambiguous; the metadata never is."""
+    """The value can be ambiguous; the metadata never is."""
     session, run_dir = run
     log_path = str(run_dir / "calls.jsonl")
     one, two, *_ = calls_of(run_dir, "chat")
@@ -292,7 +292,7 @@ def test_a_label_like_the_value_unmarked_or_with_a_comma_stays_exact(run):
 
 def test_every_conversations_facts_read_the_server_it_used(run):
     """A run logs each server start once, under its first conversation; every conversation's
-    rows read it (Checkpoint 1's S2: the fake's start held no field the facts read)."""
+    rows read it."""
     session, run_dir = run
     records = records_of(run_dir)
     for record in records:
@@ -314,7 +314,7 @@ GLOSSARY = b"## Kettle\nA kettle sings when its water boils.\n"
 
 def test_a_searched_openings_input_holds_the_parts_search_added(fetched_root, chat_tokenizer):
     """The input is the opening's message as the model got it: with a search, the found
-    block is part of it, so it isn't the turn's text (Checkpoint 1's S2)."""
+    block is part of it, so it isn't the turn's text."""
     from clarity_chat.documents import library_add, reading
 
     reading._last = None
@@ -412,7 +412,7 @@ def test_the_file_is_private_from_birth_and_a_failed_write_leaves_nothing(run, m
         if os.name != "nt":
             assert mode == 0o700
 
-    assert len({parent for parent, _, _ in seen}) == 1  # one folder for the run's logs (C3)
+    assert len({parent for parent, _, _ in seen}) == 1  # one folder for the run's logs
     before = {p.name: p.read_bytes() for p in folder.iterdir()}
     writes: list[str] = []
 
@@ -430,13 +430,13 @@ def test_the_file_is_private_from_birth_and_a_failed_write_leaves_nothing(run, m
         f"Can't write the export to {folder / '2-text.eval'}: No space left on device."
     )
     # Neither file was replaced, so the folder holds no mix of two exports, and no
-    # temporary folder (Checkpoint 1's C3).
+    # temporary folder.
     assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
 
 
 def test_a_failed_move_names_the_logs_already_moved(run, monkeypatch):
     """No order of renames makes two files one step, so the refusal says which logs hold the
-    new export (the fix review's S-a). Inspect's writer renames too, so only moves into
+    new export. Inspect's writer renames too, so only moves into
     inspect/ fail."""
     session, run_dir = run
     folder = run_dir / "inspect"
@@ -470,7 +470,7 @@ def mkdir_on_a_file(path: Path) -> str:
 
 
 def test_an_inspect_entry_that_is_a_file_is_refused(run):
-    """mkdir's error was a traceback (the fix review's C-b)."""
+    """mkdir's error is a refusal, not a traceback."""
     session, run_dir = run
     (run_dir / "inspect").write_text("not a folder", encoding="utf-8")
     with pytest.raises(ConfigError) as e:
@@ -482,7 +482,7 @@ def test_an_inspect_entry_that_is_a_file_is_refused(run):
 
 @pytest.mark.parametrize("name", ["../text", "a/b", "text/../../x"])
 def test_a_profile_name_that_cant_name_a_file_is_refused_before_any_file(run, name):
-    """The whole name must be one Clarity writes: `a/b` starts like one (Checkpoint 1's S2)."""
+    """The whole name must be one Clarity writes: `a/b` starts like one."""
     session, run_dir = run
     records = records_of(run_dir)
     for record in records:
@@ -499,7 +499,7 @@ def test_a_profile_name_that_cant_name_a_file_is_refused_before_any_file(run, na
 
 
 def test_a_symlinked_inspect_folder_is_refused(run, tmp_path):
-    """A run folder from someone else could carry the link (Checkpoint 1's C1)."""
+    """A run folder from someone else could carry the link."""
     session, run_dir = run
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -517,7 +517,7 @@ def test_a_symlinked_inspect_folder_is_refused(run, tmp_path):
 
 
 def test_two_calls_with_one_opening_and_seed_are_refused(run):
-    """Inspect keeps one sample per (id, epoch), so one would be lost (Checkpoint 1's C2)."""
+    """Inspect keeps one sample per (id, epoch), so one would be lost."""
     session, run_dir = run
     records = records_of(run_dir)
     for record in records:
@@ -552,7 +552,7 @@ def a_key_naming_another_profile(run_dir: Path) -> None:
 
 
 def a_key_with_its_profiles_swapped(run_dir: Path) -> None:
-    """Every label's chat for text and back: names alone don't catch it (the fix review's C-a)."""
+    """Every label's chat for text and back: names alone don't catch it."""
     key = json.loads((run_dir / "key.json").read_text(encoding="utf-8"))
     for opening in key["openings"]:
         for label in opening["labels"].values():
@@ -561,7 +561,7 @@ def a_key_with_its_profiles_swapped(run_dir: Path) -> None:
 
 
 def a_log_missing_a_conversation_key_json_names(run_dir: Path) -> None:
-    """The fix review's surviving mutation: without the check, one sample fewer, silently."""
+    """Without the check, one sample is missing, silently."""
     records = records_of(run_dir)
     gone = next(r["conversation_id"] for r in records if r["type"] == "conversation")
     rewrite(run_dir, [r for r in records if r.get("conversation_id") != gone])
@@ -578,8 +578,8 @@ def a_log_missing_a_conversation_key_json_names(run_dir: Path) -> None:
     ],
 )
 def test_a_run_whose_records_dont_agree_is_refused_as_unreadable(run, edit):
-    """Checkpoint 1's S1: each of these was a traceback (StopIteration), or an export of the
-    wrong calls, not a refusal."""
+    """Each of these edits is refused as unreadable, never a traceback or an export of the wrong
+    calls, and nothing is written."""
     session, run_dir = run
     edit(run_dir)
     with pytest.raises(ConfigError) as e:
@@ -594,7 +594,7 @@ DEEP = "x = " + "[" * 2000 + "]" * 2000  # tomllib raises RecursionError here
 
 
 def test_a_logged_profile_nested_too_deeply_is_refused_as_unreadable(run):
-    """v0.4.5's fix review: a shared run's logged profile TOML is read for each sample."""
+    """A shared run's logged profile TOML is read for each sample."""
     session, run_dir = run
     records = records_of(run_dir)
     for r in records:
@@ -641,7 +641,7 @@ def test_the_pin_constant_is_the_extras_pin():
     assert extra == [f"inspect-ai=={export_inspect.INSPECT_AI}"]
 
 
-# --- I4: `clarity export … --format inspect` for a run
+# --- `clarity export … --format inspect` for a run
 
 NOTE_LINE = (
     "Inspect didn't make these calls: running them again in Inspect won't send the same "
@@ -654,7 +654,7 @@ def export(root: Path, *args: str) -> int:
 
 
 def test_one_log_of_one_call_is_said_in_the_singular(run, tmp_path):
-    """Checkpoint 1's C4: no "1 Inspect logs" or "(1 calls"; and C6: no unread fields."""
+    """No "1 Inspect logs" or "(1 calls", and no unread fields."""
     session, run_dir = run
     assert set(export_run(session, run_dir)) == {"files", "attachments", "found"}
     path = tmp_path / "inspect" / "1-chat.eval"
@@ -706,7 +706,7 @@ def refused(root: Path, capsys, *args: str) -> str:
 
 
 def test_an_id_names_a_conversation_never_a_run(run, capsys):
-    """The cut order's entry 1 (the whole-branch review's M2): a run is named by its path,
+    """A run is named by its path,
     so an ID is only ever a conversation's, and no ID can name both."""
     _, run_dir = run
     root = run_dir.parent.parent
@@ -720,8 +720,8 @@ def test_an_id_names_a_conversation_never_a_run(run, capsys):
 
 
 def test_a_folder_without_calls_jsonl_is_no_run(run, capsys):
-    """Checkpoint 1's S1: a folder was a run whatever it held, so the plain export called any
-    folder a batch run, and the Inspect export failed with FileNotFoundError."""
+    """A folder is a run only if it holds calls.jsonl: neither export takes any other folder for a
+    run."""
     _, run_dir = run
     root = run_dir.parent.parent
     empty = root / "runs" / "half"
@@ -747,9 +747,8 @@ def test_the_terminal_names_the_folder_in_full(run, capsys, monkeypatch):
 def test_a_folder_named_like_a_conversation_doesnt_hide_its_log(
     fetched_root, chat_tokenizer, tmp_path, monkeypatch
 ):
-    """The whole-branch fix review's W2: an ID falls back to logs/ID.jsonl unless it names a
-    file, as before cut-order entry 1, so a folder of that name where you stand is no
-    reason to refuse."""
+    """An ID falls back to logs/ID.jsonl unless it names a file, so a folder of that name where
+    you stand is no reason to refuse."""
     session = Session(
         fetched_root,
         backend=FakeBackend(None, n_ctx=512, tokenizer=chat_tokenizer),

@@ -1,4 +1,4 @@
-"""Reading a batch run for export (v0.4.3 I2): each of its conversations gives exactly the
+"""Reading a batch run for export: each of its conversations gives exactly the
 rows the plain export gives for that conversation alone, each with the call's `run`."""
 
 from __future__ import annotations

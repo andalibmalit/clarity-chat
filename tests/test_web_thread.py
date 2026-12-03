@@ -1,8 +1,7 @@
-"""The thread's view (v0.3.0 item C2), offline: messages, your message's counter and Edit,
+"""The thread's view, offline: messages, your message's counter and Edit,
 the toolbars, marks and notes, the facts line, and the failed, refused and stopped states.
 
-Values on screen are checked against what the command table returns (data walk, V3Chat and
-V3Writing).
+Values on screen are checked against what the command table returns.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from tests.fakes import FakeBackend
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command, wait_until, writing
 from tests.test_web_shell import get_view, start_held
 
-# The counter's name is visually hidden text, not an aria-label on a span (Checkpoint 3).
+# The counter's name is visually hidden text, not an aria-label on a span.
 COUNTER = (
     '<span class="n"><span aria-hidden="true">{k} / {n}</span>'
     '<span class="vh">Version {k} of {n}</span></span>'
@@ -204,7 +203,7 @@ def test_a_failed_message_leaves_the_thread_and_is_shown_by_its_call(chat):
     fragment = thread(client)
     assert [t["role"] for t in state["turns"]] == []  # your message is back in the box
     assert f'data-failed="{call["call_id"]}"' in fragment
-    # The alert holds only the sentence; Details sits beside it (V3Writing E5).
+    # The alert holds only the sentence; Details sits beside it.
     assert "<p data-alert><strong>! Failed:</strong> A made-up failure.</p>" in fragment
     assert 'data-action="details"' in fragment
     assert "Try again" not in fragment and 'data-action="restart"' not in fragment
@@ -273,7 +272,7 @@ def test_starting_the_model_again_keeps_the_thread_and_says_so_at_its_end(chat):
 
 
 def test_a_reply_without_a_call_id_is_drawn_without_controls(chat):
-    """Checkpoint 3: a log another program wrote can have a reply with no call ID. The view
+    """A log another program wrote can have a reply with no call ID. The view
     draws it, asks /prompt for nothing, and gives it no controls that would send /mark None."""
     client, session = chat
     result(client, "say", "Hi")
@@ -412,8 +411,8 @@ HELD = [("branches", "all"), ("compare", ""), ("probs", "")]  # other views' que
 def test_a_read_waiting_its_turn_doesnt_make_the_views_wait(chat, name, held):
     """A read in the queue (another view's /branches all, /compare or /probs) sets /state's
     `running` while it runs. The views mustn't take it for a command that changes the chat:
-    they'd draw the chat busy, and nothing would redraw it after (Checkpoint 4, finding 8
-    and its weak-red check: each view, and proof that it read /state while the read ran)."""
+    they'd draw the chat busy, and nothing would redraw it after (each view,
+    and proof that it read /state while the read ran)."""
     client, _ = chat
     call = result(client, "say", "Hi")["call"]
     param, check = VIEW_NOT_WAITING[name]
@@ -441,7 +440,7 @@ def test_a_read_waiting_its_turn_doesnt_make_the_views_wait(chat, name, held):
 
 
 def test_start_the_model_again_resumes_by_the_log_s_id(chat):
-    """Finding 10: a resumed log's file name and its conversation ID differ; /resume takes
+    """A resumed log's file name and its conversation ID differ; /resume takes
     the file's, so /state gives it (`log_id`), and the thread keeps its turns while the
     model starts again."""
     import shutil
@@ -461,13 +460,13 @@ def test_start_the_model_again_resumes_by_the_log_s_id(chat):
         gate.set()
         worker.join(10)
     assert state["turns"][-1]["text"] in fragment and "Starting" in fragment
-    # The tripwire review after C5, finding 5c: while the model starts, no line about
+    # While the model starts, no line about
     # what differs (it's the last resume's, and the new one is coming).
     assert "from when this chat was written" not in fragment
 
 
 def test_the_page_knows_the_same_reads_as_the_server():
-    """Finding 16: draw()'s wait after a reload uses the READS rule too, from the same list."""
+    """draw()'s wait after a reload uses the READS rule too, from the same list."""
     from pathlib import Path
 
     code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
@@ -476,13 +475,13 @@ def test_the_page_knows_the_same_reads_as_the_server():
     assert page == web.READS
 
 
-# --- QA of v0.3.0 (batch 5)
+# --- the token-limit stop names its next step; the Replies button's name
 
 
 def test_the_token_limit_stop_names_its_next_step(chat):
-    """QA 9 (run23): "stopped at the token limit (max_tokens N)" said what happened but
-    not what to do, as "the context is full · start a new chat" does. It adds "raise
-    max_tokens in Settings", which opens Settings."""
+    """The line "stopped at the token limit (max_tokens N)" says what happened and, as "the
+    context is full · start a new chat" does, what to do. It adds "raise max_tokens in
+    Settings", which opens Settings."""
     client, session = chat
     session.backend.replies = [" " + "word " * 40]  # longer than max_tokens 16
     result(client, "say", "Hi")
@@ -494,8 +493,9 @@ def test_the_token_limit_stop_names_its_next_step(chat):
 
 
 def test_the_replies_button_s_name_starts_with_replies_whatever_the_count(chat):
-    """QA 10 (run07): "Replies" became "2 replies", so someone looking for "Replies" (a
-    screen reader's list, a script) missed it. The count follows the word."""
+    """A button "Replies" with a count ("2 replies") still starts with the word, so someone
+    looking for "Replies" (a screen reader's list, a script) finds it. The count follows the
+    word."""
     client, _ = chat
     result(client, "say", "Hi")
     result(client, "regen")

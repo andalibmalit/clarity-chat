@@ -1,4 +1,4 @@
-"""A2 (v0.3.2): parts, version 1 (the plan's decision 7). A document's `text.md` is cut into
+"""Parts, version 1. A document's `text.md` is cut into
 parts: headings start them and title them, paragraphs under one title are packed up to 250
 words, and the parts rebuild the text. Made-up text only."""
 

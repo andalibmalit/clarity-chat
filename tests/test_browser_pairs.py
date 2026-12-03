@@ -1,11 +1,9 @@
-"""Steer a model's pairs editor (v0.4.9 P1; decisions 14 and 22, states 33 to 38, 48 and
-49), in a real browser: the view opens from the Clarity menu in the thread's place, with a
-chat open or none; Save writes the file and the Open list holds it after a reload; Discard;
-a name that's taken; Back and Escape return with the focus where it was and the unsaved
-text kept; and nothing overflows at 390 wide. P2 (decision 2, states 37 and 39 to 41): the
-file's check under the box; What the model reads for a chosen profile, its rows opening to
-the two prompts side by side, stacked at 390; the line over them while the box is edited;
-and the prompts after Save.
+"""Steer a model's pairs editor, in a real browser: the view opens from the Clarity menu in the
+thread's place, with a chat open or none; Save writes the file and the Open list holds it after
+a reload; Discard; a name that's taken; Back and Escape return with the focus where it was and
+the unsaved text kept; and nothing overflows at 390 wide. Also the file's check under the box;
+What the model reads for a chosen profile, its rows opening to the two prompts side by side,
+stacked at 390; the line over them while the box is edited; and the prompts after Save.
 """
 
 from __future__ import annotations
@@ -42,7 +40,7 @@ def focused(page) -> str:
 
 
 def steer(page) -> None:
-    """The Clarity menu's "Steer a model" (state 34), and its view drawn."""
+    """The Clarity menu's "Steer a model" and its view drawn."""
     page.click("#clarity-button")
     page.click("#clarity-menu [data-action=steer]")
     page.wait_for_selector("#pairs:not([hidden]) #pairs-back")
@@ -71,11 +69,11 @@ def test_with_no_chat_it_opens_from_the_menu_and_back_or_escape_returns(clarity,
     order = page.eval_on_selector_all(
         "#clarity-menu [role=menuitem]", "a => a.map(e => e.textContent)"
     )
-    assert order[:3] == ["New chat", "Chats", "Steer a model"]  # state 34: after Chats
+    assert order[:3] == ["New chat", "Chats", "Steer a model"]  # after Chats
     steer(page)
     assert page.text_content("#pairs h2") == "Steer a model"
     assert page.is_hidden("#threadarea") and page.is_hidden("#cpwrap")
-    assert page.text_content("#pairs-back").strip() == "Back"  # no chat (state 48)
+    assert page.text_content("#pairs-back").strip() == "Back"  # no chat
     assert focused(page) == "pairs-back"
     page.click("#pairs-back")
     assert page.is_hidden("#pairs") and page.is_visible("#cpwrap")
@@ -100,7 +98,8 @@ def test_save_writes_the_file_and_a_reload_lists_it(clarity, page, fetched_root)
     open_clarity(page, redirect)
     steer(page)
     unfold(page)
-    assert page.get_attribute("#pairs-save", "aria-disabled") == "true"  # state 35
+    # Save waits while the box is empty
+    assert page.get_attribute("#pairs-save", "aria-disabled") == "true"
     page.fill("#pairs-name", "brief")
     page.fill("#pairs-text", TEXT)
     assert page.get_attribute("#pairs-save", "aria-disabled") != "true"
@@ -117,7 +116,7 @@ def test_save_writes_the_file_and_a_reload_lists_it(clarity, page, fetched_root)
     page.wait_for_selector("body[data-page=ready]")
     steer(page)
     unfold(page)
-    page.click("[data-action=pairs-open][data-name=brief]")  # state 36: opens and fills
+    page.click("[data-action=pairs-open][data-name=brief]")  # opens and fills
     until(page, lambda: page.input_value("#pairs-text") == TEXT + "# again\n", what="the file")
     assert page.input_value("#pairs-name") == "brief"
 
@@ -135,7 +134,7 @@ def test_a_change_shows_not_saved_and_discard_restores(clarity, page, fetched_ro
     assert page.text_content("#pairs-back").strip() == "Back"  # still no chat, once redrawn
     page.fill("#pairs-text", TEXT + "# changed\n")
     assert page.is_visible("#pairs-dirty") and page.text_content("#pairs-dirty") == "Not saved"
-    assert page.is_visible("#pairs-discard")  # state 37
+    assert page.is_visible("#pairs-discard")  # Discard shows once the text changes
     other = "[data-action=pairs-open][data-name=other]"
     assert page.get_attribute(other, "aria-disabled") == "true"
     page.click(other, force=True)  # waits, and says why; Playwright waits on aria-disabled
@@ -155,7 +154,7 @@ def test_a_name_thats_taken_says_save_replaces_it(clarity, page, fetched_root): 
     steer(page)
     unfold(page)
     page.fill("#pairs-name", "brief")
-    taken = "local/pairs/brief.toml exists. Save replaces it."  # state 38, before Save
+    taken = "local/pairs/brief.toml exists. Save replaces it."  # before Save
     assert page.is_visible("#pairs-taken") and page.text_content("#pairs-taken") == taken
     page.fill("#pairs-name", "brief-2")
     assert page.is_hidden("#pairs-taken")
@@ -202,7 +201,7 @@ def test_nothing_overflows_at_390_wide(clarity, page, fetched_root):  # noqa: F8
     assert page.evaluate("document.scrollingElement.scrollWidth <= innerWidth")
 
 
-# --- P2: what the model reads -----------------------------------------------------------------
+# --- what the model reads ---------------------------------------------------------------
 
 
 @pytest.fixture
@@ -247,12 +246,12 @@ def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
     _, redirect = hf_clarity
     page.set_viewport_size({"width": 1440, "height": 900})
     open_brief(page, redirect)
-    check = "Pairs: 2 system pairs × 2 messages × 2 openings."  # state 39
+    check = "Pairs: 2 system pairs × 2 messages × 2 openings."  # the file's check under the box
     assert page.is_visible(f'#pairs-check :text-is("{check}")')
     choose(page, "hf-chat")
     assert page.evaluate("document.activeElement.dataset.reads") == "hf-chat"
     each = "Each pair, as hf-chat would send it (each prompt is read at its last token):"
-    assert page.is_visible(f':text-is("{each}")')  # state 41
+    assert page.is_visible(f':text-is("{each}")')
     assert page.locator(".pairs-row").count() == 8
     opened = page.eval_on_selector_all(".pairs-row", "a => a.map(e => e.open)")
     assert opened == [True] + [False] * 7  # the first open
@@ -298,7 +297,7 @@ def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_c
     saved_line = "What the model reads shows the saved file. Save to see your changes."
     assert page.is_hidden("#pairs-reads-saved")
     page.fill("#pairs-text", PAIRS.replace("Reply plainly.", "Reply simply."))
-    assert page.is_visible("#pairs-reads-saved")  # state 37, over the prompts
+    assert page.is_visible("#pairs-reads-saved")  # over the prompts while the box is edited
     assert page.text_content("#pairs-reads-saved") == saved_line
     assert "Reply plainly." in page.text_content(first)  # still the saved file
     page.click("#pairs-save")
@@ -339,18 +338,18 @@ def test_a_file_that_isnt_toml_shows_its_problem_under_the_box(clarity, page, fe
         "Making a vector reads a model on the Transformers backend, and no chat profile here "
         "uses it."
     )
-    assert page.is_visible(f'#pairs-own :text("{no_make}")')  # state 40, under the lead
+    assert page.is_visible(f'#pairs-own :text("{no_make}")')
     how = page.get_attribute('#pairs-own a:text-is("How to add one")', "href")
     assert how is not None and how.endswith("guides.md#use-the-transformers-backend")
     page.click("[data-action=pairs-open][data-name=notes]")
     until(page, lambda: page.input_value("#pairs-text") == "this isn't TOML\n", what="the text")
-    assert page.is_visible("#pairs-check[role=alert]")  # state 39's problem
+    assert page.is_visible("#pairs-check[role=alert]")  # the file's problem, as an alert
     problem = page.text_content("#pairs-check")
     assert problem.startswith("! local/pairs/notes.toml isn't a TOML file: ")
     assert page.locator("[data-action=pairs-profile]").count() == 0
 
 
-# --- P3: Make (decisions 8 to 10, states 42 to 47). The make's read is stubbed (StubMake):
+# --- Make. The make's read is stubbed (StubMake):
 # CI's browser jobs have no torch. Its reads, ends and files are tested offline.
 
 
@@ -371,7 +370,7 @@ def make_clarity(root, chat_tokenizer):
 
 
 def ready_to_make(page) -> None:
-    """Steer a model, brief open, hf-chat chosen: Make can run (state 42)."""
+    """Steer a model, brief open, hf-chat chosen: Make can run."""
     steer(page)
     unfold(page)
     page.click("[data-action=pairs-open][data-name=brief]")
@@ -398,10 +397,11 @@ def test_make_with_a_chat_open_ends_it_and_draws_the_readout(
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     chatted(page, redirect)
     ready_to_make(page)
-    assert f"{MAKES} {ENDS}" in page.text_content("#pairs-make")  # state 42
+    # Make's line: what it makes and how it ends
+    assert f"{MAKES} {ENDS}" in page.text_content("#pairs-make")
     assert page.text_content("#pairs-make-line") == f"{MAKES} {ENDS}"
     page.click("#pairs-make-button")
-    page.wait_for_selector("#pairs-made")  # state 45
+    page.wait_for_selector("#pairs-made")  # the readout of what was made
     made = page.text_content("#pairs-made")
     assert "Made local/vectors/brief-hf-chat.gguf from 8 pairs in 1 s" in made
     assert ENDED in made and maker.LEGEND in made and MADE_FACTS in made and PICKER in made
@@ -436,7 +436,7 @@ def test_stop_during_a_make_writes_nothing(make_clarity, page, monkeypatch, wher
     assert page.text_content("#pairs-making-waits") == "Waits until the vector is made."
     assert page.evaluate("document.getElementById('pairs-text').readOnly")
     page.click("#pairs-stop")
-    if where == "start":  # decision 10: it can't act while the model loads
+    if where == "start":  # it can't act while the model loads
         assert said(page, "#pairs-stop-note"), "Stop said nothing while the model loads"
         assert page.text_content("#pairs-stop-note") == "Stops once the model has started."
         stub.go.set()
@@ -456,7 +456,8 @@ def test_a_reload_during_a_make_opens_on_it(make_clarity, page, monkeypatch):
     until(page, stub.waiting.is_set, what="the make held")
     page.reload()
     page.wait_for_selector("body[data-page=ready]")
-    page.wait_for_selector("#pairs:not([hidden]) #pairs-making:not([hidden])")  # state 47
+    # the making view, at the read's step
+    page.wait_for_selector("#pairs:not([hidden]) #pairs-making:not([hidden])")
     assert READING in page.text_content("#pairs-making")
     assert page.text_content("#pairs-making-count") == ""  # the count from the next step
     assert page.is_visible("#pairs-ended")
@@ -499,12 +500,12 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
     assert page.is_hidden("#pairs-making") and not stub.waiting.is_set()
 
 
-# --- P5: one click (states 55 to 74) ---------------------------------------------------------
+# --- one click -------------------------------------------------------------------------
 
 
 class StubClick:
     """`steer.click` without torch, which the browser job doesn't install: the real chain's
-    shape on the fake backend (O3's offline tests run the real one). It drafts as the real
+    shape on the fake backend (tests/test_steer_command.py runs the real one). It drafts as the real
     one does, a new chat on the drafter with the description sent; says each step as it
     begins; saves PAIRS at save; holds at `hold` (a step, or "load" or "maker" while a model
     loads) until `go` or a Stop; ends with `fail`'s sentence at its step; and opens the target
@@ -615,12 +616,13 @@ def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page
     click = stub(hold="make")
     chatted(page, redirect)
     steer(page)
-    assert page.get_attribute("#steer-go", "aria-disabled") == "true"  # state 55
+    # Steer waits until a description is typed
+    assert page.get_attribute("#steer-go", "aria-disabled") == "true"
     page.click("#steer-go", force=True)
     assert page.text_content("#steer-waits") == "Describe the behaviour first."
     described(page)
     assert page.text_content("#steer-as") == f"Steers chat as {NAMED}."  # Name, filled
-    line = page.text_content("#steer-line")  # state 56
+    line = page.text_content("#steer-line")  # what Steer makes, and that it ends the open chat
     assert line.startswith(f"Makes local/pairs/{NAMED}.toml, a vector on hf-chat, and the ")
     assert line.endswith(" It ends your open chat (it stays in Chats).")
     page.click("#steer-go")
@@ -632,7 +634,7 @@ def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page
     assert page.is_visible("#steer-ended") and page.text_content("#steer-ended") == ended
     assert page.evaluate("document.getElementById('steer-text').readOnly")
     click.go.set()
-    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # state 69
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # the steered chat's notice
     assert page.is_hidden("#pairs") and page.is_visible("#threadarea")
     assert click.args == [f"{NAMED} chat chat\n{DESCRIBED}"]
     page.click("#notice [data-action=steer-read]")  # Read the pairs
@@ -696,12 +698,12 @@ def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # 
     steer(page)
     described(page)
     page.click("#steer-go")
-    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')  # state 61 (quoted for "didn't")
+    page.wait_for_selector(f'#steer-said:has-text("{sentence}")')  # double quotes, for "didn't"
     assert focused(page) == "steer-said"
     assert page.input_value("#steer-text") == DESCRIBED
     calls = len(backend.calls)
     click.fail = None
-    page.click("[data-action=steer-again]")  # state 62
+    page.click("[data-action=steer-again]")  # Draft again
     page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
     assert len(backend.calls) == calls + 1  # the regenerated draft
     assert click.args[1] == f"{NAMED} chat"  # the second form, from the reply
@@ -852,7 +854,7 @@ def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  #
     page.click("#steer-stop")
     assert said(page, "#steer-stop-note"), "Stop said nothing while the drafter loads"
     assert page.text_content("#steer-stop-note") == "Stops once the model has started."
-    page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")  # state 72
+    page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")
 
 
 def test_stop_while_the_maker_loads_says_when_it_acts(steer_clarity, page):  # noqa: F811
@@ -930,7 +932,8 @@ def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: 
     page.keyboard.press("Escape")  # from Stop: the view closes, the chain runs on
     assert page.is_hidden("#pairs") and page.is_visible("#threadarea")
     click.go.set()
-    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")  # done, as ever
+    # the same notice as with the view open
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
     failed = "Made up: the profile step failed."
     click.fail, click.hold = ("profile", failed), "check"
     click.go.clear()
@@ -959,7 +962,7 @@ def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F8
     until(page, click.waiting.is_set, what="the make held")
     page.reload()
     page.wait_for_selector("body[data-page=ready]")
-    page.wait_for_selector("#pairs:not([hidden]) #steer-run:not([hidden])")  # state 74
+    page.wait_for_selector("#pairs:not([hidden]) #steer-run:not([hidden])")
     assert step_states(page) == ["done"] * 3 + ["running", "waiting", "waiting"]
     assert page.input_value("#steer-text") == DESCRIBED
     click.go.set()
@@ -974,7 +977,7 @@ def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, mo
     page.set_viewport_size({"width": 390, "height": 800})
     open_clarity(page, redirect)
     steer(page)
-    page.wait_for_selector("#steer-missing .steer-cmd")  # state 57
+    page.wait_for_selector("#steer-missing .steer-cmd")  # the missing setup's commands
     page.fill("#steer-text", DESCRIBED)
     page.click("#steer-go", force=True)
     assert page.text_content("#steer-waits") == "Waits until what’s listed is set up."

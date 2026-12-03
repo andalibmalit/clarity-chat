@@ -1,6 +1,5 @@
-"""The page QA's second run (notes/qa/v0.3.2/report.md): Search it's sentence before the
-click names no folder from the default name, since the box can hold any name (should 2).
-The false "Not kept" notice (should 1) and the replaced notice's stray "!" (could 3) are
+"""Search it's sentence before the click names no folder from the default name, since the box
+can hold any name. The false "Not kept" notice and the replaced notice's stray "!" are
 browser checks in test_browser_search.py. Made-up documents, scratch roots."""
 
 from __future__ import annotations

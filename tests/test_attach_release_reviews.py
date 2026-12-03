@@ -1,7 +1,6 @@
-"""v0.3.1's release reviews, the server side: the final fact-check's FIX rows and its three
-unsourced claims, and the design walkthrough's findings (F1 to F25) and ruling 2, as the
-lead ruled. The sentences are asserted as literals: the table is held equal to them.
-Made-up documents only."""
+"""The attach feature's sentences, as literals the table must equal: the stop's advice, the docs'
+claims, the sheet's words, the refusals, and the thread, Edit, chip and Details lines. Made-up
+documents only."""
 
 from __future__ import annotations
 
@@ -43,18 +42,18 @@ NEW = {
     "control_tokens": "Holds text the tokenizer reads as control tokens ({tokens}); it's sent "
     "as it is, and the call is flagged. The model may read them as its own markers, such as "
     "the end of a message.",
-    "keeps": "Keeps: {names}. An edit can't add attachments.",  # Q2's × (v0.3.2, N73)
+    # the page draws {names} as Edit's chips
+    "keeps": "Keeps: {names}. An edit can't add attachments.",
     "stays_waiting": "{names} stays waiting for your next message.",
     "stay_waiting": "{names} stay waiting for your next message.",
     "chip_tokens": "{tokens} tokens when attached",
-    # The part 2 whole-branch review's S5: the line then in use, and no recount.
     "attachments_caption": "Your message's line counts each attachment as it cost when it was "
     "attached: its block and the blank line after it (not highlighted here). The first "
     "attachment in a message also counts the framing line then in use and its blank line. A "
     "later change to the framing line, or an edit that leaves an attachment out, doesn't "
     "recount them; this table shows what each span holds.",
     "highlight_added": "Highlighted: the framing line, documents and parts Clarity put in your "
-    "messages.",  # T20
+    "messages.",
     "too_long": "It's {over} tokens too long.",
     "stop_advice": "Shorten your message, start a new chat, lower max_tokens, or raise ctx_size.",
     "remove_waiting": "Shorten your message, remove an attachment and attach a shorter part, "
@@ -81,7 +80,7 @@ def text_of(page: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", page))
 
 
-# --- the stop: the fact-check's FIX 1, F8, ruling 2 (a setting as typed)
+# --- the stop: a setting as typed
 
 
 @pytest.fixture
@@ -121,7 +120,7 @@ def test_the_stop_without_this_message_s_attachments_names_the_other_steps(chat)
     )
 
 
-# --- the docs: the fact-check's FIX 2 to 6 and its three unsourced claims
+# --- the docs: the design doc, the guide and the changelog
 
 
 def test_the_design_doc_s_bound_names_its_premise_and_its_sources():
@@ -138,7 +137,7 @@ def test_the_design_doc_s_bound_names_its_premise_and_its_sources():
 def test_the_guide_and_the_changelog_say_only_what_holds():
     guides = (REPO / "docs/guides.md").read_text(encoding="utf-8")
     assert "the largest start it found that still leaves at least `max_tokens`" in guides
-    assert NEW["pdf_pages"] in guides  # F2
+    assert NEW["pdf_pages"] in guides
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "every control either does something" not in changelog
 
@@ -149,7 +148,7 @@ def test_the_design_doc_s_small_pdf_is_the_fixture_it_names():
     assert len(extract(data, "shared.pdf").text) >= 10_000_000
 
 
-# --- the sheet: F1, F2, F4, F5, F14, F17, F19, F22
+# --- the sheet
 
 
 def part_notes(text: str) -> str:
@@ -211,7 +210,7 @@ def test_the_sheet_s_words_follow_the_walkthrough(make):
     add = re.search(
         r'<button[^>]*data-action="attach-add"[^>]*>([^<]*)<', sheet(client, upload=upload_id)
     )
-    assert add and add.group(1) == "Add to message"  # F17
+    assert add and add.group(1) == "Add to message"
 
 
 def test_the_marker_s_label_says_what_it_does(make):
@@ -230,7 +229,7 @@ def test_the_reading_state_s_slow_line_comes_from_the_table(make):
     )
 
 
-# --- the refusals: F11, F25
+# --- the refusals
 
 
 @pytest.mark.parametrize(
@@ -267,10 +266,10 @@ def test_a_refusal_offers_another_file(make):
     client, _, _ = make()
     upload_id = upload(client, b"\xff\xfe made-up", "old-notes.txt").json()["upload"]
     page = sheet(client, upload=upload_id)
-    assert 'data-action="attach-pick">Choose another file</button>' in page  # F23
+    assert 'data-action="attach-pick">Choose another file</button>' in page
 
 
-# --- the thread, Edit, the chips and Details: F3, F10, F24
+# --- the thread, Edit, the chips and Details
 
 
 def sent(client, data=NOTES, name="notes.md", message="What's in it?") -> None:
@@ -287,7 +286,7 @@ def test_edit_says_it_can_t_change_attachments_and_which_stay_waiting(make):
     form = re.search(r'<form class="editbox".*?</form>', thread, re.S)
     assert form
     words = text_of(form.group(0))
-    # Q2 (v0.3.2): the names are chips with an ×, around which the sentence reads (N73).
+    # The names are chips with an ×, around which the sentence reads.
     assert "Keeps:notes.md" in words and "An edit can't add attachments." in words
     assert "guide.md stays waiting for your next message." in words
 

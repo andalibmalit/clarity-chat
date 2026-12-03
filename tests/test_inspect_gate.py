@@ -1,13 +1,13 @@
-"""The gate for v0.4.3's export for Inspect (G0, offline): what inspect_ai does with a log
-shaped like the plan's, before Clarity's writer exists. The logs are built with inspect_ai's
+"""The offline gate for the export for Inspect: what inspect_ai does with a log
+shaped like the ones Clarity's Inspect export writes. The logs are built with inspect_ai's
 own types (`tests/inspect_gate_logs.py`). Each test pins what the pinned inspect_ai does, so
 a bump that changes it fails here (CONTRIBUTING.md). The viewer's half is
 `test_browser_inspect.py`.
 
-- S1, scoring later: the command the docs give keeps `mark` and adds the new score.
-- S2, the round trip, and what sample summaries keep.
-- S3, side effects of importing and writing, and the private write (the advisor's M1).
-- S4, what `inspect score` leaves on disk.
+- Scoring later: the command the docs give keeps `mark` and adds the new score.
+- The round trip, and what sample summaries keep.
+- Side effects of importing and writing, and the private write.
+- What `inspect score` leaves on disk.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from tests import inspect_gate_logs as gate  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 
 # The guide's example scorer, with the inner function annotated too: without that, `inspect
-# score` refuses it ("requires a return type annotation"; the advisor's C1).
+# score` refuses it ("requires a return type annotation").
 SCORER = """\
 from inspect_ai.scorer import Score, Target, accuracy, scorer
 from inspect_ai.solver import TaskState
@@ -88,11 +88,11 @@ def samples_of(log) -> list:
 
 
 def by_key(log) -> dict:
-    """Samples by (id, epoch): nothing depends on their order in a file (the advisor's C3)."""
+    """Samples by (id, epoch): nothing depends on their order in a file."""
     return {(s.id, s.epoch): s for s in samples_of(log)}
 
 
-# --- S1: scoring later
+# --- scoring later
 
 
 @pytest.mark.parametrize("which", ["chat-mode", "chat"])  # even epochs, then uneven
@@ -108,7 +108,7 @@ def test_s1_the_docs_scoring_command_keeps_mark_and_adds_the_new_score(logs, tmp
     assert result.returncode == 0, result.stderr
     if os.name != "nt":
         # The scored copy holds the whole conversation, and Inspect writes it with the
-        # umask's default mode, readable by others: so the docs add `chmod 600` (M1).
+        # umask's default mode, readable by others: so the docs add `chmod 600`.
         assert stat.S_IMODE(out.stat().st_mode) == 0o644
     before, after = by_key(read_eval_log(str(logs[which]))), by_key(read_eval_log(str(out)))
     assert after.keys() == before.keys()
@@ -137,7 +137,7 @@ def test_s1_without_action_append_scoring_drops_mark(logs, tmp_path):
     assert {tuple(s.scores) for s in samples_of(read_eval_log(str(out)))} == {("mentions_blue",)}
 
 
-# --- S2: the round trip
+# --- the round trip
 
 
 def test_s2_every_value_reads_back_as_written(logs):
@@ -176,7 +176,8 @@ def test_s2_every_value_reads_back_as_written(logs):
 
 
 def test_s2_what_the_writer_leaves_as_it_was(logs):
-    """The fields the plan leaves empty read back empty; `packages` reads back as {}."""
+    """The fields these logs leave empty (task_file, solver, revision, scorers) read back empty,
+    and `packages` as {}; no sample has events."""
     from inspect_ai.log import read_eval_log
 
     spec = read_eval_log(str(logs["chat-mode"])).eval
@@ -187,7 +188,7 @@ def test_s2_what_the_writer_leaves_as_it_was(logs):
 
 def test_s2_summaries_keep_small_values_and_drop_or_shorten_large_ones(logs):
     """Sample summaries, which the viewer's lists and the samples grid read, keep a
-    metadata value of up to 1 KB as it is (the advisor's S2). A larger value that isn't a
+    metadata value of up to 1 KB as it is. A larger value that isn't a
     string is replaced by a notice. A string is shortened to 1,024 characters with its
     whitespace collapsed, which is why the exact characters are only in the full sample."""
     from inspect_ai.log import read_eval_log_sample_summaries
@@ -209,7 +210,7 @@ def test_s2_summaries_keep_small_values_and_drop_or_shorten_large_ones(logs):
     assert markdown.value == "landed"
 
 
-# --- S3: side effects
+# --- side effects
 
 
 PROBE = """\
@@ -250,7 +251,7 @@ def test_s3_importing_and_writing_change_nothing_a_chat_depends_on(tmp_path):
     """In a fresh interpreter: importing inspect_ai's log, model and scorer modules, then
     writing and reading a log, leave the environment, the SIGINT and SIGTERM handlers, the
     logging setup, the exception hooks and the warning filters as they were, and write
-    nothing under HOME or beside the target. So Part 2 can write in-process (decision 11)."""
+    nothing under HOME or beside the target. So a chat's /export inspect can write in-process."""
     home, folder = tmp_path / "home", tmp_path / "out"
     home.mkdir()
     folder.mkdir()
@@ -272,9 +273,9 @@ def test_s3_importing_and_writing_change_nothing_a_chat_depends_on(tmp_path):
 
 def test_s3_the_writers_temporary_file_is_made_only_inside_a_private_folder(tmp_path, monkeypatch):
     """Inspect's writer makes its temporary file in the target's folder at 0666 less the
-    umask (the advisor's M1). Given a target inside a 0700 folder made by mkdtemp (decision
-    9), that's where the temporary file is made; the file is then set to 0600 and moved out,
-    and the folder removed, leaving only the log."""
+    umask. Given a target inside a 0700 folder made by mkdtemp, that's where the temporary
+    file is made; the file is then set to 0600 and moved out, and the folder removed,
+    leaving only the log."""
     from inspect_ai._util import atomic_write
     from inspect_ai.log import read_eval_log, write_eval_log
 
@@ -305,7 +306,7 @@ def test_s3_the_writers_temporary_file_is_made_only_inside_a_private_folder(tmp_
     assert len(samples_of(read_eval_log(str(folder / "1-smol-chat.eval")))) == 4
 
 
-# --- S4: what `inspect score` leaves on disk
+# --- what `inspect score` leaves on disk
 
 TRACE_DIR = "from inspect_ai._util.trace import inspect_trace_dir; print(inspect_trace_dir())"
 

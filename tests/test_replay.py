@@ -171,7 +171,7 @@ def test_replay_command_exit_status(make_session, fetched_root, monkeypatch, cap
     assert "Different" in capsys.readouterr().out
 
 
-# --- review fixes -------------------------------------------------------------------------
+# --- the replay record, what each backend compares, logged flags, a failed restart ---------
 
 
 def test_a_cancelled_replay_logs_nothing(make_session):
@@ -395,7 +395,7 @@ def test_a_failed_server_restart_in_replay_leaves_the_chat_usable(
     fetched_root, tiny_tokenizer, monkeypatch
 ):
     """The server died, /replay's restart fails: the next message must not crash on the
-    failed server's empty record (code review, verifier E)."""
+    failed server's empty record."""
     from clarity_chat.backends import BackendError, Result, llama_cpp
     from clarity_chat.profiles import load_server_config
 
@@ -486,7 +486,7 @@ def test_a_machine_value_unknown_on_one_side_is_not_recorded_not_a_difference():
 
 @pytest.mark.parametrize("field", REPLAY_NEEDS)
 def test_a_call_missing_any_field_replay_reads_is_refused_naming_it(make_session, field):
-    """Fix review, batch 6, item 5: each of the ten fields a replay reads from the call
+    """Each of the ten fields a replay reads from the call
     record, gone from a log (as another program might write it), is refused before
     anything starts, naming it; the tests named four. Through session.replay, as
     `clarity replay` runs it."""
@@ -508,9 +508,9 @@ def test_a_call_missing_any_field_replay_reads_is_refused_naming_it(make_session
     assert backend.started == []  # nothing started
 
 
-# --- v0.4.2 A1: replay compares how llama-server was built (decision 7, S2's path)
+# --- Replay compares how llama-server was built
 
-# The two lines as a real start logged them (the main session's live check, 2026-11-22,
+# The two lines as a real start logged them (a live check, 2026-11-22,
 # at b1b770d), with made-up neighbours.
 BUILD = (
     "0.00.059.777 I cmn  common_param: common_params_print_info: build 162 (b1b770d) with "
@@ -559,7 +559,7 @@ def test_the_time_and_the_thread_counts_aren_t_build_facts():
 def test_an_old_log_s_start_holds_the_lines_and_is_compared():
     """Every server_start since v0.1.0 keeps the whole startup output, and server.toml has
     logged at verbosity 4 since, so an old call's build is compared too. The build number
-    isn't kept (Checkpoint 1's S3): a shallow clone counts 1 where a full one counts 162."""
+    isn't kept: a shallow clone counts 1 where a full one counts 162."""
     from clarity_chat.replay import facts_from_call
 
     call = {"model": {"gguf_sha256": "a"}, "client": {}}
@@ -572,9 +572,9 @@ def test_an_old_log_s_start_holds_the_lines_and_is_compared():
 
 
 def test_build_info_s_build_number_isn_t_compared():
-    """Q14 (the owner, 2026-11-22: (a)): llama-server's build_info is "bN-COMMIT", and N
+    """llama-server's build_info is "bN-COMMIT", and N
     counts commits, so setup's shallow clone says b1 where a full checkout says b162 for the
-    same commit. Only the commit is compared, as in the build line (Checkpoint 1's S3)."""
+    same commit. Only the commit is compared, as in the build line."""
     shallow, full = started(BUILD, SYSTEM_INFO), started(BUILD, SYSTEM_INFO)
     shallow["build_info"] = "b1-b1b770d"
     assert build_diffs(shallow, full) == {}
@@ -594,7 +594,7 @@ def test_a_build_info_in_another_form_is_compared_whole():
 
 
 def test_an_output_without_the_lines_lists_build_as_not_recorded():
-    """Checkpoint 1's S2: a build known on one side only is a gap to show, not a difference
+    """A build known on one side only is a gap to show, not a difference
     and not silence (the first version said nothing)."""
     from clarity_chat.replay import facts_from_call, not_recorded
 
@@ -606,7 +606,7 @@ def test_an_output_without_the_lines_lists_build_as_not_recorded():
 
 
 # An older llama.cpp's system_info (no n_threads_batch), which FEATURES must still read, and
-# a build line in a form the pattern doesn't know: that half is one-sided (S2).
+# a build line in a form the pattern doesn't know: that half is one-sided.
 OLD_SYSTEM_INFO = (
     "0.00.040.000 I system_info: n_threads = 8 / 12 | MTL : EMBED_LIBRARY = 1 | CPU : NEON "
     "= 1 | ARM_FMA = 1 | FP16_VA = 1 | MATMUL_INT8 = 1 | DOTPROD = 1 | ACCELERATE = 1 | "
@@ -627,7 +627,7 @@ def test_an_older_format_compares_what_it_can_and_lists_the_rest_as_not_recorded
 
 
 def test_the_build_number_isn_t_compared():
-    """S3: the same commit, compiler and target counted as build 1 (a shallow clone, as
+    """The same commit, compiler and target counted as build 1 (a shallow clone, as
     setup makes) or 162 (a full one) is the same build."""
     shallow = BUILD.replace("build 162 (", "build 1 (")
     assert build_diffs(started(BUILD, SYSTEM_INFO), started(shallow, SYSTEM_INFO)) == {}

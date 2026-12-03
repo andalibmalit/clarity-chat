@@ -1,7 +1,6 @@
-"""Driver batch 3 (notes/research/reviews/v048-driver-safety-read-3.md): the paths main()
-takes. Each folder is resolved once and that one path used from then on (M2), and the
-transcript and the steps are reached from notes/ one folder at a time, without following a
-link (M3, and the --steps read). The terminal is faked, so Clarity never starts."""
+"""The paths main() takes. Each folder is resolved once and that one path used from then on,
+and the transcript and the steps are reached from notes/, the QA folder's parent, one folder at
+a time, without following a link. The terminal is faked, so Clarity never starts."""
 
 from __future__ import annotations
 
@@ -51,7 +50,7 @@ def run_main(monkeypatch, *argv: str) -> object:
 def test_main_gives_one_resolved_root_to_the_check_prepare_root_clarity_and_chdir(
     qa_dir, monkeypatch
 ):
-    """M2: `..` after a link is the checkout's local/ by text and notes/qa/local on disk.
+    """`..` after a link is the checkout's local/ by text and notes/qa/local on disk.
     main checked the resolved path, then passed the text on, and only Clarity's --root and
     the chdir got the resolved one."""
     (qa_dir / "t" / "1" / "2" / "3").mkdir(parents=True)
@@ -82,7 +81,7 @@ def test_main_gives_one_resolved_root_to_the_check_prepare_root_clarity_and_chdi
     assert got == {"checked": want, "prepared": want, "chdir": want, "clarity": want}
 
 
-# --- the transcript (M3) -------------------------------------------------------------------
+# --- the transcript -------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -102,7 +101,7 @@ def parent(qa_dir, monkeypatch) -> Path:
 def test_a_link_planted_at_the_transcript_s_place_is_replaced_not_written_through(
     parent, qa_dir, tmp_path, monkeypatch
 ):
-    """M3: main checked --out, then opened it by path, following a link planted since."""
+    """main checked --out, then opened it by path, following a link planted since."""
     outside = tmp_path / "outside.txt"
     outside.write_bytes(b"made up, not a transcript")
     out = qa_dir / "out.txt"
@@ -127,7 +126,7 @@ def plant(at: Path, target: Path) -> None:
 def test_the_transcript_s_folder_swapped_for_a_link_is_refused(
     parent, qa_dir, tmp_path, monkeypatch
 ):
-    """M3: `mkdir(parents=True, exist_ok=True)` and open() both follow a link at a folder."""
+    """`mkdir(parents=True, exist_ok=True)` and open() both follow a link at a folder."""
     outside = tmp_path / "outside"
     outside.mkdir()
     (qa_dir / "o").mkdir()
@@ -170,7 +169,7 @@ def test_a_steps_file_with_a_second_name_is_refused(tmp_path):
 def test_the_steps_folder_swapped_for_a_link_after_the_check_is_refused(
     parent, qa_dir, tmp_path, monkeypatch
 ):
-    """main reaches the steps from notes/ one folder at a time: a link planted at a folder
+    """main reaches the steps from the QA folder one folder at a time: a link planted at a folder
     above them after the check is refused, not followed."""
     away = tmp_path / "away"
     (away / "in").mkdir(parents=True)

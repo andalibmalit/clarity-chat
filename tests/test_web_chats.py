@@ -1,6 +1,5 @@
-"""The Chats drawer, reopening and renaming a chat, and the export sheet (v0.3.0 item C5),
-offline. Values on screen are checked against /chats, /state, /resume and /export (data walk,
-V3Chats and V3Export)."""
+"""The Chats drawer, reopening and renaming a chat, and the export sheet,
+offline. Values on screen are checked against /chats, /state, /resume and /export."""
 
 from __future__ import annotations
 
@@ -48,7 +47,7 @@ def rows(fragment: str) -> list[str]:
     return re.findall(r'<li><button type="button" class="crow[^"]*"[^>]*>.*?</button>', fragment)
 
 
-# --- The drawer (L1, L2)
+# --- The drawer
 
 
 def test_the_drawer_lists_every_chat_newest_first_today_and_earlier(chat):
@@ -69,7 +68,7 @@ def test_the_drawer_lists_every_chat_newest_first_today_and_earlier(chat):
     current = next(r for r in listed if 'aria-current="true"' in r)
     assert f'data-resume="{state["log_id"]}"' in current and "No messages" in current
     first = next(c for c in chats if c["title"] and c["title"].startswith("Hi there"))
-    hhmm = f"{first['log_id'][9:11]}:{first['log_id'][11:13]}"  # QA 7: today's time
+    hhmm = f"{first['log_id'][9:11]}:{first['log_id'][11:13]}"  # today's time
     assert (
         f'<span class="t">{first["title"]}</span><span class="p"><span class="dt">{hhmm}</span>'
         " · text</span>" in today
@@ -104,7 +103,7 @@ def test_with_no_chats_the_drawer_says_so_and_new_chat_waits(fetched_root, tiny_
 
 
 def test_untrusted_text_in_the_drawer_is_escaped(chat):
-    """B5's fixture, for Chats: a title."""
+    """A hostile title is drawn as text in the drawer."""
     client, _ = chat
     result(client, "say", "Hi")
     result(client, "title", HOSTILE)
@@ -112,7 +111,7 @@ def test_untrusted_text_in_the_drawer_is_escaped(chat):
     assert "<script>" not in raw and "<img" not in raw and HOSTILE in html.unescape(raw)
 
 
-# --- Reopening a chat (L3, L4, L5, L6)
+# --- Reopening a chat
 
 
 def two_chats(client, session) -> str:
@@ -124,7 +123,7 @@ def two_chats(client, session) -> str:
 
 
 def test_the_count_of_what_differs_is_the_terminal_s():
-    """Teaching check, item 23: the count and the list come from one function."""
+    """The count and the list come from one function."""
     items = [{"text": "A.", "count": 1}, {"text": "B.", "count": 2}]
     assert web.differ_line({"count": 3, "items": items}) == "3 things differ"
     assert web.differ_line({"count": 1, "items": items[:1]}) == "1 thing differs"
@@ -173,11 +172,11 @@ def test_reopened_with_an_unanswered_message_says_it_s_back_in_the_box(chat):
         "It’s back in the box: send it to get one." in fragment
     )
     assert "Nothing Clarity checks differs from when this chat was written." in fragment
-    assert "Failed:" not in fragment  # the resumed chat says it once, as L5 draws it
+    assert "Failed:" not in fragment  # the resumed chat says it once
 
 
 def test_a_refused_resume_leaves_the_chat_you_were_in_usable(chat):
-    """Plan item (V3Chats): a refusal while opening a chat leaves the current one as it was."""
+    """A refusal while opening a chat leaves the current one as it was."""
     client, session = chat
     result(client, "say", "Hi")
     before = result(client, "state")
@@ -190,7 +189,7 @@ def test_a_refused_resume_leaves_the_chat_you_were_in_usable(chat):
     assert result(client, "say", "Still here")["call"]["output_text"]
 
 
-# --- The export sheet (M1, M2)
+# --- The export sheet
 
 
 def exported(client) -> str:
@@ -252,7 +251,7 @@ def test_a_steered_export_names_the_vector_to_send():
 
 
 def test_a_steered_llama_cpp_export_names_the_vector_and_not_the_recompute_step():
-    """v0.4.7 B5: the sheet lists a llama.cpp chat's vector to send, but says to apply it
+    """The sheet lists a llama.cpp chat's vector to send, but says to apply it
     before recomputing only of Transformers replies, as the file's note does."""
     answer = {
         "result": {
@@ -276,7 +275,7 @@ def test_a_steered_llama_cpp_export_names_the_vector_and_not_the_recompute_step(
 
 
 def test_a_vector_path_with_control_characters_shows_them_escaped_with_no_copy():
-    """Security follow-up (batch 3), 5: a vector's path comes from the log, which another
+    """A vector's path comes from the log, which another
     program can write. One holding control or invisible characters (an escape sequence, a
     right-to-left override) shows them as escapes, with no Copy, since a copy wouldn't name
     the file. A plain path keeps its Copy."""
@@ -328,11 +327,11 @@ def test_the_sheet_is_for_this_chat_only(chat):
     assert response.text == "Export this chat first; the file is made when you export it."
 
 
-# --- The tripwire review after C5
+# --- a resent failure, unmarked spans, copied logs, the drawer mid-change, a failed command
 
 
 def test_a_resent_message_that_fails_again_shows_its_own_failure(chat):
-    """Finding 2: after a resume, the line about what differs goes with the next message,
+    """After a resume, the line about what differs goes with the next message,
     sent or failed, so a new failure shows its sentence and Details, not "back in the box"."""
     client, session = chat
     result(client, "say", "Hi")
@@ -352,7 +351,7 @@ def test_a_resent_message_that_fails_again_shows_its_own_failure(chat):
 
 
 def test_spans_without_a_reason_draw_the_prompt_unmarked(chat):
-    """Finding 13: a `message_spans` dict without "unavailable" (a log another program
+    """A `message_spans` dict without "unavailable" (a log another program
     wrote) mustn't answer 500."""
     client, session = chat
     call = result(client, "say", "Hi")["call"]
@@ -364,7 +363,7 @@ def test_spans_without_a_reason_draw_the_prompt_unmarked(chat):
 
 
 def test_the_drawer_marks_a_copied_log_by_its_own_name(chat):
-    """Finding 5a: the open chat is marked by /state's log_id, which a copied log's
+    """The open chat is marked by /state's log_id, which a copied log's
     conversation ID doesn't match."""
     client, session = chat
     result(client, "say", "Hi")
@@ -379,7 +378,7 @@ def test_the_drawer_marks_a_copied_log_by_its_own_name(chat):
 
 @pytest.mark.parametrize("how", ["say", "start"])
 def test_the_drawer_rows_wait_while_the_chat_changes(chat, how):
-    """Finding 5b: while a reply is written or a model starts, the rows and New chat wait,
+    """While a reply is written or a model starts, the rows and New chat wait,
     and say why."""
     import threading
 
@@ -408,7 +407,7 @@ def test_the_drawer_rows_wait_while_the_chat_changes(chat, how):
 
 
 def test_the_export_is_for_the_open_log_not_a_copy_with_its_id(chat):
-    """Finding 6: the sheet and the Download are this start's export of the open log. A
+    """The sheet and the Download are this start's export of the open log. A
     copy of the log has the same conversation ID, but its export wasn't made."""
     client, session = chat
     result(client, "say", "Hi")
@@ -425,7 +424,7 @@ def test_the_export_is_for_the_open_log_not_a_copy_with_its_id(chat):
 
 @pytest.mark.parametrize("view_name", ["chats", "branches"])
 def test_a_command_other_than_a_reply_says_the_command(chat, view_name):
-    """Finding 9: a running command that isn't a reply or a start (an export, a switch)
+    """A running command that isn't a reply or a start (an export, a switch)
     isn't "the reply"."""
     from tests.test_web_thread import held_read
 
@@ -445,7 +444,7 @@ def test_a_command_other_than_a_reply_says_the_command(chat, view_name):
 
 
 def test_a_failed_regenerate_after_a_resume_keeps_what_differs(chat):
-    """Finding 8: only a message (back_to None) uses up the resumed chat's line; a failed
+    """Only a message (back_to None) uses up the resumed chat's line; a failed
     Regenerate or Edit doesn't, since the resumed message is still where it was."""
     client, session = chat
     first = two_chats(client, session)
@@ -455,11 +454,11 @@ def test_a_failed_regenerate_after_a_resume_keeps_what_differs(chat):
     assert result(client, "state")["resume_differ"] is not None
 
 
-# --- The Opus whole-branch review (batch 4)
+# --- dotted log names
 
 
 def test_a_dotted_log_name_opens_by_name_and_chats_rows_say_both_ids(chat):
-    """SHOULD 2 and 6: one rule for a log's name (dots allowed, not first; no separators),
+    """One rule for a log's name (dots allowed, not first; no separators),
     used by /resume and export alike, so a log named chat.v2 opens from the drawer; /chats
     rows give log_id (the file's name, what /resume takes) and conversation_id (the logged
     ID); the drawer compares log_id with /state's log_id."""
@@ -482,18 +481,18 @@ def test_a_dotted_log_name_opens_by_name_and_chats_rows_say_both_ids(chat):
     assert len(current) == 1 and 'data-resume="chat.v2"' in current[0]
 
 
-# --- QA of v0.3.0 (batch 5)
+# --- today's rows show the time, what changed since the last call, unpickable log names
 
 
 def test_today_s_chats_show_the_time_they_started():
-    """QA 7: Today's rows had only the title and profile, so a day of "Name one animal."
-    chats couldn't be told apart. They show the local time the chat started (HH:MM)."""
+    """Today's rows show more than the title and profile, so a day of "Name one animal."
+    chats can be told apart: they show the local time the chat started (HH:MM)."""
     assert web.chat_date("20261114-090500-abcdef", date(2026, 11, 14)) == ("today", "09:05")
     assert web.chat_date("20261114-235959-abcdef", date(2026, 11, 14)) == ("today", "23:59")
 
 
 def test_what_changed_since_the_last_call_says_each_change_old_to_new(chat):
-    """QA 6 (run23): "Changed since its last call (…): client." named a category. Each
+    """A bare "Changed since its last call (…): client." would name only a category. Each
     change reads as Details' "Changed since the call" does: "client · commit OLD → NEW"."""
     import json
 
@@ -515,9 +514,8 @@ def test_what_changed_since_the_last_call_says_each_change_old_to_new(chat):
 
 
 def test_a_log_whose_name_resume_wont_take_is_listed_and_cant_be_picked(chat):
-    """Fix review, batch 6, item 11: a log named so /resume won't take it (".copy", say) is
-    a row by its file name saying why, which can't be picked. The review's mutation (the
-    row offered) survived: no view test drew it."""
+    """A log named so /resume won't take it (".copy", say) is
+    a row by its file name saying why, which can't be picked."""
     client, session = chat
     result(client, "say", "Hi")
     logs = session.logs_dir

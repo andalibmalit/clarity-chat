@@ -132,10 +132,10 @@ def test_a_closed_output_stops_writing_and_the_log_stays_whole(make):
 
 # Every command in the table, in an order that gives each one something to act on. Those in
 # REFUSED answer the text profile with their refusal: /attach alone asks whether the chat
-# can attach before the page's file picker opens (Checkpoint 3, should 5).
+# can attach before the page's file picker opens.
 REFUSED = {
     "attach": "Attaching needs a chat-mode profile; text is in text mode.",
-    "try": "Searching needs a chat-mode profile; text is in text mode.",  # N71 (surface C3)
+    "try": "Searching needs a chat-mode profile; text is in text mode.",
     "vector": "Usage: /vector make NAME PROFILE",  # a make ends the chat: only its refusal here
     "steer": "Usage: /steer NAME DRAFTER TARGET, then the description on the next lines; "
     "or /steer NAME TARGET",  # a click ends the chat too
@@ -416,7 +416,7 @@ def test_chats_and_profiles_run_as_soon_as_they_are_read(make):
 
 
 def test_settings_runs_as_soon_as_it_is_read_while_a_reply_is_written(make):
-    """Review finding 8: --json runs settings at once during a reply, not after it."""
+    """--json runs settings at once during a reply, not after it."""
     session, backend = make()
     chat = JsonChat(session, io.BytesIO(), io.StringIO())
     chat.execute({"command": "profile", "args": "text"})
@@ -437,7 +437,7 @@ def test_settings_runs_as_soon_as_it_is_read_while_a_reply_is_written(make):
 
 
 def test_a_failed_restart_of_the_open_chat_says_its_model_stopped_and_keeps_it(make):
-    """V3Chats C23, through --json: /resume of the open chat whose server stopped, refused,
+    """Through --json: /resume of the open chat whose server stopped, refused,
     gives the backend's sentence alone and `status: stopped`; the chat stays, and /state
     says its model stopped, so a retry can follow."""
     from clarity_chat.backends import BackendError

@@ -1,4 +1,4 @@
-"""The Linux CPU live job's offline parts (notes/plans/ci-live-linux.md): which live tests
+"""The Linux CPU live job's offline parts: which live tests
 need a GPU, and the guard that fails the job when a live test skipped or none ran."""
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ def test_the_placement_checks_and_only_they_carry_the_gpu_marker():
 @pytest.mark.parametrize(
     "mutation",
     [
-        # The checks the CI review (S1, S2) found the marker test let through: each would
+        # The changes the marker test must catch: each would
         # deselect a check that a CPU build can run.
         (
             GPU_TEST,
@@ -147,7 +147,7 @@ def test_the_guard_fails_a_run_with_a_skip_or_no_test(tmp_path, passed, skipped,
 
 
 def test_the_guard_fails_a_run_with_fewer_tests_than_the_job_runs(tmp_path):
-    """The CI review's S2: a module marker that deselects test_live.py leaves one live test
+    """A module marker that deselects test_live.py leaves one live test
     elsewhere, which ran and didn't skip."""
     path = junit(tmp_path, 1, 0)
     message = guard.problem(path, at_least=20)
@@ -157,7 +157,7 @@ def test_the_guard_fails_a_run_with_fewer_tests_than_the_job_runs(tmp_path):
 
 @pytest.mark.parametrize("element", ["failure", "error"])
 def test_the_guard_fails_a_run_with_a_failure_or_an_error(tmp_path, element):
-    """The CI review's C3: in the job pytest's own status fails first, but the guard alone
+    """In the job pytest's own status fails first, but the guard alone
     must not call such a run good."""
     path = junit(tmp_path, 20, 0, failed=element)
     message = guard.problem(path)
@@ -173,10 +173,10 @@ def test_the_guard_passes_a_run_where_every_test_ran(tmp_path, capsys):
 
 
 def test_the_fetch_runs_under_the_install_s_environment():
-    """The sprint audit's C4: install.sh runs Clarity as `env -i HOME PATH "$uv" run …`,
+    """`install.sh` runs Clarity as `env -i HOME PATH "$uv" run …`,
     with a PATH that doesn't hold uv's folder on a fresh Mac. The job's fetch converts
     SmolLM2, so it runs the same way, with a PATH the job first checks has no uv: a bare
-    `uv` (the whole-branch review's M1) then fails in CI."""
+    `uv` then fails in CI."""
     workflow = (REPO / ".github/workflows/tests.yml").read_text(encoding="utf-8")
     job = workflow.split("\n  live-cpu:\n", 1)[1]
     assert "\n      - run: uv run clarity fetch smollm2-135m-instruct\n" not in job

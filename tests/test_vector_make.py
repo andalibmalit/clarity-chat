@@ -1,4 +1,4 @@
-"""V5: `clarity vector make`, end to end on a tiny Llama saved as a project's Transformers
+"""`clarity vector make`, end to end on a tiny Llama saved as a project's Transformers
 weights, read on the CPU: the record, the readout, the snippet and a steered chat with it.
 Every pair here is made up and neutral."""
 
@@ -137,7 +137,7 @@ def test_the_readout_line_by_line(project, chat_tokenizer, capsys):
         LEGEND,
         "These are facts about the pairs, not a score.",
         "",
-        # State 14 (v0.4.7 B5): tiny has a GGUF, so either backend can run the vector.
+        # Tiny has a GGUF, so either backend can run the vector.
         "To try it, add this to a profile of tiny, on either backend, and steering_scale = 1.0 "
         "to its [settings]:",
         "",
@@ -163,7 +163,7 @@ def test_the_readout_line_by_line(project, chat_tokenizer, capsys):
 def test_a_safetensors_route_model_names_only_transformers(
     project, chat_tokenizer, capsys, monkeypatch
 ):
-    """State 24 (v0.4.7 B5): a safetensors-route model has no GGUF, so only the Transformers
+    """A safetensors-route model has no GGUF, so only the Transformers
     backend runs it, and the snippet line says so, as it did before v0.4.7."""
     import dataclasses
 
@@ -219,7 +219,7 @@ def test_one_opening_is_counted_in_the_singular(project, chat_tokenizer, capsys)
 
 
 def test_a_listed_file_makes_a_vector_whose_record_says_list(project, chat_tokenizer, capsys):
-    """K1 (v0.4.9): states 1 and 6, end to end on the tiny Llama."""
+    """A listed pairs file, end to end on the tiny Llama."""
     from tests.test_maker_list import LISTED
 
     (project / "listed.toml").write_text(LISTED, encoding="utf-8", newline="\n")
@@ -360,7 +360,7 @@ def test_the_pairs_path_is_as_given(project, chat_tokenizer, monkeypatch):
     assert record["pairs"]["file"] == "brief.toml"
 
 
-# --- checkpoint 1's fixes: M1, S4, S7 and the lock's wording
+# --- make's checks before the model starts, its files and links, names, and what it prints
 
 
 class Started(Exception):
@@ -386,7 +386,7 @@ def unstarted(root, chat_tokenizer, config=None):
 def test_a_model_type_steering_hasnt_been_checked_on_is_refused_before_the_model_starts(
     root, chat_tokenizer
 ):
-    """M1: make reads the profile unsteered, so the type check steering does on a pinned
+    """Make reads the profile unsteered, so the type check steering does on a pinned
     vector never ran; a Qwen3 profile made a vector every chat would refuse."""
     config = {"model_type": "qwen3", "hidden_size": 8, "num_hidden_layers": 4}
     session = unstarted(root, chat_tokenizer, config)
@@ -404,7 +404,7 @@ def test_a_model_type_steering_hasnt_been_checked_on_is_refused_before_the_model
 
 
 def test_the_profiles_warnings_print_before_the_read(root, chat_tokenizer, capsys):
-    """S4: the warnings a chat on this profile shows when it starts, here on stderr."""
+    """The warnings a chat on this profile shows when it starts, here on stderr."""
     session = unstarted(root, chat_tokenizer)
     profile(root, extra='ctx_size = 256\n[template_kwargs]\ngreting = "hey"')
     with pytest.raises(Started):
@@ -417,7 +417,7 @@ def test_the_profiles_warnings_print_before_the_read(root, chat_tokenizer, capsy
 
 
 def test_a_profile_name_prints_escaped_in_prepares_refusals(root, chat_tokenizer):
-    """S7: a profile's name is its file's name, which can hold any character."""
+    """A profile's name is its file's name, which can hold any character."""
     session = unstarted(root, chat_tokenizer)
     name = profile(
         root,
@@ -431,7 +431,7 @@ def test_a_profile_name_prints_escaped_in_prepares_refusals(root, chat_tokenizer
         'mode = "chat"\nsystem = "Be brief."',
         'mode = "text"\nuser_name = "User"\nassistant_name = "Assistant"',
     )
-    name = profile(root, "text\u202ex", text=text)  # the fix review: the text-mode refusal too
+    name = profile(root, "text\u202ex", text=text)  # the text-mode refusal too
     with pytest.raises(ConfigError) as refused:
         make(session, root / "brief.toml", name)
     assert str(refused.value).startswith("Profile text\\u202ex is in text mode;")
@@ -441,14 +441,14 @@ def test_a_profile_name_prints_escaped_in_prepares_refusals(root, chat_tokenizer
     "text", ['say "hi"', "C:\\new", "rub\x7fout", "a\u202eb", "smile \U0001f600", "tab\there"]
 )
 def test_toml_string_reads_back_as_the_same_text(text):
-    """The fix review: the snippet's escaping, checked against tomllib itself."""
+    """The snippet's escaping, checked against tomllib itself."""
     written = toml_string(text)
     assert written.isascii() and written.isprintable()
     assert tomllib.loads("v = " + written)["v"] == text
 
 
 def test_a_control_token_prints_escaped(root, chat_tokenizer, monkeypatch):
-    """S7: the control token's text comes from the tokenizer's files."""
+    """The control token's text comes from the tokenizer's files."""
     session = unstarted(root, chat_tokenizer)
     profile(root, extra="ctx_size = 256")
     prepared = prepare(session, "hf-chat")
@@ -459,7 +459,7 @@ def test_a_control_token_prints_escaped(root, chat_tokenizer, monkeypatch):
 
 
 def test_the_snippet_writes_any_profile_name_in_ascii(project, chat_tokenizer, capsys):
-    """S7: the snippet's file names the profile; written with TOML's escapes, it prints
+    """The snippet's file names the profile; written with TOML's escapes, it prints
     nothing raw and still reads back as the file's path. json.dumps would write the emoji
     as two surrogates, which TOML refuses."""
     profile(project, "hf\u202echat\U0001f600\x7f", extra="ctx_size = 256")
@@ -484,7 +484,7 @@ def test_the_lock_names_vector_make(root, monkeypatch):
 
 @pytest.mark.parametrize("fails", ["write_text_atomic", "write_bytes_atomic"])
 def test_the_record_is_written_before_the_vector(project, chat_tokenizer, monkeypatch, fails):
-    """Checkpoint 1's S2: no vector without its record. The record's write failing leaves
+    """No vector without its record. The record's write failing leaves
     neither file; the vector's failing leaves the record alone."""
 
     def broken(*args, **kwargs):
@@ -508,7 +508,7 @@ def refused_or_started(session) -> ConfigError | Started:
 
 
 def test_make_reads_with_the_profiles_context_size(root, chat_tokenizer):
-    """S3: a prompt longer than the profile's ctx_size is refused before the model starts."""
+    """A prompt longer than the profile's ctx_size is refused before the model starts."""
     session = unstarted(root, chat_tokenizer)
     profile(root, extra="ctx_size = 16")
     outcome = refused_or_started(session)
@@ -528,7 +528,7 @@ def symlink(link: Path, target: Path) -> None:
 
 
 def test_a_dangling_link_at_the_vectors_name_is_refused_and_left(root, chat_tokenizer, tmp_path):
-    """S8: the check is os.path.lexists, so a link to nothing counts as an existing vector."""
+    """The check is os.path.lexists, so a link to nothing counts as an existing vector."""
     session = unstarted(root, chat_tokenizer)
     profile(root, extra="ctx_size = 256")
     symlink(root / GGUF, tmp_path / "nowhere.gguf")
@@ -538,7 +538,7 @@ def test_a_dangling_link_at_the_vectors_name_is_refused_and_left(root, chat_toke
 
 
 def test_a_link_at_the_records_name_is_replaced_not_followed(project, chat_tokenizer, tmp_path):
-    """S8: the record is written beside its name and renamed over it: a link there is
+    """The record is written beside its name and renamed over it: a link there is
     replaced by the record, and the file it pointed to is untouched."""
     elsewhere = tmp_path / "elsewhere.json"
     elsewhere.write_text("made up\n", encoding="utf-8")
@@ -551,15 +551,15 @@ def test_a_link_at_the_records_name_is_replaced_not_followed(project, chat_token
 def test_the_longest_vector_name_makes_and_one_byte_more_is_refused_before_the_model_starts(
     project, chat_tokenizer
 ):
-    """The whole-branch review's should 5, then the fix review's item 1: the atomic writers
+    """The atomic writers
     first write .NAME.PID.THREAD.tmp, so the limit is 255 bytes less the longest suffix the
     format can take (a 10-digit pid and a 20-digit thread id: 37 bytes), not 255. A name
     that passed a check on the final name failed at the write, after the whole read."""
     longest = profile(project, "a" * 207, extra="ctx_size = 256")  # brief-a….gguf: 218 bytes
     made(project, chat_tokenizer, name=longest)
     assert (project / "local" / "vectors" / f"brief-{longest}.gguf").is_file()
-    # One byte more; and a name counted in bytes, not characters (the second fix review's
-    # should 1): "ж" is 2 bytes, so brief-ж….gguf is 223 bytes in 117 characters.
+    # One byte more; and a name counted in bytes, not characters:
+    # "ж" is 2 bytes, so brief-ж….gguf is 223 bytes in 117 characters.
     for over, size in (("a" * 208, 219), ("ж" * 106, 223)):
         profile(project, over, extra="ctx_size = 256")
         session = session_on(project, chat_tokenizer)
@@ -584,7 +584,7 @@ def test_the_longest_vector_name_makes_and_one_byte_more_is_refused_before_the_m
 
 
 def test_the_writers_write_under_temp_path_and_its_longest_form_bounds_it(tmp_path, monkeypatch):
-    """The fix review's item 1: make's length check holds only if the writers name their
+    """Make's length check holds only if the writers name their
     temporary file as temp_path does, and its longest form is the longest they can write."""
     import os
 
@@ -602,7 +602,7 @@ def test_the_writers_write_under_temp_path_and_its_longest_form_bounds_it(tmp_pa
 
 
 def test_the_model_name_prints_escaped(root, chat_tokenizer, monkeypatch, capsys):
-    """The whole-branch review's low note: a model's name is a models.toml key, which can
+    """A model's name is a models.toml key, which can
     hold any character."""
     import dataclasses
 
@@ -626,7 +626,7 @@ def test_the_model_name_prints_escaped(root, chat_tokenizer, monkeypatch, capsys
 
 
 def test_a_config_json_nested_too_deeply_is_refused(tmp_path):
-    """The whole-branch review's should 7: json.loads raises RecursionError for a deep
+    """json.loads raises RecursionError for a deep
     enough file (Python 3.13 parses 2,000 deep and refuses 10,000)."""
     from clarity_chat.session import model_config
 
@@ -649,7 +649,7 @@ def test_a_config_json_that_isnt_an_object_is_refused(tmp_path):
 
 
 def test_olmo3s_vector_names_olmo3(root, chat_tokenizer):
-    """Mutation 17: the record's model_hint and the file's are the model's type."""
+    """The record's model_hint and the file's are the model's type."""
     pytest.importorskip("torch")
     import transformers
 

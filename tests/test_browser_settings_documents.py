@@ -1,6 +1,6 @@
-"""v0.4.4 B2: the Settings panel's Documents group in a real browser: a budget changed,
+"""The Settings panel's Documents group in a real browser: a budget changed,
 refused and reset; the method's buttons, the minimum row going and coming back with it, and
-O1's words under the row when meaning is chosen without bge-m3; Reset all leaving the size.
+the note under the row when meaning is chosen without bge-m3; Reset all leaving the size.
 The rows' drawing (origins, help, bases after a resume, waiting) is tested offline in
 tests/test_web_settings_documents.py. FakeEmbedder stands in for bge-m3. Made-up text only.
 
@@ -65,7 +65,7 @@ def test_a_budget_refused_changed_and_back(clarity, page):
         "Not applied: the next reply still uses 1,500 (default)."
     )
     assert page.input_value("#set-budget") == "0"
-    assert page.get_attribute("#set-budget", "aria-invalid") == "true"  # mutation, review
+    assert page.get_attribute("#set-budget", "aria-invalid") == "true"
     page.fill("#set-budget", "800")
     page.press("#set-budget", "Enter")
     page.wait_for_selector("[data-setting=budget] .tag:has-text('chat')")
@@ -91,7 +91,7 @@ def test_the_method_s_buttons_and_the_minimum_row(clarity, page):
     assert page.text_content("[data-setting=search_method] [data-set=search_method]") == (
         "Back to meaning (profile)"
     )
-    # Meaning again, now without bge-m3: O1's words under the row (state 12).
+    # Meaning again, now without bge-m3: the note under the row.
     fake.is_fetched = False
     page.click("[data-set='search_method meaning']")
     page.wait_for_selector("[data-setting=min_similarity]")
@@ -119,7 +119,7 @@ def test_reset_all_leaves_the_size(clarity, page):
     assert settings["ctx_size"]["value"] == 16384
 
 
-# --- The whole-branch review: should 1 and the page mutations that survived
+# --- what clears a refusal and the missing-embedder note: closing Settings, a new chat, Reset all
 
 
 def refuse_budget(page) -> None:
@@ -129,7 +129,7 @@ def refuse_budget(page) -> None:
 
 
 def meaning_without_bge_m3(page, fake) -> None:
-    """O1's words under the method row (state 12)."""
+    """Chooses meaning with bge-m3 missing, so the note shows under the method row."""
     page.click("[data-set='search_method words']")
     page.wait_for_selector("[data-setting=min_similarity]", state="detached")
     fake.is_fetched = False
@@ -151,7 +151,7 @@ def test_closing_settings_forgets_a_refusal_and_the_missing_embedder(clarity, pa
 
 
 def test_a_new_chat_draws_settings_without_the_last_chat_s_refusal(clarity, page):
-    """Should 1: a refusal and O1's words belong to the chat they came from; Settings stays
+    """A refusal and the missing-embedder note belong to the chat they came from; Settings stays
     open across a new chat and is drawn again for it."""
     redirect, fake = clarity
     open_documents(page, redirect)
@@ -169,7 +169,7 @@ def test_a_new_chat_draws_settings_without_the_last_chat_s_refusal(clarity, page
 
 
 def test_reset_all_forgets_the_missing_embedder(clarity, page):
-    """Mutation: Reset all starts with no O1 words; only its own /set can bring them back."""
+    """Reset all clears the missing-embedder note; only its own /set can bring it back."""
     redirect, fake = clarity
     open_documents(page, redirect)
     meaning_without_bge_m3(page, fake)

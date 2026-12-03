@@ -1,8 +1,8 @@
 """The terminal QA driver's guard on v0.3.2's document library: `clarity document add FILE`
 and `/documents add PATH [NAME]` read a file, and the driver runs Clarity outside the
-sandbox, so the path must name a file in the scratch root, judged as /attach's is (v0.3.2,
-the QA-driver lane). `/documents add` reads `PATH NAME` whole when that exists, and
-otherwise splits off the last word as the name: both readings are judged."""
+sandbox, so the path must name a file in the scratch root, judged as /attach's is.
+`/documents add` reads `PATH NAME` whole when that exists, and otherwise splits off the last
+word as the name: both readings are judged."""
 
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def test_documents_steps_inside_the_root_pass_as_written(root):
     assert qa.parse_steps(steps(root, line), json_mode=True, root=root) == [line]
 
 
-# --- the v0.3.2 driver review's could 1: each reading pinned on its own
+# --- each reading pinned on its own
 
 
 def test_a_link_whose_name_holds_a_space_is_judged_whole(root, tmp_path):

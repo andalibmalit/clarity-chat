@@ -1,4 +1,4 @@
-"""B1 (v0.3.2): the profile's [documents] keys (search, budget, placement), /search and its
+"""The profile's [documents] keys (search, budget, placement), /search and its
 `search` record, /documents, and /state's `searching`. Made-up documents, a scratch root."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 
-NONE: dict = {}  # a ready document's entry holds no counts (cut 5)
+NONE: dict = {}  # a ready document's entry holds no counts
 GLOSSARY = b"## Wren\nA small brown bird.\n\n## Dipper\nIt walks under water.\n"
 
 
@@ -91,7 +91,7 @@ def test_the_profile_s_list_budget_and_placement(root, chat_tokenizer):
     assert run(c, "search") == {
         "searching": [{"name": "glossary", "state": "ready", **NONE}],
         "origin": "profile",
-        "method": "words",  # v0.4.1, and warnings (B1)
+        "method": "words",  # v0.4.1, and warnings
         "warnings": [],
     }
     assert session.budget() == (900, "profile")
@@ -122,7 +122,7 @@ def test_search_sets_the_list_and_logs_the_whole_set(root, chat_tokenizer):
             {"name": "notes", "state": "ready", **NONE},
         ],
         "origin": "chat",
-        "method": "words",  # v0.4.1, and warnings (B1)
+        "method": "words",  # v0.4.1, and warnings
         "warnings": [],
     }
     run(c, "search notes")
@@ -162,14 +162,14 @@ def test_search_is_resumed_and_a_log_without_a_record_searches_the_profile_s(roo
     assert run(c, "search") == {
         "searching": [{"name": "glossary", "state": "ready", **NONE}],
         "origin": "profile",
-        "method": "words",  # v0.4.1, and warnings (B1)
+        "method": "words",  # v0.4.1, and warnings
         "warnings": [],
     }
     session.resume(second)
     assert run(c, "search") == {
         "searching": [{"name": "notes", "state": "ready", **NONE}],
         "origin": "chat",
-        "method": "words",  # v0.4.1, and warnings (B1)
+        "method": "words",  # v0.4.1, and warnings
         "warnings": [],
     }
 
@@ -229,7 +229,7 @@ def test_documents_lists_adds_and_replaces_and_says_where_it_writes(root, chat_t
     named = run(c, f"documents add {path} herons")
     assert named["added"]["name"] == "herons"
     events.clear()
-    assert run(c, f"documents add {path}", events.append)["replaced"] is True  # cut 1
+    assert run(c, f"documents add {path}", events.append)["replaced"] is True
     assert events[-1] == {"event": "writing", "folder": "local/documents/birds", "replacing": True}
 
 
@@ -259,7 +259,7 @@ def test_documents_needs_no_chat(root, chat_tokenizer):
     assert len(Commands(session).run("documents", "", quiet)["documents"]) == 2
 
 
-# --- the attach sheet's room when the chat searches (S1)
+# --- the attach sheet's room when the chat searches
 
 
 def test_a_searching_chat_s_check_sets_the_budget_aside(root, chat_tokenizer, tmp_path):
@@ -292,7 +292,7 @@ def test_the_search_record_reads_as_json(root, chat_tokenizer):
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
 def test_a_linked_document_is_refused_by_search_and_a_start(root, chat_tokenizer, tmp_path):
-    """Checkpoint 1's M1, re-checked against B1 (rule 13): /search and a profile's list
+    """/search and a profile's list
     meet the library's refusal of a linked folder, never the folder behind it."""
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -307,7 +307,7 @@ def test_a_linked_document_is_refused_by_search_and_a_start(root, chat_tokenizer
     assert list(elsewhere.iterdir()) == []
 
 
-# --- Checkpoint 1's S8: the refusal's suggested start, in a searching chat
+# --- The refusal's suggested start, in a searching chat
 
 
 def test_a_searching_chat_s_refusal_suggests_a_start_that_leaves_the_budget(

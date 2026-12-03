@@ -1,4 +1,4 @@
-"""V1 (v0.4.9): `make` as a function. It returns what it made, takes a progress callback and a
+"""`make` as a function. It returns what it made, takes a progress callback and a
 cancel, and holds no model; the CLI prints the readout's lines from the result. Every pair
 here is made up and neutral."""
 
@@ -14,7 +14,7 @@ from clarity_chat.profiles import ConfigError
 from tests import test_vector_make
 from tests.test_vector_make import GGUF, RECORD, session_on
 
-project = test_vector_make.project  # the tiny Llama's project, as V5's tests use it
+project = test_vector_make.project  # the tiny Llama's project, as test_vector_make uses it
 
 STATE_29 = {"vector", "pairs", "readout", "record", "seconds", "first_pair", "snippet"}
 STATE_29 |= {"unsteered", "ended"}

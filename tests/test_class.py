@@ -1,12 +1,12 @@
-"""The class tests (sprint rule 13; v0.3.2's plan, "Class tests"): each guards a class of
-defect rather than one case, and each later item adds its rows.
+"""The class tests: each guards a class of defect rather than one case, and each new feature
+adds its rows.
 
-- T1, missing fields: a machine-readable copy of the plan's Shapes table. A log missing any
+- Missing fields: a machine-readable table (SHAPES) of each record's fields. A log missing any
   field in it is refused by resume and export with `logs.unreadable`'s sentence, and every
   read and view of a chat holding such a turn answers rather than stopping the session.
-- T2, no terminal command in a page sentence: every sentence the page can show is scanned
+- No terminal command in a page sentence: every sentence the page can show is scanned
   for a slash command, `clarity …` or a `--flag`.
-- T3, accepted and logged means resumable, exportable, replayable: for each command that
+- Accepted and logged means resumable, exportable, replayable: for each command that
   writes a record, a scripted chat resumes with an identical render, exports, and replays
   each completed call Identical.
 
@@ -46,13 +46,13 @@ def quiet(event: dict) -> None:
     pass
 
 
-# --- T1: missing fields, from the Shapes table
+# --- missing fields, from the Shapes table
 
-# The plan's Shapes table, as data: for each record kind, where each field sits. A path is
-# the keys and list indexes from the record to the field. v0.3.1's attachment fields are
-# the first rows (its 21-case sweep); v0.3.2's `found` and `search` record join them. A
+# Each record's fields, as data: for each record kind, where each field sits. A path is
+# the keys and list indexes from the record to the field. The attachment fields are
+# the first rows; the `found` and `search` records join them. A
 # call's `message_spans` `added` part entries have no row: resume doesn't read spans, and
-# export refuses a log missing one (part 1's whole-branch C11).
+# export refuses a log missing one.
 SHAPES: dict[str, list[tuple[Any, ...]]] = {
     "turn": [  # `attachments` itself is optional: a turn without it had none (old logs)
         ("framing",),
@@ -80,10 +80,10 @@ SHAPES: dict[str, list[tuple[Any, ...]]] = {
             )  # fmt: skip
         ),
     ],
-    "search": [("documents",)],  # v0.3.2 B1
-    "settings": [("label_set",)],  # v0.4.8 S1: a `/set label_set` record's snapshot
+    "search": [("documents",)],
+    "settings": [("label_set",)],  # a `/set label_set` record's snapshot
 }
-FOUND_KEYS: dict[str, set[str]] = {  # the Shapes table's `found` (Checkpoint 1's S9)
+FOUND_KEYS: dict[str, set[str]] = {  # the keys of a turn's `found`
     "found": {
         "method", "searched_for", "words", "ignored", "documents", "engine",
         "considered", "budget", "budget_origin", "parts", "left_out", "matched", "tokens",
@@ -98,7 +98,7 @@ FOUND_KEYS: dict[str, set[str]] = {  # the Shapes table's `found` (Checkpoint 1'
     },
     "left_out": {"id", "rank", "score", "why"},
 }  # fmt: skip
-FOUND_ROWS = [  # v0.3.2 B2: the turn's `found`, from FOUND_SHAPE below
+FOUND_ROWS = [  # the turn's `found`, from FOUND_SHAPE below
     ("turn", path)
     for path in [
         *(("found", key) for key in sorted(FOUND_KEYS["found"])),
@@ -230,13 +230,13 @@ def test_t1_every_read_and_view_answers_when_a_field_is_missing(page_chat, kind,
 
 @pytest.mark.parametrize(("kind", "path"), FOUND_ROWS, ids=lambda v: str(v))
 def test_t1_every_read_and_view_answers_when_a_found_field_is_missing(page_chat, kind, path):
-    """The same sweep over a searched turn's `found` (Checkpoint 2's S9), before C3's views
-    read it: taken out in memory, each read and view answers or refuses."""
+    """The same sweep over a searched turn's `found`: with a field taken out in memory, each read
+    and view answers or refuses."""
     client, session = page_chat
     reading._last = None
     library_add(session.root, b"## Wren\nA made-up bird.\n", "birds.md")
     session.set_search(["birds"])
-    set_budget = command(client, "set", "budget 800").json()  # v0.4.4 B1: the chat's budget
+    set_budget = command(client, "set", "budget 800").json()  # the chat's budget
     assert set_budget.get("result", {}).get("setting") == {"value": 800, "origin": "chat"}, (
         set_budget
     )
@@ -260,14 +260,14 @@ def test_t1_every_read_and_view_answers_when_a_found_field_is_missing(page_chat,
         if response.status_code not in (200, 503):
             stopped.append((view, response.status_code, response.text[:200]))
     assert stopped == []
-    # T1's rule: /state answers with a result, or a refusal with a sentence; never an
-    # empty answer, and never the session stopping (the runner's report on 1367abb).
+    # /state answers with a result, or a refusal with a sentence; never an
+    # empty answer, and never the session stopping.
     answer = command(client, "state").json()
     assert not answer.get("stopped"), answer
     assert answer.get("result") or str(answer.get("error") or "").strip(), answer
 
 
-# T1 for a meaning found (v0.4.1 A3, the Shapes table): each top-level field, each part's,
+# The same for a meaning found (the Shapes table): each top-level field, each part's,
 # each document's and the query's, taken out; `engine` checked as one value (a leaf changed
 # breaks its setup hash); and a field of the other method's found, put in.
 MEANING_FOUND_KEYS: dict[str, set[str]] = {
@@ -377,7 +377,7 @@ def test_t1_a_words_found_holding_a_query_is_refused(chat_mode_session, tmp_path
     refused_by_resume_and_export(session, log, holding_a_query)
 
 
-# --- T2: no terminal command in a page sentence
+# --- no terminal command in a page sentence
 
 COMMAND = re.compile(r"(?:^|[\s(\"'“‘`])(/[a-z][a-z_]*\b|clarity [a-z]+\b|--[a-z][a-z-]*)")
 
@@ -547,7 +547,7 @@ def refusals() -> list[tuple[str, int, str]]:
         if path.name in ("cli.py", "batch.py") and path.parent == SRC:
             continue  # the terminal's own output
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            # A command's usage line, raised by needs() (the C1 tripwire review's must 1):
+            # A command's usage line, raised by needs():
             # a view that sends an empty argument would show it.
             if (
                 isinstance(node, ast.Call)
@@ -583,7 +583,7 @@ def page_sentences() -> list[tuple[str, str]]:
     sentences += [
         (f"{name}:{line}", text) for name, line, text in refusals() if text not in TERMINAL_ONLY
     ]
-    # Meaning search's refusals in the page's words (v0.4.1 C1): problem_words returns them,
+    # Meaning search's refusals in the page's words: problem_words returns them,
     # so no raise holds them. The terminal's fetch sentence is the terminal's only.
     sentences += [
         (f"problem_words[{p['state']}]", problem_words(p, terminal=False, where="chat", at_send=a))
@@ -631,7 +631,7 @@ def test_t2_each_terminal_only_refusal_is_still_raised():
     assert sorted(set(TERMINAL_ONLY) - raised) == []
 
 
-# --- T3: accepted and logged means resumable, exportable, replayable
+# --- accepted and logged means resumable, exportable, replayable
 
 
 def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> None:
@@ -659,14 +659,14 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
         run("say What's in it?")
         run(f"attach {path} lines 2-2")
         run("say And the second line?")
-    elif name == "search":  # v0.3.2 B1
+    elif name == "search":
         run(f"documents add {path} notes")
         run("search notes")
-        sent = run("say Tell me about line one")["call"]  # a part goes in (whole-branch S3)
+        sent = run("say Tell me about line one")["call"]  # a part goes in
         assert '<part document="notes">' in sent["prompt_text"]
         run("search none")
         run("say Without it?")
-    elif name == "meaning":  # v0.4.1 A3: a chat searching by meaning, FakeEmbedder's
+    elif name == "meaning":  # a chat searching by meaning, FakeEmbedder's
         from tests.test_meaning import GLOSSARY, MEANING, profile
 
         profile(c.session.root, "meaning", MEANING)
@@ -676,7 +676,7 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
         assert c.session.conversation.search_method == "meaning"
         sent = run("say How do leaves turn light into sugar?")["call"]
         assert '<part document="notes"' in sent["prompt_text"]
-    elif name == "set search":  # v0.4.4 B1: the chat keys, then a message by each method
+    elif name == "set search":  # the chat keys, then a message by each method
         from tests.test_meaning import GLOSSARY, MEANING, profile, raised
 
         profile(c.session.root, "meaning", MEANING)
@@ -688,13 +688,13 @@ def write_chat(name: str, c: Commands, backend: FakeBackend, tmp_path: Path) -> 
         run("say How do leaves turn light into sugar?")
         run("set search_method meaning")
         run("say Why does rock wear away?")
-    elif name == "set ctx_size":  # v0.4.4 B3a: calls at two sizes, the size set back
+    elif name == "set ctx_size":  # calls at two sizes, the size set back
         run("set ctx_size 4096")
         run("say At the smaller size?")
         run("set ctx_size")
         run("say And back?")
         assert backend.ctx_sizes == [8192, 4096, 8192], backend.ctx_sizes
-    elif name == "set label_set":  # v0.4.8 S1: a set, a reply, the reset, a reply
+    elif name == "set label_set":  # a set, a reply, the reset, a reply
         (c.session.root / "local").mkdir(exist_ok=True)
         labels = '[weather]\nsunny = "Made up."\ncloudy = ""\n'
         (c.session.root / "local" / "labels.toml").write_text(labels, encoding="utf-8")
@@ -739,14 +739,14 @@ def test_t3_a_chat_that_uses_it_resumes_exports_and_replays(
     exported = export_log(session, log)["path"]
     assert exported
     assert export_chat(session, log)["path"]
-    if name == "meaning":  # each row's found names its method (the whole-branch review's #10)
+    if name == "meaning":  # each row's found names its method
         rows = [
             json.loads(line) for line in Path(exported).read_text(encoding="utf-8").splitlines()
         ]
         assert {f["method"] for row in rows for f in row.get("found") or []} == {"meaning"}
     calls = [r for r in read_records(log) if r["type"] == "call" and r.get("turn_id")]
     assert calls
-    if name == "set ctx_size":  # set back, so resumed at the logged size (decision 11)
+    if name == "set ctx_size":  # set back, so resumed at the logged size
         assert session.conversation is not None
         assert session.conversation.ctx_size.to_json() == {"value": 8192, "origin": "log"}
         assert [call["n_ctx"] for call in calls] == [8192, 4096, 8192]
@@ -763,7 +763,7 @@ def test_t3_a_chat_that_uses_it_resumes_exports_and_replays(
         assert fresh.replay(log, call["call_id"])["identical"], (name, call["call_id"])
 
 
-# --- The Shapes table's `found` (Checkpoint 1's S9): what a search adds to a turn
+# --- a turn's `found`: what a search adds to a turn
 
 FOUND_SHAPE = FOUND_KEYS
 

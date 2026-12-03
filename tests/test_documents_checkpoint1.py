@@ -1,5 +1,6 @@
-"""v0.3.2 Checkpoint 1's shoulds and coulds (notes/research/reviews/v032-checkpoint-1.md, as
-the main session ruled them in the status file). Scratch roots, made-up documents."""
+"""Document search edge cases: contraction fragments, manifest types, failed writes, duplicate
+text, Details' rows, the fill's limits, build IDs, reasons and placement. Scratch roots, made-up
+documents."""
 
 from __future__ import annotations
 
@@ -52,7 +53,7 @@ def answer(act) -> str:
         return f"{type(e).__name__}"
 
 
-# --- S1: contraction fragments are common words
+# --- contraction fragments are common words
 
 
 def test_contraction_fragments_aren_t_searched_for():
@@ -63,7 +64,7 @@ def test_contraction_fragments_aren_t_searched_for():
     assert {"don", "re", "ll", "ve", "isn", "won", "doesn"} <= set(ignored)
 
 
-# --- S4: the manifest's types, and no path in a sentence
+# --- the manifest's types, and no path in a sentence
 
 
 @pytest.mark.parametrize(
@@ -101,7 +102,7 @@ def test_a_manifest_that_can_t_be_opened_says_why_without_a_path(root, tmp_path)
     assert str(root) not in said and "/" not in said.split("(")[1].split(")")[0]
 
 
-# --- S5: a write that fails is a refusal
+# --- a write that fails is a refusal
 
 
 def test_a_write_that_fails_is_a_refusal_without_a_path(root, tmp_path, monkeypatch):
@@ -120,7 +121,7 @@ def test_a_write_that_fails_is_a_refusal_without_a_path(root, tmp_path, monkeypa
     assert str(root) not in said
 
 
-# --- S6: one message never adds the same text twice
+# --- one message never adds the same text twice
 
 
 def test_a_paragraph_two_documents_share_is_added_once():
@@ -142,7 +143,7 @@ def test_a_paragraph_two_documents_share_is_added_once():
     ]
 
 
-# --- S7: Details' Attachments row and a part's `added` entry
+# --- Details' Attachments row and a part's `added` entry
 
 
 def test_a_part_s_added_entry_adds_no_attachments_row():
@@ -163,7 +164,7 @@ def test_a_part_s_added_entry_adds_no_attachments_row():
     assert [r["what"] for r in rows] == ["Framing line"]
 
 
-# --- S8: tests that can fail
+# --- the fill's order, an exact fit, and the lists' limits
 
 
 def sized(sizes: list[int]) -> dict:
@@ -205,7 +206,7 @@ def test_sixty_word_sentences_pack_to_two_hundred_and_forty():
     assert [p["words"] for p in cut_parts(text, "notes.md")] == [240, 240, 120]
 
 
-# --- C1: load reads the manifest once, so its build ID is the one it read
+# --- load reads the manifest once, so its build ID is the one it read
 
 
 def test_load_s_build_id_is_the_parts_it_read(root, tmp_path, monkeypatch):
@@ -228,7 +229,7 @@ def test_load_s_build_id_is_the_parts_it_read(root, tmp_path, monkeypatch):
     assert loaded.build_id == hashlib.sha256(data).hexdigest()
 
 
-# --- C2: reasons only for the considered matches
+# --- reasons only for the considered matches
 
 
 def test_reasons_are_found_for_the_considered_matches_only():
@@ -238,7 +239,7 @@ def test_reasons_are_found_for_the_considered_matches_only():
     assert all(m["title_words"] == [] and m["words"] == [] for m in found["matches"][8:])
 
 
-# --- C4: an unknown placement is refused, not sent as start
+# --- an unknown placement is refused, not sent as start
 
 
 def test_an_unknown_placement_raises():
@@ -246,7 +247,7 @@ def test_an_unknown_placement_raises():
         content("Q", [Attached("n.md", "x\n", None)], FRAMING, [], "middle")
 
 
-# --- "For B1 and B2": a turn at placement "end" reads back
+# --- a turn at placement "end" reads back
 
 
 def test_a_turn_at_placement_end_is_read_back():

@@ -1,8 +1,7 @@
-"""The shell's views (v0.3.0 item C1), offline: the picker and the composer row, the first
+"""The shell's views, offline: the picker and the composer row, the first
 screen and a model starting, About, and Quit.
 
-Each value a view shows is checked against what the command table returns for it, as the data
-walk names it (notes/plans/v030-data-walk.md, V3Start and V3Picker).
+Each value a view shows is checked against what the command table returns for it.
 """
 
 from __future__ import annotations
@@ -77,7 +76,7 @@ def rows(fragment: str) -> list[str]:
     return [html.unescape(name) for name in re.findall(r'data-profile="([^"]*)"', fragment)]
 
 
-# --- the picker and the composer row (V3Picker, V3Start B1)
+# --- the picker and the composer row
 
 
 def test_the_picker_lists_every_profile_grouped_by_model_with_fetched_models_first(server):
@@ -116,7 +115,7 @@ def test_models_with_a_fetched_profile_come_first_whatever_the_names(server):
 
 
 def test_the_picker_escapes_a_description(server):
-    """B5's fixture, for the picker: a description holding markup is shown as text."""
+    """A description holding markup is shown as text."""
     client, session, _ = server
     add_profiles(session.root)
     fragment = get_view(client, "picker")
@@ -206,7 +205,7 @@ def test_under_80_percent_the_figure_isnt_a_warning(small):
 
 
 def test_after_a_message_that_doesnt_fit_the_figure_is_the_reply_s(small):
-    """The data walk: a call refused for its size isn't counted; the head reply's is (the
+    """A call refused for its size isn't counted; the head reply's is (the
     last reply, not the first)."""
     client = small
     command(client, "say", "Hi")
@@ -254,7 +253,7 @@ def test_while_a_model_starts_the_picker_waits_and_says_why(server):
 
 
 def test_the_context_figure_stays_while_a_reply_is_written(server):
-    """Checkpoint 3 (owner's decision): boards E1 and E2 draw the figure during a reply."""
+    """The figure is drawn during a reply."""
     client, session, _ = server
     command(client, "profile", "text")
     command(client, "say", "Hi")
@@ -310,10 +309,10 @@ def test_while_a_reply_is_written_the_picker_waits_and_says_why(server):
     finally:
         thread.join(10)
     assert 'aria-disabled="true"' in fragment and "Waits until the reply is done." in fragment
-    assert ">Settings<" in fragment  # Settings still opens (decision 5)
+    assert ">Settings<" in fragment  # Settings still opens
 
 
-# --- the first screen and a model starting (V3Start B1, B2, B5, B6)
+# --- the first screen and a model starting
 
 
 def test_with_no_chat_and_no_chats_the_thread_is_empty(server):
@@ -382,7 +381,7 @@ def test_a_start_warning_shows_whole_and_escaped(server):
     [
         (None, 0.0, None),
         ({"file": "v.gguf"}, 0.5, "steered ×0.5"),
-        ({"file": "v.gguf"}, 1.0, "steered ×1.0"),  # Checkpoint 4, finding 11: as Python writes it
+        ({"file": "v.gguf"}, 1.0, "steered ×1.0"),  # as Python writes it
         ({"file": "v.gguf"}, 0.0, "not steered"),
     ],
 )
@@ -391,7 +390,7 @@ def test_the_steering_words_on_a_new_chat(steering, scale, words):
     assert web.steering_words(settings) == words
 
 
-# --- About and Quit (V3Picker C7, V3Start A6)
+# --- About and Quit
 
 
 def test_about_shows_the_version_and_commits_from_state(server):

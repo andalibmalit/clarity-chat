@@ -1,5 +1,5 @@
-"""v0.4.7 R: `route = "safetensors"` fetches a model's official weights without converting
-them, for the Transformers backend (decision 9; states 16 to 23, 25 and 26). The download is
+"""`route = "safetensors"` fetches a model's official weights without converting
+them, for the Transformers backend. The download is
 a fake over a made-up folder, as the other fetch tests use; the chat at the end runs a tiny
 Llama on the CPU. Made-up text and bytes only."""
 
@@ -175,7 +175,7 @@ def recorded(root: Path, folder: Path, files: dict[str, bytes] = FILES, **change
     return entry
 
 
-# --- models.toml (state 23) -----------------------------------------------------------------
+# --- models.toml ----------------------------------------------------------------------------
 
 
 def test_the_entry_loads_from_models_toml_and_from_local_models_toml(root):
@@ -220,7 +220,7 @@ def test_another_route_s_sentence_names_the_three_routes(root):
         read_models(root / "models.toml")
 
 
-# --- the fetch (states 16 to 18) ------------------------------------------------------------
+# --- the fetch ------------------------------------------------------------------------------
 
 
 def test_the_fetch_downloads_the_source_patterns_and_converts_nothing(official, monkeypatch):
@@ -335,9 +335,9 @@ def test_state_18_a_download_like_the_shipped_lock_s_is_recorded(official):
     assert "official" in local_lock(root)
 
 
-# Each malformed shape of a lock entry's source_files (state 26), as a change to the entry.
+# Each malformed shape of a lock entry's source_files, as a change to the entry.
 def outside(name: str):
-    """Checkpoint 1, finding 9: a `file` that names a path outside the snapshot, given to
+    """A `file` that names a path outside the snapshot, given to
     an item other than the weights, so only the new rule can refuse it."""
 
     def change(entry: dict) -> None:
@@ -399,7 +399,7 @@ def test_clarity_fetch_says_what_it_fetched(official, capsys):
     ), out.out
 
 
-# --- the Transformers side (states 22, 25 and 26) -------------------------------------------
+# --- the Transformers side ------------------------------------------------------------------
 
 
 def test_source_weights_gives_the_folder(official):
@@ -473,7 +473,7 @@ def test_state_26_not_22_for_an_entry_with_no_source_dir(official):
 
 
 def test_the_transformers_load_takes_safetensors_only(tmp_path, monkeypatch):
-    """M1: with use_safetensors=True, a folder with no model.safetensors or its index can't
+    """With use_safetensors=True, a folder with no model.safetensors or its index can't
     fall back to a pytorch_model.bin that was never listed or hashed."""
     pytest.importorskip("torch")
     from transformers import AutoModelForCausalLM
@@ -499,7 +499,7 @@ def test_the_transformers_load_takes_safetensors_only(tmp_path, monkeypatch):
     assert loads[0].get("use_safetensors") is True, loads[0]
 
 
-# --- what reads a GGUF (state 20) -----------------------------------------------------------
+# --- what reads a GGUF ----------------------------------------------------------------------
 
 READERS = {
     "weights_path": weights_path,
@@ -517,7 +517,7 @@ def test_state_20_each_gguf_reader_refuses_in_words(official, reader):
     assert str(refused.value) == STATE_20
 
 
-# --- profiles (state 19) --------------------------------------------------------------------
+# --- profiles -------------------------------------------------------------------------------
 
 
 def official_profiles(root: Path) -> None:
@@ -571,7 +571,7 @@ def test_state_25_the_profile_list_says_not_fetched(official):
     assert (hf["error"], hf["fetched"]) == (None, False)
 
 
-# --- clarity verify (state 21) --------------------------------------------------------------
+# --- clarity verify -------------------------------------------------------------------------
 
 
 def test_verify_re_hashes_each_listed_file(official):
@@ -599,7 +599,7 @@ def test_verify_with_no_names_goes_on_to_the_next_model(official, capsys):
     assert "FAIL  official: " in out and "  tiny: " in out
 
 
-# --- clarity replay picks an entry (decision 9) ---------------------------------------------
+# --- clarity replay picks an entry ----------------------------------------------------------
 
 TINY = {
     "repo": "test/tiny",
@@ -644,7 +644,7 @@ def test_refresh_lock_copies_a_safetensors_entry(official, capsys):
 @pytest.mark.parametrize("where", ["source_dir", "source_files"])
 def test_refresh_lock_refuses_an_absolute_path(official, capsys, where):
     """A source_dir outside the home folder (today's refusal), or an absolute name in a
-    hand-edited source_files (C6): this computer's layout stays out of the shipped lock."""
+    hand-edited source_files: this computer's layout stays out of the shipped lock."""
     root = official.root
     files = {**FILES, "/made/up/x.json": b"{}"} if where == "source_files" else FILES
     folder = HUB if where == "source_files" else "/made/up/hub"

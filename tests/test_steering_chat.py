@@ -1,5 +1,4 @@
-"""The chat keeps its steering in force on llama.cpp (v0.4.7 B4; decisions 5 and 10; states
-3 to 3c, 10a and 10b).
+"""The chat keeps its steering in force on llama.cpp.
 
 llama.cpp adds a vector when the model starts, so a llama.cpp call runs only on a server
 started with exactly its steering: a new strength starts the model again, a resume and a
@@ -91,7 +90,7 @@ def say(c: Commands, text: str = "Hi") -> dict[str, Any]:
     return out["call"]
 
 
-# --- /set steering_scale (decision 5; states 3 to 3c) ----------------------------------
+# --- /set steering_scale ---------------------------------------------------------------
 
 
 def test_a_new_strength_starts_the_model_again_and_the_chat_keeps_its_turns(chat):
@@ -131,7 +130,7 @@ def test_on_transformers_a_new_strength_starts_nothing_and_says_nothing(root, ti
 def test_on_transformers_a_start_that_fails_after_a_new_strength_keeps_the_chat(
     root, tiny_tokenizer, command
 ):
-    """Review finding 7: on Transformers the strength isn't part of the start, so a failed
+    """On Transformers the strength isn't part of the start, so a failed
     /new on the same profile, or a replay of a call made at the profile's strength, is the
     chat's own start: the chat stays, its model stopped, as without the /set."""
     from tests.fakes import FakeBackend
@@ -213,7 +212,7 @@ def test_a_new_strength_that_cant_start_leaves_the_old_one_running(chat):
     c, seen = chat
     c.run("profile", "steered", quiet)
     say(c)
-    seen["cvec"] = "fails"  # the new start's log shows no vector (state 11) ...
+    seen["cvec"] = "fails"  # the new start's log shows no vector ...
     seen["during_start"] = lambda: seen.update(cvec="loads", during_start=None)  # ... once
     events: list[dict] = []
     refused = raised(lambda: c.run("set", "steering_scale 2.0", events.append))
@@ -229,7 +228,7 @@ def test_a_new_strength_that_cant_start_leaves_the_old_one_running(chat):
 
 
 def test_reset_all_with_a_changed_strength_starts_the_model_once(chat):
-    """Decision 10: the page's Reset all is one /set per changed setting, Strength kept."""
+    """The page's Reset all is one /set per changed setting, Strength kept."""
     c, seen = chat
     c.run("profile", "steered", quiet)
     for args in ("temperature 0.5", "steering_scale 2.0", "top_k 5"):
@@ -266,7 +265,7 @@ def test_a_resume_starts_at_the_chat_s_last_strength(chat):
     assert each_call_ran_on_its_server(path) == 3
 
 
-# --- replay in a chat (decision 5; states 10a and 10b) ---------------------------------
+# --- replay in a chat ------------------------------------------------------------------
 
 
 def test_a_replay_at_another_strength_says_which_to_set_and_sends_nothing(chat):
@@ -323,7 +322,7 @@ def test_a_replay_with_other_steering_than_the_chat_can_run_says_to_resume_its_c
     expected = (
         f"Call {call['call_id']} was steered with {CALM}, blocks [1, 2], which this chat's "
         "model can't run. Resume its conversation to replay it there."
-    )  # the page shows it too, so it names no terminal command (tests/test_class.py's T2)
+    )  # the page shows it too, so it names no terminal command (tests/test_class.py checks that)
     for name, table in tables.items():
         scale = None if table == "" else "4.0"
         c.run(
@@ -392,7 +391,7 @@ def test_a_batch_of_two_strengths_starts_two_servers(monkeypatch, root, tiny_tok
 
 
 def test_a_new_strength_for_a_changed_vector_starts_nothing_and_the_old_one_runs_on(chat):
-    """State 9a's `/set steering_scale` form (moved from B3): the re-hash before the start
+    """The `/set steering_scale` form: the re-hash before the start
     refuses with steering.load's sentence; the server at ×4 answers the next reply."""
     c, seen = chat
     c.run("profile", "steered", quiet)
@@ -413,7 +412,7 @@ def test_a_new_strength_for_a_changed_vector_starts_nothing_and_the_old_one_runs
 
 
 def test_a_chat_at_two_strengths_resumes_exports_and_opens_each_call(chat):
-    """The class tests' T3 (tests/test_class.py), its steered llama.cpp row (moved from B3):
+    """The steered llama.cpp row of tests/test_class.py:
     accepted and logged means resumable, exportable and readable in Details."""
     from clarity_chat.export import export_log
     from clarity_chat.export_inspect import export_chat
@@ -435,7 +434,7 @@ def test_a_chat_at_two_strengths_resumes_exports_and_opens_each_call(chat):
         assert c.run("prompt", call["call_id"], quiet)
 
 
-# --- the strength in float32 (Checkpoint 1, finding 1) ---------------------------------
+# --- the strength in float32 -----------------------------------------------------------
 # llama-server reads the scale as a float32. 1e-46 is 0.0 there and 1e39 is inf, so the
 # record would say a strength the server didn't run. 3e38 is a float32, but times a
 # direction it overflows; only the start, which every path reaches, sees the product.
@@ -524,7 +523,7 @@ def test_a_resume_of_a_logged_strength_float32_cant_hold_is_refused(chat, scale)
     assert say(c, "Again")["request"]["steering"]["scale"] == 4.0
 
 
-# --- a refused new strength starts nothing, and says so (QA finding 1) -----------------
+# --- a refused new strength starts nothing, and says so -----------------
 # The vector's checks run inside the start, before the old server stops. A /set they
 # refuse used to send "starting" then "ready" though no server started.
 
@@ -574,7 +573,7 @@ def test_a_refused_new_strength_says_no_start(chat, args, refusal):
 
 
 def test_a_new_ctx_size_the_vector_s_checks_refuse_says_no_start(chat):
-    """Fix review, finding 3: ctx_size's own form of QA finding 1, on a steered chat."""
+    """ctx_size's own form of that, on a steered chat."""
     c, seen = chat
     c.run("profile", "steered", quiet)
     say(c)
@@ -589,7 +588,7 @@ def test_a_new_ctx_size_the_vector_s_checks_refuse_says_no_start(chat):
 
 
 def test_the_ctx_size_in_force_says_no_start(chat):
-    """Fix review, finding 3's second case: the same size starts nothing on llama.cpp."""
+    """The same size starts nothing on llama.cpp."""
     c, seen = chat
     c.run("profile", "steered", quiet)
     conversation = c.session.conversation

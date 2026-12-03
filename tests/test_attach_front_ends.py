@@ -1,7 +1,6 @@
-"""Part 1's whole-branch review, should 6 (v0.3.1): the same bytes through the terminal,
-`--json` and the page reach the one function and make the same record (A1's sibling paths),
-and an error while reading is a refusal on each, never a stopped session (M5's front-end
-half). Made-up documents only."""
+"""The same bytes through the terminal,
+`--json` and the page reach the one function and make the same record, and an error while
+reading is a refusal on each, never a stopped session. Made-up documents only."""
 
 from __future__ import annotations
 

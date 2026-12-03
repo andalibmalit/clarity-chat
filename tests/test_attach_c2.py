@@ -1,7 +1,5 @@
-"""C2 (v0.3.1): your sent message's attachment line, Edit's "Keeps" line, Details' highlight
-of what Clarity added and its Attachments row, and the stop's sentence (the plan's C2, the
-board V31Attach, the fact-check's rows 50-53b and 56, the board's rulings 2, 7 and 9).
-Made-up documents only."""
+"""Your sent message's attachment line, Edit's "Keeps" line, Details' highlight of what Clarity
+added and its Attachments row, and the stop's sentence. Made-up documents only."""
 
 from __future__ import annotations
 
@@ -20,9 +18,10 @@ from tests.test_web_upload import upload
 
 __all__ = ["make"]  # the fixture, used by name
 
-# The table's new sentences, as the fact-check's rows 50-52, 53b and 56 word them.
+# The table's new sentences, as literals.
 ATTACHED = "Attached: {name} · {how} · {tokens} tokens when attached"
-KEEPS = "Keeps: {names}. An edit can't add attachments."  # Q2's × (v0.3.2, N73)
+# the page draws {names} as chips with an ×
+KEEPS = "Keeps: {names}. An edit can't add attachments."
 HIGHLIGHT = "Highlighted: the framing line, documents and parts Clarity put in your messages."
 REMOVE = (
     "Shorten your message, remove an attachment and attach a shorter part, start a new chat, "
@@ -86,7 +85,7 @@ def test_edit_shows_what_it_keeps_and_the_edited_call_holds_the_block(make):
     client, session, _ = make()
     sent(client)
     form = re.search(r"<form class=\"editbox\".*?</form>", shown(client, "thread"), re.S)
-    # Q2 (v0.3.2): the names are chips with an ×, around which the sentence reads.
+    # The names are chips with an ×, around which the sentence reads.
     assert form and "Keeps:notes.md" in text_of(form.group(0))
     assert "An edit can't add attachments." in text_of(form.group(0))
     assert "error" not in command(client, "edit", "What does it say?").json()
@@ -152,7 +151,7 @@ def test_without_spans_nothing_is_highlighted_or_listed_and_details_says_why(mak
     assert "Not listed: made up." in text_of(page)
 
 
-# --- the stop (rulings 2 and 9, row 53b)
+# --- the stop
 
 
 @pytest.fixture
@@ -202,7 +201,7 @@ def test_the_context_warning_uses_separators(big):
     )
 
 
-# --- ruling 7: the --added tokens, checked for contrast in every theme and scheme
+# --- the --added tokens, checked for contrast in every theme and scheme
 
 DS = Path(__file__).resolve().parents[1] / "src/clarity_chat/web_static/clarity-ds.css"
 THEMES = ["", ".t-neutral", ".t-sky", ".t-space", ".t-hc"]
@@ -277,4 +276,4 @@ def test_hostile_names_and_text_stay_text_in_the_thread_and_details(make):
         parser = Unsafe()
         parser.feed(page)
         assert parser.found == []
-    assert f"Keeps:{name}·" in text_of(pages[0])  # a chip with an × (Q2, v0.3.2)
+    assert f"Keeps:{name}·" in text_of(pages[0])  # a chip with an ×

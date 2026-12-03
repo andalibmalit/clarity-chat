@@ -1,5 +1,6 @@
-"""v0.4.0 A3: `clarity replay` finds a call's model by its file (decision 9). States 5 to 8 of
-the plan's states table; in a conversation, replay is as before, plus `model_used`.
+"""`clarity replay` finds a call's model by its file: the call's name has its file, another
+name has it, the call's name has another file, or neither (the pins are listed). In a
+conversation, replay is as before, plus `model_used`.
 
 A scratch root with made-up model entries; made-up text only.
 """
@@ -104,7 +105,7 @@ def models_toml(root, *names: str) -> None:
 
 def set_lock(root, **sha: str) -> None:
     """Each named lock entry as tiny's, with this sha256; tiny's own entry removed unless named."""
-    path = root / "local" / "models.lock"  # where the fetch wrote (v0.4.2 A10)
+    path = root / "local" / "models.lock"  # where the fetch wrote
     lock = json.loads(path.read_text(encoding="utf-8"))
     tiny = lock["models"]["tiny"]
     lock["models"] = {
@@ -210,11 +211,11 @@ def test_in_a_conversation_replay_is_as_before_with_model_used(fetched_root, tin
     assert record["identical"] and record.get("model_used") == "tiny"
 
 
-# --- the whole-branch review's should 3 and should 4 ----------------------------------------
+# --- Transformers entries, a conversation's model, a name not fetched, pins and escapes
 
 
 def test_transformers_matches_only_an_entry_with_the_source_weights():
-    """Should 3: a source repo can hold a .gguf too, so an entry fetched as a ready-made GGUF
+    """A source repo can hold a .gguf too, so an entry fetched as a ready-made GGUF
     from it has the same repo and revision but not the weights Transformers loads."""
     lock = {"a-gguf": {**PINS, "route": "gguf", "gguf": {"sha256": SHA}}, "z": PINS}
     assert model_for_call(CALL, "transformers", lock) == "z"
@@ -232,7 +233,7 @@ def as_transformers(log) -> None:
 def test_state_6_on_transformers_through_clarity_replay(
     logged, monkeypatch, tiny_tokenizer, capsys
 ):
-    """#8: two converted entries with the call's source weights but other GGUFs; the call's
+    """Two converted entries with the call's source weights but other GGUFs; the call's
     name is gone. Transformers matches on the source weights, so the first is used."""
     root, log, call_id = logged
     as_transformers(log)
@@ -241,7 +242,7 @@ def test_state_6_on_transformers_through_clarity_replay(
     (source / "config.json").write_text("{}", encoding="utf-8")
     models_toml(root, "aaa", "bbb")
     set_lock(root, aaa=OTHER_SHA, bbb="2" * 64)
-    path = root / "local" / "models.lock"  # where the fetch wrote (v0.4.2 A10)
+    path = root / "local" / "models.lock"  # where the fetch wrote
     lock = json.loads(path.read_text(encoding="utf-8"))
     for entry in lock["models"].values():
         entry["source_dir"] = "source"
@@ -252,7 +253,7 @@ def test_state_6_on_transformers_through_clarity_replay(
 
 
 def test_in_a_conversation_the_conversations_model_is_used(logged, tiny_tokenizer):
-    """#9 (S1): resumed after the entry's file changed, while another entry has the call's
+    """Resumed after the entry's file changed, while another entry has the call's
     old file, /replay still runs on the conversation's model and lists the file."""
     root, log, call_id = logged
     models_toml(root, "tiny", "twin")
@@ -266,7 +267,7 @@ def test_in_a_conversation_the_conversations_model_is_used(logged, tiny_tokenize
 
 
 def test_a_name_there_but_not_fetched_says_fetch_it(logged, monkeypatch, tiny_tokenizer, capsys):
-    """#10: only models.toml's names are searched, so a name there but unfetched gets the
+    """Only models.toml's names are searched, so a name there but unfetched gets the
     usual "not fetched" refusal, not the pins."""
     root, log, call_id = logged
     models_toml(root, "tiny", "other")
@@ -278,7 +279,7 @@ def test_a_name_there_but_not_fetched_says_fetch_it(logged, monkeypatch, tiny_to
 def test_the_refusal_lists_the_tokenizer_pins_with_their_own_values(
     logged, monkeypatch, tiny_tokenizer, capsys
 ):
-    """#11: each pin is printed with its own value."""
+    """Each pin is printed with its own value."""
     root, log, call_id = logged
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     for row in rows:
@@ -295,8 +296,8 @@ def test_the_refusal_lists_the_tokenizer_pins_with_their_own_values(
 def test_replay_shows_a_logged_model_name_s_control_character_escaped(
     logged, monkeypatch, tiny_tokenizer, capsys
 ):
-    """Fix review 2: the "Replayed on" line names the call's model from the log, which may
-    be another person's. Fix review 3: so does format_replay's own print, where a
+    """The "Replayed on" line names the call's model from the log, which may
+    be another person's; so does format_replay's own print, where a
     difference's path is a key from the log, unquoted (here the call's `client`)."""
     root, log, call_id = logged
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]

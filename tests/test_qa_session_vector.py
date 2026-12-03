@@ -1,5 +1,5 @@
-"""The terminal QA driver's guard on `clarity vector make PAIRS --profile NAME` (v0.4.5's QA
-pass makes a vector). The driver runs Clarity outside the sandbox, and make prints the pairs
+"""The terminal QA driver's guard on `clarity vector make PAIRS --profile NAME`. The driver
+runs Clarity outside the sandbox, and make prints the pairs
 file's text, so PAIRS must name a file in the scratch root, judged as `run --openings` is;
 `--profile` takes a name only, as for every command."""
 

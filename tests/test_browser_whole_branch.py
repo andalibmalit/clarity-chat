@@ -1,7 +1,6 @@
-"""v0.3.1's whole-branch review, the page: Cancel that names its upload (should 4), chips
-and Start new chat pressed twice (should 5), the file picker in the press (should 6), a
-read after a reload (could 13), a failed Compare redraw (could 14) and a choice made while a
-range is counted (could 15). Made-up documents only.
+"""The attach sheet in the browser: Cancel names its upload, chips and Start new chat pressed
+twice, the file picker in the press, a read after a reload, a failed Compare redraw, and a choice
+made while a range is counted. Made-up documents only.
 
 Run with `uv run pytest -m browser`.
 """
@@ -30,7 +29,7 @@ def state(page) -> dict:
 
 
 def test_cancel_before_the_read_starts_means_it_never_starts(clarity, page, monkeypatch):  # noqa: F811
-    """Should 4: the read is held on its way to the server; Cancel, then let it go: the file
+    """The read is held on its way to the server; Cancel, then let it go: the file
     is never read, and the sheet's sentence is the server's answer."""
     redirect, _ = clarity
     stub(monkeypatch, "import time; time.sleep(3)")
@@ -51,7 +50,7 @@ def test_cancel_before_the_read_starts_means_it_never_starts(clarity, page, monk
 
 
 def test_two_quick_presses_on_two_chips_never_remove_a_third(clarity, page):  # noqa: F811
-    """Should 5: the second × waits for the first; it never removes the chip that moved
+    """The second × waits for the first; it never removes the chip that moved
     into its place."""
     redirect, _ = clarity
     chat(page, redirect)
@@ -97,7 +96,7 @@ def test_start_new_chat_pressed_twice_makes_one_chat(clarity, page):  # noqa: F8
 
 
 def test_the_picker_opens_in_the_press_without_a_round_trip(clarity, page):  # noqa: F811
-    """Should 6: in a chat-mode chat, the paperclip opens the picker at once, so a browser
+    """In a chat-mode chat, the paperclip opens the picker at once, so a browser
     keeps the press's activation; nothing waits on the server first."""
     redirect, _ = clarity
     chat(page, redirect)
@@ -117,7 +116,7 @@ def test_the_picker_opens_in_the_press_without_a_round_trip(clarity, page):  # n
 
 
 def test_a_reload_mid_read_shows_the_reading_line_with_cancel(clarity, page, monkeypatch):  # noqa: F811
-    """Could 13: the page that reloads during a read says so, and its Cancel stops it."""
+    """The page that reloads during a read says so, and its Cancel stops it."""
     redirect, _ = clarity
     stub(monkeypatch, "import time; time.sleep(30)")
     chat(page, redirect)
@@ -131,7 +130,6 @@ def test_a_reload_mid_read_shows_the_reading_line_with_cancel(clarity, page, mon
 
 
 def test_a_failed_compare_redraw_after_a_mark_says_so(clarity, page):  # noqa: F811
-    """Could 14."""
     redirect, backend = clarity
     chat(page, redirect)
     make_three(page, backend)
@@ -146,7 +144,7 @@ def test_a_failed_compare_redraw_after_a_mark_says_so(clarity, page):  # noqa: F
 
 
 def test_a_choice_made_while_a_range_is_counted_stays(clarity, page):  # noqa: F811
-    """Could 15: typing a range, then choosing Attach whole before it's counted."""
+    """Typing a range, then choosing Attach whole before it's counted."""
     redirect, _ = clarity
     chat(page, redirect)
     choose(page, "notes.md", NOTES)
@@ -158,7 +156,7 @@ def test_a_choice_made_while_a_range_is_counted_stays(clarity, page):  # noqa: F
 
 
 def test_the_box_being_typed_in_is_the_same_box_after_its_count(clarity, page):  # noqa: F811
-    """Page mutation 35 (the whole-branch review): an answer that lands while you type keeps
+    """An answer that lands while you type keeps
     the box you're in, so its caret and any key in flight stay."""
     redirect, backend = clarity
     backend._n_ctx = 2000
@@ -175,7 +173,7 @@ def test_the_box_being_typed_in_is_the_same_box_after_its_count(clarity, page): 
 
 
 def test_the_chips_row_hides_when_no_chip_waits(clarity, page):  # noqa: F811
-    """Page mutation 37 (the whole-branch review): no empty row above the message box."""
+    """No empty row above the message box."""
     redirect, _ = clarity
     chat(page, redirect)
     hidden = "document.getElementById('chips').hidden"  # an empty row has no box to see

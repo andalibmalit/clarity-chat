@@ -210,7 +210,7 @@ def test_a_new_log_is_readable_only_by_you(tmp_path):
     ],
 )
 def test_a_logged_profile_tomllib_cant_read_has_no_description(toml):
-    """v0.4.5 checkpoint 1's S1: a log's profile text is whatever the file holds."""
+    """A log's profile text is whatever the file holds."""
     from clarity_chat.logs import logged_description
 
     try:

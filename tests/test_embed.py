@@ -1,4 +1,4 @@
-"""Meaning search's gate on bge-m3 (v0.4.1 A1; opt-in: `uv run pytest -m embed -v -s`).
+"""Meaning search's gate on bge-m3 (opt-in: `uv run pytest -m embed -v -s`).
 
 A search is logged and repeated exactly only if the embedder's vectors are bit-identical,
 so these run the shipped launch (documents/embedder.py: its flag table, on Metal) on
@@ -228,7 +228,7 @@ def running(tmp_path: Path) -> Generator[Embedder]:
 
 
 def embed(embedder: Embedder, inputs: list[Any]) -> tuple[list[bytes], int]:
-    """One raw request to /v1/embeddings (for T2 and T8, which send what Clarity doesn't):
+    """One raw request to /v1/embeddings (for the tests that send what Clarity doesn't):
     each input's vector as float32 bytes, in input order, and usage.prompt_tokens."""
     server = embedder.server
     assert server is not None
@@ -313,7 +313,8 @@ def test_the_8192_id_boundary_is_accepted_and_the_server_keeps_running(tmp_path,
     assert len(boundary) == MAX_TOKENS
     with running(tmp_path) as embedder:
         before = embedder.vector(ids[0])
-        embedder.vector(boundary)  # decision 6's checks: one finite unit vector, 8,192 counted
+        # the embedder's own checks: one finite unit vector, 8,192 counted
+        embedder.vector(boundary)
         assert embedder.vector(ids[0]) == before, "the server changed after the 8,192 input"
         assert embedder.server is not None and embedder.server.proc is not None
         assert embedder.server.proc.poll() is None
@@ -389,8 +390,7 @@ def test_t8_ids_and_the_string_give_the_same_vector_where_they_agree(tmp_path, t
 
 
 def test_reference_the_source_model_gives_the_same_vectors(tmp_path, texts):
-    """bge-m3's own weights in Transformers, loaded under the security review's conditions
-    (notes/research/reviews/v041-security.md, question 4 and S1): the pickle's sha256
+    """bge-m3's own weights in Transformers, loaded with these guards: the pickle's sha256
     checked first; from the lock's folders only, never by repo ID; no remote code;
     offline; PyTorch's restricted loader."""
     import huggingface_hub.constants
@@ -405,7 +405,7 @@ def test_reference_the_source_model_gives_the_same_vectors(tmp_path, texts):
     model_entry = load_models(REPO)[MODEL]
     entry = lock_entry(REPO, model_entry)
     source = Path(entry["source_dir"]).expanduser()
-    pickle = source / "pytorch_model.bin"  # the reviewed bytes only (security review, S1)
+    pickle = source / "pytorch_model.bin"  # the file whose sha256 models.toml pins
     assert sha256_file(pickle) == model_entry.weights_sha256, f"{pickle} isn't the reviewed file"
     reference_tokenizer: Any = AutoTokenizer.from_pretrained(
         Path(entry["tokenizer_dir"]).expanduser(), trust_remote_code=False, local_files_only=True
@@ -462,7 +462,7 @@ def test_reference_the_source_model_gives_the_same_vectors(tmp_path, texts):
     assert not wrong, f"a query's top passage differs from the source model's: {wrong}"
 
 
-# --- A3: meaning search on the real embedder (decision 19's claim) ---------------------------
+# --- meaning search on the real embedder: the same found across a restart, and a replay Identical
 
 
 def scratch_session(root: Path, chat_tokenizer, embedder: Any) -> Any:
@@ -536,7 +536,7 @@ def test_a_meaning_searched_call_replays_identical_with_the_embedder_stopped(
         assert fresh.replay(log, call["call_id"])["identical"]
 
 
-# --- A5: the minimum's measurement (decision 12) ---------------------------------------------
+# --- the minimum's measurement ---------------------------------------------------------------
 
 POOL = [  # made-up clauses, combined in twos for the filler parts
     "a copper kettle kept on the back of the stove",
@@ -636,10 +636,10 @@ def a5_documents() -> list[tuple[str, str, list[tuple[str, str, str | None]]]]:
 
 
 def test_a5_the_minimum_s_measurement(tmp_path):
-    """A5 (decision 12): each message's similarities on three made-up documents of 200
+    """Each message's similarities on three made-up documents of 200
     parts (a paraphrase shares none of its part's words, title included), what a minimum of
     0.3 to 0.8 would admit, and the lowest minimum (to 0.01) that drops "ok, thanks" and
-    "hi" on all three. Prints; the main session sets the default."""
+    "hi" on all three. Prints the measurements; asserts nothing."""
     from clarity_chat.documents import (
         library_add,
         load_document,

@@ -92,7 +92,7 @@ def test_one_bos_the_dated_header_and_the_same_prompt_ids_on_both_backends(
 
 
 def test_a_chat_at_16384_runs_llama_3_1_at_that_size(session, tmp_path):
-    """v0.4.6 L1 (v0.4.4's carried S2): a real model at 16,384, under its trained maximum
+    """A real model at 16,384, under its trained maximum
     of 131,072. `/set ctx_size 16384` is accepted with the chat as its origin, the server
     starts at it, and the call runs at it with every check passing. Before the steering
     test, which closes the module's session."""
@@ -147,9 +147,10 @@ def test_steering_llama_3_1_instruct_on_mps(session, tmp_path):
 
 
 def test_steering_llama_3_1_instruct_on_llama_cpp(session, tmp_path):
-    """X3 (v0.4.7): B3's live checks on Llama 3.1 8B Instruct on llama.cpp, with the random
-    direction across blocks 10 to 20 that the Transformers test above writes. The module's
-    session closes first, so only one model is loaded."""
+    """The steering live checks (test_live.check_steering_on_llama_cpp) on Llama 3.1 8B
+    Instruct on llama.cpp, with the random direction across blocks 10 to 20 that the
+    Transformers test above writes. The module's session closes first, so only one model is
+    loaded."""
     import numpy as np
 
     from tests.test_hf import steered, write_vector

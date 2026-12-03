@@ -1,4 +1,4 @@
-"""Steer a model (v0.4.9 P1 and on), offline: the `pairs` view, drawn from /pairs."""
+"""Steer a model, offline: the `pairs` view, drawn from /pairs."""
 
 from __future__ import annotations
 
@@ -65,12 +65,12 @@ def box(fragment: str) -> str:
 def test_with_no_pairs_files_the_editor_is_folded_empty_and_save_waits(page):
     client, _ = page
     fragment = raw_view(client).text
-    assert '<details class="pairs-own" id="pairs-own">' in fragment  # folded (decision 22)
+    assert '<details class="pairs-own" id="pairs-own">' in fragment  # folded
     assert "Write or edit pairs yourself" in fragment
     assert "Clarity makes a vector from the average difference between their two sides." in fragment
     assert 'data-action="pairs-open"' not in fragment  # nothing to open
     assert 'id="pairs-name" value=""' in fragment and box(fragment) == ""
-    assert 'id="pairs-save" aria-disabled="true"' in fragment  # state 35: Save waits
+    assert 'id="pairs-save" aria-disabled="true"' in fragment  # Save waits
 
 
 def test_the_open_list_names_each_file_that_passes_the_name_rule(page):
@@ -124,7 +124,7 @@ def test_a_name_that_breaks_the_rule_is_a_400(page, name):
     assert response.text == maker.NAME_RULE
 
 
-# --- P2: what the model reads -----------------------------------------------------------------
+# --- What the model reads ---------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -286,7 +286,7 @@ def test_g9_1024_pairs_render_in_time(hf_page):
     assert len(rows(fragment)) == 1024 and len(shown_prompts(fragment)) == 2048
 
 
-# --- P3: Make (decisions 8 to 10, states 42 to 47) -------------------------------------------
+# --- Make ------------------------------------------------------------------------------------
 
 MAKES = (
     "Makes local/vectors/brief-hf-chat.gguf and its record, reading 16 prompts with tiny on cpu."
@@ -302,7 +302,7 @@ PICKER = "Then choose that profile in the picker to start a steered chat."
 
 
 class StubMake:
-    """`maker.make_vector` without a model: it says state 25's line, starts nothing, steps
+    """`maker.make_vector` without a model: it says READING, starts nothing, steps
     through the reads as the real one reports them, and writes a made-up vector. `hold`
     keeps it at "start" (the model loading, before `on_started`) or "read" (after the first
     step) until `go` is set or, reading, until a Stop. `fail` ends it as a make can end."""
@@ -379,7 +379,7 @@ def make_waits(part: str) -> str:
 
 
 def said(part: str) -> str | None:
-    """State 46's alert under the button, if any."""
+    """The alert under the button, if any."""
     if 'id="pairs-make-said"' not in part:
         return None
     return part.split('id="pairs-make-said">')[1].split("</p>")[0]
@@ -388,7 +388,7 @@ def said(part: str) -> str | None:
 def test_make_says_what_it_writes_and_that_it_ends_an_open_chat(hf_page):
     client, _ = hf_page
     part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
-    assert MAKES in part and ENDS not in part  # state 42, no chat open
+    assert MAKES in part and ENDS not in part  # no chat open
     assert 'aria-disabled="false"' in make_button(part) and make_waits(part) == ""
     assert post(client, "profile", "text").json()["result"]
     part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
@@ -413,7 +413,7 @@ def test_make_waits_and_says_why(hf_page, why):
         (root / "local" / "vectors").mkdir(parents=True)
         (root / "local" / "vectors" / "brief-hf-chat.gguf").write_bytes(b"made up")
     part = make_part(raw_view(client, **params).text)
-    assert 'aria-disabled="true"' in make_button(part)  # state 43
+    assert 'aria-disabled="true"' in make_button(part)
     assert f'data-waits="{waits}"' in make_button(part) and make_waits(part) == waits
     assert MAKES not in part
     assert (EXISTS in part) is (why == "the vector exists")
@@ -494,7 +494,7 @@ def test_a_make_that_ends_without_a_vector_says_why_under_the_button(hf_page, mo
     sentence = post(client, "vector", "make brief hf-chat").json()["error"]
     assert sentence
     part = make_part(raw_view(client, name="brief", profile="hf-chat").text)
-    assert said(part) == f"! {sentence}"  # state 46, once
+    assert said(part) == f"! {sentence}"  # once
     assert part.count(sentence) == 1 and MADE_FACTS not in part
 
 
@@ -511,7 +511,7 @@ def test_a_view_drawn_during_a_make_opens_on_it(hf_page, monkeypatch):
     making.start()
     try:
         assert stub.waiting.wait(10), "the make never reached its first step"
-        part = html.unescape(raw_view(client).text)  # a reload: state 47, without a queued read
+        part = html.unescape(raw_view(client).text)  # a reload, without a queued read
         assert 'id="pairs-making" role="status">' in part  # not hidden
         assert READING in part and 'id="pairs-making-count"></span>' in part  # the next step's
         assert 'data-action="pairs-stop"' in part
@@ -523,7 +523,7 @@ def test_a_view_drawn_during_a_make_opens_on_it(hf_page, monkeypatch):
     assert "result" in answers[0]
 
 
-# --- P5: one click on the page (states 55 to 74) --------------------------------------------
+# --- One click on the page ------------------------------------------------------------------
 
 
 steering = test_steer_command.steering  # a fixture, by name
@@ -573,7 +573,7 @@ def test_the_top_leads_with_one_click_and_its_choices(steer_page):
     (root / "local" / "profiles").mkdir(parents=True, exist_ok=True)
     (root / "local" / "profiles" / "broken.toml").write_text("mode = ", encoding="utf-8")
     part = steer_part(raw_view(client).text)
-    assert LEAD in part and 'id="steer-text"' in part  # state 55
+    assert LEAD in part and 'id="steer-text"' in part
     assert picks(part, 'data-action="steer-drafter"') == ["chat", "drafter", "hf-chat"]
     assert picks(part, 'data-action="steer-target"') == ["chat", "drafter", "hf-chat"]
     assert 'data-pick="chat" aria-pressed="true"' in part  # no gemma-4-e4b: the first
@@ -677,7 +677,7 @@ def test_a_profile_whose_name_steer_cant_take_isnt_offered(steer_page, name):
 def test_steer_says_what_it_writes_and_that_it_ends_an_open_chat(steer_page):
     client, _, _ = steer_page
     line = ready(steer_part(raw_view(client).text))
-    assert f'data-line="{PLAN_LINE}"' in line  # state 56, no chat open
+    assert f'data-line="{PLAN_LINE}"' in line  # no chat open
     assert "minutes" not in line and 'data-waits=""' in line
     assert post(client, "profile", "chat").json()["result"]
     line = ready(steer_part(raw_view(client).text))
@@ -701,7 +701,7 @@ def test_everything_missing_shows_at_once_and_steer_waits(steer_page, monkeypatc
     client, root, _ = steer_page
     monkeypatch.setattr(steer, "torch_installed", lambda: False)
     line = ready(steer_part(raw_view(client).text))
-    assert 'data-waits="Waits until what’s listed is set up."' in line  # state 57
+    assert 'data-waits="Waits until what’s listed is set up."' in line
     lines = steer.setup_lines(root, None, False)
     shown = [x.split(">", 1)[1] for x in line.split('id="steer-missing">')[1].split("</p>")[:-1]]
     assert shown == lines and "data-line" not in line
@@ -728,7 +728,7 @@ def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
     error = post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()["error"]
     assert error.startswith("The draft didn't pass the check, so nothing was made: ")
     part = steer_part(raw_view(client).text)
-    assert f'id="steer-said" tabindex="-1">! {error}</p>' in part  # state 61
+    assert f'id="steer-said" tabindex="-1">! {error}</p>' in part
     alert = re.search(r'<div role="alert">(.*?)</div>', part, re.S)
     assert alert and "Back to the chat shows it." in alert[1], "the alert doesn't say where"
     assert 'data-action="steer-again" data-args="brief chat">Draft again<' in part
@@ -771,7 +771,7 @@ def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monk
     clicking.start()
     try:
         assert stub.waiting.wait(20), "the chain never reached the make's first step"
-        part = steer_part(raw_view(client).text)  # state 74
+        part = steer_part(raw_view(client).text)
         states = re.findall(r'data-step="(\w+)" data-state="(\w+)"', part)
         assert states == [
             *[(step, "done") for step in ("draft", "check", "save")],
@@ -789,7 +789,7 @@ def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monk
         clicking.join(20)
     error = answers[0].json()["error"]
     assert error == f"{maker.STOPPED} The pairs are saved as local/pairs/brief.toml."
-    part = steer_part(raw_view(client).text)  # state 66
+    part = steer_part(raw_view(client).text)
     assert f"! {error}</p>" in part and "steer-again" not in part
     assert (
         'data-action="steer-remake" data-args="brief chat">Make the vector and open the chat<'
@@ -801,7 +801,7 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     client, _, _ = steer_page
     answer = post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
     assert answer["result"]["profile"] == "brief-chat", answer
-    part = steer_part(raw_view(client).text)  # state 69's notice, for the page to show
+    part = steer_part(raw_view(client).text)  # the done notice, for the page to show
     assert 'id="steer-done"' in part, "no notice for the page"
     done = part.split('id="steer-done"')[1]
     assert done.startswith(' data-name="brief" hidden>')
@@ -818,7 +818,9 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     assert "steer-said" not in part and part.split("</textarea>")[0].endswith("\n")  # fresh
     again = steer_part(raw_view(client).text)
     assert 'id="steer-done"' not in again  # once
-    assert "brief-chat · steered" in again.split('id="steer-change"')[0]  # state 21's mark
+    assert (
+        "brief-chat · steered" in again.split('id="steer-change"')[0]
+    )  # the mark on the steered profile
     assert "brief-chat" not in again.split('id="steer-change"')[1]  # never a target
 
 

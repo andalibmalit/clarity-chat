@@ -1,4 +1,4 @@
-"""Sentences a web user can meet name no terminal command (v0.2.3 item 11), and the
+"""Sentences a web user can meet name no terminal command, and the
 fact-check's fixes. Usage errors from typed commands keep their command names."""
 
 from __future__ import annotations
@@ -81,8 +81,8 @@ def test_the_failed_switch_sentence(make, fetched_root):
         raise ConfigError("no GPU")
 
     backend.start = always_fail
-    # Another start (another context size): the same one isn't tried twice (tripwire
-    # review after C5, finding 3), so the restart that fails too needs a different one.
+    # Another start (another context size): the same one isn't tried twice, so the restart
+    # that fails too needs a different one.
     (fetched_root / "profiles" / "big.toml").write_text(
         "ctx_size = 1024\n" + TEXT_PROFILE, encoding="utf-8"
     )
@@ -142,7 +142,7 @@ def test_a_prompt_that_starts_with_bos_is_not_labelled_without_one():
 
 
 def test_no_conversation_and_no_such_log_name_no_command(fetched_root, tiny_tokenizer):
-    """Final checkpoint, finding 11."""
+    """A refusal with no conversation running, or for an unknown log name, names no command."""
     session = Session(
         fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
     )
@@ -157,7 +157,7 @@ def test_no_conversation_and_no_such_log_name_no_command(fetched_root, tiny_toke
 
 
 def test_a_bad_chat_setting_in_a_resumed_log_names_no_command(make, fetched_root):
-    """Final checkpoint, finding 11: the prefix on a resume refusal."""
+    """The prefix on a resume refusal."""
     import json
 
     session, _ = make()
@@ -190,7 +190,7 @@ def test_regen_sames_refusal_names_no_command(make):
     assert "already has a reply" in str(caught.value) and names_no_command(str(caught.value))
 
 
-# --- The design walkthrough at f705bfe, finding 3
+# --- a fetch hint that runs as written
 
 
 def test_a_model_that_isnt_fetched_says_how_to_fetch_it_as_written(fetched_root, tiny_tokenizer):
@@ -213,7 +213,7 @@ def test_a_model_that_isnt_fetched_says_how_to_fetch_it_as_written(fetched_root,
     )
 
 
-# --- The Opus whole-branch review (batch 4), SHOULD 4
+# --- one helper words every fetch hint
 
 
 FETCH_HINT = (
@@ -238,7 +238,7 @@ def test_every_fetch_hint_is_one_sentence_that_runs_as_written():
 
 def test_a_lock_entry_from_other_settings_says_how_to_fetch_again(make, fetched_root):
     session, _ = make()
-    lock = fetched_root / "local" / "models.lock"  # where the fetch wrote (v0.4.2 A10)
+    lock = fetched_root / "local" / "models.lock"  # where the fetch wrote
     lock.write_text(
         lock.read_text(encoding="utf-8").replace("0123456789abcdef", "fedcba9876543210", 1),
         encoding="utf-8",

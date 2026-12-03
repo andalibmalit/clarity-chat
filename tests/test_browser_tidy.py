@@ -1,7 +1,6 @@
-"""The tidy-up (v0.4.9 T; decision 16, states 52 to 54), in a real browser: the thread
-follows a reply you sent, a chat opened from Chats shows its end, the Replies pop-out
-opens in view and the page never scrolls, and a replay's flag reads in words. The before
-state is the v0.4.7 walk's W1 to W3.
+"""The tidy-up, in a real browser: the thread follows a reply you sent, a chat opened from
+Chats shows its end, the Replies pop-out opens in view and the page never scrolls, and a
+replay's flag reads in words.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from tests.test_browser import (  # noqa: F401 - fixtures, used by name
 
 pytestmark = pytest.mark.browser
 
-WIDE = {"width": 1440, "height": 800}  # the walk's width
+WIDE = {"width": 1440, "height": 800}  # a desktop width
 TALL = "\n\n".join(f"Line {i} of a tall reply." for i in range(1, 31))  # past the thread's height
 
 SHOWN = """s => {

@@ -1,6 +1,6 @@
-"""v0.3.1's release reviews, the page: the design walkthrough's findings on the attach
-screens (F5 to F23, as the lead ruled), and the screenshots it asked for. Made-up documents
-only.
+"""The attach screens' look and wording: the choices, the framing line, the preview, Edit, an
+empty send, the text-mode refusal, Compare's popover, a slow read, the attached line, a refusal's
+next file. Made-up documents only.
 
 Run with `uv run pytest -m browser`.
 """
@@ -55,7 +55,7 @@ def sent(page, name="trail-notes.md", data=NOTES) -> None:
 
 
 def test_the_chosen_and_the_disabled_choice_look_it(clarity, page):  # noqa: F811
-    """F6: the board's accent border on the chosen choice, sunken fill on one that can't be."""
+    """The accent border on the chosen choice, a sunken fill on one that can't be chosen."""
     redirect, backend = clarity
     backend._n_ctx = 2000
     chat(page, redirect)
@@ -65,15 +65,15 @@ def test_the_chosen_and_the_disabled_choice_look_it(clarity, page):  # noqa: F81
     disabled = ".opt:has([data-choice=whole])"
     assert style(page, chosen, "borderTopColor") == token(page, "--accent")
     assert style(page, disabled, "backgroundColor") == token(page, "--sunken")
-    # F5: the framing line is literal text: a sunken panel, in monospace.
+    # The framing line is literal text: a sunken panel, in monospace.
     assert style(page, ".frame", "backgroundColor") == token(page, "--sunken")
     assert "Mono" in style(page, ".frame .ft", "fontFamily")
-    # F18: the range's count is the row's key number.
+    # The range's count is the row's key number.
     assert style(page, ".range .ct", "fontWeight") == "500"
 
 
 def test_a_pdf_opens_with_its_extracted_text_shown(clarity, page):  # noqa: F811
-    """F7: for a PDF or a web page, the preview is open; for a text file, closed."""
+    """For a PDF or a web page, the preview is open; for a text file, closed."""
     redirect, _ = clarity
     chat(page, redirect)
     choose(page, "trail-guide.pdf", make_pdf(["Made-up first page.", "Made-up second page."]))
@@ -87,7 +87,7 @@ def test_a_pdf_opens_with_its_extracted_text_shown(clarity, page):  # noqa: F811
 
 
 def test_edit_shows_only_what_it_keeps(clarity, page):  # noqa: F811
-    """F9: the message's own attachment line hides while its edit box is open."""
+    """The message's own attachment line hides while its edit box is open."""
     redirect, _ = clarity
     chat(page, redirect)
     sent(page)
@@ -98,7 +98,7 @@ def test_edit_shows_only_what_it_keeps(clarity, page):  # noqa: F811
 
 
 def test_empty_send_with_chips_is_a_quiet_line(clarity, page):  # noqa: F811
-    """F12: forgetting to type isn't an error, so it's a quiet line beside Send."""
+    """Forgetting to type isn't an error, so it's a quiet line beside Send."""
     redirect, _ = clarity
     chat(page, redirect)
     choose(page, "notes.md", NOTES)
@@ -111,7 +111,7 @@ def test_empty_send_with_chips_is_a_quiet_line(clarity, page):  # noqa: F811
 
 
 def test_the_text_mode_refusal_is_a_refusal(clarity, page):  # noqa: F811
-    """F12's other half: the text-mode sentence in the notice box, as the board draws it."""
+    """The text-mode refusal shows as a problem in the notice box."""
     redirect, _ = clarity
     open_clarity(page, redirect)
     page.click("[data-profile=text]")
@@ -121,7 +121,6 @@ def test_the_text_mode_refusal_is_a_refusal(clarity, page):  # noqa: F811
 
 
 def test_the_compare_popover_stays_on_screen_at_700_pixels(clarity, page):  # noqa: F811
-    """F13, with the walkthrough's narrow check."""
     redirect, backend = clarity
     page.set_viewport_size({"width": 700, "height": 800})
     chat(page, redirect)
@@ -134,11 +133,12 @@ def test_the_compare_popover_stays_on_screen_at_700_pixels(clarity, page):  # no
     box = page.locator("#compare .card .pop:not([hidden])").bounding_box()
     card = page.locator("#compare .card:has(.pop:not([hidden]))").bounding_box()
     assert box and card and box["x"] >= card["x"] - 1 and box["x"] + box["width"] <= 700
-    assert page.get_attribute("#compare .card .bm", "title") == "Mark or add a note"  # F21
+    # and the mark button's title
+    assert page.get_attribute("#compare .card .bm", "title") == "Mark or add a note"
 
 
 def test_a_slow_read_says_how_long_it_may_take(clarity, page, monkeypatch):  # noqa: F811
-    """F15: after a few seconds, the reading state says a long file can take a minute."""
+    """After a few seconds, the reading state says a long file can take a minute."""
     redirect, _ = clarity
     stub(monkeypatch, "import time; time.sleep(30)")
     chat(page, redirect)
@@ -149,7 +149,7 @@ def test_a_slow_read_says_how_long_it_may_take(clarity, page, monkeypatch):  # n
 
 
 def test_the_attached_line_opens_details_at_its_attachments(clarity, page):  # noqa: F811
-    """F16: the line under your message leads to what Clarity added."""
+    """The line under your message leads to what Clarity added."""
     redirect, _ = clarity
     chat(page, redirect)
     sent(page)
@@ -162,7 +162,7 @@ def test_the_attached_line_opens_details_at_its_attachments(clarity, page):  # n
 
 
 def test_a_refusal_offers_another_file(clarity, page):  # noqa: F811
-    """F23: Choose another file opens the picker from the refusal."""
+    """Choose another file opens the picker from the refusal."""
     redirect, _ = clarity
     chat(page, redirect)
     choose(page, "scan.pdf", make_pdf(["", ""]))
@@ -172,7 +172,7 @@ def test_a_refusal_offers_another_file(clarity, page):  # noqa: F811
 
 
 def test_the_screens_the_walkthrough_asked_for(clarity, page):  # noqa: F811
-    """The walkthrough's list: the new-chat choice, nothing preselected, the control-token
+    """Walks the attach screens: the new-chat choice, nothing preselected, the control-token
     lines, and the sheet in dark and high contrast."""
     redirect, backend = clarity
     backend._n_ctx = 235  # a start fits, none leaves max_tokens

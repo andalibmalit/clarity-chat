@@ -1,6 +1,6 @@
-"""v0.3.2's second fix-review pass (notes/research/reviews/v032-fix-review-2.md; the status
-file's "fix review pass 2 rulings"): F2M1, F2S1-F2S3 and F2C1-F2C3. Made-up documents,
-scratch roots."""
+"""Document search in runs and the terminal: a control token in a run, each front end's way out,
+left-out counts, a parts file Clarity didn't write, no FTS5, and the run notice's budgets.
+Made-up documents, scratch roots."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def with_tokenizer(monkeypatch, tokenizer) -> None:
     monkeypatch.setattr(session_module.Session, "__init__", init)
 
 
-# --- F2M1: a run's control token is refused before any model loads, in terminal words
+# --- a run's control token is refused before any model loads, in terminal words
 
 
 def test_a_run_refuses_a_control_token_part_before_any_call(root, chat_tokenizer):
@@ -97,7 +97,7 @@ def test_a_mid_run_refusal_names_the_terminal_s_way_out(root, chat_tokenizer):
     assert not any(words in said for words in PAGE_ONLY), said
 
 
-# --- F2S1: document try's own way out
+# --- document try's own way out
 
 
 def test_document_try_says_to_leave_a_document_out_of_those_you_try(
@@ -122,7 +122,7 @@ def test_document_try_says_to_leave_a_document_out_of_those_you_try(
     )
 
 
-# --- F2S2: left-out counts count every match, not the 50 listed
+# --- left-out counts count every match, not the 50 listed
 
 
 @pytest.fixture
@@ -150,7 +150,7 @@ def test_left_out_counts_every_match(many, chat_tokenizer):
     )
 
 
-# --- F2S3: what the terminal prints, and the parts kind
+# --- what the terminal prints, and the parts kind
 
 
 def test_the_terminal_prints_a_profile_start_s_way_out(root, chat_tokenizer, monkeypatch, capsys):
@@ -189,14 +189,14 @@ def test_the_terminal_names_add_again_for_a_parts_file_clarity_didn_t_write(root
     output.clear()
     loop.handle("Tell me about the wren")
     said = "".join(output)
-    assert (  # the chat's own command (the PM1 ruling)
+    assert (  # the chat's own command
         "Clarity can't search glossary: its parts.jsonl isn't one Clarity writes. `/documents "
         "add PATH glossary` adds the file again." in said
     ), said
     assert not any(words in said for words in PAGE_ONLY), said
 
 
-# --- F2C1: a parts.jsonl Clarity didn't write, at /search
+# --- a parts.jsonl Clarity didn't write, at /search
 
 
 def test_search_refuses_a_parts_file_clarity_didn_t_write_with_its_way_out(root, chat_tokenizer):
@@ -207,13 +207,13 @@ def test_search_refuses_a_parts_file_clarity_didn_t_write_with_its_way_out(root,
     c.run("profile", "chat", quiet)
     with pytest.raises(Exception) as refused:
         c.run("search", "glossary", quiet)
-    assert getattr(refused.value, "terminal", None) == (  # the chat's own (the PM1 ruling)
+    assert getattr(refused.value, "terminal", None) == (  # the chat's own
         "Clarity can't search glossary: its parts.jsonl isn't one Clarity writes. `/documents "
         "add PATH glossary` adds the file again."
     )
 
 
-# --- F2C2: the terminal's no-FTS5 way out
+# --- the terminal's no-FTS5 way out
 
 
 def test_the_terminal_s_no_fts5_names_search_none(root, chat_tokenizer, monkeypatch):
@@ -234,7 +234,7 @@ def test_the_terminal_s_no_fts5_names_search_none(root, chat_tokenizer, monkeypa
     )
 
 
-# --- F2C3: the run notice compares effective budgets
+# --- the run notice compares effective budgets
 
 
 def test_the_default_budget_written_out_isn_t_a_difference():

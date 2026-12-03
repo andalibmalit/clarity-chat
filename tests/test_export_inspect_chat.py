@@ -1,5 +1,5 @@
-"""Export for Inspect, Part 2 (v0.4.3 C1): a chat as one Inspect log, a sample per reply
-(G0's V5), read back with inspect_ai's own reader. Every text is made up."""
+"""Export for Inspect, for a chat: one Inspect log, a sample per reply, read back with
+inspect_ai's own reader. Every text is made up."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def test_a_chat_is_one_log_with_a_sample_per_reply(make):
     users = [r["turn_id"] for r in records_of(log) if r["type"] == "turn" and r["role"] == "user"]
     first, second, edited = users
     samples = read(path).samples
-    # Each reply its own sample, epoch 1: uneven epochs read as missing replies (V5).
+    # Each reply its own sample, epoch 1: uneven epochs read as missing replies.
     assert sorted((s.id, s.epoch) for s in samples) == sorted(
         [
             (f"{first}-1", 1),
@@ -144,7 +144,7 @@ def test_the_log_is_the_chats_with_its_header_title_and_times(make):
 
 
 def test_a_chats_log_asks_the_viewer_to_show_its_text_as_written(make):
-    """Not as Markdown, as for a run's logs (I4, the fact-check's section 5)."""
+    """Not as Markdown, as for a run's logs."""
     session = make()
     log = two_messages_regens_and_an_edit(session)
     viewer = read(Path(export_chat(session, log)["path"])).eval.viewer
@@ -253,7 +253,7 @@ def test_a_log_name_clarity_wouldnt_write_is_refused(make, tmp_path):
 
 
 def test_an_exports_entry_that_is_a_file_is_refused(make):
-    """mkdir's error was a traceback (the fix review's C-b)."""
+    """mkdir's error is a refusal, not a traceback."""
     session = make()
     session.new_conversation("chat")
     session.say("Hi")
@@ -280,7 +280,7 @@ def test_every_golden_log_exports_and_reads_back(
     exported = read(export_chat(session, log)["path"])
     assert {s.metadata["call_id"]: s.metadata for s in exported.samples} == {
         row["call_id"]: row for row in rows
-    }  # by call: nothing depends on the samples' order in the file (C3)
+    }  # by call: nothing depends on the samples' order in the file
     assert len({(s.id, s.epoch) for s in exported.samples}) == len(rows)
 
 
@@ -302,14 +302,14 @@ def test_clarity_export_takes_a_conversations_id_or_its_log(make, capsys):
     path = session.logs_dir / "exports" / f"{log.stem}.eval"
     for given, replaced in ((log.stem, ""), (str(log), " (replaced the earlier export)")):
         assert export(session.root, given, "--format", "inspect") == 0
-        # No recompute check: it reads a plain export, not an .eval (the whole-branch M1).
+        # No recompute check: it reads a plain export, not an .eval.
         assert capsys.readouterr().out.splitlines() == [
             f"Wrote {path}{replaced}: 1 call(s).",
             NOTE_LINE,
         ]
 
 
-# C2: /export inspect, through the command table: the terminal chat, --json and the page.
+# /export inspect, through the command table: the terminal chat, --json and the page.
 
 REFUSED_ARGS = (
     "/export takes no path. /export inspect writes the conversation for Inspect, to "
@@ -328,7 +328,7 @@ def test_slash_export_inspect_writes_the_chats_log_and_says_its_format(make):
     assert result["format"] == "inspect"
     assert result["path"] == str(session.logs_dir / "exports" / f"{log.stem}.eval")
     assert len(read(result["path"]).samples) == 1
-    # What `clarity export ID --format inspect` returns, `format` included (S3).
+    # What `clarity export ID --format inspect` returns, `format` included.
     assert result == {**export_chat(session, log), "replaced": False}
     plain = Commands(session).run("export", "", lambda e: None)
     assert plain["format"] == "jsonl" and plain["path"].endswith(f"{log.stem}.jsonl")
@@ -427,7 +427,7 @@ def test_the_page_serves_the_newest_export_whichever_format(fetched_root, chat_t
 
 
 def test_an_eval_exports_sheet_leaves_out_the_notebook_lines(fetched_root, chat_tokenizer):
-    """v0.4.4 X1 C1 (decision 18, state 32): the sheet for an `.eval` keeps a format-neutral
+    """The sheet for an `.eval` keeps a format-neutral
     heading, "Export", the dialog's name and focus target, and leaves out the notebook
     heading, the recompute callout and the pandas line. A plain export's sheet keeps them."""
     from starlette.testclient import TestClient
@@ -458,7 +458,8 @@ def test_an_eval_exports_sheet_leaves_out_the_notebook_lines(fetched_root, chat_
             assert kept in sheet, kept
 
 
-# The whole-branch review's S1: the documents and steering lines (state 18), and C2: the IDs.
+# The export's lines: whose text it holds (attached documents, found parts) and the vector
+# that steered it.
 
 
 @pytest.mark.parametrize(
@@ -496,7 +497,7 @@ def test_a_chats_inspect_log_says_whose_text_it_holds(
 
 
 def test_a_chats_inspect_log_names_the_vector_that_steered_its_calls(root, tiny_tokenizer):
-    """The export sheet (v0.4.4) names the vector from `steered`, as for the plain export."""
+    """The export sheet names the vector from `steered`, as for the plain export."""
     from clarity_chat.export import export_log
     from tests.test_steering import steer_root, steered
 
@@ -539,7 +540,7 @@ def test_a_chats_ids_hash_its_conversation_id_not_its_file_name(make):
         assert (spec.eval_id, spec.task_id) == (hashed("eval"), hashed("task"))
 
 
-# --- X2 (v0.4.4): the template's own text before the first message -------------------------
+# --- the template's own text before the first message -------------------------
 
 
 def bare_chat(make, root: Path, tokenizer, system: bool = False) -> tuple[Session, Path]:
@@ -580,7 +581,7 @@ def test_a_template_s_own_system_message_is_a_system_message(make, fetched_root,
     assert (user.role, user.text) == ("user", "The kettle sang twice.")
 
 
-# Toy templates in three shapes (the main session's X2 ruling): ChatML with no system message
+# Toy templates in three shapes: ChatML with no system message
 # of its own, Llama 3.1's system header with its date, and Gemma's, which writes only BOS and
 # requires the roles to alternate.
 CHATML = (
@@ -646,7 +647,7 @@ SMOL = (
 
 def test_a_bos_the_template_doesn_t_write_stays_in_the_box(make, fetched_root, tmp_path):
     """SmolLM2's BOS text is "<|im_start|>", its role marker: only a BOS the template writes
-    is taken off the front (checkpoint 1, M1)."""
+    is taken off the front."""
     from tests.conftest import build_tokenizer
 
     tokenizer = build_tokenizer(tmp_path / "tok", False, False, SMOL)
@@ -659,8 +660,8 @@ def test_a_bos_the_template_doesn_t_write_stays_in_the_box(make, fetched_root, t
 
 
 def test_a_call_with_only_template_text_gets_no_system_message(make, fetched_root, tmp_path):
-    """A hand-edited log whose spans hold no message: exported, with no box (checkpoint 1,
-    S2), not a bare StopIteration."""
+    """A hand-edited log whose spans hold no message: exported, with no box, not a bare
+    StopIteration."""
     from clarity_chat.files import write_text_atomic
     from tests.conftest import build_tokenizer
 
@@ -714,7 +715,7 @@ def test_a_template_that_can_t_be_rendered_gets_no_system_message_and_says_why(
 
 
 def test_a_logged_profile_nested_too_deeply_is_refused_as_unreadable(make):
-    """v0.4.5's fix review: a shared log's profile TOML is read for each sample."""
+    """A shared log's profile TOML is read for each sample."""
     session = make()
     log = two_messages_regens_and_an_edit(session)
     records = records_of(log)

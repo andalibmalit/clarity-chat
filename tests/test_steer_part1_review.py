@@ -1,5 +1,6 @@
-"""Part 1's whole-branch review (v0.4.9, item 22): the fixes ruled on its findings and on the
-terminal use's, each test-first. The pairs, descriptions and replies are made up."""
+"""Steering's make and draft steps at their edges: links in local/, unexpected errors, stops,
+cut drafts, names refused first, and the sentences each says. The pairs, descriptions and
+replies are made up."""
 
 from __future__ import annotations
 
@@ -67,7 +68,7 @@ def failed(c: Commands, command: str, args: str, emit: Any = quiet) -> Exception
     return e.value
 
 
-# --- Finding 1: local/vectors is checked for a link, as local/pairs and local/profiles are --
+# --- local/vectors is checked for a link, as local/pairs and local/profiles are --
 
 
 def test_vector_make_refuses_a_link_at_local_vectors_before_the_model_starts(
@@ -99,7 +100,7 @@ def test_steer_refuses_a_link_at_local_vectors_before_the_draft(steering, chat_t
     assert listing(steering) == before
 
 
-# --- Finding 4: an unexpected error at the start or the read is said, and restored -----------
+# --- An unexpected error at the start or the read is said, and restored ----------------------
 
 
 @pytest.mark.parametrize("command", ["vector make brief hf-chat", "profile hf-chat"])
@@ -150,7 +151,7 @@ def test_an_unexpected_read_error_is_said_and_frees_the_model(scratch, chat_toke
     assert no_vector(scratch)
 
 
-# --- Finding 8 and the terminal's D7: a stop before the make's model starts --------------------
+# --- A stop before the make's model starts -----------------------------------------------------
 
 
 def test_a_stop_before_the_makes_model_starts_keeps_the_chat(scratch, chat_tokenizer):
@@ -202,7 +203,7 @@ def test_a_stop_at_the_check_step_keeps_the_draft_chat_and_saves_the_pairs(
     assert no_vector(steering)
 
 
-# --- Finding 2: the draft step names the attachments it drops --------------------------------
+# --- The draft step names the attachments it drops -------------------------------------------
 
 
 def test_the_draft_step_names_the_attachments_it_drops(steering, chat_tokenizer, tmp_path):
@@ -221,7 +222,7 @@ def test_the_draft_step_names_the_attachments_it_drops(steering, chat_tokenizer,
     assert notices.index(NOT_KEPT) < notices.index(f"Saved {PAIRS_FILE}.")
 
 
-# --- Finding 3: a draft that didn't end at the model's own end isn't read as whole -----------
+# --- A draft that didn't end at the model's own end isn't read as whole ----------------------
 
 CONTEXT_FULL = (
     "The draft filled the drafter's context before it ended, so it can't be a whole file. "
@@ -264,8 +265,8 @@ def test_a_draft_that_filled_the_context_says_so_in_the_click(steering, chat_tok
 
 
 def test_the_second_form_on_a_stopped_reply_says_it_didnt_end(steering, chat_tokenizer):
-    """Nothing was stopped by this click, so it isn't state 72: the reply is read as any
-    reply that didn't end at the model's own end."""
+    """Nothing was stopped by this click, so it isn't a stop while drafting: the reply is read
+    as any reply that didn't end at the model's own end."""
     c, server = chain(steering, chat_tokenizer, DRAFT)
     try:
         c.run("profile", "drafter", quiet)
@@ -283,7 +284,7 @@ def test_the_second_form_on_a_stopped_reply_says_it_didnt_end(steering, chat_tok
     assert nothing_made(steering)
 
 
-# --- The terminal's D2: a failed draft names no file, since none was written -----------------
+# --- A failed draft names no file, since none was written ------------------------------------
 
 
 def test_a_failed_draft_names_the_draft_not_the_file(steering, chat_tokenizer):
@@ -300,7 +301,7 @@ def test_a_failed_draft_names_the_draft_not_the_file(steering, chat_tokenizer):
     assert nothing_made(steering)
 
 
-# --- Finding 5 and the terminal's D5: names the make or the save refuse are refused first ----
+# --- Names the make or the save refuse are refused first -------------------------------------
 
 LONG = "b" * 220  # 233 bytes as LONG-hf-chat.gguf, past make's 218
 
@@ -331,7 +332,7 @@ def test_a_name_the_save_or_the_make_refuses_is_refused_before_the_draft(
     assert listing(steering) == before
 
 
-# --- Finding 10: /pairs NAME followed by more text --------------------------------------------
+# --- /pairs NAME followed by more text --------------------------------------------------------
 
 
 @pytest.mark.parametrize("args", ["brief\nA line after the name.", "\nA line and no name."])
@@ -345,7 +346,7 @@ def test_pairs_with_text_after_the_first_line_gets_the_usage(scratch, chat_token
         c.session.close()
 
 
-# --- Finding 9: a profile with CRLF line endings ---------------------------------------------
+# --- A profile with CRLF line endings --------------------------------------------------------
 
 
 def test_a_profile_with_crlf_line_endings_is_copied(tmp_path):
@@ -368,7 +369,7 @@ def test_a_profile_with_crlf_line_endings_is_copied(tmp_path):
     assert fields(steered) == fields(target)
 
 
-# --- Finding 7: state 57's lines and state 69's sentence, as P5 needs them --------------------
+# --- The refusal's lines and the done sentence, as the page needs them -----------------------
 
 NOTE = "A made-up note on the weights."
 
@@ -415,7 +416,7 @@ def test_gathered_returns_whats_missing_without_refusing(steering, chat_tokenize
     assert found.note == NOTE
 
 
-# --- Finding 6: five sentences of the Checks, each with a test that fails --------------------
+# --- Five sentences of the Checks, each with a test that fails -------------------------------
 
 
 def test_pairs_with_a_profile_renders_with_that_profile_not_the_open_chats(scratch, chat_tokenizer):
@@ -498,7 +499,7 @@ def test_the_setup_lines_quote_a_root_with_a_space():
     assert steer.setup_lines(Path("/made up/root"), None, True)[1] == "cd '/made up/root'"
 
 
-# --- The fix review: the restore's own restart, the other two folders, narrower wrappers ----
+# --- The restore's own restart, the other two folders, narrower wrappers --------------------
 
 
 def test_a_restore_that_fails_unexpectedly_too_is_said_and_ends_the_chat(
@@ -589,7 +590,7 @@ def test_a_bug_in_the_read_stays_loud(scratch, chat_tokenizer, monkeypatch):
         c.session.close()
 
 
-# --- The fix review's item 6: two mutations no test killed ----------------------------------
+# --- the typed pairs list, and the draft step's warnings and dropped search list
 
 
 def test_the_typed_pairs_list_names_every_profile_a_make_can_use(scratch, chat_tokenizer):

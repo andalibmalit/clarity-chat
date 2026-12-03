@@ -1,4 +1,4 @@
-"""v0.4.7 B5: the Settings panel's Strength row on llama.cpp, in a real browser. A new
+"""The Settings panel's Strength row on llama.cpp, in a real browser. A new
 strength starts the model again and the next reply's facts line says so, "Off (0)" runs it
 unsteered, a start that fails puts its refusal under the row with the old strength running,
 Reset all with Strength and a sampler changed starts the model once, and during a reply the
@@ -111,7 +111,7 @@ def test_a_strength_that_cant_start_is_refused_under_the_row(steered_chat, page)
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     open_settings(page)
-    seen["cvec"] = "fails"  # the new start's log shows no vector (state 11) ...
+    seen["cvec"] = "fails"  # the new start's log shows no vector ...
     seen["during_start"] = lambda: seen.update(cvec="loads", during_start=None)  # ... once
     strength(page, "2.0")
     page.wait_for_selector(f"{ROW} .refused:not([hidden])")
@@ -131,7 +131,7 @@ def test_a_strength_that_cant_start_is_refused_under_the_row(steered_chat, page)
 
 
 def test_reset_all_with_strength_and_a_sampler_changed_starts_the_model_once(steered_chat, page):
-    """Decision 10: Reset all is one /set per changed setting, Strength kept, so on
+    """Reset all is one /set per changed setting, Strength kept, so on
     llama.cpp the model starts again once, for the strength."""
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")

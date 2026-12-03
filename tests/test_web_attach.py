@@ -1,6 +1,6 @@
-"""C1 (v0.3.1): the attach sheet and the chips, as the views draw them, offline. The sheet
-shows `/attach ID [range] check`'s numbers in the table's words (SENTENCES), as the frozen
-board (V31Attach) lays them out. Made-up documents only."""
+"""The attach sheet and the chips, as the views draw them, offline. The sheet
+shows `/attach ID [range] check`'s numbers in the table's words (SENTENCES).
+Made-up documents only."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def test_a_file_that_fits_is_offered_whole_with_its_numbers(make):
     assert SENTENCES["whole"].format(tokens=f"{check['tokens_whole']:,}") in text
     assert SENTENCES["left"].format(left=f"{check['left_whole']:,}") in text
     assert 'aria-checked="false"' in radio(text, "part")
-    assert 'data-choice="new"' not in text  # it fits here: no new chat (ruling 1)
+    assert 'data-choice="new"' not in text  # it fits here: no new chat
 
 
 def test_a_file_that_doesn_t_fit_preselects_the_part_that_leaves_room(make):
@@ -221,7 +221,7 @@ def test_the_sheet_and_chips_hold_hostile_text_as_text(make):
 
 
 def test_one_too_big_sentence_names_the_file(make):
-    """The board's ruling 4: the upload's 413 names the file, as the terminal's does."""
+    """The upload's 413 names the file, as the terminal's does."""
     from tests.test_web_upload import GOOD, raw
 
     client, _, _ = make()

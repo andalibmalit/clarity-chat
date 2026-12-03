@@ -326,10 +326,10 @@ DEEP = "x = " + "[" * 2000 + "]" * 2000 + "\n"  # tomllib raises RecursionError 
 
 @pytest.mark.parametrize("load", ["read_toml", "load_profile", "priming"])
 def test_a_toml_file_nested_too_deeply_is_refused(root, load):
-    """v0.4.5 checkpoint 1's S1, in the older readers: a sentence, not a traceback."""
+    """In the older readers: a sentence, not a traceback."""
     from clarity_chat.profiles import load_defaults, read_toml
 
-    if load == "priming":  # the fix review: a priming file is TOML too
+    if load == "priming":  # a priming file is TOML too
         (root / "profiles" / "deep-priming.toml").write_text(DEEP, encoding="utf-8")
         priming = 'priming = { file = "deep-priming.toml" }\n'
         write_profile(
@@ -350,8 +350,8 @@ def test_a_toml_file_nested_too_deeply_is_refused(root, load):
 
 
 def test_a_typed_setting_nested_too_deeply_is_refused():
-    """v0.4.5 whole-branch review, should 7: /set reads its value as TOML, so ~2,000
-    brackets raised RecursionError, which ended the session."""
+    """/set reads its value as TOML, so ~2,000 brackets would raise RecursionError and end the
+    session."""
     from clarity_chat.profiles import parse_setting
 
     try:

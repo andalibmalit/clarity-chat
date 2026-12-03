@@ -397,7 +397,7 @@ def test_profile_command_switches_profile(chat, fetched_root):
     assert "Usage: /profile NAME" in "".join(output)
 
 
-# --- review fixes -------------------------------------------------------------------------
+# --- a failed edit, /prompt after undo, /note
 
 
 def test_a_failed_edit_stays_on_the_reply(make_session):
@@ -428,7 +428,7 @@ def test_note_command_says_noted(chat):
     assert "Noted call-" in "".join(output)
 
 
-# --- final review fixes -------------------------------------------------------------------
+# --- edit text as typed, a failed /switch, settings a backend can't apply, a mark after a torn line
 
 
 def test_edit_text_is_sent_exactly_as_typed(chat, tiny_tokenizer):
@@ -480,8 +480,8 @@ def test_when_the_restart_fails_too_no_conversation_runs(make_session, fetched_r
         raise ConfigError("no GPU")
 
     backend.start = always_fail
-    # Another start (another context size): the same one isn't tried twice (tripwire
-    # review after C5, finding 3), so the restart that fails too needs a different one.
+    # Another start (another context size): the same one isn't tried twice, so the
+    # restart that fails too needs a different one.
     (fetched_root / "profiles" / "big.toml").write_text(
         "ctx_size = 1024\n" + TEXT_PROFILE, encoding="utf-8"
     )
@@ -768,7 +768,7 @@ def test_branches_all_lists_every_marked_reply_with_its_note(branchy):
     (marked,) = all_marked
     assert marked["turn_id"] == t["r2"].turn_id and marked["call_id"] == t["r2"].call_id
     assert [m["label"] for m in marked["marks"]] == ["landed"]
-    # A notes list, as /history and /compare give it (review finding 9).
+    # A notes list, as /history and /compare give it.
     assert [n["text"] for n in marked.get("notes", [])] == ["the best one"]
     assert marked["from"] == {"kind": "reply", "k": 1, "n": 3, "seed": 42}
     assert marked["current"] is False
@@ -894,7 +894,7 @@ def test_regen_same_on_400_exchanges_is_quick(fetched_root, tiny_tokenizer):
 
 
 def test_branches_all_with_many_marks_and_an_early_fork_is_quick(fetched_root, tiny_tokenizer):
-    """Checkpoint review, finding 4: every marked reply looks for its fork."""
+    """Every marked reply looks for its fork."""
     import time
 
     from clarity_chat.commands import Commands
@@ -925,4 +925,4 @@ def test_branches_all_with_many_marks_and_an_early_fork_is_quick(fetched_root, t
     result = c.run("branches", "all", lambda e: None)
     elapsed = time.perf_counter() - started
     assert len(result["marked"]) == 399 and len(result["ends"]) == 2
-    assert elapsed < 2, elapsed  # 3.8 s on an M2 Max before the fix; about 0.1 s after
+    assert elapsed < 2, elapsed  # about 0.1 s on an M2 Max

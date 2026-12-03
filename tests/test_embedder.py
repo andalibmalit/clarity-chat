@@ -1,6 +1,6 @@
-"""v0.4.1 A1: the embedder, bge-m3 on a second llama-server, with llama-server faked.
+"""The embedder, bge-m3 on a second llama-server, with llama-server faked.
 
-Decisions 3 to 6 and 9 of notes/plans/v0.3.3.md: the flag table is a constant, never
+The flag table is a constant, never
 server.toml's or a profile's; the start is checked (one slot, n_ctx 8,192, the weights on the
 GPU); each vector is checked; a failure stops the embedder and the next need starts it
 again. The real server's behaviour behind each fake reply is gated live in
@@ -42,7 +42,7 @@ weights_sha256 = "11111111111111111111111111111111111111111111111111111111111111
 tokenizer_repo = "BAAI/bge-m3"
 tokenizer_revision = "5617a9f61b028005a4858fdac845db406aefb181"
 """
-# The table in the plan's decision 4, written out here rather than read from the module.
+# The flag table, written out here rather than read from the module.
 TABLE: dict[str, Any] = {
     "embedding": True,
     "pooling": "cls",
@@ -188,7 +188,7 @@ def as_flags(argv: list[str]) -> dict[str, Any]:
 
 def test_the_flags_are_the_plan_s_table_and_nothing_else(m3_root, fake):
     assert embedder_module.FLAGS == TABLE
-    # server.toml's own values, and a profile's ctx_size, never reach it (decision 4).
+    # server.toml's own values, and a profile's ctx_size, never reach it.
     made(m3_root, {"ctx-size": 2048, "threads": 8, "ubatch-size": 512}).vector([0, 5, 2])
     expected = {k: True if v is True else str(v) for k, v in TABLE.items()}
     assert as_flags(fake.argv[0]) == expected
@@ -228,13 +228,13 @@ def test_a_start_that_fails_a_check_is_refused_and_stopped(m3_root, fake, change
 
 
 def test_an_inherited_ggml_variable_refuses_the_start(m3_root, fake, monkeypatch):
-    """Checkpoint 1's M2: llama-server keeps GGML_* and LLAMA_* variables, and some change how
+    """llama-server keeps GGML_* and LLAMA_* variables, and some change how
     it computes (GGML_METAL_BF16_DISABLE, and bge-m3 is a bf16 GGUF), which the setup doesn't
     record. The start is refused with the chat server's existing warning, naming it."""
     monkeypatch.setenv("GGML_METAL_BF16_DISABLE", "1")
     with pytest.raises(EmbedderFailed) as refused:
         made(m3_root).vector([0, 5, 2])
-    # The embedder's own words (the fix review's S3): the chat server's warning says the
+    # The embedder's own words: the chat server's warning says the
     # values are logged and may be kept, which isn't so for the embedder.
     assert str(refused.value) == (
         "The embedder didn't start: llama-server would inherit GGML_METAL_BF16_DISABLE from "
@@ -256,7 +256,7 @@ def test_a_dirty_llama_cpp_checkout_refuses_the_start(m3_root, fake, monkeypatch
 
 
 def test_a_start_warning_of_another_kind_refuses_the_start_too(m3_root, fake, monkeypatch):
-    """The main session's follow-up to S3: the embedder words the two warnings it knows, and
+    """The embedder words the two warnings it knows, and
     any other that start_warnings gains later still refuses the start, as itself."""
     monkeypatch.setattr(llama_cpp, "start_warnings", lambda checkout, kept: ["A made-up one."])
     with pytest.raises(EmbedderFailed) as refused:
@@ -267,9 +267,8 @@ def test_a_start_warning_of_another_kind_refuses_the_start_too(m3_root, fake, mo
 
 @pytest.mark.parametrize("backend", ["transformers", "llama.cpp"])
 def test_a_profile_can_t_chat_with_the_embedder(m3_root, backend):
-    """The fix review's M1: a chat on bge-m3 would load its pickle on Transformers without the
-    hash check (a third load the security review didn't cover), and chat with an embedding
-    model on llama.cpp. Refused before any weights are read, on either backend."""
+    """A chat on bge-m3 would load its pickle on Transformers without the hash check, and chat
+    with an embedding model on llama.cpp. Refused before any weights are read, on either backend."""
     from clarity_chat.session import Session
     from tests.conftest import CHAT_PROFILE
 
@@ -281,8 +280,8 @@ def test_a_profile_can_t_chat_with_the_embedder(m3_root, backend):
 
 
 def test_fetched_is_false_only_without_an_entry_or_its_file(m3_root):
-    """The main session's ruling on B1: a changed file is fetched (its remedy is `clarity
-    verify`, which the start's refusal names); state 5 is no entry, or no file."""
+    """A changed file is fetched (its remedy is `clarity verify`, which the start's refusal
+    names); not fetched means no entry, or no file."""
     gguf = m3_root / "models" / "bge-m3" / "bge-m3-bf16.gguf"
     assert made(m3_root).fetched()
     os.utime(gguf, ns=(1, 1))  # size or time changed since the fetch
@@ -324,7 +323,7 @@ def test_a_changed_gguf_at_send_says_the_lock_s_sentence_not_state_5(fetched_roo
 
 
 def test_a_touched_gguf_is_checked_again_at_its_start_and_said(m3_root, fake):
-    """v0.4.4 A5, state 2: the same bytes with a new time start it, and one line says so."""
+    """The same bytes with a new time start it, and one line says so."""
     from tests.test_weights_recheck import TOUCHED_NS, hashed, locked_gguf, raised, touched
 
     touched(hashed(m3_root, "bge-m3"))
@@ -393,7 +392,7 @@ def test_a_dead_process_fails_that_search_and_the_next_need_starts_it_again(m3_r
     fake.procs[-1].returncode = -9  # killed between two vectors of one search
     with pytest.raises(EmbedderFailed) as refused:
         embedder.vector([0, 5, 2])
-    # Folded into state 6's second sentence (the main session's B1 ruling: no third one).
+    # A stopped process gets the one unusable-vector sentence, with its reason and the way out.
     assert str(refused.value) == (
         "The embedder sent a vector Clarity can't use: its process had stopped; the next "
         "search starts it again."
@@ -410,7 +409,7 @@ def test_a_text_past_8192_tokens_is_refused_never_cut(m3_root):
     assert refused.value.tokens == 8193
 
 
-# --- the setup (decision 9) --------------------------------------------------------------
+# --- the setup --------------------------------------------------------------
 
 
 def test_the_engine_holds_the_setup_s_facts_and_their_hash(m3_root, fake):
@@ -444,7 +443,7 @@ def test_the_engine_holds_the_setup_s_facts_and_their_hash(m3_root, fake):
     assert embedder_module.setup_of({**rest, "device": "CPU"}) != engine["setup"]
 
 
-# --- the session (decision 3) ------------------------------------------------------------
+# --- the session ------------------------------------------------------------
 
 
 def test_the_session_makes_it_on_first_need_and_stops_it_at_close(m3_root, fake):
@@ -459,7 +458,7 @@ def test_the_session_makes_it_on_first_need_and_stops_it_at_close(m3_root, fake)
 
 
 def test_the_session_records_the_embedder_s_process_for_crash_recovery(m3_root, fake):
-    """D4 (decision 16): the embedder's port, PID, key and model go where the chat server's
+    """The embedder's port, PID, key and model go where the chat server's
     do, under "embedder", when it starts, and None when it stops."""
     from clarity_chat.session import Session
     from tests.fakes import FakeBackend
@@ -523,11 +522,11 @@ def test_a_words_chat_resume_replay_and_export_never_use_it(
         fresh.close()
 
 
-# --- The whole-branch review's fix batch
+# --- the start's tokenizer and device, a vector's index, a reread entry, and stopping the embedder
 
 
 def test_ids_use_the_tokenizer_the_start_logged(m3_root, fake):
-    """Could 1: the entry start() read tokenizes every part, so a models.toml changed during a
+    """The entry start() read tokenizes every part, so a models.toml changed during a
     long session (a git pull) can't tokenize with another revision than `engine` logged."""
     asked: list[tuple[str, str]] = []
 
@@ -548,13 +547,13 @@ def test_ids_use_the_tokenizer_the_start_logged(m3_root, fake):
 
 
 def test_the_logged_device_is_the_one_the_start_used(m3_root, fake):
-    """#5: not a constant."""
+    """Not a constant."""
     fake.startup = fake.startup.replace("MTL0", "MTL1")
     assert made(m3_root).start()["device"] == "MTL1"
 
 
 def test_a_reply_whose_one_vector_has_another_index_is_refused(m3_root, fake):
-    """Could 4 (#3): one vector, but at index 1."""
+    """One vector, but at index 1."""
     reply = body(UNIT)
     reply["data"][0]["index"] = 1
     fake.reply = reply
@@ -563,7 +562,7 @@ def test_a_reply_whose_one_vector_has_another_index_is_refused(m3_root, fake):
 
 
 def test_close_drops_the_entry_so_the_next_start_reads_models_toml_again(m3_root, fake):
-    """The fix review's #23: the next start reads the changed entry, which the lock then
+    """The next start reads the changed entry, which the lock then
     refuses (a cached entry would start with the old revision)."""
     embedder = made(m3_root)
     first = embedder.start()["tokenizer_revision"]
@@ -581,7 +580,7 @@ def test_close_drops_the_entry_so_the_next_start_reads_models_toml_again(m3_root
 def test_a_chat_that_doesn_t_search_by_meaning_stops_the_embedder(
     fetched_root, fake, chat_tokenizer, monkeypatch
 ):
-    """The fix review's F1 (ruled): following the memory refusal's way out, words and a new
+    """Following the memory refusal's way out, words and a new
     chat, frees the embedder's memory, so the chat server that didn't fit beside it starts.
     The embedder starts again at the next need."""
     from clarity_chat.session import Session

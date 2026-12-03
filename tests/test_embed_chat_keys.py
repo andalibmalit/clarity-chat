@@ -1,7 +1,6 @@
-"""Live checks of the search keys a chat sets, on bge-m3 beside SmolLM2 (v0.4.4's Live tiers,
-the sprint audit's M1). Each goes through the command a chat sends: `/set search_method
-words` stops the embedder's process and meaning starts it again; `/set min_similarity`
-shows in `found` with origin `chat`, and the chat resumes.
+"""Live checks of the search keys a chat sets, on bge-m3 beside SmolLM2. Each goes through the
+command a chat sends: `/set search_method words` stops the embedder's process and meaning
+starts it again; `/set min_similarity` shows in `found` with origin `chat`, and the chat resumes.
 
 Run with `uv run pytest -m embed -v`. Needs llama-server built, bge-m3 and SmolLM2 fetched.
 The library is a scratch folder (test_live's scratch_library), never local/documents/.

@@ -1,5 +1,5 @@
 """The page in a real browser: the secret, the reload, the live tab, a page on another port,
-and a reply joined after a reload mid-reply (v0.3.0 item B6); the shell's flows (C1).
+and a reply joined after a reload mid-reply; the shell's flows.
 
 Run with `uv run pytest -m browser` (needs `uv sync --group browser`; on the Mac it drives
 the installed Chrome, on CI Playwright's Chromium). The server is uvicorn on a free port with
@@ -53,7 +53,7 @@ def clarity(fetched_root, tiny_tokenizer):
     (fetched_root / "profiles" / "far.toml").write_text(far, encoding="utf-8")
     backend = FakeBackend([], tokenizer=tiny_tokenizer)
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
-    profiles.set_hint_folder(fetched_root)  # as `clarity ui`'s run_command sets it (A8)
+    profiles.set_hint_folder(fetched_root)  # as `clarity ui`'s run_command sets it
     try:
         for origin, redirect in served(fetched_root, session):
             yield origin, redirect, backend
@@ -195,8 +195,7 @@ def test_a_reply_reloaded_mid_way_joins_exactly_with_an_emoji(clarity, page, mon
     page.wait_for_selector("#writing:has-text('two')", state="attached")
     # The reloaded page's /state answers late, so pieces are buffered meanwhile, some at
     # positions /state's reply_end already covers. Slowed in the server, not in a route
-    # handler, whose time.sleep would hold every request the page makes (the QA driver's
-    # stall).
+    # handler, whose time.sleep would hold every request the page makes.
     real = commands.COMMANDS["state"]
 
     def late(c, args, emit):
@@ -227,7 +226,7 @@ def test_trusted_types_let_only_swap_put_html_in_the_page(clarity, page):
     assert refused == "TypeError"
 
 
-# --- the shell (C1)
+# --- the shell
 
 
 def hold_start(backend, seconds: float) -> None:
@@ -248,29 +247,29 @@ def focused(page) -> str:
 def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
     _, redirect, backend = clarity
     open_clarity(page, redirect)
-    # B1: the picker is open, focus on its first row, and the message box waits.
+    # The picker is open, focus on its first row, and the message box waits.
     assert page.is_visible("#picker-menu")
     assert page.text_content("#picker-menu .mhead") == "Choose a profile to start"
     assert focused(page) == "chat"
     assert page.is_disabled("#message") and page.is_disabled("#send")
     hold_start(backend, 1.5)
     page.click("[data-profile=text]")
-    # B2: starting, from the status events; you can type, and Send and the picker wait.
+    # Starting, from the status events; you can type, and Send and the picker wait.
     page.wait_for_selector("#thread [role=status]")
     assert page.text_content("#thread [role=status]") == "Starting text…"
     assert page.get_attribute("#picker-button", "aria-disabled") == "true"
     assert page.text_content("#picker-waits") == "Waits until the model has started."
     assert page.is_enabled("#message")
-    # Send waits with its reason (aria-disabled), reachable, as the picker does (rule 5).
+    # Send waits with its reason (aria-disabled), reachable, as the picker does.
     assert page.get_attribute("#send", "aria-disabled") == "true"
     assert page.get_attribute("#send", "disabled") is None
     assert page.text_content("#send-waits") == "Waits until the model has started."
-    # B5: ready.
+    # Ready.
     page.wait_for_selector("#thread .intro")
     assert page.text_content("#picker-button .nm") == "text · tiny"
     assert page.text_content("#title-text") == "New chat"
     assert page.is_enabled("#send") and focused(page) == "message"
-    # C3: in a chat the picker ticks the profile; Escape closes it and returns focus.
+    # In a chat the picker ticks the profile; Escape closes it and returns focus.
     page.click("#picker-button")
     page.wait_for_selector("#picker-menu:not([hidden])")  # it opens once its list is read
     assert page.get_attribute("[data-profile=text]", "aria-checked") == "true"
@@ -285,7 +284,7 @@ def test_a_refused_start_shows_the_backends_sentence(clarity, page, fetched_root
     assert page.text_content("[data-profile=far] .d2") == "runs on llama.cpp · not fetched"
     page.click("[data-profile=far]")
     page.wait_for_selector("#notice [role=alert]")
-    folder = profiles.shell_folder(fetched_root)  # the hint names the folder (v0.4.2 A8)
+    folder = profiles.shell_folder(fetched_root)  # the hint names the folder
     assert page.text_content("#notice [role=alert]") == (
         "! far didn’t start. Model 'other' is not fetched. In a new Terminal window, run: cd "
         f"{folder} && uv run clarity fetch other. Then try again."
@@ -352,7 +351,7 @@ def test_an_unexpected_error_shows_it_whole(clarity, page):
     page.wait_for_selector("body[data-page=stopped]")
     assert page.text_content("#stopped-crash") == "Clarity stopped after an unexpected error."
     assert page.text_content("#stopped-error") == "RuntimeError: made-up: out of memory"
-    # Fix review, batch 6, item 1: a reload keeps the error (load() took the stopped
+    # A reload keeps the error (load() took the stopped
     # /state for another start's and showed the plain page, which points at the terminal).
     page.reload()
     page.wait_for_selector("body[data-page=stopped]")
@@ -393,7 +392,7 @@ def test_a_second_tab_offers_use_it_here_and_takes_over(clarity, context):
     first.wait_for_selector("body[data-page=not-live]")
 
 
-# --- the thread (C2)
+# --- the thread
 
 
 def chat_on(page, redirect, profile: str = "text") -> None:
@@ -414,16 +413,16 @@ def test_send_writes_and_stop_keeps_the_part_that_arrived(clarity, page):
     backend.replies = [" One two three four five six seven eight nine ten eleven twelve."]
     backend.piece_delay = 0.3
     say(page, "Hi")
-    # E1: writing, in a status region; Stop where Send was; the picker waits.
+    # Writing, in a status region; Stop where Send was; the picker waits.
     page.wait_for_selector("#writing:has-text('two')")  # not wait_for_function: the CSP
     assert page.text_content("#writing-status") == "Writing…"
     assert page.is_visible("#stop") and page.is_hidden("#send")
     assert page.text_content("#stop-label") == "Stop"
     assert page.get_attribute("#picker-button", "aria-disabled") == "true"
     assert page.get_attribute("#writing", "aria-live") is None  # the reply isn't announced
-    assert focused(page) == "message"  # sent from the box, focus stays there (V3Access O3)
+    assert focused(page) == "message"  # sent from the box, focus stays there
     page.click("#stop")
-    # E3: the part that arrived is kept, and the facts line says who stopped it.
+    # The part that arrived is kept, and the facts line says who stopped it.
     page.wait_for_selector(".reply.last .facts")
     assert page.text_content(".reply.last .facts") == "stopped by you"
     state = page.evaluate("clarity.command('state')")["result"]
@@ -597,12 +596,12 @@ def test_after_a_reload_mid_reply_the_page_learns_the_reply_ended(clarity, page)
     assert page.text_content(".reply.last .msg") == reply
 
 
-# --- Checkpoint 3's findings
+# --- tab takeover, a retried edit, a failed redraw, reload mid-reply, start warnings
 
 
 def test_a_tab_showing_another_tab_stays_there_when_the_live_one_goes(clarity, context):
-    """Finding 1: a tab showing A4 takes over only by "Use it here", never by polling (the
-    live tab reloading opens the same window, less often; closing it holds it open)."""
+    """A tab showing "Clarity is open in another tab." takes over only by "Use it here", never by
+    polling, so it stays there when the live tab closes."""
     _, redirect, _ = clarity
     found = re.search(r'url=([^"]+)"', redirect.read_text(encoding="utf-8"))
     assert found
@@ -618,7 +617,7 @@ def test_a_tab_showing_another_tab_stays_there_when_the_live_one_goes(clarity, c
 
 
 def test_a_failed_edit_opens_the_edit_again_with_its_text(clarity, page):
-    """Finding 4: Send then retries the edit; the message box stays as it was."""
+    """Send then retries the edit; the message box stays as it was."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -632,7 +631,7 @@ def test_a_failed_edit_opens_the_edit_again_with_its_text(clarity, page):
 
 
 def test_a_view_that_fails_and_a_refused_switch_say_so(clarity, page):
-    """Finding 5: a redraw that fails, or a refused /switch, shows the sentence."""
+    """A redraw that fails, or a refused /switch, shows the sentence."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -650,7 +649,7 @@ def test_a_view_that_fails_and_a_refused_switch_say_so(clarity, page):
 
 
 def test_after_a_reload_mid_reply_the_page_reads_only_state_until_it_ends(clarity, page):
-    """Finding 6: the wait for a reply this page didn't send reads /state, not every view."""
+    """The wait for a reply this page didn't send reads /state, not every view."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     reply = " Slowly," * 14 + " done."
@@ -667,7 +666,7 @@ def test_after_a_reload_mid_reply_the_page_reads_only_state_until_it_ends(clarit
 
 
 def test_a_start_warning_is_alerted_once_not_on_every_redraw(clarity, page):
-    """Finding 7: a redraw doesn't announce the same sentence again."""
+    """A redraw doesn't announce the same sentence again."""
     _, redirect, backend = clarity
     backend.start_warnings = ["A made-up warning."]
     chat_on(page, redirect)
@@ -686,7 +685,7 @@ def test_a_start_warning_is_alerted_once_not_on_every_redraw(clarity, page):
 
 
 def test_a_second_message_is_written_from_its_own_start(clarity, page):
-    """Finding 9, a guard for C2's fix to B6: the reply so far is reset for each message."""
+    """The reply so far is reset for each message."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     backend.replies = [" First reply here.", " Second reply, written slowly, word by word."]
@@ -698,13 +697,13 @@ def test_a_second_message_is_written_from_its_own_start(clarity, page):
     assert page.text_content("#writing").startswith(" Second reply,")
 
 
-# --- replies and Compare (C3)
+# --- replies and Compare
 
 
 def until(page, check, timeout: float = 10.0, what: str = "") -> None:
     """Wait until `check()` is true, polling in Playwright (which keeps the page's requests
     flowing), up to `timeout` seconds. An order a test depends on is waited for, never a
-    fixed pause, which a slow runner can outlast (sprint audit, v0.3.0)."""
+    fixed pause, which a slow runner can outlast."""
     for _ in range(int(timeout / 0.05)):
         if check():
             return
@@ -754,11 +753,11 @@ def test_more_replies_from_the_pop_out_of_one_reply(clarity, page):
     say(page, "Hi")
     page.wait_for_selector(".reply.last .tb")
     open_replies(page)
-    # F5: one reply, so only More replies, prefilled 3; focus on the box.
+    # One reply, so only More replies, prefilled 3; focus on the box.
     assert page.text_content(".listpop .lh span") == "1 reply to this message"
     assert page.input_value("#more-n") == "3" and focused(page) == "more-n"
     assert page.locator(".listpop .lrow").count() == 0
-    # Under the reply's toolbar, not over the reply (design walkthrough, finding 17).
+    # Under the reply's toolbar, not over the reply.
     toolbar = page.locator(".reply.last .tb").bounding_box()
     box = page.locator(".listpop").bounding_box()
     assert toolbar and box and box["y"] >= toolbar["y"] + toolbar["height"] - 1
@@ -827,8 +826,8 @@ def test_the_replies_pop_out_stays_open_through_a_redraw(clarity, page):
 
 
 def test_a_redraw_that_changes_nothing_keeps_an_edit_and_the_marks_popover(clarity, page):
-    # CI run 46867587840, Linux Chromium: Edit opened as a reply ended, and write()'s redraw,
-    # landing late, showed the message again.
+    # Edit opened as a reply ended, and write()'s redraw, landing late, showed the message
+    # again (seen in CI on Linux Chromium).
     _, redirect, _ = clarity
     chat_on(page, redirect)
     page.evaluate(SAY_READ_LATE)
@@ -936,7 +935,7 @@ def test_an_earlier_reply_s_pop_out_lists_without_more_replies(clarity, page):
     assert "continued, 2 more turns" in page.text_content(".listpop .lrow.cur")
 
 
-# --- Settings (C4a)
+# --- Settings
 
 
 def open_settings(page) -> None:
@@ -1001,7 +1000,7 @@ def test_settings_wait_while_a_reply_is_written(clarity, page):
     assert page.get_attribute("#set-temperature", "aria-disabled") is None
 
 
-# --- Details (C4b)
+# --- Details
 
 
 def test_details_on_a_reply_and_its_replay(clarity, page):
@@ -1051,7 +1050,7 @@ def test_details_on_a_failed_call(clarity, page):
     assert page.locator("#panel [data-action=replay]").count() == 0
 
 
-# --- Probabilities (C4c)
+# --- Probabilities
 
 
 def test_probabilities_shade_the_reply_and_a_token_shows_its_chance(clarity, page):
@@ -1089,7 +1088,7 @@ def test_probabilities_shade_the_reply_and_a_token_shows_its_chance(clarity, pag
 
 
 def test_tokens_that_cant_be_placed_are_listed_and_can_be_picked(clarity, page):
-    """Checkpoint 4, finding 5: the panel's list answers clicks and arrow keys."""
+    """The panel's list answers clicks and arrow keys."""
     _, redirect, backend = clarity
     tokenizer = backend.tokenizer
     chat_on(page, redirect, "long")
@@ -1114,7 +1113,7 @@ def test_tokens_that_cant_be_placed_are_listed_and_can_be_picked(clarity, page):
 
 
 def test_shading_leaves_a_message_being_edited_hidden(clarity, page):
-    """Checkpoint 4, finding 17: shade() unhid every hidden message, Edit's too."""
+    """`shade()` unhid every hidden message, Edit's too."""
     _, redirect, backend = clarity
     tokenizer = backend.tokenizer
     chat_on(page, redirect, "long")
@@ -1160,7 +1159,7 @@ def test_probabilities_say_why_there_are_none(clarity, page, backend_name, headi
         assert href.endswith("/docs/guides.md#use-the-transformers-backend")
 
 
-# --- Branches (C4d)
+# --- Branches
 
 
 def shows_marked_only(page, on: bool) -> None:
@@ -1223,11 +1222,11 @@ def test_a_marked_reply_picked_in_branches_is_outlined(clarity, page):
     page.wait_for_selector(f"li.revealed[data-turn='{first['turn_id']}']")
 
 
-# --- Checkpoint 4's findings
+# --- Reset all, and an empty settings box
 
 
 def test_reset_all_puts_every_changed_setting_back(clarity, page):
-    """Finding 13 (board I9): one /set NAME per changed row."""
+    """One /set NAME per changed row."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     open_settings(page)
@@ -1242,7 +1241,7 @@ def test_reset_all_puts_every_changed_setting_back(clarity, page):
 
 
 def test_an_empty_box_is_refused_in_the_page_and_sends_nothing(clarity, page):
-    """Finding 4: an empty box would send `/set NAME`, which puts the setting back."""
+    """An empty box would send `/set NAME`, which puts the setting back."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     open_settings(page)
@@ -1259,7 +1258,7 @@ def test_an_empty_box_is_refused_in_the_page_and_sends_nothing(clarity, page):
     assert settings["temperature"]["value"] == 0.3  # nothing was sent
 
 
-# --- Chats and export (C5)
+# --- Chats and export
 
 UNREADABLE = 'not a record\n{"type": "title"}\n'
 
@@ -1414,7 +1413,7 @@ def test_a_refused_restart_shows_the_server_s_output(clarity, page):
         "! The model didn’t start again. llama-server failed to start: exited with code 1:"
     )
     assert page.text_content("#notice .outbox") == "line one\nline two"
-    # The chat stays, its server stopped, as C2 draws it: the button to try again, and
+    # The chat stays with its server stopped, as the thread draws it: the button to try again, and
     # your message in the box.
     page.wait_for_selector("#thread [data-action=restart]")
     assert page.text_content(".turn.user .msg") == "Hi" and page.input_value("#message") == "Again"
@@ -1426,7 +1425,7 @@ def test_a_refused_restart_shows_the_server_s_output(clarity, page):
     page.wait_for_selector(".reply.last .msg:has-text('ok')")
 
 
-# --- Appearance and access (C6)
+# --- Appearance and access
 
 
 def open_appearance(page) -> None:
@@ -1579,7 +1578,7 @@ def test_the_shipped_fonts_load_from_clarity_itself(clarity, page):
 
 
 def test_the_title_menu_waits_while_a_reply_is_written(clarity, page):
-    """The tripwire review after C5, finding 5b: Rename and Export wait during a reply."""
+    """Rename and Export wait during a reply."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     say(page, "Hi")
@@ -1598,7 +1597,7 @@ def test_the_title_menu_waits_while_a_reply_is_written(clarity, page):
 
 
 def test_picking_the_open_chat_in_the_drawer_just_closes_it(clarity, page):
-    """The tripwire review after C5, finding 10: no /resume of the chat that's open."""
+    """No /resume of the chat that's open."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -1612,7 +1611,6 @@ def test_picking_the_open_chat_in_the_drawer_just_closes_it(clarity, page):
 
 
 def test_a_title_has_a_length_limit_and_a_long_one_is_cut_with_an_ellipsis(clarity, page):
-    """Finding 11."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -1624,7 +1622,7 @@ def test_a_title_has_a_length_limit_and_a_long_one_is_cut_with_an_ellipsis(clari
     assert style(page, "#title-text", "textOverflow") == "ellipsis"
 
 
-# --- The design walkthrough at f705bfe
+# --- a dropped connection
 
 
 def test_a_dropped_connection_keeps_trying_and_reloads_when_clarity_answers(clarity, page):
@@ -1650,11 +1648,11 @@ def test_a_dropped_connection_keeps_trying_and_reloads_when_clarity_answers(clar
     assert page.text_content(".turn.user .msg") == "Hi"
 
 
-# --- The whole-branch review (multi-agent, batch 1): the page
+# --- the page: Enter mid-reply, the size limit, a closed panel, a dropped request
 
 
 def test_enter_during_a_reply_sends_nothing_and_keeps_the_text(clarity, page):
-    """Finding 1: send() checked only Send's disabled state, which showWriting doesn't set,
+    """`send()` checked only Send's disabled state, which showWriting doesn't set,
     so Enter mid-reply sent a second message and reset the reply being written."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
@@ -1671,21 +1669,21 @@ def test_enter_during_a_reply_sends_nothing_and_keeps_the_text(clarity, page):
 
 
 def test_a_message_over_the_size_limit_is_refused_with_its_sentence(clarity, page):
-    """Finding 2 (batch 1), and the Opus review's MUST 1: a long message reaches the
+    """A long message reaches the
     command table (here the context refuses it, with its own sentence); one over /command's
     8 MB limit is refused with the limit named, and the text stays in the box."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     page.fill("#message", "a" * 70_000)
     page.press("#message", "Enter")
-    # Read and judged: the context refuses it, in the thread's failed line (E7).
+    # Read and judged: the context refuses it, in the thread's failed line.
     page.wait_for_selector(".problem:has-text('Nothing was sent')", timeout=60_000)
     assert page.query_selector(".problem:has-text('Too big')") is None
     huge = "a" * (8 * 1024 * 1024 + 1)
     page.evaluate("text => { document.getElementById('message').value = text; }", huge)
     page.press("#message", "Enter")
     page.wait_for_selector("#notice .problem:has-text('Too big')")
-    # The whole notice (fix review, batch 6, item 13): not a dropped connection, not "Failed".
+    # The whole notice: not a dropped connection, not "Failed".
     assert (
         page.text_content("#notice .problem") == "! Too big: Clarity takes at most 8 MB at a time."
     )
@@ -1694,7 +1692,7 @@ def test_a_message_over_the_size_limit_is_refused_with_its_sentence(clarity, pag
 
 
 def test_a_closed_panel_stays_closed_when_a_redraw_lands_late(clarity, page):
-    """Finding 3: a redraw's Details view still loading when the panel closed reopened it."""
+    """A redraw's Details view still loading when the panel closed reopened it."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -1719,7 +1717,7 @@ def test_a_closed_panel_stays_closed_when_a_redraw_lands_late(clarity, page):
 
 
 def test_a_replay_or_export_whose_request_drops_says_so(clarity, page):
-    """Finding 4: a rejected command() left Replay at "Replaying…" with Stop, and the
+    """A rejected command() left Replay at "Replaying…" with Stop, and the
     export sheet never opened. Only the replay's or the export's own request drops, so the
     redraw after it succeeds and can't supply the sentence: the notice is the command's own
     (the page mutations at 31ff5a2: without replay()'s notice, refresh()'s failure filled
@@ -1757,7 +1755,7 @@ def test_a_replay_or_export_whose_request_drops_says_so(clarity, page):
     page.unroute("**/command")
 
 
-# --- The security review's follow-up (batch 3)
+# --- reconnecting to another start, and a lost page
 
 
 def squat(page) -> None:
@@ -1776,7 +1774,7 @@ def squat(page) -> None:
 
 
 def test_a_reconnect_to_another_start_stops_and_draws_nothing(clarity, page):
-    """Batch 3, 1: a stream that drops and reconnects to a program with another start's
+    """A stream that drops and reconnects to a program with another start's
     /state shows "Clarity has stopped" and draws nothing it sent."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
@@ -1794,7 +1792,7 @@ def test_a_reconnect_to_another_start_stops_and_draws_nothing(clarity, page):
 
 
 def test_a_lost_page_doesnt_reload_from_another_start(clarity, page):
-    """Batch 3, 1: a page that lost Clarity, then hears from a program with another start's
+    """A page that lost Clarity, then hears from a program with another start's
     /state, shows "Clarity has stopped" and doesn't reload (which would load that program's
     page here, with this origin's storage)."""
     _, redirect, _ = clarity
@@ -1813,11 +1811,11 @@ def test_a_lost_page_doesnt_reload_from_another_start(clarity, page):
     assert page.get_attribute("body", "data-page") == "stopped"
 
 
-# --- The Opus review, batch 4
+# --- the picker reads the profiles again when it opens
 
 
 def test_the_picker_reads_the_profiles_again_when_it_opens(clarity, page):
-    """SHOULD 3: the picker listed the profiles as of the page's last redraw, so a profile
+    """The picker listed the profiles as of the page's last redraw, so a profile
     saved since (in local/profiles/, say) wasn't there until something else redrew it."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
@@ -1832,14 +1830,14 @@ def test_the_picker_reads_the_profiles_again_when_it_opens(clarity, page):
     assert page.evaluate("document.activeElement.id") == "picker-button"
 
 
-# --- QA of v0.3.0 (batch 5)
+# --- Enter during a start, Details on the newest reply, a keyboard-picked profile
 
 
 def test_enter_during_a_start_says_it_waits_and_enter_after_it_sends(clarity, page):
-    """QA 1 (runs 04, 05, 36, 37): Enter pressed while the model was still starting did
+    """Enter pressed while the model was still starting did
     nothing and said nothing (Send's reason is for screen readers only), so it read as
-    "Enter doesn't send". QA's steps: pick a profile, click the box, type, press Enter.
-    Board B2 stays (the lead's decision): Send waits during a start, now saying so on screen;
+    "Enter doesn't send". The steps: pick a profile, click the box, type, press Enter.
+    Send waits during a start, and says so on screen;
     the text stays, and Enter once the model is ready sends it."""
     _, redirect, backend = clarity
     open_clarity(page, redirect)
@@ -1854,7 +1852,7 @@ def test_enter_during_a_start_says_it_waits_and_enter_after_it_sends(clarity, pa
 
     assert not shown()  # said to a screen reader only, until you send
     page.keyboard.press("Enter")
-    # The lead's placement: the visible line is beside Send, not above the box.
+    # The visible line is beside Send, not above the box.
     until(page, shown, what="the wait beside Send")
     assert page.text_content("#notice") == ""
     assert page.text_content("#send-waits") == "Waits until the model has started."
@@ -1868,9 +1866,9 @@ def test_enter_during_a_start_says_it_waits_and_enter_after_it_sends(clarity, pa
 
 
 def test_details_on_the_newest_reply_is_that_reply_s(clarity, page):
-    """QA 2 (run34, also 32, 33, 39, 46): after a second message, Details in the toolbar
+    """After a second message, Details in the toolbar
     "Actions for this reply" opened the first reply's Details ("An earlier reply"), and
-    Replay there replayed that call. QA's steps, three times over."""
+    Replay there replayed that call. The test runs the steps three times over."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     backend.piece_delay = 0.05
@@ -1897,7 +1895,7 @@ def test_details_on_the_newest_reply_is_that_reply_s(clarity, page):
 
 
 def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, page):
-    """QA 4 (run36): after Enter on a profile, focus stayed on the picker button, which
+    """After Enter on a profile, focus stayed on the picker button, which
     waits while the model starts, so the next keys went elsewhere. The box takes text
     during a start, so focus goes there as soon as it can."""
     _, redirect, backend = clarity
@@ -1913,7 +1911,7 @@ def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, pag
     assert focused(page) == "message"
 
 
-# --- The fix review of d2541f5..3854eef (batch 6)
+# --- Enter during a replay or after a reload, dropped requests, Details and Close ordering
 
 
 def waits_shown(page) -> bool:
@@ -1922,7 +1920,7 @@ def waits_shown(page) -> bool:
 
 
 def test_enter_during_a_replay_says_it_waits_and_sends_nothing(clarity, page):
-    """Item 2: Send during a Replay returned silently (the page is sending the replay).
+    """Send during a Replay returned silently (the page is sending the replay).
     It says "Waits until the command is done." beside Send, sends nothing and keeps the
     text; the redraw after the replay hides the line."""
     _, redirect, backend = clarity
@@ -1946,9 +1944,8 @@ def test_enter_during_a_replay_says_it_waits_and_sends_nothing(clarity, page):
 
 
 def test_enter_after_a_reload_mid_reply_sends_nothing_and_says_why(clarity, page):
-    """Item 13: after a reload mid-reply, Enter must not send a second message (the review's
-    mutation, Send's hidden state dropped from the guard, survived): the reply's wait shows
-    beside Send, and the text stays."""
+    """After a reload mid-reply, Enter must not send a second message (the guard
+    counts Send's hidden state): the reply's wait shows beside Send, and the text stays."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     backend.replies, backend.piece_delay = [" Slowly," * 14 + " done."], 0.3
@@ -1967,7 +1964,8 @@ def test_enter_after_a_reload_mid_reply_sends_nothing_and_says_why(clarity, page
 
 
 def test_a_message_whose_request_drops_says_so_and_gives_the_text_back(clarity, page):
-    """Item 13: the review's mutation (no .catch(unanswered) on a message) survived."""
+    """The notice says Clarity didn't answer; Send replaces Stop, and the text is back in the
+    box."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     page.route("**/command", lambda route: route.abort())
@@ -1981,7 +1979,7 @@ def test_a_message_whose_request_drops_says_so_and_gives_the_text_back(clarity, 
 
 
 def test_a_details_view_asked_for_after_a_redraw_s_still_wins(clarity, page):
-    """Item 7: Details for B asked while a redraw of the open panel (A) was on its way: the
+    """Details for B asked while a redraw of the open panel (A) was on its way: the
     redraw, asked later, outranked B, and B was dropped, though B is what you clicked."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
@@ -2009,7 +2007,7 @@ def test_a_details_view_asked_for_after_a_redraw_s_still_wins(clarity, page):
 
 
 def test_a_panel_closed_while_its_view_was_on_the_way_stays_closed(clarity, page):
-    """Item 7: Close didn't count as newer than a Details view still on its way, so the
+    """Close didn't count as newer than a Details view still on its way, so the
     view reopened the panel you'd closed."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
@@ -2029,7 +2027,7 @@ def test_a_panel_closed_while_its_view_was_on_the_way_stays_closed(clarity, page
 
 
 def test_a_refusal_command_already_handled_isnt_called_a_dropped_connection(clarity, context):
-    """Item 8: a message sent from a tab that's no longer live got 409; the page showed
+    """A message sent from a tab that's no longer live got 409; the page showed
     "Use it here" and also "Clarity didn't answer (not the live tab)."."""
     _, redirect, _ = clarity
     found = re.search(r'url=([^"]+)"', redirect.read_text(encoding="utf-8"))
@@ -2049,7 +2047,7 @@ def test_a_refusal_command_already_handled_isnt_called_a_dropped_connection(clar
 
 
 def test_a_start_whose_request_drops_says_so_and_focuses_the_picker(clarity, page):
-    """Item 9: start() had no handling for a dropped request (an unhandled rejection, and
+    """`start()` had no handling for a dropped request (an unhandled rejection, and
     focusBox left set); a refusal leaves focus on the picker, to choose again."""
     _, redirect, _ = clarity
     open_clarity(page, redirect)
@@ -2062,7 +2060,7 @@ def test_a_start_whose_request_drops_says_so_and_focuses_the_picker(clarity, pag
 
 
 def test_a_rename_whose_request_drops_says_so(clarity, page):
-    """Item 9: rename() had no handling for a dropped request."""
+    """`rename()` had no handling for a dropped request."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -2078,7 +2076,7 @@ def test_a_rename_whose_request_drops_says_so(clarity, page):
 
 
 def test_a_compare_card_s_bookmark_marks_its_reply(clarity, page):
-    """E3 (v0.3.1): the thread's bookmark and popover on each Compare card."""
+    """The thread's bookmark and popover on each Compare card."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
     make_three(page, backend)
@@ -2097,12 +2095,12 @@ def test_a_compare_card_s_bookmark_marks_its_reply(clarity, page):
     assert page.is_visible("#compare")  # still comparing
 
 
-# --- v0.4.7 C7
+# --- menus that open up from the message box fit in the window
 
 
 def fits_above(page, menu: str) -> None:
     """A menu that opens up from the message box fits in the window: its top is inside it,
-    and a list too long for the room scrolls (the owner saw the picker's top cut off)."""
+    and a list too long for the room scrolls."""
     box = page.eval_on_selector(
         menu,
         "m => ({top: m.getBoundingClientRect().top, scrolls: m.scrollHeight > m.clientHeight})",

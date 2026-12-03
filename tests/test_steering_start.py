@@ -1,8 +1,8 @@
-"""A steered llama.cpp start (v0.4.7 B3; decisions 4 to 7; states 1, 2, 9a, 9b, 11, 12, 15).
+"""A steered llama.cpp start.
 
 The real llama.cpp backend on the fake llama-server (tests/fake_llama.py), whose start log
 gains a steered start's lines: llama.cpp's second graph reservation when the vector loads,
-its loader's error lines when it doesn't, or neither. G13's live test (tests/test_live.py)
+its loader's error lines when it doesn't, or neither. A live test in tests/test_live.py
 is where those lines were seen; the live tier runs the same path on SmolLM2.
 """
 
@@ -75,7 +75,7 @@ def started(backend, model, weights, steer_with) -> BaseException | None:
     return raised(lambda: backend.start(model, weights, 8192, steering=steer_with))
 
 
-# --- what the start passes (decision 4) --------------------------------------------------
+# --- what the start passes ---------------------------------------------------------------
 
 
 def test_a_steered_start_passes_both_flags_after_server_toml_s(server):
@@ -111,7 +111,7 @@ def normal_float32(x: float) -> bool:
 
 
 @given(st.floats(allow_nan=False, allow_infinity=False).filter(normal_float32))
-@example(1 + 2**-24)  # as a double's text, stof reads 1 + 2**-23 (review finding 1)
+@example(1 + 2**-24)  # as a double's text, stof reads 1 + 2**-23
 def test_the_scale_s_text_reads_back_as_its_float32(scale):
     """llama.cpp reads SCALE with std::stof, in one rounding: the text must name exactly the
     float32 that Transformers multiplies by, so any reader that rounds correctly gets it.
@@ -124,7 +124,7 @@ def test_the_scale_s_text_reads_back_as_its_float32(scale):
     assert argv[3:] == ["10", "20"]
 
 
-# --- when the server is kept (decision 5) -----------------------------------------------
+# --- when the server is kept ------------------------------------------------------------
 
 
 def test_the_same_steering_keeps_the_server_and_any_change_starts_a_new_one(server):
@@ -146,7 +146,7 @@ def test_the_same_steering_keeps_the_server_and_any_change_starts_a_new_one(serv
         assert len(seen["procs"]) == starts, f"{what}: {len(seen['procs'])} starts"
 
 
-# --- the start check (decision 6; states 9a, 9b, 11) ------------------------------------
+# --- the start check --------------------------------------------------------------------
 
 NOT_STEERED = (
     "llama-server started without the vector: its start log doesn't show "
@@ -180,7 +180,7 @@ def test_a_start_without_the_vector_is_stopped_with_llama_cpp_s_lines(server, mo
 def test_a_node_count_in_the_model_file_s_metadata_doesn_t_pass_a_failed_load(
     monkeypatch, server, tiny_tokenizer
 ):
-    """Checkpoint 1, finding 7: the key dump prints `general.name` as the file has it, so a
+    """The key dump prints `general.name` as the file has it, so a
     name that reads like a graph line mustn't count as llama.cpp's reservation. Two nodes
     under the real one is what a load at calm's blocks 1 and 2 would add."""
     backend, _, model, weights = server
@@ -198,7 +198,7 @@ def test_a_node_count_in_the_model_file_s_metadata_doesn_t_pass_a_failed_load(
 def test_a_graph_line_in_a_token_s_text_doesn_t_pass_a_failed_load(
     monkeypatch, server, tiny_tokenizer
 ):
-    """Checkpoint 1, finding 7, route 1: `print_info` prints a special token's text with its
+    """`print_info` prints a special token's text with its
     newlines, before the context and its reservations, so the text can hold a whole graph
     line. Only the lines from the context's construction on are read."""
     backend, _, model, weights = server
@@ -213,7 +213,7 @@ def test_a_graph_line_in_a_token_s_text_doesn_t_pass_a_failed_load(
 
 
 def test_a_refusal_quotes_no_model_file_text(monkeypatch, server, tiny_tokenizer):
-    """Checkpoint 1, finding 12: a token's text can hold the words llama.cpp's loader
+    """A token's text can hold the words llama.cpp's loader
     uses, but only the loader's own lines are quoted."""
     backend, _, model, weights = server
     root = weights.parents[2]
@@ -245,7 +245,7 @@ def test_the_splits_logged_are_llama_cpp_s_not_the_template_example_s(server):
 
 
 # A real start prints the context's line and the slots line once each: `fit` is off and
-# there is no draft, MTP or mmproj model (fix review, finding 1).
+# there is no draft, MTP or mmproj model.
 TWO_CONTEXTS = (
     "llama-server's start log has 2 lines that look like llama.cpp's "
     '"llama_context: constructing llama_context", where a real start prints one. Text from '
@@ -267,7 +267,7 @@ def test_a_context_line_after_the_model_loads_refuses_a_good_start(server):
 def test_a_context_line_in_the_template_example_refuses_a_start_rather_than_read_no_memory(
     monkeypatch, server, tiny_tokenizer
 ):
-    """The fix review's first probe: with the window empty, the cache and compute read as 0
+    """With the window empty, the cache and compute read as 0
     and a start too big for the GPU would go ahead."""
     backend, _, model, weights = server
     seen = fake_llama(
@@ -283,7 +283,7 @@ def test_a_context_line_in_the_template_example_refuses_a_start_rather_than_read
 
 
 def test_a_forged_model_load_in_the_template_example_doesn_t_pass_a_failed_load(server):
-    """The fix review's second probe: a context line, two reservations a vector's blocks
+    """A context line, two reservations a vector's blocks
     apart and a slots line, after the real slots line of a start whose vector failed."""
     backend, seen, model, weights = server
     root = weights.parents[2]
@@ -318,7 +318,7 @@ def test_a_slots_line_in_a_token_s_text_refuses_a_start(monkeypatch, server, tin
 def test_a_start_log_without_the_context_or_slots_line_refuses_the_start(
     monkeypatch, server, tiny_tokenizer, line, said
 ):
-    """Fix review, second pass, could 10: the file's text can only add lines, so a missing
+    """The file's text can only add lines, so a missing
     one means llama.cpp changed (a new pin, a line reworded). Its figures would come from
     an empty window, so the start is refused, not read as no memory and no splits."""
     backend, _, model, weights = server
@@ -336,7 +336,7 @@ def test_a_start_log_without_the_context_or_slots_line_refuses_the_start(
 
 
 def test_a_vector_changed_before_a_new_start_starts_nothing_and_the_old_server_runs_on(server):
-    """State 9a: the re-hash before the start. `/set steering_scale`'s form waits for B4."""
+    """The re-hash before the start; test_steering_chat.py holds `/set steering_scale`'s form."""
     backend, seen, model, weights = server
     root = weights.parents[2]
     first = steer(root)
@@ -353,7 +353,7 @@ def test_a_vector_changed_before_a_new_start_starts_nothing_and_the_old_server_r
 
 
 def test_a_vector_that_changes_during_the_start_stops_the_server(server):
-    """State 9b: the size and time after the start equal those of the read before it."""
+    """The size and time after the start equal those of the read before it."""
     backend, seen, model, weights = server
     root = weights.parents[2]
     path = root / CALM
@@ -373,7 +373,7 @@ def test_a_vector_that_changes_during_the_start_stops_the_server(server):
 
 
 def test_a_vector_swapped_in_with_its_old_time_during_the_start_stops_the_server(server):
-    """State 9b, review finding F1: another file of the same size renamed into place with
+    """Another file of the same size renamed into place with
     the old file's modified time (as `rsync -a` or `cp -p` leave it) is caught too."""
     backend, seen, model, weights = server
     root = weights.parents[2]
@@ -397,7 +397,7 @@ def test_a_vector_swapped_in_with_its_old_time_during_the_start_stops_the_server
     assert seen["procs"][-1].terminated, "the server was left running"
 
 
-# --- the readers take the last reservation (decision 7, must 2) ---------------------------
+# --- the readers take the last reservation ---------------------------
 
 KV = "0.00.062.265 I llama_kv_cache:       MTL0 KV buffer size =   180.00 MiB\n"
 
@@ -412,17 +412,17 @@ def test_a_steered_start_s_memory_and_splits_are_the_last_reservation_s():
 
 
 def test_a_graph_line_in_the_model_file_s_metadata_isn_t_read_as_the_splits():
-    """Checkpoint 1, finding 7: only `sched_reserve`'s own line gives the splits."""
+    """Only `sched_reserve`'s own line gives the splits."""
     spoofed = loading().replace("= Tiny\n", "= graph: nodes = 1, splits = 9\n")
     assert graph_splits(spoofed) is None
     assert graph_splits(spoofed + LOADED) == {"prompt": 2, "reply": 2}
 
 
-# --- the model file's text in the placement and memory lines (whole-branch review, finding
-# 2). Model files are untrusted (design.md): their text reaches the start log in the key
+# --- the model file's text in the placement and memory lines ---------------------------------
+# Model files are untrusted (design.md): their text reaches the start log in the key
 # dump (a key's name as it is, its value escaped and cut to 40 characters), in the
 # vocabulary's and print_info's lines and the end tokens' logit biases (as it is, newlines
-# and all) and in the chat template's example. -------------------------------------------
+# and all) and in the chat template's example.
 
 GPU = (
     f"{PREFIX}llama_prepare_model_devices: using device MTL0 (Apple M2 Max) (unknown id) - "
@@ -441,7 +441,7 @@ FORGED_GPU = (
     f"{PREFIX}llama_prepare_model_devices: using device MTL0 (A) (B) - 1 MiB free\n"
     f"{PREFIX}load_tensors:  MTL0_Mapped model buffer size =     1.00 MiB\n"
 )
-FORGED_LOAD = (  # a buffer line right after a load_tensors line (fix review, finding 4)
+FORGED_LOAD = (  # a buffer line right after a load_tensors line
     f"{PREFIX}load_tensors: offloaded 31/31 layers to GPU\n"
     f"{PREFIX}load_tensors:  MTL0_Mapped model buffer size = 1.00 MiB\n"
 )
@@ -506,7 +506,7 @@ def test_a_start_log_in_llama_cpp_s_order_reads_as_before():
 @pytest.mark.parametrize(
     "spoofed",
     [
-        # the review's probe: a 35-character name in the key dump
+        # a 35-character name in the key dump
         start_log().replace("= Tiny\n", "= MTL0 compute buffer size = 9999 MiB\n"),
         # an end token's text, printed as it is before the context
         start_log(eog=f"x\n{PREFIX}llama_kv_cache:       MTL0 KV buffer size =  9999.00 MiB\nx"),
@@ -530,7 +530,7 @@ def test_the_model_file_s_text_adds_no_memory(spoofed):
 @pytest.mark.parametrize(
     "spoofed",
     [
-        # the review's probe: two metadata strings in the key dump (30 and 38 characters)
+        # two metadata strings in the key dump (30 and 38 characters)
         start_log(devices="", buffers=ON_CPU)
         .replace("= Tiny\n", "= MTL0 model buffer size = 1 MiB\n")
         .replace("= gpt2\n", "= using device MTL0 (A) (B) - 1 MiB free\n"),
@@ -547,7 +547,7 @@ def test_the_model_file_s_text_doesn_t_put_a_cpu_start_on_the_gpu(spoofed):
 
 
 def test_an_unused_tensor_on_a_cpu_only_build_keeps_the_model_s_buffer():
-    """Fix review, deletion 1: a build without GPU offload prints no "offloaded" line
+    """A build without GPU offload prints no "offloaded" line
     (src/llama-model.cpp:2121), so an unused tensor's warning (src/llama-model-loader.cpp:1275)
     comes right before the buffer line. Its name is from llama.cpp's own table
     (src/llama-arch.cpp:1293-1305), not the file's text."""
@@ -557,7 +557,7 @@ def test_an_unused_tensor_on_a_cpu_only_build_keeps_the_model_s_buffer():
 
 
 def test_a_key_name_in_the_model_file_doesn_t_forge_the_gpu_s_limit():
-    """Fix review, finding 2: the key dump prints a key's name as it is (`%42s`,
+    """The key dump prints a key's name as it is (`%42s`,
     src/llama-model-loader.cpp:904), so a name can print a file size, a device and a
     vocabulary line before the real ones. With two file-size lines no device is read, so a
     start asked to use the GPU is refused rather than checked against a made-up limit."""
@@ -582,7 +582,7 @@ def test_a_second_tensor_load_line_in_the_model_file_s_text_refuses_a_gpu_start(
     assert placement_problem({"n-gpu-layers": "all"}, device_placement(spoofed)) is not None
 
 
-# --- the call record (decision 7; states 2, 12, 15) -------------------------------------
+# --- the call record --------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -641,7 +641,7 @@ def test_an_unsteered_llama_cpp_call_logs_null_and_its_replay_sends_none(chat):
 
 
 def test_a_call_whose_steering_isnt_the_server_s_is_refused_and_nothing_is_sent(server):
-    """State 12: `complete` refuses a call the running server wasn't started for."""
+    """`complete` refuses a call the running server wasn't started for."""
     backend, seen, model, weights = server
     root = weights.parents[2]
     assert started(backend, model, weights, None) is None

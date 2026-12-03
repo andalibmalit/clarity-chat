@@ -1,7 +1,7 @@
-"""Part 1's whole-branch review (notes/research/reviews/v032-part1-whole.md; the status
-file's "part 1 whole-branch rulings"). PM1: a search refusal carries its problems as data,
-and each front end words its own way out: the page the board's sentences, the terminal
-and --json their commands. Made-up documents, scratch roots."""
+"""Search refusals and their ways out, /history's search summary, the run's notice, /try,
+`document try` and the stale-temp cleanup. A search refusal carries its problems as data,
+and each front end words its own way out: the page names its controls, the terminal and
+--json their commands. Made-up documents, scratch roots."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def not_built(root: Path) -> None:
 
 def make(root: Path, how: str, monkeypatch) -> None:
     """Make the searched document `how`, after the chat started."""
-    if how == "not_built":  # cut 1: parts that aren't the ones Clarity built
+    if how == "not_built":  # parts that aren't the ones Clarity built
         not_built(root)
     elif how == "missing":
         shutil.rmtree(folder(root))
@@ -70,14 +70,14 @@ def make(root: Path, how: str, monkeypatch) -> None:
 
 NAME = {"not_built": "glossary", "missing": "glossary", "unreadable": "glossary",
         "control": "odd", "no_fts5": "glossary"}  # fmt: skip
-TERMINAL = {  # a chat's ways out are the chat's commands (the main session's PM1 ruling)
+TERMINAL = {  # a chat's ways out are the chat's commands
     "not_built": "Clarity can't search glossary: its parts.jsonl isn't the one Clarity built. "
     "`/documents add PATH glossary` adds the file again.",
     "missing": "Clarity can't search glossary: its folder in local/documents/ is gone. Stop "
     "searching it with /search, or add the file again: `/documents add PATH glossary`.",
     "unreadable": "Clarity can't search glossary: its manifest.json can't be read (it isn't a "
     "manifest Clarity writes). `/documents add PATH glossary` adds the file again.",
-    # the chat's own way out (the close batch: surface S2)
+    # the chat's own way out
     "control": 'Part 1 of odd ("Wren") holds </s>, which this model reads as a control token, '
     "not text. Take it out of your file, then add it again: `/documents add PATH odd`. Or stop "
     "searching odd with /search.",
@@ -179,7 +179,7 @@ def test_a_profile_s_missing_document_names_the_terminal_command(root, chat_toke
         "Profile chat searches birds, which isn't in your documents. Take it out of search "
         "under [documents] in the profile's file."  # the page's start: no chat to add it in
     )
-    # In a chat, the chat's command (the PM1 ruling); at the shell, the command line's.
+    # In a chat, the chat's command; at the shell, the command line's.
     assert getattr(refused.value, "terminal", None) == (
         "Profile chat searches birds, which isn't in your documents. Add it with `/documents "
         "add PATH birds`, or take it out of search under [documents] in the profile's file."
@@ -194,7 +194,7 @@ def test_a_profile_s_missing_document_names_the_terminal_command(root, chat_toke
     )
 
 
-# --- PS1: /history's summary, wider, no text
+# --- /history's summary, wider, no text
 
 
 def history_found(c) -> list[dict]:
@@ -210,7 +210,7 @@ def test_history_s_summary_holds_the_budget_reasons_and_each_part_s_words(root, 
     first, again = history_found(c)
     assert first.get("budget") == 1500
     (part,) = first["parts"]
-    assert set(part) == {"id", "title", "page", "rank", "title_words", "words", "tokens"}  # C3
+    assert set(part) == {"id", "title", "page", "rank", "title_words", "words", "tokens"}
     assert part["title_words"] == ["wren"] and part["tokens"] > 0
     assert first["left_out"] == {} and again["left_out"] == {"already in the chat": 1}
     lines = format_history(c.run("history", "", quiet)).splitlines()
@@ -228,7 +228,7 @@ def test_history_says_when_parts_didn_t_fit_the_budget(root, chat_tokenizer):
     assert "  searched for wren: 1 matched, none added (didn't fit the budget)" in lines
 
 
-# --- PS2: the run's different-parts notice names what differs
+# --- the run's different-parts notice names what differs
 
 
 def test_the_run_notice_names_what_differs():
@@ -257,7 +257,7 @@ def test_the_run_notice_names_what_differs():
     assert parts_differ(1, {"a": ["g:1"], "b": ["g:1"]}, {"a": p(), "b": p()}) is None
 
 
-# --- PS4: /try says when a message would be refused
+# --- /try says when a message would be refused
 
 
 def test_try_says_a_part_s_control_token_would_refuse_the_message(root, chat_tokenizer):
@@ -265,7 +265,7 @@ def test_try_says_a_part_s_control_token_would_refuse_the_message(root, chat_tok
 
     session, c, _ = chat(root, chat_tokenizer, 'search = ["odd"]')
     result = c.run("try", "Tell me about the wren", quiet)
-    assert set(result) == {"found", "refused", "closest"}  # closest: v0.4.1 B2
+    assert set(result) == {"found", "refused", "closest"}  # closest came with v0.4.1
     assert [p["id"] for p in result["found"]["parts"]] == ["odd:1"]
     assert result["refused"] == TERMINAL["control"]
     page = Commands(session, uploads={})
@@ -297,7 +297,7 @@ def test_document_try_says_it_too(root, chat_tokenizer):
     )
 
 
-# --- PS5: document try needs a chat-mode profile
+# --- document try needs a chat-mode profile
 
 
 def test_document_try_refuses_a_text_mode_profile(root, tiny_tokenizer):
@@ -308,7 +308,7 @@ def test_document_try_refuses_a_text_mode_profile(root, tiny_tokenizer):
     )
 
 
-# --- PC5: the stale-temp cleanup never takes another document's leftovers
+# --- the stale-temp cleanup never takes another document's leftovers
 
 
 def test_adding_a_name_ending_in_old_keeps_another_document_s_leftovers(root):
@@ -337,7 +337,7 @@ def test_replace_puts_the_old_folder_aside_under_a_prefix_no_name_makes(root, mo
     assert seen[0].startswith(".glossary.old-"), seen
 
 
-# --- PC8, PC9: format_found's left-out lines and an empty parenthesis
+# --- format_found's left-out lines and an empty parenthesis
 
 
 def test_format_found_groups_the_matches_not_considered():

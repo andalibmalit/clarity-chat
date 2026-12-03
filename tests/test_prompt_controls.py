@@ -1,4 +1,4 @@
-"""v0.4.0 A6: the terminal's /prompt shows each control character as ⟨U+001B⟩, the page's
+"""The terminal's /prompt shows each control character as ⟨U+001B⟩, the page's
 notation, so text in a prompt can't rewrite the terminal. The text sent is unchanged.
 
 Made-up text only.
@@ -82,7 +82,7 @@ def test_the_text_direction_controls_are_the_pages():
     } - {"\n", "\t"}
 
 
-# --- v0.4.1 X1: the streamed reply and /history show them the same way ---------------------
+# --- the streamed reply and /history show them the same way ---------------------
 
 # FakeBackend streams a word at a time, so ESC ends a chunk on its own and "[2J" starts the
 # next: the escape is split across chunks, as a model's reply can split it.

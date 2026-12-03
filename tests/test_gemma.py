@@ -1,4 +1,4 @@
-"""Live tests of Gemma 4 E4B's official weights on the Transformers backend (v0.4.7 A3).
+"""Live tests of Gemma 4 E4B's official weights on the Transformers backend.
 
 Run with `uv run pytest -m hf -v -s -k gemma` (needs `uv sync --extra hf`,
 `uv run clarity fetch gemma-4-e4b-official`, and setup's `gemma-4-e4b` for the prompt-ID
@@ -117,8 +117,10 @@ def test_making_a_vector_on_gemma_and_steering_with_its_snippet(tmp_path, capsys
     """`clarity vector make` on the made-up 8-pair file writes blocks 1 to 41 of Gemma's 42
     and a snippet at block 21; the snippet's profile steers, with the steering check
     counting each steered block once per pass (Gemma shares its key-value cache across its
-    last blocks), and replays Identical. With -s it prints the vector's path, for G14.
-    On the make's load, it also runs first_tokens, A3's fourth test, for G14 and X2."""
+    last blocks), and replays Identical. With -s it prints the vector's path, to try on the
+    Q4_0 file by hand.
+    On the make's load, it also runs first_tokens, which prints the first token's scores, steered
+    and not."""
     root = project(tmp_path)
 
     def then(session: Session, model: Any, vector: Vector, plain: str) -> None:
@@ -165,7 +167,7 @@ FIRST_TOKEN_MESSAGES = (  # made-up
 def first_tokens(
     session: Session, model: Any, vector: Vector, plain: str, folder: Path, capsys
 ) -> None:
-    """A3's fourth test, G14's reference (run A): for each made-up message, the prompt IDs
+    """For each made-up message, the prompt IDs
     the profile's chat sends and the first token's top 50 log-probabilities, unsteered and
     steered with the vector at block 21 and scale 1.0. Clarity's logprobs stop at 20, so
     the scores come from the loaded model, steered through steering.applied. Printed, and
@@ -254,7 +256,7 @@ def likeliest(values: Any, n: int) -> set[int]:
 
 
 def score(a_u: Any, a_s: Any, u: Any, s: Any) -> float:
-    """X2's score: the rank correlation of A's shift (a_s - a_u, steered minus unsteered)
+    """The score: the rank correlation of A's shift (a_s - a_u, steered minus unsteered)
     with another shift (s - u), over A's 50 likeliest unsteered and 50 likeliest steered
     tokens. The set comes from A's two runs alone."""
     over = sorted(likeliest(a_u, 50) | likeliest(a_s, 50))
@@ -262,7 +264,7 @@ def score(a_u: Any, a_s: Any, u: Any, s: Any) -> float:
 
 
 def reading(value: float, controls: list[float], replaced: int) -> str:
-    """One prompt's reading (Q-if-2's closer look, fixed before the run): "the same way" at
+    """One prompt's reading, fixed before the run: "the same way" at
     a score of 0.5 or more and above all 19 random directions' scores; "the other way" at
     -0.5 or less; otherwise "can't tell", as is a prompt where the vector replaces fewer
     than 5 of A's top 50."""
@@ -285,7 +287,7 @@ def negated_check(
 
 
 def verdict(average: float, random_averages: list[float], readings: list[str], negated: str) -> str:
-    """X2's verdict over the prompts (the closer look): "follows", "doesn't follow" or
+    """The verdict over the prompts: "follows", "doesn't follow" or
     "still can't tell"."""
     same, other = readings.count(READINGS[0]), readings.count(READINGS[1])
     above = average > max(random_averages)
@@ -297,7 +299,7 @@ def verdict(average: float, random_averages: list[float], readings: list[str], n
 
 
 def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(tmp_path, capsys):
-    """X2 (v0.4.7), with Q-if-2's closer look. One vector, made on the official weights, at
+    """One vector, made on the official weights, at
     block 21. Run A is the official weights on Transformers (bf16, MPS); run C is the
     shipped Q4_0 file on llama.cpp (Metal), with the same [steering] snippet. They differ in
     the backend, the weights and the quantisation at once, so nothing here says why C does
@@ -620,9 +622,9 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
         assert replayed["identical"], (call["backend"], replayed)
 
 
-# --- G10 and G6 (v0.4.9 O3): one click on Gemma ----------------------------------------------
+# --- one click on Gemma ----------------------------------------------
 
-G10_DESCRIPTIONS = {  # made up for G8's drafting run, one trait each
+G10_DESCRIPTIONS = {  # made-up descriptions, one trait each
     "brevity": "Short, plain replies, in as few words as the answer needs.",
     "formal": "Replies in a formal register.",
     "question": "Replies that ask one clarifying question before answering.",
@@ -650,13 +652,13 @@ def chain_root(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("key", list(G10_DESCRIPTIONS))
 def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, key):
-    """G10: `/steer` with gemma-4-e4b drafting and as the target, a draft within three seeds
-    (Regenerate, then `/steer NAME TARGET`). Prints each step's seconds, G6's memory figures
+    """`/steer` with gemma-4-e4b drafting and as the target, a draft within three seeds
+    (Regenerate, then `/steer NAME TARGET`). Prints each step's seconds, the memory figures
     (before the click, at the make's last prompt, after the model is freed), and the first
     reply to each made-up message unsteered and steered at 1, 2 and 4, on the Q4_0 file and
     on the official weights. Asserts the chain ran, the memory came back within 1 GB, the
-    steering checks passed, and both profiles sent the same prompt IDs (S5). The main session
-    reads the replies against G10's bar."""
+    steering checks passed, and both profiles sent the same prompt IDs. A person reads
+    the replies: the steered ones should show the trait."""
     import hashlib
     import time
 

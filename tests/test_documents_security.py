@@ -1,9 +1,8 @@
-"""v0.3.2's security review, in tests (notes/plans/v0.3.2-status.md, "security review
-rulings"): SM1 (a part holding U+2028, U+2029 or U+0085 reads whole), SS1 (no file in a
-document folder is read through a link, or as a FIFO or a folder), SS2 (parts.jsonl read as
-untrusted), SS3 (a deeply nested manifest is one unreadable document), SS4 (a failed
-replace never hides the old document) and SS5 (the terminal prints titles through
-shown()). Made-up documents, scratch roots; a reader that would hang runs in a thread with
+"""Document security: a part holding U+2028, U+2029 or U+0085 reads whole; no file in a
+document folder is read through a link, or as a FIFO or a folder; parts.jsonl is read as
+untrusted; a deeply nested manifest is one unreadable document; a failed replace never hides
+the old document; the terminal prints titles through shown().
+Made-up documents, scratch roots; a reader that would hang runs in a thread with
 a timeout."""
 
 from __future__ import annotations
@@ -89,7 +88,7 @@ def logged(session) -> list[dict]:
     return list(read_records(session.conversation.log.path))
 
 
-# --- SM1: a line separator inside a part
+# --- a line separator inside a part
 
 
 @pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
@@ -106,7 +105,7 @@ def test_a_part_holding_a_line_separator_reads_whole(root, chat_tokenizer, separ
     assert c.run("state", "", quiet)["searching"][0]["state"] == "ready"
 
 
-# --- SS1: links, FIFOs and folders inside a document folder
+# --- links, FIFOs and folders inside a document folder
 
 
 LINKABLE = ["text.md", "original.txt", "parts.jsonl", "manifest.json"]
@@ -128,11 +127,11 @@ def link(root: Path, tmp_path: Path, file: str) -> Path:
 def test_a_linked_file_in_a_document_folder_is_never_read(root, tmp_path, file):
     private = link(root, tmp_path, file)
     before = private.read_bytes()
-    sentence = (  # the close batch (surface S2): the page's way out
+    sentence = (  # the page's way out
         f"notes's {file} can't be read (it's a link). Add the file again with the paperclip's "
         "Search it, under the same name."
     )
-    searched = file in ("parts.jsonl", "manifest.json")  # cut 1: search reads only these
+    searched = file in ("parts.jsonl", "manifest.json")  # search reads only these
     assert refusal(lambda: load_document(root, "notes")) == (sentence if searched else "no refusal")
     assert private.read_bytes() == before
     if not searched:
@@ -151,7 +150,7 @@ def special(path: Path) -> None:
 @pytest.mark.parametrize("file", LINKABLE)
 def test_a_fifo_in_a_document_folder_never_hangs_a_reader(root, file):
     special(folder(root) / file)
-    sentence = (  # the close batch (surface S2): the page's way out
+    sentence = (  # the page's way out
         f"notes's {file} can't be read (it isn't a regular file). Add the file again with "
         "the paperclip's Search it, under the same name."
     )
@@ -160,11 +159,11 @@ def test_a_fifo_in_a_document_folder_never_hangs_a_reader(root, file):
         assert done, f"{file}: a reader hung"
         if isinstance(result, DocumentRefused):
             assert str(result) == sentence, result
-    if file == "manifest.json":  # the row's reason holds no way out (the close batch, S2)
+    if file == "manifest.json":  # the row's reason holds no way out
         assert library_documents(root)[0]["why"] == sentence.split(" Add the file")[0]
 
 
-# --- SS2: parts.jsonl, read as untrusted
+# --- parts.jsonl, read as untrusted
 
 
 @pytest.mark.parametrize(
@@ -181,11 +180,11 @@ def test_a_fifo_in_a_document_folder_never_hangs_a_reader(root, file):
 )
 def test_a_tampered_parts_file_is_refused_everywhere(root, chat_tokenizer, change):
     retamper(root, "notes", change)
-    way = "Add the file again with the paperclip's Search it, under the same name."  # cut 1
+    way = "Add the file again with the paperclip's Search it, under the same name."
     said = f"notes's parts.jsonl isn't one Clarity writes. {way}"
     assert refusal(lambda: library_parts(root, "notes")) == said
     session, c, _ = chat(root, chat_tokenizer)
-    assert refusal(lambda: c.run("search", "notes", quiet)) == (  # as Send says it (fix 2's C1)
+    assert refusal(lambda: c.run("search", "notes", quiet)) == (  # as Send says it
         f"Clarity can't search notes: its parts.jsonl isn't one Clarity writes. {way}"
     )
     session, c, _ = chat(root, chat_tokenizer, 'search = ["notes"]')
@@ -197,12 +196,12 @@ def test_a_tampered_parts_file_is_refused_everywhere(root, chat_tokenizer, chang
         f"Nothing was sent.\nClarity can't search notes: its parts.jsonl isn't one Clarity "
         f"writes. {way}"
     )
-    assert all("found" not in r for r in logged(session))  # CM1's path: the turn, no parts
+    assert all("found" not in r for r in logged(session))  # the turn goes out with no parts
     library_add(root, (folder(root) / "original.txt").read_bytes(), "notes.md")
     assert library_parts(root, "notes")[0]
 
 
-# --- SS3: a manifest nested too deep
+# --- a manifest nested too deep
 
 
 def test_a_deeply_nested_manifest_is_one_unreadable_document(root, chat_tokenizer):
@@ -214,7 +213,7 @@ def test_a_deeply_nested_manifest_is_one_unreadable_document(root, chat_tokenize
     assert listed["notes"]["why"].startswith("notes's manifest.json can't be read (")
     assert library_state(root, "notes") == "unreadable"
     session, c, _ = chat(root, chat_tokenizer)
-    assert refusal(lambda: c.run("search", "notes", quiet)).startswith(  # N32 (close batch)
+    assert refusal(lambda: c.run("search", "notes", quiet)).startswith(
         "Clarity can't search notes: its manifest.json can't be read ("
     )
 
@@ -233,7 +232,7 @@ def test_a_deeply_nested_parts_line_is_refused(root):
     )
 
 
-# --- SS4: replacing never hides the old document
+# --- replacing never hides the old document
 
 
 def test_a_failed_rename_puts_the_old_document_back(root, monkeypatch):
@@ -280,7 +279,7 @@ def test_an_old_folder_that_can_t_be_cleared_is_named(root):
     assert library_state(root, "notes") == "ready"
 
 
-# --- SS5: titles in the terminal
+# --- titles in the terminal
 
 
 def test_format_found_prints_a_title_through_shown(root, chat_tokenizer):

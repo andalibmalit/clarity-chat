@@ -1,8 +1,8 @@
-"""v0.4.4 B3b: the Settings panel's Context size row in a real browser: a preset starts the
+"""The Settings panel's Context size row in a real browser: a preset starts the
 model again (the start state, then the memory sentence), a refusal under the row with the
 old preset still chosen (and under the row redrawn while it was on its way), a size that
 isn't a preset, Details' own size and Replay at another size, the context-full way out, and
-a restart whose old size fails too (state 31). The rows' drawing is tested offline in
+a restart whose old size fails too. The rows' drawing is tested offline in
 tests/test_web_settings_context.py. Made-up text only.
 
 Run with `uv run pytest -m browser`.
@@ -63,7 +63,7 @@ def test_a_preset_starts_the_model_again_then_says_its_memory(clarity, page):  #
     assert pressed(page) == ["8,192"]
     starts(backend)
     page.click(f"{ROW} [data-set='ctx_size 16384']")
-    # The start state (decision 6): the thread keeps the chat, Send and the panel wait.
+    # The start state: the thread keeps the chat, Send and the panel wait.
     page.wait_for_selector("#thread .starting:has-text('Starting text…')")
     page.wait_for_selector("#settings-waits:has-text('Waits until the model has started.')")
     assert page.text_content("#send-waits") == "Waits until the model has started."
@@ -75,7 +75,8 @@ def test_a_preset_starts_the_model_again_then_says_its_memory(clarity, page):  #
     assert page.text_content(f"{ROW} .tag") == "chat"
     assert page.is_visible(f"{ROW} p.gl:has-text('At 16,384 tokens, the model uses 6,012 MiB')")
     assert page.text_content(f"{ROW} .btn:not(.choice)") == "Back to 8,192 (server.toml)"
-    assert page.locator("#panel [data-action=reset-all]").count() == 0  # ruling 9
+    # the size has its own Back, so no Reset all
+    assert page.locator("#panel [data-action=reset-all]").count() == 0
     page.click(f"{ROW} .btn:not(.choice)")
     page.wait_for_selector(f"{ROW} .tag:has-text('server.toml')")
     assert pressed(page) == ["8,192"]
@@ -102,11 +103,11 @@ def test_a_refused_size_leaves_the_old_preset_chosen(clarity, page):  # noqa: F8
 
 
 def test_a_refusal_answered_after_the_redraw_goes_under_the_new_row(clarity, page):  # noqa: F811
-    """v0.4.6 B1 (page mutation 40, `live = row`): the restart redraws the panel while /set's
-    answer is on its way, so setting() must put the refusal under the row drawn in its place,
-    not the detached one that was clicked. The answer is held until that redraw has landed.
-    The clicked row is checked, not the new one: a later redraw would also show the refusal
-    under a new row, which is how the mutation survived the test above."""
+    """The restart redraws the panel while /set's answer is on its way, so setting() must put the
+    refusal under the row drawn in its place, not the detached one that was clicked. The answer is
+    held until that redraw has landed. The clicked row is checked, not the new one: a later
+    redraw would also show the refusal under a new row, which is how a setting() that writes under
+    the clicked row passed the test above."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
     open_settings(page)
@@ -159,8 +160,7 @@ def test_a_size_that_isn_t_a_preset_is_listed_with_its_origin(clarity, page):  #
 
 
 def test_details_and_replay_keep_a_call_s_own_size(clarity, page):  # noqa: F811
-    """State 28: Details shows the size the call ran at; state 27: Replay at another size
-    says to set it back."""
+    """Details shows the size the call ran at; Replay at another size says to set it back."""
     _, redirect, backend = clarity
     backend.replies = [" One.", " Two."]
     chat_on(page, redirect)
@@ -189,7 +189,7 @@ def test_details_and_replay_keep_a_call_s_own_size(clarity, page):  # noqa: F811
 
 
 def test_a_message_that_doesn_t_fit_says_to_raise_the_size(clarity, page):  # noqa: F811
-    """State 30: the clause shows whenever no cap is known."""
+    """The clause shows whenever no cap is known."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     page.evaluate("clarity.command('set', 'ctx_size 16')")
@@ -201,7 +201,7 @@ def test_a_message_that_doesn_t_fit_says_to_raise_the_size(clarity, page):  # no
 
 
 def test_a_restart_that_fails_twice_ends_the_chat_on_the_first_screen(clarity, page):  # noqa: F811
-    """State 31 (ruling 10): the refusal above the box on the first screen, Settings closed,
+    """The refusal above the box on the first screen, Settings closed,
     the profiles open."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
@@ -223,7 +223,7 @@ def test_a_restart_that_fails_twice_ends_the_chat_on_the_first_screen(clarity, p
 
 
 def test_a_view_opened_in_the_panel_starts_at_its_top(clarity, page):  # noqa: F811
-    """v0.4.4 QA (Q-b): Details opened scrolled, "What the model got" under the panel's
+    """Details opened scrolled, "What the model got" under the panel's
     header, as the panel kept Settings' scroll. Another view, or Details of another reply,
     starts at its top."""
     _, redirect, _ = clarity

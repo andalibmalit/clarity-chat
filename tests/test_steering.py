@@ -523,7 +523,7 @@ def test_a_block_that_doesnt_return_a_tensor_is_refused(tmp_path):
         forward(model, torch)
 
 
-# --- the profile table and the setting (B2) ---------------------------------------------
+# --- the profile table and the setting --------------------------------------------------
 
 
 def steer_root(root):
@@ -764,7 +764,7 @@ def test_a_model_type_steering_hasnt_been_checked_on_is_refused(session):
         session.prepare(steered(session.root))
 
 
-# --- the hook in the backend, the record and replay (B3) --------------------------------
+# --- the hook in the backend, the record and replay -------------------------------------
 
 SETTINGS = {
     "temperature": 0.0,
@@ -1044,7 +1044,7 @@ def test_logged_steering_that_isnt_a_table_is_refused(session):
 
 
 def test_logged_steering_on_a_llama_cpp_call_reads_the_model_file_header(session):
-    """v0.4.7 B4: a llama.cpp call's steering is read (B3 refused it), and checked as a
+    """A llama.cpp call's steering is read, and checked as a
     llama.cpp profile's is, against the model file's header: this fixture's GGUF is a stub.
     tests/test_steering_chat.py replays such calls."""
     path, record, _ = steered_call(session)
@@ -1053,7 +1053,7 @@ def test_logged_steering_on_a_llama_cpp_call_reads_the_model_file_header(session
         session.replay(path, record["call_id"])
 
 
-# --- steering in the export and the recompute check (C1) --------------------------------
+# --- steering in the export and the recompute check -------------------------------------
 
 
 def read_export(path):
@@ -1097,7 +1097,7 @@ def test_the_export_carries_each_calls_steering_and_splits_the_conditions(sessio
 def test_a_steered_llama_cpp_export_lists_the_vector_and_says_nothing_of_applied(
     root, tiny_tokenizer
 ):
-    """v0.4.7 B5: a llama.cpp call's steering is exported and its vector listed, to send with
+    """A llama.cpp call's steering is exported and its vector listed, to send with
     the file. The note about `steering.applied` is left out: a llama.cpp call ran on a GGUF
     file, so a notebook never recomputes it under the same conditions."""
     from clarity_chat.export import export_log
@@ -1223,7 +1223,7 @@ def test_an_export_from_before_steering_reads_as_unsteered(tmp_path):
     assert fact == {"fact": "steering", "export": "none", "here": "none", "same": True}
 
 
-# --- on screen and in --json (C2) -------------------------------------------------------
+# --- on screen and in --json ------------------------------------------------------------
 
 
 def test_settings_show_the_scale_and_the_vector(session):
@@ -1277,7 +1277,7 @@ def test_the_status_line_says_what_steered_the_reply(session):
     loop.handle("/set steering_scale -4")
     assert status("Again").endswith(" · steered ×-4.0]")
     loop.handle("/set steering_scale 0")
-    # QA v0.4.5: on a profile with a vector, the terminal says so, as the page's facts line does
+    # On a profile with a vector, the terminal says so, as the page's facts line does
     assert status("More").endswith(" · not steered]")
     session.new_conversation(steered(session.root, name="plain", steering="", scale=None))
     assert "steered" not in status("Hi")
@@ -1300,7 +1300,7 @@ def test_json_settings_carry_the_vector(session):
     assert result["settings"]["steering_scale"] == {"value": 4.0, "origin": "profile"}
 
 
-# --- review findings (checkpoint 1) -----------------------------------------------------
+# --- Transformers steering: a late stop check, and refused replays, scales, numbers and paths
 
 
 def test_an_extra_pass_after_the_reply_isnt_a_failed_check(hf, monkeypatch):
@@ -1388,7 +1388,7 @@ def test_a_steering_file_with_a_nul_is_refused_not_a_traceback(root, session):
         session.replay(path, record["call_id"])
 
 
-# --- multi-agent code review findings ----------------------------------------------------
+# --- a logged steering the export refuses, backslash paths, no numpy, a late write ----------
 
 
 @pytest.mark.parametrize("bad", ["calm", [1, 2], True, 4.0])
@@ -1444,7 +1444,7 @@ def test_load_refuses_a_path_open_cant_take():
 
 
 def test_a_write_just_after_load_s_read_changes_the_identity_it_returns(monkeypatch, tmp_path):
-    """Checkpoint 1, finding 8: the identity is taken before the read, so a write to the
+    """The identity is taken before the read, so a write to the
     same file between the read and that check shows as a change, and the start check
     refuses a server that may have read other bytes than the hashed ones."""
     path = write(tmp_path / "v.gguf", directions(2, 3))

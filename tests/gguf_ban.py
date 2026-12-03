@@ -1,5 +1,5 @@
 """A copy of a GGUF file that bans tokens: every key and tensor of the source, plus
-`tokenizer.ggml.suppress_tokens`. A1's live test and QA's setup use it (v0.4.0's plan).
+`tokenizer.ggml.suppress_tokens`. A live test in tests/test_live.py uses it.
 
 Written with the gguf package's reader and writer, as its gguf_new_metadata script copies a
 file; the dev group has it for the steering tests. Never imported by Clarity.

@@ -1,4 +1,4 @@
-"""B2 (v0.3.1): what the terminal prints for /attach, /detach and --attach. Of what the loop
+"""What the terminal prints for /attach, /detach and --attach. Of what the loop
 prints, not a pty. Made-up documents only."""
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def test_check_prints_the_sheet_s_numbers_and_sentences(loop, notes):
         f"That leaves {check['left_whole']:,} tokens for your messages and the replies."
     ) in text
     assert f"{check['free']:,} tokens free in this chat, after setting aside 16" in text
-    assert "The start that fits" not in text  # the whole fits (part 1's review, could 14)
+    assert "The start that fits" not in text  # the whole fits
     assert f"Framing line (Clarity's default): {FRAMING}" in text
     assert chat.session.conversation.pending == []
 
@@ -164,7 +164,7 @@ def test_dash_dash_attach_with_resume(fetched_root, chat_tokenizer, notes):
 def test_an_unattachable_dash_dash_attach_file_stops_before_the_model_starts(
     fetched_root, tmp_path, monkeypatch, capsys, name, data, sentence
 ):
-    """S12, B2's Checks: unreadable, scanned or locked, refused before a 16 GB load."""
+    """Unreadable, scanned or locked, refused before a 16 GB load."""
     bad = tmp_path / name
     bad.write_bytes(data)
     started = []
@@ -197,25 +197,25 @@ def test_json_attaches_after_its_start_and_goes_on_after_a_refusal(
         ("error", "attach"),
         ("result", "attach"),
         ("result", "attach"),
-        ("result", "quit"),  # the end of input, with notes.md waiting (the close's must A)
+        ("result", "quit"),  # the end of input, with notes.md waiting
     ]
     assert [a["name"] for a in events[-2]["result"]["pending"]] == ["notes.md"]
     assert [a["name"] for a in events[-1]["result"]["dropped"]] == ["notes.md"]
 
 
 def test_check_says_more_than_when_only_the_bound_was_taken(loop, tmp_path):
-    """The security review's must 1: a file that surely doesn't fit isn't counted whole."""
+    """A file that surely doesn't fit isn't counted whole."""
     chat, output, backend = loop
     path = tmp_path / "long.md"
     path.write_text("".join(f"Made-up line {n}.\n" for n in range(20_000)), encoding="utf-8")
     chat.handle(f"/attach {path} lines 1-19000 check")
     text = "".join(output)
     assert "Doesn't fit: needs more than " in text
-    assert "Lines 1 to 19,000: Doesn't fit: needs more than " in text  # ruling 2
+    assert "Lines 1 to 19,000: Doesn't fit: needs more than " in text
 
 
 def test_the_terminal_shows_a_name_s_control_characters_visibly():
-    """The security review's should 5: a name printed in the terminal can't send it escape
+    """A name printed in the terminal can't send it escape
     sequences, whatever reached it."""
     from clarity_chat.cli import format_pending
 
@@ -226,7 +226,7 @@ def test_the_terminal_shows_a_name_s_control_characters_visibly():
 
 
 def test_check_s_lines_come_from_the_one_table(loop, notes):
-    """Should 5: format_check writes no sentence of its own."""
+    """`format_check` writes no sentence of its own."""
     from clarity_chat.documents import SENTENCES
 
     chat, output, _ = loop
@@ -235,4 +235,4 @@ def test_check_s_lines_come_from_the_one_table(loop, notes):
     assert "notes.md: text, 3 lines." in text
     assert SENTENCES["framing"].format(origin="Clarity's default", framing="") in text
     assert "Lines 2 to 3: " in text and SENTENCES["excerpt"].format(units="lines") in text
-    assert "The start that fits" not in text  # the whole fits: no start lines (could 14)
+    assert "The start that fits" not in text  # the whole fits: no start lines

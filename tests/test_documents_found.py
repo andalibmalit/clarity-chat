@@ -1,4 +1,4 @@
-"""A4 (v0.3.2): the insertion path, extended (decisions 1, 9 and 10). Found parts go in the
+"""The insertion path, extended. Found parts go in the
 block after the attachments; the budget fill; no duplicates; placement at the end; the
 attach sheet's suggested start setting a searching chat's budget aside. Made-up text only."""
 
@@ -216,7 +216,7 @@ def test_the_fill_with_a_real_search_puts_the_best_first():
     assert filled["parts"][0]["title_words"] == ["wren"]
 
 
-# --- the attach sheet when the chat searches (S1)
+# --- the attach sheet when the chat searches
 
 
 def test_the_suggested_start_sets_the_budget_aside(fetched_root, chat_tokenizer):

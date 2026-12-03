@@ -1,4 +1,4 @@
-"""Dependencies whose version can change what Clarity sends or records (v0.3.1 D0)."""
+"""Dependencies whose version can change what Clarity sends or records."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 def test_pypdf_is_pinned_exactly():
-    """Its version changes the text extracted from a PDF, so it's pinned with `==` (v0.3.1,
-    decision 12): a bump is an exactness commit, never a range quietly moving."""
+    """Its version changes the text extracted from a PDF, so it's pinned with `==`: a bump is an
+    exactness commit, never a range quietly moving."""
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     pins = [d for d in project["dependencies"] if re.match(r"pypdf\b", d)]
     assert len(pins) == 1 and re.fullmatch(r"pypdf==\d+(\.\d+)+", pins[0]), pins
@@ -31,7 +31,7 @@ def test_dependabot_gives_pypdf_its_own_pull_request():
 
 def test_inspect_ai_is_pinned_exactly():
     """Export for Inspect writes through inspect_ai's own writer, and Inspect promises its
-    API, not its log format, so the extra pins one version with `==` (v0.4.3, decision 1): a
+    API, not its log format, so the extra pins one version with `==`: a
     bump is its own commit and reruns the gate's tests."""
     extras = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"][
         "optional-dependencies"
@@ -50,7 +50,7 @@ def test_dependabot_gives_inspect_ai_its_own_pull_request():
 # The locked versions of the packages that can change what Clarity sends or extracts. Edit
 # this table only in that dependency's own commit (CONTRIBUTING.md), so that adding an extra
 # or re-resolving the lock can't move one of them silently: pyproject.toml pins tokenizers,
-# transformers and jinja2 only with `>=` (v0.4.3 I0, the plan advisor's S5).
+# transformers and jinja2 only with `>=`.
 EXACTNESS = {
     "jinja2": "3.1.6",
     "pypdf": "7.1.0",
@@ -70,9 +70,9 @@ def test_the_exactness_packages_are_locked_at_their_table_versions():
 
 def test_starting_clarity_does_not_import_inspect_ai():
     """inspect_ai is imported only inside the Inspect writer, so a missing extra costs nothing
-    until an export for Inspect is asked for, and its import can't change a chat (v0.4.3, the
-    plan's constraints; the advisor's C2). Run in a fresh interpreter, with the extra
-    installed, so the check isn't true only because inspect_ai is missing."""
+    until an export for Inspect is asked for, and its import can't change a chat. Run in a
+    fresh interpreter, with the extra installed, so the check isn't true only because inspect_ai
+    is missing."""
     pytest.importorskip("inspect_ai")
     code = (
         "import sys, clarity_chat.cli, clarity_chat.web\n"
@@ -128,7 +128,7 @@ def test_the_closure_ends_on_extras_that_name_each_other_and_reads_every_entry_o
 
 
 def test_nothing_clarity_runs_imports_a_dev_group_package():
-    """The install and the launcher run uv with `--no-dev` (v0.4.6 S1), so a module that only
+    """The install and the launcher run uv with `--no-dev`, so a module that only
     the dev group brings in, directly or through its dependencies, would fail on an installed
     Mac if `src/` imported it, never in a checkout. The packages are read from uv.lock: those
     the dev group reaches and Clarity's own dependencies don't. Their modules come from what's

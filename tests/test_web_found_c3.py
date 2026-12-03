@@ -1,6 +1,5 @@
-"""C3 (v0.3.2): "From documents" above a reply and its list, Details' Documents section,
-the refusal box at Send with its buttons (W6), and "New chat with these documents", against
-the frozen board (② ③ ⑤, N29-N36, N44-N66) and its rulings. Made-up documents only."""
+""" "From documents" above a reply and its list, Details' Documents section, the refusal box at
+Send with its buttons, and "New chat with these documents". Made-up documents only."""
 
 from __future__ import annotations
 
@@ -96,7 +95,7 @@ def test_a_part_already_in_the_chat_is_counted(root, make):  # noqa: F811
     command(client, "say", "And the wren again")
     said = found_line(client)
     assert said.startswith("From documents · nothing new · 1 already in the chat")
-    assert "not added again" not in said  # a count, not a row (cut 4)
+    assert "not added again" not in said  # a count, not a row
 
 
 def test_a_chat_that_searches_nothing_shows_no_line(root, make):  # noqa: F811
@@ -171,7 +170,7 @@ def test_details_names_what_was_left_out(root, make):  # noqa: F811
     assert "Left out rank 1, glossary part 1: the budget (1, this profile)" in said
 
 
-# --- the refusal box at Send (W6) and the ContextError box
+# --- the refusal box at Send and the ContextError box
 
 
 def test_a_refused_send_says_nothing_was_sent_with_a_line_and_buttons(root, make):  # noqa: F811
@@ -190,7 +189,7 @@ def test_a_refused_send_says_nothing_was_sent_with_a_line_and_buttons(root, make
     command(client, "search", "glossary")  # what herons' Stop searching it sends
     page = thread(client)
     assert "herons" not in text_of(page) and "Clarity can't search glossary" in text_of(page)
-    library_add(root, GLOSSARY, "glossary.md")  # cut 1: the file added again
+    library_add(root, GLOSSARY, "glossary.md")  # the file added again
     after = text_of(thread(client))  # no line left: the box goes, and Send works
     assert "Nothing was sent." not in after and "Failed" not in after
 
@@ -207,7 +206,7 @@ def test_a_full_context_offers_a_new_chat_with_these_documents(root, make):  # n
     )
 
 
-# --- the part 2 whole-branch review's S4: C3's Checks with no test
+# --- a hostile part stays text; the line after a resume; Details highlights each part's range
 
 
 HOSTILE = (
@@ -258,7 +257,7 @@ def test_details_highlights_exactly_each_part_s_range(root, make):  # noqa: F811
     assert marks == added and any("<part " in m for m in marks)
 
 
-# --- found_view on made-up summaries (from the Documents… page's tests, before cut 2)
+# --- found_view on made-up summaries
 
 
 def made_up_part(rank: int, **extra) -> dict:
@@ -267,7 +266,7 @@ def made_up_part(rank: int, **extra) -> dict:
 
 
 def made_up_found(parts: list[dict], left: list[tuple[int, str]], matched: int) -> dict:
-    """/history's summary (found_view's input since C3) of a made-up `found`."""
+    """/history's summary (found_view's input) of a made-up `found`."""
     return found_summary({"method": "words", "words": ["wren"], "ignored": [], "matched": matched,
             "considered": 8, "budget": 1500, "tokens": sum(p["tokens"] for p in parts),
             "parts": parts, "documents": [{"name": "g"}],
@@ -275,7 +274,7 @@ def made_up_found(parts: list[dict], left: list[tuple[int, str]], matched: int) 
                          for r, why in left]})  # fmt: skip
 
 
-def test_found_view_s_rows_and_notes():  # should 2; one number per part since cut 4
+def test_found_view_s_rows_and_notes():  # one number per part
     found = made_up_found([made_up_part(1)], [(2, "already in the chat"), (3, "budget"),
                           (4, "budget")], 12)  # fmt: skip
     view = web.found_view(found)
@@ -288,7 +287,7 @@ def test_found_view_s_rows_and_notes():  # should 2; one number per part since c
     ]
 
 
-def test_found_view_s_nothing_new_and_nothing_fit():  # should 2
+def test_found_view_s_nothing_new_and_nothing_fit():
     new = web.found_view(made_up_found([], [(1, "already in the chat")], 1))
     assert new["summary"] == "nothing new · 1 already in the chat"
     fit = web.found_view(made_up_found([], [(1, "budget"), (2, "budget")], 2))
@@ -296,11 +295,11 @@ def test_found_view_s_nothing_new_and_nothing_fit():  # should 2
     assert fit["notes"][0].startswith("2 matched but were left out:")
 
 
-def test_already_and_budget_together_say_nothing_fit():  # the part 2 runner's #309
+def test_already_and_budget_together_say_nothing_fit():
     found = made_up_found([], [(1, "already in the chat"), (2, "budget")], 2)
     assert web.found_view(found)["summary"] == "nothing added · 1 didn't fit the budget"
 
 
-def test_a_part_s_label_names_its_page():  # should 2
+def test_a_part_s_label_names_its_page():
     assert web.part_label(made_up_part(5, page=3)) == "g · page 3 · part 5"
     assert web.part_label(made_up_part(5, page=3, title="Wren")) == 'g · "Wren", page 3'

@@ -1,5 +1,6 @@
-"""Part 1's whole-branch review (v0.3.1): its musts, the behaviour behind shoulds 3, 4, 7
-and 9, and coulds 10 and 11. Made-up documents only."""
+"""Attach reading and the terminal's sentences: one read per file, rooms by max_tokens, what a
+start dropped, --attach's reading line and refusals, the start named in refusals. Made-up
+documents only."""
 
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ def readings(c: Commands, args: str) -> list[dict]:
     return seen
 
 
-# --- must 1: `reading` only when a file is read
+# --- `reading` only when a file is read
 
 
 def test_a_second_attach_of_the_same_file_reads_nothing(chat, notes):
@@ -63,7 +64,7 @@ def test_a_check_then_an_attach_of_one_upload_reads_once(chat):
     assert readings(c, "upload-0123456789ab lines 1-2") == []
 
 
-# --- must 2 and #44: the rooms follow max_tokens as each chat has it
+# --- the rooms follow max_tokens as each chat has it
 
 
 def test_a_new_chat_s_room_uses_the_profile_s_max_tokens(chat, notes):
@@ -79,7 +80,7 @@ def test_a_new_chat_s_room_uses_the_profile_s_max_tokens(chat, notes):
     assert after["free_new_chat"] == fresh["free"] == before["free_new_chat"]
 
 
-# --- should 3: the terminal says what a start dropped
+# --- the terminal says what a start dropped
 
 
 @pytest.mark.parametrize("command", ["/new", "/profile chat", "/resume LOG"])
@@ -94,7 +95,7 @@ def test_the_terminal_says_what_a_start_dropped(fetched_root, chat_tokenizer, no
     assert "Not kept: notes.md, waiting for your next message." in "".join(output)
 
 
-# --- should 4: --attach says what it's reading
+# --- --attach says what it's reading
 
 
 def test_dash_dash_attach_says_it_s_reading_before_the_start(
@@ -109,7 +110,7 @@ def test_dash_dash_attach_says_it_s_reading_before_the_start(
 
 
 def test_dash_dash_attach_uses_what_it_read_before_the_start(fetched_root, chat_tokenizer, notes):
-    """#45: the file is read once; gone by the start, it's still attached, unread again."""
+    """The file is read once; gone by the start, it's still attached, unread again."""
     files = read_files([str(notes)])
     notes.unlink()
     loop, output, _ = chat_loop(fetched_root, chat_tokenizer, attach=files)
@@ -118,7 +119,7 @@ def test_dash_dash_attach_uses_what_it_read_before_the_start(fetched_root, chat_
     assert [a["name"] for a in loop.session.conversation.pending] == ["notes.md"]
 
 
-# --- could 10: a repeated --attach is refused, never collapsed
+# --- a repeated --attach is refused, never collapsed
 
 
 def test_a_repeated_dash_dash_attach_is_refused(notes):
@@ -127,7 +128,7 @@ def test_a_repeated_dash_dash_attach_is_refused(notes):
     assert str(e.value) == f"--attach names {notes} twice. Name each file once."
 
 
-# --- should 9 and could 11: the refusal names the start that leaves room for a message
+# --- the refusal names the start that leaves room for a message
 
 
 def test_the_terminal_refusal_names_the_start_that_leaves_room(chat, tmp_path):
@@ -163,7 +164,7 @@ def test_the_page_s_refusal_names_no_terminal_command(chat):
     )
 
 
-# --- should 7: behaviour no test needed
+# --- detach, an excerpt that doesn't fit, and what check lists
 
 
 def test_detach_changes_what_s_waiting(chat, notes, tmp_path):
@@ -179,7 +180,7 @@ def test_detach_changes_what_s_waiting(chat, notes, tmp_path):
 
 
 def test_an_excerpt_that_doesn_t_fit_gets_no_suggestion(chat, tmp_path):
-    """#41: a start from line 1 answers a different question from lines 5-190."""
+    """A start from line 1 answers a different question from lines 5-190."""
     session, backend = chat
     path = tmp_path / "long.md"
     path.write_text(LONG, encoding="utf-8")
@@ -191,7 +192,7 @@ def test_an_excerpt_that_doesn_t_fit_gets_no_suggestion(chat, tmp_path):
 
 
 def test_check_lists_what_the_sheet_warns_about(chat, tmp_path):
-    """#46 to #48: encrypted, already in this chat, control tokens and </document>."""
+    """Encrypted, already in this chat, control tokens and </document>."""
     session, _ = chat
     c = Commands(session)
     locked = tmp_path / "locked.pdf"

@@ -1,4 +1,4 @@
-"""v0.4.2 A10: every fetch writes local/models.lock (decision 16; Q11, yes). An entry there
+"""Every fetch writes local/models.lock. An entry there
 is read first, then the shipped models.lock, which only the maintainer changes, with
 scripts/refresh_lock.py. So no fetch changes a tracked file, and `client.dirty` stays true
 only for a real edit. A scratch root and made-up entries only.
@@ -177,8 +177,8 @@ def with_path(entry: dict, field: str) -> dict:
 @pytest.mark.parametrize("field", ["source_dir", "tokenizer_dir", "gguf.path", "converter.command"])
 def test_the_refresh_script_refuses_a_path_outside_the_folder_and_home(fetched_root, capsys, field):
     """The shipped lock carries no one's computer: a fetch with the Hugging Face cache
-    outside the home folder records an absolute path, which isn't copied (the security
-    review's C6). A path relative to Clarity's folder, or under ~/, is."""
+    outside the home folder records an absolute path, which isn't copied. A path relative to
+    Clarity's folder, or under ~/, is."""
     (fetched_root / "models.lock").write_text(
         json.dumps({"schema_version": 1, "models": {}}), encoding="utf-8"
     )
@@ -192,7 +192,7 @@ def test_the_refresh_script_refuses_a_path_outside_the_folder_and_home(fetched_r
 
 def test_the_refresh_script_copies_a_command_run_by_a_program_outside_home(fetched_root):
     """A command's first word is the program that ran it: uv from Homebrew is
-    /opt/homebrew/bin/uv, which names no one's folder, so it is copied (M1: the converter
+    /opt/homebrew/bin/uv, which names no one's folder, so it is copied (the converter
     runs $UV). Its other words are paths, checked as before."""
     (fetched_root / "models.lock").write_text(
         json.dumps({"schema_version": 1, "models": {}}), encoding="utf-8"
@@ -220,10 +220,9 @@ def test_the_refresh_script_refuses_an_entry_models_toml_no_longer_pins(fetched_
 
 def test_ci_verifies_the_linux_fetch_against_the_committed_lock():
     """CI's fetch writes local/models.lock with the Linux-made file's own hash. Verify must
-    check the committed entry, so the step before it removes local/models.lock (where
-    `git restore models.lock` did, before A10)."""
+    check the committed entry, so the step before it removes local/models.lock."""
     workflow = (REPO / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
-    fetch = '"$uv" run clarity fetch smollm2-135m-instruct\n'  # in the install's env (C4)
+    fetch = '"$uv" run clarity fetch smollm2-135m-instruct\n'  # in the install's env
     steps = workflow.split(fetch, 1)[1]
     between = steps.split("- run: uv run clarity verify smollm2-135m-instruct", 1)[0]
     assert "rm local/models.lock" in between, between

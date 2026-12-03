@@ -1,4 +1,4 @@
-"""Cut 1 of the simplicity cuts: the library holds nothing of yours. A document is ready
+"""The library holds nothing of yours. A document is ready
 when its manifest reads and its parts.jsonl is the one Clarity built; otherwise it can't be
 searched, and the way out is to add the file again (or stop searching it). Adding under a
 name that exists replaces it, said before and after. No rebuild, no check, no --replace,

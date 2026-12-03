@@ -1,4 +1,4 @@
-"""C2 (v0.3.2): "Search it", Replace and the Searching chooser in a real browser, each
+"""Search it, Replace and the Searching chooser in a real browser, each
 sending its command and drawing the result from /state. Made-up documents only.
 
 Run with `uv run pytest -m browser`.
@@ -55,7 +55,7 @@ def test_a_taken_name_is_replaced(clarity, page, fetched_root):  # noqa: F811
     )
     page.click("[data-action=attach-add]")
     page.wait_for_selector("#notice:has-text('from your next message')")
-    assert page.inner_text("#notice").strip() == (  # said after, too (cut 2); no "!" (QA C3)
+    assert page.inner_text("#notice").strip() == (  # said again after Add, as a status: no "!"
         "Clarity replaced glossary in your documents with this file. This chat searches "
         "glossary from your next message."
     )
@@ -70,7 +70,7 @@ def test_a_name_typed_in_the_box_keeps_both(clarity, page, fetched_root):  # noq
     choose(page, "glossary.md", b"## Owl\nMade-up.\n")
     page.wait_for_selector("#attach-search")
     page.click("#attach-search")
-    assert page.input_value("#attach-search-name") == "glossary"  # filled in (cut 2)
+    assert page.input_value("#attach-search-name") == "glossary"  # filled in
     page.fill("#attach-search-name", "owls")
     page.click("[data-action=attach-add]")
     page.wait_for_selector("#notice:has-text('This chat searches owls')")
@@ -108,7 +108,7 @@ def searching_chat(page, redirect, fetched_root) -> None:
 
 
 def test_from_documents_opens_its_list_and_details(clarity, page, fetched_root):  # noqa: F811
-    redirect, backend = clarity  # C3
+    redirect, backend = clarity
     searching_chat(page, redirect, fetched_root)
     backend.replies, backend.piece_delay = [" Slowly," * 8], 0.3
     page.fill("#message", "Tell me about the wren")
@@ -128,7 +128,7 @@ def test_from_documents_opens_its_list_and_details(clarity, page, fetched_root):
 
 
 def test_a_refused_send_s_stop_searching_it_lets_send_go(clarity, page, fetched_root):  # noqa: F811
-    redirect, backend = clarity  # C3, W6
+    redirect, backend = clarity
     searching_chat(page, redirect, fetched_root)
     shutil.rmtree(fetched_root / "local/documents/glossary")
     page.fill("#message", "Tell me about the wren")
@@ -144,9 +144,9 @@ def test_a_refused_send_s_stop_searching_it_lets_send_go(clarity, page, fetched_
 
 
 def test_new_chat_with_these_documents_starts_one_that_searches_them(clarity, page, fetched_root):  # noqa: F811
-    """QA's path (notes/qa/v0.3.2, page task 9): Search it, a big attachment and its reply,
+    """Search it, a big attachment and its reply,
     a long message refused for the context, then the button. The new chat searches the
-    documents, and no "Not kept" notice says otherwise (the walkthrough's M3)."""
+    documents, and no "Not kept" notice says otherwise."""
     redirect, backend = clarity
     chat(page, redirect)  # the profile searches nothing: the chat's list is Search it's
     choose(page, "glossary.md", GLOSSARY)
@@ -178,11 +178,11 @@ def test_new_chat_with_these_documents_starts_one_that_searches_them(clarity, pa
     until(page, started_and_searching, what="the new chat, searching glossary")
     settled(page)
     assert "Searching: 1 document" in page.inner_text("#search-button")
-    assert "Not kept" not in page.inner_text("#notice")  # the list is kept (walkthrough M3)
+    assert "Not kept" not in page.inner_text("#notice")  # the list is kept
 
 
 def test_a_long_searching_list_opens_inside_a_short_window(clarity, page, fetched_root):  # noqa: F811
-    """v0.4.7 C7: the Searching list opens up from the message box, as the picker does."""
+    """The Searching list opens up from the message box, as the picker does."""
     names = [f"notes{n:02}" for n in range(14)]
     for name in names:
         library_add(fetched_root, GLOSSARY, f"{name}.md")

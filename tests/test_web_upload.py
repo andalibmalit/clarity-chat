@@ -1,7 +1,7 @@
-"""B3 (v0.3.1): POST /upload and the two views, offline. Made-up documents only.
+"""POST /upload and the two views, offline. Made-up documents only.
 
 An upload stays in memory: one for the app, replaced by the next, dropped once attached.
-Nothing of a body is read before the secret, the Origin and Content-Length pass (S4)."""
+Nothing of a body is read before the secret, the Origin and Content-Length pass."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from tests.test_web import AUTH, CSP, GET, ORIGIN, PORT, SAME, SECRET, command
 UPLOAD = {**AUTH, **SAME, "Origin": ORIGIN, "Content-Type": "application/octet-stream"}
 NOTES = b"Line one.\nLine two.\nLine three.\n"
 UPLOAD_ID = re.compile(r"upload-[0-9a-f]{12}")
-TOO_BIG = "n.md is too big: Clarity reads files up to 64 MB (67,108,864 bytes)."  # ruling 4
+TOO_BIG = "n.md is too big: Clarity reads files up to 64 MB (67,108,864 bytes)."
 
 
 @pytest.fixture
@@ -144,7 +144,7 @@ def test_nothing_is_written_under_the_project_folder(chat, fetched_root):
     assert sorted(p for p in fetched_root.rglob("*")) == before
 
 
-# --- refused before the body is read (S4)
+# --- refused before the body is read
 
 GOOD = {**UPLOAD, "Content-Length": str(len(NOTES))}
 
@@ -159,7 +159,7 @@ GOOD = {**UPLOAD, "Content-Length": str(len(NOTES))}
         ({"Content-Type": "application/json"}, 415),
         ({"Content-Length": None}, 411),
         ({"Content-Length": str(64 * 1024 * 1024 + 1)}, 413),
-        ({"Host": "evil.example"}, 403),  # part 1's review, could 13: B3's wrong Host
+        ({"Host": "evil.example"}, 403),  # a wrong Host
     ],
 )
 def test_a_refusal_comes_before_any_of_the_body_is_read(chat, change, status):
@@ -250,9 +250,8 @@ def test_the_sheet_and_the_chips_show_hostile_text_as_text(chat):
 
 
 def test_a_whole_hostile_name_reaches_the_sheet_and_the_chips_as_text(chat):
-    """The security review's could 5: the name above loses `<script>` to its last "/", so
-    this one has none, and the sheet's heading and the chips get all of it, before C1 adds
-    markup around them."""
+    """The name above loses `<script>` to its last "/", so
+    this one has none, and the sheet's heading and the chips get all of it as text."""
     from tests.test_web import HOSTILE, Unsafe
 
     client, _, _ = chat
@@ -267,7 +266,7 @@ def test_a_whole_hostile_name_reaches_the_sheet_and_the_chips_as_text(chat):
 
 
 def test_a_second_upload_while_one_is_read_is_refused(chat):
-    """The security review's could 4: each upload holds up to 128 MB until it replaces the
+    """Each upload holds up to 128 MB until it replaces the
     last, so only one is read at a time."""
     _, _, app = chat
     release, reading = asyncio.Event(), asyncio.Event()
@@ -284,7 +283,7 @@ def test_a_second_upload_while_one_is_read_is_refused(chat):
             sent.append(message)
 
         first = asyncio.create_task(app(scope(), slow, send))
-        await reading.wait()  # ordered by the event, never a pause (part 1's fix review, could 11)
+        await reading.wait()  # ordered by the event, never a pause
         second: list = []
 
         async def quick():
@@ -319,7 +318,7 @@ def scope() -> dict:
 
 
 def test_an_upload_gone_between_its_check_and_its_read_is_refused(chat):
-    """The security review's could 3: a second upload landing between `in` and `[]` raised
+    """A second upload landing between `in` and `[]` raised
     KeyError, which stops the session."""
     client, session, _ = chat
     from clarity_chat.commands import Commands

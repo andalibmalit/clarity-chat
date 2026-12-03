@@ -1,4 +1,4 @@
-"""Cut 2 of the simplicity cuts: the Documents… page goes. The paperclip's "Search it" adds a
+"""The Documents… page is gone. The paperclip's "Search it" adds a
 file, its Name box always shown and filled in; the Searching chooser lists the library; no
 sentence on the page sends you to Documents…. `/try` and `clarity document try` stay. Made-up
 documents, scratch roots."""

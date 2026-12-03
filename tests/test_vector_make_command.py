@@ -1,5 +1,4 @@
-"""C3 (v0.4.9): `/vector make NAME PROFILE`, which ends the open chat. Its states are 23 to 30
-of `notes/plans/v0.4.9.md`, with decisions 8 to 10. The make reads the tiny Llama on the CPU
+"""`/vector make NAME PROFILE`, which ends the open chat. The make reads the tiny Llama on the CPU
 for real; a chat on llama.cpp runs on the fake server. Every pair here is made up."""
 
 from __future__ import annotations
@@ -108,7 +107,7 @@ def no_vector(root: Path) -> bool:
     return not vectors.exists() or list(vectors.iterdir()) == []
 
 
-# --- State 29: made, as the CLI makes it -----------------------------------------------------
+# --- Made, as the CLI makes it ---------------------------------------------------------------
 
 
 def test_the_vector_and_record_equal_the_clis(scratch, chat_tokenizer, monkeypatch, tmp_path):
@@ -191,7 +190,7 @@ def test_help_has_the_vector_line(scratch, chat_tokenizer):
     )
 
 
-# --- States 23 and 32: a refused make changes nothing ----------------------------------------
+# --- A refused make changes nothing ----------------------------------------------------------
 
 
 def broken(root: Path) -> None:
@@ -300,7 +299,7 @@ def test_a_refused_make_changes_nothing(scratch, chat_tokenizer, case):
         assert no_vector(scratch)
 
 
-# --- State 24: the make's model doesn't start -------------------------------------------------
+# --- The make's model doesn't start -----------------------------------------------------------
 
 
 def test_a_start_that_fails_brings_the_chats_model_back(scratch, chat_tokenizer, monkeypatch):
@@ -325,7 +324,7 @@ def test_a_start_that_fails_brings_the_chats_model_back(scratch, chat_tokenizer,
     assert no_vector(scratch)
 
 
-# --- States 26 and 30: the chat is ended, and resumes as it was -----------------------------
+# --- The chat is ended, and resumes as it was -----------------------------------------------
 
 
 def test_once_started_the_chat_is_ended_and_its_attachments_dropped(
@@ -364,7 +363,7 @@ def test_once_started_the_chat_is_ended_and_its_attachments_dropped(
 
 
 def test_the_ended_chat_resumes_as_it_was_and_each_call_replays_identical(scratch, chat_tokenizer):
-    """A chat on the make's own profile: one rule for every case (decision 8)."""
+    """A chat on the make's own profile: one rule for every case."""
     c, _ = mixed(scratch, chat_tokenizer)
     try:
         c.run("profile", "hf-chat", quiet)
@@ -389,7 +388,7 @@ def test_the_ended_chat_resumes_as_it_was_and_each_call_replays_identical(scratc
 
 
 def test_the_embedder_stops_with_the_chat(scratch, chat_tokenizer):
-    """Decision 9: meaning search's embedder goes with the chat, so its memory is free too."""
+    """Meaning search's embedder goes with the chat, so its memory is free too."""
     from tests.conftest import CHAT_PROFILE
     from tests.fakes import FakeEmbedder
 
@@ -407,7 +406,7 @@ def test_the_embedder_stops_with_the_chat(scratch, chat_tokenizer):
         c.session.close()
 
 
-# --- States 27 and 28: stopped, or refused while reading --------------------------------------
+# --- Stopped, or refused while reading --------------------------------------------------------
 
 
 def test_a_cancel_while_reading_writes_nothing_and_frees_the_model(scratch, chat_tokenizer):

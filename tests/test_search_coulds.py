@@ -1,10 +1,8 @@
-"""The coulds from Checkpoint 2 and the security review that change behaviour
-(notes/plans/v0.3.2-status.md, both rulings): a name twice in a search list, refused on
-every path (CP2 C2 / security C3); resume's bad name said with its record (C7); the stop's
-fallback counts found parts (CP2 C3); the page's context figure skips a refused send (CP2
-C4); a logged part's sha256 checked (CP2 C5); the word rule NFC-normalized (security C2);
-a Windows junction refused (C5); a stale temporary folder removed (C6); `engine`'s values
-checked (C8); a page upload dropped once added (C9). Made-up documents, scratch roots."""
+"""Search edge cases that change behaviour: a name twice in a search list, refused on every
+path; resume's bad name said with its record; the stop's fallback counts found parts; the
+page's context figure skips a refused send; a logged part's sha256 checked; the word rule
+NFC-normalized; a Windows junction refused; a stale temporary folder removed; `engine`'s
+values checked; a page upload dropped once added. Made-up documents, scratch roots."""
 
 from __future__ import annotations
 

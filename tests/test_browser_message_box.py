@@ -1,6 +1,6 @@
-"""The page's message box (v0.4.8 M1; decisions 12 and 13, states 30 to 35), in a browser:
+"""The page's message box, in a browser:
 a command's name isn't sent and the text stays, `//` sends one slash, the terminal's /exit
-goes as a message (cut entry 1), and a resumed chat gives back an unanswered "/" message with
+goes as a message, and a resumed chat gives back an unanswered "/" message with
 one more slash. The rule itself is tested offline in test_message_box.py.
 
 Run with `uv run pytest -m browser`.
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.browser
 
 @pytest.mark.parametrize(("typed", "place"), [("/mark sunny", MARKS), ("/settings", SETTINGS)])
 def test_a_command_s_name_stays_in_the_box(clarity, page, typed, place):  # noqa: F811
-    """State 30: not sent, the text kept, the sentence in the notice line above the box."""
+    """Not sent, the text kept, the sentence in the notice line above the box."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
     say(page, typed)
@@ -57,7 +57,7 @@ def test_exit_typed_on_the_page_is_a_message(clarity, page):  # noqa: F811
 
 
 def test_a_resumed_chat_gives_back_a_slash_message_with_one_more(clarity, page):  # noqa: F811
-    """Decision 13: sending the draft sends the same message, never a command."""
+    """Sending the draft sends the same message, never a command."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
     backend.fail_with = "A made-up failure."

@@ -1,5 +1,4 @@
-"""O3 (v0.4.9): `/steer`, one click. Its states are 55 to 76 of `notes/plans/v0.4.9.md`, with
-decisions 3, 8 to 12 and 18 to 21. The draft and the chats run on the fake llama-server, which
+"""`/steer`, one click. The draft and the chats run on the fake llama-server, which
 replies with a made-up pairs file; the make reads the tiny Llama on the CPU for real."""
 
 from __future__ import annotations
@@ -40,7 +39,7 @@ SIX = ["draft", "check", "save", "make", "profile", "open"]
 PAIRS_FILE, PROFILE_FILE = "local/pairs/brief.toml", "local/profiles/brief-chat.toml"
 DESCRIPTION = "Plain replies, made up.\nNo ornament."  # what you'd type: two lines
 # The drafter's reply: brief.toml with a description of two lines, and no newline at the end,
-# as a model's reply ends. The steered profile's description is one line (decision 20).
+# as a model's reply ends. The steered profile's description is one line.
 DRAFT = PAIRS.replace(
     '"Plain replies against ornate ones."', '"""Plain replies\nagainst ornate ones."""'
 ).rstrip("\n")
@@ -110,7 +109,7 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-# --- States 75 and 76: help and wrong arguments ---------------------------------------------
+# --- Help and wrong arguments ---------------------------------------------------------------
 
 
 def test_help_has_both_forms():
@@ -149,7 +148,7 @@ def test_wrong_arguments_get_the_usage_line_and_change_nothing(steering, chat_to
     assert listing(steering) == before
 
 
-# --- States 57 and 58: a refused click changes nothing ---------------------------------------
+# --- A refused click changes nothing ---------------------------------------------------------
 
 
 def add_small(root: Path) -> None:
@@ -272,7 +271,7 @@ def test_a_refused_click_changes_nothing(steering, chat_tokenizer, case):
 def test_everything_missing_is_refused_at_once_with_the_roots_commands(
     steering, chat_tokenizer, monkeypatch
 ):
-    """Torch, the maker's weights and a drafter not fetched: one refusal (state 57). The
+    """Torch, the maker's weights and a drafter not fetched: one refusal. The
     maker's size is the shipped lock's; torch's is the download's."""
     add_small(steering)
     (steering / "models" / "tiny-hf" / "config.json").unlink()
@@ -340,7 +339,7 @@ def test_the_second_form_with_no_file_and_no_reply_is_refused(steering, chat_tok
     assert listing(steering) == before
 
 
-# --- States 59 to 61: the draft, and a draft that fails the check ----------------------------
+# --- The draft, and a draft that fails the check ---------------------------------------------
 
 
 def reader(text: str) -> str:
@@ -393,7 +392,7 @@ def test_a_draft_that_fails_the_check_writes_nothing_and_stays_open(steering, ch
     assert nothing_made(steering)
 
 
-# --- States 62 to 73: the whole click --------------------------------------------------------
+# --- The whole click -------------------------------------------------------------------------
 
 
 def test_one_click_runs_six_steps_in_order_and_state_names_each(steering, chat_tokenizer):
@@ -484,7 +483,8 @@ def test_json_ends_with_the_result(steering, chat_tokenizer):
 
 
 def test_the_files_equal_those_made_by_hand_from_the_same_reply(steering, chat_tokenizer, tmp_path):
-    """`/pairs save`, `/vector make` and O2's writer, byte for byte but for the time."""
+    """`/pairs save`, `/vector make` and the steered profile's writer, byte for byte but for the
+    time."""
     from clarity_chat import steer
 
     c, _ = chain(steering, chat_tokenizer, DRAFT)
@@ -558,7 +558,7 @@ def test_the_draft_is_an_ordinary_call_its_chat_resumes_and_replays_identical(
         c.session.close()
 
 
-# --- States 66, 71 and 72: Stop -----------------------------------------------------------------
+# --- Stop ---------------------------------------------------------------------------------------
 
 
 def stop_on(c: Commands, kind: str, when: Any = None) -> tuple[list, Any]:
@@ -707,7 +707,7 @@ def test_draft_again_regenerates_then_goes_on_from_the_reply(steering, chat_toke
         c.session.close()
 
 
-# --- State 68: a profile that appears while the vector is made --------------------------------
+# --- A profile that appears while the vector is made ------------------------------------------
 
 
 def test_a_profile_that_appears_mid_chain_stops_at_the_profile_step(steering, chat_tokenizer):

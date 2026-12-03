@@ -103,7 +103,7 @@ def test_a_resumed_call_records_the_logged_recommended_values(fetched_root, tiny
 
 
 def test_both_llama_profiles_take_meta_s_values_from_the_committed_lock():
-    """SHOULD 5 (e): the shipped Llama 3.1 profiles opt in, and models.lock as committed
+    """The shipped Llama 3.1 profiles opt in, and models.lock as committed
     gives temperature 0.6 and top_p 0.9 (Meta's generation_config.json), origin "model"."""
     from pathlib import Path
 
@@ -111,7 +111,7 @@ def test_both_llama_profiles_take_meta_s_values_from_the_committed_lock():
     from clarity_chat.profiles import load_defaults, load_profile, read_models, resolve_settings
 
     repo = Path(__file__).resolve().parents[1]
-    # The shipped files only, never the owner's local/models.toml or local/models.lock.
+    # The shipped files only, never the user's local/models.toml or local/models.lock.
     defaults, models = load_defaults(repo), read_models(repo / "models.toml")
     lock = read_lock_file(repo / "models.lock")["models"]
     for name in ("llama-3.1-8b-chat", "llama-3.1-8b-base"):
@@ -126,10 +126,10 @@ def test_both_llama_profiles_take_meta_s_values_from_the_committed_lock():
 def test_a_hand_edited_recommended_entry_is_refused_naming_models_lock(
     fetched_root, tiny_tokenizer
 ):
-    """Fix review, batch 6, item 3: `recommended = "temperature=0.6"` in models.lock made
+    """`recommended = "temperature=0.6"` in models.lock made
     /settings answer "a record lacks or mangles 'str' object is not a mapping", blaming the
     chat's log for models.lock. Its shape is checked where the lock is read, and the
-    sentence names the lock the entry came from (local/models.lock since v0.4.2 A10)."""
+    sentence names the lock the entry came from (local/models.lock since v0.4.2)."""
     import pytest
 
     from clarity_chat.models import read_lock, write_lock_entry

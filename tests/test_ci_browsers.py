@@ -1,4 +1,4 @@
-"""E2 (v0.3.1): the other browsers' CI job, offline. Its pass and fail counts go to the job
+"""The other browsers' CI job, offline. Its pass and fail counts go to the job
 summary, so a reader sees the failures without opening the log; and the getting-started
 line says which browser the page has been checked in."""
 
@@ -56,7 +56,7 @@ def test_the_job_runs_webkit_and_firefox_allowed_to_fail_with_its_summary():
 
 
 def test_getting_started_says_which_browsers_test_the_page():
-    """The final fact-check's getting-started row, in the main session's words: both other
+    """The getting-started line says both other
     engines' runs pass, but don't block a change."""
     text = (REPO / "docs/getting-started.md").read_text(encoding="utf-8")
     assert "The page has been checked in Chrome only." not in text
@@ -67,7 +67,7 @@ def test_getting_started_says_which_browsers_test_the_page():
     )
 
 
-# --- the whole-branch review's should 8 and 9
+# --- the other browsers' job: its time limit, an unreadable report, Chrome's channel and grants
 
 
 def test_the_other_browsers_job_has_a_time_limit():

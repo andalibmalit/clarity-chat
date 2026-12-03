@@ -80,8 +80,8 @@ def test_a_gguf_with_the_wrong_sha256_is_refused(gguf_root):
 
 
 def test_a_shipped_gguf_refused_before_its_first_fetch_names_local_models_lock(gguf_root):
-    """The whole-branch review's C20: every fetch writes local/models.lock (A10), so a
-    refused one says it recorded nothing there, not in the shipped models.lock."""
+    """Every fetch writes local/models.lock, so a refused one says it recorded nothing there, not
+    in the shipped models.lock."""
     root, write = gguf_root
     with pytest.raises(ConfigError, match=r"Not recorded in local/models\.lock\."):
         models.fetch(root, write(sha256="0" * 64), load_server_config(root))
@@ -152,8 +152,8 @@ def test_a_gated_repo_without_access_is_refused_with_what_to_do(
     assert f"https://huggingface.co/{repo}" in message
     assert "licence" in message and "hf auth login" in message
     assert "ready" not in models.read_lock(root)["models"]
-    # Clarity passes no token: huggingface_hub finds the login itself (the whole-branch
-    # review: in both cases, the weights' download and the tokenizer's).
+    # Clarity passes no token: huggingface_hub finds the login itself (in both cases, the
+    # weights' download and the tokenizer's).
     assert asked and all(k.get("token") is None for k in asked), asked
 
 
@@ -188,7 +188,7 @@ def test_the_shipped_models_toml_loads():
     repo = Path(__file__).resolve().parents[1]
     models = read_models(repo / "models.toml")  # the shipped file only, never local/
     assert "bge-m3" in models and "olmo-3-7b-instruct" in models
-    # v0.4.1 decision 1: bge-m3 replaces bge-small, whose lock entry goes with it.
+    # bge-m3 replaces bge-small, whose lock entry goes with it.
     assert "bge-small-en-v1.5" not in models
     assert "bge-small-en-v1.5" not in read_lock_file(repo / "models.lock")["models"]
     bge = models["bge-m3"]
@@ -199,7 +199,7 @@ def test_the_shipped_models_toml_loads():
         "pytorch_model.bin",
     )
     assert bge.tokenizer_revision == bge.revision
-    assert bge.weights_sha256 is not None and len(bge.weights_sha256) == 64  # S1
+    assert bge.weights_sha256 is not None and len(bge.weights_sha256) == 64
 
 
 @pytest.mark.parametrize("name", ["", ".converter", "..", ".hidden", "a/b", "a\\b"])
@@ -207,8 +207,7 @@ def test_the_shipped_models_toml_loads():
 def test_a_model_name_is_one_folder_name(tmp_path, name, yours):
     """A model's files go in models/NAME, beside the converter's environment in
     models/.converter: a name with a leading dot could be that folder, or the one above,
-    one with a slash or backslash a folder elsewhere, and an empty one models/ itself
-    (the whole-branch review's C7)."""
+    one with a slash or backslash a folder elsewhere, and an empty one models/ itself."""
     from clarity_chat.profiles import read_models
 
     path = tmp_path / "models.toml"
@@ -218,7 +217,7 @@ def test_a_model_name_is_one_folder_name(tmp_path, name, yours):
         read_models(path, yours=yours)
 
 
-# --- the weights key (v0.4.1 decision 2) ----------------------------------------------------
+# --- the weights key ----------------------------------------------------
 
 CONVERT_MODEL = """\
 [embedder]
@@ -317,7 +316,7 @@ def test_a_gguf_entry_takes_no_weights_key(root):
         load_models(root)
 
 
-# --- weights_sha256 (v0.4.1's security review, S1; the owner's Q16) --------------------------
+# --- weights_sha256 --------------------------
 
 
 @pytest.mark.parametrize(
@@ -384,7 +383,7 @@ def test_a_pickle_with_another_hash_is_refused_before_the_converter(root, tmp_pa
         refused = str(e)
     assert started == [], "the converter loaded a pickle whose hash didn't match"
     assert refused is not None and f"but models.toml says {PICKLE_SHA256}" in refused
-    assert refused.endswith("Not converted or recorded in local/models.lock.")  # C20
+    assert refused.endswith("Not converted or recorded in local/models.lock.")
     assert not (root / "models" / "embedder").exists()  # nothing written
     assert "embedder" not in models.read_lock(root)["models"]
 
@@ -395,7 +394,7 @@ def test_the_pickle_s_hash_is_written_to_the_lock(root, tmp_path, monkeypatch):
 
 
 def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeypatch):
-    """The CI plan's advisor: in the converter's environment a package can be installed
+    """In the converter's environment a package can be installed
     twice, in uv's overlay (llama.cpp's pins, first on sys.path, the one Python imports)
     and in the base environment under it. The record kept the last one distributions()
     gave, so models.lock said transformers 5.22.2 where the converter ran 4.57.6. It keeps
@@ -421,7 +420,7 @@ def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeyp
     assert packages["made-up-transformers"] == "4.57.6"
 
 
-# --- The converter's environment, hashed (v0.4.2 decision 15, A9) ---------------------------
+# --- The converter's environment, hashed ---------------------------
 
 REQUIREMENTS = Path(models.__file__).with_name("converter-requirements.txt")
 MADE_UP_REQUIREMENTS = "made-up==1.0 --hash=sha256:" + "0" * 64 + "\n"
@@ -499,7 +498,7 @@ def env_python(env: Path) -> Path:
 
 def test_the_converter_s_environment_is_made_from_the_hashed_requirements(tmp_path, monkeypatch):
     """`uv run --with-requirements` doesn't check a file's hashes (uv 0.11.19 installed and
-    ran one with a zeroed hash), so Clarity makes the environment itself (the A9 ruling):
+    ran one with a zeroed hash), so Clarity makes the environment itself:
     `uv venv`, then `uv pip install` with hashes required, then that environment's Python
     with -I. A fresh venv holds only what the file installs (earlier, from Clarity's folder,
     the converter's sys.path held Clarity's .venv and src); --no-project and --no-config keep
@@ -511,7 +510,7 @@ def test_the_converter_s_environment_is_made_from_the_hashed_requirements(tmp_pa
     env = tmp_path / "models" / ".converter"
     assert venv[:2] == ["uv", "venv"] and venv[-1] == str(env), venv
     assert venv[venv.index("--python") + 1] == "3.13", venv
-    # v0.4.6 S3: only a Python uv installed, never conda's, Homebrew's or the system's
+    # Only a Python uv installed, never conda's, Homebrew's or the system's
     assert "--managed-python" in venv, venv
     assert {"--clear", "--no-project", "--no-config"} <= set(venv), venv
     assert install[:3] == ["uv", "pip", "install"] and "--require-hashes" in install, install
@@ -534,7 +533,7 @@ def test_the_converter_s_environment_is_made_from_the_hashed_requirements(tmp_pa
 def test_the_lock_records_the_sha256_of_the_requirements_the_converter_ran_with(
     tmp_path, monkeypatch
 ):
-    """v0.4.6 S4 (decision 5): the converter's lock entry holds the sha256 of the
+    """The converter's lock entry holds the sha256 of the
     converter-requirements.txt its environment was installed from, so a conversion says
     which pins made it; a changed file changes it."""
 
@@ -554,7 +553,7 @@ def test_the_lock_records_the_sha256_of_the_requirements_the_converter_ran_with(
 def test_the_lock_holds_the_requirements_hash_the_environment_was_checked_against(
     tmp_path, monkeypatch
 ):
-    """The whole-branch review's finding 3: a requirements file that changes while the
+    """A requirements file that changes while the
     converter runs (a `git pull` during an 8B conversion, say) doesn't change what the lock
     records. The hash is the one taken when the environment was checked or made."""
     requirements = made_up_requirements(tmp_path)
@@ -575,7 +574,7 @@ def test_the_lock_holds_the_requirements_hash_the_environment_was_checked_agains
 def test_the_converter_runs_the_uv_that_runs_clarity(tmp_path, monkeypatch):
     """install.sh runs Clarity under `env -i` with a PATH that doesn't hold ~/.local/bin,
     where uv's installer puts uv; uv sets UV to itself for what it runs, so the converter
-    uses that uv, as setup does (the whole-branch review's M1)."""
+    uses that uv, as setup does."""
     uv = "/Users/made-up/.local/bin/uv"
     monkeypatch.setenv("UV", uv)
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # install.sh's PATH: no ~/.local/bin
@@ -630,7 +629,7 @@ DIFFERS = "Note: smollm2-135m-instruct's GGUF (sha256 {new}) differs from the sh
 
 
 def test_a_conversion_unlike_the_shipped_one_is_said(tmp_path, monkeypatch, capsys):
-    """The security review's S6: a fetch records its GGUF in local/models.lock, which wins
+    """A fetch records its GGUF in local/models.lock, which wins
     over the shipped entry, so a conversion that came out different (another Python, say)
     would be used without a word. Same revision, same llama.cpp commit, another sha256: one
     sentence says so. It's a flag, not a refusal: the entry is still recorded."""
@@ -683,7 +682,7 @@ def test_a_change_to_the_setup_commands_makes_the_environment_again(tmp_path, mo
 
 
 def test_the_venv_command_runs_without_uv_python_preference(tmp_path, monkeypatch):
-    """The whole-branch review's finding 1: uv refuses `--managed-python` beside
+    """uv refuses `--managed-python` beside
     UV_PYTHON_PREFERENCE (uv 0.11.19: "the argument `--managed-python` cannot be used with
     `--python-preference`"), so the venv command, and only it, runs without that variable.
     uv's other variables still reach it."""
@@ -698,7 +697,7 @@ def test_the_venv_command_runs_without_uv_python_preference(tmp_path, monkeypatc
 
 
 def test_an_environment_made_by_v0_4_5_s_commands_is_made_again(tmp_path, monkeypatch):
-    """v0.4.6 S3 (decision 4, state 5): an environment made before `--managed-python`, on
+    """An environment made before `--managed-python`, on
     whichever Python 3.13 uv found first, is made again once, on a Python uv installed. A
     marker from today's commands is the control: with it, the fetch only converts."""
     monkeypatch.delenv("UV", raising=False)
@@ -804,10 +803,10 @@ def test_a_missing_requirements_file_stops_before_any_download(tmp_path, monkeyp
 
 
 def test_the_converter_runs_offline_with_no_terminal_input(tmp_path, monkeypatch):
-    """v0.4.1's security review: S2, the converter needs no network (everything it reads is
+    """The converter needs no network (everything it reads is
     in the snapshot), so HF_HUB_OFFLINE stops a tokenizer's auto_map from fetching code
     from another repo, and with stdin closed a "run the custom code? [y/N]" prompt, which
-    would go unseen to convert.log, is refused. C1, uv's first-index strategy is passed, so
+    would go unseen to convert.log, is refused. uv's first-index strategy is passed, so
     UV_INDEX_STRATEGY in your shell can't merge indexes (the hashes would refuse another
     file anyway). Making the environment needs the network, so it keeps HF_HUB_OFFLINE."""
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
@@ -1021,7 +1020,8 @@ def test_the_converter_s_pins_meet_llama_cpp_s_convert_requirements(converter_py
 def test_a_convert_fetch_refuses_a_llama_cpp_folder_whose_git_can_t_be_read(
     root, repo_around, monkeypatch
 ):
-    """F3 (QA): fetch_convert's llama.cpp check walked up the same way. Real git."""
+    """fetch_convert refuses a llama.cpp folder inside a repository whose own .git can't be read,
+    not taking the commit of the repository around it. Real git."""
     server = load_server_config(root)
     (server.llama_cpp_dir / ".git").mkdir(parents=True)
     monkeypatch.setattr(models, "_download", lambda *args: pytest.fail("downloaded"))

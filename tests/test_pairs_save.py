@@ -1,7 +1,6 @@
-"""C2 (v0.4.9): `/pairs save NAME`, with the text on the lines after the first. Its states
-are 18 and 20 to 22 of `notes/plans/v0.4.9.md`, with decisions 4 to 6: the text travels in
-the command's arguments, is written exactly as sent through a temporary file readable only
-by you, and nothing is written through a link. Made-up pairs only."""
+"""`/pairs save NAME`, with the text on the lines after the first: the text travels in the
+command's arguments, is written exactly as sent through a temporary file readable only by you,
+and nothing is written through a link. Made-up pairs only."""
 
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ from tests.fakes import FakeBackend
 from tests.test_maker_render import PAIRS
 from tests.test_pairs_command import LIST, NAME_RULE, commands, pairs, refusal, symlink, terminal
 
-scratch = c1.scratch  # C1's fixture: two profiles and two pairs files
+scratch = c1.scratch  # test_pairs_command's fixture: two profiles and two pairs files
 
 USAGE = "Usage: /pairs save NAME, then the text on the next lines"
 EMPTY = "There's nothing to save: the text is empty."
@@ -45,7 +44,7 @@ def leftovers(root: Path) -> list[str]:
     return sorted(p.name for p in (root / "local" / "pairs").iterdir() if p.name.startswith("."))
 
 
-# --- State 18: a save ------------------------------------------------------------------------
+# --- a save ----------------------------------------------------------------------------------
 
 
 def test_save_writes_the_text_exactly_readable_only_by_you(scratch, chat_tokenizer):
@@ -100,7 +99,7 @@ def test_a_text_that_isnt_toml_is_saved_and_its_check_says_why(scratch, chat_tok
     assert checked["text"] == text and "isn't a TOML file" in checked["problem"]
 
 
-# --- States 14, 20 to 22 and the usage: refusals that write nothing ----------------------
+# --- the usage and refusals that write nothing -------------------------------------------
 
 
 @pytest.mark.parametrize("name", ["../brief", "sub/brief", "brief.toml", ".brief", "a\\b"])

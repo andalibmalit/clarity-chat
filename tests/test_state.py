@@ -134,7 +134,7 @@ def test_the_terminal_prints_state_in_one_line(commands):
 
 
 def test_the_reply_so_far_starts_again_with_each_reply_of_regen_n(commands):
-    """Mutation check: during /regen 2, the second reply's text, not both."""
+    """During /regen 2, the second reply's text, not both."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -150,7 +150,7 @@ def test_the_reply_so_far_starts_again_with_each_reply_of_regen_n(commands):
 
 
 def test_a_failed_edit_leaves_nothing_unanswered_live_or_after_a_resume(commands):
-    """Checkpoint 1, finding 1: a reloaded page mustn't put the edit back as a new message."""
+    """A reloaded page mustn't put the edit back as a new message."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -164,7 +164,7 @@ def test_a_failed_edit_leaves_nothing_unanswered_live_or_after_a_resume(commands
 
 
 def test_state_says_which_reply_of_regen_n_is_being_written(commands):
-    """Checkpoint 1, finding 3 (DW section 4): a page reloaded mid-/regen 3 draws "2 of 3"."""
+    """A page reloaded mid-/regen 3 draws "2 of 3"."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -181,7 +181,7 @@ def test_state_says_which_reply_of_regen_n_is_being_written(commands):
 
 
 def test_state_gives_what_differs_after_a_resume_until_the_next_call(commands, fetched_root):
-    """Checkpoint 1, finding 3: the same count and sentences /resume gave, not the raw record."""
+    """The same count and sentences /resume gave, not the raw record."""
     c, _ = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -194,8 +194,8 @@ def test_state_gives_what_differs_after_a_resume_until_the_next_call(commands, f
 
 
 def test_a_failed_start_leaves_no_model_starting(commands):
-    """Checkpoint 1, finding 4; the final checkpoint showed the first version couldn't fail
-    (an unknown name is refused before "starting"): here the start itself fails."""
+    """The start itself fails, after its checks pass and the old model stops. An unknown name
+    wouldn't show this: it is refused before "starting"."""
     from clarity_chat.profiles import ConfigError
 
     c, backend = commands
@@ -212,7 +212,7 @@ def test_a_failed_start_leaves_no_model_starting(commands):
 
 
 def test_running_has_no_k_or_n_after_a_regen(commands):
-    """Final checkpoint, finding 5: a /say after /regen 3 isn't "reply 3 of 3"."""
+    """A /say after /regen 3 isn't "reply 3 of 3"."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -226,7 +226,6 @@ def test_running_has_no_k_or_n_after_a_regen(commands):
 
 
 def test_unanswered_comes_back_after_a_resume(commands):
-    """Checkpoint 1, finding 5."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -239,7 +238,6 @@ def test_unanswered_comes_back_after_a_resume(commands):
 
 
 def test_state_gives_the_servers_start_warnings(commands):
-    """Checkpoint 1, finding 10."""
     c, backend = commands
     backend.start_warnings = ["A made-up start warning."]
     c.run("profile", "text", lambda e: None)
@@ -247,7 +245,6 @@ def test_state_gives_the_servers_start_warnings(commands):
 
 
 def test_state_on_400_exchanges_is_quick(fetched_root, tiny_tokenizer):
-    """The plan's size test for item 10."""
     import time
 
     backend = FakeBackend([" ok"] * 400, n_ctx=100_000, tokenizer=tiny_tokenizer)
@@ -262,7 +259,7 @@ def test_state_on_400_exchanges_is_quick(fetched_root, tiny_tokenizer):
 
 
 def test_a_failed_edit_after_a_failed_message_leaves_nothing_unanswered(commands):
-    """Review: live and resumed answers agree on the same log."""
+    """Live and resumed answers agree on the same log."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -278,7 +275,7 @@ def test_a_failed_edit_after_a_failed_message_leaves_nothing_unanswered(commands
 
 
 def test_a_failed_regen_of_an_edit_keeps_the_message_offered_back(commands):
-    """M3's long run: a failed /regen sends no message, so it doesn't take back the one the
+    """A failed /regen sends no message, so it doesn't take back the one the
     failed /say offered, even when the reply it regenerates answers an edit."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
@@ -296,7 +293,7 @@ def test_a_failed_regen_of_an_edit_keeps_the_message_offered_back(commands):
     assert live == state(c)["unanswered"]
 
 
-# --- A1 (v0.3.0): text events carry their position, so a page joins /state and the stream
+# --- Text events carry their position, so a page joins /state and the stream
 
 
 def test_text_events_carry_at_and_end_in_the_reply(commands):
@@ -349,7 +346,7 @@ def test_a_page_that_reads_state_mid_reply_joins_the_stream_exactly(commands, co
 
 
 def test_no_running_command_means_no_reply_so_far(commands):
-    """A1b: the snapshot is consistent."""
+    """The snapshot is consistent."""
     c, _ = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)
@@ -357,7 +354,7 @@ def test_no_running_command_means_no_reply_so_far(commands):
     assert after["running"] is None and after["reply_so_far"] == "" and after.get("reply_end") == 0
 
 
-# --- A2 (v0.3.0): reads that run during a call
+# --- Reads that run during a call
 
 
 def test_chats_profiles_and_settings_answer_while_a_reply_is_written(commands):
@@ -376,7 +373,7 @@ def test_chats_profiles_and_settings_answer_while_a_reply_is_written(commands):
 
 
 def test_prompt_answers_while_a_reply_is_written(commands):
-    """Checkpoint 3 (owner's decision): the context figure stays during a reply, so /prompt
+    """The context figure stays during a reply, so /prompt
     answers then, with the last call before it."""
     c, _ = commands
     c.run("profile", "text", lambda e: None)
@@ -392,7 +389,7 @@ def test_prompt_answers_while_a_reply_is_written(commands):
 
 
 def test_settings_waits_while_a_model_starts(commands):
-    """Decision 5: during a start, only state, cancel, chats and profiles run."""
+    """During a start, only state, cancel, chats and profiles run."""
     from clarity_chat.profiles import ConfigError
 
     c, _ = commands
@@ -411,7 +408,7 @@ def test_settings_waits_while_a_model_starts(commands):
     assert refused and "still running" in refused[0]
 
 
-# --- A3 (v0.3.0): reads from another thread across every command that changes the chat
+# --- Reads from another thread across every command that changes the chat
 
 
 def test_state_and_settings_from_another_thread_across_the_commands(commands):
@@ -455,7 +452,7 @@ def test_state_and_settings_from_another_thread_across_the_commands(commands):
     assert errors == []
 
 
-# --- A4 (v0.3.0): live and resumed agree; every setting has a value in old logs
+# --- Live and resumed agree; every setting has a value in old logs
 
 SCRIPTS = {
     "regen and same": ["say a", "regen 2", "set temperature 0.9", "regen same"],
@@ -470,7 +467,7 @@ SCRIPTS = {
 
 @pytest.mark.parametrize("script", list(SCRIPTS))
 def test_state_live_equals_state_after_resuming_the_same_log(fetched_root, tiny_tokenizer, script):
-    """The bug class v0.2.3's reviews found twice: what a page draws must not change when
+    """What a page draws must not change when
     the same log is resumed (apart from what the resume itself adds)."""
     from clarity_chat.profiles import ConfigError
 
@@ -513,7 +510,7 @@ def test_every_setting_is_in_the_oldest_log_or_has_its_value_from_before():
 
 
 def test_the_first_piece_of_each_regen_reply_starts_at_0(commands):
-    """Review finding 8: reply_start resets the position as well as the text."""
+    """reply_start resets the position as well as the text."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     c.run("say", "Hi", lambda e: None)

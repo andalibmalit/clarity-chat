@@ -1,7 +1,6 @@
-"""Live checks of `/set ctx_size` on the Transformers backend (v0.4.4's Live tiers, the sprint
-audit's M1): the size is a limit Clarity keeps, so a change reloads nothing, and a size
-above the model's positions is refused with the old size kept (S12). Each goes through the
-command a chat sends, never start_model.
+"""Live checks of `/set ctx_size` on the Transformers backend (the size is a limit
+Clarity keeps, so a change reloads nothing, and a size above the model's positions is refused
+with the old size kept). Each goes through the command a chat sends, never start_model.
 
 Run with `uv run pytest -m hf -v`. Skipped as test_hf.py is.
 """
@@ -78,7 +77,7 @@ def test_set_ctx_size_4096_reloads_nothing_and_the_call_runs_at_4096(sized):
 
 
 def test_a_size_above_the_model_s_positions_is_refused_and_the_old_size_runs_on(sized):
-    """S12: the refused size isn't left behind for the next call."""
+    """The refused size isn't left behind for the next call."""
     assert sized["positions"] < 16384, "Test bug: 16,384 isn't above SmolLM2's positions."
     assert "positions" in str(sized["refused"]), sized["refused"]
     assert sized["size_after_refusal"] == {"value": 4096, "origin": "chat"}

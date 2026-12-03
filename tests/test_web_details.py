@@ -1,7 +1,6 @@
-"""The Details panel (v0.3.0 item C4b), offline: one call's record, top to bottom, and Replay.
+"""The Details panel, offline: one call's record, top to bottom, and Replay.
 
-Values on screen are checked against /prompt CALL_ID's record and its replays (data walk,
-V3Details).
+Values on screen are checked against /prompt CALL_ID's record and its replays.
 """
 
 from __future__ import annotations
@@ -75,7 +74,7 @@ def test_the_summary_says_how_it_stopped_how_long_and_what_ran(chat):
     assert f"{call['tokens_predicted']} tokens · {seconds:.1f} s" in fragment
     assert "tiny · runs on fake" in fragment and f">{call['call_id']}<" in fragment
     assert "all checks passed" in fragment.split("</summary>")[1]  # the heading says it
-    assert "All checks passed." not in fragment  # once (design walkthrough, finding 14)
+    assert "All checks passed." not in fragment  # once
     # The end token's text, when llama-server's startup named it (/settings' eog_tokens).
     session.backend.record["model_file"] = {"eog_tokens": [{"id": end, "text": "</s>"}]}
     assert "end of text · eos · </s>" in details(client, call["call_id"])
@@ -111,11 +110,11 @@ def test_settings_as_logged_with_origins(chat):
     fragment = details(client, call["call_id"])
     seed = call["settings"]["seed"]["value"]
     assert f"{seed} (random)" in fragment  # an ID, copied into /set seed: no separators
-    # Checkpoint 4, finding 20: a sampler's neutral value is "neutral" (temperature 1 isn't
+    # A sampler's neutral value is "neutral" (temperature 1 isn't
     # off); logprobs and steering_scale at 0 are off.
     assert "0.6</dd>" in fragment and "0 (neutral)" in fragment and "0 (off)" in fragment
     assert "<dt>context</dt><dd>8,192</dd>" in fragment  # its own size, no origin (v0.4.4)
-    # Closed at first (design walkthrough, finding 2), so Probabilities is near the top.
+    # Closed at first, so Probabilities is near the top.
     assert '<details class="sec" data-key="settings">' in fragment
 
 
@@ -124,7 +123,7 @@ def test_replay_and_what_it_found(chat):
     call = result(client, "say", "Hi")["call"]
     fragment = details(client, call["call_id"])
     assert "not replayed yet" in fragment
-    # What Replay does, under its button (design walkthrough, finding 8).
+    # What Replay does, under its button.
     assert (
         "Sends the same prompt and settings again and compares the result with this reply."
         in fragment.split('data-key="replay"')[1]
@@ -157,7 +156,7 @@ def test_an_earlier_reply_says_so(chat):
     assert "An earlier reply" in details(client, first["call_id"])
 
 
-# --- Probabilities (C4c), a section of Details
+# --- Probabilities, a section of Details
 
 
 def fake_logprobs(tokenizer, ids, chosen=-0.5):
@@ -202,7 +201,7 @@ def test_recorded_probabilities_shade_the_reply_token_by_token(chat):
 
 
 def test_each_band_of_shading_and_the_chosen_alternative(chat):
-    """Checkpoint 4's weak-red check: tokens at about 0.5%, 5%, 14%, 45% and 80% land in
+    """Tokens at about 0.5%, 5%, 14%, 45% and 80% land in
     the bands under 10% (p0), 10–30% (p1), 30–60% (p2) and unshaded; under 1% is said so;
     the chosen token is marked among the alternatives."""
     import math
@@ -278,7 +277,7 @@ def test_without_probabilities_the_section_says_why(
         assert 'data-set="logprobs 5">Record them from the next reply<' in fragment
 
 
-# --- Checkpoint 4's findings
+# --- Details: spans, replays, what changed since the call, probabilities, escaping
 
 
 HOSTILE = '<script>alert(1)</script>"><img src=x onerror=alert(2)>{{ 7*7 }}'
@@ -289,7 +288,7 @@ def raw_details(client, call_id: str):
 
 
 def test_spans_marked_unavailable_draw_the_prompt_unmarked_and_say_why(chat):
-    """Finding 1: `message_spans` can be {"unavailable": reason}; Details answered 500."""
+    """`message_spans` can be {"unavailable": reason}; Details answered 500."""
     client, session = chat
     call = result(client, "say", "Hi")["call"]
     session.conversation.calls[call["call_id"]]["message_spans"] = {"unavailable": "a reason"}
@@ -321,7 +320,7 @@ def test_a_call_from_the_v0_1_0_golden_log_says_its_spans_werent_recorded(chat):
 
 
 def test_replay_waits_while_another_command_changes_the_chat(chat):
-    """Finding 2: Details drawn during a reply mustn't offer Replay (its Stop would cut the
+    """Details drawn during a reply mustn't offer Replay (its Stop would cut the
     reply)."""
     import threading
 
@@ -342,7 +341,7 @@ def test_replay_waits_while_another_command_changes_the_chat(chat):
 
 
 def test_a_replay_s_own_flags_show_under_its_result(chat):
-    """Finding 3: a failed check in the replay mustn't read as a plain result."""
+    """A failed check in the replay mustn't read as a plain result."""
     client, session = chat
     call = result(client, "say", "Hi")["call"]
     session.backend.result_flags = ["check_failed:settings_echo"]
@@ -355,7 +354,7 @@ LONG = " one two three four five six seven eight nine ten eleven twelve thirteen
 
 
 def test_a_replay_stopped_at_the_limit_says_so_in_the_facts_line_s_words(chat):
-    """State 54 (v0.4.9 T, W3): the replay's flag in words, not "! length"."""
+    """The replay's flag in words, not "! length"."""
     client, session = chat
     session.backend.replies = [LONG, LONG]
     call = result(client, "say", "Hi")["call"]
@@ -391,7 +390,7 @@ REPLAY = {
 
 
 def test_a_replay_s_notes_are_the_terminal_s_sentences():
-    """Finding 3: the same sentences as cli.format_replay, from one source."""
+    """The same sentences as cli.format_replay, from one source."""
     from clarity_chat.cli import format_replay
 
     notes = web.replay_result(REPLAY).get("notes")
@@ -404,7 +403,7 @@ def test_a_replay_s_notes_are_the_terminal_s_sentences():
 
 
 def test_what_changed_since_the_call_shows_old_and_new_values():
-    """Finding 12: as board G4 draws it, "machine · macos.version 26.0.1 → 26.1"."""
+    """As the page draws it, "machine · macos.version 26.0.1 → 26.1"."""
     replay = {
         "identical": False,
         "unexplained_difference": False,
@@ -420,7 +419,7 @@ def test_what_changed_since_the_call_shows_old_and_new_values():
 
 
 def test_a_change_s_ids_stay_plain_and_its_amounts_have_separators():
-    """Ruling 5 is for amounts: a seed, a token ID or any *_id/*_ids value stays as the log
+    """A seed, a token ID or any *_id/*_ids value stays as the log
     has it, so it can be copied; an amount of 1,000 or more has separators."""
     differences = {
         "server": [
@@ -439,7 +438,7 @@ def test_a_change_s_ids_stay_plain_and_its_amounts_have_separators():
 
 
 def test_tokens_without_places_are_listed_unshaded_with_a_reason(chat):
-    """Finding 5: /probs gives no start when the tokens don't rebuild the reply."""
+    """/probs gives no start when the tokens don't rebuild the reply."""
     client, session = chat
     tokenizer = session.tokenizer
     session.backend.replies = [" Hello"]
@@ -453,7 +452,7 @@ def test_tokens_without_places_are_listed_unshaded_with_a_reason(chat):
 
 
 def test_probabilities_are_read_once_per_call_and_the_record_keeps_ids_on_one_line(chat):
-    """Finding 6: /probs isn't recomputed on every redraw; the record dump is compact."""
+    """/probs isn't recomputed on every redraw; the record dump is compact."""
     import dataclasses
 
     from clarity_chat import commands
@@ -477,7 +476,7 @@ def test_probabilities_are_read_once_per_call_and_the_record_keeps_ids_on_one_li
 
 
 def test_untrusted_text_in_details_is_escaped(chat):
-    """B5's fixture, for Details: a reply, a failed call's error."""
+    """A reply, a failed call's error."""
     client, session = chat
     session.backend.replies = [HOSTILE]
     call = result(client, "say", "Hi")["call"]
@@ -490,7 +489,7 @@ def test_untrusted_text_in_details_is_escaped(chat):
     assert "<script>" not in raw and "<img" not in raw and HOSTILE in html.unescape(raw)
 
 
-# --- Checkpoint 4's mutation check
+# --- replaying, template spans, bos, ignored settings
 
 
 def test_details_drawn_during_its_own_replay_offers_stop(chat):
@@ -574,11 +573,11 @@ def test_a_setting_the_backend_couldn_t_apply_is_listed_if_it_could_change_the_r
     assert "not applied: repeat_last_n" not in fragment
 
 
-# --- The whole-branch review (multi-agent, batch 1)
+# --- a missing bos record, near-certain percentages
 
 
 def test_a_call_without_a_bos_record_says_nothing_about_the_start_token(chat):
-    """Finding 5: a call with no `bos` record (a log another program wrote), with or
+    """A call with no `bos` record (a log another program wrote), with or
     without prompt IDs: Clarity can't say whether the prompt starts with one, so it says
     neither (`None == None` read as "starts with a start token")."""
     client, session = chat
@@ -599,7 +598,7 @@ def test_a_call_without_a_bos_record_says_nothing_about_the_start_token(chat):
 
 
 def test_a_chance_near_certain_reads_over_99_percent():
-    """The fact-check (F4): rounded to whole percents, 0.996 read "100%", certain."""
+    """The fact-check: rounded to whole percents, 0.996 read "100%", certain."""
     assert web.percent(0.996) == "over 99%" and web.percent(0.995) == "over 99%"
     assert web.percent(0.994) == "99%" and web.percent(0.005) == "under 1%"
 
@@ -658,8 +657,8 @@ def test_a_call_record_missing_a_field_gets_an_answer_not_a_stopped_session(
     (two replies with the same seed and other settings, so Compare pairs them); each read
     answers with a result or a refusal; none ends the session with an unexpected error.
     Taken out of the records in memory, as a resumed log's would read: /resume refuses a log
-    without prompt_ids or settings, so through the file 14 of the 21 cases stopped there
-    (fix review, batch 6, item 6). Export reads the file; test_export covers that."""
+    without prompt_ids or settings, so through the file 14 of the 21 cases stopped there.
+    Export reads the file; test_export covers that."""
     client, session = chat
     session.backend.replies = [" Hello!", " Hello!"]
     result(client, "set", "seed 7")
@@ -679,10 +678,10 @@ def test_a_call_record_missing_a_field_gets_an_answer_not_a_stopped_session(
 def test_a_turn_missing_an_attachment_field_gets_an_answer_not_a_stopped_session(
     chat_mode, field, name, takes_call
 ):
-    """The sweep above, for a turn record (the A3-A4 tripwire's should 6): /history now reads
+    """The sweep above, for a turn record: /history now reads
     a message's attachments. Taken out in memory, as /resume refuses such a log. No live
     path makes such a turn today (resume checks the whole shape), so it can't fail on
-    today's reads: it's kept as a guard for the reads C2 adds (part 1's review, could 12)."""
+    today's reads: it's kept as a guard for reads added later."""
     from tests.test_session_attach import doc
 
     client, session = chat_mode
@@ -713,7 +712,7 @@ def test_a_replay_of_a_call_missing_a_field_says_which_and_the_session_goes_on(c
 
 
 def test_details_draws_when_its_probabilities_or_compare_are_refused(chat):
-    """The lead's item 3: a /probs refusal (mangled logprobs, from a log another program
+    """A /probs refusal (mangled logprobs, from a log another program
     wrote) drew no Details at all (503). Now Probabilities says why and the rest draws; a
     /compare refusal (no output_ids) drops only "reply k of n"."""
     client, session = chat
@@ -731,7 +730,7 @@ def test_details_draws_when_its_probabilities_or_compare_are_refused(chat):
     calls[second]["logprobs"]["tokens"][0].pop("top")
     fragment = details(client, second)
     assert 'Probabilities <span class="n">can’t be read</span>' in fragment
-    # The page names no terminal command (sprint audit, as finding 20 did for "/set:").
+    # The page names no terminal command.
     assert (
         "Can't read this chat's records (KeyError: 'top'). A log another program wrote or "
         "edited can cause this; if not, it's a bug in Clarity."
@@ -752,8 +751,8 @@ def test_details_draws_when_its_probabilities_or_compare_are_refused(chat):
 
 
 def test_an_identical_replay_says_what_was_compared_and_no_first_difference(chat):
-    """QA 3: every Identical replay read "From output token . Compared: …": the record has
-    no first_different_token, and the template's `is not none` held for a missing key."""
+    """An Identical replay must not read "From output token . Compared: …": the record has
+    no first_different_token, and the template's `is not none` holds for a missing key."""
     client, session = chat
     session.backend.replies = [" Hello!", " Hello!"]
     call = result(client, "say", "Hi")["call"]["call_id"]
@@ -766,7 +765,7 @@ def test_an_identical_replay_says_what_was_compared_and_no_first_difference(chat
 
 
 def test_a_cancelled_reply_s_details_says_why_it_cant_be_replayed(chat):
-    """QA 8 (runs 40, 41): a cancelled reply's Details offered Replay, which then refused.
+    """A cancelled reply's Details doesn't offer a Replay that would refuse.
     It says why up front, with the refusal's own sentence, and offers no Replay."""
     client, session = chat
     session.backend.replies, session.backend.cancel_after = [" Hello there"], 4
@@ -781,7 +780,7 @@ def test_a_cancelled_reply_s_details_says_why_it_cant_be_replayed(chat):
 
 @pytest.mark.parametrize(("value", "kind"), [(None, "TypeError"), ("absent", "KeyError")])
 def test_a_read_that_cant_use_a_record_says_so_honestly_and_the_session_goes_on(chat, value, kind):
-    """Fix review, batch 6, item 3: the refusal blamed the log for any exception and read
+    """The refusal blamed the log for any exception and read
     badly ("a record lacks or mangles object of type 'NoneType' has no len()."). One honest
     sentence, the exception's type and message in it; the terminal's starts with the
     command. "output_ids": null is the TypeError case no test had."""

@@ -1,5 +1,5 @@
-"""The security review's shoulds 2 to 4 (v0.3.1): numbers too long for int(), a parse that
-mustn't backtrack, and --attach reading exactly the file named. Made-up documents only."""
+"""Numbers too long for int(), a parse that mustn't backtrack, and --attach reading exactly the
+file named. Made-up documents only."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def web_chat(fetched_root, chat_tokenizer):
         yield client, session, app
 
 
-# --- should 2: a number of any length is a refusal, never a ValueError
+# --- a number of any length is a refusal, never a ValueError
 
 
 def test_regen_with_a_huge_number_is_refused(chat):
@@ -82,7 +82,7 @@ def test_a_huge_content_length_is_too_big(web_chat):
     assert (code, taken) == (413, 0)
 
 
-# --- should 3: the parse is linear
+# --- the parse is linear
 
 
 @pytest.mark.parametrize(
@@ -104,14 +104,14 @@ def test_attach_args(args, parsed):
 def test_forty_thousand_spaces_parse_at_once():
     """The old pattern backtracked: 40,000 spaces froze every thread for 28 s. Not a
     megabyte, which the old pattern took hours over, so the red-green check can run it on
-    its red tree and fail in under a minute (part 1's fix review, could 14)."""
+    its red tree and fail in under a minute."""
     started = time.monotonic()
     attach_args("x" + " " * 40_000 + "y check")
     attach_args("x" + " " * 40_000 + "lines 1-")
     assert time.monotonic() - started < 2
 
 
-# --- should 4: --attach reads exactly the file named
+# --- --attach reads exactly the file named
 
 
 @pytest.mark.parametrize("name", ["notes check", "notes pages 1-2", "notes lines 1-1 check"])

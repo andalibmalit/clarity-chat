@@ -1,4 +1,4 @@
-"""The terminal QA driver's guard on attachments (v0.3.1, Lane 2). The driver runs Clarity
+"""The terminal QA driver's guard on attachments. The driver runs Clarity
 outside the sandbox, so an attachment path outside the scratch root would let a QA step read
 a file the sandbox denies into a transcript the agent reads. Every reading of the path is
 judged: as typed, with `~` expanded, and with a trailing `check`, `pages A-B` or `lines A-B`
@@ -42,7 +42,7 @@ OUTSIDE = [
     "/etc/hosts check",
     "../secret.txt pages 1-2",
     "../secret.txt lines 3-9",
-    "docs/away.md lines 1-2 check",  # Clarity removes both; the review's should 1
+    "docs/away.md lines 1-2 check",  # Clarity removes both
     "docs/away.md pages 1-2 check",
     "docs/notes.md/../notes.md",  # `..` after a file: the system and resolve() differ
 ]
@@ -100,7 +100,7 @@ def test_a_file_with_a_second_name_is_refused(root, tmp_path):
         qa.parse_steps(steps(root, "/attach docs/twin.md"), json_mode=False, root=root)
 
 
-# --- the Fable review of the guard (notes/research/reviews/v031-qa-driver-review.md) ------
+# --- steps judged as Clarity reads them: slashes, --attach, spaces, long lines, odd characters
 
 
 def refusal(call) -> object:
@@ -122,7 +122,7 @@ def refusal(call) -> object:
     ],
 )
 def test_a_message_that_would_come_back_as_an_attach_command_is_judged(root, line):
-    """Must 1: a cancelled message goes back in the input with one slash fewer, and the next
+    """A cancelled message goes back in the input with one slash fewer, and the next
     typed line sends it as a command."""
     lines = [line, "<ctrl-c after 0.1>", " ", "hello"]
     with pytest.raises(qa.Refused):
@@ -135,7 +135,7 @@ def test_messages_that_start_with_a_slash_and_attach_inside_pass(root):
 
 
 def test_a_link_whose_name_ends_in_a_space_is_judged_as_clarity_opens_it(root, tmp_path):
-    """Should 1: --attach and read_files open the value as given, unstripped."""
+    """--attach and read_files open the value as given, unstripped."""
     (root / "docs" / "sp.md ").symlink_to(tmp_path / "secret.txt")
     argv = ["chat", "--profile", "smol-chat", "--attach", "docs/sp.md "]
     with pytest.raises(qa.Refused):
@@ -156,7 +156,7 @@ def test_every_spelling_of_the_option_is_judged(root, argv):
 
 
 def test_a_step_line_over_1000_bytes_is_refused(root):
-    """Should 4: a terminal in line mode limits a line to 1,024 bytes on macOS, so Clarity
+    """A terminal in line mode limits a line to 1,024 bytes on macOS, so Clarity
     might get less than the line the guard judged."""
     long = "made-up words " * 72  # any step: Clarity reads every line the same way
     assert len(long.encode()) > 1000
@@ -166,19 +166,19 @@ def test_a_step_line_over_1000_bytes_is_refused(root):
 
 @pytest.mark.parametrize("args", ["x\u0000", "\ud800.md"])
 def test_a_path_the_guard_cant_judge_is_refused_not_a_crash(root, args):
-    """Could 1: a NUL or a lone surrogate."""
+    """A NUL or a lone surrogate."""
     line = json.dumps({"command": "attach", "args": args})  # escaped, so no raw control
     got = refusal(lambda: qa.parse_steps(steps(root, line), json_mode=True, root=root))
     assert isinstance(got, qa.Refused), got
 
 
 def test_a_format_character_in_a_command_name_is_refused(root):
-    """Could 2: a zero-width space the line editor may pass through."""
+    """A zero-width space in a command name, which the line editor may pass through, is refused."""
     with pytest.raises(qa.Refused):
         qa.parse_steps(steps(root, "/att\u200bach ../secret.txt"), json_mode=False, root=root)
 
 
-# --- main's order, and the check again before each step is typed (should 3) -------------
+# --- main's order, and the check again before each step is typed -------------
 
 
 @pytest.fixture
@@ -245,7 +245,7 @@ def test_main_refuses_bad_steps_before_clarity_starts(driven):
 
 
 def test_a_link_planted_after_the_start_is_caught_before_its_step_is_typed(driven, root, tmp_path):
-    """Should 3: the steps were judged before Clarity started; an agent acting beside its
+    """The steps are judged before Clarity starts; an agent acting beside its
     own run could plant a link during a long wait."""
     _, typed, run = driven
 
@@ -263,7 +263,7 @@ class Exec(Exception):
 
 
 def test_clarity_may_run_only_the_checkout_s_llama_cpp(root, tmp_path, monkeypatch):
-    """Driver batch 2 M1: an agent can rewrite ROOT/server.toml after the driver checks it;
+    """An agent can rewrite ROOT/server.toml after the driver checks it;
     the variable makes Clarity refuse any llama_cpp_dir but the checkout's, even one the
     agent's own environment names."""
     monkeypatch.setenv("CLARITY_REQUIRE_LLAMA_CPP_DIR", str(tmp_path))
@@ -284,7 +284,7 @@ def test_clarity_may_run_only_the_checkout_s_llama_cpp(root, tmp_path, monkeypat
     assert caught.value.args[0]["CLARITY_REQUIRE_LLAMA_CPP_DIR"] == want
 
 
-# --- the reviewer's confirmation: two coulds -----------------------------------------------
+# --- a guard that doesn't crash: many slashes, a vanished file, an attach_args error
 
 
 @pytest.mark.parametrize(
@@ -310,8 +310,8 @@ def test_a_file_gone_between_the_listing_and_its_check_is_skipped(root, monkeypa
 
 
 def test_attach_args_failing_for_another_reason_is_refused_not_skipped(root, monkeypatch):
-    """The v0.3.2 review's could 2: if Clarity's attach_args ever raised a ValueError, the
-    guard dropped its readings and went on judging the rest."""
+    """If Clarity's attach_args ever raised a ValueError, the guard mustn't drop its readings
+    and go on judging the rest."""
     from clarity_chat import commands
 
     def raises(args):

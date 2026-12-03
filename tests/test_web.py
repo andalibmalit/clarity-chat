@@ -1,6 +1,6 @@
-"""The web server's routes and security (v0.3.0 Group B: B0, B2, B3), offline.
+"""The web server's routes and security, offline.
 
-The route table and every check are from notes/plans/v0.3.0.md. TestClient drives the app in
+ROUTES lists each route and whether it needs the secret. TestClient drives the app in
 process; nothing listens on a port.
 """
 
@@ -34,7 +34,7 @@ CSP = (
     "frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types clarity"
 )
 
-# The plan's route table: method, path, needs the secret.
+# The route table: method, path, needs the secret.
 ROUTES = {
     ("GET", "/"): False,
     ("GET", "/static/{file}"): False,
@@ -43,7 +43,7 @@ ROUTES = {
     ("GET", "/view/{name}"): True,
     ("POST", "/tab"): True,
     ("GET", "/export"): True,
-    ("POST", "/upload"): True,  # v0.3.1 B3
+    ("POST", "/upload"): True,
 }
 
 
@@ -128,7 +128,7 @@ def test_a_wrong_host_or_port_is_refused_everywhere(server, host):
         assert client.get(path, headers={**AUTH, **SAME, "Host": host}).status_code == 403
 
 
-@pytest.mark.parametrize("site", ["cross-site", "same-site", "none"])  # same-site: SHOULD 5
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none"])
 @pytest.mark.parametrize("path", ["/events", "/view/thread", "/export"])
 def test_a_cross_site_read_is_refused(server, path, site):
     client, _, _ = server
@@ -149,7 +149,7 @@ def test_a_cross_site_read_is_refused(server, path, site):
         ({"Sec-Fetch-Site": "cross-site"}, 403),
     ],
 )
-@pytest.mark.parametrize("path", ["/command", "/tab"])  # /tab: SHOULD 5
+@pytest.mark.parametrize("path", ["/command", "/tab"])
 def test_a_post_needs_the_exact_origin_and_json(server, change, status, path):
     client, _, _ = server
     headers = {**POST, **{k: v for k, v in change.items() if v is not None}}
@@ -264,7 +264,7 @@ def test_templates_have_no_inline_style_or_script():
 
 
 def test_the_javascript_has_no_html_sink_but_swap():
-    """B5: text goes in by textContent; server fragments only through swap()."""
+    """Text goes in by textContent; server fragments only through swap()."""
     import re
     from pathlib import Path
 
@@ -277,7 +277,7 @@ def test_the_javascript_has_no_html_sink_but_swap():
 
 
 def test_untrusted_text_in_the_thread_is_escaped(server):
-    """B5's fixture, for the thread: a message holding markup and a template expression."""
+    """A message holding markup and a template expression."""
     client, session, _ = server
     command(client, "profile", "text")
     hostile = '<script>alert(1)</script>"><img src=x onerror=alert(2)>{{ 7*7 }}'
@@ -287,7 +287,7 @@ def test_untrusted_text_in_the_thread_is_escaped(server):
     assert "&lt;script&gt;" in html and "{{ 7*7 }}" in html  # shown as text, never run
 
 
-# --- B1: clarity ui
+# --- Clarity ui
 
 
 def free_port() -> int:
@@ -405,7 +405,7 @@ def test_ui_writes_a_private_redirect_file_opens_it_and_deletes_it_on_first_use(
         # Plain HTTP to 127.0.0.1: no CA bundle (the sandbox blocks reading one), no proxy.
         response = httpx.get(url, headers=headers, verify=False, trust_env=False)
         assert response.status_code == 200
-        assert path.exists()  # kept until the page it opened connects (security finding 5)
+        assert path.exists()  # kept until the page it opened connects
         events = f"http://127.0.0.1:{port}/events?tab=new-tab"
         with httpx.stream("GET", events, headers=headers, verify=False, trust_env=False) as r:
             next(r.iter_lines())
@@ -419,7 +419,7 @@ def test_ui_writes_a_private_redirect_file_opens_it_and_deletes_it_on_first_use(
 
 
 def test_clarity_ui_serves_under_the_projects_lock(fetched_root, monkeypatch):
-    """B1: another Clarity holding the lock refuses it; a killed one's server is cleaned up."""
+    """Another Clarity holding the lock refuses it; a killed one's server is cleaned up."""
     from clarity_chat import cli
 
     seen: list = []
@@ -446,11 +446,11 @@ def test_the_styles_load_nothing_from_the_network():
         assert "@import" not in text and "http://" not in text and "https://" not in text, path
 
 
-# --- the tripwire review's findings (v0.3.0, 3b60322..e8fdcce)
+# --- commands at once, a finished reply in one place, errors keep headers, a failing listener
 
 
 def test_a_command_decided_at_once_never_takes_the_queues_lock(fetched_root, tiny_tokenizer):
-    """Finding 1: decided once. /settings, judged at once while a reply ran, mustn't take
+    """Decided once. /settings, judged at once while a reply ran, mustn't take
     the lock the queue's next command needs if the reply ends in between."""
     from clarity_chat.commands import Commands
 
@@ -469,7 +469,7 @@ def test_a_command_decided_at_once_never_takes_the_queues_lock(fetched_root, tin
 def test_a_finished_reply_is_never_both_in_the_turns_and_still_being_written(
     fetched_root, tiny_tokenizer
 ):
-    """Finding 2: when the reply's turn is written, the reply so far is cleared with it."""
+    """When the reply's turn is written, the reply so far is cleared with it."""
     from clarity_chat.commands import Commands
 
     session = Session(
@@ -486,8 +486,8 @@ def test_a_finished_reply_is_never_both_in_the_turns_and_still_being_written(
 
     c.run("say", "Hello", on_event)
     (state,) = seen
-    # In exactly one place: as the reply being written until the head moves (the whole
-    # review's finding 7: cleared before that, it was in neither), then in the turns.
+    # In exactly one place: as the reply being written until the head moves (cleared before
+    # that, it was in neither), then in the turns.
     in_turns = [t["text"] for t in state["turns"]][-1:] == [" Hi."]
     assert in_turns != (state["reply_so_far"] == " Hi."), state
     if in_turns:
@@ -495,7 +495,7 @@ def test_a_finished_reply_is_never_both_in_the_turns_and_still_being_written(
 
 
 def test_a_server_error_carries_the_security_headers_and_says_why(server, monkeypatch):
-    """Finding 3: an error inside a route still gets every header."""
+    """An error inside a route still gets every header."""
     client, _, _ = server
     command(client, "profile", "text")
     nan = {"result": float("nan")}
@@ -514,7 +514,7 @@ def submit(worker, name, args):
 
 
 def test_a_listener_that_fails_is_dropped_and_the_worker_goes_on(fetched_root, tiny_tokenizer):
-    """Finding 4: a closed event loop must not end the session or kill the worker."""
+    """A closed event loop must not end the session or kill the worker."""
     session = Session(
         fetched_root, backend=FakeBackend([" Hi."]), tokenizer_loader=lambda r, v: tiny_tokenizer
     )
@@ -535,11 +535,11 @@ def test_a_listener_that_fails_is_dropped_and_the_worker_goes_on(fetched_root, t
     assert "result" in submit(worker, "say", "Hello")
 
 
-# --- the tripwire review, part 2 (findings 7, 9, 10, 12) and the Enter handler
+# --- a tab that isn't live, an empty secret, body limits, the export, Enter, and OPTIONS
 
 
 def test_a_tab_told_it_isnt_live_cant_take_over_by_reconnecting(server):
-    """Finding 7: only POST /tab or the first load makes a tab live."""
+    """Only POST /tab or the first load makes a tab live."""
     client, _, app = server
     assert command(client, "state", tab="tab-1").status_code == 200  # tab-1 is live
     taken = client.post("/tab", headers=POST, content=json.dumps({"tab": "tab-2"}))
@@ -553,7 +553,7 @@ def test_a_tab_told_it_isnt_live_cant_take_over_by_reconnecting(server):
 
 
 def test_an_empty_secret_is_refused_when_the_app_is_made(fetched_root, tiny_tokenizer):
-    """Finding 9: b"" would leave every data route open."""
+    """b"" would leave every data route open."""
     session = Session(
         fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
     )
@@ -562,7 +562,7 @@ def test_an_empty_secret_is_refused_when_the_app_is_made(fetched_root, tiny_toke
 
 
 def test_a_body_over_the_limit_is_refused_before_it_is_all_read():
-    """Finding 10: a chunked body is counted as it arrives (TestClient reads a body whole
+    """A chunked body is counted as it arrives (TestClient reads a body whole
     before sending it, so the reader is driven directly here)."""
     import asyncio
 
@@ -582,7 +582,7 @@ def test_a_body_over_the_limit_is_refused_before_it_is_all_read():
 
 
 def test_export_serves_only_the_current_chats_file(server):
-    """Finding 12: after /new, the previous chat's export isn't this chat's."""
+    """After /new, the previous chat's export isn't this chat's."""
     client, _, _ = server
     command(client, "profile", "text")
     command(client, "say", "Hi")
@@ -595,7 +595,7 @@ def test_export_serves_only_the_current_chats_file(server):
 def test_enter_in_the_terminal_never_puts_the_secret_in_a_process_argument(
     fetched_root, tiny_tokenizer, monkeypatch
 ):
-    """The tripwire review (outside its range): webbrowser.open(link) runs `open LINK`."""
+    """webbrowser.open(link) runs `open LINK`."""
     import io
 
     opened: list[str] = []
@@ -634,7 +634,7 @@ def test_options_is_refused_on_any_path_not_only_known_routes(server):
     assert client.options("/nope").status_code == 405
 
 
-# --- finding 8: the checks' tests, aimed at the review's surviving mutations
+# --- the secret on every route, headers, commands at once, errors, and takeovers by tabs
 
 
 def test_every_data_route_in_the_table_refuses_without_the_secret(server):
@@ -712,7 +712,7 @@ def test_a_second_tab_doesnt_take_over_while_the_live_one_listens(server):
             assert json.loads(next(lines))["event"] == "not_live"
 
 
-# --- the security review (Checkpoint 2)
+# --- the port, starting again after Quit, one HTML sink, NaN events, websockets
 
 
 def run_ui(fetched_root, tiny_tokenizer, port, on_open):
@@ -748,7 +748,7 @@ def stop_ui(thread, servers):
 
 
 def test_the_port_is_already_listening_when_the_page_opens(fetched_root, tiny_tokenizer):
-    """Finding 1: the port is bound and listening before the browser gets the link, so no
+    """The port is bound and listening before the browser gets the link, so no
     other program can take it in between, and the page never meets "connection refused"."""
     import socket
 
@@ -765,7 +765,7 @@ def test_the_port_is_already_listening_when_the_page_opens(fetched_root, tiny_to
 
 
 def test_starting_again_right_after_quitting_isnt_refused(fetched_root, tiny_tokenizer):
-    """Finding 1: connections Clarity closed itself (TIME_WAIT) mustn't block a restart."""
+    """Connections Clarity closed itself (TIME_WAIT) mustn't block a restart."""
     import httpx
 
     port = free_port()
@@ -807,7 +807,7 @@ def test_starting_again_right_after_quitting_isnt_refused(fetched_root, tiny_tok
 
 
 def test_the_javascript_has_exactly_one_html_sink():
-    """Finding 3: a second parser, or any of the newer sinks, would be a way around swap()."""
+    """A second parser, or any of the newer sinks, would be a way around swap()."""
     import re
     from pathlib import Path
 
@@ -825,7 +825,7 @@ def test_the_javascript_has_exactly_one_html_sink():
 
 
 def test_an_event_holding_nan_reaches_the_page_as_an_error(server):
-    """Security review, finding 4: the stream's lines are always valid JSON."""
+    """The stream's lines are always valid JSON."""
     client, _, app = server
     with client.stream("GET", "/events?tab=tab-1", headers={**AUTH, **SAME}) as stream:
         lines = stream.iter_lines()
@@ -836,7 +836,7 @@ def test_an_event_holding_nan_reaches_the_page_as_an_error(server):
 
 
 def test_a_websocket_is_refused_before_any_route_sees_it(server):
-    """Security review, finding 9: only HTTP passes the Host check's layer."""
+    """Only HTTP passes the Host check's layer."""
     from starlette.websockets import WebSocketDisconnect
 
     client, _, _ = server
@@ -845,7 +845,7 @@ def test_a_websocket_is_refused_before_any_route_sees_it(server):
             pass
 
 
-# --- found at Checkpoint 3 (v0.3.0)
+# --- a cancelled wait, and the shipped fonts
 
 
 def test_a_wait_cancelled_in_the_queue_doesnt_stop_the_worker(fetched_root, tiny_tokenizer):
@@ -909,11 +909,11 @@ def test_every_shipped_font_has_its_licence_beside_it_and_is_served(server):
     assert sorted(re.findall(r'url\("/static/([^"]+)"\)', css)) == sorted(f.name for f in fonts)
 
 
-# --- The security review's deferred findings (5 and 10)
+# --- Enter's redirect file
 
 
 def test_enter_s_redirect_is_deleted_by_a_new_tab_not_the_open_one(fetched_root, tiny_tokenizer):
-    """Finding 5: after Enter writes a second redirect file, the open tab's next request
+    """After Enter writes a second redirect file, the open tab's next request
     mustn't delete it before the new tab opens it: only a new tab's first /events does."""
     session = Session(
         fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
@@ -935,11 +935,11 @@ def test_enter_s_redirect_is_deleted_by_a_new_tab_not_the_open_one(fetched_root,
         assert used == ["1", "2"]
 
 
-# --- The whole-branch review (multi-agent, batch 1)
+# --- a stream whose client left early
 
 
 def test_a_stream_whose_client_left_before_its_body_leaves_nothing_registered(server):
-    """Finding 6: /events registered its listener and the tab's stream before the body's
+    """/events registered its listener and the tab's stream before the body's
     try/finally, so a client gone before the body started left both, and the next tab was
     told it isn't live."""
     import asyncio
@@ -983,13 +983,13 @@ def test_a_stream_whose_client_left_before_its_body_leaves_nothing_registered(se
     assert "not_live" not in lines[1], lines  # the next line is the next event, not a refusal
 
 
-# --- The whole-branch review (Opus), batch 4
+# --- a long message and the command limit
 
 
 def test_a_long_message_reaches_the_command_table_and_a_huge_one_is_refused_with_the_limit(
     server,
 ):
-    """MUST 1: /command's limit covers any message a context can take (the terminal and
+    """/command's limit covers any message a context can take (the terminal and
     --json have none); other routes keep 64 KB. Over it, the 413 names the limit."""
     client, _, _ = server
     command(client, "profile", "text")
@@ -1003,11 +1003,11 @@ def test_a_long_message_reaches_the_command_table_and_a_huge_one_is_refused_with
     assert tab.text == "Too big: Clarity takes at most 64 KB at a time."
 
 
-# --- The security review's follow-up (batch 3), and C14
+# --- the start value, Ctrl-C, hostile text, escaping only for the wait, Enter's file, rename
 
 
 def test_state_gives_a_random_value_made_for_this_start(server, fetched_root, tiny_tokenizer):
-    """Batch 3, 1: the page keeps the first `start` it reads and stops at any other, so a
+    """The page keeps the first `start` it reads and stops at any other, so a
     program that takes the port after Clarity stops is never drawn or loaded. It's the same
     for every `state` of one start, random, and another start's differs."""
     client, _, _ = server
@@ -1023,7 +1023,7 @@ def test_state_gives_a_random_value_made_for_this_start(server, fetched_root, ti
 def test_ctrl_c_tells_the_page_clarity_stopped_before_its_stream_closes(
     fetched_root, tiny_tokenizer
 ):
-    """C14 (Opus review, batch 4): Ctrl-C closed the event stream with nothing on it, so
+    """Ctrl-C closed the event stream with nothing on it, so
     the page said Clarity wasn't answering and kept trying. A plain `stopped` goes first."""
     import re
     import signal
@@ -1089,7 +1089,7 @@ class Unsafe(HTMLParser):
 
 
 def test_every_view_shows_hostile_text_as_text(fetched_root, tiny_tokenizer, tmp_path):
-    """Batch 3, 2: B5's fixture in every field a user, a model or a log fills (a message,
+    """The markup fixture in every field a user, a model or a log fills (a message,
     replies, a mark's label, a note, a title, a failed call's error, probabilities), through
     every view. A failed call whose ID a hand-edited log changed gets no call controls."""
     from tests.test_web_details import fake_logprobs
@@ -1145,7 +1145,7 @@ def test_every_view_shows_hostile_text_as_text(fetched_root, tiny_tokenizer, tmp
         parser.feed(edited)
         found["thread, hand-edited"] = parser.found
     assert {view: bad for view, bad in found.items() if bad} == {}
-    # And no Details on that line (fix review, batch 6, item 10): it would send no call ID.
+    # And no Details on that line: it would send no call ID.
     failed_line = re.search(r'<div class="problem"[^>]*>.*?</div>', edited, re.S)
     assert failed_line and "! Failed:" in failed_line.group(0)
     assert 'data-action="details"' not in failed_line.group(0)
@@ -1154,7 +1154,7 @@ def test_every_view_shows_hostile_text_as_text(fetched_root, tiny_tokenizer, tmp
 
 
 def test_only_the_fixed_wait_attributes_skip_escaping():
-    """Batch 3, 4: `| safe` is on `wait` alone, and `wait` is one of two fixed strings, so
+    """`| safe` is on `wait` alone, and `wait` is one of two fixed strings, so
     no text from a user, a model or a log reaches a view unescaped."""
     import re
 
@@ -1207,7 +1207,7 @@ def serve_on(fetched_root, session, port, keys, read_lines=False):
 
 
 def test_ctrl_c_mid_reply_logs_the_call_as_stopped_and_returns_soon(fetched_root, tiny_tokenizer):
-    """SHOULD 5 (c): serve's finally sends /cancel and waits for the record before the
+    """Serve's finally sends /cancel and waits for the record before the
     session closes, so a reply in progress is logged as stopped by you, and the server's
     graceful wait (2 s) holds the exit no longer than that."""
     import signal
@@ -1261,7 +1261,7 @@ def test_ctrl_c_mid_reply_logs_the_call_as_stopped_and_returns_soon(fetched_root
 def test_enter_s_redirect_file_is_gone_once_a_new_tab_connects(
     fetched_root, tiny_tokenizer, monkeypatch
 ):
-    """SHOULD 5 (d): Enter in the terminal writes the redirect file again; the open tab's
+    """Enter in the terminal writes the redirect file again; the open tab's
     stream reconnecting leaves it, and the new tab's first /events deletes it."""
     import os
 
@@ -1303,8 +1303,8 @@ def test_enter_s_redirect_file_is_gone_once_a_new_tab_connects(
 
 
 def test_the_rename_box_says_its_limit():
-    """QA 5 (run28): the box stopped at 120 characters with no sentence, so the cut was
-    silent. The limit is said beside it, and the box points to it."""
+    """The box stops at 120 characters, so the limit is said beside it, and the box points to
+    it."""
     page = (web.STATIC / "index.html").read_text(encoding="utf-8")
     box = re.search(r'<input type="text" id="rename-text"[^>]*>', page)
     assert box and 'maxlength="120"' in box.group(0)

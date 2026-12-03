@@ -1,5 +1,5 @@
-"""The Branches panel (v0.3.0 item C4d), offline: every branch end and every marked reply,
-from /branches all (data walk, V3Branches)."""
+"""The Branches panel, offline: every branch end and every marked reply,
+from /branches all."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def test_marked_replies_with_their_labels_notes_and_branch(chat):
     marked = result(client, "branches", "all")["marked"]
     assert len(marked) == 1
     fragment = panel(client)
-    assert "1 marked reply, newest first" in fragment  # Checkpoint 4, finding 15: singular
+    assert "1 marked reply, newest first" in fragment  # singular
     assert "Marked: landed" in fragment and "Note: Loose, but mine." in fragment
     source = marked[0]["from"]
     assert (
@@ -106,7 +106,7 @@ def card(fragment: str, turn_id: str, marked: bool = False) -> str:
 
 
 def test_a_continued_end_a_steered_end_and_the_current_cards(chat):
-    """Checkpoint 4's weak-red check: a reply end that went on, a steered one, and the
+    """A reply end that went on, a steered one, and the
     current end and current marked card outlined (`bcard cur`)."""
     client, session = chat
     session.backend.replies = [" One.", " Two.", " Three."]
@@ -172,13 +172,13 @@ def test_while_a_reply_is_written_the_panel_waits(chat):
     assert during and "Waits until the reply is done." in fragment
 
 
-# --- Checkpoint 4's findings
+# --- escaping, and the panel while a model starts
 
 HOSTILE = '<script>alert(1)</script>"><img src=x onerror=alert(2)>{{ 7*7 }}'
 
 
 def test_untrusted_text_in_branches_is_escaped(chat):
-    """B5's fixture, for Branches: a reply, a mark's label and a note."""
+    """A reply, a mark's label and a note."""
     client, session = chat
     session.backend.replies = [HOSTILE, " Two."]
     first = result(client, "say", "Hi")["call"]["call_id"]
@@ -193,7 +193,7 @@ def test_untrusted_text_in_branches_is_escaped(chat):
 
 
 def test_while_a_model_starts_the_panel_says_so(chat):
-    """Finding 14: not "Waits until the reply is done." during a start."""
+    """Not "Waits until the reply is done." during a start."""
     from tests.test_web_shell import start_held
 
     client, session = chat

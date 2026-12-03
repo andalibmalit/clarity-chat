@@ -429,7 +429,7 @@ def test_gemma4s_start_says_its_towers_arent_loaded(tmp_path, chat_tokenizer):
 
 
 def test_a_gemma4_checkpoint_without_towers_doesnt_say_they_arent_loaded(tmp_path, chat_tokenizer):
-    """Review finding 14: the line says there was something to leave out."""
+    """The line says there was something to leave out."""
     pytest.importorskip("torch")
     import transformers
 

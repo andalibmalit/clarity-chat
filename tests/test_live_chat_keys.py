@@ -1,5 +1,5 @@
-"""Live checks of `/set ctx_size` on the managed llama-server (v0.4.4's Live tiers, the
-sprint audit's M1). Each goes through the command a chat sends, never start_model.
+"""Live checks of `/set ctx_size` on the managed llama-server. Each goes through the
+command a chat sends, never start_model.
 
 Run with `uv run pytest -m live`. Skipped as test_live.py is: without llama-server built or
 SmolLM2 fetched. CI's live-cpu job runs all but the `gpu`-marked check.
@@ -112,7 +112,7 @@ def test_a_reset_goes_back_to_8192_and_the_4096_call_replays_at_its_size(sized, 
     all_checks_ok(reset)
     assert reset["n_ctx"] == 8192
     assert ctx_flag(server_of(sized, reset)["argv"]) == "8192"
-    # In the chat, now at 8,192, the 4,096 call's replay is refused (decision 12) ...
+    # In the chat, now at 8,192, the 4,096 call's replay is refused ...
     assert "Set ctx_size to 4096" in str(sized["other_size"]), sized["other_size"]
     # ... and from its log it runs at the size it was made at.
     call = sized["calls"]["4096"]

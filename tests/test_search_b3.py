@@ -1,5 +1,5 @@
-"""B3 (v0.3.2): where each found part sits in a call's prompt, and what an export carries
-and says about them (decision 16: export rows list the found parts with their token ranges;
+"""Where each found part sits in a call's prompt, and what an export carries
+and says about them (export rows list the found parts with their token ranges;
 the recompute check runs over the full prompt). Made-up documents, scratch roots."""
 
 from __future__ import annotations

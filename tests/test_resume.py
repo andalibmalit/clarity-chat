@@ -232,7 +232,7 @@ def test_a_log_that_cant_be_rebuilt_leaves_the_running_chat_alone(new_session, t
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     with pytest.raises(ConfigError) as refused:
         session.resume(path)
-    # One honest sentence, as for every read (fix review, batch 6, item 3).
+    # One honest sentence, as for every read.
     assert str(refused.value) == (
         f"Can't read the records of {path} (KeyError: 'seed'). A log another program wrote "
         "or edited can cause this; if not, it's a bug in Clarity."
@@ -328,7 +328,7 @@ def _with_unread(prepared):
 
 def test_resume_refuses_logprobs_on_a_llama_cpp_conversation(new_session):
     """A hand-edited log can't make a llama.cpp chat claim logprobs it never records: on
-    llama.cpp the setting would be ignored silently (code review, verifier A)."""
+    llama.cpp the setting would be ignored silently."""
     session, _ = new_session([" one"])
     session.new_conversation("text")
     session.say("a")
@@ -386,7 +386,7 @@ def test_a_resumed_call_records_the_logged_recommended_values_after_a_failed_sta
 
 
 def test_the_differ_count_counts_each_changed_models_toml_key():
-    """Mutation check: one sentence, as many things as it names."""
+    """One sentence, as many things as it names."""
     from clarity_chat.resume import what_differs
 
     record = {
@@ -402,7 +402,6 @@ def test_the_differ_count_counts_each_changed_models_toml_key():
 
 
 def test_the_differ_count_counts_each_changed_fact():
-    """Checkpoint 1, finding 8."""
     from clarity_chat.resume import what_differs
 
     record = {
@@ -419,7 +418,7 @@ def test_the_differ_count_counts_each_changed_fact():
 
 
 def test_the_terminal_says_when_nothing_differs(new_session):
-    """QA, step 8: the web UI says "Nothing differs"; the terminal said nothing."""
+    """The terminal says "Nothing differs" when nothing differs, as the web UI does."""
     from clarity_chat.cli import ChatLoop
 
     session, _ = new_session([" one"])
@@ -433,7 +432,7 @@ def test_the_terminal_says_when_nothing_differs(new_session):
 
 
 def test_a_failed_restart_of_the_open_chat_keeps_it_to_try_again(new_session):
-    """V3Chats C23: "Start the model again" (/resume of the open chat after its server
+    """ "Start the model again" (/resume of the open chat after its server
     stopped) that fails leaves the chat open with its model stopped, so it can be tried
     again; the sentence is the backend's, once, not a second identical start's as well."""
     from clarity_chat.backends import BackendError
@@ -453,7 +452,7 @@ def test_a_failed_restart_of_the_open_chat_keeps_it_to_try_again(new_session):
         session.resume(conversation.log.path)
     assert str(caught.value) == "llama-server failed to start: exited with code 1:\nline one"
     assert session.conversation is conversation and backend.stopped
-    with pytest.raises(BackendError, match="has stopped|stopped"):  # Send fails as in C2
+    with pytest.raises(BackendError, match="has stopped|stopped"):  # as on any stopped server
         session.say("b")
     backend.start = real
     session.resume(conversation.log.path)

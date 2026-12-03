@@ -148,7 +148,7 @@ def test_the_terminal_prints_the_groups_and_where_matched_seeds_part(chat):
 
 def test_two_replies_with_the_same_seed_and_settings_are_not_a_pair(chat):
     """A pair shows where a setting made two same-seed replies part; within a group there's
-    no setting to blame (mutation check: pairs within a group)."""
+    no setting to blame, so two replies in one group are no pair."""
     c, session = chat([" one", " one"])
     session.say("Hi")
     again_with_seed(session, 42)
@@ -157,7 +157,7 @@ def test_two_replies_with_the_same_seed_and_settings_are_not_a_pair(chat):
 
 
 def test_again_is_only_offered_for_your_last_message(chat):
-    """Mutation check: after a /set, an earlier message has seeds to remake, but /regen acts
+    """After a /set, an earlier message has seeds to remake, but /regen acts
     on your last message only."""
     c, session = chat([" one", " two", " three"])
     first = session.say("a")
@@ -170,7 +170,7 @@ def test_again_is_only_offered_for_your_last_message(chat):
 
 @pytest.mark.parametrize("version", ["v0.1.0", "v0.2.0", "v0.2.1"])
 def test_settings_an_old_log_didnt_record_dont_count_as_changed(chat, fetched_root, version):
-    """Checkpoint 1, finding 2: logprobs and steering_scale arrived later; a missing value
+    """`logprobs` and `steering_scale` arrived later; a missing value
     isn't a different one."""
     import shutil
     from pathlib import Path
@@ -187,7 +187,7 @@ def test_settings_an_old_log_didnt_record_dont_count_as_changed(chat, fetched_ro
 
 
 def test_a_reply_that_stops_where_the_other_goes_on_is_marked_a_prefix(chat):
-    """Checkpoint 1, finding 12: "part at token N" is wrong when one just stops."""
+    """A "part at token N" line is wrong when one just stops."""
     c, session = chat([" Hello there", " Hello there, friend"])
     session.say("Hi")
     session.set_setting("max_tokens", "40")
@@ -197,7 +197,7 @@ def test_a_reply_that_stops_where_the_other_goes_on_is_marked_a_prefix(chat):
 
 
 def test_the_split_character_counts_characters_not_tokens(chat):
-    """Checkpoint 1, finding 6: é is two tokens in the byte-level test vocabulary."""
+    """É is two tokens in the byte-level test vocabulary."""
     c, session = chat([" Café au lait", " Hi", " Café noir"])
     session.say("Hi")
     session.regen()
@@ -208,7 +208,8 @@ def test_the_split_character_counts_characters_not_tokens(chat):
 
 
 def test_same_prompt_is_false_when_a_reply_was_sent_another_prompt(chat):
-    """Checkpoint 1, finding 9 (a resume whose template renders differently does this)."""
+    """Replies whose prompt token IDs differ are not the same prompt, as when a resume's template
+    renders differently."""
     c, session = chat([" one", " two"])
     session.say("Hi")
     session.regen()
@@ -218,7 +219,7 @@ def test_same_prompt_is_false_when_a_reply_was_sent_another_prompt(chat):
 
 
 def test_regen_same_counts_a_seed_made_under_the_settings_now(chat):
-    """Checkpoint 1, finding 11: 0.6, then 0.9, then back to 0.6 has nothing to make."""
+    """0.6, then 0.9, then back to 0.6 has nothing to make."""
     c, session = chat([" a", " b", " c"])
     session.say("Hi")
     session.set_setting("temperature", "0.9")
@@ -229,7 +230,7 @@ def test_regen_same_counts_a_seed_made_under_the_settings_now(chat):
 
 
 def test_regen_same_keeps_the_order_seeds_were_first_used(chat):
-    """Checkpoint 1, finding 11: the reference promises first-use order."""
+    """The reference promises first-use order."""
     c, session = chat([" a", " b", " c", " d", " e", " f"])
     session.say("Hi")
     again_with_seed(session, 50)
@@ -239,7 +240,8 @@ def test_regen_same_keeps_the_order_seeds_were_first_used(chat):
 
 
 def test_an_old_logs_missing_settings_are_neither_same_nor_a_group(chat):
-    """Review: `same` took the oldest reply's value (None), and its key held None."""
+    """A setting the old log didn't record is None: `same` doesn't take it as the oldest reply's
+    value, and no group's key holds None."""
     import shutil
     from pathlib import Path
 
@@ -256,7 +258,7 @@ def test_an_old_logs_missing_settings_are_neither_same_nor_a_group(chat):
 
 
 def test_a_pair_whose_tokens_part_before_its_texts_do_is_not_a_prefix(chat):
-    """Final checkpoint, finding 8: equal text with other token IDs isn't "one stopped"."""
+    """Equal text with other token IDs isn't "one stopped"."""
     c, session = chat([" ab", " abc"])
     session.say("Hi")
     session.set_setting("temperature", "0.9")
@@ -276,7 +278,7 @@ def test_compare_says_one_reply_not_one_replies(chat):
 
 
 def test_prefix_holds_whichever_reply_is_the_shorter(chat):
-    """Fix review: the longer reply first, then the shorter."""
+    """The longer reply first, then the shorter."""
     c, session = chat([" abc", " ab"])
     session.say("Hi")
     session.set_setting("temperature", "0.9")

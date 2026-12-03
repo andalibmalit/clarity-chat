@@ -1,7 +1,7 @@
-"""The replies pop-out and Compare (v0.3.0 item C3), offline.
+"""The replies pop-out and Compare, offline.
 
-Every value on screen is checked against /compare's result (data walk, V3Replies and
-V3Compare). Replies come from the fake backend, so their texts are chosen, not sampled.
+Every value on screen is checked against /compare's result.
+Replies come from the fake backend, so their texts are chosen, not sampled.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def test_one_reply_offers_only_more_replies(chat):
     fragment = view(client, "replies", last_call(client))
     assert "1 reply to this message" in fragment
     assert re.search(r'<input[^>]*type="number"[^>]*value="3"', fragment)
-    assert ">Make 3<" in fragment  # as Again's button (design walkthrough)
+    assert ">Make 3<" in fragment  # as Again's button
     for absent in ("reply 1 of 1", "Compare these replies", "Again with"):
         assert absent not in fragment
 
@@ -77,7 +77,7 @@ def test_the_rows_say_only_what_differs_and_where_each_went(chat):
     for reply in compared["replies"]:
         assert f"reply {reply['k']} of 3" in fragment
         # One group: only the seed differs, so no setting is named; a reply that didn't go
-        # on says nothing about it (design walkthrough, finding 18).
+        # on says nothing about it.
         assert f'<span class="df">seed {reply["seed"]}</span>' in fragment
         if reply["current"]:
             assert "You are here" in fragment
@@ -98,7 +98,7 @@ def test_a_continued_reply_says_how_far(chat):
     compared = result(client, "compare", first["call_id"])
     assert compared["replies"][0]["later_turns"] == 2
     fragment = view(client, "replies", first["call_id"])
-    assert "continued, 2 more turns" in fragment  # turns, not messages (finding 6)
+    assert "continued, 2 more turns" in fragment  # turns, not messages
     # An earlier message: the list and Compare, no More replies (/regen acts on the last).
     assert "Make 3" not in fragment and "Compare these replies" in fragment
 
@@ -136,7 +136,7 @@ def test_compare_with_only_the_seed_differing(chat):
     state = result(client, "state")
     settings = result(client, "settings")
     raw = client.get(f"/view/compare?call={last_call(client)}", headers={**AUTH, **SAME}).text
-    assert "<script>" not in raw and "<img" not in raw  # B5's fixture, for Compare
+    assert "<script>" not in raw and "<img" not in raw  # the markup fixture, for Compare
     fragment = html.unescape(raw)
     assert "Your message · 3 replies" in fragment and compared["message"]["text"] in fragment
     assert SEED_ONLY in fragment
@@ -149,7 +149,7 @@ def test_compare_with_only_the_seed_differing(chat):
         assert f"reply {reply['k']} of 3 · seed {reply['seed']}" in fragment
         assert reply["text"] in fragment
     assert 'class="cmp-grid"' not in fragment  # cards, no columns: nothing lines up
-    # Only what tells a run apart from a default one (design walkthrough, finding 4): no
+    # Only what tells a run apart from a default one: no
     # neutral or off values, no sampler list, no "not steered" without a vector.
     line = re.search(r'<p class="cmp-same">(.*?)</p>', fragment).group(1)  # ty: ignore
     assert line == f"{same} · max_tokens 16 · temperature 0.6 · top_p 0.95 · the prompt"
@@ -166,7 +166,7 @@ def test_compare_lines_up_matched_seeds_and_marks_where_they_part(chat):
     fragment = view(client, "compare", last_call(client))
     assert REUSED in fragment
     assert 'class="cmp-grid"' in fragment
-    assert "Temperature 0.6" in fragment and "compared against" not in fragment  # finding 5
+    assert "Temperature 0.6" in fragment and "compared against" not in fragment
     assert (
         '<span class="split" aria-hidden="true"></span> marks where a reply first differs '
         "from the Temperature 0.6 one." in fragment
@@ -193,7 +193,7 @@ def test_compare_warns_when_seed_and_a_setting_both_differ(chat):
     compared = result(client, "compare")
     assert compared["pairs"] == [] and len(compared["groups"]) == 2
     fragment = view(client, "compare", last_call(client))
-    # Advice, not a failure: the lead's plain style, no "!" (design walkthrough, finding 24).
+    # Advice, not a failure: the lead's plain style, no "!".
     assert (
         '<p class="cmp-lead">These replies differ in seed and in temperature, so a difference '
         "can come from either. For a closer comparison, use Again with the same seeds."
@@ -228,11 +228,11 @@ def test_setting_words():
     assert web.changed_words({"steering_scale": 0.5}) == "strength 0.5"
 
 
-# --- Checkpoint 4's findings
+# --- escaping, repr values, and the seed offers
 
 
 def test_untrusted_text_in_the_replies_pop_out_is_escaped(chat):
-    """B5's fixture, for the pop-out: a reply's text and a mark."""
+    """A reply's text and a mark."""
     client, session = chat
     session.backend.replies = [HOSTILE]
     result(client, "regen")
@@ -243,7 +243,7 @@ def test_untrusted_text_in_the_replies_pop_out_is_escaped(chat):
 
 
 def test_values_are_shown_as_python_writes_them():
-    """Finding 11: repr, not :g, so 1.0 doesn't read as 1 and 1e-05 keeps its digits."""
+    """Repr, not :g, so 1.0 doesn't read as 1 and 1e-05 keeps its digits."""
     assert web.setting_words("temperature", 1.0) == "temperature 1.0"
     assert web.setting_words("min_p", 0.00001) == "min_p 1e-05"
     assert web.setting_words("steering_scale", 1.0) == "steered ×1.0"
@@ -251,7 +251,7 @@ def test_values_are_shown_as_python_writes_them():
 
 
 def test_a_change_then_a_plain_regenerate_doesn_t_claim_the_same_seeds(chat):
-    """Checkpoint 4's mutation check: the divider adds "then chose Again with the same N
+    """The divider adds "then chose Again with the same N
     seeds" only when the new group's seeds are the group before's."""
     client, session = chat
     result(client, "set", "temperature 0.3")
@@ -279,7 +279,7 @@ def test_one_seed_again_is_the_same_seed_singular(chat):
     ]
 
 
-# --- E3 (v0.3.1): the thread's bookmark on each Compare card (board V3Compare, K1)
+# --- The thread's bookmark on each Compare card
 
 
 def test_each_compare_card_has_the_thread_s_bookmark(chat):

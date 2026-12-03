@@ -1,7 +1,6 @@
-"""C1 (v0.4.9): `/pairs`, its three reads, `/profiles`' `mode` and the no-link open, on a
-scratch root with made-up pairs. Their states are 8 to 17, 31 and 32 of
-`notes/plans/v0.4.9.md`. A make's record holds `render_pairs`' prompts
-(test_vector_make), so `/pairs NAME PROFILE`'s equal them too."""
+"""`/pairs`, its three reads, `/profiles`' `mode` and the no-link open, on a scratch root with
+made-up pairs. A make's record holds `render_pairs`' prompts (test_vector_make), so
+`/pairs NAME PROFILE`'s equal them too."""
 
 from __future__ import annotations
 
@@ -93,7 +92,7 @@ def relative(root: Path, name: str, monkeypatch) -> Any:
     return read_pairs(Path("local") / "pairs" / f"{name}.toml")
 
 
-# --- State 8 and 9: the list ----------------------------------------------------------------
+# --- the list -------------------------------------------------------------------------------
 
 
 def test_the_list_holds_only_toml_files_whose_names_pass_the_rule(scratch, chat_tokenizer):
@@ -117,7 +116,7 @@ def test_no_pairs_files_yet(root, chat_tokenizer):
     )
 
 
-# --- State 10 and 11: one file's check ------------------------------------------------------
+# --- one file's check -----------------------------------------------------------------------
 
 
 def test_a_file_that_passes(scratch, chat_tokenizer):
@@ -187,7 +186,7 @@ def test_text_that_isnt_utf8_or_is_over_4_mb_is_given_as_null(scratch, chat_toke
     assert huge["problem"] == "local/pairs/huge.toml is over 4 MB; a pairs file is smaller."
 
 
-# --- State 12 and 17: each prompt as a profile would send it ---------------------------------
+# --- each prompt as a profile would send it --------------------------------------------------
 
 
 def test_each_prompt_as_the_profile_would_send_it(scratch, chat_tokenizer, monkeypatch):
@@ -202,7 +201,7 @@ def test_each_prompt_as_the_profile_would_send_it(scratch, chat_tokenizer, monke
     ]
     assert result["profile"] == "hf-chat" and result["problem"] is None
     assert result["vector"] == {"file": "local/vectors/short_2-hf-chat.gguf", "exists": False}
-    assert result["form"] == "list"  # state 10's fields too
+    assert result["form"] == "list"  # the form too
     lines = terminal(c, "/pairs short_2 hf-chat").splitlines()
     assert lines[:2] == [
         "Pairs: 2, listed one by one.",
@@ -247,7 +246,7 @@ def test_the_profiles_check_gives_its_problem(scratch, chat_tokenizer, monkeypat
     assert terminal(c, f"/pairs short_2 {name}").endswith(f"! {e.value}\n")
 
 
-# --- States 13 to 16: refusals ---------------------------------------------------------------
+# --- refusals --------------------------------------------------------------------------------
 
 
 def test_no_such_file_names_the_folders_files(scratch, chat_tokenizer):

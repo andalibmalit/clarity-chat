@@ -1,4 +1,4 @@
-"""The v0.3.2 close fix batch on the page: each refusal's way out stays inside Clarity
+"""On the page, each refusal's way out stays inside Clarity
 (the paperclip's Search it, under the same name), and the chooser's other documents show
 their state. Made-up documents, scratch roots."""
 

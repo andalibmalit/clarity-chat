@@ -259,7 +259,7 @@ class ExitedServer:
 
     url = "http://127.0.0.1:1"
     headers = {"Authorization": "Bearer test-key"}
-    steering = None  # started unsteered (v0.4.7)
+    steering = None  # started unsteered
 
     def __init__(self) -> None:
         self.proc = ExitsAfterSending()
@@ -306,7 +306,7 @@ def test_a_malformed_stream_chunk_is_a_backend_error_with_the_partial_reply(monk
     assert caught.value.partial is not None and caught.value.partial.text == "Hi"
 
 
-# QA's must (notes/qa/v0.4.0/report.md, finding 4): llama-server writes U+2028, U+2029 and
+# llama-server writes U+2028, U+2029 and
 # U+0085 raw inside its JSON, and httpx's iter_lines splits on them as str.splitlines does.
 SEPARATORS = ["\u2028", "\u2029", "\u0085"]
 
@@ -367,8 +367,7 @@ def test_a_chunk_boundary_inside_a_character_and_crlf_line_ends(monkeypatch, roo
 
 
 def test_a_final_line_with_no_newline_is_read(monkeypatch, root):
-    """The stream-fix review's should 1, parity with httpx's iter_lines: a body whose last
-    line has no "\\n" is still read."""
+    """As httpx's iter_lines does: a body whose last line has no "\\n" is still read."""
     backend = fake_backend(monkeypatch, root, [])
     real_response(monkeypatch, [sse({"content": "Hi", "tokens": [5]}), sse(FINAL).rstrip(b"\n")])
     assert read_whole(backend).text == "Hi"
@@ -567,7 +566,8 @@ def test_a_cancel_is_checked_between_stream_lines(monkeypatch, root):
     assert result.flags == ["cancelled"]
 
 
-# OLMo 3 7B at ctx-size 32768, flash attention off, on an M2 Max (measured: M2).
+# OLMo 3 7B at ctx-size 32768, flash attention off, on an M2 Max (measured by test_measure.py's
+# memory test).
 STARTUP_OLMO_32K = loading(
     buffers=f"{PREFIX}load_tensors: offloaded 33/33 layers to GPU\n"
     f"{PREFIX}load_tensors:   CPU_Mapped model buffer size =   783.42 MiB\n"
@@ -712,7 +712,7 @@ def test_each_setting_reaches_its_own_request_field():
     check()
 
 
-# --- A4 (v0.4.1, decision 14): the memory check beside the other server. Metal's "MiB free"
+# --- the memory check beside the other server. Metal's "MiB free"
 # counts only this process (memory_use's docstring), so the second server to start adds the
 # running one's logged total. Made-up startup logs.
 
@@ -764,7 +764,7 @@ def running_server(monkeypatch, root, startup, embedder=False):
     config = load_server_config(root)
     if embedder:
         config = dataclasses.replace(config, flags=dict(FLAGS))
-    else:  # not the embedder's 8,192, so a mix-up of the two shows (the fix review's #14)
+    else:  # not the embedder's 8,192, so a mix-up of the two shows
         config = dataclasses.replace(config, flags={**config.flags, "ctx-size": CHAT_CTX})
     server = llama_cpp.LlamaServer(config, root / "model.gguf", root / "logs", None)
 
@@ -804,7 +804,7 @@ BOTH = (
 
 
 def test_the_embedder_s_start_counts_the_running_chat_server(two_servers, root):
-    """The review's M1: a chat server at 9,000 MiB of a 10,700 MiB limit, then the embedder
+    """A chat server at 9,000 MiB of a 10,700 MiB limit, then the embedder
     at 1,800: each fits alone, the two don't. The refusal names both figures and only ways
     out the user can take (never the embedder's fixed 8,192)."""
 
@@ -831,7 +831,7 @@ def test_two_servers_under_the_limit_both_start(two_servers):
 
 
 def test_a_chat_server_that_exited_on_its_own_isn_t_counted(two_servers):
-    """The fix review's #13: a crash isn't a stop(), so only the process's state says it."""
+    """A crash isn't a stop(), so only the process's state says it."""
     chat = two_servers(CHAT_9000)
     chat.proc.code = 1  # exited, never stopped
     assert not isinstance(two_servers(EMBEDDER_1800, embedder=True), Exception)
@@ -858,9 +858,9 @@ def test_the_embedder_alone_over_the_limit_isn_t_told_to_lower_its_ctx_size(two_
 def test_the_embedder_alone_over_the_limit_beside_a_chat_server_says_only_its_way_out(
     two_servers,
 ):
-    """Provider-trial #1 (the whole-branch review's C14): with a chat server running, an
-    embedder over the limit by itself was told to use a smaller chat model or a lower
-    ctx_size, which can't help it. It gets the embedder-alone sentence."""
+    """With a chat server running, an embedder over the limit by itself isn't told to use a
+    smaller chat model or a lower ctx_size, which can't help it. It gets the embedder-alone
+    sentence."""
     chat = two_servers(startup_using(1500, 500, 100, 200))  # 800 MiB: fits alone
     assert not isinstance(chat, Exception), chat
     refused = two_servers(startup_using(1500, 1100, 0, 700), embedder=True)
@@ -871,9 +871,9 @@ def test_the_embedder_alone_over_the_limit_beside_a_chat_server_says_only_its_wa
 def test_the_start_refuses_a_llama_cpp_folder_whose_git_can_t_be_read_inside_a_repository(
     root, repo_around, monkeypatch
 ):
-    """F3 (QA): git_state walked up from a llama.cpp folder with an empty .git to the
-    repository around it, so the start's refusal named that repository's commit as
-    llama.cpp's. It refuses, saying the folder isn't a git checkout of its own. Real git."""
+    """git_state doesn't walk up from a llama.cpp folder with an empty .git to the
+    repository around it, which would name that repository's commit as llama.cpp's.
+    It refuses, saying the folder isn't a git checkout of its own. Real git."""
     from clarity_chat.backends import llama_cpp
     from clarity_chat.profiles import ConfigError, load_server_config
 

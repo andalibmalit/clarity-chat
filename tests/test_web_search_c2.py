@@ -1,6 +1,6 @@
-"""C2 (v0.3.2): "Search it" on the attach sheet, the Searching chooser beside the picker,
-Edit's searched line, and the owner's Q12 Replace, against the frozen board (① and its
-sentences N1-N28, N60, N71) and its rulings. Made-up documents, scratch roots."""
+""" "Search it" on the attach sheet, the Searching chooser beside the picker, Edit's searched
+line, and replacing a document by adding a file under its name. Made-up documents, scratch
+roots."""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def test_search_it_is_offered_for_a_file_that_doesn_t_fit_whole(root, make):  # 
     assert re.search(r'data-choice="search"[^>]*data-ok="true"', sheet)
 
 
-def test_a_taken_name_says_it_will_be_replaced(root, make):  # cut 1
+def test_a_taken_name_says_it_will_be_replaced(root, make):
     client, _ = make()
     upload_id = upload(client, b"## Owl\nMade-up.\n", "glossary.md").json()["upload"]
     option = search_option(get(client, "attach", upload=upload_id))
@@ -129,7 +129,7 @@ def test_a_text_mode_chat_offers_no_search_it(root, make):
     assert 'data-choice="search"' not in get(client, "attach", upload=upload_id)
 
 
-def test_documents_add_of_a_taken_name_writes_over_the_document(root, make):  # cut 1
+def test_documents_add_of_a_taken_name_writes_over_the_document(root, make):
     client, _ = make()
     upload_id = upload(client, b"## Owl\nMade-up.\n", "owls.md").json()["upload"]
     answer = command(client, "documents", f"add {upload_id} glossary").json()
@@ -206,7 +206,7 @@ def test_the_chooser_with_an_empty_library(root, make):
 
 
 def test_the_chooser_in_a_text_mode_chat(root, make):
-    """N71 keeps the chooser's sentence; v0.4.4 QA (Q-c): the button said "Searching: no
+    """The button said "Searching: no
     documents" in a chat that can't search, so it says it's off instead."""
     client, _ = make(profile="text")
     assert "Searching needs a chat-mode profile; text is in text mode." in text_of(chooser(client))

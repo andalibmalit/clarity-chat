@@ -1,4 +1,4 @@
-"""The security review's must 1 (v0.3.1): counting an attachment is bounded before any
+"""Counting an attachment is bounded before any
 whole render. A token covers at most L bytes of text (L: the tokenizer's longest token), so
 a text of B bytes takes at least B / L tokens; when that alone is more than is free, the
 document doesn't fit and is never rendered whole. Made-up documents only."""
@@ -98,7 +98,7 @@ def doc_content(doc: Document) -> str:
 
 
 def test_an_amplifying_pdf_is_checked_within_a_bound(chat, tmp_path):
-    """The review's shared-stream PDF: a 7 KB file, 10 M characters of text."""
+    """A shared-stream PDF: a 7 KB file, 10 M characters of text."""
     session, _ = chat
     path = tmp_path / "shared.pdf"
     path.write_bytes(shared_stream_pdf(40, 256 * 1024))
@@ -151,8 +151,8 @@ def test_cancel_reaches_a_check_that_s_counting(chat, monkeypatch):
 
 
 def test_nothing_reads_a_document_s_text_more_than_linearly_before_the_bound(chat):
-    """Must 1's last part: the parent's own work on a long text, before the bound check, is
-    a few passes over it. 4x the text takes about 4x the time, not 16x."""
+    """The parent's own work on a long text, before the bound check, is a few
+    passes over it. 4x the text takes about 4x the time, not 16x."""
     session, backend = chat
     backend._n_ctx = 512
     small = text_doc("".join(MADE_UP.format(n=n) for n in range(50_000)))

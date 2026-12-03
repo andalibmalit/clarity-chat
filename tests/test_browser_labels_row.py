@@ -1,4 +1,4 @@
-"""Settings' Labels section (v0.4.8 P2; decision 11), in a browser: a set's button gives the
+"""Settings' Labels section, in a browser: a set's button gives the
 popover its labels, "Back to no set" takes them away, pressing the set in force again takes
 an edit to the file, and at a phone's width the row's buttons wrap inside the panel. The
 markup is tested offline in test_web_labels_row.py. Every set and label here is made up.
@@ -86,7 +86,7 @@ def test_pressing_the_set_in_force_again_takes_the_file_s_edit(clarity, page, fe
 
 
 def test_at_a_phone_s_width_the_row_s_buttons_wrap_inside_the_panel(clarity, page, fetched_root):  # noqa: F811
-    """The design advisor's should 11: a long set name, or many sets, stays in the panel."""
+    """A long set name, or many sets, stays in the panel."""
     _, redirect, _ = clarity
     page.set_viewport_size({"width": 390, "height": 800})
     a_reply(page, redirect, fetched_root, SETS + f'\n[{LONG}]\nok = ""\n')

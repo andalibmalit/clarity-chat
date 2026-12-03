@@ -1,4 +1,4 @@
-"""Settings' Labels section (v0.4.8 P2; decision 11, states 9 and 27), offline: `/settings`
+"""Settings' Labels section, offline: `/settings`
 names the file's sets and its problem, and the panel draws a button per set, the one in force
 pressed, its way back, and the set's labels with their definitions. Every set, label and
 definition here is made up.
@@ -63,7 +63,7 @@ def test_settings_names_the_file_s_sets_and_reads_a_broken_one_as_a_problem(chat
 
 
 def test_a_local_folder_it_can_t_search_is_a_problem_and_the_page_goes_on(chat, monkeypatch):
-    """Whole-branch could 2: an OSError from the file's check doesn't end the page's session."""
+    """An OSError from the file's check doesn't end the page's session."""
     client, _ = chat
     unsearchable(monkeypatch)
     answer = command(client, "settings").json()
@@ -79,7 +79,7 @@ def test_no_file_and_no_set_draws_no_section(chat, fetched_root):
 
 
 def test_the_section_is_last_before_more_settings_with_its_own_line_and_a_button_per_set(chat):
-    """State 27 with no set in force; should 11's line, in place of the panel's."""
+    """With no set in force, a line stands in place of the panel's."""
     client, _ = chat
     shown = section(client)
     assert f'<p class="from">{KEEPS}</p>' in shown
@@ -91,7 +91,7 @@ def test_the_section_is_last_before_more_settings_with_its_own_line_and_a_button
 
 
 def test_a_set_chosen_in_the_chat_is_pressed_with_its_labels_and_back_to_no_set(chat):
-    """State 9's labels with their definitions, through the controls filter; could 7's
+    """The labels with their definitions, through the controls filter;
     "Back to no set"; Reset all sends label_set with the rest."""
     client, _ = chat
     result(client, "set", "label_set weather")

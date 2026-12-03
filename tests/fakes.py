@@ -140,7 +140,7 @@ class FakeBackend:
         if self.on_call:
             self.on_call()
         # The request llama-server would get, or on a replay the logged one, sent as it is.
-        # As on llama.cpp (v0.4.7), the steering is logged with the request and not sent.
+        # As on llama.cpp, the steering is logged with the request and not sent.
         if request is None:
             sent = build_request(token_ids, settings, stop)
             logged = {k: v for k, v in sent.items() if k != "prompt"}
@@ -254,11 +254,11 @@ class FakeBackend:
 
 
 class FakeEmbedder:
-    """documents.embedder.Embedder offline (v0.4.1 A3): made-up but deterministic vectors,
+    """documents.embedder.Embedder offline: made-up but deterministic vectors,
     each word hashed to one of the 1,024 places and the sum normalized, so made-up texts
     sharing words score higher. What it imitates is gated live in tests/test_embed.py:
     <s> … </s> around the IDs and the refusal past 8,192 (the boundary and no-truncation
-    tests); one vector per input (T2); a unit vector, checked (T1, and test_embedder's
+    tests); one vector per input; a unit vector, checked (in test_embedder's
     checks). `device` is a setup fact a test can change; `fail_at` makes the nth vector
     fail as the real one's checks would; `made` counts vectors; `texts` lists each text
     `ids()` was given, in order (its word split can't see whitespace, so a test of the input
@@ -269,8 +269,8 @@ class FakeEmbedder:
         self.fail_at: int | None = None
         self.made = 0
         self.texts: list[str] = []
-        self.is_fetched = True  # False: bge-m3 not fetched (state 5)
-        # A line its next start says once, as the real one's A5 re-check does
+        self.is_fetched = True  # False: bge-m3 not fetched
+        # A line its next start says once, as the real one's weights re-check does
         self.notice: str | None = None
         self.on_notice: Callable[[str], None] | None = None
         self.closed = 0  # how many times it was stopped
@@ -332,7 +332,7 @@ class FakeEmbedder:
 
 
 class FakeRunner:
-    """setup's `run(argv, env)` offline (v0.4.2 A2): records each argv and environment and
+    """setup's `run(argv, env)` offline: records each argv and environment and
     plays back a scripted result, (exit code, output), in order, for git's and cmake's
     steps; anything unscripted exits 0 with no output. `--version` isn't scripted: cmake
     reports 4.4.5, and llama-server `llama_commit` (the pin's short form by default).

@@ -30,7 +30,7 @@ SHIPPED = (
 
 
 def test_the_config_files_load():
-    """Shipped files only: never the owner's local/models.toml or local/models.lock."""
+    """Shipped files only: never the user's local/models.toml or local/models.lock."""
     load_defaults(REPO)
     assert read_models(REPO / "models.toml")
     load_server_config(REPO)
@@ -45,13 +45,13 @@ def shipped_and_locked() -> list[str]:
 
 @pytest.mark.parametrize("name", shipped_and_locked())
 def test_each_locked_model_matches_its_entry_in_models_toml(tmp_path, name):
-    """The whole-branch review's S8: the shipped models.lock was read only as JSON, so a
+    """The shipped models.lock was read only as JSON, so a
     revision changed in it alone passed. lock_entry checks it against models.toml, on
     copies of the two shipped files (never local/). Guards, green now."""
     for file in ("models.toml", "models.lock"):
         shutil.copy(REPO / file, tmp_path / file)
     entry = lock_entry(tmp_path, read_models(REPO / "models.toml")[name])
-    if entry["route"] == SAFETENSORS_ROUTE:  # v0.4.7 R: its list of files is usable
+    if entry["route"] == SAFETENSORS_ROUTE:  # its list of files is usable
         source_files(entry, "models.lock")
 
 
@@ -68,8 +68,8 @@ def test_no_shipped_file_holds_a_placeholder(path):
 
 
 def test_the_tests_of_shipped_files_never_read_your_local_models(monkeypatch, tmp_path):
-    """The whole-branch review's should 2: since B4, load_models and read_lock merge
-    local/models.toml and local/models.lock, which are the owner's own files. The offline
+    """load_models and read_lock merge
+    local/models.toml and local/models.lock, which are the user's own files. The offline
     tests that read the repo's models read only the shipped ones. Here local/models.toml
     seems to exist, and reading it fails the test."""
     from pathlib import Path
@@ -98,7 +98,7 @@ def test_the_tests_of_shipped_files_never_read_your_local_models(monkeypatch, tm
 
 @pytest.mark.parametrize("path", PROFILES, ids=lambda p: p.stem)
 def test_no_shipped_profile_names_a_label_set(path):
-    """v0.4.8 S1: Clarity ships no labels, so no profile can name a set."""
+    """Clarity ships no labels, so no profile can name a set."""
     profile = load_profile(REPO, path.stem, load_defaults(REPO))
     assert getattr(profile, "label_set", "missing") is None
 
@@ -122,7 +122,7 @@ def labels_files(root: Path) -> list[str]:
 
 
 def test_clarity_ships_no_labels_toml():
-    """v0.4.8 S1: local/labels.toml is yours alone. A guard, green before S1."""
+    """local/labels.toml is yours alone."""
     assert labels_files(REPO) == []
 
 

@@ -1,13 +1,13 @@
-"""v0.4.2 A0, the first model's gate (rule 15: the design rests on it), before any setup code;
-and since A4, the shipped first model's live check.
+"""A live gate for a first model on the real llama-server at the pin, and the shipped first
+model's live check.
 
-A gate: on a scratch root that `notes/tools/gate_root.py` made and `clarity fetch` filled,
-with `HF_HOME` the same folder the fetch used (empty before it, so a gated tokenizer repo
+As a gate: on a scratch root that `clarity fetch` filled, with bge-m3's GGUF copied in from this
+checkout, with `HF_HOME` the same folder the fetch used (empty before it, so a gated tokenizer repo
 shows):
 
     CLARITY_GATE_ROOT=ROOT GATE_MODEL=NAME HF_HOME=HF uv run pytest -m gate -v -s
 
-The shipped first model (A4): with none of those set, on this checkout's gemma-4-e4b, once
+The shipped first model: with none of those set, on this checkout's gemma-4-e4b, once
 `uv run clarity fetch gemma-4-e4b` has fetched it (logs in a temporary folder):
 
     uv run pytest -m gate -v -s
@@ -40,7 +40,7 @@ DATE_WARNING = "This model's chat template can write today's date"
 @pytest.fixture
 def gate(tmp_path):
     root, name = os.environ.get("CLARITY_GATE_ROOT"), os.environ.get("GATE_MODEL")
-    if root is None and name is None:  # A4: the shipped first model, in this checkout
+    if root is None and name is None:  # the shipped first model, in this checkout
         from tests.conftest import REPO
 
         root, name, logs = str(REPO), "gemma-4-e4b", tmp_path / "logs"  # never REPO/logs
@@ -72,14 +72,14 @@ def test_the_first_model_passes_the_gate(gate):
     print(f"prompt ends {ending!r}")
     assert record["prompt_text"].endswith("<|turn>model\n"), "thinking isn't off"
     # Gemma 4's template turns thinking on with a <|think|> token in the system turn; the
-    # ending alone doesn't show it's absent (Checkpoint 1's M2).
+    # ending alone doesn't show it's absent.
     assert "<|think|>" not in record["prompt_text"], "the prompt asks the model to think"
     print(f"reply {record['output_text'][:120]!r}")
     for check, result in record["checks"].items():
         assert result.get("ok", True), (check, result)
     replayed = session.replay_current()
     assert replayed["identical"], replayed
-    # bge-m3's GGUF is a copy (gate_root.py): its bytes must be the lock's.
+    # bge-m3's GGUF was copied into the root, not fetched: its bytes must be the lock's.
     lock = read_lock(session.root)["models"]["bge-m3"]["gguf"]
     assert sha256_file(session.root / lock["path"]) == lock["sha256"], "bge-m3's copy differs"
     embedder = session.embedder()

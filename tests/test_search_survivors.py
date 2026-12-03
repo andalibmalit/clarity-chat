@@ -1,6 +1,6 @@
-"""Tests for the mutations Checkpoints 1 and 2 saw survive (notes/research/reviews/
-v032-checkpoint-1-mutation-rerun.md, v032-checkpoint-2.md): each holds a rule the code
-keeps today but no test pinned. Made-up documents and logs, scratch roots."""
+"""Search rules the code keeps that no other test pins: a replaced PDF, ignored words, manifests,
+edits, found fields and search records on resume and export. Made-up documents and logs,
+scratch roots."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def users(session) -> list[dict]:
     return [r for r in map(json.loads, lines) if r["type"] == "turn" and r["role"] == "user"]
 
 
-# --- Checkpoint 1's survivors
+# --- a replaced PDF, ignored words, a manifest of another schema
 
 
 def test_replacing_a_pdf_document_with_a_text_file_leaves_no_original_pdf(root):  # 9
@@ -75,10 +75,10 @@ def test_a_full_manifest_of_another_schema_is_unreadable(root):  # 11
     )
 
 
-# --- Checkpoint 2's survivors
+# --- an edit's parts, wrong-type found fields, and search records on resume
 
 
-def test_an_edit_that_keeps_the_subject_gets_its_part_again(root, chat_tokenizer):  # S2, 1
+def test_an_edit_that_keeps_the_subject_gets_its_part_again(root, chat_tokenizer):
     session, c, _ = chat(root, chat_tokenizer, 'search = ["glossary"]')
     c.run("say", "Tell me about the wren", quiet)
     c.run("edit", "Tell me more about the wren, please", quiet)
@@ -107,7 +107,7 @@ FOUND_FIELDS = [  # a words found's (v0.4.1: the types are by method)
 @pytest.mark.parametrize("path", FOUND_FIELDS, ids=lambda p: ".".join(map(str, p)))
 def test_a_found_field_of_the_wrong_type_is_refused_by_resume_and_export(
     root, chat_tokenizer, path
-):  # S12, 6 and 7
+):
     session, c, _ = chat(root, chat_tokenizer, 'search = ["glossary"]')
     c.run("say", "Tell me about the wren", quiet)
     c.run("say", "The wren again, and the heron", quiet)  # a part left out: already in the chat
@@ -134,7 +134,7 @@ def test_a_found_field_of_the_wrong_type_is_refused_by_resume_and_export(
         assert str(refused.value).startswith("Can't read the records of"), refused.value
 
 
-def test_the_last_search_record_wins_on_resume(root, chat_tokenizer):  # S13, 10
+def test_the_last_search_record_wins_on_resume(root, chat_tokenizer):
     session, c, _ = chat(root, chat_tokenizer)
     c.run("search", "glossary", quiet)
     c.run("search", "none", quiet)
@@ -150,7 +150,7 @@ def test_the_last_search_record_wins_on_resume(root, chat_tokenizer):  # S13, 10
     }
 
 
-def test_a_search_record_whose_documents_isn_t_a_list_is_refused(root, chat_tokenizer):  # S13, 17
+def test_a_search_record_whose_documents_isn_t_a_list_is_refused(root, chat_tokenizer):
     session, c, _ = chat(root, chat_tokenizer)
     c.run("search", "glossary", quiet)
     assert session.conversation is not None
@@ -164,7 +164,7 @@ def test_a_search_record_whose_documents_isn_t_a_list_is_refused(root, chat_toke
     assert str(refused.value).startswith("Can't read the records of"), refused.value
 
 
-# --- The runner's report on part 1 (#262, #265)
+# --- replace leaves the new manifest
 
 
 def test_replace_leaves_the_new_manifest(root):  # 262

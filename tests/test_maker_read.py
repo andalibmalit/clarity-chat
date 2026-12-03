@@ -1,4 +1,4 @@
-"""V3: reading each block's output and the numbers per block, on tiny bf16 Llama and OLMo 3
+"""Reading each block's output and the numbers per block, on tiny bf16 Llama and OLMo 3
 models on the CPU, as tests/test_steering.py builds them."""
 
 from __future__ import annotations

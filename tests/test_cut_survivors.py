@@ -1,7 +1,5 @@
-"""The real bugs that survive the simplicity cuts (notes/research/rag-simplicity-advice.md,
-"Real bugs"): the walkthrough's M2 (T1 only), the fix review's S2, the "title counts twice"
-fact and T20. M3 and S10 are browser checks, in test_browser_search.py and
-test_browser_attach.py. Made-up documents, scratch roots."""
+"""Document search's words: the picker's static line, an unreadable document's way out, a title
+word that counts more (not twice), and the Details key. Made-up documents, scratch roots."""
 
 from __future__ import annotations
 
@@ -21,7 +19,7 @@ T1 = "A change applies from your next message. Regenerate keeps the parts a mess
 
 
 def test_the_chooser_says_a_change_applies_from_the_next_message(root, make):  # noqa: F811
-    client, _ = make('search = ["glossary"]')  # M2, T1: a static line under the heading
+    client, _ = make('search = ["glossary"]')  # a static line under the heading
     assert T1 in text_of(get(client, "picker", library="1"))
 
 
@@ -39,7 +37,7 @@ def started_with_an_unreadable_document(root, chat_tokenizer) -> SearchRefused: 
 
 
 def test_a_profile_start_names_the_profile_and_its_key(root, chat_tokenizer):  # noqa: F811
-    refused = started_with_an_unreadable_document(root, chat_tokenizer)  # fix review S2
+    refused = started_with_an_unreadable_document(root, chat_tokenizer)
     key = "Or take it out of search under [documents] in the profile's file."
     chat, shell = refused.terminal, cli.outside_chat(refused).terminal
     assert chat.startswith("Profile chat searches glossary, but its manifest.json"), chat
@@ -65,7 +63,7 @@ def test_a_title_word_counts_more_not_twice():
     assert "count double" not in SENTENCES["details_search"]
 
 
-def test_details_key_names_the_parts():  # T20
+def test_details_key_names_the_parts():
     assert SENTENCES["highlight_added"] == (
         "Highlighted: the framing line, documents and parts Clarity put in your messages."
     )

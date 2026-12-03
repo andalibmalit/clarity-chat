@@ -1,4 +1,4 @@
-"""v0.4.4 B3b: the Settings panel's Context size row (states 20 to 28 on the page): the four
+"""The Settings panel's Context size row: the four
 presets as buttons, the size in use pressed, a size that isn't a preset listed with its
 origin, the memory sentence under the row, Back to the base, Reset all leaving the size, the
 rows waiting, and the start state while the model starts again. Made-up text only. The
@@ -21,7 +21,7 @@ from tests.test_web import ORIGIN, PORT, SECRET, command, wait_until, writing
 from tests.test_web_settings import panel, result, row
 from tests.test_web_shell import get_view
 
-# What llama.cpp measured at the start, as metal_memory reads it (state 20's figures).
+# What llama.cpp measured at the start, as metal_memory reads it figures.
 MEMORY = {
     "device": "MTL0",
     "total_mib": 6012,
@@ -59,8 +59,8 @@ def presets(fragment: str) -> list[tuple[str, str, str]]:
 
 
 def test_the_context_row_has_the_four_presets_and_the_size_in_use_pressed(chat):
-    """Decision 5: the row after Common (text mode has no Documents group), its origin and
-    help, which no longer says the model starts again (ruling 11)."""
+    """The row after Common (text mode has no Documents group), its origin and
+    help, which no longer says the model starts again."""
     client, _ = chat
     fragment = panel(client)
     assert presets(fragment) == [
@@ -83,7 +83,7 @@ def test_the_context_row_has_the_four_presets_and_the_size_in_use_pressed(chat):
 
 
 def test_a_size_set_here_is_pressed_with_its_way_back_and_its_memory(chat):
-    """States 20 and 26: the chat's size, the memory measured at its start under the
+    """The chat's size, the memory measured at its start under the
     presets, and Back to the base with its origin."""
     client, session = chat
     result(client, "set", "ctx_size 16384")
@@ -103,7 +103,7 @@ def test_a_size_set_here_is_pressed_with_its_way_back_and_its_memory(chat):
 
 
 def test_a_size_that_isn_t_a_preset_is_listed_in_its_place_with_its_origin(chat):
-    """Decision 5: drawn in size order, pressed, its origin on the row's tag."""
+    """Drawn in size order, pressed, its origin on the row's tag."""
     client, _ = chat
     result(client, "set", "ctx_size 12288")
     fragment = panel(client)
@@ -119,14 +119,14 @@ def test_a_size_that_isn_t_a_preset_is_listed_in_its_place_with_its_origin(chat)
 
 
 def test_without_metal_s_figure_there_is_no_memory_sentence(chat):
-    """State 21: FakeBackend's start logs no memory, as the Transformers backend's."""
+    """FakeBackend's start logs no memory, as the Transformers backend's."""
     client, _ = chat
     result(client, "set", "ctx_size 16384")
     assert "the model uses" not in row(context(panel(client)), "ctx_size")
 
 
 def test_reset_all_is_hidden_when_the_size_is_the_only_change(chat):
-    """Ruling 9 (S4, state 18): the size has its own way back, so it isn't counted."""
+    """The size has its own way back, so it isn't counted."""
     client, _ = chat
     result(client, "set", "ctx_size 16384")
     assert 'data-action="reset-all"' not in panel(client)
@@ -145,7 +145,7 @@ def test_settings_say_the_size_s_base(chat):
 
 
 def test_the_presets_wait_while_a_reply_runs(chat):
-    """State 14: every preset waits and says why."""
+    """Every preset waits and says why."""
     client, session = chat
     session.backend.replies, session.backend.piece_delay = [" A slow reply"], 1.0
     worker = threading.Thread(target=lambda: command(client, "say", "Hi"))
@@ -163,7 +163,7 @@ def test_the_presets_wait_while_a_reply_runs(chat):
 
 
 def test_the_thread_keeps_the_chat_and_says_its_model_is_starting(chat):
-    """Decision 6: a new size starts the model again, drawn as Start the model again is:
+    """A new size starts the model again, drawn as Start the model again is:
     the chat's turns stay, with the start state under them, named by the chat's profile."""
     client, session = chat
     result(client, "say", "Hello")
@@ -191,7 +191,7 @@ def test_the_thread_keeps_the_chat_and_says_its_model_is_starting(chat):
 
 
 def test_each_choice_group_is_named_by_its_key(chat):
-    """Mutation #24: the Context and method rows' buttons are a group labelled by the row's
+    """The Context and method rows' buttons are a group labelled by the row's
     key, so a screen reader says which setting a button sets. The method row's: in
     tests/test_web_settings_documents.py."""
     client, _ = chat

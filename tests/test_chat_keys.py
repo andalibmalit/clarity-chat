@@ -1,5 +1,4 @@
-"""v0.4.4 B1: the search settings per chat, `search_method`, `min_similarity` and `budget`
-(decisions 1 to 4 and 16; states 7 to 15 and 19).
+"""The search settings per chat, `search_method`, `min_similarity` and `budget`.
 
 `/set` takes them beside the sampling settings. They're checked as the profile checks them,
 kept in the `settings` record's `chat_settings`, never put in a call's `settings`, and
@@ -89,7 +88,7 @@ def documents_of(c: Commands) -> dict[str, Any] | None:
     return ran(c, "settings").get("documents")
 
 
-# --- states 7 and 15: set, logged, applied from the next message, gone in a new chat ------
+# --- set, logged, applied from the next message, gone in a new chat ------
 
 
 def test_a_search_key_set_is_logged_kept_out_of_the_call_and_applies_next(words):
@@ -117,7 +116,7 @@ def found_budget(c: Commands) -> tuple[int, str]:
     return found["budget"], found["budget_origin"]
 
 
-# --- state 8: a bad value, in the profile's sentence ---------------------------------------
+# --- a bad value, in the profile's sentence ---------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -136,7 +135,7 @@ def test_a_bad_value_is_refused_as_the_profile_refuses_it(words, line, refusal):
     assert session.conversation is not None and session.conversation.chat_settings == {}
 
 
-# --- state 9: a text-mode chat --------------------------------------------------------------
+# --- a text-mode chat --------------------------------------------------------------
 
 
 def test_a_text_mode_chat_refuses_a_search_key(fetched_root, tiny_tokenizer):
@@ -148,11 +147,11 @@ def test_a_text_mode_chat_refuses_a_search_key(fetched_root, tiny_tokenizer):
     assert str(refused) == SENTENCES["text_mode_search"].format(profile="text"), refused
 
 
-# --- state 10 and decision 16: reset to the base --------------------------------------------
+# --- reset to the base --------------------------------------------
 
 
 def test_a_search_key_in_a_text_mode_log_is_refused_as_unreadable(fetched_root, tiny_tokenizer):
-    """C6: Clarity never writes a search key into a text-mode chat's `settings` record, so a
+    """Clarity never writes a search key into a text-mode chat's `settings` record, so a
     log with one is refused as any unreadable log is, with Clarity's sentence, not a raw
     TypeError."""
     import json
@@ -197,7 +196,7 @@ def test_reset_goes_back_to_the_base_with_its_origin(words):
     assert found_budget(c) == (BUDGET, "default")
 
 
-# --- states 11 and decision 3: resumed --------------------------------------------------------
+# --- resumed --------------------------------------------------------
 
 
 def resumed(session: Session, c: Commands, root: Path, tokenizer) -> tuple[Session, Commands]:
@@ -236,7 +235,7 @@ def test_a_resumed_chat_has_its_values_back_with_origin_chat(fetched_root, chat_
 
 
 def test_a_method_set_back_in_the_chat_stays_the_default_on_resume(fetched_root, chat_tokenizer):
-    """Decision 3 (checkpoint 1's S1): a chat whose settings records name search_method has
+    """A chat whose settings records name search_method has
     had its method chosen in the chat, so its searched messages don't make a base: a
     method set back to the default before the quit is the default after it."""
     session, c, _ = chat_on(fetched_root, chat_tokenizer, PLAIN)
@@ -256,7 +255,7 @@ def test_a_method_set_back_in_the_chat_stays_the_default_on_resume(fetched_root,
 def test_on_resume_with_no_method_set_the_last_searched_message_s_is_the_base(
     fetched_root, chat_tokenizer
 ):
-    """Decision 3's order against a profile with no method and no settings record naming
+    """On resume, a profile with no method and no settings record naming
     one (a log from before meaning search, here two searched messages with the settings
     records taken out): the last searched message's method, origin `log`."""
     import json
@@ -300,7 +299,7 @@ def test_choosing_words_stops_the_embedder(meaning):
     assert fake.closed == closed + 1
 
 
-# --- M1: a chat origin in found, through every reader ----------------------------------------
+# --- a chat origin in found, through every reader ----------------------------------------
 
 
 def test_found_logs_the_chat_s_values_and_every_reader_reads_them(
@@ -350,7 +349,7 @@ def test_found_logs_the_chat_s_values_and_every_reader_reads_them(
 
 
 def test_the_chat_origin_has_words(words):
-    """State 19: "this chat's budget" (Search it), "this chat" (a minimum's origin)."""
+    """The words "this chat's budget" (Search it) and "this chat" (a minimum's origin)."""
     from clarity_chat.web import search_choice
 
     session, c, _ = words
@@ -363,7 +362,7 @@ def test_the_chat_origin_has_words(words):
     assert "this chat's budget" in note and "0.3, this chat)" in note, note
 
 
-# --- decision 2: Regenerate keeps the parts; outside a chat, the profile's values -------------
+# --- Regenerate keeps the parts; outside a chat, the profile's values -------------
 
 
 def test_a_regenerated_reply_s_prompt_is_its_sibling_s_after_a_budget_change(words):

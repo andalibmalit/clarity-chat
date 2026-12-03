@@ -141,8 +141,8 @@ def test_each_backend_stops_on_its_own_end_tokens(
 
 
 def test_the_base_model_in_text_mode_on_transformers_replays(session, tmp_path):
-    """Needs A3: the base model's generation_config.json lists no end token. The replay runs
-    after the model is unloaded, so it loads again."""
+    """The base model's generation_config.json lists no end token, so Transformers takes the
+    tokenizer's. The replay runs after the model is unloaded, so it loads again."""
     session.new_conversation(on_transformers(tmp_path, "5-raw-base", max_tokens=64))
     record = session.say("Hello, who are you?").record
     checks_ok(record)
@@ -234,9 +234,9 @@ def test_making_a_vector_on_olmo_3_instruct_on_mps(session, tmp_path, capsys):
 
 
 def test_steering_olmo_3_instruct_on_llama_cpp(session, tmp_path):
-    """X3 (v0.4.7): B3's live checks on OLMo 3 7B Instruct on llama.cpp, with the random
-    direction across blocks 10 to 20 that the Transformers test above writes. The module's
-    session closes first, so only one model is loaded."""
+    """The steering live checks (test_live.check_steering_on_llama_cpp) on OLMo 3 7B Instruct
+    on llama.cpp, with the random direction across blocks 10 to 20 that the Transformers test
+    above writes. The module's session closes first, so only one model is loaded."""
     import numpy as np
 
     from tests.test_hf import steered, write_vector

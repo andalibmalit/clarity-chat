@@ -1,4 +1,4 @@
-"""V4: the control-vector writer, against gguf's reference writer, and the bytes form of the
+"""The control-vector writer, against gguf's reference writer, and the bytes form of the
 atomic file writer."""
 
 from __future__ import annotations

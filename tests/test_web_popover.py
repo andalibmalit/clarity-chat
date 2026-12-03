@@ -1,7 +1,7 @@
-"""The bookmark's popover with a label set (v0.4.8 P1; decision 10, states 21 to 26), offline:
+"""The bookmark's popover with a label set, offline:
 one toggle per label with its definition always in the HTML, "Another label…" and its box,
 in the thread and on a Compare card. The set's rows are drawn once per view, in a template
-each popover copies when it opens (whole-branch should 1): their pressed state and ids are
+each popover copies when it opens: their pressed state and ids are
 the browser's, in test_browser_popover.py. Every set, label and definition here is made up.
 """
 
@@ -68,7 +68,7 @@ def pop(client, call: str, prefix: str = "", view: str = "thread", raw: bool = F
 
 
 def rows(client, prefix: str = "", view: str = "thread", call: str = "", raw: bool = False):
-    """The set's rows, as the view's one template holds them (whole-branch should 1)."""
+    """The set's rows, as the view's one template holds them."""
     found = re.findall(
         rf'<template id="{prefix}label-rows">(.*?)</template>', drawn(client, view, call), re.S
     )
@@ -85,7 +85,7 @@ def group(prefix: str, call: str) -> str:
 
 
 def test_with_no_set_the_popover_adds_another_label_and_its_box(chat):
-    """State 21 (O5): today's popover, with "Another label…" between "Add note" and "Mark as
+    """Today's popover, with "Another label…" between "Add note" and "Mark as
     interesting" in the one row, and its box; no labels."""
     client, _, call = chat
     shown = pop(client, call)
@@ -99,7 +99,7 @@ def test_with_no_set_the_popover_adds_another_label_and_its_box(chat):
 
 
 def test_a_set_draws_a_toggle_and_its_definition_per_label(chat):
-    """State 22: the group "Labels from weather", the file's order, each definition as text
+    """The group "Labels from weather", the file's order, each definition as text
     beside its toggle; an empty one draws nothing; no title, no "Mark as interesting". The
     rows are in the view's template, unpressed and with no ids: a popover takes its own."""
     client, _, call = chat
@@ -125,7 +125,7 @@ def test_a_set_draws_a_toggle_and_its_definition_per_label(chat):
 
 
 def test_the_set_s_rows_are_drawn_once_per_view_whatever_the_replies(chat):
-    """Whole-branch should 1: four replies in the thread, three cards in Compare, and each
+    """Four replies in the thread, three cards in Compare, and each
     view draws the set's rows once, so the page doesn't grow with replies times labels."""
     client, _, first = chat
     result(client, "set", "label_set weather")
@@ -145,7 +145,7 @@ def test_the_set_s_rows_are_drawn_once_per_view_whatever_the_replies(chat):
 
 
 def test_marks_are_chips_and_one_outside_the_set_has_no_toggle(chat):
-    """States 23 and 24: two marks with one label make one chip each, and "odd" is a chip
+    """Two marks with one label make one chip each, and "odd" is a chip
     with its remove button. Which toggles they press is the browser's (the rows are copied
     when the popover opens)."""
     client, _, call = chat
@@ -159,7 +159,7 @@ def test_marks_are_chips_and_one_outside_the_set_has_no_toggle(chat):
 
 
 def test_a_definition_is_escaped_and_its_controls_show(chat, fetched_root):
-    """Checkpoint 1's should 7: markup is text, and U+202E, ESC and NUL are drawn as
+    """Markup is text, and U+202E, ESC and NUL are drawn as
     ⟨U+202E⟩, ⟨U+001B⟩ and ⟨U+0000⟩, so none can reorder or hide what's on screen."""
     client, _, call = chat
     labels(fetched_root, '[odd]\nsunny = "<b>x</b> a\\u202Eb c\\u001Bd e\\u0000f"\n')
@@ -191,7 +191,7 @@ def test_a_resumed_chat_draws_the_logged_set_with_the_file_gone(fetched_root, ti
 
 @pytest.mark.parametrize("with_set", [True, False])
 def test_a_compare_card_draws_the_same_with_its_own_ids(chat, with_set):
-    """State 26: a card's ids carry the prefix `c`, apart from the thread's popover."""
+    """A card's ids carry the prefix `c`, apart from the thread's popover."""
     client, _, first = chat
     if with_set:
         result(client, "set", "label_set weather")

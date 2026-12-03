@@ -1,11 +1,10 @@
-"""A5 (v0.3.1): the documents code sits behind one boundary (decision 21).
+"""The documents code sits behind one boundary.
 
-- `pypdf`, `html.parser` and `sqlite3` are imported only inside `clarity_chat.documents`
-  (`sqlite3`: v0.3.2's decision 18).
+- `pypdf`, `html.parser` and `sqlite3` are imported only inside `clarity_chat.documents`.
 - Modules outside import only `clarity_chat.documents`, never a submodule, and only from
   a fixed list.
-- The package imports from the rest of Clarity only `profiles`; its embedder (v0.4.1
-  decision 21) also reuses llama-server's process, the model lock and the machine facts.
+- The package imports from the rest of Clarity only `profiles`; its embedder also reuses
+  llama-server's process, the model lock and the machine facts.
 - Only the embedder talks to llama-server's /v1/embeddings.
 """
 

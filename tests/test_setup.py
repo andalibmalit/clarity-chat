@@ -1,4 +1,4 @@
-"""v0.4.2 A2: `clarity setup`'s checks, its one question and llama.cpp's source, offline.
+"""`clarity setup`'s checks, its one question and llama.cpp's source, offline.
 
 The Mac's facts (platform, memory, free disk) and the home folder are parameters; every
 command goes through FakeRunner, and git_state through a fake, so nothing here runs git,
@@ -61,7 +61,7 @@ def states(root: Path, **by_folder: dict[str, Any]):
     """A git_state fake: each folder's state by name (`partial`, `source`); a folder not
     named isn't a checkout. Records the folders asked about."""
     asked: list[Path] = []
-    envs: list[dict[str, str] | None] = []  # the environment each git_state ran with (C7)
+    envs: list[dict[str, str] | None] = []  # the environment each git_state ran with
 
     def state(folder: Path, env: dict[str, str] | None = None) -> dict[str, Any]:
         asked.append(folder)
@@ -87,7 +87,7 @@ def made(
     uv="/Users/made-up/.local/bin/uv",
     cmake=CMAKE,
 ) -> Setup:
-    """A Setup on fakes. `models`: the models it sets up (none by default: A2's tests);
+    """A Setup on fakes. `models`: the models it sets up (none by default);
     `fetch`: a fake fetch (a FakeFetch)."""
     says = says or Says()
     return Setup(
@@ -150,7 +150,7 @@ def source(root: Path, checkout: bool = True) -> Path:
     return folder
 
 
-# --- the Mac (states 1 and 2), before anything runs
+# --- the Mac, before anything runs
 
 
 @pytest.mark.parametrize(
@@ -176,7 +176,7 @@ def test_less_than_16_gb_of_memory_is_refused_and_16_passes(root):
     made(root, Mac("Darwin", "arm64", 16 * GIB, MAC.free)).go()
 
 
-# --- the disk (state 7) and the one question (states 12 and 13)
+# --- the disk and the one question
 
 
 def missing_bytes(*pieces: str) -> tuple[int, int]:
@@ -235,7 +235,7 @@ def test_no_runs_nothing(root, no):
     assert not (load_server_config(root).llama_cpp_dir.parent / "llama.cpp.partial").exists()
 
 
-# --- llama.cpp's source (states 8, 9 and 13)
+# --- llama.cpp's source
 
 
 def git_argvs(root: Path) -> list[list[str]]:
@@ -292,8 +292,8 @@ def test_a_failed_fetch_leaves_partial_and_the_next_run_starts_again(root):
 
 @pytest.mark.parametrize("dirty", [True, None], ids=["dirty", "status-failed"])
 def test_a_partial_that_isn_t_at_the_pin_and_clean_isn_t_renamed(root, dirty):
-    """At the pin, with changes or with a git status that failed (dirty None, the
-    whole-branch review's S7): neither is known clean, so neither is renamed."""
+    """At the pin, with changes or with a git status that failed
+    (dirty None): neither is known clean, so neither is renamed."""
     state = states(root, partial={"commit": pin(root), "dirty": dirty})
     with pytest.raises(ConfigError) as refused:
         made(root, state=state).go()
@@ -330,7 +330,7 @@ def test_a_source_setup_didn_t_make_is_refused_untouched(root, state, why):
     )
 
 
-# --- the lock (state 22)
+# --- the lock
 
 
 def test_setup_while_clarity_runs_is_refused(root, capsys, monkeypatch):
@@ -342,7 +342,7 @@ def test_setup_while_clarity_runs_is_refused(root, capsys, monkeypatch):
     assert "Clarity is already running in this project" in capsys.readouterr().err
 
 
-# --- A3: the models and the end (states 13, 14 and 16)
+# --- The models and the end
 
 TINY2 = """
 [tiny2]
@@ -435,7 +435,7 @@ def test_the_sizes_table_covers_setup_s_models_as_models_toml_has_them():
         assert SIZES["converter"][0] > 0
 
 
-# --- A7: the launcher (state 15; decision 13)
+# --- The launcher
 
 
 def done_root(root: Path) -> tuple[Path, Any]:
@@ -451,7 +451,7 @@ def launcher_lines(
     """The launcher's three lines; `run="run"` gives the lines v0.4.2 to v0.4.5 wrote."""
     import shlex
 
-    # Checkpoint 1's C6: a shebang first, so the file runs under sh whatever the login shell
+    # A shebang first, so the file runs under sh whatever the login shell
     return f"#!/bin/sh\ncd {shlex.quote(str(folder))}\nexec {shlex.quote(uv)} {run} clarity ui\n"
 
 
@@ -496,7 +496,7 @@ def test_the_same_launcher_is_left_and_already_done(root):
 
 
 def test_the_launcher_an_earlier_release_wrote_is_replaced(root):
-    """v0.4.6 decision 2: the lines v0.4.2 to v0.4.5 wrote, for this folder and this uv, are
+    """The lines v0.4.2 to v0.4.5 wrote, for this folder and this uv, are
     setup's own, so they're replaced with the new lines (the lock checked, no dev group)."""
     root, state = done_root(root)
     launcher = desktop_of(root) / "Clarity.command"
@@ -512,7 +512,7 @@ def test_the_launcher_an_earlier_release_wrote_is_replaced(root):
 @pytest.mark.parametrize("other", ["folder", "uv", "crlf"])
 def test_an_earlier_launcher_not_byte_for_byte_is_left_alone(root, other):
     """Only the exact earlier lines are setup's own: for another folder or another uv, or
-    saved with CRLF line ends (the v0.4.6 script read's F2), the file is someone's own, left
+    saved with CRLF line ends, the file is someone's own, left
     as it is, and the new lines printed."""
     root, state = done_root(root)
     launcher = desktop_of(root) / "Clarity.command"
@@ -620,9 +620,8 @@ NO_LAUNCHER_END = "Setup is done. Run the same command again to check the setup.
 
 @pytest.mark.parametrize("case", ["no desktop", "another file", "can't read", "can't write"])
 def test_the_end_names_the_launcher_only_when_it_is_setup_s_own(root, monkeypatch, case):
-    """v0.4.7 C6, found by the owner's install into a home folder with no Desktop: setup
-    printed the three lines, then ended with "double-click Clarity.command on your Desktop",
-    a file that wasn't there. With no launcher of setup's own, the end doesn't name one."""
+    """Setup's last line names the launcher only when it is setup's own: with no Desktop, another
+    file there, or one it can't read or write, it doesn't name one."""
     root, state = done_root(root)
     desktop = desktop_of(root)
     launcher = desktop / "Clarity.command"
@@ -652,11 +651,11 @@ def test_the_end_names_the_launcher_only_when_it_is_setup_s_own(root, monkeypatc
     assert says.lines[-1] == NO_LAUNCHER_END
 
 
-# --- Checkpoint 1's fix batch
+# --- what setup needs, its question, which folder is a git checkout, and links it meets
 
 
 def test_home_desktop_and_uv_are_required():
-    """M1: nothing defaults to the real home folder or Desktop."""
+    """Nothing defaults to the real home folder or Desktop."""
     import inspect
 
     params = inspect.signature(Setup).parameters
@@ -682,7 +681,7 @@ def cli_setup(root: Path, monkeypatch, stdin: str) -> int:
 
 @pytest.mark.parametrize("stdin", ["", "no\n", "n\n"], ids=["eof", "no", "n"])
 def test_eof_or_no_at_the_question_stops_with_nothing_downloaded(root, monkeypatch, capsys, stdin):
-    """M3: under `curl | sh` without a terminal, input() meets EOF: that's "no", not a
+    """Under `curl | sh` without a terminal, input() meets EOF: that's "no", not a
     traceback."""
     assert cli_setup(root, monkeypatch, stdin) == 0
     out = capsys.readouterr().out
@@ -701,7 +700,7 @@ def git(folder: Path, *args: str) -> None:
 
 
 def test_a_plain_folder_inside_a_git_clone_isn_t_a_checkout(root):
-    """S1: git_state in vendor/llama.cpp finds the clone around it (Clarity's own), so a
+    """git_state in vendor/llama.cpp finds the clone around it (Clarity's own), so a
     plain folder there read as a checkout at the clone's commit. Real git, in tmp_path."""
     from clarity_chat.logs import git_state
 
@@ -718,7 +717,7 @@ def test_a_plain_folder_inside_a_git_clone_isn_t_a_checkout(root):
 
 
 def test_a_partial_whose_git_can_t_be_read_inside_a_repository_is_refused(root, repo_around):
-    """F3 (QA): git_state in a .partial with an empty .git walked up to the repository
+    """git_state in a .partial with an empty .git walked up to the repository
     around it (~/Clarity is a clone) and said its commit was the .partial's. Real git."""
     from clarity_chat.logs import git_state
 
@@ -736,7 +735,7 @@ def test_a_partial_whose_git_can_t_be_read_inside_a_repository_is_refused(root, 
 
 
 def test_a_source_whose_git_can_t_be_read_inside_a_repository_isn_t_a_checkout(root, repo_around):
-    """F3 (QA): the same walk-up in vendor/llama.cpp named the enclosing commit. Real git."""
+    """The same walk-up in vendor/llama.cpp named the enclosing commit. Real git."""
     from clarity_chat.logs import git_state
 
     source(root)  # an empty .git
@@ -749,9 +748,9 @@ def test_a_source_whose_git_can_t_be_read_inside_a_repository_isn_t_a_checkout(r
 
 
 def test_git_state_answers_for_a_folder_s_own_repository_only_unless_enclosing(root, repo_around):
-    """F3: a plain folder inside a repository has no commit of its own, while client_git's
+    """A plain folder inside a repository has no commit of its own, while client_git's
     enclosing=True still finds the clone around Clarity's package folder. A `git init`
-    with nothing fetched yet is a repository of its own, so setup's .partial rule (R1)
+    with nothing fetched yet is a repository of its own, so setup's .partial rule
     still takes it as setup's. Real git; written with the fix."""
     from clarity_chat.logs import NOT_OWN_CHECKOUT, git_state
 
@@ -770,7 +769,7 @@ def test_git_state_answers_for_a_folder_s_own_repository_only_unless_enclosing(r
 
 
 def test_git_state_answers_for_its_folder_reached_in_another_letter_case(tmp_path):
-    """The sprint audit's S3: on a filesystem that ignores case (a Mac's, by default),
+    """On a filesystem that ignores case (a Mac's, by default),
     `--root ~/clarity` reaches the folder Clarity. resolve() keeps the case typed, while git
     names the folder in its own, so comparing the two paths read it as another repository
     and every start was refused. Real git; skipped where the filesystem tells case apart
@@ -792,10 +791,9 @@ def test_git_state_answers_for_its_folder_reached_in_another_letter_case(tmp_pat
 
 
 def test_client_git_finds_the_clone_around_clarity_s_package(tmp_path, monkeypatch):
-    """The sprint audit's S4: Clarity's package folder sits inside its clone, so client_git
+    """Clarity's package folder sits inside its clone, so client_git
     reads the clone around it (enclosing=True); without that every record's client.commit
-    would be None. Real git, in tmp_path (a source download of Clarity has no clone); the
-    second fix review's F2."""
+    would be None. Real git, in tmp_path (a source download of Clarity has no clone)."""
     from clarity_chat import logs
 
     (tmp_path / "made-up.txt").touch()
@@ -814,7 +812,7 @@ def test_client_git_finds_the_clone_around_clarity_s_package(tmp_path, monkeypat
 
 
 def test_git_state_reads_the_folder_with_the_env_it_s_given(root, tmp_path, monkeypatch):
-    """The whole-branch review's C2: setup passes git_state its cleared env, and git runs in
+    """Setup passes git_state its cleared env, and git runs in
     that env, not this process's. Here GIT_DIR points at another repository: git_state
     with setup's env still returns the folder's own commit, and without it, the other's.
     Real git, in tmp_path; guards, green now."""
@@ -833,12 +831,12 @@ def test_git_state_reads_the_folder_with_the_env_it_s_given(root, tmp_path, monk
     monkeypatch.setenv("GIT_DIR", str(elsewhere / ".git"))
     assert git_state(root)["commit"] == other  # the inherited env reads the other repository
     assert git_state(root, made(root).git_env())["commit"] == own
-    # git status too (the fix review's C2): this folder is clean, the other isn't
+    # git status too: this folder is clean, the other isn't
     assert git_state(root, made(root).git_env())["dirty"] is False
 
 
 def test_nothing_missing_needs_no_free_disk(root):
-    """S4: the disk check is for what's still to keep; with nothing missing it isn't made."""
+    """The disk check is for what's still to keep; with nothing missing it isn't made."""
     source(root)
     binary(root)
     state = states(root, source={"commit": pin(root), "dirty": False})
@@ -857,7 +855,7 @@ def test_the_build_lines_are_getting_started_s():
 
 
 def test_setup_refuses_without_uv(root, monkeypatch, capsys):
-    """S6: the launcher needs uv's path; without it, setup says so before anything."""
+    """The launcher needs uv's path; without it, setup says so before anything."""
     monkeypatch.delenv("UV", raising=False)
     monkeypatch.setattr(clarity_setup.shutil, "which", lambda name: None)
     monkeypatch.setattr(clarity_setup, "this_mac", lambda r: MAC)
@@ -873,7 +871,7 @@ def test_setup_refuses_without_uv(root, monkeypatch, capsys):
 
 
 def test_uv_s_path_keeps_its_link(root, monkeypatch, tmp_path):
-    """S6: absolute(), not resolve(): ~/.local/bin/uv is often a link to a versioned file,
+    """absolute(), not resolve(): ~/.local/bin/uv is often a link to a versioned file,
     which an update replaces; the launcher keeps the link."""
     from clarity_chat import cli
 
@@ -902,7 +900,7 @@ def test_uv_s_path_keeps_its_link(root, monkeypatch, tmp_path):
 
 
 def test_a_link_in_vendor_s_place_is_refused_naming_where_it_points(root, tmp_path):
-    """S7: a dangling link would be replaced by the rename; a live one is named with its
+    """A dangling link would be replaced by the rename; a live one is named with its
     target, the folder the user would look in."""
     vendor = load_server_config(root).llama_cpp_dir
     vendor.parent.mkdir(parents=True)
@@ -927,11 +925,11 @@ def test_a_link_in_vendor_s_place_is_refused_naming_where_it_points(root, tmp_pa
     )
 
 
-# --- Checkpoint 1's S8 to S11, C2, C5 and C7
+# --- setup's guards: launcher link, Desktop, partials, git status and environment, models, errors
 
 
 def test_a_dangling_link_named_clarity_command_is_left_alone(root, tmp_path):
-    """S8 (#13): a link counts as a file setup didn't write, even when it points nowhere."""
+    """A link counts as a file setup didn't write, even when it points nowhere."""
     root, state = done_root(root)
     launcher = desktop_of(root) / "Clarity.command"
     try:
@@ -945,7 +943,7 @@ def test_a_dangling_link_named_clarity_command_is_left_alone(root, tmp_path):
 
 
 def test_a_missing_desktop_is_said_and_setup_ends(root):
-    """S8 (#15): any OSError from the write is said in its own words, not only macOS's."""
+    """Any OSError from the write is said in its own words, not only macOS's."""
     root, state = done_root(root)
     says = Says()
     made(root, says=says, state=state, desktop=root / "no-such-desktop").go()
@@ -956,7 +954,7 @@ def test_a_missing_desktop_is_said_and_setup_ends(root):
 
 
 def test_a_partial_at_another_commit_isn_t_renamed(root):
-    """S9 (#3): the rename needs the pin, not only a clean tree."""
+    """The rename needs the pin, not only a clean tree."""
     state = states(root, partial={"commit": "0" * 40, "dirty": False})
     with pytest.raises(ConfigError, match="didn't check out"):
         made(root, state=state).go()
@@ -964,7 +962,7 @@ def test_a_partial_at_another_commit_isn_t_renamed(root):
 
 
 def test_a_source_whose_git_status_failed_is_refused(root):
-    """S9 (#1): git_state's dirty is None when `git status` failed; that isn't clean."""
+    """git_state's dirty is None when `git status` failed; that isn't clean."""
     source(root)
     run = FakeRunner()
     state = states(root, source={"commit": pin(root), "dirty": None, "error": "made up"})
@@ -974,7 +972,7 @@ def test_a_source_whose_git_status_failed_is_refused(root):
 
 
 def test_git_s_whole_environment(root):
-    """S10 (#5, #7): every value but PATH, not only the names."""
+    """Every value but PATH, not only the names."""
     run = FakeRunner()
     made(root, run=run, home=Path("/Users/made-up")).go()
     for argv, env in run.calls:
@@ -987,7 +985,7 @@ def test_git_s_whole_environment(root):
 
 
 def test_git_state_runs_with_git_s_cleared_environment(root):
-    """C7: the rename check reads git_state under the same environment as the fetch."""
+    """The rename check reads git_state under the same environment as the fetch."""
     state = states(root, partial={"commit": pin(root), "dirty": False})
     setup = made(root, state=state, home=Path("/Users/made-up"))
     setup.go()
@@ -995,7 +993,7 @@ def test_git_state_runs_with_git_s_cleared_environment(root):
 
 
 def test_a_model_whose_weights_are_gone_is_fetched_again(two_models):
-    """S11 (#11): its lock entry alone isn't "already done"."""
+    """Its lock entry alone isn't "already done"."""
     from tests.conftest import fake_fetch
 
     root, state = two_models
@@ -1007,7 +1005,7 @@ def test_a_model_whose_weights_are_gone_is_fetched_again(two_models):
 
 
 def test_bge_m3_keeps_at_least_its_gguf():
-    """C2: the sizes table against the lock's own figure."""
+    """The sizes table against the lock's own figure."""
     import json
 
     from tests.conftest import REPO
@@ -1017,7 +1015,7 @@ def test_bge_m3_keeps_at_least_its_gguf():
 
 
 def test_an_os_error_without_its_own_words_is_still_said(root, monkeypatch):
-    """C5: an OSError's strerror can be None; the sentence then names the error itself."""
+    """An OSError's strerror can be None; the sentence then names the error itself."""
     root, state = done_root(root)
 
     def refused(self, *args, **kwargs):
@@ -1030,7 +1028,7 @@ def test_an_os_error_without_its_own_words_is_still_said(root, monkeypatch):
     assert "Setup couldn't write Clarity.command to your Desktop (made up)." in said
 
 
-# --- A2's build step (states 10 and 11; decisions 4 and 6)
+# --- the build step
 
 
 def cmake_argvs(root: Path, cmake: str = CMAKE) -> list[list[str]]:
@@ -1070,7 +1068,7 @@ def test_a_missing_llama_server_is_built_with_getting_started_s_lines(root):
 
 def test_a_llama_server_from_another_commit_is_built_again(root):
     root, state = done_root(root)
-    setup_built(root)  # setup's own build folder (the security review's S2)
+    setup_built(root)  # setup's own build folder
     run = FakeRunner(llama_commit="0000000")
     built = run.effects["build"]
 
@@ -1088,7 +1086,7 @@ def test_a_llama_server_from_another_commit_is_built_again(root):
 def test_a_llama_server_that_can_t_run_is_built_again(root):
     """A llama-server the system can't run (OSError: a truncated file, another
     architecture's) isn't built, so setup builds it again instead of stopping with a
-    traceback (the whole-branch review's C5)."""
+    traceback."""
     root, state = done_root(root)
     setup_built(root)
     run, says = FakeRunner(), Says()
@@ -1142,7 +1140,7 @@ BUILD_CHANGER_NAMES = [
 @pytest.mark.parametrize("name", BUILD_CHANGER_NAMES)
 def test_each_name_that_can_change_a_build_is_said_and_dropped(root, monkeypatch, name):
     """Every name BUILD_CHANGERS matches (one of each prefix's) is said and kept out of
-    cmake's environment (the whole-branch review's C1)."""
+    cmake's environment."""
     for other in [k for k in os.environ if clarity_setup.BUILD_CHANGERS.fullmatch(k)]:
         monkeypatch.delenv(other)
     monkeypatch.setenv(name, "made-up")
@@ -1193,9 +1191,8 @@ def test_setup_needs_the_cmake_of_its_own_environment(root, monkeypatch, capsys,
 
 
 def test_another_platform_is_said_before_uv_or_cmake(root, monkeypatch, capsys, tmp_path):
-    """State 1's sentence comes first: on Linux, without uv or the setup group's cmake,
-    setup says it needs a Mac, not how to run it with the setup group (the whole-branch
-    review's C4)."""
+    """On Linux, without uv or the setup group's cmake,
+    setup says it needs a Mac, not how to run it with the setup group."""
     from clarity_chat import cli
 
     monkeypatch.setattr(clarity_setup, "venv_cmake", lambda: tmp_path / "no-cmake")
@@ -1208,7 +1205,7 @@ def test_another_platform_is_said_before_uv_or_cmake(root, monkeypatch, capsys, 
     )
 
 
-# --- the security review's S2, S3 and C2: setup builds into, and deletes, only what it made
+# --- Setup builds into, and deletes, only what it made
 
 
 def setup_built(root: Path) -> None:
@@ -1219,7 +1216,7 @@ def setup_built(root: Path) -> None:
 
 
 def test_the_cmake_argvs_name_server_toml_s_folder(root):
-    """S3: llama_cpp_dir's folder, not vendor/llama.cpp, whatever server.toml names."""
+    """llama_cpp_dir's folder, not vendor/llama.cpp, whatever server.toml names."""
     toml = root / "server.toml"
     text = toml.read_text(encoding="utf-8")
     toml.write_text(text.replace('"vendor/llama.cpp"', '"third_party/llama.cpp"'), encoding="utf-8")
@@ -1248,7 +1245,7 @@ def refused_build(root: Path, thing: str) -> str:
 
 @pytest.mark.parametrize("kind", ["their-build", "build-link", "source-link"])
 def test_a_build_folder_setup_didn_t_make_is_refused_and_no_cmake_runs(root, tmp_path, kind):
-    """S2: a checkout at the pin whose llama-server is stale is built again only in a build
+    """A checkout at the pin whose llama-server is stale is built again only in a build
     folder setup made (it holds clarity-build.log), and never through a link. Anything else
     is refused before the question, with Getting started's two lines, and left as it was."""
     vendor = load_server_config(root).llama_cpp_dir
@@ -1295,7 +1292,7 @@ def partial_of(root: Path) -> Path:
 
 
 def test_a_partial_that_is_a_link_is_refused_untouched(root, tmp_path):
-    """C2: a .partial setup would delete is one it made: a folder, not a link."""
+    """A .partial setup would delete is one it made: a folder, not a link."""
     partial, mine = partial_of(root), tmp_path / "mine"
     mine.mkdir()
     (mine / ".git").mkdir()
@@ -1316,7 +1313,7 @@ def test_a_partial_that_is_a_link_is_refused_untouched(root, tmp_path):
 
 
 def test_a_partial_without_git_is_refused_untouched(root):
-    """C2: one with no .git isn't a fetch setup started (git init makes .git first)."""
+    """One with no .git isn't a fetch setup started (git init makes .git first)."""
     partial = partial_of(root)
     partial.mkdir(parents=True)
     (partial / "mine.txt").write_text("made up", encoding="utf-8")
@@ -1331,7 +1328,7 @@ def test_a_partial_without_git_is_refused_untouched(root):
     assert sorted(p.name for p in partial.iterdir()) == ["mine.txt"]
 
 
-# --- the security fix review's N2, R1 and R4
+# --- a checkout through a link above it, a leftover .partial, sentences naming the folder
 
 
 def vendor_through_a_link(root: Path, elsewhere: Path) -> Path:
@@ -1346,7 +1343,7 @@ def vendor_through_a_link(root: Path, elsewhere: Path) -> Path:
 
 
 def test_a_checkout_through_a_link_above_it_isn_t_built_into(root, tmp_path):
-    """N2: vendor/ a link to a folder holding a checkout at the pin, with no build/: setup
+    """vendor/ a link to a folder holding a checkout at the pin, with no build/: setup
     builds only in a folder it reaches without a link, so it refuses and runs no cmake."""
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "llama.cpp" / ".git").mkdir(parents=True)
@@ -1361,7 +1358,7 @@ def test_a_checkout_through_a_link_above_it_isn_t_built_into(root, tmp_path):
 
 
 def test_a_built_checkout_through_a_link_above_it_is_used_as_it_is(root, tmp_path):
-    """N2: one at the pin with llama-server built at the pin is used, without building."""
+    """One at the pin with llama-server built at the pin is used, without building."""
     elsewhere = tmp_path / "elsewhere"
     (elsewhere / "llama.cpp" / ".git").mkdir(parents=True)
     vendor_through_a_link(root, elsewhere)
@@ -1374,7 +1371,7 @@ def test_a_built_checkout_through_a_link_above_it_is_used_as_it_is(root, tmp_pat
 
 
 def test_the_source_isn_t_fetched_through_a_link_above_it(root, tmp_path):
-    """N2: with vendor/ a link, the fetch would write outside the project: refused before
+    """With vendor/ a link, the fetch would write outside the project: refused before
     the question, nothing run and nothing written there."""
     elsewhere = tmp_path / "elsewhere"
     vendor = vendor_through_a_link(root, elsewhere)
@@ -1391,7 +1388,7 @@ def test_the_source_isn_t_fetched_through_a_link_above_it(root, tmp_path):
 
 
 def test_a_partial_at_another_commit_is_refused_untouched(root):
-    """R1: setup's .partial is one where `git rev-parse HEAD` fails (nothing fetched yet)
+    """Setup's .partial is one where `git rev-parse HEAD` fails (nothing fetched yet)
     or reports the pin; a checkout at another commit is someone's work, not deleted."""
     partial = partial_of(root)
     (partial / ".git").mkdir(parents=True)
@@ -1416,7 +1413,7 @@ def test_a_partial_at_another_commit_is_refused_untouched(root):
     ids=["nothing-fetched", "at-the-pin"],
 )
 def test_a_partial_with_nothing_fetched_or_at_the_pin_is_fetched_again(root, head):
-    """R1: guards, green now: what an interrupted fetch leaves is deleted and fetched over."""
+    """Guards, green now: what an interrupted fetch leaves is deleted and fetched over."""
     (partial_of(root) / ".git").mkdir(parents=True)
     head = {"commit": pin(root), "dirty": False} if head == "pin" else head
     run, says = FakeRunner(), Says()
@@ -1439,7 +1436,7 @@ def third_party(root: Path) -> Path:
 
 
 def test_the_source_s_sentences_name_server_toml_s_folder(root, tmp_path):
-    """R4: llama_cpp_dir's folder in every sentence, not vendor/llama.cpp."""
+    """llama_cpp_dir's folder in every sentence, not vendor/llama.cpp."""
     folder = third_party(root)
     (folder / ".git").mkdir(parents=True)
     state = states(root, source={"commit": "0" * 40, "dirty": False})
@@ -1471,7 +1468,7 @@ def test_the_source_s_sentences_name_server_toml_s_folder(root, tmp_path):
 
 
 def test_the_fetch_s_sentences_name_server_toml_s_folder(root):
-    """R4: the .partial deleted and the folder fetched into, as server.toml names them."""
+    """The .partial deleted and the folder fetched into, as server.toml names them."""
     folder = third_party(root)
     (folder.parent / "llama.cpp.partial" / ".git").mkdir(parents=True)
     says = Says()
@@ -1483,11 +1480,11 @@ def test_the_fetch_s_sentences_name_server_toml_s_folder(root):
     assert folder.is_dir()
 
 
-# --- the whole-branch fix review's N2
+# --- an empty build folder or .partial is setup's own
 
 
 def test_an_empty_build_folder_is_setup_s_and_built_into(root):
-    """N2: setup makes build/ before it writes clarity-build.log; a setup stopped between
+    """Setup makes build/ before it writes clarity-build.log; a setup stopped between
     the two leaves it empty, which holds nothing of anyone's, so it's built into."""
     (source(root) / "build").mkdir()
     run, says = FakeRunner(), Says()
@@ -1498,8 +1495,8 @@ def test_an_empty_build_folder_is_setup_s_and_built_into(root):
 
 
 def test_an_empty_partial_is_setup_s_and_fetched_over(root):
-    """N2: setup makes .partial before `git init`; a setup stopped between the two leaves it
-    empty, so it's deleted and fetched over, as R1's rule has it."""
+    """Setup makes .partial before `git init`; a setup stopped between the two leaves it
+    empty, so it's deleted and fetched over, as the .partial rule has it."""
     partial_of(root).mkdir(parents=True)
     run, says = FakeRunner(), Says()
     made(root, run=run, says=says).go()
@@ -1507,7 +1504,7 @@ def test_an_empty_partial_is_setup_s_and_fetched_over(root):
     assert run.of("git") == git_argvs(root)
 
 
-# --- v0.4.8 driver batch 3, could 7
+# --- server.toml rewritten after its check
 
 
 def test_server_toml_rewritten_after_its_check_is_held_to_the_required_folder(root, monkeypatch):

@@ -1,6 +1,5 @@
-"""v0.3.1's close, the server side: the final fix review
-(notes/research/reviews/v031-fix-review-final.md) and the three finders (surface, siblings,
-records, in notes/research/reviews/v031/). Made-up documents only."""
+"""Attach edge cases on the server and in the terminal: what's kept at exit, the check's cache,
+range wording, record field types, refusals, and the docs' sentences. Made-up documents only."""
 
 from __future__ import annotations
 
@@ -102,7 +101,7 @@ def test_the_check_s_cache_knows_the_waiting_attachments_names(chat):
     assert after["left_whole"] == fitted.left
 
 
-# --- fix review 2: /state has `mode` before a chat
+# --- /state has `mode` before a chat
 
 
 def test_state_has_the_same_keys_before_and_after_a_start(fetched_root, chat_tokenizer):
@@ -115,7 +114,7 @@ def test_state_has_the_same_keys_before_and_after_a_start(fetched_root, chat_tok
     assert set(before) == set(commands.run("state", "", quiet))
 
 
-# --- fix review 3, siblings S5, surface could 6: one range wording, with separators
+# --- one range wording, with separators
 
 
 def test_the_terminal_s_waiting_line_has_separators_and_the_total(chat):
@@ -137,7 +136,7 @@ def test_the_chip_and_the_thread_say_a_range_the_same_way(make):
     assert "lines 3–1,900 of 2,000" in thread
 
 
-# --- fix review 4: the page-count line in the terminal's check, and in guides.md
+# --- the page-count line in the terminal's check, and in guides.md
 
 
 def test_the_terminal_s_check_of_a_pdf_says_how_pages_are_counted(chat, tmp_path):
@@ -168,10 +167,10 @@ def test_guides_don_t_say_an_excerpt_goes_in_complete():
     assert "go in complete" not in guides_paragraph("`/attach notes.md check`")
     assert "an excerpt unless the profile sets no marker" in guides_paragraph(
         "`/attach notes.md check`"
-    )  # the final fact-check's row 40
+    )
 
 
-# --- fix review 5: Settings waits, and says why, during a file read
+# --- Settings waits, and says why, during a file read
 
 
 class HeldWorker:
@@ -203,7 +202,7 @@ def test_settings_during_a_reply_still_say_the_reply(make):
     )
 
 
-# --- fix review 6 and surface could 7: reference.md
+# --- reference.md
 
 
 def test_reference_lists_cancel_s_upload_and_reads_during_a_file_read():
@@ -213,7 +212,7 @@ def test_reference_lists_cancel_s_upload_and_reads_during_a_file_read():
     assert "while a reply is being written or replayed, or a file is read" in text
 
 
-# --- fix review 7, surface should 2: the chips carry no key
+# --- the chips carry no key
 
 
 def test_the_chips_carry_their_number_and_no_key(make):
@@ -229,7 +228,7 @@ def test_the_chips_carry_their_number_and_no_key(make):
     ]
 
 
-# --- siblings S2: the terminal gives back a message that wasn't sent
+# --- the terminal gives back a message that wasn't sent
 
 
 def test_a_message_too_long_comes_back_in_the_input(fetched_root, chat_tokenizer):
@@ -253,7 +252,7 @@ def test_a_failed_call_s_message_comes_back_escaped(fetched_root, chat_tokenizer
     assert loop.draft == "//quit is a word here"
 
 
-# --- siblings S3: the new chat's numbers are the new chat's
+# --- the new chat's numbers are the new chat's
 
 
 def test_the_new_chat_s_numbers_use_the_profile_new_would_start(chat, fetched_root, tmp_path):
@@ -269,7 +268,7 @@ def test_the_new_chat_s_numbers_use_the_profile_new_would_start(chat, fetched_ro
     assert commands.run("attach", f"{notes} check", quiet)["check"]["free"] == offered
 
 
-# --- siblings S4: the terminal names a message's attachments
+# --- the terminal names a message's attachments
 
 
 def test_history_names_a_message_s_attachments(fetched_root, chat_tokenizer, tmp_path):
@@ -297,7 +296,7 @@ def test_edit_says_what_it_keeps(fetched_root, chat_tokenizer, tmp_path):
     assert SENTENCES["keeps"].format(names="notes.md") in "".join(output)
 
 
-# --- records 2: an attachment's fields are checked for type
+# --- an attachment's fields are checked for type
 
 
 def turn(**changed):
@@ -352,7 +351,7 @@ def test_a_wrong_typed_field_is_refused_as_unreadable(changed):
         checked_attachments(turn(**changed))
 
 
-# --- records 3: an excerpt with no text is refused, never sent empty
+# --- an excerpt with no text is refused, never sent empty
 
 
 def test_an_excerpt_of_pages_with_no_text_is_refused(chat, tmp_path):
@@ -376,7 +375,7 @@ def test_the_sheet_shows_an_empty_range_s_sentence_in_the_part(make):
     assert "Pages 2 to 2 of scan.pdf have no text Clarity can read." in text
 
 
-# --- surface could 5: the detach refusal names no terminal command
+# --- the detach refusal names no terminal command
 
 
 def test_detach_s_refusal_names_no_command(chat):
@@ -386,7 +385,7 @@ def test_detach_s_refusal_names_no_command(chat):
     assert str(refused.value) == "No attachment 3 is waiting."
 
 
-# --- siblings S6 and fix review 14: two sentences into SENTENCES
+# --- two sentences into SENTENCES
 
 
 def test_stopped_counting_and_the_empty_send_with_chips_are_in_sentences(chat):
@@ -401,7 +400,7 @@ def test_stopped_counting_and_the_empty_send_with_chips_are_in_sentences(chat):
     assert "Type a message to send with {names}." in reference
 
 
-# --- siblings S7: --attach reads ~ as the home folder, as /attach does
+# --- --attach reads ~ as the home folder, as /attach does
 
 
 def test_attach_flag_expands_the_home_folder(tmp_path, monkeypatch):
@@ -416,7 +415,7 @@ def test_attach_flag_expands_the_home_folder(tmp_path, monkeypatch):
     assert found["~/notes.md"].name == "notes.md"
 
 
-# --- fix review could 10: a MemoryError is the memory refusal only under the limit
+# --- a MemoryError is the memory refusal only under the limit
 
 
 def test_a_memory_error_without_the_limit_is_a_failure(monkeypatch, capsysbinary):
@@ -447,7 +446,7 @@ def test_a_memory_error_without_the_limit_is_a_failure(monkeypatch, capsysbinary
     assert json.loads(capsysbinary.readouterr().out) == {"failed": "MemoryError"}
 
 
-# --- fix review could 11: the slow line names what stops at 120 seconds
+# --- the slow line names what stops at 120 seconds
 
 
 def test_the_slow_line_says_it_s_the_read_that_stops():
@@ -456,16 +455,16 @@ def test_the_slow_line_says_it_s_the_read_that_stops():
     )
 
 
-# --- records could 4 and 5: two sentences in reference.md
+# --- two sentences in reference.md
 
 
 def test_reference_says_tokens_aren_t_a_sum_and_a_failed_message_s_come_back():
     text = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
-    assert "so they needn't add up to what the message sent" in text  # part 2 review's S5
+    assert "so they needn't add up to what the message sent" in text
     assert "including any you removed before quitting" in text
 
 
-# --- the mutation gap: F7's web page
+# --- a web page's preview opens shown, and no new chat is offered when /new would refuse
 
 
 def test_a_web_page_s_extracted_text_opens_shown(make):
@@ -499,11 +498,11 @@ def test_no_new_chat_is_offered_when_new_would_refuse_it(chat, fetched_root, tmp
     assert (check["fits_new_chat"], check["free_new_chat"]) == (False, None)
 
 
-# --- queue item 8: the fix reviewer's confirmation and QA's findings
+# --- an excerpt with no marker, a failed edit, direction controls, and the terminal's notes
 
 
 def test_an_empty_excerpt_is_refused_without_a_marker_too(fetched_root, chat_tokenizer, tmp_path):
-    """Confirmation should 1: with `excerpt_marker = ""` the excerpt has no marker; it's
+    """With `excerpt_marker = ""` the excerpt has no marker; it's
     still an excerpt, and empty."""
     path = fetched_root / "profiles" / "chat.toml"
     path.write_text(path.read_text(encoding="utf-8") + '\nexcerpt_marker = ""\n')
@@ -517,7 +516,7 @@ def test_an_empty_excerpt_is_refused_without_a_marker_too(fetched_root, chat_tok
 
 
 def test_a_failed_edit_comes_back_as_the_edit(fetched_root, chat_tokenizer):
-    """Confirmation should 2: Enter on what comes back edits again, with the edit's
+    """Enter on what comes back edits again, with the edit's
     attachments; it never sends a new message."""
     loop, output, backend = chat_loop(fetched_root, chat_tokenizer)
     loop.start()
@@ -533,7 +532,7 @@ def text_pane(page: str) -> str:
 
 
 def test_a_text_direction_control_shows_as_a_marker_not_reversed(make):
-    """QA 1: Details' Text pane and the extracted-text preview showed "rtl: txet live"."""
+    """Details' Text pane and the extracted-text preview showed "rtl: txet live"."""
     client, _, _ = make()
     odd = "rtl: ‮evil text\n".encode()
     upload_id = upload(client, odd, "odd.md").json()["upload"]
@@ -548,7 +547,7 @@ def test_a_text_direction_control_shows_as_a_marker_not_reversed(make):
 
 
 def test_the_terminal_says_a_file_is_already_in_the_chat(fetched_root, chat_tokenizer, tmp_path):
-    """QA 3: the page's note, in the terminal; a note, not a refusal."""
+    """The page's note, in the terminal; a note, not a refusal."""
     notes = tmp_path / "notes.md"
     notes.write_bytes(NOTES)
     loop, output, _ = chat_loop(fetched_root, chat_tokenizer)
@@ -563,7 +562,7 @@ def test_the_terminal_says_a_file_is_already_in_the_chat(fetched_root, chat_toke
 
 
 def test_attach_alone_prints_the_waiting_line_once(fetched_root, chat_tokenizer, tmp_path):
-    """QA 4: its answer, and not again before the next prompt."""
+    """Its answer, and not again before the next prompt."""
     notes = tmp_path / "notes.md"
     notes.write_bytes(NOTES)
     loop, output, _ = chat_loop(fetched_root, chat_tokenizer, reads=[f"/attach {notes}", "/attach"])
@@ -572,7 +571,7 @@ def test_attach_alone_prints_the_waiting_line_once(fetched_root, chat_tokenizer,
 
 
 def test_undo_says_the_message_s_attachments_went_with_it(fetched_root, chat_tokenizer, tmp_path):
-    """QA 9."""
+    """Undo names a message's attachments, and says nothing when it had none."""
     notes = tmp_path / "notes.md"
     notes.write_bytes(NOTES)
     loop, output, _ = chat_loop(fetched_root, chat_tokenizer)

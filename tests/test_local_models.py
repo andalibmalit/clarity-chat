@@ -1,5 +1,5 @@
-"""v0.4.0 B4: your own model entries in local/models.toml, their lock entries in
-local/models.lock (decision 12). The two existing routes only.
+"""Your own model entries in local/models.toml, their lock entries in
+local/models.lock. The two existing routes only.
 
 A scratch root, downloads and the converter stubbed; made-up text only.
 """
@@ -35,7 +35,7 @@ def sha(path: Path) -> str:
 @pytest.fixture
 def mine(fetched_root, tmp_path, monkeypatch):
     """A root with tiny in the shipped models.lock (as a checkout's committed entry; a fetch
-    writes local/models.lock since v0.4.2 A10), and two entries of yours: my-tiny (convert)
+    writes local/models.lock), and two entries of yours: my-tiny (convert)
     and my-ready (gguf), with downloads and the converter stubbed."""
     root = fetched_root
     (root / LOCAL_LOCK).replace(root / "models.lock")
@@ -53,7 +53,7 @@ def mine(fetched_root, tmp_path, monkeypatch):
 
     class Converted:
         """The converter: writes the --outfile and the versions file the shim writes. Before
-        it, the converter's environment (v0.4.2 A9): `uv venv` makes its folder."""
+        it, the converter's environment: `uv venv` makes its folder."""
 
         def __init__(self, command, **kwargs):
             self.stdout = iter(())
@@ -154,9 +154,9 @@ def test_a_bad_entry_of_yours_is_refused_with_its_path(mine):
 
 
 def test_your_entry_takes_no_weights_key(mine):
-    """v0.4.1's security review, S3: the key admits one reviewed pickle, bge-m3's, in the
-    shipped models.toml. An entry of yours would point at a pickle nobody reviewed, so the
-    key isn't one of its keys, and the existing refusal names your file."""
+    """The key admits one reviewed pickle, bge-m3's, in the shipped models.toml. An entry of
+    yours would point at a pickle nobody reviewed, so the key isn't one of its keys, and the
+    existing refusal names your file."""
     (mine / LOCAL_TOML).write_text(MINE + 'weights = "pytorch_model.bin"\n', encoding="utf-8")
     with pytest.raises(
         ConfigError, match=r"local.models\.toml \[my-tiny\]: needs exactly the keys"
@@ -169,7 +169,7 @@ def test_without_local_models_toml_nothing_changes(fetched_root):
     assert set(read_lock(fetched_root)["models"]) == {"tiny"}
 
 
-# --- sentences that name one entry's files name your entry's own (S9) ----------------------
+# --- sentences that name one entry's files name your entry's own ----------------------
 
 
 def edit_local_lock(root: Path, name: str, change) -> None:
@@ -233,7 +233,7 @@ def test_a_name_in_neither_file_names_both(mine, chat_tokenizer):
     assert "isn't in models.toml or local/models.toml" in listed["error"]
 
 
-# --- the whole-branch review's should 4 (#14) and should 5 ----------------------------------
+# --- your own entry: sentences name your file, a moved name reads your lock, resume sees no change
 
 
 def chat_on_mine(root: Path, tokenizer) -> tuple[Session, Path, str]:
@@ -250,7 +250,7 @@ def chat_on_mine(root: Path, tokenizer) -> tuple[Session, Path, str]:
 
 
 def test_state_6_names_your_file_for_your_entry(mine, chat_tokenizer, monkeypatch, capsys):
-    """#14: the call's entry renamed in local/models.toml; the line names that file."""
+    """The call's entry renamed in local/models.toml; the line names that file."""
     session, log, call_id = chat_on_mine(mine, chat_tokenizer)
     session.close()
     (mine / LOCAL_TOML).write_text(MINE.replace("[my-tiny]", "[my-renamed]"), encoding="utf-8")
@@ -273,7 +273,7 @@ def test_state_6_names_your_file_for_your_entry(mine, chat_tokenizer, monkeypatc
 
 
 def test_a_name_moved_to_your_file_reads_your_lock_only(mine):
-    """#21 (decision 12): tiny is fetched into models.lock; moved to local/models.toml, its
+    """tiny is fetched into models.lock; moved to local/models.toml, its
     entry is read from local/models.lock, where it isn't."""
     (mine / LOCAL_TOML).write_text(MODELS, encoding="utf-8")
     (mine / "models.toml").write_text("", encoding="utf-8")

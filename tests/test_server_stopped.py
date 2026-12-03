@@ -1,5 +1,5 @@
 """A model server that stopped between calls: the next call says so, a status event marks
-the model stopped, and resuming the conversation starts it again (v0.2.3 item 13)."""
+the model stopped, and resuming the conversation starts it again."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def test_the_terminal_says_how_to_start_it_again(fetched_root, tiny_tokenizer):
 
 
 def test_a_server_that_stops_during_regen_n_is_reported_stopped(commands):
-    """Review: /regen N kept the failure as `stopped`, and no status event went out."""
+    """/regen N kept the failure as `stopped`, and no status event went out."""
     c, backend = commands
     c.run("say", "a", lambda e: None)
     backend.replies = [" two", " three"]
@@ -105,7 +105,7 @@ def test_a_server_that_stops_during_regen_n_is_reported_stopped(commands):
 
 
 def test_a_failed_resume_after_a_stop_still_says_stopped(commands):
-    """Review: a start that failed set the model "ready" whenever a conversation was open."""
+    """A start that failed set the model "ready" whenever a conversation was open."""
     c, backend = commands
     c.run("say", "a", lambda e: None)
     backend.stopped = True
@@ -117,7 +117,7 @@ def test_a_failed_resume_after_a_stop_still_says_stopped(commands):
 
 
 def test_a_replay_that_starts_the_server_again_leaves_it_ready(commands):
-    """Review: replay restarts a stopped server without an event."""
+    """Replay restarts a stopped server without an event."""
     c, backend = commands
     first = c.run("say", "a", lambda e: None)["call"]
     backend.stopped = True
@@ -129,7 +129,7 @@ def test_a_replay_that_starts_the_server_again_leaves_it_ready(commands):
 
 
 def test_llama_cpp_says_its_server_stopped_when_the_stream_just_ends(monkeypatch, root):
-    """Review: a stream that ends without its final chunk, from a process that exited."""
+    """A stream that ends without its final chunk, from a process that exited."""
     from tests.test_llama_cpp import fake_backend
 
     backend = fake_backend(monkeypatch, root, [{"content": "Hi", "tokens": [5]}])
@@ -140,7 +140,7 @@ def test_llama_cpp_says_its_server_stopped_when_the_stream_just_ends(monkeypatch
 
 
 def test_llama_cpp_says_its_server_stopped_when_the_connection_drops(monkeypatch, root):
-    """Final checkpoint, finding 6: the connection-error path, with the process reaped late."""
+    """The connection-error path, with the process reaped late."""
     import httpx
 
     from clarity_chat.backends import llama_cpp
@@ -162,7 +162,6 @@ def test_llama_cpp_says_its_server_stopped_when_the_connection_drops(monkeypatch
 def test_the_terminal_suggests_resume_when_regen_n_finds_the_server_stopped(
     fetched_root, tiny_tokenizer
 ):
-    """Fix review, finding 3."""
     from clarity_chat.cli import ChatLoop
 
     backend = FakeBackend([" one", " two", " three"], tokenizer=tiny_tokenizer)
@@ -177,11 +176,11 @@ def test_the_terminal_suggests_resume_when_regen_n_finds_the_server_stopped(
     assert f"/resume {session.conversation.conversation_id} starts it again." in "".join(output)
 
 
-# --- The tripwire review after C5 (findings 1 and 3)
+# --- a refused restart: the server stays stopped, the chat stays, the terminal names the log
 
 
 def test_a_llama_start_refused_before_launch_leaves_the_server_stopped(root):
-    """Finding 1: "Start the model again" after llama.cpp moved or was rebuilt: start()
+    """ "Start the model again" after llama.cpp moved or was rebuilt: start()
     replaces the exited server, then refuses before launching it. The model is stopped
     (not ready with no server), and a call says so instead of posting to nothing."""
     from clarity_chat.backends import llama_cpp
@@ -211,7 +210,7 @@ def refuse(backend, error: Exception) -> None:
 
 @pytest.mark.parametrize("kind", ["config", "backend"])
 def test_a_refused_restart_of_the_open_chat_says_stopped_and_keeps_it(commands, kind):
-    """Findings 1 and 3: /resume of the open chat after its server stopped, refused with a
+    """/resume of the open chat after its server stopped, refused with a
     ConfigError (llama.cpp moved) or a BackendError, keeps the chat with its model stopped,
     and sends status: stopped."""
     from clarity_chat.profiles import ConfigError
@@ -232,7 +231,7 @@ def test_a_refused_restart_of_the_open_chat_says_stopped_and_keeps_it(commands, 
 
 
 def test_a_replay_with_a_refused_restart_keeps_the_chat(commands):
-    """Finding 3: Details' Replay with the server stopped tries the same start once."""
+    """Details' Replay with the server stopped tries the same start once."""
     c, backend = commands
     first = c.run("say", "a", lambda e: None)["call"]
     conversation = c.session.conversation
@@ -245,7 +244,7 @@ def test_a_replay_with_a_refused_restart_keeps_the_chat(commands):
 
 
 def test_new_on_the_same_profile_with_a_refused_start_keeps_the_chat(commands):
-    """Finding 3: /new on the same profile after a crash: the same start, tried once."""
+    """/new on the same profile after a crash: the same start, tried once."""
     c, backend = commands
     c.run("say", "a", lambda e: None)
     conversation = c.session.conversation
@@ -259,7 +258,7 @@ def test_new_on_the_same_profile_with_a_refused_start_keeps_the_chat(commands):
 
 
 def test_with_no_chat_open_a_stopped_server_reads_as_no_model(fetched_root, tiny_tokenizer):
-    """A refused first start leaves a server with no process (finding 1): with no chat
+    """A refused first start leaves a server with no process: with no chat
     open there's nothing to start again, so /state says none, as before."""
     backend = FakeBackend([], tokenizer=tiny_tokenizer)
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
@@ -268,8 +267,8 @@ def test_with_no_chat_open_a_stopped_server_reads_as_no_model(fetched_root, tiny
 
 
 def test_the_terminal_names_the_log_to_resume_a_copied_chat(fetched_root, tiny_tokenizer):
-    """Finding 4: /resume takes the log file's name, which differs from the conversation
-    ID for a copied or renamed log (CP4 finding 10's sibling, in the terminal)."""
+    """/resume takes the log file's name, which differs from the conversation
+    ID for a copied or renamed log."""
     import shutil
 
     from clarity_chat.cli import ChatLoop
@@ -289,11 +288,11 @@ def test_the_terminal_names_the_log_to_resume_a_copied_chat(fetched_root, tiny_t
     assert "/resume my-copy starts it again." in "".join(output)
 
 
-# --- The whole-branch review (multi-agent, batch 1)
+# --- a missing model file, the reply at every moment, a dotted log name
 
 
 def test_a_model_file_gone_at_start_says_so_plainly(root):
-    """Finding 9: a GGUF missing at start raised FileNotFoundError, outside the handlers
+    """A GGUF missing at start raised FileNotFoundError, outside the handlers
     that keep the chat and say what to do."""
     from clarity_chat.backends import llama_cpp
     from clarity_chat.profiles import ConfigError, load_models
@@ -314,7 +313,7 @@ def test_a_model_file_gone_at_start_says_so_plainly(root):
 
 
 def test_the_reply_is_in_reply_so_far_or_the_turns_at_every_moment(commands):
-    """Finding 7: the reply's turn record cleared reply_so_far before the head moved, so an
+    """The reply's turn record cleared reply_so_far before the head moved, so an
     at-once /state in between saw the reply in neither."""
     c, _ = commands
     seen: list[dict] = []
@@ -332,7 +331,7 @@ def test_the_reply_is_in_reply_so_far_or_the_turns_at_every_moment(commands):
 
 
 def test_the_terminal_hint_works_for_a_dotted_log_name(fetched_root, tiny_tokenizer):
-    """The Opus review, SHOULD 2: the hint names the log, and /resume takes that name."""
+    """The hint names the log, and /resume takes that name."""
     import shutil
 
     from clarity_chat.cli import ChatLoop

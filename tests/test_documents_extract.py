@@ -1,4 +1,4 @@
-"""v0.3.1 A1: what Clarity reads from a file you attach. Made-up text and documents only."""
+"""What Clarity reads from a file you attach. Made-up text and documents only."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "documents"
 SAVE_AS = "Save it as PDF or as UTF-8 text and use that copy."
 
 
-SPLIT = " Use a smaller file, or split it and use the part you need."  # F11
+SPLIT = " Use a smaller file, or split it and use the part you need."
 
 
 @pytest.fixture(autouse=True)
@@ -88,7 +88,7 @@ def test_a_pdf_name_without_pdf_bytes_is_read_as_text_and_refused_if_not_utf8():
 
 
 def test_html_by_each_rule_of_version_2():
-    """Version 2 (v0.3.2's WB7): a block element ends a paragraph (a blank line), `br` a
+    """Version 2: a block element ends a paragraph (a blank line), `br` a
     line, and h1 to h6 become Markdown headings, so a saved web page gets paragraphs and
     titled parts."""
     page = (
@@ -127,7 +127,7 @@ def test_a_pdf_s_pages_and_an_image_only_page():
 
 
 def test_a_pdf_with_no_text_at_all_is_refused():
-    assert refused(make_pdf(["", ""]), "scan.pdf") == (  # fact-check row 36
+    assert refused(make_pdf(["", ""]), "scan.pdf") == (
         "scan.pdf has no text Clarity can read. Its pages may be scanned images, which "
         "Clarity doesn't read. Use a PDF app's text recognition (OCR) to add the text, then "
         "use that copy."
@@ -139,7 +139,7 @@ def test_a_pdf_with_no_text_at_all_is_refused():
     [b"%PDF-1.4\nnot a pdf at all", make_pdf(["Made-up page."])[:120], b"%PDF-" + bytes(500)],
 )
 def test_a_broken_pdf_is_refused_with_the_error_s_type(data):
-    sentence = refused(data, "broken.pdf")  # fact-check row 42: what to do
+    sentence = refused(data, "broken.pdf")  # what to do
     assert sentence.startswith("Clarity couldn't read broken.pdf (")
     assert sentence.endswith("). The file may be damaged: save a fresh copy and use that.")
 
@@ -256,7 +256,7 @@ def test_the_memory_watchdog_ends_the_child(monkeypatch):
         "child.extract = allocate\n"
         "child.main()",
     )
-    # The board's ruling 5: "1 GB", not "1024 MB".
+    # The limit is said as "1 GB", not "1024 MB".
     assert refused(b"Made-up.", "huge.pdf") == (
         "huge.pdf took more than 1 GB of memory to read." + SPLIT
     )
@@ -310,7 +310,7 @@ def test_a_file_over_64_mb_is_refused_before_it_s_read(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "fdopen", no_reading)
     with pytest.raises(DocumentRefused) as e:
         read_path(str(big))
-    assert str(e.value) == (  # fact-check row 39: 64 MiB, so the bytes too
+    assert str(e.value) == (  # 64 MiB, so the sentence gives the bytes too
         "big.bin is too big: Clarity reads files up to 64 MB (67,108,864 bytes)."
     )
 
@@ -381,7 +381,7 @@ def test_the_same_bytes_give_the_same_text_twice_and_the_second_reads_nothing(mo
 
 
 def test_every_failure_is_a_refusal_never_another_exception():
-    """M5: whatever a hostile file does to the reader, the caller gets a DocumentRefused."""
+    """Whatever a hostile file does to the reader, the caller gets a DocumentRefused."""
     real = make_pdf(["Made-up page."] * 3)
     cases = [real[:n] for n in range(9, len(real), 37)] + [real.replace(b"obj", b"jbo")]
     for data in cases:
@@ -415,13 +415,13 @@ def test_a_document_s_units_join_into_its_text():
     assert doc.text == "a\nb\nc" and doc.text_of(1, 2) + doc.text_of(3, 3) == doc.text
 
 
-# --- Checkpoint 1's findings
+# --- the reader's cache, limits, interrupts, and PDF and HTML edge cases
 
 
 @pytest.mark.parametrize("order", [("page.html", "page.txt"), ("page.txt", "page.html")])
 def test_the_same_bytes_under_another_kind_are_read_by_that_kind_s_rules(order):
-    """Must 1: the cache matched the bytes alone, so a .txt read after the same bytes as
-    .html came back with its tags stripped: what was sent depended on earlier attachments."""
+    """A .txt read after the same bytes as .html keeps its tags: the cache doesn't match on the
+    bytes alone, so what's sent doesn't depend on earlier attachments."""
     data = b"<p>Raw <b>source</b></p>\n"
     expected = {"page.html": ("html", "Raw source\n"), "page.txt": ("text", data.decode())}
     for name in order:
@@ -430,7 +430,7 @@ def test_the_same_bytes_under_another_kind_are_read_by_that_kind_s_rules(order):
 
 
 def test_the_real_child_gets_the_memory_cap_and_a_deadline_past_the_time_limit(monkeypatch):
-    """Must 2: the limits the real command sends, echoed back by a stub."""
+    """The limits the real command sends, echoed back by a stub."""
     stub(monkeypatch, "import sys; sys.stdout.write(sys.stdin.buffer.readline().decode())")
     answer = reading.run_child({"name": "x.md", "kind": "text"}, b"", None)
     assert answer["memory_cap"] == reading.MEMORY_CAP
@@ -439,7 +439,7 @@ def test_the_real_child_gets_the_memory_cap_and_a_deadline_past_the_time_limit(m
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no memory guard on Windows (v0.7.0)")
 def test_the_real_child_stops_at_its_memory_cap(monkeypatch):
-    """Must 2: the real child, at a 1 MB cap, which the interpreter alone passes. The same
+    """The real child, at a 1 MB cap, which the interpreter alone passes. The same
     refusal on Linux, where RLIMIT_AS at twice the cap fails the child's next allocation
     (a MemoryError, or a thread it can't start), and on macOS, where the watchdog sees it."""
     monkeypatch.setattr(reading, "MEMORY_CAP", 1024 * 1024)
@@ -449,7 +449,7 @@ def test_the_real_child_stops_at_its_memory_cap(monkeypatch):
 
 
 def test_memory_clarity_holds_doesn_t_count_against_the_child(monkeypatch):
-    """Should 5: on Linux a new process's peak starts at its parent's, so once Clarity had
+    """On Linux a new process's peak starts at its parent's, so once Clarity had
     held over the cap (a Transformers model), every file was refused. Here the parent holds
     300 MB, written, against a 200 MB cap, and a small file reads. Decided on Linux CI."""
     held = b"x" * (300 * 1024 * 1024)
@@ -458,7 +458,7 @@ def test_memory_clarity_holds_doesn_t_count_against_the_child(monkeypatch):
 
 
 def test_an_interrupted_wait_leaves_no_child(monkeypatch, tmp_path):
-    """Should 3: Ctrl-C in the terminal during "Reading NAME…" left the child running."""
+    """Ctrl-C in the terminal during "Reading NAME…" left the child running."""
     pidfile = tmp_path / "pid"
     stub(monkeypatch, f"import os,time; open({str(pidfile)!r},'w').write(str(os.getpid())); "
          "time.sleep(60)")  # fmt: skip
@@ -476,7 +476,7 @@ def test_an_interrupted_wait_leaves_no_child(monkeypatch, tmp_path):
 
 
 def test_a_reader_that_can_t_start_is_a_refusal(monkeypatch, tmp_path):
-    """Should 3: an OSError from starting the child came out as itself, which stops the
+    """An OSError from starting the child came out as itself, which stops the
     session on the page."""
     monkeypatch.setattr(reading, "CHILD", [str(tmp_path / "no-such-python")])
     assert refused(b"Made-up.", "notes.md").startswith("Clarity couldn't start its reader: ")
@@ -487,7 +487,7 @@ def test_a_reader_that_can_t_start_is_a_refusal(monkeypatch, tmp_path):
 def test_aes_is_refused_from_the_dictionary_with_or_without_a_provider(
     version, cryptography, monkeypatch
 ):
-    """Should 4: AES (V5, and V4 with /AESV2) is refused by Clarity's own check of the
+    """AES (V5, and V4 with /AESV2) is refused by Clarity's own check of the
     encryption dictionary. "present" stands for a crypto provider that would open it:
     pypdf's own encryption step made a no-op, so only Clarity's check can refuse."""
     import pypdf
@@ -507,21 +507,20 @@ def test_a_pdf_with_no_pages_says_so():
 
 
 def test_html_without_its_closing_head_tag_reads_its_body():
-    """Should 7: omitting </head> is valid HTML5, and skipping all of head left nothing.
+    """Omitting </head> is valid HTML5, and skipping all of head left nothing.
     Version 1 skips title instead: head holds no other text."""
     page = b"<html><head><title>Not shown</title><body><p>Body text.</p>"
     assert extract(page, "b.html").text == "Body text.\n"
 
 
 def test_html_whitespace_collapses_across_inline_tags():
-    """Should 8: the line is collapsed when it ends, not piece by piece."""
+    """The line is collapsed when it ends, not piece by piece."""
     assert extract(b"<p>Three <b> cairns</b> here</p>", "c.html").text == "Three cairns here\n"
 
 
 def test_pypdf_gets_clarity_s_root_object_recovery_limit(monkeypatch):
-    """Checkpoint 1's mutation run: not passing the limit (unbounded) survived, since only
-    a huge broken file would show it. pypdf's default today is 10,000; Clarity sets it, so
-    a moved default can't widen it."""
+    """Clarity passes pypdf its root object recovery limit, 10,000 (pypdf's default today), so a
+    moved default can't widen it. Only a huge broken file would show it missing."""
     import pypdf
 
     from clarity_chat.documents import child
@@ -538,7 +537,7 @@ def test_pypdf_gets_clarity_s_root_object_recovery_limit(monkeypatch):
     assert seen["root_object_recovery_limit"] == child.ROOT_RECOVERY_LIMIT == 10_000
 
 
-# --- the security review's should 1: every error reading a path is a refusal
+# --- every error reading a path is a refusal
 
 
 def test_a_read_that_fails_after_the_open_is_refused(tmp_path, monkeypatch):
@@ -587,7 +586,7 @@ def test_a_path_the_system_can_t_take_is_refused(path):
     assert str(e.value) == "Can't open notes.md: its path holds a character the system can't take."
 
 
-# --- the security review's should 5: names
+# --- names
 
 
 @pytest.mark.parametrize(
@@ -612,7 +611,7 @@ def test_joiners_stay_allowed(name):
 
 
 def test_a_path_s_bytes_are_read_exactly(tmp_path):
-    """The security review's could 6: on Windows, os.open without O_BINARY reads in text
+    """On Windows, os.open without O_BINARY reads in text
     mode, turning CRLF into LF and stopping at 0x1A."""
     path = tmp_path / "notes.md"
     path.write_bytes(b"a\r\nb\x1ac")
@@ -621,7 +620,7 @@ def test_a_path_s_bytes_are_read_exactly(tmp_path):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no process groups on Windows")
 def test_the_reader_runs_in_its_own_process_group(monkeypatch):
-    """The security review's could 1: in Clarity's group, a terminal's Ctrl-C reached the
+    """In Clarity's group, a terminal's Ctrl-C reached the
     child too, and the cancel read as "its reader stopped (exit -2)"."""
     stub(
         monkeypatch, "import os, json, sys; sys.stdout.write(json.dumps({'group': os.getpgid(0)}))"
@@ -632,19 +631,19 @@ def test_the_reader_runs_in_its_own_process_group(monkeypatch):
 
 
 def test_html_s_record_names_the_python_that_read_it():
-    """Fact-check, design.md's row: HTML is read with Python's own html.parser, which has
+    """HTML is read with Python's own html.parser, which has
     changed between Python releases, so the record says which one ran."""
     import platform
 
     doc = extract(b"<p>Made-up.</p>", "notes.html")
     assert doc.extractor == {
         "name": "clarity-html",
-        "version": 2,  # WB7's rules
+        "version": 2,  # version 2: block elements make paragraphs, headings make titles
         "python": platform.python_version(),
     }
 
 
-# --- CI at c6bd51a: a MemoryError under Linux's address-space limit exited 1
+# --- a MemoryError under Linux's address-space limit is the memory refusal, not exit 1
 
 
 @pytest.mark.parametrize(

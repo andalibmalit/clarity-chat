@@ -41,7 +41,8 @@ def made_up(monkeypatch, tmp_path):
     base = "https://github.com/made-up-account/clarity-chat/tree/"
     page.write_text(f'<a id="help" data-base="{base}">Help</a>\n', encoding="utf-8")
     local = tmp_path / "demo-denylist.txt"
-    local.write_text("Zorbtown\n\nQz\n", encoding="utf-8")  # the owner may type a short one
+    # a term typed in the local file may be short
+    local.write_text("Zorbtown\n\nQz\n", encoding="utf-8")
     monkeypatch.setattr(guard.getpass, "getuser", lambda: "jqpublic")
     monkeypatch.setattr(guard.socket, "gethostname", lambda: "Quill-Mac.local")
     settings = {"user.name": "Jane Q Publicson", "user.email": "jane@example.org"}
@@ -91,7 +92,8 @@ def test_a_folder_name_matches_only_as_a_path_part_and_a_local_term_anywhere(mad
     assert guard.hits("The data is in the logs, and the scripts in data-profile.", denied) == []
     assert guard.hits("Open ~/git/secretproject/notes or /Data", denied) == [FOLDER]
     assert guard.hits("ZORBTOWNish", denied) == [LOCAL_TERM]
-    assert guard.hits("aqzb", denied) == [LOCAL_TERM]  # the owner typed it: no length rule
+    # a term typed in the local file has no length rule
+    assert guard.hits("aqzb", denied) == [LOCAL_TERM]
     assert guard.hits("secretproject", denied) == []
 
 
@@ -166,8 +168,8 @@ def test_the_check_reads_a_run_s_transcript_shots_and_events(tmp_path):
 
 
 def test_the_links_to_clarity_s_own_repository_are_cut_before_matching(made_up):
-    """The account in Clarity's URLs can hold a word of the owner's name. The two exact
-    repository prefixes, with the account read from the shipped index.html, are cut and
+    """The account in Clarity's URLs can hold a word of the user's name (git's user.name). The two
+    exact repository prefixes, with the account read from the shipped index.html, are cut and
     counted; the account anywhere else still hits."""
     home, local, _, _, checkout = made_up
     page = checkout / "src" / "clarity_chat" / "web_static" / "index.html"

@@ -1,6 +1,6 @@
-"""v0.3.1's whole-branch review (notes/research/reviews/v031-whole-branch.md), the server
-side: its three musts, ruling 2 both ways (should 10), the survivors' tests (should 11) and
-an empty /say's sentence (could 17). Made-up documents only."""
+"""The attach feature's server side: Details reads a call's own prompt, the stop's offer, the
+terminal's marker lines, separators, an empty /say, a cancelled upload, /state's mode. Made-up
+documents only."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def attach(client, data=NOTES, name="notes.md", args="") -> None:
     assert "error" not in command(client, "attach", f"{upload_id} {args}".strip()).json()
 
 
-# --- must 1: Details reads a call's attachments from its own prompt, not today's path
+# --- Details reads a call's attachments from its own prompt, not today's path
 
 
 def test_a_failed_send_s_details_list_its_attachment(make):
@@ -86,7 +86,7 @@ def test_without_spans_a_call_before_any_attachment_isn_t_said_to_have_one(make,
     assert "Not listed" not in text_of(details(client, first).text)
 
 
-# --- must 2: the stop offers removing a waiting attachment only after a send
+# --- the stop offers removing a waiting attachment only after a send
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ def test_after_regen_or_edit_the_stop_offers_no_waiting_attachment(chat, how):
     assert session.conversation.pending == []
 
 
-# --- must 3: the terminal's check lines follow the profile's marker setting
+# --- the terminal's check lines follow the profile's marker setting
 
 
 def test_the_terminal_s_excerpt_line_for_a_range_that_covers_the_file(chat, tmp_path):
@@ -121,7 +121,7 @@ def test_the_terminal_s_excerpt_line_for_a_range_that_covers_the_file(chat, tmp_
     assert SENTENCES["no_marker"] not in lines
 
 
-# --- should 10: a setting as typed; every count and range end with separators
+# --- a setting as typed; every count and range end with separators
 
 
 def test_range_ends_get_separators_in_the_sheet_the_thread_and_the_chips(make):
@@ -155,7 +155,7 @@ def test_the_terminal_s_ranges_get_separators_and_its_command_stays_bare(chat, t
     assert re.search(r"/attach \S+ lines 1-\d+", str(e.value))  # a command to copy: bare
 
 
-# --- should 11: the survivors
+# --- the check's recount, Compare's bookmark, a noted card's label, big numbers, an eight-line text
 
 
 def test_a_check_counts_again_after_another_file_is_attached(chat, tmp_path):
@@ -215,7 +215,7 @@ def test_an_eight_line_text_has_no_more_lines(make):
     assert "more lines" not in text_of(sheet(client, upload=upload_id))
 
 
-# --- could 17: an empty /say has one sentence, the page's and the terminal's
+# --- an empty /say has one sentence, the page's and the terminal's
 
 
 def test_an_empty_say_says_type_a_message(make):
@@ -223,7 +223,7 @@ def test_an_empty_say_says_type_a_message(make):
     assert command(client, "say", "").json()["error"] == "Type a message to send."
 
 
-# --- should 4: a Cancel names its upload, so a read not yet started never starts
+# --- a Cancel names its upload, so a read not yet started never starts
 
 
 def test_a_cancelled_upload_is_refused_before_it_is_read(make):
@@ -236,7 +236,7 @@ def test_a_cancelled_upload_is_refused_before_it_is_read(make):
     assert command(client, "state").json()["result"]["reading"] is None
 
 
-# --- should 6: the page knows the mode without a round trip
+# --- the page knows the mode without a round trip
 
 
 def test_state_says_the_chat_s_mode(make):

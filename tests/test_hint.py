@@ -1,6 +1,6 @@
-"""v0.4.2 A8: the fetch hint names Clarity's folder (decision 14; option (a), the main
-session's ruling). run_command sets the folder once it knows the project root and clears
-it when the command ends; unset, the hint keeps its words from before."""
+"""The fetch hint names Clarity's folder. run_command sets the folder once it knows the
+project root and clears it when the command ends; unset, the hint keeps its words from
+before."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def home(tmp_path, monkeypatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() on Windows
-    # The folder is named for a POSIX shell (S12): these tests check that wording on every
+    # The folder is named for a POSIX shell: these tests check that wording on every
     # CI system; the Windows one sets win32 itself.
     monkeypatch.setattr("sys.platform", "darwin")
     return home
@@ -83,7 +83,7 @@ def test_a_command_run_sets_the_folder_and_clears_it_when_it_ends(root, monkeypa
 
 
 def test_on_windows_the_hint_keeps_its_words(home, monkeypatch):
-    """S12: "cd ~/… && uv run …" is a POSIX shell's; Windows' shells read it otherwise."""
+    """The text "cd ~/… && uv run …" is a POSIX shell's; Windows' shells read it otherwise."""
     import sys
 
     monkeypatch.setattr(sys, "platform", "win32")  # not os.name: pathlib reads that

@@ -1,4 +1,4 @@
-"""A1 (v0.3.2): the library, `local/documents/NAME/` (decisions 5, 6 and 20), and the
+"""The library, `local/documents/NAME/`, and the
 `clarity document add|list` subcommands. Each test works in its own scratch
 root, with made-up documents only."""
 
@@ -160,11 +160,11 @@ def test_a_crash_mid_add_leaves_no_folder(root, tmp_path, monkeypatch):
 
     monkeypatch.setattr(library_module, "write", crash)
     with pytest.raises(DocumentRefused, match="^Can't write notes in local/documents/: OSError."):
-        document_add(root, file(tmp_path, "notes.md", "Made-up.\n"))  # a refusal since S5
+        document_add(root, file(tmp_path, "notes.md", "Made-up.\n"))
     assert library(root) == []
 
 
-# --- names (decision 20)
+# --- names
 
 
 @pytest.mark.parametrize(
@@ -285,7 +285,7 @@ def test_list_gives_each_document_and_skips_other_folders(root, tmp_path):
     (root / "local/documents/.glossary-made-up").mkdir()
     (root / "local/documents/Not A Name").mkdir()
     (listed,) = library_documents(root)
-    assert listed.pop("added").endswith("Z")  # the manifest's time, the page's row date (C1)
+    assert listed.pop("added").endswith("Z")  # the manifest's time, the page's row date
     assert [listed] == [
         {
             "name": "glossary",
@@ -334,7 +334,7 @@ def test_the_subcommands_say_what_they_write(root, tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["documents"][0]["name"] == "glossary"
 
 
-# --- Checkpoint 1's M1: a document folder that's a link
+# --- a document folder that's a link
 
 
 @pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")

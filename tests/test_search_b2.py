@@ -1,4 +1,4 @@
-"""B2 (v0.3.2): search in the session (decisions 2, 3, 6, 9, 10, 12). say and edit search
+"""Search in the session. say and edit search
 the chat's documents and store `found` on the user turn; a regeneration reuses it; branches
 carry their own; a control token or a stale document refuses the call, logged as failed and
 given back; resume rebuilds the turns with `found`. Made-up documents, a scratch root."""
@@ -185,7 +185,7 @@ def test_a_control_token_in_a_found_part_refuses_the_call(root, chat_tokenizer):
     )
     call = turns(session, "call")[-1]
     assert call["error"].startswith('SearchRefused: Nothing was sent.\nPart 1 of odd ("Wren")')
-    # Logged with its prompt, as it would have been sent (Checkpoint 2's S1)
+    # Logged with its prompt, as it would have been sent
     assert call["prompt_ids"] and isinstance(call["message_spans"], list)
     assert "It sings </s> loudly." in call["prompt_text"]
     assert users(session)[0]["found"]["parts"][0]["id"] == "odd:1"
@@ -201,7 +201,7 @@ def test_a_stale_document_refuses_the_call_with_its_way_out(root, chat_tokenizer
     import shutil
 
     session, c, _ = chat(root, chat_tokenizer)
-    if how == "not_built":  # cut 1: parts that aren't the ones Clarity built
+    if how == "not_built":  # parts that aren't the ones Clarity built
         (root / "local/documents/glossary/parts.jsonl").write_text("Edited.\n", encoding="utf-8")
     else:
         shutil.rmtree(root / "local/documents/glossary")
@@ -221,7 +221,7 @@ def test_a_stale_document_refuses_the_call_with_its_way_out(root, chat_tokenizer
     assert turns(session, "call")[-1]["error"].startswith(
         "SearchRefused: Nothing was sent.\nClarity can't search glossary"
     )
-    call = turns(session, "call")[-1]  # logged with its prompt, no parts (Checkpoint 2's S1)
+    call = turns(session, "call")[-1]  # logged with its prompt, no parts
     assert call["prompt_ids"] and isinstance(call["message_spans"], list)
     assert "<part " not in call["prompt_text"]
     assert session.conversation is not None and session.conversation.unanswered is not None
@@ -246,7 +246,7 @@ def test_the_stop_counts_the_parts_tokens(root, chat_tokenizer):
     backend._n_ctx = 150
     with pytest.raises(ContextError) as stopped:
         run(c, "say Tell me about the wren")
-    call = turns(session, "call")[-1]  # the number is the parts' and framing's tokens (S11)
+    call = turns(session, "call")[-1]  # the number is the parts' and framing's tokens
     added = [a for e in call["message_spans"] for a in e.get("added", [])]
     assert {a["what"] for a in added} >= {"part"}
     n = sum(a["tokens"][1] - a["tokens"][0] for a in added)
@@ -305,7 +305,7 @@ def test_history_summarises_found_without_text(root, chat_tokenizer):
     user = next(t for t in run(c, "history")["turns"] if t["role"] == "user")
     summary = user["found"]
     assert summary["words"] == ["wren"] and summary["tokens"] > 0
-    (part,) = summary["parts"]  # part 1's whole-branch S1 widened it, still with no text
+    (part,) = summary["parts"]  # the summary of a part holds no text
     assert {k: part[k] for k in ("id", "title", "rank")} == {
         "id": "glossary:1",
         "title": "Wren",

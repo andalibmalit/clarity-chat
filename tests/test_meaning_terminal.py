@@ -1,10 +1,9 @@
-"""v0.4.1 B1: meaning search in the terminal and --json (the states table, T and J).
+"""Meaning search in the terminal and --json.
 
 The line after a searched message, /try's lines, /search's method and its warning when
-bge-m3 isn't fetched (O1), the progress line and `building` events while vectors are built,
-and states 5 to 7's refusals, each with a way out that works as written. FakeEmbedder
-stands in for bge-m3 (tests/fakes.py names the live test behind each behaviour). Made-up
-text only.
+bge-m3 isn't fetched, the progress line and `building` events while vectors are built, and
+the refusals, each with a way out that works as written. FakeEmbedder stands in for bge-m3
+(tests/fakes.py names the live test behind each behaviour). Made-up text only.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from tests.fakes import FakeBackend, FakeEmbedder
 from tests.test_json_chat import line, run
 from tests.test_meaning import ASKED, GLOSSARY, MEANING, profile, raised
 
-NOT_FETCHED = (  # state 5, the terminal's words
+NOT_FETCHED = (  # the terminal's words
     "Meaning search needs bge-m3, which isn't fetched. In a new terminal window, in "
     "Clarity's folder, run: uv run clarity fetch bge-m3. Then try again. Or search by words: "
     'set search_method to "words".'
@@ -67,7 +66,7 @@ def found_of(session: Session) -> dict[str, Any]:
     return found
 
 
-# --- states 2 and 3: the line after a message, and /try ------------------------------------
+# --- the line after a message, and /try ------------------------------------
 
 
 def test_the_line_after_a_message_says_what_meaning_search_added(terminal):
@@ -82,7 +81,7 @@ def test_the_line_after_a_message_says_what_meaning_search_added(terminal):
 
 
 def test_parts_that_matched_but_didn_t_fit_say_none_added(fetched_root, chat_tokenizer):
-    """The whole-branch review's #14: a budget smaller than any part."""
+    """A budget smaller than any part."""
     reading._last = None
     profile(fetched_root, "tight", MEANING + "budget = 1\n")
     library_add(fetched_root, GLOSSARY.encode(), "notes.md")
@@ -97,9 +96,8 @@ def test_parts_that_matched_but_didn_t_fit_say_none_added(fetched_root, chat_tok
 
 
 def test_a_score_is_shown_to_the_minimum_s_places_and_never_below_it():
-    """The whole-branch review's could 6 (the main session's ruling): rounded down to the
-    larger of 2 places and the minimum's own, and a part at or above the minimum never
-    reads below it."""
+    """A score rounds down to the larger of 2 places and the minimum's own, and a part at or
+    above the minimum never reads below it."""
     from clarity_chat.cli import format_found, searched_line
 
     def found(score: float, minimum: float) -> dict:
@@ -112,7 +110,7 @@ def test_a_score_is_shown_to_the_minimum_s_places_and_never_below_it():
     for score, minimum, shown in [
         (0.5521, 0.552, "0.552"),
         (0.552, 0.552, "0.552"),
-        (0.3, 0.3, "0.30"),  # the float nearest 0.3 is a little below it: still "0.30" (#20)
+        (0.3, 0.3, "0.30"),  # the float nearest 0.3 is a little below it: still "0.30"
         (0.719, 0.5, "0.71"),  # rounded down, not to nearest
         (0.5, 0.5, "0.50"),
     ]:
@@ -158,7 +156,7 @@ def test_try_lists_each_part_with_its_similarity(terminal):
         ) in shown
 
 
-# --- state 14 and O1: /search ---------------------------------------------------------------
+# --- /search ---------------------------------------------------------------
 
 
 def test_search_says_the_method(terminal):
@@ -184,7 +182,7 @@ def test_search_warns_when_bge_m3_isn_t_fetched_and_not_when_it_is(terminal):
     assert fake.made == 0 and fake.texts == []  # a file check: nothing started
 
 
-# --- state 4: the progress line and `building` events ----------------------------------------
+# --- the progress line and `building` events ----------------------------------------
 
 
 def test_the_first_search_says_it_prepares_the_document_once(terminal):
@@ -209,7 +207,7 @@ def test_json_sends_building_events(fetched_root, chat_tokenizer):
     ]
 
 
-EMBEDDER_RECORDED = (  # v0.4.4 A5, state 2: said by the terminal and a run, not the page
+EMBEDDER_RECORDED = (  # said by the terminal and a run, not the page
     "The embedding model's file's modified time changed since it was fetched; its bytes still "
     "match, so the new time is recorded in local/models.lock."
 )
@@ -219,7 +217,7 @@ def test_the_embedder_s_re_check_line_is_said_in_the_terminal_and_sent_in_json(
     terminal, fetched_root, chat_tokenizer
 ):
     loop, output, _, fake = terminal
-    fake.notice = EMBEDDER_RECORDED  # what the real start says (test_embedder, A5)
+    fake.notice = EMBEDDER_RECORDED  # what the real start says (test_embedder)
     loop.handle(ASKED)
     assert output.count(EMBEDDER_RECORDED + "\n") == 1
     fake.notice = EMBEDDER_RECORDED
@@ -228,7 +226,7 @@ def test_the_embedder_s_re_check_line_is_said_in_the_terminal_and_sent_in_json(
     assert {"event": "notice", "text": EMBEDDER_RECORDED} in events
 
 
-# --- states 5 to 7: refusals and their ways out ----------------------------------------------
+# --- refusals and their ways out ----------------------------------------------
 
 
 def test_bge_m3_not_fetched_refuses_send_with_the_fetch_and_words(terminal, chat_tokenizer):
@@ -267,9 +265,8 @@ def test_an_embedder_failure_refuses_with_the_reason_and_the_way_to_turn_search_
 def test_a_chat_whose_embedder_is_over_metal_s_limit_is_told_to_search_by_words(
     fetched_root, chat_tokenizer
 ):
-    """The chat side of the run's sentence (the whole-branch fix review's N1): in a chat,
-    the memory refusal's way out by words names the setting, as a run's does (v0.4.4,
-    advisor D6; it said "and start a new chat." before)."""
+    """The chat side of the run's sentence: in a chat, the memory refusal's way out by words
+    names the setting, as a run's does."""
     from clarity_chat.backends.llama_cpp import memory_problem
     from clarity_chat.profiles import ConfigError
     from tests.test_meaning_runs import metal
@@ -300,7 +297,7 @@ def test_a_chat_whose_embedder_is_over_metal_s_limit_is_told_to_search_by_words(
 
 
 def test_a_message_past_8192_tokens_sends_after_search_none(terminal):
-    """State 7's way out, as written: `/search none`, then the same message sends."""
+    """The way out, as written: `/search none`, then the same message sends."""
     loop, output, session, _ = terminal
     long = "word " * 8191
     refused = raised(lambda: loop.commands.run("say", long, lambda e: None))
@@ -323,7 +320,7 @@ def test_the_terminal_never_prints_a_part_s_text(terminal):
 
 
 def test_a_score_shows_for_any_minimum_and_any_number_a_log_holds():
-    """The fix review's F2: rounding past 28 digits raised instead of answering."""
+    """Rounding past 28 digits answers instead of raising."""
     from clarity_chat.commands import shown_score
 
     def said(score: float, minimum: float) -> str | Exception:

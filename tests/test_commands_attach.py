@@ -1,4 +1,4 @@
-"""B1 (v0.3.1): /attach and /detach, the same table for the terminal, --json and the page.
+"""/attach and /detach, the same table for the terminal, --json and the page.
 Made-up documents only."""
 
 from __future__ import annotations
@@ -276,7 +276,7 @@ def test_attach_queues_behind_a_command_and_cancel_stops_its_reading(chat, notes
 
 
 def test_any_error_while_reading_is_a_refusal_not_a_stopped_session(chat, notes, monkeypatch):
-    """M5: every exception from the documents package reaches the user as a refusal."""
+    """Every exception from the documents package reaches the user as a refusal."""
     session, _ = chat
 
     def broken(data, name, cancel=None, on_read=None):
@@ -297,7 +297,7 @@ def test_a_text_mode_chat_refuses_attach(chat, notes):
 
 
 def test_attach_reads_a_tilde_as_the_home_folder(chat, tmp_path, monkeypatch):
-    """The security review's could 8: `/attach ~/notes.md` said "Can't open notes.md"."""
+    """`/attach ~/notes.md` said "Can't open notes.md"."""
     session, _ = chat
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows' home for ~

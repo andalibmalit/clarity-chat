@@ -1,8 +1,8 @@
 """A model file's three facts: the architecture, width and block count steering checks a
-vector against on llama.cpp, read from the GGUF's key-value section (v0.4.7 B1).
+vector against on llama.cpp, read from the GGUF's key-value section.
 
-Every file here is made up: no model file is tracked. The real-file evidence is G7's table
-in the v0.4.7 plan and the `-m live` test on SmolLM2 in test_live.py.
+Every file here is made up: no model file is tracked. The real-file evidence is the `-m live`
+test on SmolLM2 in test_live.py.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def sentence(path, reason):
 
 @pytest.mark.parametrize(
     ("arch", "width", "blocks"),
-    [("llama", 576, 30), ("olmo2", 4096, 32), ("gemma4", 2560, 42)],  # G7's three kinds
+    [("llama", 576, 30), ("olmo2", 4096, 32), ("gemma4", 2560, 42)],  # three real models' facts
 )
 def test_each_fact_is_read_back(tmp_path, arch, width, blocks):
     path = model(tmp_path / "m.gguf", arch, width, blocks)
@@ -154,8 +154,8 @@ def test_every_truncation_is_refused(tmp_path):
 
 
 def test_sizes_after_the_first_megabyte_are_refused(tmp_path):
-    """llama.cpp's converter writes the sizes before the tokenizer's lists, so G7 found them
-    among the first 20 keys. A file that keeps them past 1 MB isn't read to the end."""
+    """llama.cpp's converter writes the sizes before the tokenizer's lists: shipped models have
+    them among the first 20 keys. A file that keeps them past 1 MB isn't read to the end."""
     tokens = [f"token {n:06}" for n in range(100_000)]  # about 2 MB
     path = model(tmp_path / "m.gguf", before=[("add_token_list", tokens)])
     got = refusal(path)

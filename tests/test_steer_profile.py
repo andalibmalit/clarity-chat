@@ -1,6 +1,6 @@
-"""O2 (v0.4.9): the maker for a chat profile, the steered profile's text and its writer, and
-the shipped `gemma-4-e4b-official` profile. Decisions 18 and 20; states 58, 67, 68 and 69's
-last line. Every root is a scratch copy of the shipped files: nothing reads local/."""
+"""The maker for a chat profile, the steered profile's text and its writer, and
+the shipped `gemma-4-e4b-official` profile. Every root is a scratch copy of the shipped
+files: nothing reads local/."""
 
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def loaded(root: Path, name: str, text: str):
 
 
 def test_the_official_profile_reads_gemma_4_e4b_s_prompt():
-    """A13. CI has no Gemma tokenizer, so the prompt IDs are compared on the Gemma tier."""
+    """CI has no Gemma tokenizer, so the prompt IDs are compared on the Gemma tier."""
     assert OFFICIAL.is_file(), "no profiles/gemma-4-e4b-official.toml"
     defaults = load_defaults(REPO)
     official = load_profile(REPO, str(OFFICIAL), defaults)
@@ -131,7 +131,7 @@ def test_the_official_profile_reads_gemma_4_e4b_s_prompt():
     assert (a.tokenizer_repo, a.tokenizer_revision) == (b.tokenizer_repo, b.tokenizer_revision)
 
 
-# --- maker_for (decision 18) -----------------------------------------------------------------
+# --- maker_for -------------------------------------------------------------------------------
 
 
 def test_the_maker_for_gemma_4_e4b_is_the_official_profile(tmp_path):
@@ -199,7 +199,7 @@ def test_a_profile_whose_prompt_differs_isnt_the_maker(tmp_path, change):
     assert refusal(lambda: find(root, "smol-chat")).startswith("No unsteered Transformers")
 
 
-# --- steered_profile_text (decision 20) ------------------------------------------------------
+# --- steered_profile_text --------------------------------------------------------------------
 
 
 def test_the_copy_is_the_target_but_for_three_changes(tmp_path):
@@ -278,7 +278,7 @@ def test_a_target_that_cant_be_copied_is_refused(tmp_path, text, reason):
     )
 
 
-# --- The writer (decision 20; states 67 and 68) ----------------------------------------------
+# --- The writer ------------------------------------------------------------------------------
 
 
 def write_profile(root: Path, name: str, text: str) -> str:
@@ -341,7 +341,7 @@ def test_the_profile_steps_line():
     )
 
 
-# --- State 69's last line ---------------------------------------------------------------------
+# --- The weights note: the shipped pairs sentence and the plain one --------------------------
 
 
 def test_the_shipped_pairs_sentence_and_the_plain_one():

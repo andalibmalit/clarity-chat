@@ -1,10 +1,10 @@
-"""The browser QA driver's session mode (v0.4.8 Q0, notes/plans/qa-driver-step-mode.md): start
-a session once, send one step per command and read that step's shot before choosing the next,
-then stop. Offline: Clarity and Chrome are fakes, and the session runs in a thread where
-`--session start` would put it in the background. The driver runs outside the sandbox, so the
-refusals and limits of step-list mode hold here too, and nothing in DIR/session/ is read
-through a link. Clarity's process is a fake too, but its output goes through the driver's own
-`clarity_ui`, which takes the link from it."""
+"""The browser QA driver's session mode: start a session once, send one step per
+command and read that step's shot before choosing the next, then stop. Offline: Clarity and
+Chrome are fakes, and the session runs in a thread where `--session start` would put it in
+the background. The driver runs outside the sandbox, so the refusals and limits of step-list
+mode hold here too, and nothing in DIR/session/ is read through a link. Clarity's process is
+a fake too, but its output goes through the driver's own `clarity_ui`, which takes the link
+from it."""
 
 from __future__ import annotations
 
@@ -237,7 +237,7 @@ def test_start_returns_once_the_page_has_loaded_and_prints_the_first_screen(worl
 
 
 def test_clarity_may_run_only_the_checkout_s_llama_cpp(world, tmp_path, monkeypatch):
-    """Driver batch 2 M1: an agent can rewrite ROOT/server.toml after the driver checks it;
+    """An agent can rewrite ROOT/server.toml after the driver checks it;
     the variable makes Clarity refuse any llama_cpp_dir but the checkout's, even one the
     agent's own environment names."""
     monkeypatch.setenv("CLARITY_REQUIRE_LLAMA_CPP_DIR", str(tmp_path))
@@ -389,7 +389,7 @@ def test_step_list_mode_still_runs_its_steps(world):
     assert not os.path.lexists(world.out / "session")
 
 
-# --- the first page, and the link's key (the v0.4.8 safety read's must 1 and 2) ----------
+# --- the first page, and the link's key ----------
 
 
 def test_the_redirect_file_is_never_loaded_even_when_overwritten(world, capsys):
@@ -462,7 +462,7 @@ def test_the_transcript_never_holds_the_key(tmp_path):
     assert text.count("#key=…") == 2
 
 
-# --- a folder swapped for a link (the v0.4.8 safety read's should 3, its stopgap) --------
+# --- a folder swapped for a link --------
 
 
 @pytest.mark.parametrize("which", ["DIR", "DIR/session"])
@@ -493,7 +493,7 @@ def test_a_dir_swapped_during_a_step_list_stops_the_run_before_the_next_step(wor
     assert code == 1
 
 
-# --- a stop signal at any point still ends cleanly (driver batch 2 coulds 1 and 2) ------
+# --- a stop signal at any point still ends cleanly ------
 
 
 @pytest.fixture
@@ -560,7 +560,7 @@ def test_a_session_stopped_by_a_signal_while_it_prepares_says_how_it_ended(
     assert ended["reason"].startswith("it stopped on an error or a signal")
 
 
-# --- a session's upper limits (the v0.4.8 safety read's should 4) ----------------------
+# --- a session's upper limits ----------------------
 
 
 def test_a_session_ends_at_its_time_limit_however_often_it_gets_steps(world, monkeypatch, capsys):
@@ -594,7 +594,7 @@ def test_a_session_ends_after_its_step_limit(world, monkeypatch, capsys):
     assert world.page.done[1:] == [("press", "Escape")] * 2
 
 
-# --- a failed start stops its session (the v0.4.8 safety read's should 5) ---------------
+# --- a failed start stops its session ---------------
 
 
 def no_first_screen(world, monkeypatch):

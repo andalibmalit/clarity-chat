@@ -1,6 +1,6 @@
-"""The Settings panel (v0.3.0 item C4a), offline.
+"""The Settings panel, offline.
 
-Values on screen are checked against /settings (data walk, V3Settings). The Transformers and
+Values on screen are checked against /settings. The Transformers and
 steered cases are checked on the panel's data from a made-up /settings result, since the
 fake backend runs llama.cpp profiles only.
 """
@@ -98,11 +98,11 @@ def test_a_changed_row_offers_one_way_back(chat):
     r = row(fragment, "temperature")
     assert '<span class="tag">chat</span>' in r
     assert 'data-set="temperature">Back to 0.6 (profile)<' in r
-    # top_k's profile value is 0, its neutral value: "Neutral (0)", the same /set top_k
-    # (Checkpoint 4, finding 20: neutral, not off; temperature 1 isn't off).
+    # top_k's profile value is 0, its neutral value, so its button says "Neutral (0)", not Off
+    # (temperature 1 is neutral too, and isn't off).
     assert 'data-set="top_k">Neutral (0)<' in row(fragment, "top_k")
     assert 'data-action="reset-all"' in fragment
-    assert len(re.findall(r'data-set="(?!ctx_size \d)', fragment)) == 2  # B3b: the presets aside
+    assert len(re.findall(r'data-set="(?!ctx_size \d)', fragment)) == 2  # the presets aside
 
 
 def test_while_a_reply_is_written_the_controls_wait_and_say_why(chat):
@@ -154,7 +154,7 @@ TRANSFORMERS = {
             "profile": {"value": 0.5, "origin": "profile"},
         },
     },
-    "label_set": {  # /settings has it since v0.4.8 S2; the panel reads it since P2
+    "label_set": {  # /settings and the panel have it since v0.4.8
         "value": None,
         "origin": "default",
         "base": {"value": None, "origin": "default"},
@@ -199,7 +199,7 @@ def test_a_steered_transformers_profile():
     )
     assert "calm.gguf" in fragment and "a3f09c21be47<" in fragment and "10 to 14" in fragment
     r = row(fragment, "steering_scale")
-    # Rule 10: "Off (0)" while the strength isn't 0, and the profile's value when changed.
+    # "Off (0)" while the strength isn't 0, and the profile's value when changed.
     assert 'data-set="steering_scale 0">Off (0)<' in r
     assert 'data-set="steering_scale">Back to 0.5 (profile)<' in r
     assert 'data-set="logprobs">Off (0)<' in row(fragment, "logprobs")
@@ -212,11 +212,11 @@ def test_a_steered_transformers_profile():
     assert SETTING_HELP["repeat_penalty"] in fragment and SETTING_HELP["logprobs"] in fragment
 
 
-# --- Checkpoint 4's findings
+# --- a random seed in the box, and the settings Transformers can't apply
 
 
 def test_a_random_seed_shows_as_random_not_an_empty_number_box(chat):
-    """Finding 4: a box of type number can't show "random"."""
+    """A box of type number can't show "random"."""
     client, _ = chat
     result(client, "set", "seed random")
     assert result(client, "settings")["settings"]["seed"]["value"] == "random"
@@ -225,7 +225,7 @@ def test_a_random_seed_shows_as_random_not_an_empty_number_box(chat):
 
 
 def test_transformers_lists_every_setting_it_cant_apply():
-    """Finding 22: the samplers entry is listed too."""
+    """The samplers entry is listed too."""
     settings = {
         **TRANSFORMERS,
         "not_applied": [
@@ -248,11 +248,11 @@ def test_transformers_lists_every_setting_it_cant_apply():
     assert "Transformers applies its processors in a fixed order" in fragment
 
 
-# --- The design walkthrough at f705bfe
+# --- the seed row's help, a row's not-applied note, and separators in amounts
 
 
 def test_the_seed_row_says_which_replies_it_seeds(chat):
-    """Finding 1: the seed set here is for the next message sent or edited; Regenerate and
+    """The seed set here is for the next message sent or edited; Regenerate and
     More replies take the next seed up (session.regen), so the row must say so."""
     client, _ = chat
     r = row(panel(client), "seed")
@@ -263,8 +263,8 @@ def test_the_seed_row_says_which_replies_it_seeds(chat):
 
 
 def test_a_row_s_not_applied_note_names_its_value_as_the_page_writes_it(chat):
-    """The whole-branch review's should 5 and mutation #17: the note under a row
-    (B3b's "Not applied: the next reply still uses X") reads its value from the note's own
+    """The note under a row
+    ("Not applied: the next reply still uses X") reads its value from the note's own
     data-in-use, not the box's; an amount of 1,000 or more gets separators, a seed stays
     plain to be copied."""
     client, _ = chat
@@ -278,7 +278,6 @@ def test_a_row_s_not_applied_note_names_its_value_as_the_page_writes_it(chat):
 
 
 def test_an_amount_gets_separators_from_1000():
-    """Mutation #17: the boundary."""
     assert web.value_words(999) == "999"
     assert web.value_words(1000) == "1,000"
     assert web.value_words(1000, "seed") == "1000"

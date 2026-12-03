@@ -1,4 +1,4 @@
-"""v0.4.1 A3: the vectors and meaning search (decisions 7 to 13, the Shapes table).
+"""The vectors and meaning search.
 
 The embedder is FakeEmbedder (tests/fakes.py), whose behaviours are gated live in
 tests/test_embed.py; the vectors file, the scorer, the order, the minimum, the record,
@@ -114,14 +114,14 @@ def vector_files(session: Session) -> list[str]:
 
 
 def rule_1(title: str | None, text: str) -> str:
-    """Decision 7's input rule, version 1, written out: the title, a blank line, the text."""
+    """The input rule, version 1, written out: the title, a blank line, the text."""
     return f"{title}\n\n{text}" if title else text
 
 
 def expected_file(session: Session, fake: FakeEmbedder) -> tuple[str, bytes]:
-    """The vectors file's name and bytes for `notes` and `fake`'s setup, from the plan's
-    decision 9: KEY is the sha256 of the build ID and the setup; one little-endian float32
-    vector per part, in part order, no header; each part's input by decision 7."""
+    """The vectors file's name and bytes for `notes` and `fake`'s setup: KEY is the sha256 of
+    the build ID and the setup; one little-endian float32 vector per part, in part order, no
+    header; each part's input as `rule_1` writes it."""
     manifest = json.loads((notes_folder(session) / "manifest.json").read_text("utf-8"))
     setup = fake.start()["setup"]
     key = hashlib.sha256(f"{manifest['build_id']}\n{setup}".encode()).hexdigest()
@@ -131,7 +131,7 @@ def expected_file(session: Session, fake: FakeEmbedder) -> tuple[str, bytes]:
     return f"vectors-{key}.f32", data
 
 
-# --- the profile keys (decision 13, state 12) ---------------------------------------------
+# --- the profile keys ---------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -195,7 +195,7 @@ def test_the_default_minimum_is_logged_as_the_default(meaning):
     assert (found.get("min_similarity"), found.get("min_similarity_origin")) == default
 
 
-# --- the vectors file (decision 9) ---------------------------------------------------------
+# --- the vectors file ---------------------------------------------------------
 
 
 def test_the_vectors_file_holds_each_part_s_vector_in_order(meaning):
@@ -204,7 +204,7 @@ def test_the_vectors_file_holds_each_part_s_vector_in_order(meaning):
     name, data = expected_file(session, fake)
     assert vector_files(session) == [name]
     assert (notes_folder(session) / name).read_bytes() == data
-    # Each part's input exactly as decision 7 says, after the message (the fix review's S2):
+    # Each part's input exactly as rule_1 writes it, after the message:
     # the fake's vectors can't tell one newline from a blank line.
     parts = [json.loads(line) for line in (notes_folder(session) / "parts.jsonl").open("rb")]
     assert fake.texts == [ASKED, *(rule_1(p["title"], p["text"]) for p in parts)]
@@ -287,7 +287,7 @@ def test_a_build_that_fails_leaves_no_file_and_the_old_one_in_place(meaning):
 
 
 def test_the_build_reports_its_progress(meaning):
-    """Through the command's events (Commands.run sets Session.on_building, B1)."""
+    """Through the command's events (Commands.run sets Session.on_building)."""
     session, c, _ = meaning
     seen: list[tuple[str, int, int]] = []
 
@@ -301,7 +301,7 @@ def test_the_build_reports_its_progress(meaning):
     assert len(seen) == 4  # read, not built: no progress
 
 
-# --- the scorer and the order (decisions 10 to 12) -----------------------------------------
+# --- the scorer and the order -----------------------------------------
 
 float32s = st.floats(width=32, allow_nan=False, allow_infinity=False)
 
@@ -336,8 +336,8 @@ def golden_vector(k: int) -> memoryview[float]:
     return packed([(((i * (k + 7)) % 97) - 48) / 97 for i in range(1024)])
 
 
-# Each score computed with Fraction from the same float32 values, then rounded once
-# (2026-11-18): the scorer gives the same bits on every 64-bit system (decision 10).
+# Each score computed with Fraction from the same float32 values, then rounded once: the
+# scorer gives the same bits on every 64-bit system.
 GOLDEN_ORDER = [
     ("golden:1", "9.758741444276973"),
     ("golden:5", "0.14443628429156447"),
@@ -369,7 +369,7 @@ def test_twenty_thousand_parts_are_scored_within_a_loose_bound():
 
 
 def test_a_part_exactly_at_the_minimum_is_added_through_a_chat(meaning):
-    """The whole-branch review's S1: the boundary on the path a chat takes. The best part's
+    """The boundary on the path a chat takes. The best part's
     exact score, written into the profile as its minimum, still matches."""
     session, c, _ = meaning
     profile(session.root, "all", MEANING.replace("0.2", "-1"))
@@ -387,8 +387,8 @@ def test_a_part_exactly_at_the_minimum_is_added_through_a_chat(meaning):
 
 
 def test_a_conversation_s_method_defaults_to_clarity_s_default(meaning):
-    """Could 2: a chat whose profile names no method searches as Clarity does by default.
-    Since v0.4.4 B1 the method is a chat's search value, from its bases, not a field."""
+    """A chat whose profile names no method searches as Clarity does by default. A chat's
+    method is its search value, from its bases, not a field."""
     import dataclasses
 
     from clarity_chat.profiles import SEARCH_METHOD, Setting
@@ -402,7 +402,7 @@ def test_a_conversation_s_method_defaults_to_clarity_s_default(meaning):
 
 
 def test_search_on_a_chat_that_searches_nothing_doesn_t_warn(meaning):
-    """Could 3 (#11): bge-m3 not fetched matters only to a chat that searches a document."""
+    """bge-m3 not fetched matters only to a chat that searches a document."""
     session, c, fake = meaning
     fake.is_fetched = False
     assert c.run("search", "none", lambda e: None).get("warnings") == []
@@ -418,7 +418,7 @@ def test_history_summarises_a_meaning_found_and_a_words_one_names_its_method(mea
         "parts",
     }  # fmt: skip
     assert summary["method"] == "meaning" and summary["documents"] == ["notes"]
-    assert set(summary["parts"][0]) == {"id", "title", "page", "rank", "score"}  # could 5
+    assert set(summary["parts"][0]) == {"id", "title", "page", "rank", "score"}
     assert summary["min_similarity"] == 0.2 == found["min_similarity"]
     assert [p["score"] for p in summary["parts"]] == [p["score"] for p in found["parts"]]
     c.run("profile", "chat", lambda e: None)
@@ -437,7 +437,7 @@ def test_state_and_search_name_the_method(meaning):
     assert c.run("search", "", lambda e: None).get("method") == "words"
 
 
-# --- 8,192 tokens (decision 8) --------------------------------------------------------------
+# --- 8,192 tokens --------------------------------------------------------------
 
 
 def test_a_message_past_8192_tokens_is_refused_and_nothing_is_sent(meaning):
@@ -462,7 +462,7 @@ def test_a_part_past_8192_tokens_refuses_the_search_naming_it(meaning):
     assert problem["ordinal"] == 1 and problem["tokens"] > 8192
 
 
-# --- resume keeps a chat's method (D4) ------------------------------------------------------
+# --- resume keeps a chat's method ------------------------------------------------------
 
 
 def resumed_method(session: Session, log: Path, edit) -> str:
@@ -513,11 +513,11 @@ def test_a_resumed_chat_with_no_search_yet_takes_the_profile_s_method(meaning):
     assert resumed_method(session, log, without_the_key) == SEARCH_METHOD
 
 
-# --- Checkpoint 1's fixes (notes/research/reviews/v041-checkpoint1.md) ---------------------
+# --- vectors files: links, write failures, per-document hashes, found fields, `document try`
 
 
 def test_a_link_named_like_the_part_file_is_never_written_through(meaning, tmp_path):
-    """M1: a document folder copied from elsewhere can hold a link named
+    """A document folder copied from elsewhere can hold a link named
     vectors-KEY.f32.part; the build replaces it, never writing into its target."""
     if os.name == "nt":
         pytest.skip("symlinks need privileges on Windows")
@@ -532,7 +532,7 @@ def test_a_link_named_like_the_part_file_is_never_written_through(meaning, tmp_p
 
 
 def test_a_vectors_write_failure_is_said_as_it_is(meaning, monkeypatch):
-    """S1: a full disk (or a read-only folder) says the write failed, not that this Python
+    """A full disk (or a read-only folder) says the write failed, not that this Python
     has no FTS5."""
     from clarity_chat.documents import vectors
 
@@ -548,7 +548,7 @@ def test_a_vectors_write_failure_is_said_as_it_is(meaning, monkeypatch):
 
 
 def test_each_document_logs_its_own_vectors_hash(meaning):
-    """S3c: two documents, each found's vectors_sha256 the hash of its own file."""
+    """Two documents, each found's vectors_sha256 the hash of its own file."""
     session, c, _ = meaning
     reading._last = None
     library_add(session.root, b"## Tides\nHow the moon pulls the sea twice a day.\n", "more.md")
@@ -582,13 +582,13 @@ def wrong_engine_key(found: dict) -> None:
         (("query", "sha256"), 7),
         (("documents", 0, "vectors_sha256"), 7),
         (("engine",), wrong_engine_key),
-        (("engine",), wrong_engine_model),  # the whole-branch review's S5
-        (("parts", 0, "score"), float("inf")),  # the fix review's F2
+        (("engine",), wrong_engine_model),
+        (("parts", 0, "score"), float("inf")),
     ],
     ids=lambda v: getattr(v, "__name__", str(v)),  # a function's name, not its address (xdist)
 )
 def test_a_meaning_found_field_of_the_wrong_type_is_refused(meaning_session, path, value):  # noqa: F811
-    """S3f: as test_search_survivors' word-search sweep, for a meaning found's own fields."""
+    """As test_search_survivors' word-search sweep, for a meaning found's own fields."""
     from tests.test_class import meaning_log, refused_by_resume_and_export
 
     def change(row: dict) -> bool:
@@ -608,7 +608,7 @@ def test_a_meaning_found_field_of_the_wrong_type_is_refused(meaning_session, pat
 
 
 def test_document_try_refuses_a_meaning_profile_and_starts_no_embedder(meaning, chat_tokenizer):
-    """Decision 17 (the fix review's S1): `clarity document try` searches by words only; on a
+    """`clarity document try` searches by words only; on a
     meaning profile it's refused before any embedder starts (one that fails if used)."""
     from tests.test_embedder import Untouchable
 
@@ -626,7 +626,7 @@ def test_document_try_refuses_a_meaning_profile_and_starts_no_embedder(meaning, 
     )
 
 
-# --- B3: meaning is the default (Q15) --------------------------------------------------------
+# --- meaning is the default search method
 
 KEYLESS = '\n[documents]\nsearch = ["notes"]\n'
 
@@ -642,7 +642,7 @@ def test_a_profile_with_no_key_searches_by_meaning_in_a_new_chat(meaning):
 
 def test_a_resumed_v0_3_2_shaped_chat_still_searches_by_words(meaning):
     """A chat whose logged profile names no method and whose last search was by words, as
-    every chat before v0.4.1: it keeps searching by words after the flip (D4), and needs no
+    every chat before v0.4.1: it keeps searching by words after the flip, and needs no
     embedder."""
     session, c, fake = meaning
     profile(session.root, "keyless", KEYLESS + 'search_method = "words"\n')

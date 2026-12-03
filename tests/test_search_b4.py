@@ -1,5 +1,5 @@
-"""B4 (v0.3.2): try a search with no model call (`/try`, `clarity document try`), and blind
-runs that search (decisions 14 and 15). Made-up documents, a scratch root."""
+"""Try a search with no model call (`/try`, `clarity document try`), and blind
+runs that search. Made-up documents, a scratch root."""
 
 from __future__ import annotations
 
@@ -132,7 +132,7 @@ def test_document_try_on_the_command_line(root, chat_tokenizer, monkeypatch, cap
     assert cli.main([*argv, "Tell me about the wren"]) == 0
     assert capsys.readouterr().out.startswith("Searched for: wren (ignored: tell, me, about, the).")
     assert cli.main([*argv, "Tell me about the wren", "--json"]) == 0
-    tried = json.loads(capsys.readouterr().out)  # {found, refused}: part 1's whole-branch S4
+    tried = json.loads(capsys.readouterr().out)  # {found, refused}
     assert tried["found"]["parts"][0]["id"] == "glossary:1" and tried["refused"] is None
 
 
