@@ -1577,7 +1577,9 @@ async function showPanel(name, params, opener) {
   } finally {
     redrawing = false;
   }
-  const twin = typing && $(typing.id);
+  // Only an edit not yet sent is kept: once sent, the redraw shows the value in use, so a
+  // refused value doesn't stay in the box to be sent again on leaving it.
+  const twin = typing && "unsent" in typing.dataset && $(typing.id);
   if (twin && twin.tagName === typing.tagName && twin.defaultValue === typing.defaultValue) {
     // The value in use hasn't changed, so the box you're typing in goes back in its new
     // copy's place, with the new copy's attributes (waiting or not) and what you typed.
@@ -1842,6 +1844,7 @@ async function replay(call, button) {
 document.addEventListener("input", (event) => {
   if (event.target.closest("#pairs")) pairsChanged();
   delete event.target.dataset.typed; // a new edit: the browser's change event sends it again
+  if (event.target.matches?.("#panel .srow input.num")) event.target.dataset.unsent = ""; // till sendRow
   const slider = event.target.closest('#panel input[type="range"]');
   if (slider) $(slider.dataset.mirror).value = slider.value; // the box follows the slider
 });
@@ -1870,6 +1873,7 @@ document.addEventListener("focusout", sendTyped);
 
 function sendRow(input) {
   const box = input.type === "range" ? $(input.dataset.mirror) : input;
+  delete box.dataset.unsent; // sent (or refused here): a redraw shows the value in use
   if (input.getAttribute("aria-disabled") === "true") {
     box.value = box.defaultValue; // it waits: back to the value in use, which a redraw keeps
     delete box.dataset.typed;

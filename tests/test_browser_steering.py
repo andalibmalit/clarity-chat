@@ -124,6 +124,7 @@ def test_a_strength_that_cant_start_is_refused_under_the_row(steered_chat, page)
         "Not applied: the next reply still uses 4.0 (profile)."
     )
     assert page.text_content(f"{ROW} .tag") == "profile"
+    assert page.input_value(f"{ROW} #set-steering_scale") == "4.0", "the box kept the refused value"
     assert scales(seen) == [4.0, 2.0, 4.0], "the old strength wasn't started again"
     page.keyboard.press("Escape")
     assert reply(page) == "steered ×4.0"
