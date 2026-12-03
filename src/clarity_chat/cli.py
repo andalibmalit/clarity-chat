@@ -31,6 +31,7 @@ from clarity_chat.commands import (
     way_out,
 )
 from clarity_chat.logs import torn_message
+from clarity_chat.models import model_heading
 from clarity_chat.profiles import (
     NAME_RULE,
     ConfigError,
@@ -492,9 +493,11 @@ def format_profiles(result: dict[str, Any]) -> str:
             *(["yours"] if p["local"] else []),
             *([] if p["fetched"] else [f"not fetched: clarity fetch {p['model']}"]),
         ]
-        about = f"  {p['name']}  {p['model_name']} on {p['backend']}"
+        heading, line = model_heading(p)
+        about = f"  {p['name']}  {heading} on {p['backend']}"
         about += f" ({', '.join(notes)})" if notes else ""
         lines.append(about + (f": {p['description']}" if p["description"] else ""))
+        lines += [f"    {line}"] if line else []
     if not lines:
         return "No profiles in profiles/ or local/profiles/."
     return "\n".join([*lines, result["not_checked"]])

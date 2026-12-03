@@ -83,6 +83,7 @@ from clarity_chat.documents import (
 from clarity_chat.export import holds
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import unreadable
+from clarity_chat.models import model_heading
 from clarity_chat.profiles import (
     CHAT_KEYS,
     NAME_RULE,
@@ -783,10 +784,10 @@ def picker_groups(profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     order; profiles that don't load last."""
     groups: dict[str | None, dict[str, Any]] = {}
     for profile in profiles:
-        group = groups.setdefault(
-            profile["model"], {"model_name": profile["model_name"], "rows": []}
-        )
-        group["rows"].append(profile)
+        if profile["model"] not in groups:
+            heading, line = model_heading(profile) if profile["model"] else (None, None)
+            groups[profile["model"]] = {"heading": heading, "line": line, "rows": []}
+        groups[profile["model"]]["rows"].append(profile)
     readable = [g for model, g in groups.items() if model is not None]
     readable.sort(key=lambda g: not any(p["fetched"] for p in g["rows"]))
     return readable + ([groups[None]] if None in groups else [])

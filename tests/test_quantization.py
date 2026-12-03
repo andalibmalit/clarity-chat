@@ -127,7 +127,7 @@ def test_a_quantized_model_is_flagged_where_a_profile_is_chosen(client):
         fragment = get_view(c, "picker")
     assert (row.get("quantization"), row.get("as_released")) == ("Q4_0", False)
     assert ">tiny · quantized (Q4_0)<" in fragment
-    heading, line = fragment.index("tiny · quantized (Q4_0)<"), fragment.index(LINE)
+    heading, line = fragment.index(">tiny · quantized (Q4_0)<"), fragment.index(f">{LINE}<")
     assert heading < line < fragment.index('data-profile="chat"')
     assert 'aria-label="tiny · quantized (Q4_0). ' + LINE + '"' in fragment
     text = format_profiles({"profiles": [row], "not_checked": "Not checked."})
@@ -160,3 +160,27 @@ def test_a_model_without_the_keys_shows_no_flag(client):
     )
     assert group in fragment
     assert LINE not in fragment and "quantized" not in fragment
+
+
+# --- the record ---
+
+
+@pytest.mark.parametrize(
+    ("keys", "logged"),
+    [
+        (QUANTIZED, {"quantization": "Q4_0"}),
+        (AS_RELEASED, {"quantization": "MXFP4", "as_released": True}),
+        ("", {}),
+    ],
+    ids=["quantized", "as released", "neither"],
+)
+def test_a_call_logs_the_keys_its_model_entry_has(root, tiny_tokenizer, keys, logged):
+    (root / "models.toml").write_text(GGUF_TINY + keys, encoding="utf-8")
+    fake_fetch(root)
+    backend = FakeBackend(tokenizer=tiny_tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    session.new_conversation("text")
+    record = session.say("Hello").record
+    session.close()
+    model = record["model"]
+    assert {k: model[k] for k in ("quantization", "as_released") if k in model} == logged

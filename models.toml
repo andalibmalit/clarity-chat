@@ -14,6 +14,11 @@
 #                    as a pickle. The converter loads it with torch's restricted loader.
 # weights_sha256:    with `weights`: the file's sha256, checked before the converter
 #                    loads it. A mismatch stops the fetch.
+# quantization:      gguf route, optional: the file's own name for its weights' format,
+#                    such as "Q4_0". The picker and `clarity profiles` flag the model with
+#                    it, and every call logs it. Clarity doesn't read it from the file.
+# as_released = true: with `quantization`: the file is in the format its maker released,
+#                    so it isn't flagged as differing from the official weights.
 # Revisions are full commit hashes, so a name always means the same files.
 
 [smollm2-135m-instruct]
@@ -67,6 +72,7 @@ repo = "ggml-org/gemma-4-E4B-it-GGUF"
 revision = "8903cb408c7df39cde2ed15fac397e6d7be92951"
 file = "gemma-4-E4B-it-Q4_0.gguf"
 sha256 = "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"
+quantization = "Q4_0"
 tokenizer_repo = "google/gemma-4-E4B-it"
 tokenizer_revision = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"
 

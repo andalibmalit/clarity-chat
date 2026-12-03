@@ -1073,6 +1073,8 @@ class ModelEntry:
     sha256: str | None = None  # gguf route
     weights: str | None = None  # convert route: "pytorch_model.bin"
     weights_sha256: str | None = None  # with weights
+    quantization: str | None = None  # gguf route: the file's own name for its weights' format
+    as_released: bool | None = None  # with quantization: the format its maker released
 
     def to_json(self) -> dict:
         return {k: v for k, v in self.__dict__.items() if v is not None}
@@ -1142,7 +1144,8 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
                 raise ConfigError(
                     f'{where}: weights can only be "pytorch_model.bin", got {entry["weights"]!r}.'
                 )
-        if set(entry) != keys:
+        check_quantization(entry, route, where)
+        if set(entry) - {"quantization", "as_released"} != keys:
             raise ConfigError(f"{where}: needs exactly the keys {sorted(keys)}.")
         for key in ("repo", "tokenizer_repo"):
             if not isinstance(entry[key], str):
@@ -1154,6 +1157,27 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
                 raise ConfigError(f"{where}: {key} must be 64 lowercase hex characters.")
         models[name] = ModelEntry(name=name, **entry)
     return models
+
+
+def check_quantization(entry: dict, route: str, where: str) -> None:
+    """A gguf entry may say how its file's weights are stored, as a statement: the file
+    itself isn't read for it."""
+    if "quantization" not in entry and "as_released" not in entry:
+        return
+    if route != "gguf":
+        raise ConfigError(
+            f'{where}: quantization and as_released are for a "gguf" entry: a converted model '
+            "is bf16, and official weights are as published."
+        )
+    if "quantization" not in entry:
+        raise ConfigError(f"{where}: as_released needs quantization beside it.")
+    value = entry["quantization"]
+    one_line = isinstance(value, str) and value.strip() and "\n" not in value
+    if not one_line or entry.get("as_released", True) is not True:
+        raise ConfigError(
+            f'{where}: quantization must be one line of text, such as "Q4_0", and '
+            "as_released can only be true."
+        )
 
 
 # --- server.toml ------------------------------------------------------------------------

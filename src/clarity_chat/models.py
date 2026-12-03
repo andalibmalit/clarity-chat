@@ -205,6 +205,8 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
                 "steered": False,
                 "local": local,
                 "fetched": False,
+                "quantization": None,
+                "as_released": False,
                 "error": None,
             }
             try:
@@ -239,9 +241,25 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
                     "description": profile.description,
                     "steered": profile.steering is not None,
                     "fetched": fetched,
+                    "quantization": model.quantization,
+                    "as_released": bool(model.as_released),
                 }
             )
     return out
+
+
+WEIGHTS_DIFFER = "Its weights differ from the official release."
+
+
+def model_heading(row: dict[str, Any]) -> tuple[str, str | None]:
+    """A /profiles row's model as a person choosing should see it: its name, with its file's
+    format when its entry gives one, and a line under it when the weights aren't as released."""
+    name, quantization = row["model_name"], row.get("quantization")
+    if quantization is None:
+        return name, None
+    if row.get("as_released"):
+        return f"{name} · {quantization}, as released", None
+    return f"{name} · quantized ({quantization})", WEIGHTS_DIFFER
 
 
 def official_only(name: str) -> str:

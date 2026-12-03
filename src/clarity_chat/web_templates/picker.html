@@ -6,9 +6,10 @@
 {% endif %}{% set heading = "Start a new chat with" if in_chat else "Choose a profile to start" %}<div class="menu pickmenu" id="picker-menu" role="menu" aria-label="{{ heading }}"{% if nothing_fetched %} aria-describedby="picker-none"{% endif %} hidden>
 <div class="mhead{% if not in_chat %} big{% endif %}">{{ heading }}</div>
 {% if nothing_fetched %}<p class="pnote" id="picker-none">No model is on this computer yet, so none of these can start. Pick one to see how to fetch its model.</p>
-{% endif %}{% for group in groups %}<div role="group" aria-label="{{ group.model_name or "Profiles that don't load" }}">
-<div class="grp" aria-hidden="true">{{ group.model_name or "Profiles that don't load" }}</div>
-{% for p in group.rows %}<button type="button" class="mi{% if not p.fetched %} nf{% endif %}{% if p.error %} err{% endif %}" role="menuitemradio" aria-checked="{{ 'true' if p.name == current else 'false' }}"{% if p.name == current %} aria-current="true"{% endif %} data-profile="{{ p.name }}"><span class="t"><span class="pname">{{ p.name }}{% if p.steered %}<span class="stag">steered</span>{% endif %}{% if p.local %}<span class="stag">yours</span>{% endif %}</span><span class="d2">{% if p.error %}! {% endif %}{{ line(p) }}</span></span>{% if p.name == current %}<span class="r chk" aria-hidden="true">✓</span>{% endif %}</button>
+{% endif %}{% for group in groups %}<div role="group" aria-label="{{ group.heading or "Profiles that don't load" }}{% if group.line %}. {{ group.line }}{% endif %}">
+<div class="grp" aria-hidden="true">{{ group.heading or "Profiles that don't load" }}</div>
+{% if group.line %}<p class="pnote" aria-hidden="true">{{ group.line }}</p>
+{% endif %}{% for p in group.rows %}<button type="button" class="mi{% if not p.fetched %} nf{% endif %}{% if p.error %} err{% endif %}" role="menuitemradio" aria-checked="{{ 'true' if p.name == current else 'false' }}"{% if p.name == current %} aria-current="true"{% endif %} data-profile="{{ p.name }}"><span class="t"><span class="pname">{{ p.name }}{% if p.steered %}<span class="stag">steered</span>{% endif %}{% if p.local %}<span class="stag">yours</span>{% endif %}</span><span class="d2">{% if p.error %}! {% endif %}{{ line(p) }}</span></span>{% if p.name == current %}<span class="r chk" aria-hidden="true">✓</span>{% endif %}</button>
 {% endfor %}</div>
 {% endfor %}{% if in_chat %}<p class="note3">Your current chat stays as it is.</p>
 {% endif %}</div>
