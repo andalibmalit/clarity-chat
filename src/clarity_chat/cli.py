@@ -431,6 +431,11 @@ def format_compare(result: dict[str, Any]) -> str:
             )
         elif pair["prefix"]:
             where = f"agree until one stops, at token {pair['first_different_token']}"
+        elif pair["first_different_char"] is None:  # equal answers on a thinking model
+            where = (
+                f"part at token {pair['first_different_token']}, "
+                "outside the reasoning and the answer"
+            )
         else:
             where = (
                 f"part at token {pair['first_different_token']} "

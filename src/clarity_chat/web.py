@@ -1199,7 +1199,11 @@ def pair_note(pair: dict[str, Any]) -> str | None:
         return "the same text"
     if pair.get("reasoning_differs"):
         return "These replies' reasoning differs."
-    return "the same until the shorter one ends" if pair["prefix"] else None
+    if pair["prefix"]:
+        return "the same until the shorter one ends"
+    if pair["first_different_char"] is None:  # equal answers on a thinking model
+        return "parts outside the reasoning and the answer"
+    return None
 
 
 STOPS = {"cancelled": "stopped by you", "limit": "stopped at the token limit"}
