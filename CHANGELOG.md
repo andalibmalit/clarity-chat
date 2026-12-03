@@ -8,6 +8,8 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-02
+
 ### Added
 - `clarity vector make` reads a plain list of pairs: `[[pair]]` tables, each with a message, and a system message and an opening if you want them. Each is text, or a table with a positive and a negative side, so a pair's sides can differ in the message or the opening too. A pair without a system message uses the profile's. The record says `"form": "list"`.
 - `/pairs` lists the pairs files in `local/pairs/` and the profiles a make can use. `/pairs NAME` checks one file as `make` would, and `/pairs NAME PROFILE` shows each prompt as that profile would send it. It reads by name, never through a link, and changes nothing. `/profiles` gives each profile's `mode`.
@@ -471,7 +473,8 @@ The first release.
 - Models at a pinned commit: converted from the official weights, or a ready-made GGUF checked by sha256.
 - A llama-server that Clarity starts and checks itself, and a Transformers backend for the same weights.
 
-[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.8...HEAD
+[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.9...HEAD
+[0.4.9]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.5...v0.4.6

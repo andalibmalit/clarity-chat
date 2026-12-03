@@ -7,7 +7,7 @@ This tutorial takes you from nothing to a first chat. On a Mac with Apple silico
 On a Mac with Apple silicon and 16 GB of memory or more, paste this into Terminal:
 
 ```
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.4.8/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.4.9/install.sh | sh
 ```
 
 In order, it:
@@ -25,7 +25,7 @@ The models go in the Hugging Face cache (`~/.cache/huggingface`, unless your she
 To read the script before it runs, download it, read it, then run it:
 
 ```
-curl --proto '=https' --tlsv1.2 -fsSL -o install.sh https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.4.8/install.sh
+curl --proto '=https' --tlsv1.2 -fsSL -o install.sh https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.4.9/install.sh
 sh install.sh
 ```
 
@@ -55,7 +55,7 @@ You need:
 - About 2 GB of disk for llama.cpp, SmolLM2 and the converter's own Python environment. The OLMo 3 models used later take about 58 GB more, and the Llama 3.1 8B models about 64 GB. Gemma 4 E4B's official weights, which `clarity vector make` reads, take a 16.0 GB download, with no converted file beside it.
 - A GPU that llama.cpp supports. `server.toml` puts every layer on the GPU, and Clarity stops if the model lands on the CPU instead. To run on the CPU, set `n-gpu-layers = 0` in `server.toml`.
 
-Clarity's live tests have run on Apple Silicon (Metal), and CI runs the SmolLM2 live tests on a Linux CPU build. Its offline tests run on macOS and Linux. Windows is off the roadmap for now.
+Clarity's live tests have run on Apple Silicon (Metal), and CI runs the SmolLM2 live tests on a Linux CPU build. Its offline tests run on macOS and Linux. Native Windows comes with v0.7.0; until then, run Clarity under WSL2, as on Linux.
 
 ## Install Clarity and build llama.cpp
 

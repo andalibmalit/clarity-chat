@@ -340,7 +340,7 @@ Left out from the start: tools or agents; metrics or LLM judges; multi-user feat
 Also left out:
 - Running two chat models side by side. Two 7B models in bf16 need about 29 GB, more than a 32 GB laptop can spare.
 - Speculative decoding and LoRA, which `server.toml` refuses. It refuses the control-vector flags too: only a profile's `[steering]` table adds them, as only Clarity adds `--model`.
-- Windows, which is off the roadmap for now (2026-11-26); CI stopped testing it then. Live tests on Linux beyond one CI job. Offline CI covers macOS and Linux, and CI runs the SmolLM2 live tier on a Linux CPU build; every other live test has run on macOS (Metal) only.
+- Native Windows until v0.7.0. CI stopped testing it on 2026-11-26 and tests it again from v0.7.0. Live tests on Linux beyond one CI job. Offline CI covers macOS and Linux, and CI runs the SmolLM2 live tier on a Linux CPU build; every other live test has run on macOS (Metal) only.
 
 ## Changed decisions
 
@@ -349,6 +349,7 @@ When a choice above changes, the old one, the new one and the reason go here, ne
 | Date | Was | Now | Why |
 |---|---|---|---|
 | 2026-12-01 | Clarity wrote no profile: a steered profile was yours to write from a make's lines. | One click (`/steer`) writes a steered copy of the target as `local/profiles/NAME-TARGET.toml`, and never replaces a file. | The owner's one-click ruling: a description should be one command from a steered chat. The copy is the target's file with three changes, and Clarity loads it back and compares it with the target before anything is made. |
+| 2026-11-30 | Windows was off the roadmap, and CI ran on Linux and macOS only. | Native Windows comes back in v0.7.0, between v0.6.0 (Linux) and 0.8.0. Windows CI returns as that release's first item. | The maintainer decided to support Windows after all. CI waits for v0.7.0 because commits since 2026-11-26 are untested on Windows, and one break is known: llama.cpp steering's path rule refuses every Windows path, because of the drive letter's colon. A Windows job added now would fail every push until that release fixes it. |
 | 2026-11-28 | The page's message box sent any text as a message. | It refuses a message whose first word is `/` and a command's name, and says where that control is; `//` sends one slash. | `/mark LABEL` typed there went to the model with no warning (2026-11-26). |
 | 2026-11-27 | Steering ran on the Transformers backend only; llama.cpp's control-vector route stayed refused. | A profile's `[steering]` vector also steers llama.cpp: Clarity starts llama-server with it and checks the start. | A setup install runs llama.cpp, and the owner agreed to steer it. llama-server takes the same file, and a measured check found its block N is Transformers' block N. The cost: Clarity checks the start, not each reply. |
 | 2026-11-26 | Every model the Transformers backend runs was a converted one, with its GGUF beside it. | `route = "safetensors"` fetches a model's official weights alone, for the Transformers backend. | llama.cpp pins its converter to transformers 4.57.6, which can't read Gemma 4's tokenizer config; a Gemma vector is made on the official weights; and the owner chose the route over moving the pin. |

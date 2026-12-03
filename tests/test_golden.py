@@ -113,9 +113,10 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
     assert record["render"] is None or record["render"]["identical"], record["render"]
     turn = session.say("One more made-up message.").turn
     assert turn is not None and turn.text == " More."
-    # Resume keeps the chat's last strength: v0.2.2's log ends at 0, v0.4.7's at 2.0.
+    # Resume keeps the chat's last strength: v0.2.2's log ends at 0, v0.4.7's at 2.0, and
+    # v0.4.9's at its profile's 1.0.
     sent = backend.calls[-1]["steering"]
-    assert (sent and sent.scale) == (2.0 if golden.stem == "v0.4.7" else None)
+    assert (sent and sent.scale) == {"v0.4.7": 2.0, "v0.4.9": 1.0}.get(golden.stem)
 
 
 def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
@@ -476,3 +477,35 @@ def test_the_guide_s_lines_print_the_set_each_mark_in_the_v0_4_8_log_was_made_un
     call = next(r for r in read_records(GOLDEN / "v0.4.8.jsonl") if r["type"] == "call")
     out = capsys.readouterr().out
     assert out == f"{call['call_id']} calm {TONE}\n{call['call_id']} landed {TONE}\n"
+
+
+def test_the_v0_4_9_golden_log_holds_the_profile_steer_writes():
+    """v0.4.9's /steer writes a steered copy of the target profile and opens a chat on it.
+    The log holds that copy as written: the target's file with its description naming the
+    vector, the pairs file and the maker, steering_scale 1.0 under [settings], and a
+    [steering] table at the middle block. Its call is steered with that vector, and the
+    replay is identical."""
+    rows = list(read_records(GOLDEN / "v0.4.9.jsonl"))
+    profile = rows[0]["profile"]
+    assert profile["path"] == "/project/local/profiles/brief-chat.toml"
+    digest = hashlib.sha256(MADE.read_bytes()).hexdigest()
+    assert profile["toml"] == (
+        'description = "Steered by local/vectors/brief-hf-chat.gguf, made from '
+        'local/pairs/brief.toml on hf-chat: Plain replies against ornate ones."\n'
+        'backend = "llama.cpp"\nmodel = "tiny"\nmode = "chat"\nsystem = "Be brief."\n\n'
+        "[settings]\nsteering_scale = 1.0\nmax_tokens = 16\nseed = 42\n\n"
+        f'[steering]\nfile = "local/vectors/brief-hf-chat.gguf"\nsha256 = "{digest}"\n'
+        "layers = [15]\n"
+    )
+    call = next(r for r in rows if r["type"] == "call")
+    assert call["request"]["steering"] == {
+        "file": "local/vectors/brief-hf-chat.gguf",
+        "sha256": digest,
+        "scale": 1.0,
+        "layers": [15],
+    }
+    assert call["settings"]["steering_scale"] == {"value": 1.0, "origin": "profile"}
+    assert call["checks"]["steering_start"]["ok"]
+    assert [r["type"] for r in rows if r["type"] in ("mark", "note")] == ["mark", "note"]
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["identical"] and replay["call_id"] == call["call_id"]

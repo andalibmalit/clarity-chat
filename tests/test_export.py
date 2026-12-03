@@ -191,8 +191,9 @@ def test_older_calls_get_derived_spans_or_a_reason(make, golden, tmp_path):
     header, rows = read_export(Path(export_log(session, log)["path"]))
     assert rows
     steered = {g["conditions"]["steering"] != "none" for g in header["conditions"]}
-    both = golden.stem in {"v0.2.2", "v0.4.5"}  # v0.4.7's calls are all steered
-    assert steered == ({True, False} if both else {True} if golden.stem == "v0.4.7" else {False})
+    both = golden.stem in {"v0.2.2", "v0.4.5"}  # v0.4.7's and v0.4.9's calls are all steered
+    all_steered = golden.stem in {"v0.4.7", "v0.4.9"}
+    assert steered == ({True, False} if both else {True} if all_steered else {False})
     for row in rows:
         # "none" for every call logged before steering existed
         assert row["steering"] == (calls[row["call_id"]]["request"].get("steering") or "none")
