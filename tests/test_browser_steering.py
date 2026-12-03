@@ -446,10 +446,13 @@ def test_typing_more_after_a_redraw_then_leaving_starts_the_model_once(steered_c
     assert scales(seen) == [4.0, 2.5]
 
 
-def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat, page, monkeypatch):
+def test_a_box_focused_during_a_reply_is_selected_whole_when_it_ends(
+    steered_chat, page, monkeypatch
+):
     """As a person does it: send a message; while the reply is written, click the strength
-    box, which waits, and select its value with the keyboard; the reply ends with a failed
-    check on its facts line; type 2 and press Enter. 2.0 is sent, not 24.0."""
+    box, which waits; the reply ends with a failed check on its facts line, and the box's
+    whole value is selected, whatever was selected in it before; type 2 and press Enter. 2.0
+    is sent, not 24.0. The Cmd+A below is what a person would do; the outcome doesn't need it."""
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     open_settings(page)
