@@ -1216,15 +1216,14 @@ class LlamaCppBackend:
             "ok": timings.get("cache_n") == 0,
             "cache_n": timings.get("cache_n"),
         }
-        # /props was checked at start. Nothing can change a running server's model or context
-        # (server.toml allows no router flags and no --props), and its key keeps other
-        # clients out, so what's left to check is that the process is still the one started.
+        # The process is still the one started, and /props still reports its context size.
         # The reply is complete: a failure here is a failed check, never a lost reply.
         proc = self.server.proc
         exit_code = proc.poll() if proc is not None else "never started"
         checks["server_running"] = {"ok": exit_code is None}
         if exit_code is not None:
             checks["server_running"]["exit_code"] = exit_code
+        checks["n_ctx"] = self.check_n_ctx(running=exit_code is None)
         if "prompt" not in final:  # the session compares a reported prompt with its own
             checks["prompt_echo"] = {"ok": False, "server": None}
         if banned:  # the reply and the list are in the same record, so only ok is logged
@@ -1255,6 +1254,23 @@ class LlamaCppBackend:
             flags=flags,
             checks=checks,
         )
+
+    def check_n_ctx(self, running: bool) -> dict[str, Any]:
+        """The context size /props reports, against the one the server was started with. A
+        server that has stopped isn't asked; one that can't answer fails with the reason."""
+        assert self.server is not None
+        check: dict[str, Any] = {"ok": False, "asked": self.server.config.ctx_size, "server": None}
+        if not running:
+            return check
+        try:
+            props = self.server.get_props()
+        except (httpx.HTTPError, ValueError, KeyboardInterrupt) as e:
+            return {**check, "error": str(e) or type(e).__name__}
+        settings = props.get("default_generation_settings") if isinstance(props, dict) else None
+        n_ctx = settings.get("n_ctx") if isinstance(settings, dict) else None
+        if n_ctx is None:
+            return {**check, "error": "/props holds no n_ctx"}
+        return {**check, "ok": n_ctx == check["asked"], "server": n_ctx}
 
     def close(self) -> None:
         if self.server:

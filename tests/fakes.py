@@ -247,6 +247,7 @@ class FakeBackend:
         }
         checks["no_cache_reuse"] = {"ok": True, "cache_n": 0}
         checks["server_running"] = {"ok": True}
+        checks["n_ctx"] = {"ok": True, "asked": self.n_ctx, "server": self.n_ctx}
         response = {
             "content": reply,
             "has_new_line": "\n" in reply,

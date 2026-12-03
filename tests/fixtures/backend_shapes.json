@@ -154,6 +154,11 @@
   },
   "eos": {
    "checks": {
+    "n_ctx": [
+     "asked",
+     "ok",
+     "server"
+    ],
     "no_cache_reuse": [
      "cache_n",
      "ok"
@@ -403,6 +408,11 @@
   },
   "limit": {
    "checks": {
+    "n_ctx": [
+     "asked",
+     "ok",
+     "server"
+    ],
     "no_cache_reuse": [
      "cache_n",
      "ok"
@@ -654,6 +664,11 @@
   },
   "word": {
    "checks": {
+    "n_ctx": [
+     "asked",
+     "ok",
+     "server"
+    ],
     "no_cache_reuse": [
      "cache_n",
      "ok"

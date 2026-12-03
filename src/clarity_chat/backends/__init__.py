@@ -74,6 +74,13 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
             "the server started again."
         ),
     ),
+    "n_ctx": (
+        "After the call, /props reports the context size the server was started with.",
+        (
+            "After the call, /props reported another context size or none, or couldn’t be read. "
+            "The reply is complete."
+        ),
+    ),
     "suppress_tokens": (
         (
             "llama.cpp only, on a model file that bans tokens (tokenizer.ggml.suppress_tokens):"

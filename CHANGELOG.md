@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Fixed
 - The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. The reference lists the ten fields llama-server doesn't report.
+- Each llama.cpp call checks the server's context size again. After the reply, Clarity reads `/props` and logs the `n_ctx` check: the size the server was started with and the one it reports. A different size, none, or a `/props` that can't be read fails it, and the reply is kept.
 
 ## [0.4.9] - 2026-12-02
 
