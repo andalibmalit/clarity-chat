@@ -299,3 +299,132 @@ def test_during_a_reply_strength_waits_and_a_change_applies_after_it(
     assert scales(seen) == [4.0, 2.0]
     page.keyboard.press("Escape")
     assert reply(page, "Again") == "steered ×2.0"
+
+
+# --- a box across a redraw: what's selected, Escape, and the typed mark ---
+
+
+def held_reply(monkeypatch) -> threading.Event:
+    """Hold the next reply before its first token until the returned gate is set."""
+    gate = threading.Event()
+    stream = llama_cpp.httpx.stream
+
+    def held(*args, **kwargs):  # the reply waits here until the test lets it go
+        gate.wait(30)
+        return stream(*args, **kwargs)
+
+    monkeypatch.setattr(llama_cpp.httpx, "stream", held)
+    return gate
+
+
+def select_the_strength(page) -> None:
+    page.click(f"{ROW} #set-steering_scale")
+    page.evaluate("document.getElementById('set-steering_scale').select()")
+
+
+def enter_sends(page, seen) -> None:
+    page.keyboard.press("Enter")
+    until(page, lambda: len(scales(seen)) > 1, what="a /set from Enter")
+    settled(page)
+
+
+def test_a_selection_made_before_a_redraw_is_typed_over_after_it(steered_chat, page):
+    """You select the strength, a redraw lands before you type, and you type 2: it replaces
+    what you selected, as with no redraw between, so 2.0 is sent, not 24.0."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    select_the_strength(page)
+    redraw_the_panel(page)
+    page.keyboard.type("2")
+    assert page.input_value(f"{ROW} #set-steering_scale") == "2", "the redraw lost the selection"
+    enter_sends(page, seen)
+    assert scales(seen) == [4.0, 2.0]
+
+
+def test_a_selection_made_before_a_reply_is_typed_over_after_it(steered_chat, page, monkeypatch):
+    """The same with a reply between: its start and its end redraw the panel, and the box
+    you'd selected in still holds the selection when the reply is done."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    gate = held_reply(monkeypatch)
+    try:
+        select_the_strength(page)
+        page.evaluate("() => { clarity.command('say', 'Hi'); }")
+        page.wait_for_selector("#panel .waits")
+    finally:
+        gate.set()
+    page.wait_for_selector("#panel .waits", state="detached", timeout=20_000)
+    page.wait_for_selector(FACTS)
+    settled(page)
+    assert page.evaluate("document.activeElement.id") == "set-steering_scale"
+    page.keyboard.type("2")
+    assert page.input_value(f"{ROW} #set-steering_scale") == "2", "the redraw lost the selection"
+    enter_sends(page, seen)
+    assert scales(seen) == [4.0, 2.0]
+
+
+def test_escape_on_a_kept_box_that_waits_raises_no_page_error(steered_chat, page, monkeypatch):
+    """You type a strength, a reply starts and the box waits, and Escape closes Settings:
+    nothing is sent, and the page raises no error."""
+    redirect, seen = steered_chat
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    gate = held_reply(monkeypatch)
+    try:
+        type_over_the_strength(page, "2")
+        page.evaluate("() => { clarity.command('say', 'Hi'); }")
+        page.wait_for_selector("#panel .waits")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#panel", state="hidden")
+    finally:
+        gate.set()
+    page.wait_for_selector(FACTS)
+    settled(page)
+    assert errors == []
+    assert scales(seen) == [4.0]
+
+
+def test_a_character_typed_and_deleted_after_a_redraw_still_sends_on_enter(steered_chat, page):
+    """You type 2, a redraw lands, you type 5 and delete it, and press Enter: 2.0 is sent,
+    once. (Firefox and WebKit send no change event for a value that came back.)"""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    type_over_the_strength(page, "2")
+    redraw_the_panel(page)
+    page.keyboard.type("5")
+    page.keyboard.press("Backspace")
+    enter_sends(page, seen)
+    assert scales(seen) == [4.0, 2.0]
+
+
+def test_a_click_on_the_message_box_after_a_redraw_sends_what_you_typed(steered_chat, page):
+    """Leaving a kept box sends what you'd typed, as Enter does."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    type_over_the_strength(page, "2")
+    redraw_the_panel(page)
+    page.click("#message")
+    until(page, lambda: len(scales(seen)) > 1, what="a /set from leaving the box")
+    settled(page)
+    assert scales(seen) == [4.0, 2.0]
+
+
+def test_typing_more_after_a_redraw_then_leaving_starts_the_model_once(steered_chat, page):
+    """You type 2, a redraw lands, you type .5 and click away: 2.5 is sent once, though the
+    browser's change event and the page's own send could each have sent it."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    type_over_the_strength(page, "2")
+    redraw_the_panel(page)
+    page.keyboard.type(".5")
+    page.click("#panel-title")
+    until(page, lambda: len(scales(seen)) > 1, what="a /set from leaving the box")
+    settled(page)
+    assert scales(seen) == [4.0, 2.5]
