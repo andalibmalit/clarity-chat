@@ -1,0 +1,20 @@
+# gpt-oss-20b through its own chat template. The template always writes a system message
+# of its own: the identity line (the template argument model_identity, by default "You are
+# ChatGPT, a large language model trained by OpenAI."), its knowledge cutoff, today's date
+# and the reasoning effort. A system message of yours goes into a second message, under
+# "developer". The model reasons, then answers; no setting turns the reasoning off.
+description = "gpt-oss-20b, OpenAI's open-weight reasoning model, in chat format; its template writes its own system message and puts yours in a second, developer message"
+backend = "llama.cpp"
+model = "gpt-oss-20b"
+mode = "chat"
+# The template's own default, written here so every call logs it. Also "low" or "high".
+template_kwargs = { reasoning_effort = "medium" }
+
+[settings]
+# OpenAI's recommended sampling (the openai/gpt-oss README): temperature 1.0 and top_p 1.0.
+# The model's generation_config.json holds no sampler values, so use_recommended would add
+# nothing. Every other sampler is off, as in defaults.toml.
+temperature = 1.0
+top_p = 1.0
+# Room for the reasoning and the answer.
+max_tokens = 4096
