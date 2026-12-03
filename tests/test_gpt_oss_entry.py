@@ -1,0 +1,92 @@
+"""gpt-oss-20b's entry in models.toml and the two thinking profiles, as shipped: gpt-oss
+on llama.cpp, and Gemma 4 E4B with thinking on. Offline: nothing here fetches or loads a
+model."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+
+import pytest
+
+from clarity_chat.models import write_lock_entry
+from clarity_chat.profiles import ConfigError, load_defaults, load_profile, read_models
+from clarity_chat.session import Session
+from tests.conftest import MODELS, REPO
+
+GPT_OSS = "gpt-oss-20b"
+THINK = "gemma-4-e4b-think"
+
+
+def shipped_profile(name: str):
+    path = REPO / "profiles" / f"{name}.toml"
+    assert path.is_file(), f"no profiles/{name}.toml"
+    return load_profile(REPO, name, load_defaults(REPO))
+
+
+def test_the_gpt_oss_entry_is_the_official_gguf_at_its_pins():
+    model = read_models(REPO / "models.toml").get(GPT_OSS)
+    assert model is not None, "no gpt-oss-20b in models.toml"
+    assert model.to_json() == {
+        "name": GPT_OSS,
+        "route": "gguf",
+        "repo": "ggml-org/gpt-oss-20b-GGUF",
+        "revision": "41e8a94d15d62070b36cf4553a0250717ecf46b8",
+        "file": "gpt-oss-20b-MXFP4.gguf",
+        "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+        "quantization": "MXFP4",
+        "as_released": True,
+        "tokenizer_repo": "openai/gpt-oss-20b",
+        "tokenizer_revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+    }
+
+
+def test_the_gpt_oss_profile_holds_the_model_s_recommended_sampling():
+    """OpenAI's recommended temperature and top_p are written in the profile:
+    generation_config.json has none, so use_recommended would add nothing."""
+    profile = shipped_profile(GPT_OSS)
+    assert (profile.backend, profile.model, profile.mode) == ("llama.cpp", GPT_OSS, "chat")
+    assert not profile.use_recommended
+    assert profile.template_kwargs == {"reasoning_effort": "medium"}
+    assert profile.raw_settings == {"temperature": 1.0, "top_p": 1.0, "max_tokens": 4096}
+    assert "developer" in (profile.description or "")
+
+
+def test_the_thinking_gemma_profile_is_gemma_s_with_thinking_on():
+    plain, think = shipped_profile("gemma-4-e4b"), shipped_profile(THINK)
+    assert think.template_kwargs == {"enable_thinking": True}
+    assert think.raw_settings == {**plain.raw_settings, "max_tokens": 4096}
+    same = ("backend", "model", "mode", "use_recommended", "system", "steering")
+    assert [getattr(think, k) for k in same] == [getattr(plain, k) for k in same]
+
+
+def test_a_transformers_profile_on_gpt_oss_is_refused(root):
+    """No Transformers entry ships for gpt-oss: its GGUF is all there is."""
+    text = (REPO / "models.toml").read_text(encoding="utf-8")
+    found = re.search(r"^\[gpt-oss-20b\]\n.*?(?=^\[|\Z)", text, re.M | re.S)
+    assert found, "no [gpt-oss-20b] in models.toml"
+    (root / "models.toml").write_text(MODELS + "\n" + found.group(0), encoding="utf-8")
+    model = read_models(root / "models.toml")[GPT_OSS]
+    weights = root / "models" / GPT_OSS / model.file
+    weights.parent.mkdir(parents=True)
+    weights.write_bytes(b"GGUF fake weights")
+    gguf = {"path": weights.relative_to(root).as_posix(), "size": 17, "sha256": model.sha256}
+    write_lock_entry(root, GPT_OSS, {**model.to_json(), "gguf": gguf})
+    (root / "profiles" / "hf.toml").write_text(
+        f'backend = "transformers"\nmodel = "{GPT_OSS}"\nmode = "chat"\n', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError) as refused:
+        Session(root).prepare("hf")
+    assert str(refused.value) == (
+        "gpt-oss-20b was fetched as a ready-made GGUF; the Transformers backend needs the "
+        'official weights (route = "convert" or "safetensors").'
+    )
+
+
+def test_the_two_new_tiers_are_markers_and_off_by_default():
+    options = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]
+    options = options["pytest"]["ini_options"]
+    named = {line.split(":")[0] for line in options["markers"]}
+    for tier in ("gptoss", "gemma"):
+        assert tier in named, tier
+        assert f"not {tier}" in options["addopts"], tier
