@@ -1737,9 +1737,10 @@ async function setting(args, row = null, box = null) {
     openPicker("first");
     return;
   }
-  if (answer.error && row && !$("panel").hidden) {
+  if (answer.error && row && panelOf && panelOf.name === "settings" && !panelOpening) {
     // The model's restart redrew the panel meanwhile: the refusal goes under the row now.
-    // (Closed, as Escape on a box sends it, the panel has no row to show it: a notice does.)
+    // (With Settings closed, as Escape on a box closes it, or another view open or on its
+    // way, as Details clicked from the box, no row shows it: a notice does.)
     const live = $("panel").querySelector(`.srow[data-setting="${row.dataset.setting}"]`) || row;
     refuseRow(live, live === row ? box : null, sentence);
     return;
