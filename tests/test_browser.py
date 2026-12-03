@@ -1002,6 +1002,24 @@ def test_a_value_refused_as_settings_closes_shows_as_a_notice(clarity, page):
     )
 
 
+def test_a_value_refused_as_details_opens_shows_as_a_notice(clarity, page):
+    """Leaving the box for a reply's Details sends the value; the panel shows Details by the
+    time the refusal comes back, so it has no row for it, and it shows above the message box."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    open_settings(page)
+    page.fill("#set-top_p", "1.5")
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel:not([hidden]) .sec")
+    # The refusal has come back: as a notice, or held for the Settings row.
+    page.wait_for_function("document.querySelector('#notice [role=alert]') || clarity.rowRefused")
+    assert page.locator("#notice [role=alert]").all_text_contents() == [
+        "! top_p must be a number from 0 to 1, got 1.5."
+    ]
+
+
 def test_settings_wait_while_a_reply_is_written(clarity, page):
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
