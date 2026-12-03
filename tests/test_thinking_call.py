@@ -486,6 +486,24 @@ def test_compare_says_the_reasoning_differs_and_cuts_nothing(fetched_root, gemma
     assert format_compare(result).count("These replies' reasoning differs.") == 1
 
 
+def test_compare_says_where_equal_answers_part(fetched_root, gemma_tokenizer):
+    """Same reasoning, same answer, different IDs after the answer: no cut, and a line that
+    says where they part."""
+    from clarity_chat.cli import format_compare
+    from clarity_chat.web import pair_note
+
+    result, pair = same_seed_pair(
+        fetched_root,
+        gemma_tokenizer,
+        "<|channel>thought\nSame.<channel|>Same answer.<|tool_call>call:x{}<tool_call|>",
+        "<|channel>thought\nSame.<channel|>Same answer.<|tool_call>call:y{}<tool_call|>",
+    )
+    token = pair["first_different_token"]
+    assert (pair["first_different_char"], pair["prefix"]) == (None, False)
+    assert pair_note(pair) == "parts outside the reasoning and the answer"
+    assert f"part at token {token}, outside the reasoning and the answer." in format_compare(result)
+
+
 def test_compare_on_a_model_with_no_format_gives_today_s_pair(fetched_root, chat_tokenizer):
     _, pair = same_seed_pair(fetched_root, chat_tokenizer, "Abcdefgh.", "AbcdeXgh.")
     assert set(pair) == {
