@@ -34,6 +34,8 @@ from tests.test_json_chat import line, run
 from tests.test_maker_render import hf_root, pairs_file
 from tests.test_maker_render import profile as maker_profile
 from tests.test_maker_render import session_for as maker_session
+from tests.test_thinking_call import HARMONY_REPLY
+from tests.test_thinking_prompt import real
 from tests.test_web import ORIGIN, PORT, SECRET, command
 
 SRC = REPO / "src"
@@ -460,3 +462,17 @@ def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     _, rows = read_export(Path(export_log(dated, log)["path"]))
     assert len(rows) == 1
     assert REFUSED in refusal(lambda: dated.say("More"))
+
+
+def test_gpt_oss_s_own_template_takes_the_pinned_date(fetched_root, tmp_path, clock):
+    """The shipped template, which writes "Current date:" into its own system message."""
+    tokenizer = real(tmp_path, "gpt-oss-20b")
+    session = session_on(fetched_root, tokenizer, [HARMONY_REPLY])
+    assert REFUSED in refusal(lambda: session.new_conversation("chat"))
+    write(fetched_root, "pinned", PIN + CHAT_TOML)
+    start(session, "pinned")
+    record = session.say("Hi").record
+    assert "Current date: 2026-11-30" in record["prompt_text"]
+    assert record["template"].get("date") == "2026-11-30"
+    assert isinstance(record["message_spans"], list), record["message_spans"]
+    assert clock == []

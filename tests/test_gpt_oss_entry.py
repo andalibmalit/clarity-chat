@@ -10,7 +10,7 @@ import tomllib
 import pytest
 
 from clarity_chat.models import write_lock_entry
-from clarity_chat.profiles import ConfigError, load_defaults, load_profile, read_models
+from clarity_chat.profiles import ConfigError, is_date, load_defaults, load_profile, read_models
 from clarity_chat.session import Session
 from tests.conftest import MODELS, REPO
 
@@ -48,6 +48,7 @@ def test_the_gpt_oss_profile_holds_the_model_s_recommended_sampling():
     assert (profile.backend, profile.model, profile.mode) == ("llama.cpp", GPT_OSS, "chat")
     assert not profile.use_recommended
     assert profile.template_kwargs == {"reasoning_effort": "medium"}
+    assert is_date(profile.template_date), profile.template_date  # its template writes one
     assert profile.raw_settings == {"temperature": 1.0, "top_p": 1.0, "max_tokens": 4096}
     assert "developer" in (profile.description or "")
 
