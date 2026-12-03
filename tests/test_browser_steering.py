@@ -14,6 +14,7 @@ Run with `uv run pytest -m browser`.
 
 from __future__ import annotations
 
+import json
 import threading
 
 import pytest
@@ -24,7 +25,7 @@ from clarity_chat.session import Session
 from tests.fake_llama import fake_llama, startup
 from tests.test_browser import chat_on, say, served, settled, until
 from tests.test_browser_attach import browser_type_launch_args  # noqa: F401
-from tests.test_steering import steer_root, steered
+from tests.test_steering import sha, steer_root, steered
 from tests.test_steering_chat import backend_on, scales
 from tests.test_steering_llama_cpp import model_like
 
@@ -92,6 +93,21 @@ def test_a_new_strength_starts_the_model_again_and_the_reply_says_it(steered_cha
     page.keyboard.press("Escape")
     assert reply(page, "Again") == "steered ×2.0"
     assert scales(seen) == [4.0, 2.0]  # the reply started nothing
+
+
+def test_a_reply_steered_with_a_vector_made_on_another_model_says_so(steered_chat, root, page):
+    redirect, _ = steered_chat
+    vector = root / "local" / "vectors" / "calm.gguf"
+    record = {  # the parts of a make's record Clarity reads, naming a model that isn't `tiny`
+        "vector": {"sha256": sha(vector.read_bytes())},
+        "backend": {"backend": "transformers", "model": {"name": "maker-model"}},
+    }
+    vector.with_suffix(".json").write_text(json.dumps(record), encoding="utf-8")
+    chat_on(page, redirect, "steered")
+    assert reply(page) == "steered ×4.0"
+    assert page.locator(f"{FACTS} p.warn").all_text_contents() == [
+        "! steered with a vector made on maker-model, not on this model's weights"
+    ]
 
 
 def test_off_starts_the_model_with_no_vector_and_the_reply_says_not_steered(steered_chat, page):
