@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import math
+import re
 import threading
 from types import SimpleNamespace
 
@@ -11,7 +13,7 @@ import pytest
 from clarity_chat.commands import Commands
 from clarity_chat.profiles import ConfigError, load_defaults, load_profile
 from clarity_chat.session import Session
-from tests.conftest import TEXT_PROFILE
+from tests.conftest import REPO, TEXT_PROFILE
 from tests.fakes import FakeBackend
 
 VOCAB = 258  # the tiny tokenizer: 256 bytes, <s> and </s>
@@ -21,13 +23,49 @@ def test_logprobs_on_a_llama_cpp_profile_is_refused_at_load(root):
     (root / "profiles" / "p.toml").write_text(
         TEXT_PROFILE.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
     )
-    with pytest.raises(ConfigError, match="Transformers backend for now"):
+    with pytest.raises(ConfigError, match="on the Transformers backend only"):
         load_profile(root, "p", load_defaults(root))
     hf = TEXT_PROFILE.replace('backend = "llama.cpp"', 'backend = "transformers"')
     (root / "profiles" / "hf.toml").write_text(
         hf.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
     )
     assert load_profile(root, "hf", load_defaults(root)).settings["logprobs"].value == 5
+
+
+def test_the_refusal_says_what_is_true_now_and_names_no_release(root):
+    (root / "profiles" / "p.toml").write_text(
+        TEXT_PROFILE.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
+    )
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "p", load_defaults(root))
+    assert str(refused.value) == (
+        f"{root / 'profiles' / 'p.toml'}: logprobs is 5, but token probabilities run on the "
+        "Transformers backend only."
+    )
+
+
+# "come in v0.4.0", "until v0.7.0": a promise that outlives its release.
+PROMISE = re.compile(r"\b(?:comes?|coming|arrives?|until)\s+(?:in\s+)?v\d", re.IGNORECASE)
+
+
+def product_text() -> list[tuple[str, str]]:
+    """Every sentence Clarity can show: its source's strings, its page templates and scripts."""
+    src = REPO / "src" / "clarity_chat"
+    out = []
+    for path in sorted(src.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                out.append((str(path.relative_to(REPO)), node.value))
+    for folder in ("web_templates", "web_static"):
+        for path in sorted((src / folder).rglob("*")):
+            if path.suffix in {".html", ".js", ".css"}:
+                out.append((str(path.relative_to(REPO)), path.read_text(encoding="utf-8")))
+    return out
+
+
+def test_no_product_sentence_promises_a_release():
+    found = [(path, m.group(0)) for path, text in product_text() for m in PROMISE.finditer(text)]
+    assert found == []
 
 
 @pytest.mark.parametrize("value", ["-1", "21", "2.5"])
@@ -49,7 +87,7 @@ def commands(fetched_root, tiny_tokenizer):
 
 
 def test_set_logprobs_on_a_llama_cpp_profile_is_refused(commands):
-    with pytest.raises(ConfigError, match="Transformers backend for now"):
+    with pytest.raises(ConfigError, match="on the Transformers backend only"):
         commands.run("set", "logprobs 5", lambda e: None)
     commands.run("set", "logprobs 0", lambda e: None)  # off is fine everywhere
 

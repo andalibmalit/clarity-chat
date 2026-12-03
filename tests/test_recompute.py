@@ -4,6 +4,7 @@ how far the logged probabilities move when recomputed."""
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -197,7 +198,9 @@ def test_a_call_without_probabilities_gets_the_facts_and_a_reason(tmp_path, logp
 def test_a_llama_cpp_call_isnt_told_to_turn_probabilities_on(tmp_path):
     llama = {"backend": "llama.cpp", "weights": {"repo": "org/tiny"}, "end_tokens": [7]}
     report = check(write_export(tmp_path / "e.jsonl", [call("c1", None)], llama), stand_in())
-    assert "/set" not in report.calls[0]["why"] and "llama.cpp" in report.calls[0]["why"]
+    why = report.calls[0]["why"]
+    assert "/set" not in why and "llama.cpp" in why
+    assert "Transformers" in why and not re.search(r"v\d", why)
 
 
 def test_the_report_gives_numbers_not_verdicts(tmp_path):

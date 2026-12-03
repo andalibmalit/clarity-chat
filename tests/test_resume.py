@@ -337,7 +337,7 @@ def test_resume_refuses_logprobs_on_a_llama_cpp_conversation(new_session):
          "chat_settings": {"logprobs": 5}}
     )  # fmt: skip
     resumed, backend = new_session()
-    with pytest.raises(ConfigError, match="Transformers backend for now"):
+    with pytest.raises(ConfigError, match="on the Transformers backend only"):
         resumed.resume(session.conversation.log.path)
     assert backend.ctx_sizes == []
 
