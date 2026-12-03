@@ -1014,7 +1014,14 @@ def test_a_value_refused_as_details_opens_shows_as_a_notice(clarity, page):
     page.click(".reply.last [data-action=details]")
     page.wait_for_selector("#panel:not([hidden]) .sec")
     # The refusal has come back: as a notice, or held for the Settings row.
-    page.wait_for_function("document.querySelector('#notice [role=alert]') || clarity.rowRefused")
+    # Polled from here: the page's CSP forbids wait_for_function's string once it polls.
+    until(
+        page,
+        lambda: page.evaluate(
+            "!!(document.querySelector('#notice [role=alert]') || clarity.rowRefused)"
+        ),
+        what="the refusal came back",
+    )
     assert page.locator("#notice [role=alert]").all_text_contents() == [
         "! top_p must be a number from 0 to 1, got 1.5."
     ]
@@ -1547,7 +1554,11 @@ def test_a_toolbar_is_one_tab_stop_with_arrow_keys_inside(clarity, page):
     page.wait_for_selector("#stop:not([hidden])")
     assert focused(page) == "stop"
     page.wait_for_selector(".reply.last [data-action=replies]:has-text('Replies 2')")
-    page.wait_for_function("document.activeElement.dataset.action === 'regen'")
+    until(
+        page,
+        lambda: page.evaluate("document.activeElement.dataset.action") == "regen",
+        what="focus back on Regenerate",
+    )
     assert page.text_content("#finished") == "Reply finished"  # for screen readers only
     assert page.text_content("#writing-status") == ""
 
