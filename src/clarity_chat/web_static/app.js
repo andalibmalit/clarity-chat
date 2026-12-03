@@ -1585,6 +1585,7 @@ async function showPanel(name, params, opener) {
     // copy's place, with the new copy's attributes (waiting or not) and what you typed.
     for (const attr of [...typing.attributes]) if (!twin.hasAttribute(attr.name)) typing.removeAttribute(attr.name);
     for (const attr of [...twin.attributes]) typing.setAttribute(attr.name, attr.value);
+    typing.dataset.unsent = ""; // still unsent, so the next redraw keeps it too
     twin.replaceWith(typing);
     // The swap used up the browser's change event for what you typed, so Enter or leaving
     // the box would send nothing: marked, the page sends it then (sendTyped).
