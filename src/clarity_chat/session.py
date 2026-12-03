@@ -14,6 +14,7 @@ import json
 import os
 import secrets
 import threading
+import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -156,12 +157,18 @@ NO_ANSWER = (
 OnText = Callable[[str, str | None], None]
 
 
+def reply_format(tokenizer: Tokenizer, chat: bool) -> thinking.Format | None:
+    """The reply's thinking format: the tokenizer's, in chat mode only. A text-mode reply
+    continues the document, so it stays whole, and the control-token check flags markers."""
+    return thinking.format_of(tokenizer) if chat else None
+
+
 def streamer(
-    on_text: OnText, tokenizer: Tokenizer, backend: Backend
+    on_text: OnText, tokenizer: Tokenizer, backend: Backend, chat: bool
 ) -> tuple[Callable[[str, list[int]], None], Callable[[], None]]:
-    """What the backend streams to, and what to call when it's done: on a model with a
-    thinking format, each piece goes to `on_text` by its IDs' part (`thinking.Stream`)."""
-    fmt = thinking.format_of(tokenizer)
+    """What the backend streams to, and what to call when it's done: with a thinking format
+    (`reply_format`), each piece goes to `on_text` by its IDs' part (`thinking.Stream`)."""
+    fmt = reply_format(tokenizer, chat)
     stream = thinking.Stream(fmt, tokenizer, backend.texts_by_id) if fmt else None
 
     def show(pairs: Iterable[tuple[str | None, str]]) -> None:
@@ -2266,7 +2273,8 @@ class Session:
                     flags=["cancelled"],
                 )
             else:
-                pieces = streamer(on_text, self.tokenizer, self.backend) if on_text else None
+                chat = profile.mode == "chat"  # text mode: the reply stays whole
+                pieces = streamer(on_text, self.tokenizer, self.backend, chat) if on_text else None
                 result = self.backend.complete(
                     prompt.ids,
                     values,
@@ -2310,7 +2318,8 @@ class Session:
             )
         if prompt.special_in_content:
             record["flags"].append("special_tokens_in_content")
-        answer, reasoning = self._check_output(prompt.ids, result, server_prompt, record)
+        chat = profile.mode == "chat"
+        answer, reasoning = self._check_output(prompt.ids, result, server_prompt, record, chat)
         if reasoning is not None and not answer.strip() and result.stop_type != "cancelled":
             warnings.append(NO_ANSWER[result.stop_type == "limit"])
         record["warnings"] = warnings
@@ -2350,6 +2359,7 @@ class Session:
         result: Result,
         server_prompt: str | None,
         record: dict[str, Any],
+        chat: bool,
         tokenizer: Tokenizer | None = None,
     ) -> tuple[str, str | None]:
         """Checks that need the tokenizer: the server's decoding of the prompt, and whether
@@ -2365,7 +2375,7 @@ class Session:
             if not ok:
                 checks["prompt_echo"].update(server=server_prompt, client=expected)
                 flags.append("check_failed:prompt_echo")
-        fmt, ids = thinking.format_of(tokenizer), result.token_ids
+        fmt, ids = reply_format(tokenizer, chat), result.token_ids
         if fmt is None:
             answer, reasoning, spans = result.text, None, []
             end = ids[-1:] if result.stop_type == "eos" else []  # the end token isn't one
@@ -2520,7 +2530,8 @@ class Session:
         if result.stop_type == "cancelled":
             raise ConfigError("Replay stopped: nothing was compared or logged.")
         fields, server_prompt = result_fields(result)
-        self._check_output(call["prompt_ids"], result, server_prompt, fields, tokenizer)
+        chat = tomllib.loads(call["profile"]["toml"])["mode"] == "chat"
+        self._check_output(call["prompt_ids"], result, server_prompt, fields, chat, tokenizer)
         now_server = self.backend.server_record
         logged_facts = facts_from_call(call, server)
         now_facts = self._facts_now(model, entry)

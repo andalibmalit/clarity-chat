@@ -367,9 +367,13 @@ def test_a_text_mode_reply_with_gemma_s_markers_resumes_and_replays(fetched_root
     session, _ = text_chat(fetched_root, gemma_tokenizer, [reply, reply])
     outcome = session.say("Once")
     assert (outcome.turn.text, outcome.turn.reasoning) == (reply, None)
-    assert outcome.record["flags"] == ["control_tokens_in_output"]  # the markers show
+    # The markers show: their IDs are flagged, and their text, which llama-server sends,
+    # isn't in the IDs decoded without special tokens.
+    flags = ["control_tokens_in_output", "text_differs_from_ids"]
+    assert outcome.record["flags"] == flags
+    assert outcome.record["decoded_output_text"] == "thought\nHmm. upon a time."
     assert "reasoning" not in records(session, "turn")[-1]
-    assert session.replay_current()["flags"] == ["control_tokens_in_output"]
+    assert session.replay_current()["flags"] == flags
     assert session.conversation is not None
     log, before = session.conversation.log.path, session.history()
     session.new_conversation("chat")
