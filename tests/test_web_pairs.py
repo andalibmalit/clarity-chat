@@ -807,7 +807,8 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     )
     assert (
         "To see the difference, send a message, then choose Off (0) under steering_scale in "
-        "Settings, open Replies under the reply and use “Again with the same seed(s)”." in done
+        "Settings, open Replies under the reply, and press Make beside “Again with the same "
+        "seed”." in done
     ), "the notice names controls the page doesn't show"
     assert "Useful strengths are a narrow band" in done and "In the guide" not in done
     assert "steer-said" not in part and part.split("</textarea>")[0].endswith("\n")  # fresh
