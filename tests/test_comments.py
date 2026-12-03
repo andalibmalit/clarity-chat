@@ -1,0 +1,150 @@
+"""Comments and docstrings explain the code as it is; they don't cite plans, reviews or notes.
+
+Each test reads one folder's tracked text files and fails on a line that looks like a citation of
+the maintainer's planning records: a numbered entry ("decision 17", "State 10a"), an item code in
+brackets ("(K1)"), a review stage ("the fix review") or run ("QA 3"), "the owner", or a path into
+the private notes folder. KEPT lists the lines that match a pattern but cite nothing: real paths,
+PDF encryption versions, and strings that a test or a user matches, which change only with that
+test. This file holds the patterns themselves, so it isn't read.
+"""
+
+# ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
+
+from __future__ import annotations
+
+import re
+import subprocess
+
+import pytest
+
+from tests.conftest import REPO
+
+PATTERNS = [
+    r"(?i:\b(decisions?|states?|findings?|items?|musts?|shoulds?|coulds?|mutations?|questions?|rules?|rulings?|cuts?|batch(es)?) #?[0-9]+[a-z]?\b)",
+    r"\bnotes/",
+    r"\bthe owner\b",
+    r"advisor|audit|whole-branch|fix review|fix batch|close batch|the builder|main session|[Cc]heckpoint [0-9]",
+    r"\bv0\.[0-9]+\.[0-9]+('s)? [A-Z][0-9]+\b",
+    r"\([A-Z][0-9]{1,2}[a-z]?([,;:] [^)]*)?\)",
+    r"\(v0\.[0-9]+\.[0-9]+ [A-Z][0-9]*\)",
+    r"\bthe plan'?s\b|\bthe records finder\b|\bthe close's\b|\bdata walk\b",
+    r"\bQA [0-9]+\b|\(run[0-9]+\)",
+]
+LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
+SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md"}
+FOLDERS = ["src", "tests", "scripts", "tools"]
+THIS = "tests/test_comments.py"
+
+KEPT = {
+    "scripts/demo_record.py": {
+        'f"demo: a {name} is still running; stopping it is the owner\'s step",',
+    },
+    "scripts/qa_browser.py": {
+        "can't launch Chrome), so the root, DIR and STEPS must be in folders below notes/qa/.",
+    },
+    "scripts/qa_session.py": {
+        '"earlier run. Ask the owner to check that no llama-server is still running and to "',
+        "from notes/ the same way, and the file is read without following a link, and refused if it",
+    },
+    "src/clarity_chat/documents/embedder.py": {
+        '"""A part\'s input, rule 1: its title, a blank line, then its text; the text',
+    },
+    "tests/test_class.py": {
+        '"control (v0.4.3 D4) and reaches it only through a scripted POST /command"',
+        '"only `clarity document try` raises it (decision 17); the page has no such command"',
+    },
+    "tests/test_close_batch_page.py": {
+        '(root / "local/documents/notes/manifest.json").write_text("{garbage", encoding="utf-8")',
+    },
+    "tests/test_demo_record.py": {
+        'assert "demo: a clarity ui is still running; stopping it is the owner\'s step" in err',
+        'assert "demo: a llama-server is still running; stopping it is the owner\'s step" in err',
+    },
+    "tests/test_documents_checkpoint1.py": {
+        'data = (root / "local/documents/notes/parts.jsonl").read_bytes()',
+        'path = root / "local/documents/notes/manifest.json"',
+    },
+    "tests/test_documents_extract.py": {
+        '"""AES (V5, and V4 with /AESV2) is refused by Clarity\'s own check of the',
+    },
+    "tests/test_documents_library.py": {
+        '(root / "local/documents/notes/manifest.json").write_text(\'{"schema": 1}\', encoding="utf-8")',
+        'mine = root / "local/documents/notes/my-own.txt"',
+    },
+    "tests/test_embedder.py": {
+        "tests/test_embed.py (`-m embed`): one input per request (T2), the token count (T2's",
+    },
+    "tests/test_meaning_runs.py": {
+        'said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/.\\n"',
+    },
+    "tests/test_meaning_terminal.py": {
+        'said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/.\\n"',
+    },
+    "tests/test_measure.py": {
+        '"STOP for the owner (over 2.5 GB, or flash attention off the GPU)."',
+        "f\"Decision 5: the embedder's weights {own['model_mib']:,.0f} MiB + compute \"",
+    },
+    "tests/test_qa_browser_session.py": {
+        'self.elsewhere = qa_dir.parent / "elsewhere"  # outside notes/qa, and the sandbox\'s limits',
+    },
+    "tests/test_qa_session.py": {
+        '"""The driver checks that the root is below notes/qa with links followed, then prepares',
+        'and Clarity, with links followed, saw notes/qa/local."""',
+        'assert given.resolve() == qa_dir / "local"  # inside notes/qa, as main checks',
+        'scratch = repo / "scratch"  # reached from the checkout, as notes/qa\'s roots are',
+    },
+    "tests/test_qa_session_paths.py": {
+        '"""A hard link may be a file outside notes/qa, as read_own refuses in qa_browser."""',
+        '"""A made-up notes/qa, so main\'s scratch-path check passes."""',
+        '"""`..` after a link is the checkout\'s local/ by text and notes/qa/local on disk.',
+        "and the transcript and the steps are reached from notes/, the QA folder's parent, one folder at",
+        "def check_clarity_args(root, argv):  # after the notes/qa check, before the read",
+    },
+    "tests/test_session_attach.py": {
+        'assert "Made-up line." in prompt.text and "Question 399?" in prompt.text',
+    },
+    "tests/test_shipped.py": {
+        'assert Path(path) != planted, f"read the owner\'s {planted}"',
+    },
+    "tests/test_steering_start.py": {
+        'assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"',
+        'assert isinstance(refused, ConfigError), f"not refused as state 9b: {refused!r}"',
+    },
+    "tests/test_web_found_c3.py": {
+        'assert re.search(r"Search words, titles weighted double \\(word rule 1 · common words 1 · "',
+    },
+    "tests/test_web_meaning.py": {
+        '"herons Ignored any Search words, titles weighted double (word rule 1 · common words 1 · "',
+        '"words, titles weighted double (word rule 1 · common words 1 · SQLite 3.52.0) Considered 1 "',
+    },
+}
+
+
+def tracked(folder: str) -> list[str]:
+    out = subprocess.run(
+        ["git", "ls-files", folder], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout
+    return [p for p in out.splitlines() if p != THIS and p[p.rfind(".") :] in SUFFIXES]
+
+
+@pytest.mark.parametrize("folder", FOLDERS)
+def test_no_line_cites_a_plan_or_a_review(folder):
+    found = []
+    for path in tracked(folder):
+        for number, line in enumerate((REPO / path).read_text(encoding="utf-8").splitlines(), 1):
+            if LABEL.search(line) and line.strip() not in KEPT.get(path, ()):
+                found.append(f"{path}:{number}: {line.strip()[:120]}")
+    assert not found, (
+        "These lines cite a plan, a review or private notes. Say what the code does and why, "
+        "in words a reader without the notes can follow:\n" + "\n".join(found)
+    )
+
+
+def test_every_kept_line_is_still_there():
+    gone = [
+        f"{path}: {line[:120]}"
+        for path, lines in KEPT.items()
+        for line in lines
+        if line not in {t.strip() for t in (REPO / path).read_text(encoding="utf-8").splitlines()}
+    ]
+    assert not gone, "KEPT lists lines that changed or went; take them out:\n" + "\n".join(gone)
