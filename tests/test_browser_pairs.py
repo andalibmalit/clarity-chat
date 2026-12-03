@@ -475,6 +475,21 @@ def test_a_reload_during_a_make_opens_on_it(make_clarity, page, monkeypatch):
     page.wait_for_selector("#pairs-made")  # drawn once the make ends
 
 
+def click_waiting_make(page) -> None:
+    """Click Make while it waits. Playwright won't click a control that waits without force,
+    and a forced click that lands on something else reports nothing, so first check Make is
+    what a click at its centre reaches."""
+    page.locator("#pairs-make-button").scroll_into_view_if_needed()
+    assert page.evaluate(
+        """() => {
+          const r = document.getElementById("pairs-make-button").getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return Boolean(hit && hit.closest("#pairs-make-button"));
+        }"""
+    ), "Make is covered or off screen"
+    page.click("#pairs-make-button", force=True)
+
+
 def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity, page, monkeypatch):  # noqa: E501
     redirect, root, backend = make_clarity
     stub = StubMake(root)
@@ -483,7 +498,7 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
     ready_to_make(page)
     page.fill("#pairs-text", PAIRS + "# One more line.\n")
     assert page.get_attribute("#pairs-make-button", "aria-disabled") == "true"
-    page.click("#pairs-make-button", force=True)
+    click_waiting_make(page)
     assert said(page, "#pairs-make-waits"), "Make's waits line stayed hidden"
     assert page.text_content("#pairs-make-waits") == "Waits until you save or discard your changes."
     assert page.is_hidden("#pairs-making")
@@ -495,7 +510,7 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
     steer(page)  # the unsaved text, as it was left
     page.fill("#pairs-text", PAIRS)  # saved again
     assert page.get_attribute("#pairs-make-button", "aria-disabled") == "true"
-    page.click("#pairs-make-button", force=True)
+    click_waiting_make(page)
     assert page.text_content("#pairs-make-waits") == "Waits until the reply is done."
     assert page.is_hidden("#pairs-making") and not stub.waiting.is_set()
 
