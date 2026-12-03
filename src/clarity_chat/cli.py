@@ -1544,7 +1544,12 @@ def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "fetch", help="download (and convert) a model from models.toml or local/models.toml"
     )
     fetch.add_argument("name")
-    commands.add_parser("setup", help="set up this Mac: llama.cpp, the first model, a launcher")
+    setup = commands.add_parser(
+        "setup", help="set up this Mac: llama.cpp, the first model, a launcher"
+    )
+    setup.add_argument(
+        "--steering", action="store_true", help="also torch and the weights one click makes on"
+    )
     verify = commands.add_parser(
         "verify", help="re-hash fetched models against models.lock and local/models.lock"
     )
@@ -1660,7 +1665,7 @@ def run_command(args: argparse.Namespace) -> int:
             from clarity_chat.setup import cmd_setup
 
             with instance.hold(root, "setup"):
-                return cmd_setup(root)
+                return cmd_setup(root, args.steering)
         if args.command == "document":
             return cmd_document(root, args)
     except (ConfigError, BackendError) as e:

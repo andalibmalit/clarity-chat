@@ -23,11 +23,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from clarity_chat import steer
 from clarity_chat.backends.llama_cpp import server_binary
 from clarity_chat.logs import NOT_OWN_CHECKOUT, git_state
 from clarity_chat.models import fetch as fetch_model
-from clarity_chat.models import fetched_size, lock_entry
+from clarity_chat.models import fetched_size, lock_entry, source_weights
 from clarity_chat.profiles import (
+    SAFETENSORS_ROUTE,
     ConfigError,
     ModelEntry,
     ServerConfig,
@@ -58,6 +60,9 @@ SIZES: dict[str, tuple[int, int]] = {
     # The Q4_0 file is 4,590,807,392 bytes and its tokenizer.json 32,156,428 (Hugging Face);
     # the gguf route keeps both in the Hugging Face cache, nothing more.
     "gemma-4-e4b": (4_630 * 10**6, 4_630 * 10**6),
+    # `--steering`'s hf extra: torch and its packages, as installed (2026-12-03: torch 596 MB,
+    # sympy, networkx and the rest about 60 MB), rounded up.
+    "torch": (round(steer.TORCH_GB * 1e9), 700 * 10**6),
 }
 # The models setup fetches, in order: the first chat model, then
 # bge-m3, meaning search's embedder.
@@ -141,11 +146,12 @@ class Setup:
         cmake: str,
         models: tuple[str, ...] = SETUP_MODELS,
         fetch: Callable[[Path, ModelEntry, ServerConfig], dict[str, Any]] = fetch_model,
+        steering: str | None = None,  # `--steering`: one click's maker, fetched after torch
     ) -> None:
         self.root, self.mac, self.run, self.ask, self.say = root, mac, run, ask, say
         self.state = state
         self.home, self.desktop, self.uv, self.cmake = home, desktop, uv, cmake
-        self.models, self.fetch = models, fetch
+        self.models, self.fetch, self.steering = models, fetch, steering
         config = self.config = load_server_config(root)
         self.pin = config.llama_cpp_commit
         # server.toml's folder as written, not resolved: load_server_config follows a link,
@@ -168,17 +174,23 @@ class Setup:
             missing.append("build")
         entries = load_models(self.root)
         models = [entries[name] for name in self.models]
-        to_fetch = [m for m in models if not self.fetched(m)]
+        maker = [entries[self.steering]] if self.steering else []
+        to_fetch = [m for m in [*models, *maker] if not self.fetched(m)]
         missing += [m.name for m in to_fetch]
         if any(m.route == "convert" for m in to_fetch):  # the converter runs only for these
             missing.append("converter")
-        download = sum(SIZES[piece][0] for piece in missing)
-        keep = sum(SIZES[piece][1] for piece in missing)
+        torch = bool(maker) and not steer.torch_installed()
+        missing += ["torch"] if torch else []
+        sizes = {**SIZES, **{m.name: self.weights_size(m.name) for m in maker}}
+        download = sum(sizes[piece][0] for piece in missing)
+        keep = sum(sizes[piece][1] for piece in missing)
         if missing and keep + SPARE > self.mac.free:  # nothing missing keeps nothing
             raise ConfigError(
                 f"Setup needs {gb(keep + SPARE)} GB free for what it still has to keep, with "
                 f"5 GB to spare; this disk has {gb(self.mac.free)} GB free."
             )
+        if maker and (note := steer.memory_note(maker[0].name, round(self.mac.memory / GIB))):
+            self.say(note)
         if missing and not self.agreed(download, keep):
             self.say("Setup stopped. Nothing was downloaded.")
             return
@@ -190,7 +202,9 @@ class Setup:
             self.say("llama-server: already done.")
         else:
             self.build()
-        for model in models:  # in order; a failed fetch stops here, and a run again goes on
+        for model in [*models, *maker]:  # in order; a failure stops here, and a run again goes on
+            if model in maker:
+                self.install_torch(torch)
             if model in to_fetch:
                 self.fetch(self.root, model, self.config)
             else:
@@ -258,11 +272,37 @@ class Setup:
 
     def fetched(self, model: ModelEntry) -> bool:
         """Its lock entry, and its weights' size against it: never hashed here; a
-        changed time is checked again at the start."""
+        changed time is checked again at the start. Official weights as one click checks them."""
         try:
-            return fetched_size(self.root, lock_entry(self.root, model))
+            entry = lock_entry(self.root, model)
+            if model.route == SAFETENSORS_ROUTE:
+                return source_weights(self.root, entry).is_dir()
+            return fetched_size(self.root, entry)
         except ConfigError:
             return False
+
+    def weights_size(self, name: str) -> tuple[int, int]:
+        """Official weights' download, which the Hugging Face cache keeps: the shipped lock's."""
+        size = steer.download_gb(self.root, name)
+        if size is None:
+            raise ConfigError(f"models.lock doesn't list {name}'s files, so setup can't size it.")
+        return round(size * 1e9), round(size * 1e9)
+
+    def install_torch(self, missing: bool) -> None:
+        """The hf extra, with the line one click shows, in this folder."""
+        if not missing:
+            self.say("torch for the Transformers backend: already done.")
+            return
+        self.say(f"Installing torch for the Transformers backend: {steer.SYNC} …")
+        argv = [self.uv, *shlex.split(steer.SYNC)[1:], "--directory", str(self.root)]
+        code, output = self.run(argv, dict(os.environ))
+        if code != 0:
+            last = output.strip().splitlines()[-1] if output.strip() else f"exit {code}"
+            raise ConfigError(
+                f"Installing torch failed: {last}. Run the same command again: it goes on from "
+                "there."
+            )
+        self.say("torch is installed.")
 
     def built(self) -> bool:
         """Whether llama-server is there and reports the pin; one from another
@@ -534,7 +574,7 @@ def venv_cmake() -> Path:
     return Path(sys.executable).parent / "cmake"
 
 
-def cmd_setup(root: Path) -> int:
+def cmd_setup(root: Path, steering: bool = False) -> int:
     """`clarity setup`, in the terminal: the real Mac, commands and question, the real home
     folder and Desktop. uv's path, for the launcher: `uv run` gives it in UV, else the one
     on PATH; absolute, not resolved, so a link that an update repoints still works."""
@@ -556,6 +596,6 @@ def cmd_setup(root: Path) -> int:
     Setup(
         root, mac, run_logged, answer, print,
         home=home, desktop=home / "Desktop", uv=str(Path(uv).absolute()), cmake=str(cmake),
-        models=SETUP_MODELS,
+        models=SETUP_MODELS, steering=steer.SHIPPED_PAIR[0] if steering else None,
     ).go()  # fmt: skip
     return 0

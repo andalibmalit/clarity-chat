@@ -108,7 +108,7 @@ def steering(official):
 def with_steering(root: Path, state: Any, **kw: Any) -> clarity_setup.Setup:
     """A Setup on fakes that also sets up one click, as `--steering` makes it."""
     setup = made(root, state=state, uv=UV, **kw)
-    setup.steering = OFFICIAL  # ty: ignore[unresolved-attribute]
+    setup.steering = OFFICIAL  # what cmd_setup's steering= sets
     return setup
 
 
@@ -250,3 +250,16 @@ def test_the_flag_reaches_setup(official, monkeypatch, capsys):
     total = f"{(SIZES['source'][0] + SIZES['build'][0] + TORCH[0] + WEIGHTS) / 1e9:.1f}"
     assert f"Setup will download about {total} GB" in out
     assert shlex.join(SYNC[1:]) not in out  # "no": nothing ran
+
+
+def test_without_the_weights_size_setup_stops_before_the_question(steering):
+    root, state = steering
+    (root / "models.lock").unlink()
+    says = Says(answers=[])
+    try:
+        with_steering(root, state, says=says).go()
+        said = "no refusal"
+    except ConfigError as e:
+        said = str(e)
+    assert said == f"models.lock doesn't list {OFFICIAL}'s files, so setup can't size it."
+    assert says.asked == []

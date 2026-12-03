@@ -315,9 +315,10 @@ def memory_gb() -> int | None:
         return None
 
 
-def memory_note(maker_model: str) -> str | None:
-    """A fact, not a refusal: Gemma's make may not finish in 16 GB or less."""
-    gb = memory_gb()
+def memory_note(maker_model: str, gb: int | None = None) -> str | None:
+    """A fact, not a refusal: Gemma's make may not finish in 16 GB or less. `gb`: this
+    computer's memory, when the caller already has it."""
+    gb = memory_gb() if gb is None else gb
     if maker_model != SHIPPED_PAIR[0] or gb is None or gb > 16:
         return None
     return (
