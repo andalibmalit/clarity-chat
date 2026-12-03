@@ -2307,8 +2307,9 @@ async def steer_top(
             name = words[0] if words else ""
             pairs = worker.commands.session.root / "local" / "pairs" / f"{name}.toml"
             here = ended_on is not None and ended_on == state["conversation_id"]
-            # Two words: Draft again, whose drafter is the open chat's profile
-            drafter = words[1] if len(words) == 3 else state["profile"]
+            # Two words: Draft again, whose drafter is the profile of the chat it ran in. Seen
+            # from another chat, that profile isn't known here, so the default is offered.
+            drafter = words[1] if len(words) == 3 else state["profile"] if here else None
             asked = [drafter, words[-1] if words else None, None]
             top |= {
                 "said": page_words(answer["error"]),

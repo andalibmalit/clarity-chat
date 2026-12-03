@@ -17,6 +17,8 @@ Two headings are Clarity's own, used when they apply:
 ### Fixed
 - The refusal of token probabilities on a llama.cpp profile, and the recompute check's reason for a llama.cpp call, no longer promise them in v0.4.0, a past release. They say token probabilities run on the Transformers backend only; the roadmap gives llama.cpp's their release.
 - In the page's Settings, a redraw no longer drops a box's selection: if you selected a strength to type over and a reply's end redrew the panel first, typing 2 sent 24.0. A box a redraw kept now sends what you typed even if you typed more and deleted it, and Escape on such a box during a reply no longer raises an error in the page.
+- In the page's Settings, a value refused after the panel closed, as Escape on a box sends it, shows as a notice. It went under its row in the closed panel, where you couldn't see it.
+- When Steer a model's draft fails its check after you've closed the view, the notice adds where the draft is: "The draft is the last reply in your open chat."
 - The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. The reference lists the ten fields llama-server doesn't report.
 
 ## [0.4.9] - 2026-12-02

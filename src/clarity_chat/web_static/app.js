@@ -1505,7 +1505,11 @@ async function steered(failed = null) {
   const said = $("steer-said");
   if (said && failed) said.textContent = `! ${failed}`;
   const done = $("steer-done");
-  if (!done && said && $("pairs").hidden) return void notice("!", said.textContent.replace(/^! /, ""));
+  if (!done && said && $("pairs").hidden) {
+    // Where the draft is, without the controls the closed view would name.
+    const where = $("steer-where") ? ` ${$("steer-where").textContent.split(":")[0]}.` : "";
+    return void notice("!", `${said.textContent.replace(/^! /, "")}${where}`);
+  }
   if (!done) return void (said || $("steer-text")).focus();
   closePairs(false);
   const [first, ...rest] = done.querySelectorAll("p");
@@ -1733,8 +1737,9 @@ async function setting(args, row = null, box = null) {
     openPicker("first");
     return;
   }
-  if (answer.error && row) {
+  if (answer.error && row && !$("panel").hidden) {
     // The model's restart redrew the panel meanwhile: the refusal goes under the row now.
+    // (Closed, as Escape on a box sends it, the panel has no row to show it: a notice does.)
     const live = $("panel").querySelector(`.srow[data-setting="${row.dataset.setting}"]`) || row;
     refuseRow(live, live === row ? box : null, sentence);
     return;
