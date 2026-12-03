@@ -1602,7 +1602,16 @@ async function showPanel(name, params, opener) {
   try {
     // With the new copy's attributes (waiting or not), and still unsent, so the next redraw
     // keeps it too.
-    if (swap($("panel"), html, null, keep) && unsent) keep.dataset.unsent = "";
+    const kept = swap($("panel"), html, null, keep);
+    if (kept && unsent) keep.dataset.unsent = "";
+    if (kept && keep.focusedWaiting && !keep.readOnly) {
+      // Chrome takes no typing in a box that got the focus while it waited until the focus
+      // leaves and comes back, which drops the selection. While it waited you could select
+      // or place the caret, not edit, so the whole value is selected: typing replaces it.
+      keep.blur();
+      keep.focus();
+      keep.select();
+    }
   } finally {
     redrawing = false;
   }
@@ -1862,6 +1871,11 @@ document.addEventListener("input", (event) => {
   if (event.target.matches?.("#panel .srow input.num")) event.target.dataset.unsent = ""; // till sendRow
   const slider = event.target.closest('#panel input[type="range"]');
   if (slider) $(slider.dataset.mirror).value = slider.value; // the box follows the slider
+});
+
+document.addEventListener("focusin", (event) => {
+  const box = event.target.matches?.("#panel .srow input.num") && event.target;
+  if (box) box.focusedWaiting = box.readOnly; // showPanel focuses it again once it's editable
 });
 
 document.addEventListener("change", (event) => {
