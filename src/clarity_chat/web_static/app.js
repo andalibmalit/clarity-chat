@@ -1584,6 +1584,9 @@ async function showPanel(name, params, opener) {
     for (const attr of [...typing.attributes]) if (!twin.hasAttribute(attr.name)) typing.removeAttribute(attr.name);
     for (const attr of [...twin.attributes]) typing.setAttribute(attr.name, attr.value);
     twin.replaceWith(typing);
+    // The swap used up the browser's change event for what you typed, so Enter or leaving
+    // the box would send nothing: marked, the page sends it then (sendTyped).
+    if (typing.value !== typing.defaultValue) typing.dataset.typed = "";
   }
   for (const section of $("panel").querySelectorAll("details[data-key]")) {
     if (sections.has(section.dataset.key)) section.open = sections.get(section.dataset.key); // as left
@@ -1838,6 +1841,7 @@ async function replay(call, button) {
 
 document.addEventListener("input", (event) => {
   if (event.target.closest("#pairs")) pairsChanged();
+  delete event.target.dataset.typed; // a new edit: the browser's change event sends it again
   const slider = event.target.closest('#panel input[type="range"]');
   if (slider) $(slider.dataset.mirror).value = slider.value; // the box follows the slider
 });
@@ -1845,17 +1849,38 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   // A row sends /set when a slider is released, or on Enter in a box or leaving it.
   const input = event.target.closest("#panel input");
-  if (!input || redrawing) return;
+  if (input && !redrawing && input !== typedSent) sendRow(input);
+});
+
+// A box a redraw kept while you typed in it (marked "typed" by showPanel) gets no change
+// event for what you'd typed, so Enter or leaving it sends that here, once.
+let typedSent = null; // the box just sent this way, should the browser fire change too
+function sendTyped(event) {
+  const box = event.target.closest?.("#panel .srow input.num[data-typed]");
+  if (!box || redrawing) return;
+  delete box.dataset.typed;
+  typedSent = box;
+  setTimeout(() => (typedSent = null), 0);
+  sendRow(box);
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) sendTyped(event);
+});
+document.addEventListener("focusout", sendTyped);
+
+function sendRow(input) {
   const box = input.type === "range" ? $(input.dataset.mirror) : input;
   if (input.getAttribute("aria-disabled") === "true") {
-    showPanel(panelOf.name, panelOf.params); // it waits: back to the value in use
+    box.value = box.defaultValue; // it waits: back to the value in use, which a redraw keeps
+    delete box.dataset.typed;
+    showPanel(panelOf.name, panelOf.params);
     return;
   }
   // An empty box (or one a number box can't read) would send /set NAME, which puts the
   // setting back: refused here instead, and nothing is sent.
   if (!box.value.trim()) refuseRow(box.closest(".srow"), box, "Type a value; an empty box changes nothing.");
   else setting(`${box.dataset.name} ${box.value}`, box.closest(".srow"), box);
-});
+}
 
 // --- Attach (v0.3.1 C1): the paperclip, the sheet and the chips (board V31Attach)
 //
