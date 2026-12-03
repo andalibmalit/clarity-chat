@@ -428,3 +428,34 @@ def test_typing_more_after_a_redraw_then_leaving_starts_the_model_once(steered_c
     until(page, lambda: len(scales(seen)) > 1, what="a /set from leaving the box")
     settled(page)
     assert scales(seen) == [4.0, 2.5]
+
+
+def test_a_strength_selected_during_a_reply_is_typed_over_after_it(steered_chat, page, monkeypatch):
+    """As a person does it: send a message; while the reply is written, click the strength
+    box, which waits, and select its value with the keyboard; the reply ends with a failed
+    check on its facts line; type 2 and press Enter. 2.0 is sent, not 24.0."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    open_settings(page)
+    seen["final"] = lambda final: final.pop("generation_settings")  # a check fails
+    box = f"{ROW} #set-steering_scale"
+    gate = held_reply(monkeypatch)
+    try:
+        say(page, "Hi")
+        page.wait_for_selector("#panel .waits")
+        page.click(box)
+        page.keyboard.press("ControlOrMeta+a")
+        assert page.evaluate(
+            "() => { const b = document.getElementById('set-steering_scale');"
+            " return [b.selectionStart, b.selectionEnd, b.value.length]; }"
+        ) == [0, 3, 3], "the value isn't selected"
+    finally:
+        gate.set()
+    page.wait_for_selector("#panel .waits", state="detached", timeout=20_000)
+    page.wait_for_selector(f"{FACTS} .warn")
+    settled(page)
+    assert page.evaluate("document.activeElement.id") == "set-steering_scale"
+    page.keyboard.type("2")
+    assert page.input_value(box) == "2", "the reply's end lost the selection"
+    enter_sends(page, seen)
+    assert scales(seen) == [4.0, 2.0]
