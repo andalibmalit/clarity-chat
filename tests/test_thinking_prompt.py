@@ -228,6 +228,17 @@ def test_control_token_text_in_reasoning_the_template_keeps_is_flagged(
     assert ("special_tokens_in_content" in record["flags"]) is keeps, record["flags"]
 
 
+def test_the_probe_gives_an_undated_log_s_profile_a_date(fetched_root, tmp_path):
+    """A log's profile from before Clarity pinned the date is prepared without one, and the
+    probe still renders a template that writes the date."""
+    tokenizer = made_up(tmp_path, '{{ strftime_now("%Y") }}' + KEEPING)
+    backend = FakeBackend([], tokenizer=tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    profile = session.prepare("chat", refuse_undated=False).profile
+    assert (profile.date, profile.writes_date) == (None, True)
+    assert profile.earlier_reasoning == "kept"
+
+
 def test_a_template_that_rejects_the_probe_still_starts_the_chat(fetched_root, tmp_path):
     tokenizer = made_up(tmp_path, REJECTING)
     session, _ = chat(fetched_root, tokenizer, [GEMMA_REPLY])
