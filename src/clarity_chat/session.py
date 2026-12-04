@@ -156,6 +156,20 @@ NO_ANSWER = (
 OnText = Callable[[str, str | None], None]
 
 
+def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
+    """A reply's reasoning, if it has some, with its own token count (not the markers'), and
+    its call's stop type, which says why a reply with reasoning has no answer."""
+    if turn.reasoning is None:
+        return {}
+    spans = [s["tokens"] for s in call.get("output_spans") or [] if s["kind"] == thinking.REASONING]
+    tokens = sum(end - start for start, end in spans)
+    return {
+        "reasoning": turn.reasoning,
+        "reasoning_tokens": tokens,
+        "stop_type": call.get("stop_type"),
+    }
+
+
 def reply_format(tokenizer: Tokenizer, chat: bool) -> thinking.Format | None:
     """The reply's thinking format: the tokenizer's, in chat mode only. A text-mode reply
     continues the document, so it stays whole, and the control-token check flags markers."""
@@ -2026,7 +2040,7 @@ class Session:
                 "role": t.role,
                 "origin": t.origin,
                 "text": t.text,
-                **({"reasoning": t.reasoning} if t.reasoning is not None else {}),
+                **reasoning_fields(t, conversation.calls.get(t.call_id or "") or {}),
                 "call_id": t.call_id,
                 "regen_of": t.regen_of,
                 "edit_of": t.edit_of,

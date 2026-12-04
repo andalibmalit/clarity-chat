@@ -20,8 +20,11 @@ const clarity = {
   live: false,
   state: null, // the latest /state
   foundOpen: new Set(), // the "From documents" lists left open, kept on redraws
+  reasoningOpen: new Set(), // the replies whose Reasoning is open, by turn ID, kept on redraws
   start: null, // the first /state's `start`: this Clarity's start
-  writing: { k: null, text: "", end: 0 }, // the reply being written, joined by numbers
+  // The reply being written, joined by numbers, and its parts on a model with a thinking
+  // format; `closed` once its Reasoning has closed, when the answer started.
+  writing: { k: null, text: "", end: 0, parts: null, closed: false },
   listeners: [], // screens' event handlers
   buffer: null, // events held while the page loads; null once it has
   sending: false, // this page waits for a command that writes or starts
@@ -206,6 +209,33 @@ async function useHere() {
   load();
 }
 
+// A control character shows as ⟨U+001B⟩, as the thread's `controls` filter shows it (Python's
+// SHOWN_CONTROLS: a test holds the two together).
+const CONTROLS = /[\0-\x08\x0B-\x1F\x7F-\x9F\u2028\u2029\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const controls = (text) =>
+  text.replace(CONTROLS, (c) => `⟨U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`);
+
+function startWriting(k, text = "", end = 0, parts = null) {
+  // A reply's Reasoning is open while it reasons, and closes once, when the answer starts;
+  // after that it's yours. A reload draws it open or closed by the parts so far.
+  clarity.writing = { k, text, end, parts, closed: Boolean(parts && parts.answer) };
+  $("writing-reasoning").open = !clarity.writing.closed;
+  showWritten();
+}
+
+function showWritten() {
+  const { text, parts } = clarity.writing;
+  $("writing").textContent = parts ? parts.answer : text;
+  $("writing-reasoning").hidden = !parts || !parts.reasoning;
+  if (!parts) return;
+  $("writing-rsn").textContent = controls(parts.reasoning);
+  $("writing-label").textContent = parts.answer ? "Reasoning" : "Reasoning…";
+  if (parts.answer && !clarity.writing.closed) {
+    clarity.writing.closed = true;
+    $("writing-reasoning").open = false;
+  }
+}
+
 function apply(event) {
   // Join the reply being written by numbers; hand everything to the screens.
   if (clarity.buffer !== null) {
@@ -213,16 +243,24 @@ function apply(event) {
     return;
   }
   if (event.event === "reply_start") {
-    clarity.writing = { k: event.k, text: "", end: 0 };
+    startWriting(event.k);
   } else if (event.event === "text") {
-    if (event.at >= clarity.writing.end) {
-      clarity.writing.text += event.text;
-      clarity.writing.end = event.end;
+    const writing = clarity.writing;
+    if (event.at >= writing.end) {
+      writing.text += event.text;
+      writing.end = event.end;
+      if (event.part) {
+        writing.parts = writing.parts || { reasoning: "", answer: "" };
+        writing.parts[event.part] += event.text;
+      }
     }
-    $("writing").textContent = clarity.writing.text;
+    showWritten();
     follow();
   } else if (event.event === "record" && event.record.type === "call") {
     document.body.dataset.lastCall = event.record.call_id;
+  } else if (event.event === "record" && event.record.type === "turn" && event.record.role === "assistant") {
+    // Opened again after the answer started, it stays open in the thread.
+    if (clarity.writing.closed && $("writing-reasoning").open) clarity.reasoningOpen.add(event.record.turn_id);
   } else if (event.event === "not_live") {
     if (event.live !== TAB) notLive();
   } else if (event.event === "stopped") {
@@ -271,8 +309,7 @@ async function load() {
   clarity.state = state;
   clarity.live = true;
   const k = state.running ? state.running.k : null;
-  clarity.writing = { k, text: state.reply_so_far, end: state.reply_end };
-  $("writing").textContent = clarity.writing.text;
+  startWriting(k, state.reply_so_far, state.reply_end, state.reply_parts);
   const buffered = clarity.buffer;
   clarity.buffer = null;
   for (const event of buffered) apply(event);
@@ -377,6 +414,9 @@ async function draw(number) {
     const keptFocus = kept && kept.box.contains(document.activeElement) ? document.activeElement : null;
     openList = null;
     swap($("thread"), thread, alertOnce);
+    for (const reasoning of $("thread").querySelectorAll("details.reasoning")) {
+      reasoning.open = clarity.reasoningOpen.has(reasoning.closest("li").dataset.turn);
+    }
     rove($("thread"));
     if (kept) keepReplies(kept.box, keptFocus);
   }
@@ -850,8 +890,7 @@ async function write(name, args, keep = null, from = null) {
   const before = failedShown();
   clarity.sending = true;
   clarity.failedCall = null;
-  clarity.writing = { k: null, text: "", end: 0 };
-  $("writing").textContent = "";
+  startWriting(null);
   $("finished").textContent = "";
   showWriting({ command: name, k: 1, n: 1 });
   clarity.following = true;
@@ -1454,7 +1493,7 @@ function steerHere(drafter, regen) {
   steerStopped = false;
   steerEdited = false;
   $("steer-draft").hidden = true;
-  clarity.writing = { k: null, text: "", end: 0 }; // the draft's text, as it streams
+  startWriting(null); // the draft's text, as it streams
 }
 
 function steerStep(at, count = "") {
@@ -2919,6 +2958,13 @@ document.addEventListener("DOMContentLoaded", () => {
   $("about").addEventListener("close", () => $("clarity-button").focus());
   $("appearance").addEventListener("close", () => $("clarity-button").focus());
   $("stop").addEventListener("click", () => command("cancel"));
+  // A reply's Reasoning, opened or closed, stays so through redraws (toggle doesn't bubble).
+  $("thread").addEventListener("toggle", (event) => {
+    if (!event.target.matches("details.reasoning")) return;
+    const turn = event.target.closest("li").dataset.turn;
+    if (event.target.open) clarity.reasoningOpen.add(turn);
+    else clarity.reasoningOpen.delete(turn);
+  }, true);
   document.addEventListener("change", (event) => {
     // #attach-file is replaced on each press (pickFile), so its change is heard here.
     if (event.target.id !== "attach-file") return;

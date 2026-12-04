@@ -47,7 +47,7 @@ from starlette.responses import (
 from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
-from clarity_chat import maker
+from clarity_chat import maker, thinking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import made_elsewhere, visible_controls
@@ -93,7 +93,7 @@ from clarity_chat.profiles import (
     ConfigError,
 )
 from clarity_chat.replay import CANNOT_CHANGE_OUTPUT, cancelled_refusal, replay_notes
-from clarity_chat.session import CONTEXT_WARN_FRACTION, ContextError, Session
+from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
 
 PORT = 8765  # fixed, a constant: server.toml describes llama-server only
 STATIC = Path(__file__).parent / "web_static"
@@ -826,6 +826,15 @@ FLAG_WARNINGS = {  # the facts line's words, checked against the code
     "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
     "text_differs_from_ids": "! the text differs from its token IDs",
 }
+# The box under a reply with no answer says why, in its first sentence: the facts line has
+# max_tokens and Settings' link.
+NO_ANSWER_BOX = tuple(s.split(". ")[0].removesuffix(".") + "." for s in NO_ANSWER)
+FLAG_DETAILS = {  # each with a link to Details, which shows the reply as the model wrote it
+    "unplaced_output": "! part of this reply is neither reasoning nor answer",
+    "control_tokens_in_output": (
+        "! this reply holds a control token before its end, which its text doesn't show"
+    ),
+}
 
 
 def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
@@ -838,7 +847,8 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
         plain.append(f"steered ×{steering['scale']}")
     elif steerable:
         plain.append("not steered")
-    if "empty_reply" in flags:
+    reasoned = any(s["kind"] == thinking.REASONING for s in call.get("output_spans") or [])
+    if "empty_reply" in flags and not reasoned:  # the box under the reply says why
         plain.append("empty reply (nothing, or only blank space)")
     if "length" in flags:  # last, so its next step follows it (the template's link)
         limit = call["settings"]["max_tokens"]["value"]
@@ -851,13 +861,17 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
         noun = "setting" if ignored == 1 else "settings"
         warn.append({"text": f"! {ignored} {noun} not applied", "details": True})
     warn += [{"text": text, "details": False} for f, text in FLAG_WARNINGS.items() if f in flags]
+    warn += [{"text": text, "details": True} for f, text in FLAG_DETAILS.items() if f in flags]
     checks = [f.removeprefix(CHECK) for f in flags if f.startswith(CHECK)]
     if checks:
         noun = "check" if len(checks) == 1 else "checks"
         warn.append(
             {"text": f"! {len(checks)} {noun} failed: {', '.join(checks)}", "details": True}
         )
-    warn += [{"text": f"! {w}", "details": False} for w in call.get("warnings") or []]
+    said = set(NO_ANSWER)  # under the reply, as its box
+    warn += [
+        {"text": f"! {w}", "details": False} for w in call.get("warnings") or [] if w not in said
+    ]
     if line := made_elsewhere(call):
         warn.append({"text": f"! {line}", "details": False})
     return {
@@ -931,6 +945,10 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
     turns = state["turns"]
     for turn in turns:  # a reply's controls name its call: none without a call ID (old logs)
         turn["controls"] = bool(CALL_ID.fullmatch(turn["call_id"] or ""))
+        # Reasoning and no answer: no Copy, and a box says why (the facts line has the rest).
+        turn["bare"] = "reasoning" in turn and not turn["text"].strip()
+        if turn["bare"] and turn["stop_type"] != "cancelled":
+            turn["no_answer"] = NO_ANSWER_BOX[turn["stop_type"] == "limit"]
         # Your message's attachments, each with its cost when attached, and Edit's line.
         attached = turn.get("attachments") or []
         turn["attached"] = [

@@ -76,12 +76,8 @@ def test_a_reply_streams_its_reasoning_then_its_answer(thinking, page):
     assert page.text_content(".reply.last .msg") == ANSWER
 
 
-def test_the_disclosure_works_by_keyboard_and_copy_gives_the_answer(
-    thinking, page, context, browser_name
-):
+def test_the_disclosure_works_by_keyboard(thinking, page):
     _, redirect, backend = thinking
-    if browser_name == "chromium":
-        context.grant_permissions(["clipboard-read", "clipboard-write"])  # none elsewhere
     start(page, redirect)
     backend.replies = [REPLY]
     say(page, "Hi")
@@ -97,6 +93,17 @@ def test_the_disclosure_works_by_keyboard_and_copy_gives_the_answer(
     page.evaluate("async () => { await clarity.command('mark', 'good'); await clarity.refresh(); }")
     page.wait_for_selector(".reply.last [aria-label^='Marked: good']")
     assert is_open(page, ".reply.last details.reasoning")
+
+
+def test_copy_gives_the_answer(thinking, page, context, browser_name):
+    _, redirect, backend = thinking
+    if browser_name == "chromium":
+        context.grant_permissions(["clipboard-read", "clipboard-write"])  # none elsewhere
+    start(page, redirect)
+    backend.replies = [REPLY]
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    settled(page)
     page.click(".reply.last [data-action=copy]")
     page.wait_for_selector(".reply.last .copied:has-text('Copied')")
     if browser_name != "webkit":  # WebKit refuses the test's clipboard read (test_browser.py)
@@ -110,7 +117,7 @@ def test_a_reload_joins_the_reasoning_open_and_the_answer_closed(thinking, page)
     page.evaluate("() => { clarity.command('say', 'Hi'); }")
     page.wait_for_selector("#writing-rsn:has-text('two')", state="attached")
     page.reload()  # while it reasons: drawn open, the reasoning so far, then the rest
-    page.wait_for_selector("#writing-rsn:has-text('five')")
+    page.wait_for_selector("#writing-rsn:has-text('five')", state="attached")
     assert is_open(page, "#writing-reasoning")
     assert page.text_content("#writing-reasoning summary") == "Reasoning…"
     page.wait_for_selector("#writing:has-text('Alpha')")

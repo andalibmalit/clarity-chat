@@ -129,6 +129,16 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .facts .warn { color: var(--warn); }
 .facts .linkbtn, .problem .linkbtn { font-size: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .facts + .btn, .problem .btn { align-self: flex-start; }
+/* A reply's reasoning: a native disclosure above the answer, plain text as written. A reply
+   with reasoning and no answer has a box that says why. */
+details.reasoning > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; margin-left: -4px; border-radius: var(--r-sm); color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+details.reasoning > summary::-webkit-details-marker { display: none; }
+details.reasoning > summary:hover, details.reasoning[open] > summary { background: var(--hover); color: var(--ink); }
+details.reasoning > summary .n { color: var(--muted); }
+details.reasoning > summary .icon:nth-child(2), details.reasoning[open] > summary .icon:first-child { display: none; }
+details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
+.rsn { margin-top: 6px; background: var(--sunken); border-radius: var(--r-md); padding: 10px 14px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.noanswer { margin: 0; font-size: 13.5px; border: 1px dashed var(--rule); border-radius: var(--r-md); padding: 8px 12px; }
 
 /* An earlier reply's controls show on hover, on focus inside, and always on touch screens */
 .reply.early .hov, .reply.early .bm:not(.marked):not(.noted) { opacity: 0; }
