@@ -14,7 +14,6 @@ import json
 import os
 import secrets
 import threading
-import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -2530,7 +2529,7 @@ class Session:
         if result.stop_type == "cancelled":
             raise ConfigError("Replay stopped: nothing was compared or logged.")
         fields, server_prompt = result_fields(result)
-        chat = tomllib.loads(call["profile"]["toml"])["mode"] == "chat"
+        chat = (call.get("bos") or {}).get("mode") == "chat"  # a missing one reads as text
         self._check_output(call["prompt_ids"], result, server_prompt, fields, chat, tokenizer)
         now_server = self.backend.server_record
         logged_facts = facts_from_call(call, server)

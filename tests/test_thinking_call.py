@@ -381,15 +381,13 @@ def test_a_text_mode_reply_with_gemma_s_markers_resumes_and_replays(fetched_root
     assert session.history() == before
 
 
-def test_replay_and_inspect_take_the_mode_from_the_call_s_bos_record(fetched_root, gemma_tokenizer):
-    """Neither parses the logged profile's text, so a log another program wrote can't
-    stop them there."""
+def test_replay_takes_the_mode_from_the_call_s_bos_record(fetched_root, gemma_tokenizer):
+    """Replay doesn't parse the logged profile's text, so a log another program wrote can't
+    stop it there. (The export for Inspect does parse it, and refuses such a log as
+    unreadable: tests/test_export_inspect.py.)"""
     import json
     import tomllib
 
-    from clarity_chat.export_inspect import export_chat
-
-    pytest.importorskip("inspect_ai")
     session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY, GEMMA_REPLY])
     session.say("Hello")
     assert session.conversation is not None
@@ -401,11 +399,9 @@ def test_replay_and_inspect_take_the_mode_from_the_call_s_bos_record(fetched_roo
     log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     try:
         replayed = session.replay_current()
-        exported = export_chat(session, log)
     except tomllib.TOMLDecodeError as e:
         pytest.fail(f"read the logged profile's text: {e}")
     assert replayed["flags"] == []  # split as a chat: bos.mode is "chat"
-    assert exported["path"]
 
 
 # --- spans with no texts: the Transformers backend's
