@@ -174,6 +174,10 @@ def test_only_the_helper_calls_apply_chat_template():
 def test_a_later_render_without_a_pin_does_not_see_an_earlier_one(dated, dated_tokenizer, clock):
     pinned, undated = loaded(dated.root, "pinned"), loaded(dated.root, "chat")
     assert render_chat(dated_tokenizer, pinned, [("user", "Hi")]).startswith("30 Nov 2026")
+    # A render outside Clarity's helper, as Transformers would make it: the machine's clock.
+    hi = [{"role": "user", "content": "Hi"}]
+    outside = dated_tokenizer.tok.apply_chat_template(hi, tokenize=False)
+    assert (outside[:11], clock) == ("17 May 2031", ["now"])
     assert REFUSED in refusal(lambda: render_chat(dated_tokenizer, undated, [("user", "Hi")]))
 
 

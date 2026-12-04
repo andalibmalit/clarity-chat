@@ -450,7 +450,8 @@ def chunked(tokenizer, before: bool):
 def test_llama_cpp_keeps_each_chunk_s_text_beside_its_id(
     monkeypatch, fetched_root, gemma_tokenizer, before
 ):
-    reply = "<|channel>thought\nMade-up café.<channel|>Made-up crème."
+    # The first ID is the answer's, so its text, sent before it, is the answer's first letter.
+    reply = "Made-up <|channel>thought\nMade-up café.<channel|>crème."
     seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, gemma_tokenizer, [reply])
     seen["chunks"] = chunked(gemma_tokenizer, before)
     backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
@@ -462,7 +463,7 @@ def test_llama_cpp_keeps_each_chunk_s_text_beside_its_id(
     assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up crème.", "Made-up café.")
     assert outcome.record["output_text"] == reply
     assert "incomplete_output_ids" in outcome.record["flags"]
-    assert kinds(outcome.record)[0] == ("marker", "<|channel>thought\n")
+    assert kinds(outcome.record)[0] == ("answer", "Made-up ")
 
 
 # --- Compare and a batch run take the answer
