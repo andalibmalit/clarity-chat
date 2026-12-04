@@ -1,7 +1,7 @@
 # gpt-oss-20b through its own chat template. The template always writes a system message
 # of its own: the identity line (the template argument model_identity, by default "You are
-# ChatGPT, a large language model trained by OpenAI."), its knowledge cutoff, today's date
-# and the reasoning effort. A system message of yours goes into a second message, under
+# ChatGPT, a large language model trained by OpenAI."), its knowledge cutoff, the date
+# (template_date's, below) and the reasoning effort. A system message of yours goes into a second message, under
 # "developer". The model reasons, then answers; no setting turns the reasoning off.
 description = "gpt-oss-20b, OpenAI's open-weight reasoning model, in chat format; its template writes its own system message and puts yours in a second, developer message"
 backend = "llama.cpp"

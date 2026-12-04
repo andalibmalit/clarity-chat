@@ -32,7 +32,9 @@ FAKE_DIFFERS: Allowances = {}
 
 # The live tests behind the fake's thinking replies (FakeBackend._pieces): llama-server
 # sends each marker's ID with the marker's text, each end token's ID with no text, and a
-# character split across IDs as one chunk with the character whole and an ID missing.
+# character split across IDs as one chunk with the character whole and an ID missing. The
+# fake sends that only with split_characters set; otherwise each of the character's first
+# IDs comes with empty text, which llama-server never sends but which joins to the same text.
 THINKING_LIVE = {
     "harmony": "-m gptoss: test_a_gptoss_reply_s_chunks_are_as_the_fake_sends_them",
     "gemma4": "-m gemma: test_a_gemma_reply_s_chunks_are_as_the_fake_sends_them",
