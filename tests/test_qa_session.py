@@ -22,6 +22,40 @@ spec.loader.exec_module(qa)
 
 SMOL = "smollm2-135m-instruct"
 BGE = "bge-m3"  # meaning search's embedder, the drivers' second model
+HUB = "~/.cache/huggingface/hub"  # in a made-up home: see home()
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path: Path, monkeypatch) -> Path:
+    """A made-up home, so the Hugging Face cache the driver checks is the test's own."""
+    folder = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(folder))
+    return folder
+
+
+def in_cache(repo_id: str, revision: str, files: dict[str, bytes], shared: bool = False) -> Path:
+    """A snapshot as huggingface_hub lays it out: each file a link to ../../blobs/SHA256, one
+    more ../ per subfolder, and with `shared`, that blob a link to a file in the cache's
+    shared blobs, ../../blobs/AB/HASH. The snapshot folder."""
+    hub = Path(HUB).expanduser()
+    folder = hub / ("models--" + repo_id.replace("/", "--"))
+    snapshot = folder / "snapshots" / revision
+    for name, data in files.items():
+        digest = hashlib.sha256(data).hexdigest()
+        blob = folder / "blobs" / digest
+        blob.parent.mkdir(parents=True, exist_ok=True)
+        if shared and not blob.is_symlink():
+            other = hashlib.sha256(b"shared " + data).hexdigest()
+            content = hub / "blobs" / other[:2] / other
+            content.parent.mkdir(parents=True, exist_ok=True)
+            content.write_bytes(data)
+            blob.symlink_to(f"../../blobs/{other[:2]}/{other}")
+        elif not shared and not blob.exists():
+            blob.write_bytes(data)
+        link = snapshot / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to("../" * (len(Path(name).parts) + 1) + f"blobs/{digest}")
+    return snapshot
 
 
 @pytest.fixture
@@ -164,29 +198,26 @@ def cache_path(repo: Path, name: str) -> str:
     """Where `clarity fetch` puts a GGUF-route model's file, as models.lock writes it."""
     shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))[name]
     folder = "models--" + shipped["repo"].replace("/", "--")
-    return f"~/.cache/huggingface/hub/{folder}/snapshots/{shipped['revision']}/{shipped['file']}"
+    return f"{HUB}/{folder}/snapshots/{shipped['revision']}/{shipped['file']}"
 
 
 @pytest.fixture
-def cached(repo: Path, tmp_path: Path, monkeypatch) -> Path:
-    """Gemma 4 E4B and gpt-oss-20b fetched into a made-up home's Hugging Face cache, each
-    snapshot file a link to its blob as the Hub lays them out; their profiles in the
-    checkout. The home."""
-    home = tmp_path / "home"
-    monkeypatch.setenv("HOME", str(home))
+def cached(repo: Path, home: Path) -> Path:
+    """Gemma 4 E4B and gpt-oss-20b fetched into the made-up home's Hugging Face cache, laid
+    out as the Hub lays them (gpt-oss in the shared blobs); their profiles in the checkout.
+    The home."""
+    shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
     for name in (GEMMA, GPT_OSS):
+        data = b"GGUF made-up " + name.encode()
+        model = shipped[name]
+        in_cache(model["repo"], model["revision"], {model["file"]: data}, shared=name == GPT_OSS)
         weights = Path(cache_path(repo, name)).expanduser()
-        blob = weights.parents[2] / "blobs" / name
-        blob.parent.mkdir(parents=True)
-        blob.write_bytes(b"GGUF made-up " + name.encode())
-        weights.parent.mkdir(parents=True)
-        weights.symlink_to(blob)
         gguf = {
             "path": cache_path(repo, name),
-            "size": blob.stat().st_size,
-            "mtime_ns": blob.stat().st_mtime_ns,
-            "sha256": hashlib.sha256(blob.read_bytes()).hexdigest(),
+            "size": weights.stat().st_size,
+            "mtime_ns": weights.stat().st_mtime_ns,
+            "sha256": hashlib.sha256(data).hexdigest(),
         }
         lock["models"][name] = {"name": name, "route": "gguf", "gguf": gguf}
     (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
@@ -246,6 +277,186 @@ def test_a_cached_file_that_doesnt_match_models_lock_is_refused(cached, repo):
     os.utime(weights, ns=(info.st_atime_ns, info.st_mtime_ns))
     got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
     assert (type(got), "doesn't match models.lock" in str(got)) == (qa.Refused, True), repr(got)
+
+
+def lock_entry(checkout: Path, name: str, **changes) -> None:
+    """Change `name`'s entry in the checkout's models.lock."""
+    lock = json.loads((checkout / "models.lock").read_text(encoding="utf-8"))
+    lock["models"][name].update(changes)
+    (checkout / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+
+
+def snapshot_of(repo: Path, name: str) -> str:
+    """Where `clarity fetch` puts a convert-route model's source, as models.lock writes it."""
+    shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))[name]
+    return f"{HUB}/models--{shipped['repo'].replace('/', '--')}/snapshots/{shipped['revision']}"
+
+
+def with_source_dir(repo: Path, name: str, source_dir: str) -> None:
+    shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))[name]
+    lock_entry(
+        repo, name, repo=shipped["repo"], revision=shipped["revision"], source_dir=source_dir
+    )
+
+
+def test_a_cache_laid_out_as_the_hub_lays_it_is_accepted(cached, repo):
+    """Each snapshot file a link to its blob, one more ../ per subfolder (bge-m3 has two);
+    each blob a plain file, or a link into the shared blobs (huggingface_hub 2); SmolLM2's
+    source_dir its own snapshot, which the Transformers backend reads."""
+    shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
+    files = {"config.json": b"{}", "1_Pooling/config.json": b"{ }", "tokenizer.json": b"[]"}
+    in_cache(shipped[SMOL]["repo"], shipped[SMOL]["revision"], files)
+    in_cache(shipped[BGE]["repo"], shipped[BGE]["revision"], files, shared=True)
+    with_source_dir(repo, SMOL, snapshot_of(repo, SMOL))
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert got is None, repr(got)
+
+
+def plant(snapshot: Path, how: str, outside: Path) -> Path:
+    """A chat template in `snapshot` that Clarity, outside the sandbox, would read: the
+    planted path."""
+    target = snapshot / "chat_template.jinja"
+    blobs = snapshot.parents[1] / "blobs"
+    if how == "a link out":
+        target.symlink_to(outside)
+    elif how == "a link up and out":
+        target.symlink_to(Path("../../blobs/..", os.path.relpath(outside, snapshot.parents[1])))
+    elif how == "a plain file":
+        shutil.copy(outside, target)
+    elif how == "a blob with a second name":
+        os.link(outside, blobs / ("a" * 64))
+        target.symlink_to("../../blobs/" + "a" * 64)
+    elif how == "a blob that links out":
+        (blobs / ("b" * 64)).symlink_to(outside)
+        target.symlink_to("../../blobs/" + "b" * 64)
+    elif how == "a shared blob that links out":
+        shared = blobs.parents[1] / "blobs" / "cc"
+        shared.mkdir(parents=True, exist_ok=True)
+        (shared / ("c" * 64)).symlink_to(outside)
+        (blobs / ("d" * 64)).symlink_to("../../blobs/cc/" + "c" * 64)
+        target.symlink_to("../../blobs/" + "d" * 64)
+    return target
+
+
+PLANTS = [
+    "a link out",
+    "a link up and out",
+    "a plain file",
+    "a blob with a second name",
+    "a blob that links out",
+    "a shared blob that links out",
+]
+
+
+@pytest.mark.parametrize("how", PLANTS)
+def test_a_cached_file_that_isnt_a_link_to_a_plain_blob_is_refused(cached, repo, tmp_path, how):
+    """Clarity loads a tokenizer, its chat template included, from the cache outside the
+    sandbox, so a link there could put a file the sandbox denies into the log. Any repo's
+    snapshot counts: a log or an export can name another model's tokenizer."""
+    outside = tmp_path / "denied.txt"
+    outside.write_text("made-up private text", encoding="utf-8")
+    snapshot = in_cache("made-up/other", "e" * 40, {"tokenizer.json": b"[]"})
+    planted = plant(snapshot, how, outside)
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), str(planted) in str(got)) == (qa.Refused, True), repr(got)
+
+
+def test_a_cached_gguf_that_links_out_is_refused_before_it_is_hashed(cached, repo, tmp_path):
+    """The same rule holds for the weights: their hash alone would let the driver read one
+    bit of any file whose sha256 is guessed."""
+    weights = Path(cache_path(repo, GEMMA)).expanduser()
+    outside = tmp_path / "elsewhere.gguf"
+    outside.write_bytes(weights.read_bytes())
+    weights.unlink()
+    weights.symlink_to(outside)
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), str(weights) in str(got)) == (qa.Refused, True), repr(got)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("revision", "main"),
+        ("revision", "../../../.."),
+        ("file", "../../../../elsewhere.gguf"),
+        ("file", "made-up/elsewhere.gguf"),
+        ("repo", "../made-up"),
+        ("repo", "made-up/../../x"),
+        ("repo", "made-up"),
+    ],
+)
+def test_a_cached_model_named_oddly_in_models_toml_is_refused(cached, repo, key, value):
+    """A path built from these must stay in its one snapshot: the revision a commit, the
+    file one name, the repo ORG/NAME."""
+    path = repo / "models.toml"
+    shipped = tomllib.loads(path.read_text(encoding="utf-8"))
+    old = cache_path(repo, GEMMA)
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            f'{key} = "{shipped[GEMMA][key]}"', f'{key} = "{value}"', 1
+        ),
+        encoding="utf-8",
+    )
+    new = cache_path(repo, GEMMA)
+    assert new != old
+    target = Path(new).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(Path(old).expanduser(), target)  # so only the name check can refuse it
+    lock_entry(
+        repo,
+        GEMMA,
+        gguf={
+            **json.loads((repo / "models.lock").read_text())["models"][GEMMA]["gguf"],
+            "path": new,
+        },
+    )
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), f"{key} " in str(got)) == (qa.Refused, True), repr(got)
+
+
+def test_a_cached_model_that_models_toml_doesnt_list_is_refused(cached, repo):
+    path = repo / "models.toml"
+    text = path.read_text(encoding="utf-8")
+    start = text.index(f"[{GPT_OSS}]")
+    end = text.find("\n[", start + 1)
+    path.write_text(text[:start] + (text[end + 1 :] if end != -1 else ""), encoding="utf-8")
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), GPT_OSS in str(got)) == (qa.Refused, True), repr(got)
+
+
+@pytest.mark.parametrize("source_dir", ["~/elsewhere", "~/.cache/huggingface/hub/../../elsewhere"])
+def test_a_source_dir_other_than_its_snapshot_is_refused(cached, repo, source_dir):
+    """The Transformers backend loads a convert-route model from its source_dir, outside the
+    sandbox: it must be the snapshot the entry's repo and revision name."""
+    with_source_dir(repo, SMOL, source_dir)
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), snapshot_of(repo, SMOL) in str(got)) == (qa.Refused, True), repr(got)
+
+
+def test_a_source_dir_changed_in_the_root_during_a_run_is_refused(cached, repo):
+    """Clarity reads the root's models.lock afresh at each model start, so the check runs
+    before each step too."""
+    scratch = repo / "fresh"
+    qa.prepare_root(scratch, repo, init=False)
+    lock = json.loads((scratch / "models.lock").read_text(encoding="utf-8"))
+    lock["models"][SMOL].update(repo="made-up/x", revision="f" * 40, source_dir="~/elsewhere")
+    (scratch / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    got = outcome(lambda: getattr(qa, "check_cache", lambda root: None)(scratch))
+    assert type(got) is qa.Refused, repr(got)
+
+
+def test_clarity_reads_the_cache_the_driver_checked():
+    """HF_HOME or HF_HUB_CACHE in the driver's environment would send Clarity's tokenizers
+    elsewhere: both drivers set HF_HUB_CACHE to the folder checked."""
+    import inspect
+
+    env = getattr(qa, "hub_env", dict)()
+    browser = (REPO / "scripts" / "qa_browser.py").read_text(encoding="utf-8")
+    assert (env.get("HF_HUB_CACHE"), "hub_env()" in inspect.getsource(qa.main)) == (
+        str(Path(HUB).expanduser()),
+        True,
+    )
+    assert "hub_env()" in browser
 
 
 def test_an_old_root_with_links_is_rebuilt(tmp_path, repo):
@@ -684,7 +895,7 @@ def test_each_step_is_checked_for_links_and_your_model_entries_before_typing():
     import inspect
 
     loop = inspect.getsource(qa.main)
-    for check in ("no_links(root)", "no_local_models(root)", "check_step("):
+    for check in ("no_links(root)", "no_local_models(root)", "check_cache(root)", "check_step("):
         assert check in loop, check
 
 

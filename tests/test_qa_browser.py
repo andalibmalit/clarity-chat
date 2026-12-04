@@ -362,17 +362,27 @@ def test_a_sleep_lets_the_page_s_requests_through(tmp_path, monkeypatch):
     assert waited == [2500]
 
 
-@pytest.mark.parametrize("planted", ["local/models.toml", "local/models.lock", "a link"])
-def test_a_file_planted_during_a_run_refuses_the_next_step(tmp_path, planted):
+@pytest.mark.parametrize(
+    "planted", ["local/models.toml", "local/models.lock", "a link", "a link in the cache"]
+)
+def test_a_file_planted_during_a_run_refuses_the_next_step(tmp_path, monkeypatch, planted):
     """Clarity reads the lock afresh at each model start and each time the picker opens, so
     before each step the root is checked again, as qa_session.py does before typing one. Step
-    1 runs; something is planted meanwhile; step 2 is refused before the page is touched."""
+    1 runs; something is planted meanwhile; step 2 is refused before the page is touched.
+    The Hugging Face cache too: Clarity loads a tokenizer from it at a model start."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # a made-up cache
     root = tmp_path / "root"
     root.mkdir()
     page = FakePage()
     qa.run_step(page, "fill", "#m :: one", tmp_path, 1, root=root)
     (root / "local").mkdir()
-    if planted == "a link":
+    if planted == "a link in the cache":
+        snapshot = (
+            tmp_path / "home/.cache/huggingface/hub/models--made-up--x/snapshots" / ("e" * 40)
+        )
+        snapshot.mkdir(parents=True)
+        (snapshot / "chat_template.jinja").symlink_to(tmp_path / "root" / "local")
+    elif planted == "a link":
         try:
             (root / "local" / "elsewhere").symlink_to(tmp_path)
         except OSError:
