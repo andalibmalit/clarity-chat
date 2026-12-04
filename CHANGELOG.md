@@ -28,6 +28,7 @@ Two headings are Clarity's own, used when they apply:
 - In the page's Settings, a value refused after the panel closed, as Escape on a box sends it, or after another view replaced it, as clicking a reply's Details from the box does, shows as a notice. It went under its row in a panel you couldn't see.
 - When Steer a model's draft fails its check after you've closed the view, the notice adds where the draft is: "The draft is the last reply in your open chat."
 - The checks after a llama.cpp call fail when the server leaves a value out. `settings_echo` failed only on a changed value, so a reply with no `generation_settings` passed it; now each sent field the server reports must come back, listed in `mismatched` as `{"sent": value}` when it doesn't. A reply with no `prompt` fails `prompt_echo`. A null `prompt`, `generation_settings` or `timings` fails its check too, where it was skipped or lost the reply. The reference lists the ten fields llama-server doesn't report.
+- Details' whole call record showed a text-direction control, such as U+202E in a reply, raw, so it could reorder the record on screen. It shows each as ⟨U+202E⟩ now, as the prompt panes do.
 
 ### Output may change
 - On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.

@@ -58,6 +58,6 @@
 <p class="d2">The probabilities come from the model’s raw scores (logits) before any sampler, so they don’t show what temperature, top_k or the penalties did.</p>
 {% endif %}</details>
 {% endif %}<details class="sec" data-key="record"><summary class="sh2">Request and response <span class="n">the whole call record</span></summary>
-<pre class="pre">{{ record }}</pre>
+<pre class="pre">{{ record | bidi }}</pre>
 </details>
 </div>
