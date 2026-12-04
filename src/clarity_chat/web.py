@@ -25,6 +25,7 @@ import secrets
 import socket
 import sys
 import threading
+import tomllib
 import webbrowser
 from collections.abc import AsyncIterator, Callable
 from datetime import date, datetime
@@ -1576,6 +1577,16 @@ def unhighlighted(call: dict[str, Any]) -> str | None:
     return None
 
 
+def call_date(call: dict[str, Any]) -> dict[str, str] | None:
+    """The date the call's chat template wrote, if it asked for one, and whether the profile or
+    the chat's start set it."""
+    date = (call.get("template") or {}).get("date")
+    if not date:
+        return None
+    today = tomllib.loads(call["profile"]["toml"]).get("template_date") == "today"
+    return {"value": date, "origin": "today" if today else "profile"}
+
+
 def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
     """The prompt text in pieces, each with who put it there: "template" when the template
     or the profile wrote it, "added" for a framing line or a document Clarity put in your
@@ -1822,7 +1833,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str:
         else first[0] == call["bos"]["bos_token_id"],
         pieces=prompt_pieces(call),
         not_highlighted=unhighlighted(call),
-        template_date=settings["template_date"],
+        template_date=call_date(call),
         earlier_reasoning=earlier_reasoning_line(seen, "’") if seen else None,
         # The reply with its markers, by kind: a thinking format's spans, or a reply with no
         # format that wrote control tokens; None for any other.

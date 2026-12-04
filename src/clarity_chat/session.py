@@ -570,6 +570,11 @@ def start_key(backend: str, steer: steering.Steering | None) -> tuple | None:
     return steering.start_key(steer) if backend == "llama.cpp" else None
 
 
+# The made-up chats the start renders to see whether the template writes the date: one
+# message, and a longer chat, for a template that asks only once a chat has gone on.
+DATE_PROBES = [[("user", "Hi")], [("user", "Hi"), ("assistant", "Hello.")] * 2 + [("user", "Hi")]]
+
+
 class Session:
     """The client's state: config, the backend, and the current conversation."""
 
@@ -763,7 +768,8 @@ class Session:
                     f"Profile {profile.name}: the chat template failed: {type(e).__name__}: {e}"
                 ) from e
             probe = TemplateClock(replace(profile, date="2000-01-01"))  # does it ask?
-            render_chat(template_tokenizer, profile, [("user", "Hi")], probe)
+            for turns in DATE_PROBES:
+                render_chat(template_tokenizer, profile, turns, probe)
             profile.writes_date = probe.called
             if thinking.format_of(tokenizer) is not None:
                 profile.earlier_reasoning = earlier_reasoning(template_tokenizer, profile)
