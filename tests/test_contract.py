@@ -43,3 +43,28 @@ def test_the_real_backends_differ_only_where_written_down(scenario):
     found = contract.differences(shapes["llama.cpp"][scenario], shapes["transformers"][scenario])
     assert set(found) - contract.allowed(contract.BACKENDS_DIFFER, scenario) == set()
     assert contract.allowed(contract.BACKENDS_DIFFER, scenario) <= set(found)
+
+
+def test_the_fake_backend_writes_a_gpt_oss_reply_s_record_shape(fetched_root, harmony_tokenizer):
+    """A reasoned reply on a made-up harmony tokenizer, ended by <|return|> as gpt-oss's
+    replies end, against the shape `-m gptoss` keeps for a gpt-oss reply."""
+    reply = (
+        "<|channel|>analysis<|message|>Made-up reasoning.<|end|>"
+        "<|start|>assistant<|channel|>final<|message|>Made-up answer."
+    )
+    backend = FakeBackend([reply], tokenizer=harmony_tokenizer)
+    backend.end, backend.split_characters = "<|return|>", True
+    session = Session(
+        fetched_root, backend=backend, tokenizer_loader=lambda r, v: harmony_tokenizer
+    )
+    session.new_conversation("chat")
+    session.set_setting("max_tokens", "400")  # room for the whole reply
+    parts: dict[str | None, str] = {}
+
+    def on_text(piece: str, part: str | None) -> None:
+        parts[part] = parts.get(part, "") + piece
+
+    record = session.say("Hello", on_text=on_text).record
+    ends = harmony_tokenizer.tok.convert_tokens_to_ids(["<|return|>", "<|call|>", "<|endoftext|>"])
+    fake = contract.shape(record, [parts.get("reasoning", ""), parts.get("answer", "")], ends)
+    assert contract.differences(saved_shapes()["llama.cpp gpt-oss"]["eos"], fake) == {}
