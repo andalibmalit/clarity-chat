@@ -349,10 +349,27 @@ def test_a_turn_whose_reasoning_isnt_text_is_refused(fetched_root, gemma_tokeniz
         session.resume(log)
 
 
-CRAFTED = {  # a turn's reasoning as Clarity never writes it
-    "not text": lambda row: row["role"] == "assistant" and {"x": 1},
-    "on a message": lambda row: row["role"] == "user" and "Made-up.",
-    "with no format": lambda row: row["role"] == "assistant" and "Made-up.",
+def spans_with(**change):
+    """The reply call's spans, each with `change` made; nothing for any other call."""
+    return lambda row: "output_spans" in row and [{**s, **change} for s in row["output_spans"]]
+
+
+CRAFTED = {  # a turn's reasoning, or a call's split, as Clarity never writes it
+    "not text": ("turn", "reasoning", lambda row: row["role"] == "assistant" and {"x": 1}),
+    "on a message": ("turn", "reasoning", lambda row: row["role"] == "user" and "Made-up."),
+    "with no format": ("turn", "reasoning", lambda row: row["role"] == "assistant" and "Made-up."),
+    "spans not a list": ("call", "output_spans", lambda row: "output_spans" in row and "x"),
+    "a span not an object": ("call", "output_spans", lambda row: "output_spans" in row and [1]),
+    "a span's one token end": ("call", "output_spans", spans_with(tokens=[1])),
+    "a span's three token ends": ("call", "output_spans", spans_with(tokens=[1, 2, 3])),
+    "a span's ends not numbers": ("call", "output_spans", spans_with(tokens=["1", "2"])),
+    "a span's unknown kind": ("call", "output_spans", spans_with(kind="thought")),
+    "a span's text not text": ("call", "output_spans", spans_with(text=5)),
+    "an unknown format": (
+        "call",
+        "thinking_format",
+        lambda row: "output_spans" in row and "made-up-format",
+    ),
 }
 
 
@@ -363,15 +380,19 @@ def test_a_reasoning_clarity_doesn_t_write_is_refused_by_every_reader(
     from clarity_chat.export import export_log
     from clarity_chat.export_inspect import export_chat
 
+    kind, name, crafted = CRAFTED[shape]
     tokenizer = chat_tokenizer if shape == "with no format" else gemma_tokenizer
     session, _ = chat(fetched_root, tokenizer, [GEMMA_REPLY])
     session.say("Hello")
     assert session.conversation is not None
     log = session.conversation.log.path
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    changed = 0
     for row in rows:
-        if row.get("type") == "turn" and (value := CRAFTED[shape](row)):
-            row["reasoning"] = value
+        if row.get("type") == kind and (value := crafted(row)):
+            row[name] = value
+            changed += 1
+    assert changed == 1, changed
     log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     session.new_conversation("chat")
     reads = {
@@ -379,12 +400,41 @@ def test_a_reasoning_clarity_doesn_t_write_is_refused_by_every_reader(
         "export": lambda: export_log(session, log),
         "Inspect export": lambda: export_chat(session, log),
     }
-    for name, read in reads.items():
+    for read_name, read in reads.items():
         with pytest.raises(ConfigError) as refused:
             read()
         error = str(refused.value)
-        assert error.startswith("Can't read the records of"), (name, error)
-        assert "reasoning isn't one Clarity writes" in error, (name, error)
+        assert error.startswith("Can't read the records of"), (read_name, error)
+        assert f"{name} isn't one Clarity writes" in error, (read_name, error)
+
+
+def test_a_value_error_while_reading_a_chat_is_said_as_unreadable(
+    fetched_root, gemma_tokenizer, monkeypatch
+):
+    """A ValueError from a read (a crafted field's unpacking, say) is refused with the
+    unreadable sentence, as a KeyError or TypeError is, not raised as an unexpected error."""
+    from clarity_chat import session as session_module
+
+    session, _ = chat(fetched_root, gemma_tokenizer, [GEMMA_REPLY])
+    session.say("Hello")
+    assert session.conversation is not None
+    log = session.conversation.log.path
+
+    def unpacks(*args, **kwargs):
+        raise ValueError("not enough values to unpack (expected 2, got 1)")
+
+    monkeypatch.setattr(session, "history", unpacks)
+    monkeypatch.setattr(session_module, "rebuild", unpacks)
+    reads = {
+        "/history": lambda: Commands(session).run("history", "", quiet),
+        "resume": lambda: session.resume(log),
+    }
+    for name, read in reads.items():
+        with pytest.raises(Exception) as raised:
+            read()
+        error = raised.value
+        assert isinstance(error, ConfigError), (name, repr(error))
+        assert "records" in str(error) and "(ValueError: not enough values" in str(error), error
 
 
 # --- text mode: the reply continues the document, so it is never split
