@@ -24,6 +24,9 @@ REPLY = (
     f"<|channel|>analysis<|message|>{REASONING}<|end|>"
     f"<|start|>assistant<|channel|>final<|message|>{ANSWER}"
 )
+# An answer with controls: shown as ⟨U+202E⟩, copied as written.
+MARKED = "Alpha\x1b beta\u202e gamma delta epsilon zeta eta theta."
+MARKED_REPLY = REPLY.replace(ANSWER, MARKED)
 WIDE = "Unbroken" * 60  # one long word: it wraps, the page doesn't scroll sideways
 
 
@@ -95,19 +98,31 @@ def test_the_disclosure_works_by_keyboard(thinking, page):
     assert is_open(page, ".reply.last details.reasoning")
 
 
-def test_copy_gives_the_answer(thinking, page, context, browser_name):
+def test_the_streamed_answer_shows_its_controls(thinking, page):
+    _, redirect, backend = thinking
+    start(page, redirect)
+    backend.replies, backend.piece_delay = [MARKED_REPLY], 0.15
+    say(page, "Hi")
+    page.wait_for_selector("#writing:has-text('gamma')")
+    assert page.text_content("#writing").startswith(visible_controls("Alpha\x1b beta\u202e gamma"))
+
+
+def test_copy_gives_the_answer_as_written(thinking, page, context, browser_name):
+    """The answer shows its controls as ⟨U+202E⟩; Copy gives them as the model wrote them."""
     _, redirect, backend = thinking
     if browser_name == "chromium":
         context.grant_permissions(["clipboard-read", "clipboard-write"])  # none elsewhere
     start(page, redirect)
-    backend.replies = [REPLY]
+    backend.replies = [MARKED_REPLY]
     say(page, "Hi")
     page.wait_for_selector(".reply.last .tb")
     settled(page)
     page.click(".reply.last [data-action=copy]")
     page.wait_for_selector(".reply.last .copied:has-text('Copied')")
-    if browser_name != "webkit":  # WebKit refuses the test's clipboard read (test_browser.py)
-        assert page.evaluate("navigator.clipboard.readText()") == ANSWER
+    shown = page.text_content(".reply.last .msg")
+    # WebKit refuses the test's clipboard read (test_browser.py): there it ends at the screen.
+    copied = MARKED if browser_name == "webkit" else page.evaluate("navigator.clipboard.readText()")
+    assert (shown, copied) == (visible_controls(MARKED), MARKED)
 
 
 def test_a_reload_joins_the_reasoning_open_and_the_answer_closed(thinking, page):

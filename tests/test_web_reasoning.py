@@ -77,6 +77,31 @@ def test_a_reply_with_reasoning_has_it_closed_above_its_answer(fetched_root, har
     assert 'data-action="copy"' in li  # Copy gives the answer: .msg holds it alone
 
 
+def test_an_answer_shows_its_controls_and_copy_keeps_it_as_written(
+    fetched_root, harmony_tokenizer, tiny_tokenizer
+):
+    """A reply's answer shows a control as ⟨U+202E⟩, as its reasoning does, so it can't
+    reorder the page; Copy gives the answer as the model wrote it. On a thinking model and on
+    one with no format."""
+    answer = "Made-up\x1b answer\u202e."
+    drawn = []
+    for tokenizer, reply, profile in (
+        (harmony_tokenizer, HARMONY.format(reasoning="Made-up.", answer=answer), "chat"),
+        (tiny_tokenizer, " " + answer, "text"),
+    ):
+        with served(fetched_root, tokenizer, [reply]) as client:
+            result(client, "profile", profile)
+            result(client, "set", "max_tokens 400")
+            result(client, "say", "Hello")
+            li = reply_li(get_view(client, "thread"))
+        msg = re.search(r'<div class="msg">(.*?)</div>', li, re.S)
+        drawn.append((msg and msg.group(1).strip(), re.findall(r'data-text="([^"]*)"', li)))
+    assert drawn == [
+        ("Made-up⟨U+001B⟩ answer⟨U+202E⟩.", [answer]),
+        ("Made-up⟨U+001B⟩ answer⟨U+202E⟩.", [" " + answer]),
+    ]
+
+
 def test_one_reasoning_token_is_counted_in_the_singular(fetched_root, harmony_tokenizer):
     reply = HARMONY.format(reasoning="A", answer="Made-up answer.")
     with served(fetched_root, harmony_tokenizer, [reply]) as client:

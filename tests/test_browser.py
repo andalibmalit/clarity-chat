@@ -326,6 +326,17 @@ def test_the_picker_waits_while_a_reply_is_written(clarity, page):
     assert page.is_hidden("#picker-menu")  # it waits: it doesn't open
 
 
+def test_a_streamed_reply_shows_its_controls(clarity, page):
+    """As the thread shows them once the reply is done: ⟨U+202E⟩, so it can't reorder the page."""
+    _, redirect, backend = clarity
+    chat_on(page, redirect)
+    backend.replies = [" Alpha\x1b beta\u202e gamma delta epsilon zeta eta theta."]
+    backend.piece_delay = 0.15
+    page.evaluate("() => { clarity.command('say', 'Hi'); }")
+    page.wait_for_selector("#writing:has-text('gamma')")
+    assert page.text_content("#writing").startswith(" Alpha⟨U+001B⟩ beta⟨U+202E⟩ gamma")
+
+
 def test_quit_shows_the_stopped_page(clarity, page):
     _, redirect, _ = clarity
     open_clarity(page, redirect)

@@ -60,6 +60,19 @@ def test_a_card_has_its_reply_s_reasoning_closed_above_its_answer(fetched_root, 
     assert 'Made-up answer<span class="split">' in fragment
 
 
+def test_a_card_s_answer_shows_its_controls(fetched_root, harmony_tokenizer):
+    """In the grid, where the answers part, and in the cards, as in the thread."""
+    first = HARMONY.format(reasoning="One way.", answer="Made-up\u202e answer.")
+    second = HARMONY.format(reasoning="One way.", answer="Made-up\u202e answers.")
+    drawn = []
+    for regen, layout in (("same", "cmp-grid"), ("", "cmp-cards")):
+        with served(fetched_root, harmony_tokenizer, [first, second]) as client:
+            chat_with(client)
+            _, fragment = compared(client, regen)
+        drawn.append((layout in fragment, "\u202e" in fragment, fragment.count("Made-up⟨U+202E⟩")))
+    assert drawn == [(True, False, 2), (True, False, 2)]
+
+
 def test_cards_that_only_the_seed_tells_apart_show_their_reasoning(fetched_root, harmony_tokenizer):
     first = HARMONY.format(reasoning="One way.", answer="Made-up answer.")
     second = HARMONY.format(reasoning="Two ways.", answer="Another answer.")
