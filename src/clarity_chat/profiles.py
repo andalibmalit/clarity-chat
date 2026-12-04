@@ -1061,6 +1061,8 @@ def load_profile(
         profile.template_kwargs = kwargs
         if "template_date" in data:
             written = data["template_date"]
+            if type(written) is date:  # TOML's date, written without quotes; not a datetime
+                written = written.isoformat()
             if written != "today" and not is_date(written):
                 raise ConfigError(
                     f"Profile {profile.name}: template_date must be a date as YYYY-MM-DD, or "
