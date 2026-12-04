@@ -14,13 +14,16 @@ CLARITY_ARGS are relative to ROOT.
 
 You allowlist this script to run outside the sandbox, which blocks pseudo-terminals
 and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bge-m3
-(meaning search's embedder) as the run starts. Every run rewrites the root's
-models.toml, models.lock and profiles from this checkout, listing those two only (Clarity
-loads models by name through models.lock), plus `smol-steer-hf`, steered by the repeng test
-vector that `--init` copies into the root's local/vectors/. It checks that server.toml
-differs from the checkout's in its flags only, that both weights match models.lock's
-sha256, that nothing in the root is a link (Clarity and the driver follow links, so one
-could reach a private folder), and that the root has no local/models.toml or
+(meaning search's embedder), plus Gemma 4 E4B and gpt-oss-20b if this checkout has fetched
+them, as the run starts. Every run rewrites the root's models.toml, models.lock and profiles
+from this checkout, listing those models only (Clarity loads models by name through
+models.lock), plus `smol-steer-hf`, steered by the repeng test vector that `--init` copies
+into the root's local/vectors/. The root keeps its own copy of SmolLM2's and bge-m3's
+weights; it reads Gemma's and gpt-oss's, 5 and 12 GB, at the one Hugging Face cache path
+models.toml gives each (see check_cached for the tradeoff). It checks that server.toml
+differs from the checkout's in its flags only, that every model's weights match
+models.lock's sha256, that nothing in the root is a link (Clarity and the driver follow
+links, so one could reach a private folder), and that the root has no local/models.toml or
 local/models.lock (Clarity merges your own model entries from them, which a run doesn't
 rewrite). It resolves the root once and uses that path throughout, reaches it from the
 checkout one folder at a time (refusing a path that is another folder with links followed),
@@ -74,7 +77,7 @@ import tomllib
 import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
-from typing import BinaryIO, Self
+from typing import Any, BinaryIO, Self
 
 REPO = Path(__file__).resolve().parents[1]
 QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and transcripts
@@ -82,6 +85,9 @@ QA_COMMANDS = {"chat", "chats", "replay", "export", "document", "run", "mark", "
 QA_MODEL = "smollm2-135m-instruct"
 QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedder
 QA_PROFILES = ("smol-chat", "smol-text")
+# Allowed when this checkout has fetched them, with their profiles. They're 5 and 12 GB, so
+# the root reads each in the Hugging Face cache rather than keeping its own copy.
+QA_CACHED = {"gemma-4-e4b": ("gemma-4-e4b", "gemma-4-e4b-think"), "gpt-oss-20b": ("gpt-oss-20b",)}
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
 NAMES = {"pairs", "vector", "steer"}  # each word is a name (names_only)
@@ -241,9 +247,10 @@ class Folder:
 
 
 def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
-    """Make `root`, a folder below `repo`, a scratch project that can load SmolLM2 and bge-m3
-    only (see the module docstring). An OSError on the way is a refusal too: it names the
-    root, and the drivers stop with status 2 rather than a traceback."""
+    """Make `root`, a folder below `repo`, a scratch project that can load SmolLM2, bge-m3
+    and the fetched QA_CACHED models only (see the module docstring). An OSError on the way
+    is a refusal too: it names the root, and the drivers stop with status 2 rather than a
+    traceback."""
     try:
         with Folder.reach(repo, root) as top:  # every check, deletion and write goes through it
             for name in ("profiles", "models", "prompts"):  # an older layout linked to the checkout
@@ -264,18 +271,20 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
 
     top.write("defaults.toml", repo / "defaults.toml")
     shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
-    lines = [
-        line
-        for name in QA_MODELS
-        for line in (f"[{name}]", *(f"{k} = {json.dumps(v)}" for k, v in shipped[name].items()))
-    ]
-    top.write("models.toml", ("\n".join(lines) + "\n").encode())
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
     for name in QA_MODELS:
         if name not in lock["models"]:
             raise Refused(f"{name} isn't fetched in {repo}: run uv run clarity fetch {name} there.")
+    cached = [name for name in QA_CACHED if name in lock["models"]]
+    check_cached(shipped, {name: lock["models"][name] for name in cached}, repo)
+    lines = [
+        line
+        for name in (*QA_MODELS, *cached)
+        for line in (f"[{name}]", *(f"{k} = {json.dumps(v)}" for k, v in shipped[name].items()))
+    ]
+    top.write("models.toml", ("\n".join(lines) + "\n").encode())
     entries = {name: lock["models"][name] for name in QA_MODELS}
-    lock = {**lock, "models": entries}
+    lock = {**lock, "models": {**entries, **{name: lock["models"][name] for name in cached}}}
     top.write("models.lock", (json.dumps(lock, indent=2) + "\n").encode())
     # The root's own copy of each model's weights, with the modified time models.lock
     # recorded: QA renames a file over one to test the restart, which mustn't touch the
@@ -328,11 +337,33 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     )
     top.remove("profiles")
     with top.sub("profiles") as profiles:
-        for name in QA_PROFILES:
+        for name in (*QA_PROFILES, *(p for model in cached for p in QA_CACHED[model])):
             profiles.write(f"{name}.toml", repo / "profiles" / f"{name}.toml")
         profiles.write("smol-chat-hf.toml", hf.encode())
         profiles.write("smol-steer-hf.toml", steer.encode())
     check_server_toml(top, repo, init)
+
+
+def check_cached(shipped: dict[str, Any], entries: dict[str, Any], repo: Path) -> None:
+    """Each of QA_CACHED's fetched models must be at the one path models.toml's repo,
+    revision and file give it in the Hugging Face cache, as models.lock writes it, and match
+    models.lock's sha256 there: Clarity checks only size and time at start.
+
+    The tradeoff of reading it there rather than copying it: the root doesn't own these
+    weights, so a step that renames or edits them changes the cache. The sandbox already
+    lets an agent write the cache, so the driver adds no reach. A file swapped there after
+    this check is read by llama-server outside the sandbox, but none of it reaches the
+    transcript, as with a rewritten file (see the module docstring)."""
+    from clarity_chat.files import sha256_file
+
+    for name, entry in entries.items():
+        model = shipped[name]
+        folder = "models--" + model["repo"].replace("/", "--")
+        path = f"~/.cache/huggingface/hub/{folder}/snapshots/{model['revision']}/{model['file']}"
+        if entry["gguf"]["path"] != path:
+            raise Refused(f"{repo / 'models.lock'} must put {name}'s weights at {path}.")
+        if sha256_file(Path(path).expanduser()) != entry["gguf"]["sha256"]:
+            raise Refused(f"{path} doesn't match models.lock; run clarity verify.")
 
 
 @contextlib.contextmanager

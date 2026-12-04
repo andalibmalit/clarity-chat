@@ -6,12 +6,13 @@
     ... qa_browser.py --out DIR --session step 'STEP'
     ... qa_browser.py --out DIR --session stop
 
-Prepares ROOT as qa_session.py does (a scratch project that loads SmolLM2 and bge-m3 only,
-refused if it holds local/models.toml or local/models.lock, or a link; checked again before
-each step, since Clarity reads the root while it runs), starts
-`clarity --root ROOT ui` with no browser of its own, opens its link in Chrome through
-Playwright, and runs STEPS, one per line. SELECTOR is a Playwright selector: CSS, or
-`text=Regenerate` and `role=button[name="Copy"]` (none of its engines runs script).
+Prepares ROOT as qa_session.py does (a scratch project that loads only SmolLM2, bge-m3,
+and Gemma 4 E4B and gpt-oss-20b if this checkout has fetched them; refused if it holds
+local/models.toml or local/models.lock, or a link; checked again before each step, since
+Clarity reads the root while it runs), starts `clarity --root ROOT ui` with no browser of
+its own, opens its link in Chrome through Playwright, and runs STEPS, one per line.
+SELECTOR is a Playwright selector: CSS, or `text=Regenerate` and
+`role=button[name="Copy"]` (none of its engines runs script).
 Chrome loads the link Clarity printed, and only if it is Clarity's own address with a key;
 never the redirect file Clarity writes, which the agent could overwrite first.
 
@@ -24,8 +25,8 @@ never the redirect file Clarity writes, which the agent could overwrite first.
     press KEY               press a key, or Shift with one: Enter, Escape, Tab, Shift+Tab,
                             Shift+Enter, Space, ArrowRight, Home (no Meta, Control or Alt,
                             so no paste from the clipboard)
-    wait SELECTOR           wait until it's visible (a model start or a reply: up to 2 min)
-    gone SELECTOR           wait until it's hidden or removed (up to 2 min)
+    wait SELECTOR           wait until it's visible (a model start or a reply: up to 5 min)
+    gone SELECTOR           wait until it's hidden or removed (up to 5 min)
     sleep SECONDS           wait that long, up to 60
     shot NAME               save DIR/NN-NAME.png, the page's text as DIR/NN-NAME.txt, and its
                             accessibility tree (roles, names, values, states) as
@@ -110,12 +111,14 @@ VERBS = {
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"(Shift\+)?[A-Za-z0-9]+")
 LINK_S = 90  # `clarity ui` prints its link once it listens, in seconds on SmolLM2
-WAIT_MS = 120_000  # SmolLM2 starts and replies in seconds; a wrong selector fails in time
+# A model start, which server.toml's startup_timeout_s lets take 300 s on gpt-oss-20b's
+# 12 GB, or a reply of up to 4,096 tokens; a wrong selector still fails in time.
+WAIT_MS = 300_000
 SLEEP_MAX_S = 60
 IDLE_S = 15 * 60  # a session with no step this long stops
 SESSION_S = 2 * 60 * 60  # and any session stops this long after it started
 MAX_STEPS = 500  # or after this many steps, refused ones included
-STEP_S = WAIT_MS / 1000 + 30  # a step's reply: a `wait` step's 2 min, then the shot
+STEP_S = WAIT_MS / 1000 + 30  # a step's reply: a `wait` step's 5 min, then the shot
 START_S = LINK_S + STEP_S  # Clarity's link, then the first load and its shot
 STOP_S = STEP_S + 60  # a step still running, then Clarity's 30 s to stop
 POLL_S = 0.1
@@ -377,7 +380,7 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
     program = Path(sys.executable).parent / "clarity"
     # BROWSER=true: `clarity ui` opens its redirect file with a command that does nothing.
     # The driver never loads that file (the agent can overwrite it first): it loads the link
-    # Clarity printed. No downloads: SmolLM2 is fetched already. PYTHONUNBUFFERED: whatever
+    # Clarity printed. No downloads: the root lists fetched models only. PYTHONUNBUFFERED: whatever
     # Clarity prints reaches the transcript at once. CLARITY_REQUIRE_LLAMA_CPP_DIR: Clarity
     # reads ROOT/server.toml after the driver checks it, so it refuses any llama_cpp_dir
     # but the checkout's, and an agent's rewrite can't choose the llama-server it runs.

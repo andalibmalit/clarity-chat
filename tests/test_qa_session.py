@@ -1,6 +1,6 @@
 """The QA driver's limits. It runs Clarity outside the sandbox, on the GPU, for a QA agent,
-so it must keep it to its scratch root and to SmolLM2 and bge-m3 whatever the agent's steps
-say."""
+so it must keep it to its scratch root and to SmolLM2, bge-m3 and the fetched Gemma 4 E4B and
+gpt-oss-20b whatever the agent's steps say."""
 
 from __future__ import annotations
 
@@ -155,6 +155,97 @@ def test_a_checkout_without_bge_m3_fetched_is_refused_naming_the_fetch(tmp_path,
         refused = e
     assert isinstance(refused, qa.Refused), repr(refused)
     assert "uv run clarity fetch bge-m3" in str(refused)
+
+
+GEMMA, GPT_OSS = "gemma-4-e4b", "gpt-oss-20b"  # read in the Hugging Face cache, never copied
+
+
+def cache_path(repo: Path, name: str) -> str:
+    """Where `clarity fetch` puts a GGUF-route model's file, as models.lock writes it."""
+    shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))[name]
+    folder = "models--" + shipped["repo"].replace("/", "--")
+    return f"~/.cache/huggingface/hub/{folder}/snapshots/{shipped['revision']}/{shipped['file']}"
+
+
+@pytest.fixture
+def cached(repo: Path, tmp_path: Path, monkeypatch) -> Path:
+    """Gemma 4 E4B and gpt-oss-20b fetched into a made-up home's Hugging Face cache, each
+    snapshot file a link to its blob as the Hub lays them out; their profiles in the
+    checkout. The home."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+    for name in (GEMMA, GPT_OSS):
+        weights = Path(cache_path(repo, name)).expanduser()
+        blob = weights.parents[2] / "blobs" / name
+        blob.parent.mkdir(parents=True)
+        blob.write_bytes(b"GGUF made-up " + name.encode())
+        weights.parent.mkdir(parents=True)
+        weights.symlink_to(blob)
+        gguf = {
+            "path": cache_path(repo, name),
+            "size": blob.stat().st_size,
+            "mtime_ns": blob.stat().st_mtime_ns,
+            "sha256": hashlib.sha256(blob.read_bytes()).hexdigest(),
+        }
+        lock["models"][name] = {"name": name, "route": "gguf", "gguf": gguf}
+    (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    for name in ("gemma-4-e4b", "gemma-4-e4b-think", "gpt-oss-20b"):
+        shutil.copy(REPO / "profiles" / f"{name}.toml", repo / "profiles" / f"{name}.toml")
+    return home
+
+
+def test_fetched_gemma_and_gpt_oss_are_read_from_the_cache_with_their_profiles(cached, repo):
+    """They're 5 and 12 GB: the root's models.lock keeps the cache path, and nothing is copied."""
+    scratch = repo / "fresh"
+    qa.prepare_root(scratch, repo, init=False)
+    lock = json.loads((scratch / "models.lock").read_text(encoding="utf-8"))
+    toml = tomllib.loads((scratch / "models.toml").read_text(encoding="utf-8"))
+    profiles = sorted(p.name for p in (scratch / "profiles").glob("[gp]*.toml"))
+    assert (
+        list(lock["models"]),
+        [lock["models"].get(name, {}).get("gguf", {}).get("path") for name in (GEMMA, GPT_OSS)],
+        list(toml),
+        profiles,
+        sorted(p.name for p in (scratch / "models").iterdir()),
+    ) == (
+        [SMOL, BGE, GEMMA, GPT_OSS],
+        [cache_path(repo, GEMMA), cache_path(repo, GPT_OSS)],
+        [SMOL, BGE, GEMMA, GPT_OSS],
+        ["gemma-4-e4b-think.toml", "gemma-4-e4b.toml", "gpt-oss-20b.toml"],
+        [BGE, SMOL],
+    )
+
+
+def test_a_fetched_gpt_oss_alone_brings_only_its_own_profile(cached, repo):
+    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+    del lock["models"][GEMMA]
+    (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    qa.prepare_root(repo / "fresh", repo, init=False)
+    lock = json.loads((repo / "fresh" / "models.lock").read_text(encoding="utf-8"))
+    profiles = sorted(p.name for p in (repo / "fresh" / "profiles").glob("[gp]*.toml"))
+    assert (list(lock["models"]), profiles) == ([SMOL, BGE, GPT_OSS], ["gpt-oss-20b.toml"])
+
+
+def test_a_cached_model_at_any_other_path_is_refused(cached, repo):
+    """Outside the sandbox, the driver must not hash, or Clarity load, a file an edited
+    models.lock names: only the one file models.toml's repo, revision and name pin."""
+    (cached / "elsewhere.gguf").write_bytes(b"GGUF made-up elsewhere")
+    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+    lock["models"][GPT_OSS]["gguf"]["path"] = "~/elsewhere.gguf"
+    (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), cache_path(repo, GPT_OSS) in str(got)) == (qa.Refused, True), repr(got)
+
+
+def test_a_cached_file_that_doesnt_match_models_lock_is_refused(cached, repo):
+    """Clarity checks only size and time at start, and both can be set by hand."""
+    weights = Path(cache_path(repo, GEMMA)).expanduser()
+    info = weights.stat()
+    weights.write_bytes(b"GGUF made-up other!"[: info.st_size].ljust(info.st_size, b"!"))
+    os.utime(weights, ns=(info.st_atime_ns, info.st_mtime_ns))
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), "doesn't match models.lock" in str(got)) == (qa.Refused, True), repr(got)
 
 
 def test_an_old_root_with_links_is_rebuilt(tmp_path, repo):
