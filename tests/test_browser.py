@@ -329,7 +329,7 @@ def test_the_picker_waits_while_a_reply_is_written(clarity, page):
 def test_a_streamed_reply_shows_its_controls(clarity, page):
     """As the thread shows them once the reply is done: ⟨U+202E⟩, so it can't reorder the page."""
     _, redirect, backend = clarity
-    chat_on(page, redirect)
+    chat_on(page, redirect, "long")  # `text` stops at 16 tokens, before "gamma"
     backend.replies = [" Alpha\x1b beta\u202e gamma delta epsilon zeta eta theta."]
     backend.piece_delay = 0.15
     page.evaluate("() => { clarity.command('say', 'Hi'); }")
