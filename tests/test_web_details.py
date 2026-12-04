@@ -802,3 +802,16 @@ def test_a_read_that_cant_use_a_record_says_so_honestly_and_the_session_goes_on(
     tail = "). A log another program wrote or edited can cause this; if not, it's a bug in Clarity."
     assert answer["error"].startswith(lead) and answer["error"].endswith(tail), answer["error"]
     assert command(client, "state").json()["result"]["turns"]  # the session goes on
+
+
+def test_the_whole_record_shows_text_direction_controls(fetched_root, tiny_tokenizer):
+    """A reply that holds U+202E can't reorder the record on screen."""
+    backend = FakeBackend([" Hel‮lo!"], tokenizer=tiny_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        command(client, "profile", "text")
+        call = result(client, "say", "Hi")["call"]
+        assert "‮" in call["output_text"], call["output_text"]
+        fragment = details(client, call["call_id"])
+    record = fragment.split('data-key="record">')[1].split("</pre>")[0]
+    assert "‮" not in record and "Hel⟨U+202E⟩lo!" in record
