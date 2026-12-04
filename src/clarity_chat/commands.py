@@ -111,7 +111,8 @@ class Commands:
             return COMMANDS[name].run(self, args, emit)
         try:
             return COMMANDS[name].run(self, args, emit)
-        except (KeyError, TypeError, AttributeError) as e:  # a log Clarity didn't write, or a bug
+        except (KeyError, TypeError, AttributeError, ValueError) as e:
+            # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
             raise ConfigError(f"/{name}: {unreadable(e)}") from e
 
     def run(

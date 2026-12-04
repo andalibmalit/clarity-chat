@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from clarity_chat import thinking
 from clarity_chat.profiles import (
     ConfigError,
     check_label_snapshot,
@@ -18,6 +19,9 @@ from clarity_chat.profiles import (
     labels_file_present,
 )
 from clarity_chat.render import NOT_PINNED
+
+FORMATS = ("harmony", "gemma4")  # the thinking formats Clarity writes
+KINDS = (thinking.MARKER, thinking.REASONING, thinking.ANSWER, thinking.OTHER)
 
 
 @dataclass
@@ -82,10 +86,12 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
         elif kind == "head":
             out.head = record["turn_id"]
             out.failed_call = failed.get(record.get("call_id") or "")
-        elif kind == "call" and record.get("turn_id"):
-            out.calls[record["call_id"]] = out.last_call = record
         elif kind == "call":
-            failed[record["call_id"]] = out.calls[record["call_id"]] = record
+            check_split(record)
+            if record.get("turn_id"):
+                out.calls[record["call_id"]] = out.last_call = record
+            else:
+                failed[record["call_id"]] = out.calls[record["call_id"]] = record
         elif kind == "settings":
             out.chat_settings = record["chat_settings"]
             if record["name"] == "label_set":  # a KeyError without its set: refused
@@ -110,6 +116,29 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
     # a later Clarity resumed the log and logged a turn or a head move.
     out.head_guessed = "ctx_size" not in out.start and not moved_after_resume
     return out
+
+
+def check_split(call: dict[str, Any]) -> None:
+    """A call's thinking_format and output_spans as Clarity writes them, or a TypeError:
+    every reader of the chat (history, /state, the facts line, Details) indexes the spans."""
+    if "thinking_format" in call or "output_spans" in call:
+        spans = call.get("output_spans")
+        if call.get("thinking_format") not in FORMATS:
+            raise TypeError(f"call {call['call_id']}'s thinking_format isn't one Clarity writes")
+        if not isinstance(spans, list) or not all(map(is_span, spans)):
+            raise TypeError(f"call {call['call_id']}'s output_spans isn't one Clarity writes")
+
+
+def is_span(span: Any) -> bool:
+    """`{"kind", "tokens": [start, end], "text"}`, as `thinking.split` writes it."""
+    ends = span.get("tokens") if isinstance(span, dict) else None
+    return (
+        isinstance(ends, list)
+        and len(ends) == 2
+        and all(type(end) is int for end in ends)
+        and span.get("kind") in KINDS
+        and isinstance(span.get("text"), str)
+    )
 
 
 def settings_diff(logged: dict[str, Any], today: dict[str, Any]) -> list[dict[str, Any]]:

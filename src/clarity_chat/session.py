@@ -2626,7 +2626,8 @@ class Session:
             raise ConfigError(f"No conversation or log file {path}. The chat list has them.")
         try:
             return self._resume(path)
-        except (KeyError, TypeError, AttributeError) as e:  # a log Clarity didn't write, or a bug
+        except (KeyError, TypeError, AttributeError, ValueError) as e:
+            # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
             raise ConfigError(unreadable(e, f"the records of {path}")) from e
 
     def _resume(self, path: Path) -> dict[str, Any]:
