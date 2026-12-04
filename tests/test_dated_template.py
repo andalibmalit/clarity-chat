@@ -47,6 +47,9 @@ DATE_IF_NONE = (
     "{%- endif %}Today: {{ date_string }}\n" + TOY_TEMPLATE
 )
 LATE = "{% if messages | length > 3 %}{{ strftime_now('%Y') }}{% endif %}" + TOY_TEMPLATE
+# Later than the start's probes look: from the fourth message of a chat with a system message.
+LATER = "{% if messages | length > 7 %}{{ strftime_now('%Y') }}{% endif %}" + TOY_TEMPLATE
+FOUR = (" R1.", " R2.", " R3.", " R4.")
 PIN = 'template_date = "2026-11-30"\n'
 
 REFUSED = "this model's chat template writes today's date into the prompt"
@@ -300,11 +303,26 @@ def test_a_template_that_asks_only_when_a_variable_is_unset(fetched_root, if_non
 def test_a_template_that_asks_from_a_later_message_is_refused_at_that_call(
     fetched_root, tmp_path_factory, clock
 ):
-    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, LATE))
+    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, LATER), FOUR)
     start(session, "chat")
-    session.say("Hi")
-    assert REFUSED in refusal(lambda: session.say("More"))
-    assert len(sent(session)) == 1  # nothing was sent
+    for text in ("Hi", "More", "Again"):
+        session.say(text)
+    assert REFUSED in refusal(lambda: session.say("Once more"))
+    assert len(sent(session)) == 3  # nothing was sent
+
+
+def test_a_template_that_asks_only_in_a_longer_chat_is_seen_when_the_chat_starts(
+    fetched_root, tmp_path_factory
+):
+    """The start's probe renders a longer made-up chat too: pinned, the date is no warning;
+    not pinned, the chat is refused before anything is sent."""
+    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, LATE))
+    write(fetched_root, "pinned", PIN + CHAT_TOML)
+    warnings = start(session, "pinned").warnings
+    assert (NO_DATE in warnings, refusal(lambda: session.new_conversation("chat"))) == (
+        False,
+        render.undated("chat"),
+    )
 
 
 @pytest.mark.parametrize(
@@ -513,11 +531,11 @@ def test_a_chat_logged_before_the_pin_on_a_late_asking_template_gets_the_resume_
     the profile looks undated. A chat logged with no date on it still can't take a date:
     a new message gets the resume sentence, and what differs doesn't advise setting
     template_date, which can't help a chat already logged."""
-    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, LATE))
+    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, LATER), FOUR)
     write(fetched_root, "pinned", PIN + CHAT_TOML)
     conversation = start(session, "pinned")
-    session.say("Hi")
-    session.say("More")
+    for text in ("Hi", "More", "Again", "Once more"):  # the last call is dated
+        session.say(text)
     log = conversation.log.path
     logged_before_the_pin(log)
     write(fetched_root, "pinned", CHAT_TOML)  # the file as it was then

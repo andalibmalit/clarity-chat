@@ -19,7 +19,7 @@ from clarity_chat import web
 from clarity_chat.session import Session
 from tests.conftest import CHAT_PROFILE, TOY_TEMPLATE, build_tokenizer
 from tests.fakes import FakeBackend
-from tests.test_dated_template import DATED, PIN
+from tests.test_dated_template import DATED, LATE, PIN
 from tests.test_thinking_call import GEMMA_REPLY
 from tests.test_thinking_prompt import made_up
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command
@@ -194,6 +194,19 @@ def test_under_the_prompt_the_template_s_date_and_its_origin(fetched_root, tmp_p
         today
     )
     assert pinned.index("text the chat template wrote.") < pinned.index("The template’s date")
+
+
+def test_the_date_line_is_the_call_s_own(fetched_root, tmp_path_factory):
+    """A template that writes the date only in a longer chat: the first call's prompt holds
+    no date, so its Details has no date line; a later call's does."""
+    tokenizer = build_tokenizer(tmp_path_factory.mktemp("tok"), True, True, LATE)
+    (fetched_root / "profiles" / "pinned.toml").write_text(PIN + CHAT_PROFILE, "utf-8")
+    with served(fetched_root, tokenizer, [" R1.", " R2."], profile="pinned") as client:
+        first = result(client, "say", "Hi")["call"]
+        second = result(client, "say", "More")["call"]
+        lines = ["The template’s date" in details(client, c["call_id"]) for c in (first, second)]
+    assert ("date" in first["template"], "date" in second["template"]) == (False, True)
+    assert lines == [False, True]
 
 
 def test_under_the_prompt_what_the_template_does_with_earlier_reasoning(
