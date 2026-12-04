@@ -52,6 +52,7 @@ PIN = 'template_date = "2026-11-30"\n'
 REFUSED = "this model's chat template writes today's date into the prompt"
 NOT_A_DATE = 'template_date must be a date as YYYY-MM-DD, or "today".'
 NO_DATE = "The chat template writes no date, so template_date changes nothing."
+UNDATED_CALL = "the chat template writes the date, and the call was logged before Clarity pinned it"
 NOT_PINNED = "This chat's template writes today's date, and the chat was logged before"
 
 
@@ -491,8 +492,11 @@ def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     assert not any("has changed since" in text for text in differ), differ
     replay = dated.replay_current()  # the fake's next reply differs; the prompt is the log's
     assert replay["type"] == "replay" and replay["checks"]["prompt_echo"]["ok"], replay
+    without_spans(log)  # so the export renders the call again
     _, rows = read_export(Path(export_log(dated, log)["path"]))
     assert len(rows) == 1
+    # Not the send refusal's advice: no profile change helps a call already logged.
+    assert rows[0]["message_spans"] == {"unavailable": UNDATED_CALL}, rows[0]["message_spans"]
     assert REFUSED in refusal(lambda: dated.say("More"))
 
 
