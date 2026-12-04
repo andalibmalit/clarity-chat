@@ -115,6 +115,18 @@ class Marked(FakeBackend):
         return result
 
 
+class InReasoning(FakeBackend):
+    """Writes Gemma's channel marker as text at the reasoning's start, beside an ordinary ID,
+    as llama-server's chunk text can."""
+
+    def complete(self, *args, **kwargs):
+        result = super().complete(*args, **kwargs)
+        if "M" in result.token_texts:  # "Made-up", the reasoning's first word
+            result.token_texts[result.token_texts.index("M")] = "<|channel>M"
+            result.text = "".join(result.token_texts)
+        return result
+
+
 # --- the two real templates
 
 
@@ -184,6 +196,21 @@ def test_a_template_that_keeps_the_reasoning_renders_it(fetched_root, tmp_path):
     }
     assert conversation_record(session).get("earlier_reasoning") == "kept"
     assert KEPT in format_settings(settings_view(session))
+
+
+@pytest.mark.parametrize("keeps", [True, False], ids=["kept", "dropped"])
+def test_control_token_text_in_reasoning_the_template_keeps_is_flagged(
+    fetched_root, tmp_path, keeps
+):
+    tokenizer = made_up(tmp_path, KEEPING if keeps else TOY_TEMPLATE)
+    backend = InReasoning([GEMMA_REPLY, "Made-up again."], tokenizer=tokenizer)
+    session, _ = chat(fetched_root, tokenizer, [], backend)
+    assert session.say("Hello").turn.reasoning == "<|channel>Made-up reasoning."
+    record = session.say("And?").record
+    assert ("[<|channel>Made-up reasoning.]" in record["prompt_text"]) is keeps
+    found = {"in": "turn 2 (reasoning)", "tokens": ["<|channel>"]}
+    assert (found in record["special_tokens_in_content"]) is keeps, record
+    assert ("special_tokens_in_content" in record["flags"]) is keeps, record["flags"]
 
 
 def test_a_template_that_rejects_the_probe_still_starts_the_chat(fetched_root, tmp_path):
