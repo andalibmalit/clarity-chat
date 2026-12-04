@@ -298,11 +298,22 @@ def test_a_template_that_asks_from_a_later_message_is_refused_at_that_call(
     assert len(sent(session)) == 1  # nothing was sent
 
 
-@pytest.mark.parametrize("value", ['"30-11-2026"', "20261130", '"tomorrow"', '"2026-02-30"'])
+@pytest.mark.parametrize(
+    "value", ['"30-11-2026"', "20261130", '"tomorrow"', '"2026-02-30"', "2026-11-30T10:00:00"]
+)
 def test_template_date_must_be_a_date_or_today(dated, fetched_root, value):
     write(fetched_root, "bad", f"template_date = {value}\n" + CHAT_TOML)
     error = refusal(lambda: dated.new_conversation("bad"))
     assert f"Profile bad: {NOT_A_DATE}" in error, error
+
+
+def test_a_date_without_quotes_is_taken_as_the_same_date(dated, fetched_root, clock):
+    """TOML reads 2026-11-30 without quotes as a date, not a string."""
+    write(fetched_root, "bare", "template_date = 2026-11-30\n" + CHAT_TOML)
+    assert refusal(lambda: dated.new_conversation("bare")) == ""
+    record = dated.say("Hi").record
+    assert record["prompt_text"].startswith("30 Nov 2026\n"), record["prompt_text"]
+    assert record["template"].get("date") == "2026-11-30"
 
 
 def test_a_template_that_writes_no_date_warns_that_the_key_changes_nothing(
