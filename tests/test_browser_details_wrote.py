@@ -91,6 +91,10 @@ def test_the_reply_s_two_switches_by_mouse(thinking, page, width):  # noqa: F811
     assert shown(page, WROTE) == "text" and pressed(page, WROTE, "Text") == "true"
     assert pressed(page, WROTE, "Labelled") == "true"
     drawn_labelled(page, "text")
+    box = page.eval_on_selector(
+        f"{WROTE} pre[data-pane=text]", "(e) => [e.scrollWidth, e.clientWidth]"
+    )
+    assert box[0] <= box[1], box  # the long line wraps in the panel
 
     page.click(f"{WROTE} button:text-is('One plain block')")
     assert pressed(page, WROTE, "One plain block") == "true"

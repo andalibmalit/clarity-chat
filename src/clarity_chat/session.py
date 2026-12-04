@@ -2392,9 +2392,7 @@ class Session:
         if fmt is None:
             answer, reasoning, spans = result.text, None, []
             end = ids[-1:] if result.stop_type == "eos" else []  # the end token isn't one
-            tok = tokenizer.tok
-            special = {i for i, t in tok.added_tokens_decoder.items() if t.special}
-            if (special | set(tok.all_special_ids)) & set(ids[: len(ids) - len(end)]):
+            if thinking.control_ids(tokenizer) & set(ids[: len(ids) - len(end)]):
                 flags.append("control_tokens_in_output")
         else:
             spans = thinking.split(fmt, tokenizer, ids, result.token_texts)

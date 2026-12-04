@@ -202,21 +202,21 @@ def test_under_the_prompt_what_the_template_does_with_earlier_reasoning(
     with served(fetched_root, gemma_tokenizer, [GEMMA_REPLY], end="<turn|>") as client:
         call = result(client, "say", "Hello")["call"]
         fragment = details(client, call["call_id"])
-    # /settings' own sentence, as the terminal prints it.
     line = (
-        "<p class=\"tline\">Earlier replies' reasoning: left out of the prompt by this model's "
+        '<p class="tline">Earlier replies’ reasoning: left out of the prompt by this model’s '
         "chat template, in a plain chat.</p>"
     )
-    assert line in html.unescape(fragment)
+    assert line in fragment
     assert "The template’s date" not in fragment  # this template writes none
 
 
 def test_a_template_s_refusal_is_shown_with_its_controls_visible(fetched_root, tmp_path):
     """The reason is the template's own text, from raise_exception: a control character in
-    it shows as ⟨U+001B⟩, and a text-direction one can't reorder the line."""
-    rule = "A made-up rule\x1b[2J: a system message ‮first."
+    it shows as ⟨U+001B⟩, and a text-direction one can't reorder the line. Clarity's words
+    take the page's apostrophes; the reason keeps its own."""
+    rule = "A made-up rule\x1b[2J: a system message \u202efirst, or it won't start."
     template = (
-        f"{{% if messages[0].role != 'system' %}}{{{{ raise_exception('{rule}') }}}}{{% endif %}}"
+        f"{{% if messages[0].role != 'system' %}}{{{{ raise_exception(\"{rule}\") }}}}{{% endif %}}"
         + TOY_TEMPLATE
     )
     tokenizer = made_up(tmp_path, template)
@@ -225,8 +225,8 @@ def test_a_template_s_refusal_is_shown_with_its_controls_visible(fetched_root, t
         fragment = details(client, call["call_id"])
         seen = result(client, "settings")["earlier_reasoning"]
     assert seen == {"unknown": f"TemplateError: {rule}"}  # the log keeps it whole
-    shown = "A made-up rule⟨U+001B⟩[2J: a system message ⟨U+202E⟩first."
+    shown = "A made-up rule⟨U+001B⟩[2J: a system message ⟨U+202E⟩first, or it won't start."
     assert (
-        f"<p class=\"tline\">Earlier replies' reasoning: Clarity couldn't tell "
+        '<p class="tline">Earlier replies’ reasoning: Clarity couldn’t tell '
         f"(TemplateError: {shown}).</p>"
     ) in html.unescape(fragment)

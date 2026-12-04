@@ -58,6 +58,7 @@ from clarity_chat.commands import (
     REPLY_COMMANDS,
     UPLOAD_ID,
     Commands,
+    earlier_reasoning_line,
     is_profile_name,
     joined,
 )
@@ -1797,6 +1798,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str:
         worker.probs[call["call_id"]] = probs
         if len(worker.probs) > PROBS_KEPT:
             del worker.probs[next(iter(worker.probs))]
+    seen = settings["earlier_reasoning"]
     return templates.get_template("details.html").render(
         call=call,
         k=k,
@@ -1809,6 +1811,11 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str:
         else first[0] == call["bos"]["bos_token_id"],
         pieces=prompt_pieces(call),
         not_highlighted=unhighlighted(call),
+        template_date=settings["template_date"],
+        earlier_reasoning=earlier_reasoning_line(seen, "’") if seen else None,
+        # The reply with its markers, by kind: a thinking format's spans, or a reply with no
+        # format that wrote control tokens; None for any other.
+        wrote=call.get("output_spans") or read["control_runs"],
         highlight_added=SENTENCES["highlight_added"],
         attachments=attachment_rows(call, read["prompt_attachments"]),
         documents=documents_section(call, read["found"], read["placement"]),

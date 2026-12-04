@@ -341,6 +341,18 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel .key { display: flex; align-items: center; gap: 6px; }
 #panel .key .sw { flex: none; width: 22px; height: 12px; border-radius: 2px; background: var(--you); }
 #panel .key .sw.added { background: var(--added); border-bottom: 2px solid var(--added-line); }
+#panel .tline { font-size: 13px; color: var(--ink); }
+/* What the model wrote: its markers highlighted, its parts labelled by CSS, so the text is
+   the reply's own characters; "bare" draws them as one plain block. */
+#panel .segs { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+#panel .pre.wrote [data-k]::before { content: attr(data-k); display: inline-block; font-family: var(--sans); font-size: 10.5px; font-weight: 600; letter-spacing: .03em; line-height: 1; padding: 2px 6px; margin: 0 4px 0 2px; border-radius: 999px; border: 1px solid var(--rule); background: var(--raised); color: var(--muted); vertical-align: 1px; user-select: none; }
+#panel .pre.wrote [data-k="other"]::before, #panel .key .sw.lbl.oth { color: var(--warn); border-color: var(--warn); }
+#panel .key.wk { display: block; line-height: 1.75; }
+#panel .key.wk .sw { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+#panel .key .sw.lbl { width: auto; height: auto; vertical-align: 0; background: var(--raised); border: 1px solid var(--rule); border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--muted); padding: 1px 6px; line-height: 1.2; }
+#panel details.bare .pre.wrote mark { background: none; }
+#panel details.bare .pre.wrote [data-k]::before { content: none; }
+#panel details.bare .key.wk { display: none; }
 #panel .tbl .q { font-family: var(--read); font-style: italic; }
 #panel .tbl td.m { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #panel .warn { color: var(--warn); font-size: 13px; }

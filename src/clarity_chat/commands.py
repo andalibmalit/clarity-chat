@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from clarity_chat import documents
+from clarity_chat import documents, thinking
 from clarity_chat.backends import BackendError
 from clarity_chat.documents import (
     DocumentRefused,
@@ -1058,6 +1058,10 @@ def _prompt(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "prompt_attachments": prompt_attachments(conversation, call) if call else [],
         "found": found,
         "placement": turn.placement if turn is not None and found is not None else None,
+        # A reply with no format that wrote control tokens, in runs: Details highlights them.
+        "control_runs": thinking.control_runs(c.session.tokenizer, call["output_ids"])
+        if call and "control_tokens_in_output" in (call.get("flags") or [])
+        else None,
     }
 
 
@@ -1484,14 +1488,16 @@ def label_set_view(session: Session) -> dict[str, Any]:
     }
 
 
-def earlier_reasoning_line(seen: str | dict[str, str]) -> str:
-    """/settings' and Details' line for what the chat template does with earlier reasoning."""
+def earlier_reasoning_line(seen: str | dict[str, str], apostrophe: str = "'") -> str:
+    """/settings' and Details' line for what the chat template does with earlier reasoning.
+    The page passes "’" for Clarity's own words; a reason stays as the template wrote it."""
+    a = apostrophe
     if isinstance(seen, dict):
-        said = f"Clarity couldn't tell ({seen['unknown']})"
+        said = f"Clarity couldn{a}t tell ({seen['unknown']})"
     else:
         done = {"kept": "kept in", "dropped": "left out of"}[seen]
-        said = f"{done} the prompt by this model's chat template, in a plain chat"
-    return f"Earlier replies' reasoning: {said}."
+        said = f"{done} the prompt by this model{a}s chat template, in a plain chat"
+    return f"Earlier replies{a} reasoning: {said}."
 
 
 def settings_view(session: Session) -> dict[str, Any]:

@@ -8,6 +8,7 @@ can't place is `other`. The words for each span come from the backend, not from 
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -225,6 +226,24 @@ def split(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list
 def decoded(tokenizer: Any, ids: list[int]) -> str:
     """These IDs' text with no special token in it, as the text check compares."""
     return tokenizer.tok.decode(ids, skip_special_tokens=True, clean_up_tokenization_spaces=False)
+
+
+def control_ids(tokenizer: Any) -> set[int]:
+    """The tokenizer's control tokens: each added token marked special, and each it names."""
+    tok = tokenizer.tok
+    return {i for i, t in tok.added_tokens_decoder.items() if t.special} | set(tok.all_special_ids)
+
+
+def control_runs(tokenizer: Any, ids: list[int]) -> list[dict[str, Any]]:
+    """A reply with no format, as spans: each run of control tokens decoded with them shown,
+    as a MARKER, and the text between as `decoded` gives it, with no kind."""
+    special = control_ids(tokenizer)
+    out = []
+    for control, run in itertools.groupby(ids, special.__contains__):
+        run = list(run)
+        text = tokenizer.decode(run) if control else decoded(tokenizer, run)
+        out.append({"text": text, "kind": MARKER if control else None})
+    return out
 
 
 def parts(spans: list[dict[str, Any]]) -> tuple[str, str | None]:

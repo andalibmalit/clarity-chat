@@ -735,7 +735,7 @@ document.addEventListener("click", (event) => {
   }
   const pane = event.target.closest("#panel .seg [data-pane]");
   if (pane) {
-    // The prompt as Text, Whitespace or Token IDs: one pane shown at a time.
+    // The prompt, or the reply, as Text, Whitespace or Token IDs: one pane shown at a time.
     for (const button of pane.parentElement.children) {
       button.setAttribute("aria-pressed", String(button === pane));
     }
@@ -744,6 +744,15 @@ document.addEventListener("click", (event) => {
     for (const pre of pane.closest("details").querySelectorAll("pre[data-pane]")) {
       pre.hidden = pre.dataset.pane !== pane.dataset.pane;
     }
+    return;
+  }
+  const plain = event.target.closest("#panel .seg [data-plain]");
+  if (plain) {
+    // The reply labelled, or as one plain block: the same characters, drawn bare.
+    for (const button of plain.parentElement.children) {
+      button.setAttribute("aria-pressed", String(button === plain));
+    }
+    plain.closest("details").classList.toggle("bare", plain.dataset.plain === "true");
     return;
   }
   const set = event.target.closest("[data-set]");
