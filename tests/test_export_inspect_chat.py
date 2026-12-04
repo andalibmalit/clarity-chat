@@ -701,7 +701,7 @@ def test_a_template_that_can_t_be_rendered_gets_no_system_message_and_says_why(
 
     session, log = bare_chat(make, fetched_root, olmo_tokenizer)
 
-    def missing(session, call):
+    def missing(session, call, pinned):
         raise OSError("no tokenizer in the cache")
 
     # raising=False: if the name goes, OLMo 3's box comes back and the roles fail

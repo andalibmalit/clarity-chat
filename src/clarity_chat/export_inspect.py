@@ -81,7 +81,7 @@ def export_run(session: Session, run_dir: Path) -> dict[str, Any]:
     try:
         run, conversations = run_conversations(session, run_dir)
         groups = by_profile(run, conversations, run_dir)
-        own = own_text(session)
+        own = own_text(session, [r for c in conversations for r in c.records])
         logs = [run_log(run, n, name, group, own) for n, (name, group) in enumerate(groups, 1)]
     except (LookupError, StopIteration, TypeError, AttributeError, ValueError, RecursionError) as e:
         # a log or key.json not Clarity's (RecursionError: its profile's TOML too deep), or a bug
@@ -121,7 +121,8 @@ def export_chat(session: Session, log_path: Path) -> dict[str, Any]:
     try:
         records = list(read_records(log_path))
         header, rows = conversation_rows(session, records, str(log_path))
-        log = chat_log(records, header, rows, chat_summary(log_path)["title"], own_text(session))
+        own = own_text(session, records)
+        log = chat_log(records, header, rows, chat_summary(log_path)["title"], own)
     except (LookupError, TypeError, AttributeError, ValueError, RecursionError) as e:
         # not Clarity's (RecursionError: its profile's TOML too deep), or a bug
         raise ConfigError(unreadable(e, f"the records of {log_path}")) from e
@@ -320,11 +321,16 @@ class Unavailable(Exception):
     """Why a call's own text can't be separated, said as it stands."""
 
 
-def own_text(session: Session) -> OwnText:
-    """Where a call's template wrote text of its own before the first message."""
+def own_text(session: Session, records: list[dict[str, Any]]) -> OwnText:
+    """Where a call's template wrote text of its own before the first message. Finding it
+    renders three messages, which may ask for a date the call's own render didn't: the
+    chat's pinned date, from its conversation record among `records`."""
+    pinned = {
+        r["conversation_id"]: r.get("template_date") for r in records if r["type"] == "conversation"
+    }
 
     def own(call: dict[str, Any], before: str, role: str) -> slice:
-        profile, _, template = logged_template(session, call)
+        profile, _, template = logged_template(session, call, pinned.get(call["conversation_id"]))
         try:
             return template_own_text(template, profile, before, role)
         except ConfigError as e:

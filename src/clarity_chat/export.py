@@ -348,13 +348,16 @@ def derive_spans(
         return {"unavailable": f"{type(e).__name__}: {e}"}
 
 
-def logged_template(session: Session, call: dict[str, Any]) -> tuple[Profile, Tokenizer, Tokenizer]:
+def logged_template(
+    session: Session, call: dict[str, Any], pinned: str | None = None
+) -> tuple[Profile, Tokenizer, Tokenizer]:
     """A call's profile as logged, its model's tokenizer and the tokenizer whose chat template
-    rendered it."""
+    rendered it. `pinned`: the chat's template_date, for a render the call's own didn't ask
+    for the date."""
     profile = load_profile(
         session.root, call["profile"]["name"], session.defaults, logged=call["profile"]
     )
-    date = (call.get("template") or {}).get("date")  # untrusted, like the rest of the log
+    date = (call.get("template") or {}).get("date") or pinned  # untrusted, like the rest
     profile.date = date if is_date(date) else None  # the call's own, not today's
     model = call["model"]
     tokenizer = session.load_tokenizer(model["tokenizer_repo"], model["tokenizer_revision"])

@@ -36,6 +36,7 @@ Two headings are Clarity's own, used when they apply:
 - A llama-server whose `/props` reply has another shape, such as a null `default_generation_settings` or a number for `model_path`, fails the start's check with the reason, and the server is stopped. The start raised an error and left the server running until Clarity closed it.
 - A resumed chat logged with no date, on a chat template that writes the date only in a longer chat, refuses a new message with "Start a new chat on a profile with template_date to go on.", as other chats logged before the date was pinned do. It advised setting `template_date`, which can't help a chat already logged.
 - The Inspect export of a call logged before the date was pinned, on a chat template that writes the date, says why the template's own text has no system box as the plain export does: "the call was logged before Clarity pinned it". It gave the advice to set `template_date`, which can't help a call already logged.
+- The Inspect export finds the template's own text for a pinned chat's call that wrote no date, on a template that writes the date only in a longer chat, with the chat's pinned date. It dropped the call's system box and said the call was logged before Clarity pinned the date.
 
 ### Output may change
 - On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.
