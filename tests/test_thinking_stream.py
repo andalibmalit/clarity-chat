@@ -19,6 +19,7 @@ from clarity_chat.commands import Commands
 from clarity_chat.profiles import load_server_config
 from tests.conftest import GEMMA_MARKERS, HARMONY_MARKERS
 from tests.fake_llama import fake_llama, startup
+from tests.fakes import FakeBackend
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, chunked, records
 from tests.test_thinking_labels import GEMMA, HARMONY, made_up
 
@@ -36,6 +37,15 @@ HARMONY_SHAPES = {
     "text before any channel": "Zip.<|channel|>final<|message|>Zap.",
     "cut in a header": "<|channel|>analy",
     "cut in the reasoning": "<|channel|>analysis<|message|>Made-up reas",
+    "cut in the answer": (
+        "<|channel|>analysis<|message|>Blip.<|end|><|start|>assistant<|channel|>final"
+        "<|message|>Made-up ans"
+    ),
+    "no markers at all": "Made-up answer.",
+    "a tool call, ended by <|call|>": (
+        "<|channel|>analysis<|message|>Blip.<|end|><|start|>assistant<|channel|>commentary"
+        " to=functions.zap <|constrain|>json<|message|>{}"
+    ),
 }
 GEMMA_SHAPES = {
     "a thought block then the answer": GEMMA_REPLY,
@@ -44,9 +54,17 @@ GEMMA_SHAPES = {
     "two blocks": "<|channel>thought\nOne.<channel|>Two.<|channel>thought\nThree.<channel|>Four.",
     "a block never closed": "<|channel>thought\nMade-up reas",
     "a tool call after the answer": "Teal.<|tool_call>call:zap{}<tool_call|>",
+    "a newline in one token with the reasoning": "<|channel>thought\nBlorp café.<channel|>Teal.",
+    "ended by <eos>": "<|channel>thought\nOne.<channel|>Two.",
+}
+# The token a reply ends with, where it isn't the tokenizer's own end token.
+ENDS = {
+    HARMONY_SHAPES["a tool call, ended by <|call|>"]: "<|call|>",
+    GEMMA_SHAPES["ended by <eos>"]: "<eos>",
 }
 # Text no event may hold: each marker's, the header words around them, and Gemma's label.
 NEVER = (*HARMONY_MARKERS, *GEMMA_MARKERS, "analysis", "final", "assistant", "thought", "to=")
+NEVER += ("commentary", "json")
 
 
 def texts(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -72,7 +90,9 @@ def last_turn(session) -> tuple[str, str]:
 def test_the_events_by_part_are_the_turn_s_reasoning_and_answer(
     fetched_root, request, tokenizer, reply
 ):
-    session, _ = chat(fetched_root, request.getfixturevalue(tokenizer), [reply])
+    backend = FakeBackend([reply], tokenizer=request.getfixturevalue(tokenizer))
+    backend.end = ENDS.get(reply)
+    session, _ = chat(fetched_root, backend.tokenizer, [reply], backend)
     events: list[dict[str, Any]] = []
     Commands(session).run("say", "Hello", events.append)
     answer, reasoning = last_turn(session)
@@ -209,7 +229,11 @@ LABELLED = [
     (GEMMA, "<|channel>thought\nZorp blip.<channel|>Teal crème.<turn|>"),
     (GEMMA, "<|channel>notes\nZorp.<channel|>Teal.<|tool_call>call:zap{}<tool_call|><eos>"),
     (GEMMA, "<|channel>though"),
+    (HARMONY, "<|channel|>analysis<|message|>Blip café"),
+    (GEMMA, "<|channel>thought\nZorp café"),
 ]  # fmt: skip
+# The last two stop between the two bytes of their "é": the test drops the last ID.
+CUT_IN_A_CHARACTER = {reply for _, reply in LABELLED[-2:]}
 
 
 def each_id_s_text(tokenizer, ids: list[int]) -> list[str]:
@@ -231,7 +255,8 @@ def test_the_stream_by_part_is_the_split_s_parts(special, reply, size, texts):
     tokenizer = made_up(special)
     fmt = thinking.format_of(tokenizer)
     assert fmt is not None
-    ids, each = tokenizer.encode(reply), each_id_s_text(tokenizer, tokenizer.encode(reply))
+    ids = tokenizer.encode(reply)[: -1 if reply in CUT_IN_A_CHARACTER else None]
+    each = each_id_s_text(tokenizer, ids)
     stream, pairs, sent = thinking.Stream(fmt, tokenizer, texts), [], []
     for at in range(0, len(ids), size):
         piece = "".join(each[at : at + size])

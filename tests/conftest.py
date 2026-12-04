@@ -73,6 +73,7 @@ def build_tokenizer(
     chat_template: str | None = None,
     special: tuple[str, ...] = (),
     eos: str = "</s>",
+    words: tuple[str, ...] = (),
 ) -> Tokenizer:
     """A byte-level tokenizer (one token per byte) with <s> and </s>, saved and reloaded.
 
@@ -80,6 +81,7 @@ def build_tokenizer(
     `config_add_bos`: what tokenizer_config.json says (None = no add_bos_token key).
     `chat_template`: saved with the tokenizer, if given.
     `special`: more special tokens, such as a thinking format's markers; `eos`: the end token.
+    `words`: ordinary tokens of more than one byte.
     """
     from tokenizers import Tokenizer as RawTokenizer
     from tokenizers import decoders, models, pre_tokenizers, processors
@@ -89,6 +91,7 @@ def build_tokenizer(
     raw = RawTokenizer(models.BPE(vocab={c: i for i, c in enumerate(alphabet)}, merges=[]))
     raw.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False)
     raw.decoder = decoders.ByteLevel()
+    raw.add_tokens(list(words))
     raw.add_special_tokens(["<s>", "</s>", *special])
     if adds_bos:
         raw.post_processor = processors.TemplateProcessing(
@@ -145,9 +148,11 @@ def harmony_tokenizer(tmp_path_factory) -> Tokenizer:
 
 @pytest.fixture(scope="session")
 def gemma_tokenizer(tmp_path_factory) -> Tokenizer:
-    """chat_tokenizer with Gemma 4's markers: its replies end with <turn|>."""
+    """chat_tokenizer with Gemma 4's markers: its replies end with <turn|>. "\nBlorp" is one
+    token, as Gemma 4's tokenizer joins a newline to the word after it."""
     folder = tmp_path_factory.mktemp("tok-gemma")
-    return build_tokenizer(folder, True, True, TOY_TEMPLATE, GEMMA_MARKERS, "<turn|>")
+    words = ("\nBlorp",)
+    return build_tokenizer(folder, True, True, TOY_TEMPLATE, GEMMA_MARKERS, "<turn|>", words)
 
 
 @pytest.fixture(scope="session")
