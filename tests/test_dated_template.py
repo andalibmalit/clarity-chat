@@ -506,6 +506,29 @@ def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     assert refusal(lambda: dated.regen()) == NOT_PINNED_IN_FULL
 
 
+def test_a_chat_logged_before_the_pin_on_a_late_asking_template_gets_the_resume_sentence(
+    fetched_root, tmp_path_factory, clock
+):
+    """A template that asks for the date only in a longer chat passes the start's probe, so
+    the profile looks undated. A chat logged with no date on it still can't take a date:
+    a new message gets the resume sentence, and what differs doesn't advise setting
+    template_date, which can't help a chat already logged."""
+    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, LATE))
+    write(fetched_root, "pinned", PIN + CHAT_TOML)
+    conversation = start(session, "pinned")
+    session.say("Hi")
+    session.say("More")
+    log = conversation.log.path
+    logged_before_the_pin(log)
+    write(fetched_root, "pinned", CHAT_TOML)  # the file as it was then
+    start(session, "chat")
+    session.resume(log)
+    assert session.conversation is not None and session.conversation.resume_differ is not None
+    differ = [i["text"] for i in session.conversation.resume_differ["items"]]
+    advice = [text for text in differ if "Set template_date" in text]
+    assert (advice, refusal(lambda: session.say("Again"))) == ([], NOT_PINNED_IN_FULL)
+
+
 def test_gpt_oss_s_own_template_takes_the_pinned_date(fetched_root, tmp_path, clock):
     """The shipped template, which writes "Current date:" into its own system message."""
     tokenizer = real(tmp_path, "gpt-oss-20b")
