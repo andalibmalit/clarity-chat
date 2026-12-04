@@ -461,6 +461,21 @@ def logged_before_the_pin(log: Path) -> None:
     log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
+def test_a_logged_template_date_that_isn_t_a_date_is_refused_at_resume(dated, clock):
+    """A log is untrusted: its date is checked before any render reads it."""
+    conversation = start(dated, "pinned")
+    dated.say("Hi")
+    log = conversation.log.path
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        if row["type"] == "conversation":
+            row["template_date"] = "x"
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    start(dated, "pinned")
+    error = refusal(lambda: dated.resume(log))
+    assert error == f"{log}: the conversation record's template_date isn't a date.", error
+
+
 def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     conversation = start(dated, "pinned")
     dated.say("Hi")
@@ -468,7 +483,9 @@ def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     logged_before_the_pin(log)
     write(dated.root, "pinned", CHAT_TOML)  # the file as it was then
     start(dated, "today")
-    dated.resume(log)
+    resumed = dated.resume(log)
+    # No render check: the template can't render this chat without a date.
+    assert (resumed["render"], resumed.get("date_not_logged")) == (None, True), resumed
     differ = [i["text"] for i in dated.conversation.resume_differ["items"]]
     assert any(NOT_PINNED in text for text in differ), differ
     assert not any("has changed since" in text for text in differ), differ

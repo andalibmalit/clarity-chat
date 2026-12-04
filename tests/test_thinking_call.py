@@ -264,6 +264,17 @@ def test_a_control_token_in_a_reply_with_no_format_is_flagged(fetched_root, tmp_
     assert "thinking_format" not in outcome.record
 
 
+def test_a_control_token_as_the_last_id_at_the_limit_is_flagged(fetched_root, tmp_path):
+    """Only an end token, in a reply that stopped on it, is left out of the check."""
+    tokenizer = build_tokenizer(tmp_path, True, True, TOY_TEMPLATE, ("<|weird|>",))
+    session, _ = chat(fetched_root, tokenizer, ["Made-up<|weird|> answer."])
+    session.set_setting("max_tokens", "8")  # "Made-up" is 7 IDs, one a byte
+    outcome = session.say("Hello")
+    assert outcome.record["stop_type"] == "limit"
+    assert tokenizer.decode(outcome.record["output_ids"][-1:]) == "<|weird|>"
+    assert "control_tokens_in_output" in outcome.record["flags"]
+
+
 # --- as today: no format, or Gemma 4 with no thought
 
 
@@ -464,6 +475,28 @@ def test_llama_cpp_keeps_each_chunk_s_text_beside_its_id(
     assert outcome.record["output_text"] == reply
     assert "incomplete_output_ids" in outcome.record["flags"]
     assert kinds(outcome.record)[0] == ("answer", "Made-up ")
+
+
+def test_a_cancelled_llama_cpp_reply_keeps_a_split_character_whole(
+    monkeypatch, fetched_root, gemma_tokenizer
+):
+    """The cancel comes just after the chunk that ends "é", whose first ID had no chunk."""
+    import threading
+
+    reply = "<|channel>thought\nMade-up café.<channel|>crème."
+    seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, gemma_tokenizer, [reply])
+    seen["chunks"] = chunked(gemma_tokenizer, False)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)  # ty: ignore[invalid-argument-type]
+    cancel = threading.Event()
+    try:
+        outcome = session.say(
+            "Hello", on_text=lambda text, ids: "é" in text and cancel.set(), cancel=cancel
+        )
+    finally:
+        session.close()
+    assert outcome.record["stop_type"] == "cancelled"
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("", "Made-up café")
 
 
 # --- Compare and a batch run take the answer
