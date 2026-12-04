@@ -2630,6 +2630,7 @@ class Session:
         prepared.profile.date = date
         # A chat logged before the date was pinned: it reads, replays and exports.
         undated_log = prepared.profile.writes_date and date is None
+        prepared.profile.date_not_logged = undated_log
         profile_file, now = self._profile_now(logged_profile)
         today = {k: s.to_json() for k, s in (now or prepared).profile.settings.items()}
         # A setting the log doesn't have (one added since) comes from the logged profile

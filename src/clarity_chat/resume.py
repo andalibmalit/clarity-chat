@@ -17,6 +17,7 @@ from clarity_chat.profiles import (
     label_sets,
     labels_file_present,
 )
+from clarity_chat.render import NOT_PINNED
 
 
 @dataclass
@@ -163,13 +164,7 @@ def what_differs(record: dict[str, Any], label_set: str | None = None) -> list[d
         )
         items.append((f"The profile's file {state}; this chat uses the profile as logged.", 1))
     if record.get("date_not_logged"):
-        items.append(
-            (
-                "This chat's template writes today's date, and the chat was logged before "
-                "Clarity pinned it. Start a new chat on a profile with template_date to go on.",
-                1,
-            )
-        )
+        items.append((NOT_PINNED, 1))
     if record["ctx_size"]["origin"] not in ("log", "chat"):  # a /set size is in the log too
         items.append(
             (

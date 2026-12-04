@@ -291,6 +291,10 @@ def undated(name: str) -> str:
 
 
 UNDATED_CALL = "the chat template writes the date, and the call was logged before Clarity pinned it"
+NOT_PINNED = (  # a new call in such a chat: its logged profile can't take a date
+    "This chat's template writes today's date, and the chat was logged before Clarity pinned "
+    "it. Start a new chat on a profile with template_date to go on."
+)
 
 
 class TemplateClock:
@@ -303,7 +307,9 @@ class TemplateClock:
     def __call__(self, form: str) -> str:
         self.called = True
         if self.profile.date is None:
-            raise ConfigError(undated(self.profile.name))
+            raise ConfigError(
+                NOT_PINNED if self.profile.date_not_logged else undated(self.profile.name)
+            )
         return datetime.strptime(self.profile.date, "%Y-%m-%d").strftime(form)
 
 
