@@ -766,6 +766,47 @@ def test_a_thinking_drafter_s_box_shows_its_draft_not_its_reasoning(
     page.wait_for_selector("#notice .status")
 
 
+# A draft holding an escape and a text-direction control, each shown as ⟨U+...⟩ so neither
+# can change or reorder what the box draws.
+CONTROLLED, SHOWN = "One\x1b two\u202e.", "One⟨U+001B⟩ two⟨U+202E⟩."
+
+
+def held_draft(page, redirect, click, drafter: str | None = None) -> str:
+    """What the draft box shows once Steer holds at its check."""
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    if drafter:
+        picked = f"[data-action=steer-drafter][data-pick={drafter}]"
+        page.click(picked)
+        until(page, lambda: page.get_attribute(picked, "aria-pressed") == "true", what=drafter)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the check held")
+    shown = page.text_content("#steer-draft")
+    click.go.set()
+    page.wait_for_selector("#notice .status")
+    return shown
+
+
+def test_the_draft_box_shows_control_characters(steer_clarity, page):  # noqa: F811
+    redirect, _, backend, stub = steer_clarity
+    click = stub(hold="check")
+    backend.replies = [CONTROLLED]
+    assert held_draft(page, redirect, click) == SHOWN
+
+
+def test_a_thinking_drafter_s_box_shows_its_answer_s_control_characters(
+    thinking_steer, page, monkeypatch
+):
+    from clarity_chat import steer as steering
+
+    redirect, root, backend = thinking_steer
+    click = StubClick(root, hold="check")
+    monkeypatch.setattr(steering, "click", click)
+    backend.replies = [HARMONY.format("Hm, plain.", CONTROLLED)]
+    assert held_draft(page, redirect, click, "thinker") == SHOWN
+
+
 def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # noqa: F811
     redirect, _, backend, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
