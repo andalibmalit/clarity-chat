@@ -198,6 +198,28 @@ def test_the_terminal_heads_the_reasoning_and_the_answer(fetched_root, gemma_tok
     assert "Plain answer.\n" in "".join(output) and "—" not in "".join(output)
 
 
+@pytest.mark.parametrize(
+    ("second", "shown"),
+    [
+        (GEMMA_REPLY, "— reasoning —\nMade-up reasoning.\n— answer —\nMade-up answer.\n"),
+        ("Plain answer.", "Plain answer.\n"),
+    ],
+    ids=["with reasoning", "without"],
+)
+def test_each_reply_of_a_regen_gets_its_own_headings(fetched_root, gemma_tokenizer, second, shown):
+    """The first reply ends while reasoning; the second starts its headings afresh."""
+    replies = ["First.", "<|channel>thought\nMade-up reas", second]
+    session, _ = chat(fetched_root, gemma_tokenizer, replies)
+    output: list[str] = []
+    loop = ChatLoop(session, "chat", read=lambda default: "", write=output.append)
+    loop.handle("Hello")
+    output.clear()
+    loop.handle("/regen 2")
+    first, then = "".join(output).split("— reply 2 of 2, seed ")
+    assert first.endswith(" —\n— reasoning —\nMade-up reas\n\n")
+    assert then.split(" —\n", 1)[1].startswith(shown + "reply 1: ")
+
+
 @pytest.mark.parametrize("before", [False, True], ids=["with its ID", "before its ID"])
 def test_llama_cpp_streams_each_chunk_by_its_id_s_part(
     monkeypatch, fetched_root, gemma_tokenizer, before
