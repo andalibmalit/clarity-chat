@@ -183,6 +183,19 @@ def test_a_safetensors_route_model_names_only_transformers(
     )
 
 
+def test_the_record_holds_the_day_a_today_profile_took(project, chat_tokenizer, monkeypatch):
+    """The profile as written says "today"; the record says which day the prompts got."""
+    from clarity_chat import profiles
+
+    monkeypatch.setattr(profiles, "today", lambda: "2031-05-17")
+    profile(project, extra='template_date = "today"\nctx_size = 256')
+    record = made(project, chat_tokenizer)
+    assert (record["profile"]["toml"].count('"today"'), record.get("template_date")) == (
+        1,
+        "2031-05-17",
+    )
+
+
 def test_untrusted_text_prints_escaped_and_the_record_keeps_it(project, chat_tokenizer, capsys):
     text = PAIRS.replace('"Plain replies', '"Plain \\u001b[31m replies')
     text = text.replace('author = "me"', 'author = "me\\u001b]0;x\\u0007"')
