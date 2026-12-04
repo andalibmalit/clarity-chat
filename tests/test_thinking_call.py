@@ -406,7 +406,9 @@ def test_a_text_mode_reply_on_a_harmony_tokenizer_keeps_its_words(fetched_root, 
     call = records(session, "call")[-1]
     assert not {"thinking_format", "output_spans"} & set(call)
     assert call["flags"] == []
-    assert [e for e in events if e["event"] == "text" and "part" in e] == []
+    streamed = [e for e in events if e["event"] == "text"]
+    assert "".join(e["text"] for e in streamed) == reply  # it streams, with no part
+    assert [e for e in streamed if "part" in e] == []
     session.say("More")
     assert reply in harmony_tokenizer.decode(records(session, "call")[-1]["prompt_ids"])
 
