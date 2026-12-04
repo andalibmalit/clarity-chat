@@ -157,6 +157,42 @@ def test_gemma_s_two_entries_give_the_same_prompt_ids(tmp_path):
     assert llama["prompt_ids"] == hf["prompt_ids"]
 
 
+def test_gemma_thinks_on_transformers_from_llama_cpp_s_prompt_ids(tmp_path, capsys):
+    """Thinking on: the thinking profile on llama.cpp and on the official weights give the
+    same prompt IDs. Each reply on Transformers that opens a channel splits into reasoning
+    and an answer, as on llama.cpp (one that doesn't has no reasoning); questions are sent
+    until one thinks. The parts the session streamed are the turn's, and the reply's text
+    holds neither of the channel's markers."""
+    from tests.test_gemma_thinking import OPEN, QUESTIONS, THINKING
+    from tests.thinking_live import check_split, say
+
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    session = Session(REPO, logs_dir=tmp_path)
+    replies = []
+    try:
+        session.new_conversation(profile(folder, THINKING, "llama.cpp", system=SYSTEM))
+        session.set_setting("max_tokens", "16")
+        llama = session.say(QUESTIONS[0]).record
+        checks_ok(llama)
+        for question in QUESTIONS:
+            session.new_conversation(profile(folder, THINKING, **ON_OFFICIAL))
+            replies.append(say(session, [], question))
+            if replies[-1].reasoning is not None:
+                break
+    finally:
+        session.close()
+    assert replies[0].record["prompt_ids"] == llama["prompt_ids"]
+    with capsys.disabled():
+        print(f"\n{len(replies)} questions sent to think once")
+    for reply in replies:
+        checks_ok(reply.record)
+        check_split(reply, OPEN)
+        assert "<|channel>" not in reply.record["output_text"]
+        assert "<channel|>" not in reply.record["output_text"]
+    assert replies[-1].reasoning is not None, "no reply thought"
+
+
 FIRST_TOKEN_MESSAGES = (  # made-up
     "Tell me about rivers.",
     "Suggest a name for a small boat.",
