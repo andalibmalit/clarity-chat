@@ -20,6 +20,12 @@ qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)
 
 
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    """Each step's checks walk the Hugging Face cache in HOME: an empty, made-up one here."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     root = tmp_path / "root"

@@ -93,6 +93,8 @@ class FakeSession:
     Refused = real_session.Refused
     no_links = staticmethod(real_session.no_links)
     no_local_models = staticmethod(real_session.no_local_models)
+    check_cache = staticmethod(real_session.check_cache)
+    hub_env = staticmethod(real_session.hub_env)
 
     @staticmethod
     def prepare_root(root, init=False):
@@ -199,6 +201,7 @@ def world(tmp_path, monkeypatch):
     world = World(qa_dir)
     monkeypatch.setattr(qa, "QA_DIR", qa_dir)
     monkeypatch.setattr(qa, "qa_session", lambda: FakeSession)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # a Hugging Face cache of its own
     monkeypatch.setattr(qa.signal, "signal", lambda *args: None)  # the session is a thread here
     monkeypatch.setattr(qa.subprocess, "Popen", world.popen)
     monkeypatch.setattr(qa, "chrome", world.chrome)

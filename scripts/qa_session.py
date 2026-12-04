@@ -25,7 +25,11 @@ differs from the checkout's in its flags only, that every model's weights match
 models.lock's sha256, that nothing in the root is a link (Clarity and the driver follow
 links, so one could reach a private folder), and that the root has no local/models.toml or
 local/models.lock (Clarity merges your own model entries from them, which a run doesn't
-rewrite). It resolves the root once and uses that path throughout, reaches it from the
+rewrite). Clarity reads tokenizers, and the Transformers backend a model's source, in the
+Hugging Face cache, so the driver tells Clarity which cache to use and checks that every
+file of every snapshot there is a link to its blob, a plain file with one name, and that
+each source_dir in the root's models.lock is its own snapshot (see check_cache). It
+resolves the root once and uses that path throughout, reaches it from the
 checkout one folder at a time (refusing a path that is another folder with links followed),
 makes it if it's missing, and checks, deletes and writes in it through folders opened
 without following a link. It writes each file beside its place, then renames it over it:
@@ -47,11 +51,12 @@ same rule, and `--profiles` must be names. So must each word of a `/pairs`, `/ve
 name). Only `/steer` and `/pairs save` carry text after their first line, a description or
 the pairs, never read as a path, so only their first line is judged.
 A mark's label and a note's text may hold no control character, as a step may not: they go
-into the log and the transcript's first line. Each step is checked again, and the root
-scanned for links and your own model entries again, just before it's typed; a step over
-1,000 bytes is refused. The rewritten files aren't checked again: a change to them after
-the start, by hand or by a step, can name any model file, which llama-server reads outside
-the sandbox (no file's content reaches the transcript). The steps file's folder is reached
+into the log and the transcript's first line. Each step is checked again, the root
+scanned for links and your own model entries and the cache checked again, just before it's
+typed; a step over 1,000 bytes is refused. The rewritten files aren't checked again, but
+for models.lock's source_dirs: a change to them after the start, by hand or by a step, can
+name any model file, which llama-server reads outside the sandbox; of a file that isn't a
+GGUF, it prints only the first four bytes, to its log. The steps file's folder is reached
 from notes/ the same way, and the file is read without following a link, and refused if it
 has a second name. The transcript's folder is reached the same way and the transcript made
 new: an earlier file or a link at its place is unlinked first. `--init` also resets
@@ -89,6 +94,11 @@ QA_PROFILES = ("smol-chat", "smol-text")
 # the root reads each in the Hugging Face cache rather than keeping its own copy.
 QA_CACHED = {"gemma-4-e4b": ("gemma-4-e4b", "gemma-4-e4b-think"), "gpt-oss-20b": ("gpt-oss-20b",)}
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
+HUB = "~/.cache/huggingface/hub"  # as models.lock writes its paths; Clarity's cache (hub_env)
+COMMIT = re.compile(r"[0-9a-f]{40}")
+PART = re.compile(r"[A-Za-z0-9._-]+")  # one part of a Hub repo ID, or a file's name
+BLOB = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")  # a blob's name: git's sha1 or the file's sha256
+SHARED = re.compile(r"\.\./\.\./blobs/([0-9a-f]{2})/(\1[0-9a-f]{62})")  # huggingface_hub 2
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
 NAMES = {"pairs", "vector", "steer"}  # each word is a name (names_only)
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
@@ -260,6 +270,7 @@ def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
             left_server(top)
             no_local_models(top)
             fill_root(top, repo, init)
+            check_cache(top)
             left_server(top)  # again, last: a record written while it was prepared
     except OSError as e:
         raise Refused(f"{root} couldn't be prepared: {e}") from e
@@ -346,24 +357,169 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
 
 def check_cached(shipped: dict[str, Any], entries: dict[str, Any], repo: Path) -> None:
     """Each of QA_CACHED's fetched models must be at the one path models.toml's repo,
-    revision and file give it in the Hugging Face cache, as models.lock writes it, and match
-    models.lock's sha256 there: Clarity checks only size and time at start.
+    revision and file give it in the Hugging Face cache, as models.lock writes it, be a link
+    to its blob there (see blob_link), and match models.lock's sha256: Clarity checks only
+    size and time at start.
 
     The tradeoff of reading it there rather than copying it: the root doesn't own these
     weights, so a step that renames or edits them changes the cache. The sandbox already
     lets an agent write the cache, so the driver adds no reach. A file swapped there after
-    this check is read by llama-server outside the sandbox, but none of it reaches the
-    transcript, as with a rewritten file (see the module docstring)."""
-    from clarity_chat.files import sha256_file
-
+    this check is read by llama-server outside the sandbox, as with a rewritten file (see
+    the module docstring)."""
     for name, entry in entries.items():
-        model = shipped[name]
-        folder = "models--" + model["repo"].replace("/", "--")
-        path = f"~/.cache/huggingface/hub/{folder}/snapshots/{model['revision']}/{model['file']}"
+        model = shipped.get(name)
+        if not isinstance(model, dict):
+            raise Refused(f"{repo / 'models.toml'} must list {name}, as models.lock does.")
+        where = f"{repo / 'models.toml'}'s {name}"
+        check_names(where, model.get("repo"), model.get("revision"), model.get("file", ""))
+        path = f"{snapshot(model['repo'], model['revision'])}/{model['file']}"
         if entry["gguf"]["path"] != path:
             raise Refused(f"{repo / 'models.lock'} must put {name}'s weights at {path}.")
-        if sha256_file(Path(path).expanduser()) != entry["gguf"]["sha256"]:
-            raise Refused(f"{path} doesn't match models.lock; run clarity verify.")
+        with cache() as hub:
+            if hub is None or cached_sha256(hub, model) != entry["gguf"]["sha256"]:
+                raise Refused(f"{path} doesn't match models.lock; run clarity verify.")
+
+
+def check_names(where: str, repo: object, revision: object, file: object = None) -> None:
+    """A cache path built from these stays in its one snapshot."""
+    parts = repo.split("/") if isinstance(repo, str) else []
+    if len(parts) != 2 or not all(PART.fullmatch(p) and p not in {".", ".."} for p in parts):
+        raise Refused(f"{where} must give repo as ORG/NAME, in letters, digits, '.', '_', '-'.")
+    if not (isinstance(revision, str) and COMMIT.fullmatch(revision)):
+        raise Refused(f"{where} must give revision as a commit, 40 lowercase hex digits.")
+    if file is not None and not (
+        isinstance(file, str) and PART.fullmatch(file) and file not in {".", ".."}
+    ):
+        raise Refused(f"{where} must give file as one name, in letters, digits, '.', '_', '-'.")
+
+
+def snapshot(repo: str, revision: str) -> str:
+    """Where huggingface_hub keeps `repo` at `revision`, as models.lock writes it."""
+    return f"{HUB}/models--{repo.replace('/', '--')}/snapshots/{revision}"
+
+
+def hub_env() -> dict[str, str]:
+    """What the drivers add to Clarity's environment: no downloads, and the Hugging Face cache
+    check_cache checks, whatever HF_HOME or HF_HUB_CACHE says."""
+    return {"HF_HUB_OFFLINE": "1", "HF_HUB_CACHE": str(Path(HUB).expanduser())}
+
+
+@contextlib.contextmanager
+def cache() -> Iterator[Folder | None]:
+    """The Hugging Face cache's Folder, or None when there is none yet."""
+    path = Path(HUB).expanduser()
+    try:
+        fd = os.open(path, FOLDER_FLAGS)
+    except FileNotFoundError:
+        yield None
+        return
+    except OSError as e:
+        raise Refused(f"{path} must be a folder, not a link or a file: {e.strerror}") from e
+    with Folder(path, fd) as hub:
+        yield hub
+
+
+def check_cache(root: Folder | Path) -> None:
+    """What Clarity reads in the Hugging Face cache, outside the sandbox, must be the cache's
+    own files: a link there could put a file the sandbox denies into a log, as a tokenizer's
+    chat template, say. So every file of every model's snapshot must be a link to its blob
+    (see blob_link), and each source_dir in the root's models.lock, which the Transformers
+    backend loads, the snapshot its repo and revision name. Every snapshot, not only the
+    listed models': a log or an export can name another tokenizer. At start and before each
+    step."""
+    with opened(root) as top:
+        where = top.path / "models.lock"
+        if top.lstat("models.lock") is not None:
+            source_dirs(top.read("models.lock"), where)
+    with cache() as hub:
+        if hub is not None:
+            for repo in sorted(hub.names()):
+                if repo.startswith("models--"):
+                    with hub.sub(repo, make=False) as model:
+                        snapshots_in(hub, model)
+
+
+def source_dirs(text: str, where: Path) -> None:
+    try:
+        entries = json.loads(text)["models"]
+        found = [
+            (n, e["repo"], e["revision"], e["source_dir"])
+            for n, e in entries.items()
+            if "source_dir" in e
+        ]
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise Refused(f"{where} can't be read as a models.lock.") from e
+    for name, repo, revision, source_dir in found:
+        check_names(f"{where}'s {name}", repo, revision)
+        if source_dir != (path := snapshot(repo, revision)):
+            raise Refused(f"{where} must give {name}'s source_dir as {path}.")
+
+
+def snapshots_in(hub: Folder, model: Folder) -> None:
+    if model.lstat("snapshots") is None:
+        return
+    with model.sub("snapshots", make=False) as snapshots, model.sub("blobs", make=False) as blobs:
+        for revision in sorted(snapshots.names()):
+            with snapshots.sub(revision, make=False) as folder:
+                links_to_blobs(hub, blobs, folder, 0)
+
+
+def links_to_blobs(hub: Folder, blobs: Folder, folder: Folder, depth: int) -> None:
+    for name in sorted(folder.names()):
+        info = folder.lstat(name)
+        if info is not None and stat.S_ISDIR(info.st_mode):
+            with folder.sub(name, make=False) as below:
+                links_to_blobs(hub, blobs, below, depth + 1)
+        elif info is not None:  # None: removed since the listing
+            blob_link(hub, blobs, folder, name, depth)
+
+
+def blob_link(
+    hub: Folder, blobs: Folder, folder: Folder, name: str, depth: int, digest: bool = False
+) -> str | None:
+    """`name`, in a snapshot folder `depth` folders down, must be a link to ../../blobs/NAME
+    (one more ../ per folder down), as huggingface_hub makes it, and that blob a plain file
+    with one name, or a link to one in the cache's shared blobs, ../../blobs/AB/HASH
+    (huggingface_hub 2). With `digest`, the blob's sha256."""
+    where = folder.path / name
+    up = "../" * (depth + 2) + "blobs/"
+    info = folder.lstat(name)
+    target = os.readlink(name, dir_fd=folder.fd) if info and stat.S_ISLNK(info.st_mode) else ""
+    blob = target.removeprefix(up)
+    if blob == target or not BLOB.fullmatch(blob):
+        raise Refused(f"{where} must be a link to {up}NAME, as the Hugging Face cache makes it.")
+    odd = Refused(f"{where} must link to a plain file with one name in the Hugging Face cache.")
+    info = blobs.lstat(blob)
+    if info is not None and stat.S_ISLNK(info.st_mode):
+        shared = SHARED.fullmatch(os.readlink(blob, dir_fd=blobs.fd))
+        if shared is None:
+            raise odd
+        with hub.sub(Path("blobs", shared[1]), make=False) as folder:
+            return plain(folder, shared[2], odd, digest)
+    return plain(blobs, blob, odd, digest)
+
+
+def plain(folder: Folder, name: str, odd: Refused, digest: bool) -> str | None:
+    info = folder.lstat(name)
+    if info is None or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise odd
+    return folder.sha256(name) if digest else None
+
+
+def cached_sha256(hub: Folder, model: dict[str, Any]) -> str | None:
+    """The sha256 of the blob a GGUF-route model's file links to, checked as blob_link checks
+    it before any of it is read."""
+    with contextlib.ExitStack() as stack:
+        found: list[Folder] = []
+        folder = hub
+        for part in (f"models--{model['repo'].replace('/', '--')}", "snapshots", model["revision"]):
+            if (below := folder.find(part)) is None:
+                return None  # not fetched: a mismatch
+            found.append(folder := stack.enter_context(below))
+        if folder.lstat(model["file"]) is None:
+            return None
+        blobs = stack.enter_context(found[0].sub("blobs", make=False))
+        return blob_link(hub, blobs, folder, model["file"], 0, digest=True)
 
 
 @contextlib.contextmanager
@@ -785,8 +941,8 @@ def main() -> int:
     # typed into the pty reaches it as SIGINT, as in a real terminal.
     pid, primary = pty.fork()
     if pid == 0:
-        # In the root, so nothing resolves against the checkout. No downloads: everything QA
-        # needs is fetched already.
+        # In the root, so nothing resolves against the checkout. hub_env: no downloads
+        # (everything QA needs is fetched already), and the cache check_cache checks.
         os.chdir(root)
         # PROMPT_TOOLKIT_NO_CPR: nothing answers the line editor's cursor-position request,
         # so it would print a warning that isn't Clarity's. CLARITY_REQUIRE_LLAMA_CPP_DIR:
@@ -794,7 +950,7 @@ def main() -> int:
         # llama_cpp_dir but the checkout's, and a rewrite can't choose the llama-server.
         env = {
             **os.environ,
-            "HF_HUB_OFFLINE": "1",
+            **hub_env(),
             "PROMPT_TOOLKIT_NO_CPR": "1",
             "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
         }
@@ -814,6 +970,7 @@ def main() -> int:
                 try:
                     no_links(root)
                     no_local_models(root)
+                    check_cache(root)
                     check_step(f"step {n}", step, json_mode, root)
                 except Refused as e:
                     log.write(f"[qa: not typed: {e}]\n".encode())

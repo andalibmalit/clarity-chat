@@ -321,6 +321,7 @@ def run_step(page: Page, verb: str, arg: str, out: Path, n: int, root: Path | No
         try:
             session.no_links(root)
             session.no_local_models(root)
+            session.check_cache(root)
         except session.Refused as e:
             raise RootChanged(f"step {n} not run: {e}") from e
     if verb == "click":
@@ -380,14 +381,15 @@ def clarity_ui(root: Path, log: Transcript) -> Iterator[tuple[subprocess.Popen[s
     program = Path(sys.executable).parent / "clarity"
     # BROWSER=true: `clarity ui` opens its redirect file with a command that does nothing.
     # The driver never loads that file (the agent can overwrite it first): it loads the link
-    # Clarity printed. No downloads: the root lists fetched models only. PYTHONUNBUFFERED: whatever
-    # Clarity prints reaches the transcript at once. CLARITY_REQUIRE_LLAMA_CPP_DIR: Clarity
-    # reads ROOT/server.toml after the driver checks it, so it refuses any llama_cpp_dir
-    # but the checkout's, and an agent's rewrite can't choose the llama-server it runs.
+    # Clarity printed. hub_env: no downloads (the root lists fetched models only), and the
+    # cache the driver checks. PYTHONUNBUFFERED: whatever Clarity prints reaches the
+    # transcript at once. CLARITY_REQUIRE_LLAMA_CPP_DIR: Clarity reads ROOT/server.toml
+    # after the driver checks it, so it refuses any llama_cpp_dir but the checkout's, and an
+    # agent's rewrite can't choose the llama-server it runs.
     env = {
         **os.environ,
         "BROWSER": "true",
-        "HF_HUB_OFFLINE": "1",
+        **qa_session().hub_env(),
         "PYTHONUNBUFFERED": "1",
         "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
     }

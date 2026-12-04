@@ -24,6 +24,12 @@ class Exec(Exception):
     """Stands in for os.execve, carrying the argv Clarity would have started with."""
 
 
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    """Each step's checks walk the Hugging Face cache in HOME: an empty, made-up one here."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
 @pytest.fixture
 def qa_dir(tmp_path: Path, monkeypatch) -> Path:
     """A made-up notes/qa, so main's scratch-path check passes."""
