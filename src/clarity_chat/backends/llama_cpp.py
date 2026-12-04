@@ -947,15 +947,19 @@ class LlamaServer:
         r.raise_for_status()
         return r.json()
 
-    def check_props(self, props: dict[str, Any]) -> list[str]:
-        """Is this our server, with our model and context size, and still running?"""
+    def check_props(self, props: Any) -> list[str]:
+        """Is this our server, with our model and context size, and still running? A reply
+        of another shape is a problem too, named, so the start stops the server."""
         problems = []
         if self.proc is None or self.proc.poll() is not None:
             problems.append("the llama-server process the client started is not running")
+        if not isinstance(props, dict):
+            return [*problems, "/props isn't a JSON object"]
         model_path = props.get("model_path")
-        if model_path is None or Path(model_path).resolve() != self.gguf.resolve():
+        if not isinstance(model_path, str) or Path(model_path).resolve() != self.gguf.resolve():
             problems.append(f"/props model_path is {model_path!r}, expected {str(self.gguf)!r}")
-        n_ctx = props.get("default_generation_settings", {}).get("n_ctx")
+        settings = props.get("default_generation_settings")
+        n_ctx = settings.get("n_ctx") if isinstance(settings, dict) else None
         if n_ctx != self.config.ctx_size:
             problems.append(f"/props n_ctx is {n_ctx!r}, expected {self.config.ctx_size}")
         return problems
