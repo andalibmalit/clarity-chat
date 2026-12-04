@@ -103,3 +103,18 @@ def test_a_pair_whose_reasoning_differs_says_so_by_whether_the_answers_match(
         assert pair["reasoning_differs"] is True and pair["first_different_char"] is None
         assert f'<span class="note">{note}</span>' in card(fragment, pair["b"])
         assert "split" not in card(fragment, pair["b"])  # nothing is cut
+
+
+def test_a_card_with_reasoning_and_no_answer_says_why(fetched_root, harmony_tokenizer):
+    """The thread's no-answer box, under the card's empty answer; the foot still says how it
+    stopped."""
+    reply = HARMONY.format(reasoning="Made-up reasoning.", answer="Made-up answer.")
+    with served(fetched_root, harmony_tokenizer, [reply, reply]) as client:
+        chat_with(client, max_tokens=40)
+        found, fragment = compared(client, regen="")
+    box = '<p class="noanswer">The reply stopped at the token limit before its answer began.</p>'
+    for reply in found["replies"]:
+        assert (reply["text"], reply["stop_type"]) == ("", "limit")
+        drawn = card(fragment, reply["call_id"])
+        assert '<div class="msg"></div>' + box in drawn
+        assert "stopped at the token limit" in drawn.split(box)[1]  # the foot, as before

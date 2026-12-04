@@ -11,11 +11,14 @@ from __future__ import annotations
 import pytest
 
 from tests.test_browser import open_replies, say, settled
-from tests.test_browser_reasoning import WIDE, is_open, start, thinking  # noqa: F401 (a fixture)
+from tests.test_browser_reasoning import is_open, start, thinking  # noqa: F401 (a fixture)
 
 pytestmark = pytest.mark.browser
 
 HARMONY = "<|channel|>analysis<|message|>{}<|end|><|start|>assistant<|channel|>final<|message|>{}"
+# One long word, wider than a card at 390 px, in 240 of the made-up tokenizer's tokens: under
+# max_tokens 400, so the reply reaches its answer.
+WIDE = "Unbroken" * 30
 FIRST, SECOND = HARMONY.format("One way.", "Yes."), HARMONY.format(WIDE, "No.")
 
 
@@ -48,7 +51,8 @@ def test_a_card_s_reasoning_opens_and_stays_open_when_its_reply_is_marked(thinki
     page.click(f"{second} details.reasoning summary")
     assert is_open(page, f"{second} details.reasoning")
     assert page.text_content(f"{second} .rsn") == WIDE
-    # The long reasoning wraps in its card: the page doesn't scroll sideways.
+    box = page.eval_on_selector(f"{second} .rsn", "(e) => [e.scrollWidth, e.clientWidth]")
+    assert box[0] <= box[1], box  # the long word wraps inside its card
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click(f"{second} [data-action=marks]")
     page.wait_for_selector(f"{second} .pop:not([hidden])")

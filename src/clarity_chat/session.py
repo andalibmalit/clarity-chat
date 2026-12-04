@@ -1671,6 +1671,7 @@ class Session:
                     "current": turn.turn_id in on_head_path,
                     "later_turns": len(conversation.path_to(newest[turn.turn_id].turn_id))
                     - len(conversation.path_to(turn.turn_id)),
+                    **reasoning_fields(turn, call),
                 }
             )
         pairs = []

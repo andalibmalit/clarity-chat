@@ -1069,7 +1069,11 @@ async function annotated(kind, call, text, back) {
       if (!lost.handled) compareProblem(lost.error);
       return null;
     });
-    if (html !== null) swap($("compare"), html);
+    // A card's Reasoning stays as you left it (the cards are drawn again, closed).
+    const open = [...$("compare").querySelectorAll("details.reasoning[open]")].map((d) => d.closest("[data-call]").dataset.call);
+    if (html !== null) swap($("compare"), html, (body) => {
+      for (const d of body.querySelectorAll("details.reasoning")) d.open = open.includes(d.closest("[data-call]").dataset.call);
+    });
   }
   if (answer.error && comparing) compareProblem(answer.error); // where you are
   else if (answer.error) notice("!", answer.error);

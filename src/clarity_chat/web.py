@@ -830,6 +830,15 @@ FLAG_WARNINGS = {  # the facts line's words, checked against the code
 # The box under a reply with no answer says why, in its first sentence: the facts line has
 # max_tokens and Settings' link.
 NO_ANSWER_BOX = tuple(s.split(". ")[0].removesuffix(".") + "." for s in NO_ANSWER)
+
+
+def no_answer(reply: dict[str, Any]) -> str | None:
+    """The box under a reply with reasoning and no answer, saying why (unless you stopped it)."""
+    if "reasoning" in reply and not reply["text"].strip() and reply["stop_type"] != "cancelled":
+        return NO_ANSWER_BOX[reply["stop_type"] == "limit"]
+    return None
+
+
 FLAG_DETAILS = {  # each with a link to Details, which shows the reply as the model wrote it
     "unplaced_output": "! part of this reply is neither reasoning nor answer",
     "control_tokens_in_output": (
@@ -948,8 +957,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         turn["controls"] = bool(CALL_ID.fullmatch(turn["call_id"] or ""))
         # Reasoning and no answer: no Copy, and a box says why (the facts line has the rest).
         turn["bare"] = "reasoning" in turn and not turn["text"].strip()
-        if turn["bare"] and turn["stop_type"] != "cancelled":
-            turn["no_answer"] = NO_ANSWER_BOX[turn["stop_type"] == "limit"]
+        turn["no_answer"] = no_answer(turn)
         # Your message's attachments, each with its cost when attached, and Edit's line.
         attached = turn.get("attachments") or []
         turn["attached"] = [
@@ -1212,12 +1220,14 @@ def numbers(ks: list[int]) -> str:
     return f"{ks[0]}–{ks[-1]}" if run else ", ".join(str(k) for k in ks)
 
 
-def pair_note(pair: dict[str, Any]) -> str | None:
+def pair_note(pair: dict[str, Any], same_answer: bool = False) -> str | None:
     """What a matched pair shows instead of a split marker, if anything."""
     if pair["first_different_token"] is None:
         return "the same text"
     if pair.get("reasoning_differs"):
-        return "These replies' reasoning differs."
+        if same_answer:
+            return "the same answer; the reasoning differs"
+        return "the reasoning differs, so the answers aren’t marked"
     if pair["prefix"]:
         return "the same until the shorter one ends"
     if pair["first_different_char"] is None:  # equal answers on a thinking model
@@ -1295,6 +1305,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
             words += [setting_words(n, v) for n, v in groups[reply["group"]]["settings"].items()]
         reply["head"] = f"reply {reply['k']} of {len(replies)} · " + " · ".join(words)
         reply["stop"] = STOPS.get(reply["stop_type"])
+        reply["no_answer"] = no_answer(reply)
         # The thread's bookmark on each card, named for its reply ("reply K of N"); none
         # while a command changes the chat, or without a call ID (a log another program wrote).
         which = f"reply {reply['k']} of {len(replies)}"
@@ -1322,7 +1333,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
                 for cell in row[1:]:
                     pair = first and cell and pairs.get((first["call_id"], cell["call_id"]))
                     if pair:
-                        cell["note"] = pair_note(pair)
+                        cell["note"] = pair_note(pair, first["text"] == cell["text"])
                         cut = pair["first_different_char"]
                         if cell["note"] is None and cut is not None:
                             cell["parts"] = (cell["text"][:cut], cell["text"][cut:])
