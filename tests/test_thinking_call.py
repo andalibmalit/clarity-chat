@@ -349,6 +349,44 @@ def test_a_turn_whose_reasoning_isnt_text_is_refused(fetched_root, gemma_tokeniz
         session.resume(log)
 
 
+CRAFTED = {  # a turn's reasoning as Clarity never writes it
+    "not text": lambda row: row["role"] == "assistant" and {"x": 1},
+    "on a message": lambda row: row["role"] == "user" and "Made-up.",
+    "with no format": lambda row: row["role"] == "assistant" and "Made-up.",
+}
+
+
+@pytest.mark.parametrize("shape", list(CRAFTED))
+def test_a_reasoning_clarity_doesn_t_write_is_refused_by_every_reader(
+    fetched_root, gemma_tokenizer, chat_tokenizer, shape
+):
+    from clarity_chat.export import export_log
+    from clarity_chat.export_inspect import export_chat
+
+    tokenizer = chat_tokenizer if shape == "with no format" else gemma_tokenizer
+    session, _ = chat(fetched_root, tokenizer, [GEMMA_REPLY])
+    session.say("Hello")
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        if row.get("type") == "turn" and (value := CRAFTED[shape](row)):
+            row["reasoning"] = value
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    session.new_conversation("chat")
+    reads = {
+        "resume": lambda: session.resume(log),
+        "export": lambda: export_log(session, log),
+        "Inspect export": lambda: export_chat(session, log),
+    }
+    for name, read in reads.items():
+        with pytest.raises(ConfigError) as refused:
+            read()
+        error = str(refused.value)
+        assert error.startswith("Can't read the records of"), (name, error)
+        assert "reasoning isn't one Clarity writes" in error, (name, error)
+
+
 # --- text mode: the reply continues the document, so it is never split
 
 
