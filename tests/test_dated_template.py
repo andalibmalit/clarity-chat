@@ -54,6 +54,10 @@ NOT_A_DATE = 'template_date must be a date as YYYY-MM-DD, or "today".'
 NO_DATE = "The chat template writes no date, so template_date changes nothing."
 UNDATED_CALL = "the chat template writes the date, and the call was logged before Clarity pinned it"
 NOT_PINNED = "This chat's template writes today's date, and the chat was logged before"
+NOT_PINNED_IN_FULL = (
+    "This chat's template writes today's date, and the chat was logged before Clarity pinned "
+    "it. Start a new chat on a profile with template_date to go on."
+)
 
 
 @pytest.fixture
@@ -497,7 +501,9 @@ def test_a_chat_logged_before_the_pin_opens_replays_and_exports(dated, clock):
     assert len(rows) == 1
     # Not the send refusal's advice: no profile change helps a call already logged.
     assert rows[0]["message_spans"] == {"unavailable": UNDATED_CALL}, rows[0]["message_spans"]
-    assert REFUSED in refusal(lambda: dated.say("More"))
+    # A new message or reply gets the resume sentence: setting template_date can't help here.
+    assert refusal(lambda: dated.say("More")) == NOT_PINNED_IN_FULL
+    assert refusal(lambda: dated.regen()) == NOT_PINNED_IN_FULL
 
 
 def test_gpt_oss_s_own_template_takes_the_pinned_date(fetched_root, tmp_path, clock):
