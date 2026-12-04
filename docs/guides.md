@@ -306,7 +306,7 @@ On a Transformers profile, `/set logprobs 5` records, for each token of the next
 
 `/export`, or `uv run clarity export ID` afterwards, writes the conversation to `logs/exports/ID.jsonl`: exact token IDs, where each message sits in the prompt, marks, notes and settings for every reply. Its fields are in [Export](reference.md#export). In the web interface, choose **Export for a Python notebook** from the chat's title menu: the sheet says where the file is, and **Download** saves a copy where your browser keeps downloads.
 
-On a thinking model, such as gpt-oss or Gemma 4, `output_text` holds the reasoning and the answer together. A row's `reasoning` is the reasoning alone, and its `output_spans` give the answer. These lines print each reply's reasoning and answer, on any model:
+On a thinking model, such as gpt-oss or Gemma 4, `output_text` holds the whole reply, with the markers' text on llama.cpp. A row's `reasoning` is the reasoning alone, and its `output_spans` give the answer. These lines print each reply's reasoning and answer, on any model:
 
 ```python
 import json
