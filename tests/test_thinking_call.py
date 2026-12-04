@@ -575,7 +575,6 @@ def test_compare_cuts_where_the_answers_part_counted_from_the_answer(fetched_roo
 
 def test_compare_says_the_reasoning_differs_and_cuts_nothing(fetched_root, gemma_tokenizer):
     from clarity_chat.cli import format_compare
-    from clarity_chat.web import pair_note
 
     result, pair = same_seed_pair(
         fetched_root,
@@ -585,7 +584,7 @@ def test_compare_says_the_reasoning_differs_and_cuts_nothing(fetched_root, gemma
     )
     assert pair.get("reasoning_differs") is True
     assert pair["first_different_char"] is None
-    assert pair_note(pair) == "These replies' reasoning differs."
+    # The page's note: tests/test_web_compare_reasoning.py.
     assert format_compare(result).count("These replies' reasoning differs.") == 1
 
 
