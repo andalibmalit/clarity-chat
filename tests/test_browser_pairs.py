@@ -16,6 +16,7 @@ import pytest
 from clarity_chat import maker, profiles
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
+from tests.conftest import CHAT_PROFILE
 from tests.fakes import FakeBackend
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
     chat_on,
@@ -703,6 +704,66 @@ def test_the_draft_streams_into_its_box(steer_clarity, page):  # noqa: F811
     assert page.text_content("#steer-draft") == "One two three."
     click.go.set()
     page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
+
+
+# A drafter that thinks first: gpt-oss's shape, on a made-up tokenizer that holds its markers
+# (tests/conftest.py), with room for the whole reply.
+HARMONY = "<|channel|>analysis<|message|>{}<|end|><|start|>assistant<|channel|>final<|message|>{}"
+THINKER = CHAT_PROFILE.replace("max_tokens = 16", "max_tokens = 64")
+
+
+@pytest.fixture
+def thinking_steer(root, harmony_tokenizer, monkeypatch):
+    """steer_clarity on a made-up tokenizer with gpt-oss's markers, and a `thinker` profile to
+    draft with: (the redirect file, the root, the backend)."""
+    from clarity_chat import steer as steering
+
+    monkeypatch.setattr(steering, "torch_installed", lambda: True)
+    hf_root(root)
+    profile(root, extra="ctx_size = 256")
+    profile(root, "thinker", text=THINKER)
+    backend = FakeBackend([], tokenizer=harmony_tokenizer)
+    backend.end = "<|return|>"
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: harmony_tokenizer)
+    profiles.set_hint_folder(root)
+    try:
+        for _, redirect in served(root, session):
+            yield redirect, root, backend
+    finally:
+        profiles.set_hint_folder(None)
+
+
+def test_a_thinking_drafter_s_box_shows_its_draft_not_its_reasoning(
+    thinking_steer, page, monkeypatch
+):
+    """The draft is the reply's answer: the pairs are read from it, so its reasoning, while
+    it streams or after, isn't the draft."""
+    from clarity_chat import steer as steering
+
+    redirect, root, backend = thinking_steer
+    click = StubClick(root, hold="check")
+    monkeypatch.setattr(steering, "click", click)
+    backend.replies, backend.piece_delay = [HARMONY.format("Hm, plain.", "One two.")], 0.05
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    drafter = "[data-action=steer-drafter][data-pick=thinker]"
+    page.click(drafter)
+    until(page, lambda: page.get_attribute(drafter, "aria-pressed") == "true", what="thinker")
+    # Every text the box shows, as it streams.
+    page.evaluate("""() => {
+        const box = document.getElementById("steer-draft");
+        window.drafts = [];
+        new MutationObserver(() => drafts.push(box.textContent))
+            .observe(box, { childList: true, characterData: true, subtree: true });
+    }""")
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the check held")
+    shown = page.evaluate("drafts")
+    reasoning = [text for text in shown if "Hm" in text]
+    assert (page.text_content("#steer-draft"), reasoning) == ("One two.", [])
+    click.go.set()
+    page.wait_for_selector("#notice .status")
 
 
 def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # noqa: F811
