@@ -714,6 +714,35 @@ def test_a_template_that_can_t_be_rendered_gets_no_system_message_and_says_why(
     }
 
 
+def test_a_call_logged_before_the_date_was_pinned_says_so_not_the_send_advice(
+    fetched_root, tmp_path_factory
+):
+    """A dated template's call logged with no date can't have its own text separated. The
+    reason says so; the send refusal's advice to set template_date can't help a logged call."""
+    from tests.conftest import CHAT_PROFILE
+    from tests.test_dated_template import (
+        DATED,
+        PIN,
+        UNDATED_CALL,
+        logged_before_the_pin,
+        session_on,
+        start,
+        tokenizer_for,
+        write,
+    )
+
+    bare = CHAT_PROFILE.replace('system = "Be brief."\n', "")
+    write(fetched_root, "pinned", PIN + bare)
+    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, DATED))
+    conversation = start(session, "pinned")
+    session.say("Hi")
+    log = conversation.log.path
+    logged_before_the_pin(log)
+    export_chat(session, log)
+    [sample] = read(session.logs_dir / "exports" / f"{log.stem}.eval").samples
+    assert sample.metadata.get("template_own_text") == {"unavailable": UNDATED_CALL}
+
+
 def test_a_logged_profile_nested_too_deeply_is_refused_as_unreadable(make):
     """A shared log's profile TOML is read for each sample."""
     session = make()
