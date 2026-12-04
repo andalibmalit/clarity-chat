@@ -2699,9 +2699,7 @@ class Session:
             call = state.calls.get(t.get("call_id") or "")
             seed = call["settings"]["seed"]["value"] if call else None
             attached = checked_attachments(t)  # a missing field: KeyError, refused
-            if "reasoning" in t:  # Clarity writes it as text, and leaves it out when none
-                if not isinstance(t["reasoning"], str):
-                    raise TypeError("a turn's reasoning that isn't text isn't one Clarity writes")
+            if "reasoning" in t:  # checked by rebuild
                 attached["reasoning"] = t["reasoning"]
             if text_mode and attached:
                 raise TypeError("a text-mode chat's turn with documents isn't one Clarity writes")

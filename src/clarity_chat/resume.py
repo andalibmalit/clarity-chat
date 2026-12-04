@@ -68,6 +68,13 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
                 raise ConfigError(
                     f"{where}: turn {record['turn_id']}'s parent {parent} isn't an earlier turn."
                 )
+            if "reasoning" in record:  # text, on a reply whose call had a thinking format
+                call = out.calls.get(record.get("call_id") or "", {})
+                reply = record["role"] == "assistant" and "thinking_format" in call
+                if not isinstance(record["reasoning"], str) or not reply:
+                    raise TypeError(
+                        f"turn {record['turn_id']}'s reasoning isn't one Clarity writes"
+                    )
             out.turns.append(record)
             roles[record["turn_id"]] = record
             out.head, out.failed_call = record["turn_id"], None
