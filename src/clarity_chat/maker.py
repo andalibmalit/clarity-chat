@@ -667,6 +667,7 @@ def make_vector(
             "author_self_reported": pairs.author,
         },
         "profile": profile.to_json(),
+        **({"template_date": profile.date} if profile.date else {}),
         "backend": session.backend.server_record,
         "libraries": library_versions(),
         "readout": {

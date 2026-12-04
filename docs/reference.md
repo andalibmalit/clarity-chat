@@ -811,6 +811,7 @@ The record, `STEM-PROFILE.json`, holds:
 | `read` | `tensor` (`"block output"`) and `position` (`"last token"`). |
 | `pairs` | `file` (the path as given), `sha256`, `text` (the whole file), `form` (`"crossed"` or `"list"`), `counts` (`systems`, `messages` and `openings` for the crossed form; `pairs` for the list), `description` and `author_self_reported`. |
 | `profile` | The profile as written, as a conversation's record logs it, `[steering]` included. |
+| `template_date` | The date the chat template was given, as the `conversation` record logs it: a profile's `"today"` as the day the prompts took it. Absent when the profile has none. |
 | `backend` | The Transformers backend's start record: the model's entry and weights path, device, dtype, attention, the torch and transformers versions, end tokens, environment, machine and warnings. |
 | `libraries` | The versions of `transformers`, `tokenizers` and `jinja2`. |
 | `readout` | `blocks`: each `block` with its `activation_size`, `gap` and `agreement`. |
