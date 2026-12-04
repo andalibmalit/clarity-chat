@@ -2642,9 +2642,10 @@ class Session:
         if date is not None and not is_date(date):
             raise ConfigError(f"{path}: the conversation record's template_date isn't a date.")
         prepared.profile.date = date
-        # A chat logged before the date was pinned: it reads, replays and exports.
+        # A chat logged before the date was pinned: it reads, replays and exports. A template
+        # the start's probe saw write no date may still ask in a longer chat: refused the same.
         undated_log = prepared.profile.writes_date and date is None
-        prepared.profile.date_not_logged = undated_log
+        prepared.profile.date_not_logged = date is None
         profile_file, now = self._profile_now(logged_profile)
         today = {k: s.to_json() for k, s in (now or prepared).profile.settings.items()}
         # A setting the log doesn't have (one added since) comes from the logged profile
