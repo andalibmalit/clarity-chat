@@ -1601,7 +1601,8 @@ clarity.listeners.push((event) => {
   }
   const draft = $("steer-draft");
   if (event.event === "text" && $("steer-steps").querySelector("[data-state=running]")?.dataset.step === "draft") {
-    draft.textContent = clarity.writing.text; // the draft, read-only, as it streams
+    const w = clarity.writing; // the draft, read-only, as it streams: its answer, not its reasoning
+    draft.textContent = w.parts ? w.parts.answer : w.text;
     draft.hidden = false;
     draft.scrollTop = draft.scrollHeight;
   }
