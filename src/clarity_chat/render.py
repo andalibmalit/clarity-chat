@@ -385,7 +385,10 @@ def render_chat(
 
 
 def special_in_content(
-    tokenizer: Tokenizer, profile: Profile, turns: list[tuple[str, str]]
+    tokenizer: Tokenizer,
+    profile: Profile,
+    turns: list[tuple[str, str]],
+    reasoning: Reasoning = None,
 ) -> list[dict[str, Any]]:
     if profile.mode == "chat":
         pieces = [("system", profile.system or "")]
@@ -395,6 +398,8 @@ def special_in_content(
     else:
         pieces = [("header", profile.header), ("priming", profile.priming_text)]
     pieces += [(f"turn {i + 1} ({role})", text) for i, (role, text) in enumerate(turns)]
+    if reasoning and profile.earlier_reasoning != "dropped":  # kept, or it couldn't tell
+        pieces += [(f"turn {i + 1} (reasoning)", r) for i, r in enumerate(reasoning) if r]
     found = []
     for where, text in pieces:
         tokens = tokenizer.special_tokens_in(text)
@@ -438,7 +443,7 @@ def build_prompt(
     if clock.called:
         template_info["date"] = profile.date
     ids, bos = tokenize(tokenizer, text, "chat")
-    found = special_in_content(tokenizer, profile, turns)
+    found = special_in_content(tokenizer, profile, turns, reasoning)
     return Prompt(text=text, ids=ids, bos=bos, template=template_info, special_in_content=found)
 
 
