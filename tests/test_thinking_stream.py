@@ -182,7 +182,8 @@ def test_the_terminal_heads_the_reasoning_and_the_answer(fetched_root, gemma_tok
 def test_llama_cpp_streams_each_chunk_by_its_id_s_part(
     monkeypatch, fetched_root, gemma_tokenizer, before
 ):
-    reply = "<|channel>thought\nMade-up café.<channel|>Made-up crème."
+    # The first ID is the answer's, so losing its text, sent before it, changes the answer.
+    reply = "Made-up <|channel>thought\nMade-up café.<channel|>crème."
     seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, gemma_tokenizer, [reply])
     seen["chunks"] = chunked(gemma_tokenizer, before)
     backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")

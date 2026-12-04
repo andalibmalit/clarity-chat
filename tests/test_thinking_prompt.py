@@ -198,6 +198,21 @@ def test_a_template_that_keeps_the_reasoning_renders_it(fetched_root, tmp_path):
     assert KEPT in format_settings(settings_view(session))
 
 
+def test_the_room_counts_the_reasoning_a_template_keeps(fetched_root, tmp_path):
+    """Attaching a document counts the next prompt, and bounds it by its frame, before any
+    send: both must hold the earlier reasoning the prompt will hold."""
+    tokenizer = made_up(tmp_path, KEEPING)
+    session, _ = chat(fetched_root, tokenizer, [GEMMA_REPLY, "Made-up again."])
+    session.say("Hello")
+    room = session.room()
+    counted, frame_bytes = room.tokens("x"), room.frame_bytes
+    record = session.say("x").record
+    assert "[Made-up reasoning.]" in record["prompt_text"]
+    assert counted == len(record["prompt_ids"])
+    # The frame is the prompt with an empty message, so its bytes are the prompt's less "x".
+    assert frame_bytes == len(record["prompt_text"].encode("utf-8")) - 1
+
+
 @pytest.mark.parametrize("keeps", [True, False], ids=["kept", "dropped"])
 def test_control_token_text_in_reasoning_the_template_keeps_is_flagged(
     fetched_root, tmp_path, keeps
