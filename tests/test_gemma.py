@@ -184,7 +184,7 @@ def test_gemma_thinks_on_transformers_from_llama_cpp_s_prompt_ids(tmp_path, caps
         session.close()
     assert replies[0].record["prompt_ids"] == llama["prompt_ids"]
     with capsys.disabled():
-        print(f"\n{len(replies)} questions sent to think once")
+        print(f"\n{len(replies)} of {len(QUESTIONS)} questions sent")
     for reply in replies:
         checks_ok(reply.record)
         check_split(reply, OPEN)

@@ -30,7 +30,10 @@ pytestmark = pytest.mark.gptoss
 
 REPO = Path(__file__).resolve().parents[1]
 MODEL = PROFILE = "gpt-oss-20b"
-QUESTION = "How can I keep cut tulips fresh for longer?"  # made-up, like every message here
+# Made-up, like every message here. A character split across IDs comes with no chunk for its
+# first IDs and is flagged, so this reply is asked to keep to plain ASCII: the no-flag, chunk
+# and shape tests need a reply with every ID sent. The emoji test covers the split.
+QUESTION = "In plain ASCII with no emoji: how can I keep cut tulips fresh for longer?"
 CHANNEL, START, END, MESSAGE, RETURN = 200005, 200006, 200007, 200008, 200002
 
 
