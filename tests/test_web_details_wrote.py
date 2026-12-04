@@ -243,3 +243,35 @@ def test_a_template_s_refusal_is_shown_with_its_controls_visible(fetched_root, t
         '<p class="tline">Earlier replies’ reasoning: Clarity couldn’t tell '
         f"(TemplateError: {shown}).</p>"
     ) in html.unescape(fragment)
+
+
+def test_both_panes_show_a_reply_s_control_characters_as_the_thread_does(
+    fetched_root, harmony_tokenizer
+):
+    """An escape in a reply could rewrite what the pane shows; the thread shows it as
+    ⟨U+001B⟩, and so do Details' Text and Whitespace panes."""
+    reply = HARMONY.replace("Made-up answer.", "Made-up\x1b answer‮.")
+    with served(fetched_root, harmony_tokenizer, [reply], end="<|return|>") as client:
+        call = result(client, "say", "Hello")["call"]
+        section = wrote(details(client, call["call_id"]))
+    shown = [text_of(pane(section, name)) for name in ("text", "whitespace")]
+    assert [("Made-up⟨U+001B⟩ answer⟨U+202E⟩." in s, "\x1b" in s) for s in shown] == [
+        (True, False),
+        (True, False),
+    ]
+
+
+def test_both_prompt_panes_show_its_control_characters_as_the_thread_does(
+    fetched_root, harmony_tokenizer
+):
+    with served(fetched_root, harmony_tokenizer, [HARMONY], end="<|return|>") as client:
+        call = result(client, "say", "Made-up\x1b question‮?")["call"]
+        fragment = details(client, call["call_id"])
+    shown = [
+        text_of(fragment.split(f'<pre class="pre" data-pane="{name}"')[1].split("</pre>")[0])
+        for name in ("text", "whitespace")
+    ]
+    assert [("Made-up⟨U+001B⟩ question⟨U+202E⟩?" in s, "\x1b" in s) for s in shown] == [
+        (True, False),
+        (True, False),
+    ]
