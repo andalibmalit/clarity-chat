@@ -41,6 +41,7 @@ Two headings are Clarity's own, used when they apply:
 - A chat template that writes the date only once a chat has gone on is seen when the chat starts: Clarity renders a made-up chat of five messages as well as one. A profile with `template_date` on such a template no longer warns that the key changes nothing, and one without it is refused before anything is sent.
 - Details' line with the template's date is the call's own: a call whose prompt holds no date has none. It showed the chat's date on every call, and none on a template that writes the date only in a longer chat.
 - A vector's record holds `template_date`, the day the chat template was given. A profile with `template_date = "today"` kept only "today" in the record, so the day its prompts were made with was lost.
+- Details' Text and Whitespace panes show a call's control characters as the thread does, ⟨U+001B⟩ for an escape. They showed only text-direction controls, so an escape in a prompt or reply could change what the pane drew.
 
 ### Output may change
 - On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.

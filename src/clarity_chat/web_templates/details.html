@@ -2,8 +2,8 @@
 <div class="body" data-call="{{ call.call_id }}">
 <details class="sec" data-key="prompt" open><summary class="sh2">What the model got <span class="n">{{ call.n_prompt_client }} tokens{% if bos is not none %} · {% if bos %}starts with a start token (BOS){% else %}no start token (BOS){% endif %}{% endif %}</span></summary>
 <div class="seg" role="group" aria-label="Show the prompt as"><button type="button" aria-pressed="true" data-pane="text">Text</button><button type="button" aria-pressed="false" data-pane="whitespace">Whitespace</button><button type="button" aria-pressed="false" data-pane="ids">Token IDs</button></div>
-<pre class="pre" data-pane="text">{% for piece, kind in pieces %}{{ marked(piece | bidi, kind) }}{% endfor %}</pre>
-<pre class="pre" data-pane="whitespace" hidden>{% for piece, kind in pieces %}{{ marked((piece | bidi).replace("\t", "→\t").replace("\n", "↵\n"), kind) }}{% endfor %}</pre>
+<pre class="pre" data-pane="text">{% for piece, kind in pieces %}{{ marked(piece | controls, kind) }}{% endfor %}</pre>
+<pre class="pre" data-pane="whitespace" hidden>{% for piece, kind in pieces %}{{ marked((piece | controls).replace("\t", "→\t").replace("\n", "↵\n"), kind) }}{% endfor %}</pre>
 <pre class="pre" data-pane="ids" hidden>{{ call.prompt_ids | join(" ") }}</pre>
 <p class="d2 key" data-caption>{% if not_highlighted %}Not highlighted: {{ not_highlighted }}.{% else %}<span class="sw" aria-hidden="true"></span>Highlighted: {% if text_mode %}the profile’s header, names and line ends.{% else %}text the chat template wrote.{% endif %}{% endif %}</p>
 {% if attachments or (documents and documents.table) %}<p class="d2 key"><span class="sw added" aria-hidden="true"></span>{{ highlight_added }}</p>
@@ -13,8 +13,8 @@
 {% if wrote %}<details class="sec" data-key="wrote" open><summary class="sh2">What the model wrote <span class="n">{{ call.output_ids | length }} tokens</span></summary>
 <div class="segs"><div class="seg" role="group" aria-label="Show the reply as"><button type="button" aria-pressed="true" data-pane="text">Text</button><button type="button" aria-pressed="false" data-pane="whitespace">Whitespace</button><button type="button" aria-pressed="false" data-pane="ids">Token IDs</button></div>
 <div class="seg" role="group" aria-label="Draw the reply"><button type="button" aria-pressed="true" data-plain="false">Labelled</button><button type="button" aria-pressed="false" data-plain="true">One plain block</button></div></div>
-<pre class="pre wrote" data-pane="text">{% for span in wrote %}{{ drawn(span.text | bidi, span.kind) }}{% endfor %}</pre>
-<pre class="pre wrote" data-pane="whitespace" hidden>{% for span in wrote %}{{ drawn((span.text | bidi).replace("\t", "→\t").replace("\n", "↵\n"), span.kind) }}{% endfor %}</pre>
+<pre class="pre wrote" data-pane="text">{% for span in wrote %}{{ drawn(span.text | controls, span.kind) }}{% endfor %}</pre>
+<pre class="pre wrote" data-pane="whitespace" hidden>{% for span in wrote %}{{ drawn((span.text | controls).replace("\t", "→\t").replace("\n", "↵\n"), span.kind) }}{% endfor %}</pre>
 <pre class="pre wrote" data-pane="ids" hidden>{{ call.output_ids | join(" ") }}</pre>
 <p class="d2 key wk" data-caption><span class="sw" aria-hidden="true"></span>{% if call.output_spans %}Highlighted: markers the model wrote. <span class="sw lbl">reasoning</span><span class="sw lbl">answer</span>{% if wrote | selectattr("kind", "equalto", "other") | first %}<span class="sw lbl oth">other</span>{% endif %} Clarity’s labels. The model didn’t write them.{% if wrote | selectattr("kind", "equalto", "other") | first %} Other: neither reasoning nor answer.{% endif %}{% else %}Highlighted: control tokens the model wrote. The reply’s text leaves them out.{% endif %}</p>
 </details>
