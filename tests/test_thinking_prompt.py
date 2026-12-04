@@ -155,6 +155,30 @@ def test_each_real_template_leaves_earlier_reasoning_out(fetched_root, tmp_path,
     assert DROPPED in format_settings(settings_view(session))
 
 
+def test_gemma_with_thinking_off_still_splits_a_reply_that_thinks(fetched_root, tmp_path):
+    """Gemma 4 with `enable_thinking = false` can think anyway: its calls still carry the
+    format and spans, and such a reply's reasoning is off its turn and out of the next prompt."""
+    tokenizer = real(tmp_path, "gemma-4-e4b")
+    off = CHAT_PROFILE.replace("16", "400").replace(
+        "[settings]", "template_kwargs = { enable_thinking = false }\n\n[settings]"
+    )
+    (fetched_root / "profiles" / "think-off.toml").write_text(off, encoding="utf-8")
+    backend = FakeBackend([GEMMA_REPLY, "Made-up again."], tokenizer=tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    session.new_conversation("think-off")
+    assert session.conversation is not None
+    assert session.conversation.profile.template_kwargs == {"enable_thinking": False}
+    outcome = session.say("Hello")
+    assert outcome.turn is not None
+    assert (outcome.turn.text, outcome.turn.reasoning) == ("Made-up answer.", "Made-up reasoning.")
+    record = session.say("And?").record
+    for call in (outcome.record, record):
+        assert call.get("thinking_format") == "gemma4" and call.get("output_spans"), call
+    assert "<|think|>" not in record["prompt_text"]  # the template took thinking off
+    assert "Made-up reasoning." not in record["prompt_text"]
+    assert "Made-up answer." in record["prompt_text"]
+
+
 @pytest.mark.parametrize("part", ["reasoning", "answer"])
 def test_gpt_oss_s_template_stops_on_a_channel_marker_in_an_earlier_reply(
     fetched_root, tmp_path, part
