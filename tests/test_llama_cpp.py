@@ -393,6 +393,54 @@ def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, bu
     return server, launched, json.dumps(record)
 
 
+@pytest.mark.parametrize(
+    "props, problem",
+    [
+        ([], "/props isn't a JSON object"),
+        ({"default_generation_settings": None}, "/props n_ctx is None"),
+        ({"default_generation_settings": []}, "/props n_ctx is None"),
+        ({"model_path": 5}, "/props model_path is 5"),
+    ],
+)
+def test_a_malformed_props_names_its_problem_and_stops_the_server(
+    monkeypatch, root, props, problem
+):
+    """A /props reply of another shape fails the start's check with the reason, and the
+    server it started is stopped, as for any other problem the check finds. (Running, the
+    made-up process, is defined with the memory tests below.)"""
+    from pathlib import Path
+
+    from clarity_chat.backends import llama_cpp
+    from clarity_chat.profiles import load_server_config
+
+    config = load_server_config(root)
+    server = llama_cpp.LlamaServer(config, root / "model.gguf", root / "logs")
+    process = Running()
+
+    def launch(argv, env):
+        server.output = [STARTUP_GPU]
+        server.proc = process  # ty: ignore[invalid-assignment]
+        return None
+
+    good = {
+        "model_path": str(root / "model.gguf"),
+        "default_generation_settings": {"n_ctx": config.ctx_size},
+        "build_info": "b1-" + config.llama_cpp_commit[:7],
+    }
+    monkeypatch.setattr(llama_cpp, "llama_config_files", lambda: [])
+    monkeypatch.setattr(llama_cpp, "git_state", lambda d: {"commit": config.llama_cpp_commit})
+    monkeypatch.setattr(llama_cpp, "server_binary", lambda d: Path("llama-server"))
+    monkeypatch.setattr(server, "_launch", launch)
+    monkeypatch.setattr(server, "get_props", lambda: {**good, **props} if props else props)
+    with pytest.raises(Exception) as refused:
+        server.start()
+    error = refused.value
+    assert isinstance(error, BackendError), repr(error)
+    assert str(error).startswith("llama-server is not the server the client started: "), error
+    assert problem in str(error), error
+    assert process.code is not None and server not in llama_cpp.RUNNING  # stopped
+
+
 def test_graph_splits_are_read_from_startup_output():
     same = (
         "0.00.062.265 I sched_reserve: graph: nodes = 1131, splits = 2, input objects = 3, "
