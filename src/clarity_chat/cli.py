@@ -437,9 +437,10 @@ def format_compare(result: dict[str, Any]) -> str:
                 "outside the reasoning and the answer"
             )
         else:
+            of = " of the answer" if "reasoning_differs" in pair else ""  # a thinking model's
             where = (
                 f"part at token {pair['first_different_token']} "
-                f"(character {pair['first_different_char']})"
+                f"(character {pair['first_different_char']}{of})"
             )
         lines.append(f"Seed {pair['seed']}: {pair['a']} and {pair['b']} {where}.")
     again = result["again"]
