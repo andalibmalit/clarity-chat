@@ -226,6 +226,7 @@ COVERAGE: dict[str, str] = {
     "guides: Use another repo's chat template": NOT_SHOWN + "a profile key; the docs show it",
     "guides: Compare two setups": "brief/limit",
     "guides: Use a model's recommended settings": "exactness/recommended",
+    "guides: Chat with a thinking model": pending("v0.5.0"),
     "guides: Add a model": NOT_SHOWN + "a download; the docs show it",
     "guides: Fetch a gated model": NOT_SHOWN + "needs a Hugging Face account and token",
     "guides: Run and rate a blind test": "blind-test/run",

@@ -78,6 +78,18 @@ Add `use_recommended = true` to a profile. Every setting the profile leaves out 
 
 `/settings` marks these values with origin `model`, and lists what the model recommends whether or not you use it. Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, and `do_sample = false` becomes temperature 0. Everything else, including `max_new_tokens`, is listed as not applied.
 
+## Chat with a thinking model
+
+A thinking model writes its reasoning, then its answer. Two profiles chat with one: `gpt-oss-20b`, and `gemma-4-e4b-think`, Gemma 4 E4B with thinking on, which needs no download beyond setup's. Fetch gpt-oss first with `uv run clarity fetch gpt-oss-20b` (12.1 GB). It runs on llama.cpp only, and at the default context of 8,192 tokens it measured about 11.8 GB of GPU memory on a Mac. `/settings` shows what it uses on yours, out of Metal's recommended maximum. If it can't fit, the chat doesn't start and says why; see [When the model doesn't fit](#when-the-model-doesnt-fit).
+
+Clarity splits each reply by its token IDs, not its text. The turn's text is the answer, and the reasoning is kept beside it. The next prompt holds each earlier answer alone, as both models' templates render it. In the terminal the reasoning streams under "— reasoning —" and the answer under "— answer —". The call record keeps the reply as the server wrote it, markers included, in `output_text`, and labels every output ID in `output_spans` (see [Log records](reference.md#log-records)).
+
+**A reply can come with no reasoning.** Gemma 4 doesn't always think when thinking is on: some replies on `gemma-4-e4b-think` are an answer alone. The terminal then shows no headings, and the reply isn't flagged. A reply that reaches `max_tokens` before its answer begins has reasoning and no answer: it's flagged `empty_reply`, and a warning says to raise `max_tokens`. Both profiles leave room for 4,096 tokens.
+
+**gpt-oss's template writes a system message of its own,** on every chat: an identity line, the model's knowledge cutoff, the date and the reasoning effort. A system message of yours goes into a second message, under `developer`. The identity line comes from the template argument `model_identity`, by default "You are ChatGPT, a large language model trained by OpenAI." The date is the profile's `template_date`, so the same messages make the same prompt on any day. To change the identity line or the effort, copy the profile into `local/profiles/` and set `template_kwargs`, for example `{ reasoning_effort = "low", model_identity = "You are a careful assistant." }`.
+
+**An emoji can arrive without some of its IDs.** gpt-oss's tokenizer writes some characters, such as many emoji, as several tokens. llama-server sends no ID for a token that ends mid-character; its text comes with the next token's. The reply's text is whole, but the call is flagged `incomplete_output_ids`, and its replay compares text instead of IDs. On a test reply asked for emoji, 6 of its 53 IDs were missing.
+
 ## Add a model
 
 Add an entry to `local/models.toml` (create it if it isn't there), then run `uv run clarity fetch NAME`. Its lock entry goes to `local/models.lock`; `models.toml` is the shipped list, and a name can't be in both. Lock entries are kept by name, so an entry you move to `local/models.toml` or rename is fetched again under its new name (a `convert` entry is converted again). Every revision is a full 40-character commit hash, so a name always means the same files.
