@@ -982,7 +982,7 @@ class ChatLoop:
         elif event["event"] == "steer":  # the draft's reply ends mid-line, as a reply does
             self.line_end()
         elif event["event"] == "reply_start" and event["n"] > 1:
-            self.part = None
+            self.mid_line, self.part = False, None  # the heading below ends its line
             gap = "\n\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")
         elif event["event"] == "building" and event["done"] == 0:  # said once
