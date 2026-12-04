@@ -517,7 +517,9 @@ def same_seed_pair(fetched_root, gemma_tokenizer, first: str, second: str):
 
 
 def test_compare_cuts_where_the_answers_part_counted_from_the_answer(fetched_root, gemma_tokenizer):
-    _, pair = same_seed_pair(
+    from clarity_chat.cli import format_compare
+
+    result, pair = same_seed_pair(
         fetched_root,
         gemma_tokenizer,
         "<|channel>thought\nMade-up reasoning.<channel|>Abcdefgh.",
@@ -525,6 +527,10 @@ def test_compare_cuts_where_the_answers_part_counted_from_the_answer(fetched_roo
     )
     assert pair["first_different_char"] == 5
     assert pair.get("reasoning_differs") is False
+    # The token counts in the whole reply, markers and reasoning too; the character in the answer.
+    assert f"part at token {pair['first_different_token']} (character 5 of the answer)." in (
+        format_compare(result)
+    )
 
 
 def test_compare_says_the_reasoning_differs_and_cuts_nothing(fetched_root, gemma_tokenizer):
