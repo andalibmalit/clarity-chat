@@ -290,6 +290,9 @@ def undated(name: str) -> str:
     )
 
 
+UNDATED_CALL = "the chat template writes the date, and the call was logged before Clarity pinned it"
+
+
 class TemplateClock:
     """A chat template's strftime_now: midnight of the profile's date. Without a date, a
     template that asks is refused. `called` says whether it asked."""
@@ -478,6 +481,8 @@ def message_spans(
                 merged.append((info, text))
         return _token_ranges(tokenizer, merged, prompt)
     except Exception as e:  # a template that fails on placeholders, an odd tokenizer
+        if str(e) == undated(profile.name):  # its advice can't help a call already logged
+            return {"unavailable": UNDATED_CALL}
         return {"unavailable": f"{type(e).__name__}: {e}"}
 
 
