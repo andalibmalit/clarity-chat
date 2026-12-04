@@ -32,7 +32,7 @@ from clarity_chat.export import (
 )
 from clarity_chat.logs import LOG_NAME, chat_summary, read_records, unreadable
 from clarity_chat.profiles import ConfigError
-from clarity_chat.render import template_own_text
+from clarity_chat.render import UNDATED_CALL, template_own_text, undated
 from clarity_chat.session import Session
 
 if TYPE_CHECKING:  # imported only when an export runs
@@ -316,12 +316,21 @@ def eval_log(
 OwnText = Callable[[dict[str, Any], str, str], slice]
 
 
+class Unavailable(Exception):
+    """Why a call's own text can't be separated, said as it stands."""
+
+
 def own_text(session: Session) -> OwnText:
     """Where a call's template wrote text of its own before the first message."""
 
     def own(call: dict[str, Any], before: str, role: str) -> slice:
         profile, _, template = logged_template(session, call)
-        return template_own_text(template, profile, before, role)
+        try:
+            return template_own_text(template, profile, before, role)
+        except ConfigError as e:
+            if str(e) == undated(profile.name):  # its advice can't help a call already logged
+                raise Unavailable(UNDATED_CALL) from e
+            raise
 
     return own
 
@@ -369,6 +378,8 @@ def sample(
             opening = next((s for s in spans if s["kind"] == "message"), None)
             try:
                 mine = own(call, before, opening["role"]) if opening else slice(0)
+            except Unavailable as e:
+                own_failed = {"unavailable": str(e)}
             except Exception as e:  # a tokenizer not in the cache: no box, and why
                 own_failed = {"unavailable": f"{type(e).__name__}: {e}"}
             else:
