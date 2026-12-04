@@ -102,6 +102,18 @@ def test_an_answer_shows_its_controls_and_copy_keeps_it_as_written(
     ]
 
 
+def test_an_earlier_reply_s_copy_keeps_its_answer_as_written(fetched_root, harmony_tokenizer):
+    first = HARMONY.format(reasoning="Made-up.", answer="Made-up\x1b answer\u202e.")
+    second = HARMONY.format(reasoning="Made-up.", answer="Another answer.")
+    with served(fetched_root, harmony_tokenizer, [first, second]) as client:
+        chat_with(client)
+        result(client, "say", "Hello")
+        result(client, "say", "Again")
+        li = reply_li(get_view(client, "thread"), 0)
+    copy = re.findall(r'<button[^>]*aria-label="Copy"[^>]*data-text="([^"]*)"', li)
+    assert copy == ["Made-up\x1b answer\u202e."]
+
+
 def test_one_reasoning_token_is_counted_in_the_singular(fetched_root, harmony_tokenizer):
     reply = HARMONY.format(reasoning="A", answer="Made-up answer.")
     with served(fetched_root, harmony_tokenizer, [reply]) as client:

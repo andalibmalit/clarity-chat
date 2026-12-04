@@ -225,7 +225,8 @@ function startWriting(k, text = "", end = 0, parts = null) {
 
 function showWritten() {
   const { text, parts } = clarity.writing;
-  $("writing").textContent = parts ? parts.answer : text;
+  // The answer so far, its controls shown as the thread shows them once the reply is done.
+  $("writing").textContent = controls(parts ? parts.answer : text);
   $("writing-reasoning").hidden = !parts || !parts.reasoning;
   if (!parts) return;
   $("writing-rsn").textContent = controls(parts.reasoning);
@@ -2816,7 +2817,8 @@ const THREAD = {
   "steer-stop": () => stopSteer(),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
-    const text = element.closest("li").querySelector(".msg").textContent;
+    // The answer as the model wrote it: .msg shows its controls as ⟨U+202E⟩.
+    const text = element.dataset.text;
     navigator.clipboard.writeText(text).then(
       () => (status.textContent = "Copied"),
       () => (status.textContent = "Couldn’t copy"),
