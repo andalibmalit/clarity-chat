@@ -743,6 +743,34 @@ def test_a_call_logged_before_the_date_was_pinned_says_so_not_the_send_advice(
     assert sample.metadata.get("template_own_text") == {"unavailable": UNDATED_CALL}
 
 
+def test_a_pinned_chat_s_call_that_wrote_no_date_still_gets_its_system_message(
+    fetched_root, tmp_path_factory
+):
+    """A template that writes the date only in a longer chat: the chat's first call wrote
+    none, so it logged none, but finding the template's own text renders three messages,
+    which ask. That render takes the chat's pinned date."""
+    from tests.conftest import CHAT_PROFILE, TOY_TEMPLATE
+    from tests.test_dated_template import PIN, session_on, start, tokenizer_for, write
+
+    late = (
+        "Sys.\n"
+        + TOY_TEMPLATE
+        + "{% if messages | length > 2 %}{{ strftime_now('%Y') }}{% endif %}"
+    )
+    bare = CHAT_PROFILE.replace('system = "Be brief."\n', "")
+    write(fetched_root, "pinned", PIN + bare)
+    session = session_on(fetched_root, tokenizer_for(tmp_path_factory, late))
+    conversation = start(session, "pinned")
+    session.say("Hi")
+    log = conversation.log.path
+    [call] = [r for r in records_of(log) if r["type"] == "call"]
+    assert "date" not in call["template"]  # the call's render didn't ask
+    export_chat(session, log)
+    [sample] = read(session.logs_dir / "exports" / f"{log.stem}.eval").samples
+    system = [m.text for m in sample.messages if m.role == "system"]
+    assert (system, sample.metadata.get("template_own_text")) == (["Sys.\n"], None)
+
+
 def test_a_logged_profile_nested_too_deeply_is_refused_as_unreadable(make):
     """A shared log's profile TOML is read for each sample."""
     session = make()
