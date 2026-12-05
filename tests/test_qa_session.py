@@ -191,7 +191,8 @@ def test_a_checkout_without_bge_m3_fetched_is_refused_naming_the_fetch(tmp_path,
     assert "uv run clarity fetch bge-m3" in str(refused)
 
 
-GEMMA, GPT_OSS = "gemma-4-e4b", "gpt-oss-20b"  # read in the Hugging Face cache, never copied
+GEMMA, GPT_OSS = "gemma-4-e4b", "gpt-oss-20b"  # read where fetched, never copied
+CONVERTED = Path("models", GPT_OSS, f"{GPT_OSS}-MXFP4.gguf")  # in the checkout, as fetched
 
 
 def cache_path(repo: Path, name: str) -> str:
@@ -203,23 +204,33 @@ def cache_path(repo: Path, name: str) -> str:
 
 @pytest.fixture
 def cached(repo: Path, home: Path) -> Path:
-    """Gemma 4 E4B and gpt-oss-20b fetched into the made-up home's Hugging Face cache, laid
-    out as the Hub lays them (gpt-oss in the shared blobs); their profiles in the checkout.
-    The home."""
+    """Gemma 4 E4B fetched into the made-up home's Hugging Face cache, laid out as the Hub
+    lays it (in the shared blobs), and gpt-oss-20b converted into the checkout from its
+    source there; their profiles in the checkout. The home."""
     shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
     for name in (GEMMA, GPT_OSS):
         data = b"GGUF made-up " + name.encode()
         model = shipped[name]
-        in_cache(model["repo"], model["revision"], {model["file"]: data}, shared=name == GPT_OSS)
-        weights = Path(cache_path(repo, name)).expanduser()
+        if name == GEMMA:
+            in_cache(model["repo"], model["revision"], {model["file"]: data}, shared=True)
+            weights, path = Path(cache_path(repo, name)).expanduser(), cache_path(repo, name)
+            entry = {"route": "gguf"}
+        else:
+            in_cache(model["repo"], model["revision"], {"config.json": b"{}"})
+            weights, path = repo / CONVERTED, CONVERTED.as_posix()
+            weights.parent.mkdir(parents=True)
+            weights.write_bytes(data)
+            source = snapshot_of(repo, name)
+            entry = {"route": "convert", "repo": model["repo"], "revision": model["revision"]}
+            entry |= {"source_dir": source, "tokenizer_dir": source}
         gguf = {
-            "path": cache_path(repo, name),
+            "path": path,
             "size": weights.stat().st_size,
             "mtime_ns": weights.stat().st_mtime_ns,
             "sha256": hashlib.sha256(data).hexdigest(),
         }
-        lock["models"][name] = {"name": name, "route": "gguf", "gguf": gguf}
+        lock["models"][name] = {"name": name, **entry, "gguf": gguf}
     (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
     for name in ("gemma-4-e4b", "gemma-4-e4b-think", "gpt-oss-20b"):
         shutil.copy(REPO / "profiles" / f"{name}.toml", repo / "profiles" / f"{name}.toml")
@@ -227,7 +238,8 @@ def cached(repo: Path, home: Path) -> Path:
 
 
 def test_fetched_gemma_and_gpt_oss_are_read_from_the_cache_with_their_profiles(cached, repo):
-    """They're 5 and 12 GB: the root's models.lock keeps the cache path, and nothing is copied."""
+    """They're 5 and 14 GB: the root's models.lock keeps Gemma's cache path and gpt-oss's
+    path in the checkout, and nothing is copied."""
     scratch = repo / "fresh"
     qa.prepare_root(scratch, repo, init=False)
     lock = json.loads((scratch / "models.lock").read_text(encoding="utf-8"))
@@ -241,7 +253,7 @@ def test_fetched_gemma_and_gpt_oss_are_read_from_the_cache_with_their_profiles(c
         sorted(p.name for p in (scratch / "models").iterdir()),
     ) == (
         [SMOL, BGE, GEMMA, GPT_OSS],
-        [cache_path(repo, GEMMA), cache_path(repo, GPT_OSS)],
+        [cache_path(repo, GEMMA), str(repo / CONVERTED)],
         [SMOL, BGE, GEMMA, GPT_OSS],
         ["gemma-4-e4b-think.toml", "gemma-4-e4b.toml", "gpt-oss-20b.toml"],
         [BGE, SMOL],
@@ -260,13 +272,52 @@ def test_a_fetched_gpt_oss_alone_brings_only_its_own_profile(cached, repo):
 
 def test_a_cached_model_at_any_other_path_is_refused(cached, repo):
     """Outside the sandbox, the driver must not hash, or Clarity load, a file an edited
-    models.lock names: only the one file models.toml's repo, revision and name pin."""
+    models.lock names: only the one file models.toml's repo, revision and name pin, or, for a
+    converted model, its name and quantization."""
     (cached / "elsewhere.gguf").write_bytes(b"GGUF made-up elsewhere")
-    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
-    lock["models"][GPT_OSS]["gguf"]["path"] = "~/elsewhere.gguf"
-    (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    for name, pinned in ((GEMMA, cache_path(repo, GEMMA)), (GPT_OSS, CONVERTED.as_posix())):
+        lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+        old, lock["models"][name]["gguf"]["path"] = (
+            lock["models"][name]["gguf"]["path"],
+            "~/elsewhere.gguf",
+        )
+        (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+        got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+        assert (type(got), pinned in str(got)) == (qa.Refused, True), repr(got)
+        lock["models"][name]["gguf"]["path"] = old
+        (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+
+
+def test_a_converted_file_that_doesnt_match_models_lock_is_refused(cached, repo):
+    weights = repo / CONVERTED
+    info = weights.stat()
+    weights.write_bytes(b"GGUF made-up other!"[: info.st_size].ljust(info.st_size, b"!"))
+    os.utime(weights, ns=(info.st_atime_ns, info.st_mtime_ns))
     got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
-    assert (type(got), cache_path(repo, GPT_OSS) in str(got)) == (qa.Refused, True), repr(got)
+    assert (type(got), "doesn't match models.lock" in str(got)) == (qa.Refused, True), repr(got)
+
+
+@pytest.mark.parametrize("how", ["the file", "its folder", "a second name"])
+def test_a_converted_file_reached_through_a_link_is_refused_before_it_is_hashed(
+    cached, repo, tmp_path, how
+):
+    """Its hash alone would let the driver read one bit of any file whose sha256 is guessed,
+    and Clarity would load the file the link names."""
+    weights = repo / CONVERTED
+    outside = tmp_path / "elsewhere" / weights.name
+    outside.parent.mkdir()
+    shutil.copy(weights, outside)
+    if how == "the file":
+        weights.unlink()
+        weights.symlink_to(outside)
+    elif how == "its folder":
+        shutil.rmtree(weights.parent)
+        weights.parent.symlink_to(outside.parent, target_is_directory=True)
+    else:
+        weights.unlink()
+        os.link(outside, weights)
+    got = outcome(lambda: qa.prepare_root(repo / "fresh", repo, init=False))
+    assert (type(got), str(weights.parent) in str(got)) == (qa.Refused, True), repr(got)
 
 
 def test_a_cached_file_that_doesnt_match_models_lock_is_refused(cached, repo):
