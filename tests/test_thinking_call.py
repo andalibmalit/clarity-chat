@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from clarity_chat import thinking
+from clarity_chat.backends import BackendError
 from clarity_chat.backends.llama_cpp import LlamaCppBackend
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import Commands
@@ -456,6 +457,11 @@ CRAFTED = {  # a turn's reasoning, or a call's split, as Clarity never writes it
         "thinking_format",
         lambda row: "output_spans" in row and "made-up-format",
     ),
+    "a failed call's format": (
+        "call",
+        "thinking_format",
+        lambda row: "error" in row and "made-up-format",
+    ),
 }
 
 
@@ -468,7 +474,12 @@ def test_a_reasoning_clarity_doesn_t_write_is_refused_by_every_reader(
 
     kind, name, crafted = CRAFTED[shape]
     tokenizer = chat_tokenizer if shape == "with no format" else gemma_tokenizer
-    session, _ = chat(fetched_root, tokenizer, [GEMMA_REPLY])
+    session, backend = chat(fetched_root, tokenizer, [GEMMA_REPLY])
+    if shape == "a failed call's format":  # a message that failed, then the reply
+        backend.fail_with = "Made-up failure."
+        with pytest.raises(BackendError):
+            session.say("Hello")
+        backend.fail_with = None
     session.say("Hello")
     assert session.conversation is not None
     log = session.conversation.log.path
