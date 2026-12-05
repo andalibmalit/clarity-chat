@@ -402,6 +402,23 @@ def test_a_replay_s_notes_are_the_terminal_s_sentences():
     assert all(note in printed for note in notes or [])
 
 
+def test_a_replay_s_flags_print_in_the_page_s_words():
+    """The terminal printed a replay's flags by name ("! flags: incomplete_output_ids")
+    while Details gave them in words. Both now say them as a reply's flags are said."""
+    from clarity_chat.cli import format_replay
+
+    record = {
+        **REPLAY,
+        "replay_id": "replay-0123456789ab",
+        "flags": ["incomplete_output_ids", "unplaced_output"],
+        "output_spans": [{"kind": "other", "text": "Made-up stray text"}],
+    }
+    printed = format_replay(record).splitlines()
+    assert "! some output token IDs are missing, so replay compares text" in printed
+    assert "! part of this reply is neither reasoning nor answer: 'Made-up stray text'" in printed
+    assert not [line for line in printed if line.startswith("! flags:")]
+
+
 def test_what_changed_since_the_call_shows_old_and_new_values():
     """As the page draws it, "machine · macos.version 26.0.1 → 26.1"."""
     replay = {
