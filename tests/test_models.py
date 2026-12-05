@@ -7,7 +7,9 @@ import json
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -251,17 +253,18 @@ WITH_WEIGHTS = (
 )
 
 
-def downloaded(root: Path, model, monkeypatch) -> list[str]:
-    """The patterns fetch_convert asks Hugging Face for; it stops before downloading."""
+def downloaded(root: Path, model, monkeypatch, files=REPO_FILES, kept=WEIGHT_FILES) -> list[str]:
+    """The files of `files` ending in `kept` that fetch_convert asks Hugging Face for; it
+    stops before downloading."""
     from huggingface_hub.utils import filter_repo_objects
 
-    asked: list[list[str]] = []
+    asked: list[tuple[list[str], list[str] | None]] = []
 
     class Stop(Exception):
         pass
 
-    def download(repo, revision, patterns):
-        asked.append(patterns)
+    def download(repo, revision, patterns, skip=None):
+        asked.append((patterns, skip))
         raise Stop
 
     server = load_server_config(root)
@@ -269,8 +272,8 @@ def downloaded(root: Path, model, monkeypatch) -> list[str]:
     monkeypatch.setattr(models, "_download", download)
     with pytest.raises(Stop):
         models.fetch_convert(root, model, server)
-    weights = filter_repo_objects(REPO_FILES, allow_patterns=asked[0])
-    return [name for name in weights if name.endswith(WEIGHT_FILES)]
+    found = filter_repo_objects(files, allow_patterns=asked[0][0], ignore_patterns=asked[0][1])
+    return [name for name in found if name.endswith(kept)]
 
 
 def test_weights_adds_exactly_the_publishers_pickle_to_the_download(root, monkeypatch):
@@ -285,6 +288,30 @@ def test_an_entry_without_weights_downloads_no_pickle_as_before(root, monkeypatc
     assert downloaded(root, smollm2, monkeypatch) == []
     (root / "models.toml").write_text(CONVERT_MODEL, encoding="utf-8")
     assert downloaded(root, load_models(root)["embedder"], monkeypatch) == []
+
+
+# A made-up listing laid out as gpt-oss-20b's repo is: the weights at the top, and copies in
+# other formats under original/ and metal/, which the converter doesn't read.
+RELEASED_FILES = [
+    "config.json",
+    "model-00000-of-00002.safetensors",
+    "model-00001-of-00002.safetensors",
+    "original/config.json",
+    "original/model.safetensors",
+    "metal/model.bin",
+]
+
+
+def test_a_convert_fetch_skips_the_copies_in_original_and_metal(root, monkeypatch):
+    (root / "models.toml").write_text(CONVERT_MODEL, encoding="utf-8")
+    model = load_models(root)["embedder"]
+    assert downloaded(root, model, monkeypatch, RELEASED_FILES, kept=("",)) == [
+        "config.json",
+        "model-00000-of-00002.safetensors",
+        "model-00001-of-00002.safetensors",
+    ]
+    # A module's own folder, which the converter reads, still comes.
+    assert "1_Pooling/config.json" in downloaded(root, model, monkeypatch, kept=("",))
 
 
 @pytest.mark.parametrize(
@@ -340,17 +367,19 @@ def test_weights_sha256_is_64_lowercase_hex(root, value):
         load_models(root)
 
 
-def fetched_with(root: Path, tmp_path: Path, monkeypatch, pickle: bytes) -> list[list[str]]:
-    """fetch_convert on WITH_WEIGHTS, the download holding `pickle`; the converter is
-    stubbed (it writes its outfile and versions file), and so is making its environment.
-    Returns the converters started."""
+def fetched_with(
+    root: Path, tmp_path: Path, monkeypatch, pickle: bytes, **keys: Any
+) -> list[list[str]]:
+    """fetch_convert on WITH_WEIGHTS, given `keys` too, the download holding `pickle`; the
+    converter is stubbed (it writes its outfile and versions file), and so is making its
+    environment. Returns the converters started."""
     snapshot = tmp_path / "snapshot"
     snapshot.mkdir()
     (snapshot / "pytorch_model.bin").write_bytes(pickle)
     (root / "models.toml").write_text(WITH_WEIGHTS, encoding="utf-8")
     server = load_server_config(root)
     monkeypatch.setattr(models, "git_state", lambda path: {"commit": server.llama_cpp_commit})
-    monkeypatch.setattr(models, "_download", lambda repo, revision, patterns: snapshot)
+    monkeypatch.setattr(models, "_download", lambda repo, revision, patterns, skip=None: snapshot)
     started: list[list[str]] = []
 
     class Converted:
@@ -370,7 +399,7 @@ def fetched_with(root: Path, tmp_path: Path, monkeypatch, pickle: bytes) -> list
             return 0
 
     monkeypatch.setattr(subprocess, "Popen", Converted)
-    models.fetch_convert(root, load_models(root)["embedder"], server)
+    models.fetch_convert(root, replace(load_models(root)["embedder"], **keys), server)
     return started
 
 
@@ -391,6 +420,30 @@ def test_a_pickle_with_another_hash_is_refused_before_the_converter(root, tmp_pa
 def test_the_pickle_s_hash_is_written_to_the_lock(root, tmp_path, monkeypatch):
     assert len(fetched_with(root, tmp_path, monkeypatch, PICKLE)) == 1
     assert models.read_lock(root)["models"]["embedder"].get("weights_sha256") == PICKLE_SHA256
+
+
+@pytest.mark.parametrize(
+    ("keys", "name", "recorded"),
+    [
+        ({}, "embedder-bf16.gguf", {"outtype": "bf16"}),
+        (
+            {"quantization": "MXFP4", "as_released": True},
+            "embedder-MXFP4.gguf",
+            {"quantization": "MXFP4"},
+        ),
+    ],
+    ids=["bf16", "quantized"],
+)
+def test_a_converted_file_is_named_and_recorded_by_what_it_holds(
+    root, tmp_path, monkeypatch, keys, name, recorded
+):
+    """Asked for bf16, the converter keeps released MXFP4 experts MXFP4, so such a file is
+    named and recorded by its entry's quantization; any other is bf16, as before."""
+    (started,) = fetched_with(root, tmp_path, monkeypatch, PICKLE, **keys)
+    gguf = models.read_lock(root)["models"]["embedder"]["gguf"]
+    held = {key: gguf[key] for key in ("outtype", "quantization") if key in gguf}
+    outfile = Path(started[started.index("--outfile") + 1]).name
+    assert (gguf["path"], held, outfile) == (f"models/embedder/{name}", recorded, f"{name}.partial")
 
 
 def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeypatch):

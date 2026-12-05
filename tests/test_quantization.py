@@ -78,14 +78,35 @@ def test_every_shipped_gguf_entry_says_its_quantization():
 # --- models.toml ---
 
 
+def loaded(root, text: str) -> tuple | str:
+    """The tiny entry's quantization and as_released from this models.toml, or the refusal."""
+    (root / "models.toml").write_text(text, encoding="utf-8")
+    try:
+        model = load_models(root)["tiny"]
+    except ConfigError as e:
+        return str(e)
+    return model.quantization, model.as_released
+
+
 @pytest.mark.parametrize("keys", [QUANTIZED, "as_released = true\n"])
-def test_the_keys_are_refused_off_the_gguf_route(root, keys):
-    (root / "models.toml").write_text(MODELS + keys, encoding="utf-8")
-    with pytest.raises(ConfigError) as refused:
-        load_models(root)
-    assert str(refused.value) == (
-        f'{root / "models.toml"} [tiny]: quantization and as_released are for a "gguf" entry: '
-        "a converted model is bf16, and official weights are as published."
+def test_the_keys_are_refused_on_the_safetensors_route(root, keys):
+    official = MODELS.replace('route = "convert"', 'route = "safetensors"')
+    assert loaded(root, official + keys) == (
+        f'{root / "models.toml"} [tiny]: quantization and as_released are for a "gguf" or '
+        '"convert" entry: a "safetensors" entry\'s weights are as published.'
+    )
+
+
+def test_a_convert_entry_takes_quantization_only_as_released(root):
+    """The converter keeps MXFP4 experts as they were released, so a converted model's
+    quantization is its official weights'."""
+    assert loaded(root, MODELS + AS_RELEASED) == ("MXFP4", True)
+    assert loaded(root, MODELS + QUANTIZED) == (
+        f"{root / 'models.toml'} [tiny]: a converted model keeps its official weights' "
+        "quantization, so as_released = true goes beside it."
+    )
+    assert loaded(root, MODELS + "as_released = true\n") == (
+        f"{root / 'models.toml'} [tiny]: as_released needs quantization beside it."
     )
 
 
