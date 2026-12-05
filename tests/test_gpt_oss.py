@@ -1,9 +1,9 @@
 """Live tests of gpt-oss-20b on the real llama-server at the pin.
 
 Run with `uv run pytest -m gptoss -v -s` once `uv run clarity fetch gpt-oss-20b` has fetched
-it. The model takes about 13 GB: check that no other model is loaded and that about 16 GB is
-free first. With -s it prints the memory the model measured at its start, and how many of the
-emoji reply's IDs came with no chunk. Made-up messages.
+it. Its file is 13.8 GB, and it loads more: check that no other model is loaded and that
+about 16 GB is free first. With -s it prints the memory the model measured at its start, and
+how many of the emoji reply's IDs came with no chunk. Made-up messages.
 """
 
 from __future__ import annotations

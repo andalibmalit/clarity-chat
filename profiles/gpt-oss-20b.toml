@@ -1,9 +1,9 @@
 # gpt-oss-20b, converted from OpenAI's released weights (MXFP4 experts), through its own
 # chat template. The template always writes a system message of its own: the identity
 # line (the template argument model_identity, by default "You are ChatGPT, a large
-# language model trained by OpenAI."), its knowledge cutoff, the date
-# (template_date's, below) and the reasoning effort. A system message of yours goes into a second message, under
-# "developer". The model reasons, then answers; no setting turns the reasoning off.
+# language model trained by OpenAI."), its knowledge cutoff, the date (template_date's,
+# below) and the reasoning effort. A system message of yours goes into a second message,
+# under "developer". The model reasons, then answers; no setting turns the reasoning off.
 description = "gpt-oss-20b, OpenAI's open-weight reasoning model, in chat format; its template writes its own system message and puts yours in a second, developer message"
 backend = "llama.cpp"
 model = "gpt-oss-20b"
@@ -15,7 +15,8 @@ template_date = "2026-12-03"
 template_kwargs = { reasoning_effort = "medium" }
 
 [settings]
-# OpenAI's recommended sampling (the openai/gpt-oss README): temperature 1.0 and top_p 1.0.
+# OpenAI's recommended sampling, temperature 1.0 and top_p 1.0, from the openai/gpt-oss
+# README at 2770201: https://github.com/openai/gpt-oss/blob/277020131d524f06bed5f66b694a92ed7f6e5224/README.md
 # The model's generation_config.json holds no sampler values, so use_recommended would add
 # nothing. Every other sampler is off, as in defaults.toml.
 temperature = 1.0

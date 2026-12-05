@@ -4,7 +4,7 @@ backend = "llama.cpp"
 model = "gemma-4-e4b"
 mode = "chat"
 use_recommended = true  # the model's generation_config.json, logged with origin `model`
-# Gemma 4's template thinks only when asked; false keeps its prompt without <|think|>.
+# Gemma 4 thinks only when asked; false keeps its prompt without <|think|>.
 template_kwargs = { enable_thinking = false }
 
 [settings]

@@ -43,7 +43,7 @@ def gate(tmp_path):
 
         root, name, logs = str(REPO), "gemma-4-e4b", tmp_path / "logs"  # never REPO/logs
     else:
-        assert root and name, "Set both CLARITY_GATE_ROOT and GATE_MODEL (gate_root.py)."
+        assert root and name, "Set both CLARITY_GATE_ROOT (see CONTRIBUTING.md) and GATE_MODEL."
         assert os.environ.get("HF_HOME"), "Set HF_HOME to the folder the fetch used."
         logs = Path(root) / "logs"
     session = Session(Path(root), logs_dir=logs)

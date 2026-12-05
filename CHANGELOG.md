@@ -49,7 +49,7 @@ Two headings are Clarity's own, used when they apply:
 - Details' Token IDs for what the model wrote are drawn as its text is: the markers' or control tokens' IDs highlighted and the reasoning's and answer's labelled. The pane listed bare numbers, so the Labelled and One plain block switch changed nothing there. `/prompt`'s `control_runs` give each run's `tokens`.
 
 ### Output may change
-- On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.
+- On Gemma 4 with thinking off, on the Transformers backend (`gemma-4-e4b-official`), a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. On llama.cpp the template already left it out of the prompt; the reply's turn now holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.
 
 ### Migration
 - A profile of your own on a chat template that writes today's date needs `template_date`, or its chat doesn't start. A chat already logged on such a template can be read, replayed and exported, but takes no new message: start a new chat on a profile with the key.
