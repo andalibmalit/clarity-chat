@@ -15,6 +15,7 @@ import pytest
 
 from clarity_chat import thinking
 from clarity_chat.backends.llama_cpp import LlamaCppBackend
+from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import Commands
 from clarity_chat.profiles import ConfigError, load_server_config
 from clarity_chat.session import Session
@@ -216,6 +217,39 @@ def test_a_gemma_tool_call_after_an_answer_is_unplaced(fetched_root, gemma_token
     assert other == ["<|tool_call>call:made_up{}<tool_call|>" if written else "call:made_up{}"]
     assert outcome.record["flags"] == ["unplaced_output"]
     assert outcome.warnings == []
+
+
+def terminal(session: Session) -> tuple[ChatLoop, list[str]]:
+    output: list[str] = []
+    return ChatLoop(session, "chat", read=lambda default: "", write=output.append), output
+
+
+def test_the_terminal_says_a_flag_s_sentence_and_shows_unplaced_text(fetched_root, gemma_tokenizer):
+    # A direction control in the unplaced text, and more than the 60 characters shown.
+    unplaced = "<|tool_call>‮" + "x" * 70 + "<tool_call|>"
+    backend = FakeBackend([GEMMA_REPLY + unplaced], tokenizer=gemma_tokenizer)
+    backend.end = "<|tool_response>"
+    backend.result_flags = ["incomplete_output_ids"]
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)
+    loop, output = terminal(session)
+    loop.handle("Hello")
+    lines = "".join(output).splitlines()
+    shown = "'<|tool_call>⟨U+202E⟩" + "x" * 47 + "'"  # the first 60 characters
+    assert f"! part of this reply is neither reasoning nor answer: {shown}" in lines
+    assert "! some output token IDs are missing, so replay compares text" in lines
+    assert not [line for line in lines if line.startswith("! flags:")]
+
+
+def test_the_terminal_names_a_flag_with_no_sentence(fetched_root, gemma_tokenizer):
+    backend = FakeBackend([GEMMA_REPLY], tokenizer=gemma_tokenizer)
+    backend.result_flags = ["check_failed:prompt_echo", "unplaced_output"]
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)
+    loop, output = terminal(session)
+    loop.handle("Hello")
+    lines = "".join(output).splitlines()
+    assert "! flags: check_failed:prompt_echo" in lines
+    # Flagged with no unplaced span to show: the sentence alone.
+    assert "! part of this reply is neither reasoning nor answer" in lines
 
 
 # --- cancelled while reasoning
