@@ -127,8 +127,16 @@ def test_its_switches_show_the_reply_three_ways_labelled_or_as_one_plain_block(
     assert "↵" not in pane(section, "text") and REASONING.replace("\n", "↵\n") in text_of(
         pane(section, "whitespace")
     )
-    # Token IDs: the reply's, not the prompt's.
-    assert pane(section, "ids") == " ".join(str(i) for i in call["output_ids"])
+    # Token IDs: the reply's, not the prompt's, drawn as the Text pane is, span by span, so
+    # Labelled marks which IDs are markers and which are reasoning or answer.
+    ids, spans = call["output_ids"], call["output_spans"]
+    assert text_of(pane(section, "ids")) == " ".join(map(str, ids))
+    runs = [(span["kind"], " ".join(map(str, ids[slice(*span["tokens"])]))) for span in spans]
+    drawn = [
+        f"<mark>{run}</mark>" if kind == "marker" else f'<span data-k="{kind}">{run}</span>'
+        for kind, run in runs
+    ]
+    assert pane(section, "ids") == " ".join(drawn)
 
 
 def test_a_part_that_is_neither_reasoning_nor_answer_is_labelled_other(
@@ -172,6 +180,10 @@ def test_a_control_token_in_a_reply_with_no_format_is_shown_highlighted(
     assert "<mark>&lt;/s&gt;</mark>" in text  # the end token too: the reply as generated
     assert text_of(text) == "Made-up<|weird|> answer.</s>"
     assert "data-k=" not in text  # no format: nothing to label
+    weird, end = (tokenizer.tok.convert_tokens_to_ids(t) for t in ("<|weird|>", "</s>"))
+    ids = pane(section, "ids")
+    assert f"<mark>{weird}</mark>" in ids and ids.endswith(f" <mark>{end}</mark>")
+    assert text_of(ids) == " ".join(map(str, call["output_ids"]))
     assert "Highlighted: control tokens the model wrote. The reply’s text leaves them out." in (
         section
     )
