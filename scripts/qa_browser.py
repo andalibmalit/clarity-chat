@@ -112,7 +112,7 @@ NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"(Shift\+)?[A-Za-z0-9]+")
 LINK_S = 90  # `clarity ui` prints its link once it listens, in seconds on SmolLM2
 # A model start, which server.toml's startup_timeout_s lets take 300 s on gpt-oss-20b's
-# 12 GB, or a reply of up to 4,096 tokens; a wrong selector still fails in time.
+# 14 GB, or a reply of up to 4,096 tokens; a wrong selector still fails in time.
 WAIT_MS = 300_000
 SLEEP_MAX_S = 60
 IDLE_S = 15 * 60  # a session with no step this long stops

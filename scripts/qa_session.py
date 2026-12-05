@@ -19,8 +19,9 @@ them, as the run starts. Every run rewrites the root's models.toml, models.lock 
 from this checkout, listing those models only (Clarity loads models by name through
 models.lock), plus `smol-steer-hf`, steered by the repeng test vector that `--init` copies
 into the root's local/vectors/. The root keeps its own copy of SmolLM2's and bge-m3's
-weights; it reads Gemma's and gpt-oss's, 5 and 12 GB, at the one Hugging Face cache path
-models.toml gives each (see check_cached for the tradeoff). It checks that server.toml
+weights; it reads Gemma's, 5 GB, at the one Hugging Face cache path models.toml gives
+it, and gpt-oss's, 14 GB, at the one path in this checkout its conversion writes (see
+check_cached for the tradeoff). It checks that server.toml
 differs from the checkout's in its flags only, that every model's weights match
 models.lock's sha256, that nothing in the root is a link (Clarity and the driver follow
 links, so one could reach a private folder), and that the root has no local/models.toml or
@@ -90,8 +91,8 @@ QA_COMMANDS = {"chat", "chats", "replay", "export", "document", "run", "mark", "
 QA_MODEL = "smollm2-135m-instruct"
 QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedder
 QA_PROFILES = ("smol-chat", "smol-text")
-# Allowed when this checkout has fetched them, with their profiles. They're 5 and 12 GB, so
-# the root reads each in the Hugging Face cache rather than keeping its own copy.
+# Allowed when this checkout has fetched them, with their profiles. They're 5 and 14 GB, so
+# the root reads each where it was fetched rather than keeping its own copy.
 QA_CACHED = {"gemma-4-e4b": ("gemma-4-e4b", "gemma-4-e4b-think"), "gpt-oss-20b": ("gpt-oss-20b",)}
 QA_VECTOR = Path("tests") / "fixtures" / "steering" / "smollm2-repeng.gguf"  # made by repeng
 HUB = "~/.cache/huggingface/hub"  # as models.lock writes its paths; Clarity's cache (hub_env)
@@ -287,7 +288,7 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
         if name not in lock["models"]:
             raise Refused(f"{name} isn't fetched in {repo}: run uv run clarity fetch {name} there.")
     cached = [name for name in QA_CACHED if name in lock["models"]]
-    check_cached(shipped, {name: lock["models"][name] for name in cached}, repo)
+    found = check_cached(shipped, {name: lock["models"][name] for name in cached}, repo)
     lines = [
         line
         for name in (*QA_MODELS, *cached)
@@ -295,7 +296,7 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     ]
     top.write("models.toml", ("\n".join(lines) + "\n").encode())
     entries = {name: lock["models"][name] for name in QA_MODELS}
-    lock = {**lock, "models": {**entries, **{name: lock["models"][name] for name in cached}}}
+    lock = {**lock, "models": {**entries, **found}}
     top.write("models.lock", (json.dumps(lock, indent=2) + "\n").encode())
     # The root's own copy of each model's weights, with the modified time models.lock
     # recorded: QA renames a file over one to test the restart, which mustn't touch the
@@ -355,22 +356,29 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     check_server_toml(top, repo, init)
 
 
-def check_cached(shipped: dict[str, Any], entries: dict[str, Any], repo: Path) -> None:
+def check_cached(
+    shipped: dict[str, Any], entries: dict[str, Any], repo: Path
+) -> dict[str, dict[str, Any]]:
     """Each of QA_CACHED's fetched models must be at the one path models.toml's repo,
     revision and file give it in the Hugging Face cache, as models.lock writes it, be a link
     to its blob there (see blob_link), and match models.lock's sha256: Clarity checks only
-    size and time at start.
+    size and time at start. A converted one must be at the one path its conversion writes
+    in this checkout (see converted). The entries for the root's models.lock.
 
     The tradeoff of reading it there rather than copying it: the root doesn't own these
-    weights, so a step that renames or edits them changes the cache. The sandbox already
-    lets an agent write the cache, so the driver adds no reach. A file swapped there after
-    this check is read by llama-server outside the sandbox, as with a rewritten file (see
-    the module docstring)."""
+    weights, so a step that renames or edits them changes the cache or this checkout. The
+    sandbox already lets an agent write both, so the driver adds no reach. A file swapped
+    there after this check is read by llama-server outside the sandbox, as with a rewritten
+    file (see the module docstring)."""
+    found = {}
     for name, entry in entries.items():
         model = shipped.get(name)
         if not isinstance(model, dict):
             raise Refused(f"{repo / 'models.toml'} must list {name}, as models.lock does.")
         where = f"{repo / 'models.toml'}'s {name}"
+        if model.get("route") == "convert":
+            found[name] = converted(where, name, model, entry, repo)
+            continue
         check_names(where, model.get("repo"), model.get("revision"), model.get("file", ""))
         path = f"{snapshot(model['repo'], model['revision'])}/{model['file']}"
         if entry["gguf"]["path"] != path:
@@ -378,6 +386,34 @@ def check_cached(shipped: dict[str, Any], entries: dict[str, Any], repo: Path) -
         with cache() as hub:
             if hub is None or cached_sha256(hub, model) != entry["gguf"]["sha256"]:
                 raise Refused(f"{path} doesn't match models.lock; run clarity verify.")
+        found[name] = entry
+    return found
+
+
+def converted(
+    where: str, name: str, model: dict[str, Any], entry: dict[str, Any], repo: Path
+) -> dict[str, Any]:
+    """A converted model's GGUF must be models/NAME/NAME-QUANTIZATION.gguf in this checkout,
+    as its fetch names it, reached without following a link, a plain file with one name, and
+    match models.lock's sha256. The root's models.lock gives it as that absolute path."""
+    file = f"{name}-{model.get('quantization') or 'bf16'}.gguf"
+    check_names(where, model.get("repo"), model.get("revision"), file)
+    relative = Path("models", name, file)
+    if entry["gguf"]["path"] != relative.as_posix():
+        raise Refused(f"{repo / 'models.lock'} must put {name}'s weights at {relative}.")
+    mismatch = Refused(f"{repo / relative} doesn't match models.lock; run clarity verify.")
+    with contextlib.ExitStack() as stack:
+        folder = stack.enter_context(Folder.open(repo))
+        for part in relative.parent.parts:
+            if (below := folder.find(part)) is None:
+                raise mismatch
+            folder = stack.enter_context(below)
+        info = folder.lstat(file)
+        if info is not None and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
+            raise Refused(f"{repo / relative} must be a plain file with one name, not a link.")
+        if info is None or folder.sha256(file) != entry["gguf"]["sha256"]:
+            raise mismatch
+    return {**entry, "gguf": {**entry["gguf"], "path": str(repo / relative)}}
 
 
 def check_names(where: str, repo: object, revision: object, file: object = None) -> None:
