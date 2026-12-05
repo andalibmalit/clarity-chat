@@ -8,6 +8,10 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+Live tests on an M2 Max (macOS), 2026-12-05, the browser tier at commit `2a76b92` and every other tier at `ca17a11` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m gemma` 4 passed (Gemma 4 E4B with thinking on, on Metal), `-m gptoss` 7 passed (gpt-oss-20b, converted, on Metal), `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 297 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 37 passed, `-m olmo` 14 passed and `-m llama` 5 passed. The llama.cpp pin is unchanged, and no model from an earlier release is converted again. gpt-oss-20b is new: `clarity fetch gpt-oss-20b` downloads OpenAI's weights and converts them.
+
 ### Added
 - A quantized model file is flagged where you choose a profile. `models.toml` takes `quantization` on a `gguf` entry, and `as_released = true` beside it when that's the format the maker released. A `convert` entry takes the two together, for official weights in a format the converter keeps, such as gpt-oss's MXFP4; its GGUF is named by the format, not bf16, and a Transformers profile on it is refused. The picker and `/profiles` in a terminal chat head Gemma 4 E4B "quantized (Q4_0)", with "Its weights differ from the official release." under it; each call's record logs the keys in `model`, and `/profiles` rows carry them.
 - A steered call logs the model its vector was made on, as `vector_made_on`, from the record `clarity vector make` wrote beside the vector; a vector without its record logs why that isn't known. When that model isn't the one that answered, as with one click's vector on Gemma's Q4_0 file, a line under the reply says so, in the terminal and on the page.
@@ -523,7 +527,8 @@ The first release.
 - Models at a pinned commit: converted from the official weights, or a ready-made GGUF checked by sha256.
 - A llama-server that Clarity starts and checks itself, and a Transformers backend for the same weights.
 
-[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.9...HEAD
+[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.6...v0.4.7
