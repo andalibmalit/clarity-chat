@@ -44,6 +44,7 @@ Two headings are Clarity's own, used when they apply:
 - Details' Text and Whitespace panes show a call's control characters as the thread does, ⟨U+001B⟩ for an escape. They showed only text-direction controls, so an escape in a prompt or reply could change what the pane drew.
 - Steer a model's draft box shows a thinking drafter's answer, the draft the pairs are read from. It showed the reasoning as it streamed, then the reasoning and the answer run together.
 - Steer a model's draft box shows a control character in the draft as ⟨U+001B⟩, as the thread does. It wrote it raw, so a text-direction control could reorder the draft on screen.
+- Clarity reads a tokenizer from the Hugging Face cache only by commit hash. For a branch or tag name the cache follows a `refs` file, which can name a folder outside it, so an edited log could make replay or export read a tokenizer from anywhere on disk. Replay now refuses such a call, and export says why it can't work out the call's message spans.
 
 ### Output may change
 - On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.

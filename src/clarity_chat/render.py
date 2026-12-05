@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat.files import read_text, sha256_text
-from clarity_chat.profiles import ConfigError, Profile, run_hint
+from clarity_chat.profiles import COMMIT_RE, ConfigError, Profile, run_hint
 
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")  # no "PyTorch was not found" banner
 
@@ -77,9 +77,16 @@ class Tokenizer:
 
     @classmethod
     def from_hub(cls, repo: str, revision: str) -> Tokenizer:
-        """Load from the Hugging Face cache only; `clarity fetch` puts the files there."""
+        """Load from the Hugging Face cache only; `clarity fetch` puts the files there. Only
+        by commit hash: for a branch or tag the cache follows its `refs` file, which can name
+        a folder outside the cache, and replay and export pass a log's revision, untrusted."""
         from huggingface_hub import snapshot_download
 
+        if not isinstance(revision, str) or not COMMIT_RE.fullmatch(revision):
+            raise ConfigError(
+                f"Tokenizer {repo}'s revision {revision!r} isn't a commit hash, so Clarity "
+                "won't read it from the Hugging Face cache."
+            )
         try:
             folder = snapshot_download(
                 repo, revision=revision, allow_patterns=TOKENIZER_FILES, local_files_only=True

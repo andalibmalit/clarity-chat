@@ -55,7 +55,8 @@ def test_a_revision_that_isn_t_a_commit_hash_is_refused(hub, revision):
 
 
 def logged_with_revision(root: Path, tiny_tokenizer: Tokenizer, revision: str) -> tuple[Path, str]:
-    """A chat's log whose call names `revision` as its tokenizer's."""
+    """A chat's log whose call names `revision` as its tokenizer's, and has no
+    `message_spans`, as a call logged before they were, so export derives them."""
     backend = FakeBackend([" Hello!"], tokenizer=tiny_tokenizer)
     session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
     conversation = session.new_conversation("text")
@@ -66,6 +67,7 @@ def logged_with_revision(root: Path, tiny_tokenizer: Tokenizer, revision: str) -
     for row in rows:
         if row["type"] == "call":
             row["model"]["tokenizer_revision"] = revision
+            del row["message_spans"]
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return path, call_id
 
@@ -85,10 +87,14 @@ def test_replay_refuses_a_log_whose_tokenizer_revision_isn_t_a_commit(
     assert capsys.readouterr().err == f"clarity: {refused('test/tiny', 'main')}\n"
 
 
-def test_export_refuses_a_log_whose_tokenizer_revision_isn_t_a_commit(
-    hub, fetched_root, tiny_tokenizer, capsys
+def test_export_says_why_it_can_t_derive_spans_with_a_revision_that_isn_t_a_commit(
+    hub, fetched_root, tiny_tokenizer
 ):
+    """Export goes on without a tokenizer it can't load, saying why in the call's row, as
+    for one not in the cache; it doesn't read the folder the `refs` file names."""
     path, _ = logged_with_revision(fetched_root, tiny_tokenizer, "main")
-    assert cli.main(["--root", str(fetched_root), "export", str(path)]) == 1
-    assert capsys.readouterr().err == f"clarity: {refused('test/tiny', 'main')}\n"
-    assert not (fetched_root / "logs" / "exports").exists()
+    assert cli.main(["--root", str(fetched_root), "export", str(path)]) == 0
+    exported = fetched_root / "logs" / "exports" / path.name
+    rows = [json.loads(line) for line in exported.read_text(encoding="utf-8").splitlines()]
+    (call,) = [row for row in rows if row.get("type") == "call"]
+    assert call["message_spans"] == {"unavailable": f"ConfigError: {refused('test/tiny', 'main')}"}
