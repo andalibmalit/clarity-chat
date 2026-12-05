@@ -695,8 +695,7 @@ def format_replay(record: dict[str, Any]) -> str:
             "! The output differs, but nothing that could change it does. That is the "
             "nondeterminism replay exists to catch: keep this log."
         )
-    if record["flags"]:
-        lines.append("! flags: " + ", ".join(record["flags"]))
+    lines += flag_lines(record)
     return "\n".join(lines)
 
 
