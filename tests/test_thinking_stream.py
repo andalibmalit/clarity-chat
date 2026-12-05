@@ -198,6 +198,32 @@ def test_the_terminal_heads_the_reasoning_and_the_answer(fetched_root, gemma_tok
     assert "Plain answer.\n" in "".join(output) and "—" not in "".join(output)
 
 
+def test_history_heads_each_reply_s_reasoning_and_answer_as_it_streamed(
+    fetched_root, gemma_tokenizer
+):
+    """Afterwards as live: a reply's reasoning under its heading, then its answer; one that
+    hit the token limit while reasoning shows the reasoning it reached, not an empty line."""
+    replies = [GEMMA_REPLY, "Plain\x1b answer.", "<|channel>thought\nMade-up reasoning, long."]
+    session, _ = chat(fetched_root, gemma_tokenizer, replies)
+    output: list[str] = []
+    loop = ChatLoop(session, "chat", read=lambda default: "", write=output.append)
+    for message in ("Hello", "And?", "/set max_tokens 12", "More?"):
+        loop.handle(message)
+    assert (
+        last_turn(session) == ("", "Mad") and records(session, "call")[-1]["stop_type"] == "limit"
+    )
+    output.clear()
+    loop.handle("/history")
+    assert "".join(output) == (
+        "you: Hello\n"
+        "model:\n— reasoning —\nMade-up reasoning.\n— answer —\nMade-up answer.\n"
+        "you: And?\n"
+        "model: Plain⟨U+001B⟩ answer.\n"
+        "you: More?\n"
+        "model:\n— reasoning —\nMad\n"
+    )
+
+
 @pytest.mark.parametrize(
     ("second", "shown"),
     [
