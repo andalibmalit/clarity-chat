@@ -53,9 +53,9 @@ LOCK_SCHEMA_VERSION = 1
 # The safetensors route hashes what these match, so a narrower list would leave a file each
 # shipped entry lists unhashed, and every such fetch would stop.
 SOURCE_PATTERNS = ["*.json", "*.safetensors", "*.txt", "*.jinja", "*.model"]
-# Copies of the weights in other formats, such as gpt-oss's 13 GB in original/: the
+# A copy of the weights in another format, such as gpt-oss's 13 GB in original/: the
 # converter reads the repo's top folder and the module folders modules.json names.
-SOURCE_SKIPPED = ["original/*", "metal/*"]
+SOURCE_SKIPPED = ["original/*"]
 # The two files the Transformers load looks for, now that it takes safetensors only.
 LOADED_WEIGHTS = {"model.safetensors", "model.safetensors.index.json"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")

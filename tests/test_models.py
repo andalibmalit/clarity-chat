@@ -290,8 +290,9 @@ def test_an_entry_without_weights_downloads_no_pickle_as_before(root, monkeypatc
     assert downloaded(root, load_models(root)["embedder"], monkeypatch) == []
 
 
-# A made-up listing laid out as gpt-oss-20b's repo is: the weights at the top, and copies in
-# other formats under original/ and metal/, which the converter doesn't read.
+# A made-up listing laid out as gpt-oss-20b's repo is: the weights at the top, a copy in
+# another format under original/, which the converter doesn't read, and metal/model.bin,
+# which no source pattern takes.
 RELEASED_FILES = [
     "config.json",
     "model-00000-of-00002.safetensors",
@@ -302,7 +303,7 @@ RELEASED_FILES = [
 ]
 
 
-def test_a_convert_fetch_skips_the_copies_in_original_and_metal(root, monkeypatch):
+def test_a_convert_fetch_skips_the_copy_in_original(root, monkeypatch):
     (root / "models.toml").write_text(CONVERT_MODEL, encoding="utf-8")
     model = load_models(root)["embedder"]
     assert downloaded(root, model, monkeypatch, RELEASED_FILES, kept=("",)) == [

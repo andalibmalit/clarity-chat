@@ -452,7 +452,7 @@ Each table is one model, and its name is the model's name in profiles and `clari
 
 | Key | Routes | Value |
 |---|---|---|
-| `route` | all | `"convert"`: download the repo, except its `original/` and `metal/` folders (copies of the weights in other formats, which the converter doesn't read), and convert it to a bf16 GGUF, `models/NAME/NAME-bf16.gguf`. `"gguf"`: download a ready-made GGUF. `"safetensors"`: download the repo's official weights as they are, with no pickle, and make no GGUF, so only the Transformers backend runs it; a llama.cpp profile on it is refused. It takes these five keys and no others. |
+| `route` | all | `"convert"`: download the repo, except its `original/` folder (a copy of the weights in another format, which the converter doesn't read), and convert it to a bf16 GGUF, `models/NAME/NAME-bf16.gguf`. `"gguf"`: download a ready-made GGUF. `"safetensors"`: download the repo's official weights as they are, with no pickle, and make no GGUF, so only the Transformers backend runs it; a llama.cpp profile on it is refused. It takes these five keys and no others. |
 | `repo`, `revision` | all | The Hugging Face repo and commit to download. |
 | `tokenizer_repo`, `tokenizer_revision` | all | The tokenizer (and chat template and recommended settings) Clarity uses. For a converted model, usually the same as `repo` and `revision`. |
 | `file` | `gguf` | The GGUF file's name in the repo. |
