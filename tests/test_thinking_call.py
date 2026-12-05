@@ -219,6 +219,28 @@ def test_a_gemma_tool_call_after_an_answer_is_unplaced(fetched_root, gemma_token
     assert outcome.warnings == []
 
 
+def test_a_replay_keeps_its_reply_s_split_and_prints_the_unplaced_text(
+    fetched_root, gemma_tokenizer
+):
+    """A replay's record keeps the split of its own reply, as the call's does, so its
+    printed result can quote the text the rule couldn't place."""
+    from clarity_chat.cli import format_replay
+
+    reply = GEMMA_REPLY + "<|tool_call>call:made_up{}<tool_call|>"
+    backend = FakeBackend([reply, reply], tokenizer=gemma_tokenizer)
+    backend.end = "<|tool_response>"
+    session, _ = chat(fetched_root, gemma_tokenizer, [], backend)
+    call = session.say("Hello").record
+    replayed = session.replay_current()
+    assert replayed["flags"] == ["unplaced_output"]
+    assert replayed.get("thinking_format") == call["thinking_format"]
+    assert replayed.get("output_spans") == call["output_spans"]
+    assert (
+        "! part of this reply is neither reasoning nor answer: "
+        "'<|tool_call>call:made_up{}<tool_call|>'"
+    ) in format_replay(replayed).splitlines()
+
+
 def terminal(session: Session) -> tuple[ChatLoop, list[str]]:
     output: list[str] = []
     return ChatLoop(session, "chat", read=lambda default: "", write=output.append), output
