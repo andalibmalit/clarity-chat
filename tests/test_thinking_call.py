@@ -361,14 +361,14 @@ def test_undo_and_switch_say_the_reply_they_go_to_had_no_answer(fetched_root, ge
     loop, output = terminal(session)
     loop.handle("One")
     first = records(session, "turn")[-1]["turn_id"]
+    loop.handle("/regen")
+    output.clear()
+    loop.handle(f"/switch {first}")  # the branch's newest reply: the first, with no answer
+    assert f"Switched. {NO_ANSWER_HEAD}" in "".join(output).splitlines()
     loop.handle("Two")
     output.clear()
     loop.handle("/undo")
     assert f"Undone. {NO_ANSWER_HEAD}" in "".join(output).splitlines()
-    loop.handle("/regen")
-    output.clear()
-    loop.handle(f"/switch {first}")
-    assert f"Switched. {NO_ANSWER_HEAD}" in "".join(output).splitlines()
 
 
 def test_resume_says_the_reply_it_continues_after_had_no_answer(fetched_root, gemma_tokenizer):

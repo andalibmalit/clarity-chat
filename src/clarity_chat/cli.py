@@ -560,6 +560,13 @@ def quoted(text: str) -> str:
     return repr(visible_controls(text[:60]))
 
 
+def continues(head_text: str | None) -> str:
+    """Where the next message goes: after the reply it follows, or at the start."""
+    if head_text is None:
+        return "at the start"
+    return f"after: {quoted(head_text)}" if head_text else "after a reply with no answer"
+
+
 def flag_lines(call: dict[str, Any]) -> list[str]:
     """A reply's flags: in the page's words where it has them, the rest by name."""
     flags, said = call.get("flags") or [], FLAG_WARNINGS | FLAG_DETAILS
@@ -573,7 +580,7 @@ def flag_lines(call: dict[str, Any]) -> list[str]:
 def format_resume(result: dict[str, Any]) -> str:
     """What a resume restored and what differs today."""
     record = result["resume"]
-    where = f"after: {result['head_text'][:60]!r}" if result["head_text"] else "at the start"
+    where = continues(result["head_text"])
     lines = [
         f"Resumed {record['conversation_id']} with profile {result['profile']} "
         f"({result['model']}, {result['mode']} mode), as logged. It continues {where}. "
@@ -876,8 +883,7 @@ class ChatLoop:
             if result.get("search_not_kept"):
                 self.write(result["search_not_kept"] + "\n")
         elif name == "undo":
-            text = result["head_text"]
-            where = f"after: {text[:60]!r}" if result["head"] else "at the start"
+            where = continues(result["head_text"])
             went = result["attachments"]
             gone = f" {SENTENCES['undone_attachments'].format(names=names(went))}" if went else ""
             self.write(f"Undone. The next message continues {where}.{gone}\n")
@@ -945,8 +951,7 @@ class ChatLoop:
             show = format_branch_ends if "ends" in result else format_branches
             self.write(show(result) + "\n")
         elif name == "switch":
-            text = result["head_text"]
-            self.write(f"Switched. The next message continues after: {text[:60]!r}.\n")
+            self.write(f"Switched. The next message continues {continues(result['head_text'])}.\n")
             if result["render"] and not result["render"].get("identical", True):
                 self.write(f"! {render_line(result['render'])}\n")
         elif name == "resume":
