@@ -566,7 +566,7 @@ def make_app(
                 params["library"] = request.query_params.get("library")
             try:
                 return HTMLResponse(await renderer(worker, params))
-            except (KeyError, TypeError, AttributeError) as e:  # a record a read refuses too
+            except (KeyError, TypeError, AttributeError, ValueError) as e:  # as a read refuses
                 raise Refused(503, unreadable(e)) from e
         except Refused as e:
             return PlainTextResponse(str(e), e.status)
