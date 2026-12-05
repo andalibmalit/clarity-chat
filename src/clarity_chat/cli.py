@@ -542,6 +542,34 @@ def format_chats(chats: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+FLAG_WARNINGS = {  # a reply's flags in words, page and terminal, checked against the code
+    "special_tokens_in_content": "! text read as a control token",
+    "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
+    "text_differs_from_ids": "! the text differs from its token IDs",
+}
+FLAG_DETAILS = {  # the page links each to Details, which shows the reply as written
+    "unplaced_output": "! part of this reply is neither reasoning nor answer",
+    "control_tokens_in_output": (
+        "! this reply holds a control token before its end, which its text doesn't show"
+    ),
+}
+
+
+def quoted(text: str) -> str:
+    """A model's or your text in a sentence: its first 60 characters, controls shown."""
+    return repr(visible_controls(text[:60]))
+
+
+def flag_lines(call: dict[str, Any]) -> list[str]:
+    """A reply's flags: in the page's words where it has them, the rest by name."""
+    flags, said = call.get("flags") or [], FLAG_WARNINGS | FLAG_DETAILS
+    other = [quoted(s["text"]) for s in call.get("output_spans") or [] if s["kind"] == "other"]
+    if other:  # the page's Details shows it; the terminal, the text itself
+        said = said | {"unplaced_output": f"{said['unplaced_output']}: {', '.join(other)}"}
+    lines, named = [said[f] for f in flags if f in said], [f for f in flags if f not in said]
+    return lines + ["! flags: " + ", ".join(named)] if named else lines
+
+
 def format_resume(result: dict[str, Any]) -> str:
     """What a resume restored and what differs today."""
     record = result["resume"]
@@ -941,8 +969,8 @@ class ChatLoop:
         """A finished call's warnings, flags and status line."""
         for warning in result["warnings"]:
             self.write(f"! {warning}\n")
-        if result["call"].get("flags"):
-            self.write("! flags: " + ", ".join(result["call"]["flags"]) + "\n")
+        for line in flag_lines(result["call"]):
+            self.write(line + "\n")
         if line := made_elsewhere(result["call"]):
             self.write(f"! {line}\n")
         conversation = self.session.conversation

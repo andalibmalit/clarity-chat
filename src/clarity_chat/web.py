@@ -51,7 +51,7 @@ from starlette.types import Message, Receive, Scope, Send
 from clarity_chat import maker, thinking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
-from clarity_chat.cli import made_elsewhere, visible_controls
+from clarity_chat.cli import FLAG_DETAILS, FLAG_WARNINGS, made_elsewhere, visible_controls
 from clarity_chat.commands import (
     CALL_ID,
     COMMANDS,
@@ -823,11 +823,6 @@ async def context_figure(worker: Worker, state: dict[str, Any]) -> dict[str, Any
 
 
 CHECK = "check_failed:"
-FLAG_WARNINGS = {  # the facts line's words, checked against the code
-    "special_tokens_in_content": "! text read as a control token",
-    "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
-    "text_differs_from_ids": "! the text differs from its token IDs",
-}
 # The box under a reply with no answer says why, in its first sentence: the facts line has
 # max_tokens and Settings' link.
 NO_ANSWER_BOX = tuple(s.split(". ")[0].removesuffix(".") + "." for s in NO_ANSWER)
@@ -838,14 +833,6 @@ def no_answer(reply: dict[str, Any]) -> str | None:
     if "reasoning" in reply and not reply["text"].strip() and reply["stop_type"] != "cancelled":
         return NO_ANSWER_BOX[reply["stop_type"] == "limit"]
     return None
-
-
-FLAG_DETAILS = {  # each with a link to Details, which shows the reply as the model wrote it
-    "unplaced_output": "! part of this reply is neither reasoning nor answer",
-    "control_tokens_in_output": (
-        "! this reply holds a control token before its end, which its text doesn't show"
-    ),
-}
 
 
 def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
