@@ -2588,7 +2588,11 @@ class Session:
                     "timings",
                 )
             },
-            **{k: fields[k] for k in ("decoded_output_text", "logprobs") if k in fields},
+            **{
+                k: fields[k]
+                for k in ("decoded_output_text", "logprobs", "thinking_format", "output_spans")
+                if k in fields
+            },
         }
         if not comparison["identical"]:
             record["logged_output_text"] = call["output_text"]
