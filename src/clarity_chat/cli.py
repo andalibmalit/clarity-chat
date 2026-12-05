@@ -308,7 +308,12 @@ def format_history(result: dict[str, Any]) -> str:
     lines = []
     for turn in result["turns"]:
         who = "you" if turn["role"] == "user" else "model"
-        lines.append(f"{who}: {turn['text'].strip()}")
+        if reasoning := turn.get("reasoning"):  # headed as the reply streamed
+            answer = turn["text"].strip()
+            lines += ["model:", "— reasoning —", reasoning.strip()]
+            lines += ["— answer —", answer] if answer else []
+        else:
+            lines.append(f"{who}: {turn['text'].strip()}")
         lines += attached_lines(turn.get("attachments") or [])
         if found := turn.get("found"):
             lines.append(searched_line(found))
