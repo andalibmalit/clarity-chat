@@ -451,20 +451,21 @@ def test_tokens_without_places_are_listed_unshaded_with_a_reason(chat):
     assert buttons == ["z", "z", "z"] and 'class="msg shaded"' not in fragment
 
 
-@pytest.mark.parametrize("scored", [" Made-up\u202e answer.", "z\u202ez"])
+@pytest.mark.parametrize("scored", [" Made-up\u202e answer\x1b.", "z\u202e\x1bz"])
 def test_probabilities_show_a_reply_s_control_characters_as_the_thread_does(chat, scored):
     """The shaded copy takes the reply's place in the thread, so it, the token list and each
-    token's details show U+202E as the thread does: drawn raw, it reorders the line. The
-    second reply's tokens can't be placed, so they're listed unshaded."""
+    token's details show U+202E and an escape as the thread does: drawn raw, U+202E reorders
+    the line. The escape is one byte, so one alternative holds it whole. The second reply's
+    tokens can't be placed, so they're listed unshaded."""
     client, session = chat
     tokenizer = session.tokenizer
-    session.backend.replies = [" Made-up\u202e answer."]
+    session.backend.replies = [" Made-up\u202e answer\x1b."]
     session.backend.logprobs = fake_logprobs(tokenizer, tokenizer.encode(scored))
     call = result(client, "say", "Hi")["call"]
     fragment = details(client, call["call_id"])
     probabilities = fragment.split('data-key="probs"')[1].split('data-key="record"')[0]
-    assert "⟨U+202E⟩" in probabilities
-    assert "\u202e" not in probabilities
+    assert "⟨U+202E⟩" in probabilities and "⟨U+001B⟩" in probabilities
+    assert "\u202e" not in probabilities and "\x1b" not in probabilities
 
 
 def test_probabilities_are_read_once_per_call_and_the_record_keeps_ids_on_one_line(chat):
