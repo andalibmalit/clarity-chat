@@ -7,6 +7,8 @@ tokenizers that hold each format's markers (tests/conftest.py).
 
 from __future__ import annotations
 
+import html
+import json
 import re
 from pathlib import Path
 
@@ -112,6 +114,26 @@ def test_an_earlier_reply_s_copy_keeps_its_answer_as_written(fetched_root, harmo
         li = reply_li(get_view(client, "thread"), 0)
     copy = re.findall(r'<button[^>]*aria-label="Copy"[^>]*data-text="([^"]*)"', li)
     assert copy == ["Made-up\x1b answer\u202e."]
+
+
+def as_a_browser_reads(value: str) -> str:
+    """An attribute's value as the page's script gets it: before it reads character
+    references, the HTML parser makes CR LF and CR into LF, and a NUL into U+FFFD."""
+    return html.unescape(value.replace("\r\n", "\n").replace("\r", "\n").replace("\0", "\ufffd"))
+
+
+@pytest.mark.parametrize("answer", ["Made-up\r\nanswer\r.", "Made-up\0 answer."], ids=["CR", "NUL"])
+def test_copy_keeps_a_carriage_return_and_a_nul(fetched_root, harmony_tokenizer, answer):
+    """The HTML parser changes a CR or a NUL in an attribute, so Copy's text goes as JSON,
+    which writes both as escapes the parser leaves alone, and the script parses it."""
+    reply = HARMONY.format(reasoning="Made-up.", answer=answer)
+    with served(fetched_root, harmony_tokenizer, [reply]) as client:
+        chat_with(client)
+        result(client, "say", "Hello")
+        li = reply_li(get_view(client, "thread"))
+    written = [v for _, v in re.findall(r'data-action="copy" data-text=(["\'])(.*?)\1', li, re.S)]
+    assert [as_a_browser_reads(v) for v in written] == [html.unescape(v) for v in written]
+    assert [json.loads(html.unescape(v)) for v in written] == [answer]
 
 
 def test_one_reasoning_token_is_counted_in_the_singular(fetched_root, harmony_tokenizer):
