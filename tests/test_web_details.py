@@ -767,6 +767,23 @@ def test_details_draws_when_its_probabilities_or_compare_are_refused(chat):
     assert 'data-action="replay"' in fragment and "Request and response" in fragment
 
 
+def test_details_of_a_dated_call_whose_profile_won_t_parse_says_it_can_t_read_it(chat):
+    """Details reads a dated call's own profile for where its date came from. Resume reads
+    only the chat's profile, so an earlier call's edited profile reaches Details first: its
+    parse error is a ValueError, said as for any record that can't be read, not a 500."""
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]["call_id"]
+    assert session.conversation is not None
+    record = session.conversation.calls[call]
+    record["template"] = {**(record.get("template") or {}), "date": "2026-01-02"}
+    record["profile"]["toml"] = "x = ["
+    answer = TestClient(client.app, base_url=ORIGIN, raise_server_exceptions=False).get(
+        f"/view/details?call={call}", headers={**AUTH, **SAME}
+    )
+    assert answer.status_code == 503
+    assert answer.text.startswith("Can't read this chat's records (TOMLDecodeError: ")
+
+
 def test_an_identical_replay_says_what_was_compared_and_no_first_difference(chat):
     """An Identical replay must not read "From output token . Compared: …": the record has
     no first_different_token, and the template's `is not none` holds for a missing key."""
