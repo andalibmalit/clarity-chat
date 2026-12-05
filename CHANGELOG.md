@@ -46,6 +46,7 @@ Two headings are Clarity's own, used when they apply:
 - Steer a model's draft box shows a control character in the draft as ⟨U+001B⟩, as the thread does. It wrote it raw, so a text-direction control could reorder the draft on screen.
 - Clarity reads a tokenizer from the Hugging Face cache only by commit hash. For a branch or tag name the cache follows a `refs` file, which can name a folder outside it, so an edited log could make replay or export read a tokenizer from anywhere on disk. Replay now refuses such a call, and export says why it can't work out the call's message spans.
 - In the terminal, `/history` shows each earlier reply's reasoning under "— reasoning —" and its answer under "— answer —", as the reply streamed. It showed the answer alone, so a reply that hit the token limit while reasoning read as an empty reply.
+- Details' Token IDs for what the model wrote are drawn as its text is: the markers' or control tokens' IDs highlighted and the reasoning's and answer's labelled. The pane listed bare numbers, so the Labelled and One plain block switch changed nothing there. `/prompt`'s `control_runs` give each run's `tokens`.
 
 ### Output may change
 - On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.

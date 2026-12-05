@@ -287,3 +287,18 @@ def test_both_prompt_panes_show_its_control_characters_as_the_thread_does(
         (True, False),
         (True, False),
     ]
+
+
+def test_token_ids_are_drawn_by_span_only_when_the_spans_cover_every_id_in_order():
+    """Otherwise the pane lists the bare IDs, all of them, rather than drop or repeat one."""
+    ids = [7, 8, 9]
+    spans = [{"kind": "marker", "tokens": [0, 1]}, {"kind": "answer", "tokens": [1, 3]}]
+    assert web.ids_by_span(ids, spans) == [("7", "marker"), ("8 9", "answer")]
+    for broken in (
+        [{"kind": "answer", "tokens": [0, 2]}],  # one short
+        [{"kind": "marker", "tokens": [0, 2]}, {"kind": "answer", "tokens": [1, 3]}],  # overlap
+        [{"kind": "marker", "tokens": [1, 3]}],  # not from the start
+        {"unavailable": "made-up reason"},
+        [],
+    ):
+        assert web.ids_by_span(ids, broken) is None

@@ -1577,6 +1577,15 @@ def unhighlighted(call: dict[str, Any]) -> str | None:
     return None
 
 
+def ids_by_span(ids: list[int], spans: Any) -> list[tuple[str, str | None]] | None:
+    """The reply's IDs by span, for Token IDs to draw as Text does; None, for the bare list,
+    unless the spans cover every ID in order."""
+    ends = [end for span in spans for end in span["tokens"]] if isinstance(spans, list) else []
+    if not ends or ends[0] != 0 or ends[-1] != len(ids) or ends[1:-1:2] != ends[2::2]:
+        return None
+    return [(" ".join(map(str, ids[slice(*span["tokens"])])), span["kind"]) for span in spans]
+
+
 def call_date(call: dict[str, Any]) -> dict[str, str] | None:
     """The date the call's chat template wrote, if it asked for one, and whether the profile or
     the chat's start set it."""
@@ -1837,7 +1846,8 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str:
         earlier_reasoning=earlier_reasoning_line(seen, "’") if seen else None,
         # The reply with its markers, by kind: a thinking format's spans, or a reply with no
         # format that wrote control tokens; None for any other.
-        wrote=call.get("output_spans") or read["control_runs"],
+        wrote=(wrote := call.get("output_spans") or read["control_runs"]),
+        wrote_ids=ids_by_span(call.get("output_ids") or [], wrote),
         highlight_added=SENTENCES["highlight_added"],
         attachments=attachment_rows(call, read["prompt_attachments"]),
         documents=documents_section(call, read["found"], read["placement"]),

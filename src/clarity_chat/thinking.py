@@ -236,13 +236,15 @@ def control_ids(tokenizer: Any) -> set[int]:
 
 def control_runs(tokenizer: Any, ids: list[int]) -> list[dict[str, Any]]:
     """A reply with no format, as spans: each run of control tokens decoded with them shown,
-    as a MARKER, and the text between as `decoded` gives it, with no kind."""
+    as a MARKER, and the text between as `decoded` gives it, with no kind; each with its
+    `tokens`, as a format's spans."""
     special = control_ids(tokenizer)
-    out = []
+    out, start = [], 0
     for control, run in itertools.groupby(ids, special.__contains__):
         run = list(run)
         text = tokenizer.decode(run) if control else decoded(tokenizer, run)
         out.append({"text": text, "kind": MARKER if control else None})
+        out[-1]["tokens"], start = [start, start + len(run)], start + len(run)
     return out
 
 
