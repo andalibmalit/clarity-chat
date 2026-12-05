@@ -151,3 +151,19 @@ def test_the_reply_s_two_switches_by_keyboard(thinking, page):  # noqa: F811
     page.keyboard.press("Space")
     assert pressed(page, WROTE, "Labelled") == "true"
     drawn_labelled(page, "whitespace")
+
+
+def test_one_plain_block_clears_the_token_ids_labels(thinking, page):  # noqa: F811
+    """The reply's Token IDs are drawn part by part, labelled and highlighted like its text;
+    One plain block takes the labels and highlights away there too, and the IDs read as the
+    model wrote them."""
+    call = opened(page, thinking)
+    page.click(f"{WROTE} button:text-is('Token IDs')")
+    assert shown(page, WROTE) == "ids"
+    assert '"reasoning"' in labels(page, "ids") and '"answer"' in labels(page, "ids")
+    assert NONE not in highlights(page, "ids"), highlights(page, "ids")
+    page.click(f"{WROTE} button:text-is('One plain block')")
+    assert pressed(page, WROTE, "One plain block") == "true"
+    drawn_plain(page, "ids")
+    ids = page.inner_text(f"{WROTE} pre[data-pane=ids]")
+    assert ids == " ".join(map(str, call["output_ids"]))
