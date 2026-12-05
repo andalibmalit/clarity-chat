@@ -267,11 +267,13 @@ def test_an_exports_entry_that_is_a_file_is_refused(make):
 
 @pytest.mark.parametrize("golden", GOLDEN, ids=lambda p: p.stem)
 def test_every_golden_log_exports_and_reads_back(
-    fetched_root, tiny_tokenizer, chat_tokenizer, golden, tmp_path
+    fetched_root, tiny_tokenizer, chat_tokenizer, harmony_dated_tokenizer, golden, tmp_path
 ):
     """With the tokenizer each was written with, as test_golden.py loads them."""
     first = json.loads(golden.read_text(encoding="utf-8").splitlines()[0])
     tokenizer = chat_tokenizer if 'mode = "chat"' in first["profile"]["toml"] else tiny_tokenizer
+    if golden.stem == "v0.5.0":
+        tokenizer = harmony_dated_tokenizer
     session = Session(
         fetched_root, backend=FakeBackend(None), tokenizer_loader=lambda r, v: tokenizer
     )

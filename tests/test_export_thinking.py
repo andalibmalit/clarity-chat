@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from clarity_chat.export import export_log
+from clarity_chat.logs import read_records
 from tests.test_export import GOLDEN, read_export
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, records
 
@@ -142,3 +143,25 @@ def test_the_guide_s_lines_run_on_the_golden_log(fetched_root, tiny_tokenizer, t
     export = Path(export_log(session, log)["path"])
     _, rows = read_export(export)
     assert run_guide(export) == [f"{r['call_id']} None {r['output_text']!r}" for r in rows]
+
+
+def test_the_guide_s_lines_run_on_the_thinking_golden_log(
+    fetched_root, harmony_dated_tokenizer, tmp_path
+):
+    from clarity_chat.session import Session
+    from tests.fakes import FakeBackend
+
+    tokenizer = harmony_dated_tokenizer
+    session = Session(
+        fetched_root,
+        backend=FakeBackend(None, tokenizer=tokenizer),
+        tokenizer_loader=lambda r, v: tokenizer,
+    )
+    log = Path(shutil.copy(GOLDEN / "v0.5.0.jsonl", tmp_path / "v0.5.0.jsonl"))
+    export = Path(export_log(session, log)["path"])
+    calls = [r["call_id"] for r in read_records(log) if r["type"] == "call"]
+    assert run_guide(export) == [
+        f"{calls[0]} 'Made-up reasoning about wrens.' 'Wrens sing near water.'",
+        f"{calls[1]} 'Made-up reasoning, then nothing.' ''",
+        f"{calls[2]} 'Made-up reasoning, again.' 'Herons wade.'",
+    ]

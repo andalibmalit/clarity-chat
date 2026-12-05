@@ -146,6 +146,17 @@ def harmony_tokenizer(tmp_path_factory) -> Tokenizer:
     return build_tokenizer(folder, True, True, TOY_TEMPLATE, HARMONY_MARKERS, "<|return|>")
 
 
+# A chat template that writes the date: v0.5.0's golden log was written on it.
+HARMONY_DATED = '{{ strftime_now("%d %b %Y") }}\n' + TOY_TEMPLATE
+
+
+@pytest.fixture(scope="session")
+def harmony_dated_tokenizer(tmp_path_factory) -> Tokenizer:
+    """harmony_tokenizer with HARMONY_DATED, as v0.5.0's golden log was written."""
+    folder = tmp_path_factory.mktemp("tok-harmony-dated")
+    return build_tokenizer(folder, True, True, HARMONY_DATED, HARMONY_MARKERS, "<|return|>")
+
+
 @pytest.fixture(scope="session")
 def gemma_tokenizer(tmp_path_factory) -> Tokenizer:
     """chat_tokenizer with Gemma 4's markers: its replies end with <turn|>. "\nBlorp" is one

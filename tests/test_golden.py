@@ -70,10 +70,13 @@ def golden(request, tmp_path) -> Path:
 
 
 @pytest.fixture
-def golden_tokenizer(golden, tiny_tokenizer, chat_tokenizer):
+def golden_tokenizer(golden, tiny_tokenizer, chat_tokenizer, harmony_dated_tokenizer):
     """The tokenizer the log was written with: v0.3.1's chat-mode log (attachments need
-    chat mode) used the tests' chat tokenizer, with the toy template; the others are in
-    text mode, on the plain one."""
+    chat mode) used the tests' chat tokenizer, with the toy template, and v0.5.0's the same
+    with gpt-oss's markers and a dated template; the others are in text mode, on the plain
+    one."""
+    if golden.stem == "v0.5.0":
+        return harmony_dated_tokenizer
     first = json.loads(golden.read_text(encoding="utf-8").splitlines()[0])
     return chat_tokenizer if 'mode = "chat"' in first["profile"]["toml"] else tiny_tokenizer
 
@@ -107,7 +110,9 @@ def test_a_reply_can_be_marked_after_the_fact(golden):
 
 
 def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
-    backend = FakeBackend([" More."], tokenizer=golden_tokenizer)
+    # On v0.5.0's harmony format, text outside a final message isn't the answer.
+    final = "<|channel|>final<|message|>" if golden.stem == "v0.5.0" else ""
+    backend = FakeBackend([final + " More."], tokenizer=golden_tokenizer)
     session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
     record = session.resume(golden)
     assert record["render"] is None or record["render"]["identical"], record["render"]
@@ -509,3 +514,32 @@ def test_the_v0_4_9_golden_log_holds_the_profile_steer_writes():
     assert [r["type"] for r in rows if r["type"] in ("mark", "note")] == ["mark", "note"]
     replay = next(r for r in rows if r["type"] == "replay")
     assert replay["identical"] and replay["call_id"] == call["call_id"]
+
+
+def test_the_v0_5_0_golden_log_holds_reasoning_no_answer_and_a_regenerate():
+    """v0.5.0 splits a thinking model's reply by its token IDs. On gpt-oss's harmony format and
+    a template that writes the date, pinned by template_date: a reply with reasoning and an
+    answer, replayed identically; a reply with reasoning and no answer, flagged and warned;
+    and a regenerate of it that answers. Each turn keeps its reasoning beside its text."""
+    rows = list(read_records(GOLDEN / "v0.5.0.jsonl"))
+    assert rows[0]["template_date"] == "2026-12-01"
+    calls = [r for r in rows if r["type"] == "call"]
+    assert {c["thinking_format"] for c in calls} == {"harmony"}
+    assert all(c["prompt_text"].startswith("01 Dec 2026\n") for c in calls)
+    replies = [r for r in rows if r["type"] == "turn" and r["role"] == "assistant"]
+    assert [(t["text"], t.get("reasoning")) for t in replies] == [
+        ("Wrens sing near water.", "Made-up reasoning about wrens."),
+        ("", "Made-up reasoning, then nothing."),
+        ("Herons wade.", "Made-up reasoning, again."),
+    ]
+    reasoned, unanswered, regenerated = calls
+    assert [s["kind"] for s in reasoned["output_spans"]] == [
+        "marker", "reasoning", "marker", "answer", "marker",
+    ]  # fmt: skip
+    assert unanswered["flags"] == ["empty_reply"]
+    assert unanswered["warnings"] == ["The reply ended without an answer."]
+    assert regenerated["regen_of"] == unanswered["call_id"]
+    assert all(c["stop_type"] == "eos" for c in calls)  # under max_tokens, so replay is exact
+    assert [r["type"] for r in rows if r["type"] in ("mark", "note")] == ["mark", "note"]
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["identical"] and replay["call_id"] == reasoned["call_id"]
