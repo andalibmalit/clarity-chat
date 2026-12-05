@@ -171,6 +171,29 @@ def test_the_token_limit_before_the_answer_says_so_under_the_reply(fetched_root,
     assert box in earlier and 'data-action="copy"' not in earlier  # an earlier reply too
 
 
+def test_a_reply_stopped_while_it_reasons_has_no_no_answer_box(fetched_root, harmony_tokenizer):
+    """You stopped it, so the box would only say what you did: the reasoning so far shows, and
+    the facts line says it was stopped."""
+    reply = HARMONY.format(reasoning="Made-up reasoning, cut.", answer="Made-up answer.")
+    backend = FakeBackend([reply], tokenizer=harmony_tokenizer)
+    backend.cancel_after = reply.index(", cut.")  # mid-reasoning
+    session = Session(
+        fetched_root, backend=backend, tokenizer_loader=lambda r, v: harmony_tokenizer
+    )
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        chat_with(client)
+        result(client, "say", "Hello")
+        turn = result(client, "state")["turns"][-1]
+        li = reply_li(get_view(client, "thread"))
+    assert (turn["text"], turn["reasoning"], turn["stop_type"]) == (
+        "",
+        "Made-up reasoning",
+        "cancelled",
+    )
+    assert '<div class="rsn">Made-up reasoning</div>' in li
+    assert "noanswer" not in li
+
+
 def test_a_tool_call_ends_without_an_answer_and_is_flagged(fetched_root, harmony_tokenizer):
     with served(fetched_root, harmony_tokenizer, [TOOL_CALL], end="<|call|>") as client:
         chat_with(client)
