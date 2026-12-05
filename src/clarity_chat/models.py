@@ -53,6 +53,9 @@ LOCK_SCHEMA_VERSION = 1
 # The safetensors route hashes what these match, so a narrower list would leave a file each
 # shipped entry lists unhashed, and every such fetch would stop.
 SOURCE_PATTERNS = ["*.json", "*.safetensors", "*.txt", "*.jinja", "*.model"]
+# Copies of the weights in other formats, such as gpt-oss's 13 GB in original/: the
+# converter reads the repo's top folder and the module folders modules.json names.
+SOURCE_SKIPPED = ["original/*", "metal/*"]
 # The two files the Transformers load looks for, now that it takes safetensors only.
 LOADED_WEIGHTS = {"model.safetensors", "model.safetensors.index.json"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -338,6 +341,11 @@ def source_weights(root: Path, entry: dict[str, Any]) -> Path:
                     f"says {item['size']:,}. {fetch_hint(name)}"
                 )
         return path
+    if quantization := entry.get("gguf", {}).get("quantization"):
+        raise ConfigError(
+            f"{name} runs on llama.cpp only: its official weights are {quantization}, which its "
+            "converted file keeps, and the Transformers backend loads bf16 weights."
+        )
     if entry.get("route") != "convert" or "source_dir" not in entry:
         raise ConfigError(
             f"{name} was fetched as a ready-made GGUF; the Transformers backend needs the "
@@ -448,12 +456,16 @@ def gated_refusal(repo: str) -> str:
     )
 
 
-def _download(repo: str, revision: str, patterns: list[str]) -> Path:
+def _download(repo: str, revision: str, patterns: list[str], skip: list[str] | None = None) -> Path:
     from huggingface_hub import snapshot_download
     from huggingface_hub.errors import GatedRepoError
 
     try:
-        return Path(snapshot_download(repo, revision=revision, allow_patterns=patterns))
+        return Path(
+            snapshot_download(
+                repo, revision=revision, allow_patterns=patterns, ignore_patterns=skip
+            )
+        )
     except GatedRepoError as e:
         raise ConfigError(gated_refusal(repo)) from e
 
@@ -707,7 +719,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         )
     print(f"Downloading {model.repo}@{model.revision[:12]} …", flush=True)
     weights = [] if model.weights is None else [model.weights]
-    source = _download(model.repo, model.revision, [*SOURCE_PATTERNS, *weights])
+    source = _download(model.repo, model.revision, [*SOURCE_PATTERNS, *weights], SOURCE_SKIPPED)
     if model.weights is not None:  # the reviewed bytes, before the converter loads them
         print(f"Hashing {model.weights} …", flush=True)
         digest = sha256_file(source / model.weights)
@@ -721,7 +733,9 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
 
     out_dir = root / "models" / model.name
     out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{model.name}-bf16.gguf"
+    # Asked for bf16, the converter keeps MXFP4 experts as they are; such an entry says so.
+    held = {"quantization": model.quantization} if model.quantization else {"outtype": "bf16"}
+    out = out_dir / f"{model.name}-{model.quantization or 'bf16'}.gguf"
     partial = out_dir / f"{out.name}.partial"
     versions = out_dir / "converter-versions.json"
     converter = server.llama_cpp_dir / "convert_hf_to_gguf.py"
@@ -770,7 +784,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             "size": stat.st_size,
             "mtime_ns": stat.st_mtime_ns,
             "sha256": sha256_file(out),
-            "outtype": "bf16",
+            **held,
         },
         "recommended": recommended_settings(source, model.repo, model.revision),
         "llama_cpp": {"commit": checkout["commit"], "dirty": checkout.get("dirty")},

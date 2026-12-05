@@ -47,7 +47,7 @@ def mine(fetched_root, tmp_path, monkeypatch):
     )
     (cache / "ready-Q8_0.gguf").write_bytes(WEIGHTS)
     monkeypatch.setattr(models, "_download_file", lambda repo, rev, name: cache / name)
-    monkeypatch.setattr(models, "_download", lambda repo, rev, patterns: cache / "tok")
+    monkeypatch.setattr(models, "_download", lambda repo, rev, patterns, skip=None: cache / "tok")
     server = load_server_config(root)
     monkeypatch.setattr(models, "git_state", lambda path: {"commit": server.llama_cpp_commit})
 

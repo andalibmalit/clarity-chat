@@ -1115,7 +1115,7 @@ class ModelEntry:
     sha256: str | None = None  # gguf route
     weights: str | None = None  # convert route: "pytorch_model.bin"
     weights_sha256: str | None = None  # with weights
-    quantization: str | None = None  # gguf route: the file's own name for its weights' format
+    quantization: str | None = None  # gguf or convert route: the weights' format, by name
     as_released: bool | None = None  # with quantization: the format its maker released
 
     def to_json(self) -> dict:
@@ -1202,17 +1202,22 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
 
 
 def check_quantization(entry: dict, route: str, where: str) -> None:
-    """A gguf entry may say how its file's weights are stored, as a statement: the file
-    itself isn't read for it."""
+    """A gguf entry may say how its file's weights are stored, and a convert entry how its
+    official weights are, which the converter keeps: a statement, not read from a file."""
     if "quantization" not in entry and "as_released" not in entry:
         return
-    if route != "gguf":
+    if route not in ("gguf", "convert"):
         raise ConfigError(
-            f'{where}: quantization and as_released are for a "gguf" entry: a converted model '
-            "is bf16, and official weights are as published."
+            f'{where}: quantization and as_released are for a "gguf" or "convert" entry: a '
+            '"safetensors" entry\'s weights are as published.'
         )
     if "quantization" not in entry:
         raise ConfigError(f"{where}: as_released needs quantization beside it.")
+    if route == "convert" and entry.get("as_released") is not True:  # MXFP4 experts, kept
+        raise ConfigError(
+            f"{where}: a converted model keeps its official weights' quantization, so "
+            "as_released = true goes beside it."
+        )
     value = entry["quantization"]
     one_line = isinstance(value, str) and value.strip() and "\n" not in value
     if not one_line or entry.get("as_released", True) is not True:

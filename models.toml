@@ -1,8 +1,9 @@
 # Models, listed by hand. `clarity fetch NAME` resolves one entry and writes what it
 # resolved to models.lock; it never edits this file.
 #
-# route = "convert": download `repo` at `revision` and convert it to a bf16 GGUF with
-#                    the llama.cpp checkout's convert_hf_to_gguf.py.
+# route = "convert": download `repo` at `revision` (not its original/ or metal/ copies)
+#                    and convert it to a bf16 GGUF with the llama.cpp checkout's
+#                    convert_hf_to_gguf.py.
 # route = "gguf":    download `file` from `repo` at `revision` and check its `sha256`.
 # route = "safetensors": download `repo` at `revision` as it is, with no pickle, and record
 #                    each file's sha256. No GGUF is made, so only the Transformers backend
@@ -15,9 +16,11 @@
 # weights_sha256:    with `weights`: the file's sha256, checked before the converter
 #                    loads it. A mismatch stops the fetch.
 # quantization:      gguf route, optional: the file's own name for its weights' format,
-#                    such as "Q4_0". The picker and `/profiles` in a terminal chat flag
-#                    the model with it, and every call logs it. Clarity doesn't read it
-#                    from the file.
+#                    such as "Q4_0". Convert route, with as_released = true: the official
+#                    weights' format, which the converter keeps (gpt-oss's MXFP4 experts);
+#                    the GGUF is named by it, not bf16. The picker and `/profiles` in a
+#                    terminal chat flag the model with it, and every call logs it. Clarity
+#                    doesn't read it from the file.
 # as_released = true: with `quantization`: the file is in the format its maker released,
 #                    so it isn't flagged as differing from the official weights.
 # Revisions are full commit hashes, so a name always means the same files.
@@ -90,15 +93,14 @@ tokenizer_repo = "google/gemma-4-E4B-it"
 tokenizer_revision = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"
 
 [gpt-oss-20b]
-# OpenAI's gpt-oss-20b (Apache 2.0, not gated) in ggml-org's GGUF of the released weights:
-# the experts in MXFP4, as OpenAI released them, the rest bf16. The tokenizer and chat
-# template are OpenAI's. It runs on llama.cpp only: no entry ships with its official
-# weights. The file is 12.1 GB.
-route = "gguf"
-repo = "ggml-org/gpt-oss-20b-GGUF"
-revision = "41e8a94d15d62070b36cf4553a0250717ecf46b8"
-file = "gpt-oss-20b-MXFP4.gguf"
-sha256 = "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901"
+# OpenAI's gpt-oss-20b (Apache 2.0, not gated), converted from the weights OpenAI released:
+# the experts stay in MXFP4, as released, and the rest is bf16, with biases and norms in
+# F32. The tokenizer and chat template are OpenAI's. It runs on llama.cpp only: the
+# Transformers backend loads bf16 weights. The fetch downloads 13.8 GB and writes a
+# 13.8 GB GGUF.
+route = "convert"
+repo = "openai/gpt-oss-20b"
+revision = "6cee5e81ee83917806bbde320786a8fb61efebee"
 quantization = "MXFP4"
 as_released = true
 tokenizer_repo = "openai/gpt-oss-20b"

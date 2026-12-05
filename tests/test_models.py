@@ -513,7 +513,7 @@ def converting(
     snapshot.mkdir(exist_ok=True)
     monkeypatch.setattr(models, "git_state", lambda path: {"commit": server.llama_cpp_commit})
 
-    def download(repo, revision, patterns):
+    def download(repo, revision, patterns, skip=None):
         seen(["download", repo])
         return snapshot
 
