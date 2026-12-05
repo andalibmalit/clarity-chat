@@ -956,7 +956,11 @@ class LlamaServer:
         if not isinstance(props, dict):
             return [*problems, "/props isn't a JSON object"]
         model_path = props.get("model_path")
-        if not isinstance(model_path, str) or Path(model_path).resolve() != self.gguf.resolve():
+        if (
+            not isinstance(model_path, str)
+            or "\0" in model_path  # a path can't hold one, and resolve() raises on it
+            or Path(model_path).resolve() != self.gguf.resolve()
+        ):
             problems.append(f"/props model_path is {model_path!r}, expected {str(self.gguf)!r}")
         settings = props.get("default_generation_settings")
         n_ctx = settings.get("n_ctx") if isinstance(settings, dict) else None
