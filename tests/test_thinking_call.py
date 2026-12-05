@@ -352,6 +352,36 @@ def test_regen_edit_and_switch_keep_each_reply_s_reasoning(fetched_root, gemma_t
     assert session.history()[-1].get("reasoning") == "Made-up reasoning 0."
 
 
+THOUGHT_ONLY = "<|channel>thought\nMade-up.<channel|>"
+NO_ANSWER_HEAD = "The next message continues after a reply with no answer."
+
+
+def test_undo_and_switch_say_the_reply_they_go_to_had_no_answer(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [THOUGHT_ONLY, GEMMA_REPLY, GEMMA_REPLY])
+    loop, output = terminal(session)
+    loop.handle("One")
+    first = records(session, "turn")[-1]["turn_id"]
+    loop.handle("Two")
+    output.clear()
+    loop.handle("/undo")
+    assert f"Undone. {NO_ANSWER_HEAD}" in "".join(output).splitlines()
+    loop.handle("/regen")
+    output.clear()
+    loop.handle(f"/switch {first}")
+    assert f"Switched. {NO_ANSWER_HEAD}" in "".join(output).splitlines()
+
+
+def test_resume_says_the_reply_it_continues_after_had_no_answer(fetched_root, gemma_tokenizer):
+    session, _ = chat(fetched_root, gemma_tokenizer, [THOUGHT_ONLY])
+    session.say("One")
+    assert session.conversation is not None
+    conversation_id = session.conversation.conversation_id
+    session.new_conversation("chat")
+    loop, output = terminal(session)
+    loop.handle(f"/resume {conversation_id}")
+    assert "It continues after a reply with no answer." in "".join(output)
+
+
 def test_resume_rebuilds_each_turn_s_reasoning(fetched_root, gemma_tokenizer):
     replies = [GEMMA_REPLY, "Made-up, no thought.", GEMMA_REPLY.replace("answer", "end")]
     session, _ = chat(fetched_root, gemma_tokenizer, replies)
