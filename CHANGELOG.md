@@ -43,6 +43,7 @@ Two headings are Clarity's own, used when they apply:
 - A vector's record holds `template_date`, the day the chat template was given. A profile with `template_date = "today"` kept only "today" in the record, so the day its prompts were made with was lost.
 - Details' Text and Whitespace panes show a call's control characters as the thread does, ⟨U+001B⟩ for an escape. They showed only text-direction controls, so an escape in a prompt or reply could change what the pane drew.
 - Steer a model's draft box shows a thinking drafter's answer, the draft the pairs are read from. It showed the reasoning as it streamed, then the reasoning and the answer run together.
+- Steer a model's draft box shows a control character in the draft as ⟨U+001B⟩, as the thread does. It wrote it raw, so a text-direction control could reorder the draft on screen.
 
 ### Output may change
 - On Gemma 4 with thinking off, a reply that thinks anyway no longer carries its reasoning into the next prompt: Clarity splits it off, as with thinking on, and the next prompt holds the answer alone. Gemma 4's call records gain `thinking_format` and `output_spans`.
