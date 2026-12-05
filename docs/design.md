@@ -268,7 +268,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 **The same call on the same machine and build gives the same output,** at any temperature, because the seed is always fixed. Live tests check this back to back, after a longer call in between, and after a server restart, on SmolLM2 and OLMo 3. The Transformers backend passes the same checks (back to back and after a reload) on MPS for SmolLM2 and OLMo 3 Instruct, and on the CPU for SmolLM2. It holds because Clarity removes what usually varies: one request at a time, no prompt cache, and fixed batch sizes, so every GPU kernel sees the same shapes every time.
 
 **Some changes can change the output, and that's expected.** Floating-point sums depend on their order, and when the top tokens are nearly tied, one flipped token changes the rest of the reply. The order changes with:
-- the llama.cpp build, batch or micro-batch size, flash attention or KV cache type
+- the llama.cpp build, batch or micro-batch size, flash attention, KV cache type, or `swa-full` once a prompt is longer than the model's sliding window
 - the GPU family, or the macOS version, since Metal compiles llama.cpp's GPU kernels when the server starts
 - some `GGML_*` environment variables, and the GGUF itself
 
@@ -280,7 +280,7 @@ Clarity logs all of these, and replay lists the ones that differ.
 
 There is no general "results may vary" notice. Replay flags the one case that needs attention: output that differs although nothing that could explain it changed.
 
-**Not attempted:** identical output across machines, builds or backends; llama.cpp's experimental batch-invariant kernels, which fix a variation Clarity's single-slot setup doesn't have; and a determinism guarantee for the Transformers backend on Apple GPUs, which PyTorch doesn't provide. The live tests check that case instead.
+**Not attempted:** identical output across machines, builds or backends; batch-invariant kernels (llama.cpp has none at the pinned commit), which fix a variation Clarity's single-slot setup doesn't have; and a determinism guarantee for the Transformers backend on Apple GPUs, which PyTorch doesn't provide. The live tests check that case instead.
 
 ## Thinking models
 

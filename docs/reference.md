@@ -821,7 +821,7 @@ The record holds what a log holds, such as the model's path under your home fold
 
 ## Call flags
 
-A call's `flags` list marks anything to look at. After the reply, the terminal says each flag the page explains, in the page's words, on a line of its own; for `unplaced_output` it adds the unplaced text, each part's first 60 characters. It names the rest on one line, as `! flags: …`.
+A call's `flags` list marks anything to look at. After the reply, and in a replay's result, the terminal says each flag the page explains, in the page's words, on a line of its own; for `unplaced_output` it adds the unplaced text, each part's first 60 characters. It names the rest on one line, as `! flags: …`.
 
 | Flag | Meaning |
 |---|---|
