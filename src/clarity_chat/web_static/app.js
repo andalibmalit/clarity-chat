@@ -2818,8 +2818,9 @@ const THREAD = {
   "steer-stop": () => stopSteer(),
   copy(element) {
     const status = element.closest(".tb").querySelector(".copied");
-    // The answer as the model wrote it: .msg shows its controls as ⟨U+202E⟩.
-    const text = element.dataset.text;
+    // The answer as the model wrote it: .msg shows its controls as ⟨U+202E⟩. JSON, as the
+    // HTML parser makes an attribute's CR a line feed and its NUL U+FFFD.
+    const text = JSON.parse(element.dataset.text);
     navigator.clipboard.writeText(text).then(
       () => (status.textContent = "Copied"),
       () => (status.textContent = "Couldn’t copy"),

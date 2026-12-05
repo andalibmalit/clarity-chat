@@ -97,7 +97,7 @@ def test_an_answer_shows_its_controls_and_copy_keeps_it_as_written(
             result(client, "say", "Hello")
             li = reply_li(get_view(client, "thread"))
         msg = re.search(r'<div class="msg">(.*?)</div>', li, re.S)
-        drawn.append((msg and msg.group(1).strip(), re.findall(r'data-text="([^"]*)"', li)))
+        drawn.append((msg and msg.group(1).strip(), copied(li)))
     assert drawn == [
         ("Made-up⟨U+001B⟩ answer⟨U+202E⟩.", [answer]),
         ("Made-up⟨U+001B⟩ answer⟨U+202E⟩.", [" " + answer]),
@@ -112,8 +112,17 @@ def test_an_earlier_reply_s_copy_keeps_its_answer_as_written(fetched_root, harmo
         result(client, "say", "Hello")
         result(client, "say", "Again")
         li = reply_li(get_view(client, "thread"), 0)
-    copy = re.findall(r'<button[^>]*aria-label="Copy"[^>]*data-text="([^"]*)"', li)
-    assert copy == ["Made-up\x1b answer\u202e."]
+    assert copied(li) == ["Made-up\x1b answer\u202e."]  # the earlier reply's Copy icon
+
+
+def copy_attributes(li: str) -> list[str]:
+    """Each Copy button's data-text, as the page's markup writes it."""
+    return [v for _, v in re.findall(r'data-action="copy" data-text=(["\'])(.*?)\1', li, re.S)]
+
+
+def copied(li: str) -> list[str]:
+    """What each Copy button gives: its data-text, read and parsed as the page's script does."""
+    return [json.loads(as_a_browser_reads(v)) for v in copy_attributes(li)]
 
 
 def as_a_browser_reads(value: str) -> str:
@@ -131,9 +140,9 @@ def test_copy_keeps_a_carriage_return_and_a_nul(fetched_root, harmony_tokenizer,
         chat_with(client)
         result(client, "say", "Hello")
         li = reply_li(get_view(client, "thread"))
-    written = [v for _, v in re.findall(r'data-action="copy" data-text=(["\'])(.*?)\1', li, re.S)]
+    written = copy_attributes(li)
     assert [as_a_browser_reads(v) for v in written] == [html.unescape(v) for v in written]
-    assert [json.loads(html.unescape(v)) for v in written] == [answer]
+    assert copied(li) == [answer]
 
 
 def test_one_reasoning_token_is_counted_in_the_singular(fetched_root, harmony_tokenizer):
