@@ -128,6 +128,37 @@ def test_mps_with_the_cpu_fallback_switched_on_is_refused_on_the_real_device(mon
         session.close()
 
 
+def test_a_real_load_on_mps_is_checked_against_metal_s_recommended_maximum(
+    monkeypatch, tmp_path, capsys
+):
+    """Prints both figures for this Mac; a start under a limit just below the weights' size
+    is refused, and the same start under the real limit loads."""
+    from clarity_chat.backends import transformers_hf
+    from clarity_chat.models import folder_weight_size
+
+    size = folder_weight_size(source_weights(REPO, lock_entry(REPO, load_models(REPO)[MODEL])))
+    limit = transformers_hf.metal_limit()
+    with capsys.disabled():
+        print(f"\n{MODEL}'s weight files: {size} bytes; Metal's recommended maximum: {limit} bytes")
+    assert size is not None and limit is not None and size < limit
+    session = Session(REPO, logs_dir=tmp_path)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(transformers_hf, "metal_limit", lambda: size - 1)
+            with pytest.raises(ConfigError) as refused:
+                session.new_conversation(profile(folder, "smol-text"))
+        session.new_conversation(profile(folder, "smol-text"))
+        checks_ok(session.say("Hi!").record)
+    finally:
+        session.close()
+    assert str(refused.value) == (
+        f"{MODEL}'s weights are {size / 1e9:.1f} GB, and this Mac's GPU can use "
+        f"{(size - 1) / 1e9:.1f} GB (Metal's recommended maximum), so Clarity won't load them."
+    )
+
+
 def test_same_seed_twice_on_cpu_gives_identical_output_ids(tmp_path):
     session = Session(REPO, logs_dir=tmp_path)
     folder = tmp_path / "profiles"
