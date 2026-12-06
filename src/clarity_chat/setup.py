@@ -27,7 +27,7 @@ from clarity_chat import steer
 from clarity_chat.backends.llama_cpp import server_binary
 from clarity_chat.logs import NOT_OWN_CHECKOUT, git_state
 from clarity_chat.models import fetch as fetch_model
-from clarity_chat.models import fetched_size, lock_entry, source_weights
+from clarity_chat.models import fetched_size, gb, lock_entry, source_weights
 from clarity_chat.profiles import (
     SAFETENSORS_ROUTE,
     ConfigError,
@@ -121,10 +121,6 @@ def check_mac(mac: Mac) -> None:
             f'{mac.machine}. To install by hand, follow "Install by hand" in '
             "docs/getting-started.md."
         )
-
-
-def gb(n: int) -> str:
-    return f"{n / 1e9:.1f}"
 
 
 class Setup:

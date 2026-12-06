@@ -32,7 +32,7 @@ from clarity_chat.commands import (
     way_out,
 )
 from clarity_chat.logs import torn_message
-from clarity_chat.models import model_heading
+from clarity_chat.models import gb, larger_than_memory
 from clarity_chat.profiles import (
     NAME_RULE,
     ConfigError,
@@ -504,26 +504,117 @@ def format_pairs(result: dict[str, Any]) -> str:
     return "".join(f"{line}\n" for line in lines)
 
 
+PROFILE_CAVEAT = (
+    "A row without the mark can still be refused when it starts, since the GPU can use only "
+    "part of it."
+)
+
+
 def format_profiles(result: dict[str, Any]) -> str:
-    """One line per profile: name, model and backend, what's notable, and its description."""
-    lines = []
-    for p in result["profiles"]:
-        if p["error"]:
-            lines.append(f"  {p['name']}: can't be used: {p['error']}")
-            continue
-        notes = [
-            *(["steered"] if p["steered"] else []),
-            *(["yours"] if p["local"] else []),
-            *([] if p["fetched"] else [f"not fetched: clarity fetch {p['model']}"]),
-        ]
-        heading, line = model_heading(p)
-        about = f"  {p['name']}  {heading} on {p['backend']}"
-        about += f" ({', '.join(notes)})" if notes else ""
-        lines.append(about + (f": {p['description']}" if p["description"] else ""))
-        lines += [f"    {line}"] if line else []
-    if not lines:
+    """Each model with its why line and the values all its profiles share, a heading per
+    checkpoint when it has several, then each profile with the values that differ, its size
+    and its description. Your models and the test model follow; then the profiles that don't
+    load, this computer's memory and what the list doesn't check."""
+    rows, models = result["profiles"], result["models"]
+    if not rows:
         return "No profiles in profiles/ or local/profiles/."
+    owner = {e["model"]: n for n, m in enumerate(models) for e in m["entries"]}
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row["error"] is None:
+            groups.setdefault(owner[row["model"]], []).append(row)
+    lines, memory = [], result["memory_bytes"]
+    for n, model in enumerate(models):
+        if n not in groups:
+            continue
+        if model["family"] is None and "Your models" not in lines:
+            lines.append("Your models")
+        elif model["family"] is not None and not model["shortlisted"]:
+            lines.append("Test model")
+        lines += model_section(model, groups[n], memory)
+    if broken := [row for row in rows if row["error"] is not None]:
+        lines.append("Profiles that don't load")
+        lines += [f"    {row['name']}: {row['error']}" for row in broken]
+    if memory is not None:
+        lines.append(f"This computer: {gb(memory)} GB of memory. {PROFILE_CAVEAT}")
     return "\n".join([*lines, result["not_checked"]])
+
+
+def model_section(
+    model: dict[str, Any], rows: list[dict[str, Any]], memory: int | None
+) -> list[str]:
+    """One model's lines in /profiles: its name and why, the shared values, then its rows
+    under their checkpoints' headings and yours under "Yours"."""
+    lines = [f"{model['name']}: {model['why']}" if model["why"] else model["name"]]
+    shipped = [row for row in rows if not row["local"]]
+    headed = len({row["checkpoint"] for row in shipped}) > 1
+    tags = [profile_tags(row, headed) for row in rows]
+    shared = [t for t in tags[0] if len(rows) > 1 and all(t in other for other in tags)]
+    if shared:
+        lines.append(
+            f"  All of these: {', '.join(v for _, v in shared)}, unless a line says otherwise"
+        )
+    checkpoint = None
+    for row, own in zip(rows, tags, strict=True):
+        if row["local"] and shipped and checkpoint != "Yours":
+            checkpoint = "Yours"
+            lines.append("  Yours")
+        elif headed and not row["local"] and row["checkpoint"] != checkpoint:
+            checkpoint = row["checkpoint"]
+            lines.append(checkpoint_heading(model, checkpoint))
+        words = [value for field, value in own if (field, value) not in shared]
+        if row["size_bytes"] is not None:
+            mark = larger_than_memory(row["size_bytes"], memory)
+            words.append(
+                f"{gb(row['size_bytes'])} GB"
+                + (", larger than this computer's memory" if mark else "")
+            )
+        line = f"    {row['name']}" + (f" ({', '.join(words)})" if words else "")
+        line += "" if row["fetched"] else f" (not fetched: clarity fetch {row['model']})"
+        lines.append(line + (f": {row['description']}" if row["description"] else ""))
+    return lines
+
+
+def checkpoint_heading(model: dict[str, Any], checkpoint: str) -> str:
+    """A checkpoint's heading from the model's entries, such as "  Instruct (on NDIF, checked
+    DATE): tuned to follow instructions in a chat"."""
+    entries = [e for e in model["entries"] if e["checkpoint"] == checkpoint]
+    checked = next((e["ndif_checked"] for e in entries if e["ndif_checked"]), None)
+    line = next((e["line"] for e in entries if e["line"]), None)
+    heading = f"  {checkpoint}" + (f" (on NDIF, checked {checked})" if checked else "")
+    return heading + (f": {line[0].lower()}{line[1:].removesuffix('.')}" if line else "")
+
+
+def profile_tags(row: dict[str, Any], headed: bool) -> list[tuple[str, str]]:
+    """A row's values in words, in /profiles' order, each with the field it comes from:
+    checkpoint (unless it's a heading), steered, backend, weights, mode, thinking."""
+    tags = []
+    if row["checkpoint"] and (row["local"] or not headed):
+        tags.append(("checkpoint", row["checkpoint"]))
+    if row["steered"]:
+        tags.append(("steered", "steered"))
+    tags.append(("backend", "Transformers" if row["backend"] == "transformers" else row["backend"]))
+    if row["weights"]:
+        tags.append(("weights", row["weights"]))
+    tags.append(("mode", "plain text" if row["mode"] == "text" else row["mode"]))
+    if (thinking := thinking_words(row)) is not None:
+        tags.append(("thinking", thinking))
+    return tags
+
+
+def thinking_words(row: dict[str, Any]) -> str | None:
+    """A shortlisted model's thinking switch as set, or a model of your own's template_kwargs."""
+    thinking = row["thinking"]
+    if not thinking:
+        return None
+    if row["family"] is None:
+        return ", ".join(f"{k} = {json.dumps(v)}" for k, v in thinking.items())
+    value = thinking["value"]
+    if value == "always":
+        return "thinks, always"
+    if isinstance(value, bool):
+        return "thinking on" if value else "thinking off"
+    return f"{thinking['key']} = {json.dumps(value)}"
 
 
 def format_chats(chats: list[dict[str, Any]]) -> str:

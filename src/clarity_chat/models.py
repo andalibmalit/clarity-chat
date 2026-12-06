@@ -338,8 +338,15 @@ def order_rows(rows: list[dict[str, Any]], shortlist: list[Shortlisted]) -> list
     return sorted(loaded, key=key) + [row for row in rows if row["error"] is not None]
 
 
+def gb(n: int) -> str:
+    """Bytes in decimal gigabytes, to one decimal: what setup and /profiles print."""
+    return f"{n / 1e9:.1f}"
+
+
 def larger_than_memory(size_bytes: int | None, memory: int | None) -> bool:
-    return False
+    """Whether a row's weights are larger than this computer's memory: the one comparison
+    /profiles' terminal list and the page share. Unknown on either side is never marked."""
+    return size_bytes is not None and memory is not None and size_bytes > memory
 
 
 def memory_bytes() -> int | None:
