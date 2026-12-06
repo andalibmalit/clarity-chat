@@ -803,6 +803,19 @@ def test_every_shipped_transformers_profile_s_model_has_its_weight_sizes_in_the_
         assert files and all(item["size"] > 0 for item in files), name
 
 
+def test_every_shipped_converted_model_s_weight_files_carry_a_sha256():
+    """A fetch compares what it downloads with these, and verify re-hashes against them."""
+    repo = Path(__file__).resolve().parents[1]
+    lock = models.read_lock_file(repo / "models.lock")["models"]
+    converted = {n: e for n, e in lock.items() if e["route"] == "convert" and "weight_files" in e}
+    assert len(converted) >= 7
+    for name, entry in sorted(converted.items()):
+        files = models.weight_files(entry, "models.lock", name)
+        assert files, name
+        for item in files:
+            assert models.SHA256_RE.match(item.get("sha256", "")), (name, item["file"])
+
+
 def test_one_click_sizes_a_convert_route_maker_from_its_weight_files(root):
     from clarity_chat import steer
 
