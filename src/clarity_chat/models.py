@@ -546,10 +546,11 @@ def loaded_weights(folder: Path) -> list[str]:
 
 
 def weight_files(entry: dict[str, Any], lock: str, name: str) -> list[dict[str, Any]] | None:
-    """An entry's weight files, each {file, size}: a convert fetch's `weight_files`, or
-    model.safetensors in a safetensors fetch's `source_files`. None when it lists neither,
-    and for a sharded download, whose index the lock hashes but doesn't list. A hand-broken
-    list is refused, as source_files refuses one."""
+    """An entry's weight files, each {file, size} and its sha256 where the fetch recorded
+    one: a convert fetch's `weight_files`, or model.safetensors in a safetensors fetch's
+    `source_files`. None when it lists neither, and for a sharded download, whose index the
+    lock hashes but doesn't list. A hand-broken list is refused, as source_files refuses
+    one."""
     if "weight_files" not in entry:
         if "source_files" not in entry:
             return None
@@ -562,6 +563,7 @@ def weight_files(entry: dict[str, Any], lock: str, name: str) -> list[dict[str, 
         and is_weight_file(item["file"])
         and type(item.get("size")) is int  # not a bool
         and item["size"] >= 0
+        and ("sha256" not in item or SHA256_RE.match(str(item["sha256"])))
         for item in files
     ):
         raise ConfigError(
@@ -597,24 +599,54 @@ def folder_weight_size(folder: Path) -> int | None:
     )
 
 
+def listed_weights(root: Path, entry: dict[str, Any]) -> tuple[list[dict[str, Any]], str] | None:
+    """A convert-route entry's weight files and the lock that lists them, for a start and
+    `clarity verify`: the entry's own `weight_files`, or the shipped lock's at the same
+    route, repository and revision, which names the same files. The first that hashes every
+    file, else the first there is; None when neither lists them, as for an entry fetched
+    before Clarity recorded them."""
+    name = entry["name"]
+    toml, lock = model_files(root, name)
+    found = []
+    if "weight_files" in entry:
+        found.append((weight_files(entry, lock, name) or [], lock))
+    shipped = (
+        read_lock_file(root / LOCK_FILE)["models"].get(name) if toml == "models.toml" else None
+    )
+    pins = ("route", "repo", "revision")
+    if shipped and "weight_files" in shipped and all(shipped.get(k) == entry.get(k) for k in pins):
+        found.append((weight_files(shipped, LOCK_FILE, name) or [], LOCK_FILE))
+    for files, where in found:
+        if all("sha256" in item for item in files):
+            return files, where
+    return found[0] if found else None
+
+
+def check_sizes(folder: Path, files: list[dict[str, Any]], lock: str, name: str) -> None:
+    """Each listed file is in `folder` at its recorded size: a start's check. Nothing is
+    hashed; `clarity verify` re-hashes."""
+    for item in files:
+        file = folder / item["file"]
+        if not file.is_file():
+            raise ConfigError(f"{file} is missing. {fetch_hint(name)}")
+        if (size := file.stat().st_size) != item["size"]:
+            raise ConfigError(
+                f"{file} changed since it was fetched: it has {size:,} bytes, and {lock} "
+                f"says {item['size']:,}. {fetch_hint(name)}"
+            )
+
+
 def source_weights(root: Path, entry: dict[str, Any]) -> Path:
     """The official weights, for the Transformers backend: the folder a converted GGUF came
     from, or the safetensors route's download, where each listed file must be there at its
-    recorded size. Nothing is hashed here; `clarity verify` re-hashes."""
+    recorded size, and a converted model's folder loads no weight file its list doesn't
+    name. Nothing is hashed here; `clarity verify` re-hashes."""
     name = entry["name"]
     if entry.get("route") == SAFETENSORS_ROUTE:
         lock = model_files(root, name)[1]
-        files = source_files(entry, lock)
+        files = source_files(entry, lock)  # first: it refuses an entry with no source_dir
         path = _in_root(root, entry["source_dir"])
-        for item in files:
-            file = path / item["file"]
-            if not file.is_file():
-                raise ConfigError(f"{file} is missing. {fetch_hint(name)}")
-            if (size := file.stat().st_size) != item["size"]:
-                raise ConfigError(
-                    f"{file} changed since it was fetched: it has {size:,} bytes, and {lock} "
-                    f"says {item['size']:,}. {fetch_hint(name)}"
-                )
+        check_sizes(path, files, lock, name)
         return path
     if why := no_bf16(name, entry.get("route"), entry.get("gguf", {}).get("quantization")):
         raise ConfigError(why)
@@ -626,6 +658,16 @@ def source_weights(root: Path, entry: dict[str, Any]) -> Path:
     path = _in_root(root, entry["source_dir"])
     if not (path / "config.json").is_file():
         raise ConfigError(f"{path} has no config.json. {fetch_hint(entry['name'])}")
+    if (listed := listed_weights(root, entry)) is not None:
+        files, lock = listed
+        check_sizes(path, files, lock, name)
+        names = sorted(item["file"] for item in files)
+        if (loads := sorted(loaded_weights(path))) != names:
+            raise ConfigError(
+                f"{path} changed since it was fetched: Transformers would load "
+                f"{', '.join(loads) or 'no weight file'}, and {lock} lists "
+                f"{', '.join(names) or 'none'}. {fetch_hint(name)}"
+            )
     return path
 
 
@@ -666,7 +708,7 @@ def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path
         )
     if path.stat().st_mtime_ns == entry["gguf"]["mtime_ns"]:
         return path, None
-    if not verify(root, name)[0]:
+    if not verify_gguf(root, entry, lock)[0]:
         raise ConfigError(
             f"{path} changed since it was fetched: its sha256 isn't the one in {lock}. "
             f"{fetch_hint(name)}"
@@ -684,6 +726,29 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
         return False, f"{name}: not in {lock}"
     if entry.get("route") == SAFETENSORS_ROUTE:
         return verify_files(root, entry, lock)
+    ok, said = verify_gguf(root, entry, lock)
+    if not ok or "source_dir" not in entry or (listed := listed_weights(root, entry)) is None:
+        return ok, said
+    files, where = listed
+    if not all("sha256" in item for item in files):
+        return True, (
+            f"{said}; {where} has no sha256 for its {len(files)} weight files, so they weren't "
+            "checked: fetching it again records them."
+        )
+    folder = _in_root(root, entry["source_dir"])
+    for item in files:
+        path = folder / item["file"]
+        if not path.is_file():
+            return False, f"{name}: {path} is missing"
+        if (digest := sha256_file(path)) != item["sha256"]:
+            return False, f"{name}: {item['file']} sha256 {digest} != {where} {item['sha256']}"
+    return True, f"{said}, and for its {len(files)} weight files in {folder}"
+
+
+def verify_gguf(root: Path, entry: dict[str, Any], lock: str) -> tuple[bool, str]:
+    """`verify` of an entry's GGUF: re-hashed, and a new size and time recorded when its
+    bytes match. A llama.cpp start's recheck too, which reads no other file."""
+    name = entry["name"]
     path = weights_path(root, entry)
     if not path.is_file():
         return False, f"{name}: {path} is missing"
@@ -972,6 +1037,33 @@ def _make_converter_environment(
     return made_by["requirements"]
 
 
+def hashed_weights(root: Path, model: ModelEntry, source: Path) -> list[dict[str, Any]]:
+    """Each weight file Transformers loads from a convert fetch's download, by name, size
+    and sha256, checked against the shipped models.lock's entry for the same route,
+    repository and revision before the converter loads them, as fetch_safetensors checks
+    its files. A shipped list without hashes is compared with nothing."""
+    names = [n for n in loaded_weights(source) if (source / n).is_file()]
+    if names:
+        print(f"Hashing {len(names)} weight files …", flush=True)
+    files = [
+        {"file": n, "size": (source / n).stat().st_size, "sha256": sha256_file(source / n)}
+        for n in names
+    ]
+    shipped = read_lock_file(root / LOCK_FILE)["models"].get(model.name)
+    pins = (model.route, model.repo, model.revision)
+    if shipped and (shipped.get("route"), shipped.get("repo"), shipped.get("revision")) == pins:
+        ours = {item["file"]: item["sha256"] for item in files}
+        for item in weight_files(shipped, LOCK_FILE, model.name) or []:
+            if "sha256" in item and (digest := ours.get(item["file"])) != item["sha256"]:
+                found_as = "is missing" if digest is None else f"has sha256 {digest}"
+                raise ConfigError(  # a fetch writes local/models.lock alone
+                    f"{model.repo}/{item['file']} at {model.revision[:12]} {found_as}, but "
+                    f"{LOCK_FILE} says {item['sha256']}. Not converted or recorded in "
+                    "local/models.lock."
+                )
+    return files
+
+
 def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
     checkout = git_state(server.llama_cpp_dir)
     if checkout.get("commit") is None:
@@ -1001,6 +1093,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
                 f"but {model_files(root, model.name)[0]} says {model.weights_sha256}. "
                 "Not converted or recorded in local/models.lock."
             )
+    weights_listed = hashed_weights(root, model, source)
     tokenizer = _download_tokenizer(model, source)
 
     out_dir = root / "models" / model.name
@@ -1051,12 +1144,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         **({"weights_sha256": model.weights_sha256} if model.weights else {}),
         "source_dir": portable_path(str(source), root),
         "tokenizer_dir": portable_path(str(tokenizer), root),
-        # Sizes only: the entry pins the commit, and nothing is checked against them.
-        "weight_files": [
-            {"file": n, "size": (source / n).stat().st_size}
-            for n in loaded_weights(source)
-            if (source / n).is_file()
-        ],
+        "weight_files": weights_listed,
         "gguf": {
             "path": out.relative_to(root).as_posix(),
             "size": stat.st_size,

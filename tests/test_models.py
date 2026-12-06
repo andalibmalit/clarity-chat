@@ -490,7 +490,7 @@ def test_a_convert_fetch_records_the_size_and_sha256_of_each_file_transformers_l
     [
         (
             [{"file": SHARD_1, "size": 5, "sha256": sha256(b"54321")}],
-            f"{SHARD_1} at 312345678901 has sha256 {sha256(b'12345')}",
+            f"{SHARD_1} at 3123456789ab has sha256 {sha256(b'12345')}",
             sha256(b"54321"),
         ),
         (
@@ -498,7 +498,7 @@ def test_a_convert_fetch_records_the_size_and_sha256_of_each_file_transformers_l
                 *listed(),
                 {"file": "model-00003-of-00003.safetensors", "size": 1, "sha256": "0" * 64},
             ],
-            "model-00003-of-00003.safetensors at 312345678901 is missing",
+            "model-00003-of-00003.safetensors at 3123456789ab is missing",
             "0" * 64,
         ),
     ],
