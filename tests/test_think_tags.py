@@ -318,6 +318,24 @@ def test_a_reply_that_opens_a_block_the_prompt_opened_goes_on_reasoning(
     assert call["flags"] == []
 
 
+def test_a_reply_of_many_stray_tags_is_cut_in_linear_time(tokenizers):
+    """OLMo 3 Think's 12,288 tokens of alternating stray `</think>` and a letter: one run
+    each. Counting each run's IDs once takes about 0.03 s; counting them run by run, about
+    2 s."""
+    import time
+
+    tokenizer = tokenizers("single")
+    fmt = thinking.format_of(tokenizer)
+    assert fmt is not None
+    close, letter = tokenizer.encode("</think>")[0], tokenizer.encode("a")[0]
+    ids, sent = [close, letter] * 6144, ["</think>", "a"] * 6144
+    began = time.perf_counter()
+    cut = thinking.cut(fmt, tokenizer, ids, sent)
+    took = time.perf_counter() - began
+    assert len(cut) == len(ids)
+    assert took < 0.5, f"{took:.2f} s"
+
+
 # --- no answer
 
 
