@@ -369,14 +369,22 @@ def test_weights_sha256_is_64_lowercase_hex(root, value):
 
 
 def fetched_with(
-    root: Path, tmp_path: Path, monkeypatch, pickle: bytes, **keys: Any
+    root: Path,
+    tmp_path: Path,
+    monkeypatch,
+    pickle: bytes,
+    files: dict[str, bytes] | None = None,
+    **keys: Any,
 ) -> list[list[str]]:
-    """fetch_convert on WITH_WEIGHTS, given `keys` too, the download holding `pickle`; the
-    converter is stubbed (it writes its outfile and versions file), and so is making its
-    environment. Returns the converters started."""
+    """fetch_convert on WITH_WEIGHTS, given `keys` too, the download holding `pickle` and
+    `files` (by path in the snapshot); the converter is stubbed (it writes its outfile and
+    versions file), and so is making its environment. Returns the converters started."""
     snapshot = tmp_path / "snapshot"
     snapshot.mkdir()
     (snapshot / "pytorch_model.bin").write_bytes(pickle)
+    for name, data in (files or {}).items():
+        (snapshot / name).parent.mkdir(parents=True, exist_ok=True)
+        (snapshot / name).write_bytes(data)
     (root / "models.toml").write_text(WITH_WEIGHTS, encoding="utf-8")
     server = load_server_config(root)
     monkeypatch.setattr(models, "git_state", lambda path: {"commit": server.llama_cpp_commit})
@@ -421,6 +429,119 @@ def test_a_pickle_with_another_hash_is_refused_before_the_converter(root, tmp_pa
 def test_the_pickle_s_hash_is_written_to_the_lock(root, tmp_path, monkeypatch):
     assert len(fetched_with(root, tmp_path, monkeypatch, PICKLE)) == 1
     assert models.read_lock(root)["models"]["embedder"].get("weights_sha256") == PICKLE_SHA256
+
+
+SHARDS = {
+    "model-00001-of-00002.safetensors": b"12345",
+    "model-00002-of-00002.safetensors": b"123",
+    "model.safetensors.index.json": b"{}",
+    "original/consolidated.safetensors": b"not at the top",
+}
+
+
+def test_a_convert_fetch_records_each_top_level_safetensors_file_s_size(
+    root, tmp_path, monkeypatch
+):
+    """By name and size, with no hash: the entry already pins the repository's commit."""
+    fetched_with(root, tmp_path, monkeypatch, PICKLE, files=SHARDS)
+    assert models.read_lock(root)["models"]["embedder"].get("weight_files") == [
+        {"file": "model-00001-of-00002.safetensors", "size": 5},
+        {"file": "model-00002-of-00002.safetensors", "size": 3},
+    ]
+
+
+def sized(root: Path, shipped: dict[str, Any] | None = None, **keys: Any) -> int | None:
+    """weight_size for embedder, its entry in local/models.lock holding `keys`, and in
+    models.lock `shipped`, if given. Its folder, snapshot/, holds a 4-byte top-level
+    .safetensors file, a nested one and an index."""
+    (root / "models.toml").write_text(CONVERT_MODEL, encoding="utf-8")
+    folder = root / "snapshot"
+    (folder / "original").mkdir(parents=True)
+    (folder / "model.safetensors").write_bytes(b"1234")
+    (folder / "original" / "model.safetensors").write_bytes(b"nested")
+    (folder / "model.safetensors.index.json").write_bytes(b"{}")
+    models.write_lock_entry(root, "embedder", {"name": "embedder", **keys})
+    if shipped is not None:
+        lock = {"schema_version": 1, "models": {"embedder": {"name": "embedder", **shipped}}}
+        (root / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    return models.weight_size(root, "embedder")
+
+
+LISTED = [{"file": "a.safetensors", "size": 7}, {"file": "b.safetensors", "size": 2}]
+
+
+@pytest.mark.parametrize(
+    ("keys", "shipped", "size"),
+    [
+        ({"source_dir": "snapshot", "weight_files": LISTED}, None, 9),
+        ({"source_dir": "snapshot"}, {"weight_files": LISTED}, 9),
+        (
+            {
+                "source_dir": "snapshot",
+                "source_files": [
+                    {"file": "model.safetensors", "size": 6, "sha256": "0" * 64},
+                    {"file": "sub/extra.safetensors", "size": 50, "sha256": "0" * 64},
+                    {"file": "config.json", "size": 100, "sha256": "0" * 64},
+                ],
+            },
+            None,
+            6,
+        ),
+        ({"source_dir": "snapshot"}, None, 4),
+        ({"source_dir": "snapshot", "weight_files": []}, None, None),
+        ({"source_dir": "elsewhere"}, None, None),
+        ({}, None, None),
+    ],
+    ids=[
+        "your lock's list",
+        "the shipped lock's list",
+        "the safetensors route's list",
+        "the folder",
+        "an empty list",
+        "no folder",
+        "no source_dir",
+    ],
+)
+def test_a_model_s_weight_size_is_the_lock_s_else_its_folder_s_else_none(root, keys, shipped, size):
+    """The weight files are a model's top-level .safetensors files: from the lock where it
+    lists them, else from the model's folder on disk, else nothing."""
+    assert sized(root, shipped, **keys) == size
+
+
+def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
+    (root / "models.toml").write_text(CONVERT_MODEL, encoding="utf-8")
+    assert models.weight_size(root, "embedder") is None
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        "model.safetensors",
+        [{"file": "model.safetensors"}],
+        [{"file": "model.safetensors", "size": "4"}],
+        [{"file": "model.safetensors", "size": True}],
+        [{"file": "model.safetensors", "size": -4}],
+        [{"file": "original/model.safetensors", "size": 4}],
+        [{"file": "../model.safetensors", "size": 4}],
+        [{"file": "pytorch_model.bin", "size": 4}],
+    ],
+    ids=["text", "no size", "size as text", "size true", "negative", "nested", "up", "pickle"],
+)
+def test_a_hand_broken_list_of_weight_files_is_refused_by_name(root, files):
+    with pytest.raises(ConfigError) as e:
+        sized(root, source_dir="snapshot", weight_files=files)
+    assert str(e.value) == (
+        "local/models.lock's entry for embedder has no usable list of its weight files "
+        f"(weight_files). {models.fetch_hint('embedder')}"
+    )
+
+
+def test_one_click_sizes_a_convert_route_maker_from_its_weight_files(root):
+    from clarity_chat import steer
+
+    files = [{"file": "model.safetensors", "size": 2_850_000_000}]
+    sized(root, source_dir="snapshot", weight_files=files)
+    assert steer.download_gb(root, "embedder") == pytest.approx(2.85)
 
 
 @pytest.mark.parametrize(

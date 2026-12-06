@@ -322,6 +322,11 @@ def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
     return files
 
 
+def weight_size(root: Path, name: str) -> int | None:
+    """A model's weight files' total size in bytes: its top-level .safetensors files."""
+    return None
+
+
 def source_weights(root: Path, entry: dict[str, Any]) -> Path:
     """The official weights, for the Transformers backend: the folder a converted GGUF came
     from, or the safetensors route's download, where each listed file must be there at its
