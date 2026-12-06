@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Added
+- `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it.
+
 ### Fixed
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.

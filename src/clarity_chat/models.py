@@ -322,9 +322,53 @@ def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
     return files
 
 
+def is_weight_file(file: str) -> bool:
+    """A model's weight files are its top-level .safetensors files."""
+    return PurePosixPath(file).name == file and file.endswith(".safetensors")
+
+
+def weight_files(entry: dict[str, Any], lock: str, name: str) -> list[dict[str, Any]] | None:
+    """An entry's weight files, each {file, size}: a convert fetch's `weight_files`, or the
+    weight files in a safetensors fetch's `source_files`. None when it lists neither; a
+    hand-broken list is refused, as source_files refuses one."""
+    if "weight_files" not in entry:
+        if "source_files" not in entry:
+            return None
+        return [item for item in source_files(entry, lock) if is_weight_file(item["file"])]
+    files = entry["weight_files"]
+    if not isinstance(files, list) or not all(
+        isinstance(item, dict)
+        and isinstance(item.get("file"), str)
+        and is_weight_file(item["file"])
+        and type(item.get("size")) is int  # not a bool
+        and item["size"] >= 0
+        for item in files
+    ):
+        raise ConfigError(
+            f"{lock}'s entry for {name} has no usable list of its weight files "
+            f"(weight_files). {fetch_hint(name)}"
+        )
+    return files
+
+
 def weight_size(root: Path, name: str) -> int | None:
-    """A model's weight files' total size in bytes: its top-level .safetensors files."""
-    return None
+    """A model's weight files' total size in bytes: from the lock where it lists them (the
+    entry read_lock gives, then the shipped lock's for a shipped model, which is at the pin
+    a fetch gets), else from the folder its entry names on disk, else None."""
+    entry = read_lock(root)["models"].get(name)
+    toml, lock = model_files(root, name)
+    shipped = (
+        read_lock_file(root / LOCK_FILE)["models"].get(name) if toml == "models.toml" else None
+    )
+    for each, path in ((entry, lock), (shipped, LOCK_FILE)):
+        if each is not None and (files := weight_files(each, path, name)) is not None:
+            return sum(item["size"] for item in files) or None
+    if entry is None or "source_dir" not in entry:
+        return None
+    folder = _in_root(root, entry["source_dir"])
+    return (
+        sum(path.stat().st_size for path in folder.glob("*.safetensors") if path.is_file()) or None
+    )
 
 
 def source_weights(root: Path, entry: dict[str, Any]) -> Path:
@@ -784,6 +828,11 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         **({"weights_sha256": model.weights_sha256} if model.weights else {}),
         "source_dir": portable_path(str(source), root),
         "tokenizer_dir": portable_path(str(tokenizer), root),
+        # Sizes only: the entry pins the commit, and nothing is checked against them.
+        "weight_files": [
+            {"file": path.name, "size": path.stat().st_size}
+            for path in sorted(source.glob("*.safetensors"))
+        ],
         "gguf": {
             "path": out.relative_to(root).as_posix(),
             "size": stat.st_size,

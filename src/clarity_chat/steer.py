@@ -328,18 +328,11 @@ def memory_note(maker_model: str, gb: int | None = None) -> str | None:
 
 
 def download_gb(root: Path, model: str) -> float | None:
-    """The maker's weights' size, summed from the shipped models.lock's `source_files`; None
-    when it doesn't list them."""
-    from clarity_chat.models import LOCK_FILE, read_lock_file
+    """The maker's weight files' size in GB (models.weight_size); None when it isn't known."""
+    from clarity_chat.models import weight_size
 
-    try:
-        files = read_lock_file(root / LOCK_FILE)["models"][model]["source_files"]
-        sizes = [f["size"] for f in files]
-    except (KeyError, TypeError, ValueError, OSError):
-        return None
-    if not sizes or not all(isinstance(x, int) and x > 0 for x in sizes):
-        return None
-    return sum(sizes) / 1e9
+    size = weight_size(root, model)
+    return None if size is None else size / 1e9
 
 
 def setup_lines(root: Path, fetch: str | None, torch: bool) -> list[str]:
