@@ -330,6 +330,24 @@
       "tokenizer_revision": "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
       "source_dir": "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B/snapshots/d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
       "tokenizer_dir": "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B/snapshots/d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
+      "weight_files": [
+        {
+          "file": "model-00001-of-00004.safetensors",
+          "size": 4976698672
+        },
+        {
+          "file": "model-00002-of-00004.safetensors",
+          "size": 4999802720
+        },
+        {
+          "file": "model-00003-of-00004.safetensors",
+          "size": 4915916176
+        },
+        {
+          "file": "model-00004-of-00004.safetensors",
+          "size": 1168138808
+        }
+      ],
       "gguf": {
         "path": "models/llama-3.1-8b-base/llama-3.1-8b-base-bf16.gguf",
         "size": 16068891168,
@@ -455,6 +473,24 @@
       "tokenizer_revision": "0e9e39f249a16976918f6564b8830bc894c89659",
       "source_dir": "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B-Instruct/snapshots/0e9e39f249a16976918f6564b8830bc894c89659",
       "tokenizer_dir": "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B-Instruct/snapshots/0e9e39f249a16976918f6564b8830bc894c89659",
+      "weight_files": [
+        {
+          "file": "model-00001-of-00004.safetensors",
+          "size": 4976698672
+        },
+        {
+          "file": "model-00002-of-00004.safetensors",
+          "size": 4999802720
+        },
+        {
+          "file": "model-00003-of-00004.safetensors",
+          "size": 4915916176
+        },
+        {
+          "file": "model-00004-of-00004.safetensors",
+          "size": 1168138808
+        }
+      ],
       "gguf": {
         "path": "models/llama-3.1-8b-instruct/llama-3.1-8b-instruct-bf16.gguf",
         "size": 16068895904,
@@ -584,6 +620,20 @@
       "tokenizer_revision": "a81bae42db3975be1671e27b9c9a56da1a9f980f",
       "source_dir": "~/.cache/huggingface/hub/models--allenai--Olmo-3-1025-7B/snapshots/a81bae42db3975be1671e27b9c9a56da1a9f980f",
       "tokenizer_dir": "~/.cache/huggingface/hub/models--allenai--Olmo-3-1025-7B/snapshots/a81bae42db3975be1671e27b9c9a56da1a9f980f",
+      "weight_files": [
+        {
+          "file": "model-00001-of-00003.safetensors",
+          "size": 4969984976
+        },
+        {
+          "file": "model-00002-of-00003.safetensors",
+          "size": 4981161496
+        },
+        {
+          "file": "model-00003-of-00003.safetensors",
+          "size": 4644917240
+        }
+      ],
       "gguf": {
         "path": "models/olmo-3-7b-base/olmo-3-7b-base-bf16.gguf",
         "size": 14600639232,
@@ -696,6 +746,20 @@
       "tokenizer_revision": "6e5971d9eba42665f5bd5a0fcf047f299ce1dccc",
       "source_dir": "~/.cache/huggingface/hub/models--allenai--Olmo-3-7B-Instruct/snapshots/6e5971d9eba42665f5bd5a0fcf047f299ce1dccc",
       "tokenizer_dir": "~/.cache/huggingface/hub/models--allenai--Olmo-3-7B-Instruct/snapshots/6e5971d9eba42665f5bd5a0fcf047f299ce1dccc",
+      "weight_files": [
+        {
+          "file": "model-00001-of-00003.safetensors",
+          "size": 4969984976
+        },
+        {
+          "file": "model-00002-of-00003.safetensors",
+          "size": 4981161496
+        },
+        {
+          "file": "model-00003-of-00003.safetensors",
+          "size": 4644917240
+        }
+      ],
       "gguf": {
         "path": "models/olmo-3-7b-instruct/olmo-3-7b-instruct-bf16.gguf",
         "size": 14600642080,
