@@ -11,6 +11,7 @@ leaves a `<think>` block open (`call_format`). The rule never fails: what it can
 from __future__ import annotations
 
 import bisect
+import collections
 import itertools
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -433,9 +434,9 @@ def cut(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[d
     for i in range(len(owner) - 1, -1, -1):  # an ID with no text: the next one's run
         if owner[i] is None:
             owner[i] = owner[i + 1] if i + 1 < len(owner) else len(runs) - 1
-    out, start = [], 0
+    out, start, held = [], 0, collections.Counter(owner)  # each run's count of IDs
     for r, (kind, text) in enumerate(runs):
-        end = start + sum(1 for o in owner if o == r)
+        end = start + held[r]
         out.append({"kind": kind, "tokens": [start, end], "text": text})
         start = end
     return out
