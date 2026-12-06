@@ -47,7 +47,7 @@
 {% endfor %}<p class="d2">{% if r.first_different_token is not none %}From output token {{ r.first_different_token }}. {% endif %}Compared: {{ r.compared }}.</p>
 {% if r.changed %}<p class="d2">Changed since the call:</p><ul class="changed">{% for c in r.changed %}<li>{{ c }}</li>{% endfor %}</ul>
 {% endif %}{% for note in r.notes %}<p class="d2">{{ note }}</p>
-{% endfor %}{% if not r.identical %}<details class="both" data-key="both"><summary>Show both</summary><dl class="kv"><dt>As logged</dt><dd>{{ r.logged_output_text }}</dd><dt>Now</dt><dd>{{ r.output_text }}</dd></dl></details>
+{% endfor %}{% if not r.identical %}<details class="both" data-key="both"><summary>Show both</summary><dl class="kv"><dt>As logged</dt><dd>{{ r.logged_output_text | controls }}</dd><dt>Now</dt><dd>{{ r.output_text | controls }}</dd></dl></details>
 {% endif %}{% endif %}<p class="refused" role="alert" hidden></p>
 <p class="d2"><a data-docs="guides.md#replay-a-call" target="_blank" rel="noopener noreferrer">How replay works, in the guide</a></p>
 </details>

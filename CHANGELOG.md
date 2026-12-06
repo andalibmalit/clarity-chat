@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Fixed
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
+- The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
 
 ## [0.5.0] - 2026-12-05
 
