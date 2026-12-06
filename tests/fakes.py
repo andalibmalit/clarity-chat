@@ -103,9 +103,10 @@ class FakeBackend:
         self.stopped = False  # the server has exited: calls fail until the next start
         # On a tokenizer with a thinking format, each ID comes with its text as llama-server
         # sends it: a marker's text as written, and no text for these tokens (the ends of
-        # gpt-oss's and Gemma 4's replies; tests/contract.py names the live tests behind it).
+        # gpt-oss's, Gemma 4's, Qwen3's and OLMo 3's replies; tests/contract.py names the live
+        # tests behind it).
         self.textless = {"<|return|>", "<|call|>", "<|endoftext|>", "<turn|>", "<eos>"}
-        self.textless |= {"<|tool_response>"}
+        self.textless |= {"<|tool_response>", "<|im_end|>"}
         # The token an ended reply's IDs end with, by its text; None: the tokenizer's eos.
         self.end: str | None = None
         # True: as llama-server, an ID that leaves a character split sends nothing, and the

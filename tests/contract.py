@@ -38,6 +38,10 @@ FAKE_DIFFERS: Allowances = {}
 THINKING_LIVE = {
     "harmony": "-m gptoss: test_a_gptoss_reply_s_chunks_are_as_the_fake_sends_them",
     "gemma4": "-m gemma: test_a_gemma_reply_s_chunks_are_as_the_fake_sends_them",
+    "think_tags": (
+        "-m qwen: test_qwen3_with_thinking_on_splits_its_reply_at_its_tags; -m olmo: "
+        "test_olmo_3_think_s_reply_starts_in_reasoning_and_its_chunks_are_as_the_fake_sends"
+    ),
 }
 # No live test stands behind the fake's text for `<|constrain|>` (the marker as written, as
 # for gpt-oss's other markers): no gpt-oss reply seen so far held one.

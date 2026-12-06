@@ -1,16 +1,19 @@
 """A thinking model's reply, split by its token IDs into markers, reasoning, answer and other.
 
-Which format applies comes from the tokenizer's special tokens, not from a list of models:
-harmony (gpt-oss) when it has `<|start|>`, `<|channel|>`, `<|message|>`, `<|end|>` and
-`<|return|>`; gemma4 when it has `<|channel>` and `<channel|>`. The rule never fails: what it
-can't place is `other`. The words for each span come from the backend, not from here.
+Which format applies comes from the tokenizer, not from a list of models: harmony (gpt-oss)
+when its special tokens include `<|start|>`, `<|channel|>`, `<|message|>`, `<|end|>` and
+`<|return|>`; gemma4 when they include `<|channel>` and `<channel|>`; think_tags when neither
+`<think>` nor `</think>` is special and each is one token, or, call by call, when the prompt
+leaves a `<think>` block open (`call_format`). The rule never fails: what it can't place is
+`other`. The words for each span come from the backend, not from here.
 """
 
 from __future__ import annotations
 
+import bisect
 import itertools
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 MARKER, REASONING, ANSWER, OTHER = "marker", "reasoning", "answer", "other"
@@ -20,14 +23,18 @@ GEMMA = {"open": "<|channel>", "close": "<channel|>"}
 HARMONY_MORE = ("<|endoftext|>",)  # ends a gpt-oss reply on llama.cpp, as `<|return|>` does
 GEMMA_ENDS = ("<turn|>", "<eos>", "<|tool_response>")  # what ends a Gemma 4 reply
 THOUGHT = "thought\n"  # a Gemma block of reasoning starts with this label
+THINK_TAGS = "think_tags"
+OPEN, CLOSE = "<think>", "</think>"
+TAG_ENDS = ("<|im_end|>", "<|endoftext|>")  # end a Qwen3 or OLMo 3 reply, as the EOS does
 
 
 @dataclass(frozen=True)
 class Format:
-    name: str  # "harmony" or "gemma4"
-    ids: dict[str, int]  # each marker's ID, by the names above
+    name: str  # "harmony", "gemma4" or "think_tags"
+    ids: dict[str, int]  # each marker's ID, by the names above; think_tags: each tag's, if one
     ends: frozenset[int]  # end tokens beyond `ids`: markers, as the reply ends
     special: frozenset[int]  # every special token's ID
+    opened: bool = False  # think_tags: the prompt left a block open, so the reply starts in it
 
 
 def format_of(tokenizer: Any) -> Format | None:
@@ -44,13 +51,61 @@ def format_of(tokenizer: Any) -> Format | None:
             }
             found = frozenset(special[text] for text in ends if text in special)
             return Format(name, ids, found, frozenset(special.values()))
+    if tags(tokenizer) == "single":
+        ids = {"open": tokenizer.encode(OPEN)[0], "close": tokenizer.encode(CLOSE)[0]}
+        return _think_tags(tokenizer, ids)
     return None
+
+
+def tags(tokenizer: Any) -> str:
+    """How the tokenizer holds `<think>` and `</think>`: "special" when it marks either
+    special, "single" when each is one ordinary token, else "plain" (text over tokens)."""
+    control, encoded = control_ids(tokenizer), [tokenizer.encode(t) for t in (OPEN, CLOSE)]
+    if any(len(ids) == 1 and ids[0] in control for ids in encoded):
+        return "special"
+    return "single" if all(len(ids) == 1 for ids in encoded) else "plain"
+
+
+def _think_tags(tokenizer: Any, ids: dict[str, int], opened: bool = False) -> Format:
+    special = {t.content: i for i, t in tokenizer.tok.added_tokens_decoder.items() if t.special}
+    ends = {special[text] for text in TAG_ENDS if text in special}
+    if tokenizer.tok.eos_token_id is not None:
+        ends.add(tokenizer.tok.eos_token_id)
+    return Format(THINK_TAGS, ids, frozenset(ends), frozenset(control_ids(tokenizer)), opened)
+
+
+def call_format(tokenizer: Any, call: dict[str, Any]) -> Format | None:
+    """The format of this call's reply, in chat mode: the tokenizer's, and for think_tags
+    whether the prompt left a block open (`open_block`). Where the tags are plain text, the
+    format comes from the prompt alone: only a call whose prompt left a block open has one."""
+    fmt = format_of(tokenizer)
+    if fmt is not None:
+        opened = fmt.name == THINK_TAGS and open_block(call) is True
+        return replace(fmt, opened=opened) if opened else fmt
+    if tags(tokenizer) == "plain" and open_block(call) is True:
+        return _think_tags(tokenizer, {}, opened=True)
+    return None
+
+
+def not_split(tokenizer: Any, call: dict[str, Any]) -> bool:
+    """A chat call whose reply may be in a block its prompt opened, on plain-text tags,
+    where the messages couldn't be placed to tell: its reply stays whole, and is flagged."""
+    return format_of(tokenizer) is None and tags(tokenizer) == "plain" and open_block(call) is None
 
 
 def open_block(call: dict[str, Any]) -> bool | None:
     """Whether the text after the last message in this call's prompt holds a `<think>` with
-    no `</think>` after it; None where that can't be told."""
-    return False
+    no `</think>` after it, from the call's `prompt_text` and `message_spans`. Where the
+    messages couldn't be placed, False when the prompt has no `<think>` or its last is
+    closed, as then no block is open wherever the messages end; else None."""
+    text, spans = call.get("prompt_text") or "", call.get("message_spans")
+    if isinstance(spans, list):
+        ends = [s["chars"][1] for s in spans if s.get("kind") == "message"]
+        text = text[ends[-1] :] if ends else text
+        return OPEN in text and CLOSE not in text[text.rfind(OPEN) :]
+    if OPEN not in text or CLOSE in text[text.rfind(OPEN) :]:
+        return False
+    return None
 
 
 class Labeller:
@@ -201,6 +256,210 @@ class Stream:
         return [] if self.texts or not self.run else self._show(decoded(self.tokenizer, self.run))
 
 
+class Cutter:
+    """The think-tags pass, fed the reply's text as it arrives. At the reply's start, a
+    `<think>` and the newlines after it are a marker, then reasoning; else the reply starts
+    in reasoning if the prompt left a block open, or in the answer. In reasoning, the first
+    `</think>` and its newlines are a marker, then the answer. Any other tag, with its
+    newlines, is other. Text that could still become a tag waits. `feed` and `token` return
+    `(kind, text)` pairs in order; `finish` gives what waits."""
+
+    def __init__(self, opened: bool) -> None:
+        self.opened, self.where, self.held = opened, "start", ""
+
+    @property
+    def kind(self) -> str:
+        """The kind of the text now arriving."""
+        if self.where == "start":
+            return REASONING if self.opened else ANSWER
+        return OTHER if self.where == "ended" else self.where
+
+    def feed(self, text: str) -> list[tuple[str, str]]:
+        self.held += text
+        return self._cut(final=False)
+
+    def token(self, text: str, end: bool) -> list[tuple[str, str]]:
+        """A special token: an end token is a marker and ends the reply; another is other."""
+        out = self._cut(final=True)
+        if end:
+            self.where = "ended"
+        return [*out, (MARKER if end else OTHER, text)]
+
+    def finish(self) -> list[tuple[str, str]]:
+        return self._cut(final=True)
+
+    def _cut(self, final: bool) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        while self.held:
+            held = self.held
+            if self.where == "ended":
+                out.append((OTHER, held))
+                self.held = ""
+            elif self.where == "start":
+                if not final and len(held) < len(OPEN) and OPEN.startswith(held):
+                    break
+                if not held.startswith(OPEN):
+                    self.where = self.kind
+                    continue
+                end = _newlines(held, len(OPEN), final)
+                if end is None:
+                    break
+                out.append((MARKER, held[:end]))
+                self.held, self.where = held[end:], REASONING
+            else:
+                at = [i for i in (held.find(OPEN), held.find(CLOSE)) if i >= 0]
+                if not at:
+                    keep = 0 if final else _could_start_a_tag(held)
+                    out.append((self.where, held[: len(held) - keep]))
+                    self.held = held[len(held) - keep :]
+                    break
+                i = min(at)
+                tag = CLOSE if held.startswith(CLOSE, i) else OPEN
+                end = _newlines(held, i + len(tag), final)
+                out.append((self.where, held[:i]))
+                if end is None:
+                    self.held = held[i:]
+                    break
+                closes = self.where == REASONING and tag == CLOSE
+                out.append((MARKER if closes else OTHER, held[i:end]))
+                self.held, self.where = held[end:], ANSWER if closes else self.where
+        return [(kind, text) for kind, text in out if text]
+
+
+def _newlines(text: str, start: int, final: bool) -> int | None:
+    """Where the newlines after a tag end; None while they could go on."""
+    end = len(text) - len(text[start:].lstrip("\n"))
+    return None if end == len(text) and not final else end
+
+
+def _could_start_a_tag(text: str) -> int:
+    """The length of the longest end of `text` that a tag could start with."""
+    for n in range(min(len(text), len(CLOSE) - 1), 0, -1):
+        if OPEN.startswith(text[-n:]) or CLOSE.startswith(text[-n:]):
+            return n
+    return 0
+
+
+WINDOW = 16  # IDs of context a decoded piece is cut from: more than a character's bytes
+
+
+def piece(fmt: Format, tokenizer: Any, ids: list[int], i: int, sent: str | None) -> str:
+    """ID `i`'s text, for the think-tags pass: `sent` as the backend sent it, or None to
+    decode the characters it adds to the IDs before it, a character it leaves unfinished
+    held back (the caller adds it once the reply ends, `tail`). A tag token is its tag, and
+    a special token its text, whatever the backend sent."""
+    token = ids[i]
+    if token in fmt.special:
+        return tokenizer.decode([token])
+    if token == fmt.ids.get("open") or token == fmt.ids.get("close"):
+        return OPEN if token == fmt.ids["open"] else CLOSE
+    if sent is not None:
+        return sent
+    start = max(0, i - WINDOW)
+    before = decoded(tokenizer, ids[start:i]).rstrip("\ufffd")
+    return decoded(tokenizer, ids[start : i + 1]).rstrip("\ufffd")[len(before) :]
+
+
+def tail(fmt: Format, tokenizer: Any, ids: list[int]) -> str:
+    """The decoded reply's last, unfinished character, which `piece` held back."""
+    if not ids or ids[-1] in fmt.special:
+        return ""
+    text = decoded(tokenizer, ids[max(0, len(ids) - 1 - WINDOW) :])
+    return text[len(text.rstrip("\ufffd")) :]
+
+
+def pieces(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[str]:
+    """Each ID's text, as `piece` gives it: the last one whole."""
+    out = [piece(fmt, tokenizer, ids, i, texts[i] if texts else None) for i in range(len(ids))]
+    if out and not texts:
+        out[-1] += tail(fmt, tokenizer, ids)
+    return out
+
+
+def cut(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[dict[str, Any]]:
+    """A think-tags reply's spans, cut by character: each run of one kind's text, with the
+    IDs it holds. An ID whose characters fall in more than one run goes to the first marker
+    or other run among them, so the reasoning's and the answer's IDs are their own; an ID
+    with no text goes with the next. A run can hold no ID."""
+    texts_of = pieces(fmt, tokenizer, ids, texts)
+    cutter, runs = Cutter(fmt.opened), []  # each [kind, text]
+    for token, text in zip(ids, texts_of, strict=True):
+        pairs = cutter.token(text, token in fmt.ends) if token in fmt.special else cutter.feed(text)
+        for kind, chars in pairs:
+            if runs and runs[-1][0] == kind:
+                runs[-1][1] += chars
+            else:
+                runs.append([kind, chars])
+    for kind, chars in cutter.finish():
+        if runs and runs[-1][0] == kind:
+            runs[-1][1] += chars
+        else:
+            runs.append([kind, chars])
+    if ids and not runs:
+        runs.append([cutter.kind, ""])
+    ends = list(itertools.accumulate(len(text) for _, text in runs))
+    owner: list[int | None] = []  # each ID's run
+    at = 0
+    for text in texts_of:
+        first = bisect.bisect_right(ends, at)
+        last = bisect.bisect_left(ends, at + len(text)) if text else first
+        overlap = range(first, min(last, len(runs) - 1) + 1)
+        named = [r for r in overlap if runs[r][0] in (MARKER, OTHER)]
+        owner.append((named or list(overlap))[0] if text else None)
+        at += len(text)
+    for i in range(len(owner) - 1, -1, -1):  # an ID with no text: the next one's run
+        if owner[i] is None:
+            owner[i] = owner[i + 1] if i + 1 < len(owner) else len(runs) - 1
+    out, start = [], 0
+    for r, (kind, text) in enumerate(runs):
+        end = start + sum(1 for o in owner if o == r)
+        out.append({"kind": kind, "tokens": [start, end], "text": text})
+        start = end
+    return out
+
+
+class TagStream:
+    """A think-tags reply's reasoning and answer as they arrive, as `Stream` gives them for
+    the other formats: the same pieces and the same pass as `cut`, so joined by part they
+    are what `parts` gives its spans."""
+
+    def __init__(self, fmt: Format, tokenizer: Any, texts: bool) -> None:
+        self.fmt, self.tokenizer, self.texts = fmt, tokenizer, texts
+        self.cutter = Cutter(fmt.opened)
+        self.ids: list[int] = []
+        self.lead = ""  # text that came before any ID
+        self.fixed = False  # the last ID's text is its tag's or its special token's
+
+    def feed(self, text: str, ids: list[int]) -> list[tuple[str, str]]:
+        if not ids:  # text with no ID: the last ID's, as the backend's texts have it
+            if not self.texts or self.fixed:
+                return []
+            if not self.ids:
+                self.lead += text
+                return []
+            return self._show(self.cutter.feed(text))
+        sent = [""] * (len(ids) - 1) + [self.lead + text]
+        self.lead, out = "", []
+        for token, given in zip(ids, sent, strict=True):
+            self.ids.append(token)
+            i = len(self.ids) - 1
+            text_of = piece(self.fmt, self.tokenizer, self.ids, i, given if self.texts else None)
+            self.fixed = token in self.fmt.special or token in self.fmt.ids.values()
+            if token in self.fmt.special:
+                out += self._show(self.cutter.token(text_of, token in self.fmt.ends))
+            else:
+                out += self._show(self.cutter.feed(text_of))
+        return out
+
+    def finish(self) -> list[tuple[str, str]]:
+        rest = "" if self.texts else tail(self.fmt, self.tokenizer, self.ids)
+        return self._show([*self.cutter.feed(rest), *self.cutter.finish()])
+
+    @staticmethod
+    def _show(pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        return [(kind, text) for kind, text in pairs if kind in (REASONING, ANSWER)]
+
+
 def spans(labels: list[str]) -> list[dict[str, Any]]:
     """Runs of one label: each `{"kind", "tokens": [start, end]}`, half-open, covering every
     ID once, in order."""
@@ -216,7 +475,10 @@ def spans(labels: list[str]) -> list[dict[str, Any]]:
 def split(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[dict[str, Any]]:
     """The reply's spans, each with its `text`: a marker's IDs decoded with special tokens
     shown; another span's text as the backend sent it beside its IDs (`texts`, one per ID),
-    or decoded without special tokens when the backend sent none."""
+    or decoded without special tokens when the backend sent none. A think-tags reply is
+    cut by character instead (`cut`)."""
+    if fmt.name == THINK_TAGS:
+        return cut(fmt, tokenizer, ids, texts)
     out = spans(labels(fmt, tokenizer.decode, ids))
     for span in out:
         part = slice(*span["tokens"])

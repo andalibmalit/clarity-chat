@@ -16,7 +16,13 @@ from clarity_chat.session import Session
 from tests.test_hf import checks_ok, make_and_steer, steered
 from tests.test_live import steering_project
 from tests.test_llama import copy, need
-from tests.thinking_live import memory
+from tests.thinking_live import (
+    as_streamed_and_as_the_fake_sends,
+    check_split,
+    memory,
+    record_chunks,
+    say,
+)
 
 pytestmark = pytest.mark.qwen
 
@@ -24,6 +30,7 @@ REPO = Path(__file__).resolve().parents[1]
 INSTRUCT, BASE = "qwen3-8b", "qwen3-8b-base"
 THINK, END_THINK = 151667, 151668  # <think> and </think>, one token each in Qwen3's vocabulary
 MESSAGE = "Describe a quiet harbour in two sentences."  # made-up, like every message here
+THINKING_MESSAGE = "If three pencils cost 45 cents, how much do eleven pencils cost?"
 PROFILES = {  # each model's Transformers profile and its llama.cpp twin
     INSTRUCT: ("qwen3-8b", "qwen3-8b-llamacpp"),
     BASE: ("qwen3-8b-base", "qwen3-8b-base-llamacpp"),
@@ -150,3 +157,36 @@ def test_a_vector_made_on_transformers_steers_both_backends(tmp_path, capsys):
     finally:
         other.close()
     assert replayed["identical"], replayed
+
+
+@pytest.mark.parametrize("backend", ["llama.cpp", "transformers"])
+def test_qwen3_with_thinking_on_splits_its_reply_at_its_tags(tmp_path, capsys, backend):
+    """With thinking on, the reply opens its own block: `<think>` and its newline, then the
+    reasoning, then `</think>` and its newlines, then the answer. The parts the session
+    streamed are the turn's, and nothing is flagged."""
+    need(INSTRUCT, backend)
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    name = PROFILES[INSTRUCT][0 if backend == "transformers" else 1]
+    try:
+        on = "{ enable_thinking = true }"
+        session.new_conversation(
+            copy(tmp_path, name, backend, template_kwargs=on, max_tokens="2048")
+        )
+        chunks = record_chunks(session) if backend == "llama.cpp" else []
+        reply = say(session, chunks, THINKING_MESSAGE)
+        printed(session, capsys)
+    finally:
+        session.close()
+    assert reply.record["thinking_format"] == "think_tags"
+    assert check_split(reply, THINK), "the reply didn't reason"
+    ids, spans = reply.record["output_ids"], reply.record["output_spans"]
+    assert spans[0]["kind"] == "marker" and ids[slice(*spans[0]["tokens"])][0] == THINK
+    closing = next(s for s in spans[2:] if s["kind"] == "marker")
+    assert closing["text"].startswith("</think>")
+    assert ids[closing["tokens"][0]] == END_THINK
+    if backend == "llama.cpp":
+        streamed, fake = as_streamed_and_as_the_fake_sends(session, reply)
+        sent = dict(zip(*streamed, strict=True))
+        assert sent[THINK] == "<think>" and sent[END_THINK] == "</think>"
+        assert streamed[1][-1] == "", (streamed[0][-1], streamed[1][-1])
+        assert streamed == fake

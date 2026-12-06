@@ -171,19 +171,21 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def reply_format(tokenizer: Tokenizer, chat: bool) -> thinking.Format | None:
-    """The reply's thinking format: the tokenizer's, in chat mode only. A text-mode reply
+def reply_format(tokenizer: Tokenizer, chat: bool, call: dict[str, Any]) -> thinking.Format | None:
+    """The reply's thinking format, in chat mode only: the tokenizer's, and for think tags
+    whether this call's prompt left a block open (`thinking.call_format`). A text-mode reply
     continues the document, so it stays whole, and the control-token check flags markers."""
-    return thinking.format_of(tokenizer) if chat else None
+    return thinking.call_format(tokenizer, call) if chat else None
 
 
 def streamer(
-    on_text: OnText, tokenizer: Tokenizer, backend: Backend, chat: bool
+    on_text: OnText, tokenizer: Tokenizer, backend: Backend, chat: bool, call: dict[str, Any]
 ) -> tuple[Callable[[str, list[int]], None], Callable[[], None]]:
     """What the backend streams to, and what to call when it's done: with a thinking format
     (`reply_format`), each piece goes to `on_text` by its IDs' part (`thinking.Stream`)."""
-    fmt = reply_format(tokenizer, chat)
-    stream = thinking.Stream(fmt, tokenizer, backend.texts_by_id) if fmt else None
+    fmt = reply_format(tokenizer, chat, call)
+    kind = thinking.TagStream if fmt and fmt.name == thinking.THINK_TAGS else thinking.Stream
+    stream = kind(fmt, tokenizer, backend.texts_by_id) if fmt else None
 
     def show(pairs: Iterable[tuple[str | None, str]]) -> None:
         for part, text in pairs:
@@ -1456,7 +1458,7 @@ class Session:
             "text": new.text,
             "extracted_sha256": doc.extracted_sha256,
             "empty_units": doc.empty_units,
-            **scan(new.text, self.tokenizer.special_tokens_in),
+            **scan(new.text, self.tokenizer.flagged_in),
             "tokens": result.tokens,
         }
         conversation.pending.append(record)
@@ -1561,7 +1563,7 @@ class Session:
             "tokens_new_chat": new_chat and new_chat.tokens,
             "left_new_chat": new_chat and new_chat.left,
             "already_in_chat": self.already_in_chat(doc.sha256),
-            **scan(doc.text, self.tokenizer.special_tokens_in),
+            **scan(doc.text, self.tokenizer.flagged_in),
             "framing": framing,
             "framing_origin": framing_of(profile)[1],
             # The sheet's excerpt sentence follows the profile's setting, not one range's
@@ -2136,7 +2138,7 @@ class Session:
         prompt = build_prompt(tokenizer, conversation.profile, turns, template_tokenizer, reasoning)
         for i, t in enumerate(path):  # control tokens in an attachment: name it
             found = [
-                {"index": n, "name": a["name"], "tokens": tokenizer.special_tokens_in(a["text"])}
+                {"index": n, "name": a["name"], "tokens": tokenizer.flagged_in(a["text"])}
                 for n, a in enumerate(t.attachments)
             ]
             found = [f for f in found if f["tokens"]]
@@ -2256,7 +2258,7 @@ class Session:
             if refused is not None:
                 raise refused
             self._control_tokens_in_found(user_turn)
-            new_message = self.tokenizer.special_tokens_in(user_turn.text)
+            new_message = self.tokenizer.flagged_in(user_turn.text)
             if new_message:
                 warnings.append(
                     f"Your message contains {new_message}: the tokenizer reads these as control "
@@ -2297,7 +2299,11 @@ class Session:
                 )
             else:
                 chat = profile.mode == "chat"  # text mode: the reply stays whole
-                pieces = streamer(on_text, self.tokenizer, self.backend, chat) if on_text else None
+                pieces = (
+                    streamer(on_text, self.tokenizer, self.backend, chat, record)
+                    if on_text
+                    else None
+                )
                 result = self.backend.complete(
                     prompt.ids,
                     values,
@@ -2384,11 +2390,13 @@ class Session:
         record: dict[str, Any],
         chat: bool,
         tokenizer: Tokenizer | None = None,
+        call: dict[str, Any] | None = None,
     ) -> tuple[str, str | None]:
         """Checks that need the tokenizer: the server's decoding of the prompt, and whether
         the text matches the output IDs. On a model with a thinking format, the reply is
-        split first, and its answer and reasoning (or None) returned; else its text."""
-        tokenizer = tokenizer or self.tokenizer
+        split first, and its answer and reasoning (or None) returned; else its text. `call`:
+        the call whose prompt is checked for an open think block; by default, `record`."""
+        tokenizer, call = tokenizer or self.tokenizer, call if call is not None else record
         assert tokenizer is not None
         flags, checks = record["flags"], record["checks"]
         if server_prompt is not None:
@@ -2398,12 +2406,14 @@ class Session:
             if not ok:
                 checks["prompt_echo"].update(server=server_prompt, client=expected)
                 flags.append("check_failed:prompt_echo")
-        fmt, ids = reply_format(tokenizer, chat), result.token_ids
+        fmt, ids = reply_format(tokenizer, chat, call), result.token_ids
         if fmt is None:
             answer, reasoning, spans = result.text, None, []
             end = ids[-1:] if result.stop_type == "eos" else []  # the end token isn't one
             if thinking.control_ids(tokenizer) & set(ids[: len(ids) - len(end)]):
                 flags.append("control_tokens_in_output")
+            if chat and thinking.not_split(tokenizer, call):
+                flags.append("reply_not_split")
         else:
             spans = thinking.split(fmt, tokenizer, ids, result.token_texts)
             answer, reasoning = thinking.parts(spans)
@@ -2412,13 +2422,20 @@ class Session:
                 flags.append("unplaced_output")
         if not answer.strip():
             flags.append("empty_reply")
+        compared = result.stop_type in ("eos", "limit") and "incomplete_output_ids" not in flags
         if result.stop_type in ("eos", "limit") and fmt is None:
             decoded = thinking.decoded(tokenizer, ids)
             if decoded != result.text:
                 # e.g. text llama-server held back as a possible stop string when the limit hit
                 flags.append("text_differs_from_ids")
                 record["decoded_output_text"] = decoded
-        elif result.stop_type in ("eos", "limit") and "incomplete_output_ids" not in flags:
+        elif compared and fmt is not None and fmt.name == thinking.THINK_TAGS:
+            # Its spans are cut by character, so the reply's text is compared whole.
+            decoded = tokenizer.decode(ids)
+            if decoded != "".join(span["text"] for span in spans):
+                flags.append("text_differs_from_ids")
+                record["decoded_output_text"] = decoded
+        elif compared:
             # Span by span: a marker's text and an `other` span's are the backend's own
             # rendering of special tokens, so only reasoning and the answer are compared.
             words = (thinking.REASONING, thinking.ANSWER)
@@ -2552,7 +2569,7 @@ class Session:
             raise ConfigError("Replay stopped: nothing was compared or logged.")
         fields, server_prompt = result_fields(result)
         chat = (call.get("bos") or {}).get("mode") == "chat"  # a missing one reads as text
-        self._check_output(call["prompt_ids"], result, server_prompt, fields, chat, tokenizer)
+        self._check_output(call["prompt_ids"], result, server_prompt, fields, chat, tokenizer, call)
         now_server = self.backend.server_record
         logged_facts = facts_from_call(call, server)
         now_facts = self._facts_now(model, entry)

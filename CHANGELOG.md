@@ -12,6 +12,7 @@ Two headings are Clarity's own, used when they apply:
 - Qwen3 8B and Qwen3 8B Base, on Transformers and on llama.cpp, with thinking off. Steering runs on them. Their llama.cpp profiles, and `olmo-3-7b-think-llamacpp`, list the samplers in Transformers' order, so each pair applies the same samplers in the same order; the older `-transformers` twins sample differently from their llama.cpp profiles where temperature is above 0 and isn't 1, as the reference now says.
 - OLMo 3 7B Think, on Transformers (`olmo-3-7b-think`) and on llama.cpp (`olmo-3-7b-think-llamacpp`). It reasons before every answer, so its profiles allow 12,288 tokens a reply, in a 16,384-token context.
 - Transformers profiles with the official weights for OLMo 3 7B, Llama 3.1 8B and Gemma 4 E4B with thinking on. One click can now steer `1a-stock`, `1b-blank`, `llama-3.1-8b-chat` and `gemma-4-e4b-think`; if a profile of your own reads the same prompt as one of the new ones, one click names both and asks you to move yours.
+- Replies from models that reason between `<think>` and `</think>` are split into reasoning and answer, as gpt-oss's and Gemma 4's are: OLMo 3 Think's, and Qwen3's with thinking on. Their tags aren't special tokens, so the reply is cut in its text, at the tags, and its call record's `thinking_format` is `think_tags`. A new flag, `reply_not_split`, says when a prompt's messages couldn't be placed, so a reply couldn't be split. Where each tag is one token, as on Qwen3, a tag in your text is flagged as control-token text is.
 - `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it. It counts only the files Transformers loads, so a repository that ships its weights both sharded and consolidated isn't counted twice.
 - `/profiles` groups profiles by model and says each one's checkpoint, weights, thinking setting and size. `shortlist.toml` names the shipped models it leads with and why, and the date NDIF last listed each as a model it serves, loaded or not, with Clarity's pinned commit at the repository's head, so NDIF's tokenizer files are Clarity's (every shipped model but Gemma 4 E4B, on 2026-12-06); a missing or broken one stops every list of profiles with one error. In a terminal chat, it says once what a model's profiles share, gives this computer's memory as it's sold and in the GB the sizes use, and marks a profile larger than that memory.
 
@@ -27,6 +28,9 @@ Two headings are Clarity's own, used when they apply:
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
 - Starting a new chat, or opening another, with Details open closes it. It stayed on the earlier chat's call, under "isn't a call in this conversation".
 - On a narrow screen, such as a phone's, Appearance's theme names fit their cards: "High contrast" and "Notebook" ran past them.
+
+### Output may change
+- A chat profile on a model you added whose tokenizer has `<think>` and `</think>` as single tokens that aren't marked special, or whose prompt ends inside an open `<think>` block, gets its replies split from this release on. Its call records gain `thinking_format` and `output_spans`, a reply's turn holds the answer alone, and its next prompt changes where its chat template used to carry the reasoning along. A text-mode profile is not split.
 
 ## [0.5.0] - 2026-12-05
 

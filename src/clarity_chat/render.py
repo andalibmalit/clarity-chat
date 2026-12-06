@@ -142,6 +142,20 @@ class Tokenizer:
     def special_tokens_in(self, text: str) -> list[str]:
         return [t for t in self.special_token_texts if t in text]
 
+    @cached_property
+    def flagged_texts(self) -> list[str]:
+        """Texts that read as control in your text: the special tokens, and the think tags
+        where each is one token, as the reply's split then reads them."""
+        from clarity_chat import thinking
+
+        fmt = thinking.format_of(self)
+        tags = [thinking.OPEN, thinking.CLOSE] if fmt and fmt.name == thinking.THINK_TAGS else []
+        return [*self.special_token_texts, *tags]
+
+    def flagged_in(self, text: str) -> list[str]:
+        """The texts in `text` that read as control (`flagged_texts`)."""
+        return [t for t in self.flagged_texts if t in text]
+
     def probe_adds_bos(self) -> bool:
         """Does the tokenizer itself put BOS first when asked to add special tokens?"""
         _, bos_id = self.bos
@@ -415,7 +429,7 @@ def special_in_content(
         pieces += [(f"turn {i + 1} (reasoning)", r) for i, r in enumerate(reasoning) if r]
     found = []
     for where, text in pieces:
-        tokens = tokenizer.special_tokens_in(text)
+        tokens = tokenizer.flagged_in(text)
         if tokens:
             found.append({"in": where, "tokens": tokens})
     return found

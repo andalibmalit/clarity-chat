@@ -591,7 +591,9 @@ def test_a_character_split_across_tokens_at_a_tag_reads_whole(
     backend.split_characters = sent == "ids, characters whole"
     call, events = said(session, "Hello")
     assert turn_of(session) == ("élan.", "Made-up café")
-    assert call["flags"] == []
+    # The ID the whole character's chunk leaves out is missing, as on llama-server.
+    missing = ["incomplete_output_ids"] if sent == "ids, characters whole" else []
+    assert call["flags"] == missing
     streamed_as_turned(session, events)
 
 

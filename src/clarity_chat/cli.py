@@ -657,6 +657,10 @@ FLAG_WARNINGS = {  # a reply's flags in words, page and terminal, checked agains
     "special_tokens_in_content": "! text read as a control token",
     "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
     "text_differs_from_ids": "! the text differs from its token IDs",
+    "reply_not_split": (
+        "! Clarity couldn't tell where this prompt's messages end, so this reply isn't split "
+        "into reasoning and answer."
+    ),
 }
 FLAG_DETAILS = {  # the page links each to Details, which shows the reply as written
     "unplaced_output": "! part of this reply is neither reasoning nor answer",

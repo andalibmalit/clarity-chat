@@ -1,5 +1,6 @@
-"""Helpers for the live tiers of the models with a thinking format: gpt-oss (`-m gptoss`)
-and Gemma 4 with thinking on (`-m gemma`, and `-m hf -k gemma`)."""
+"""Helpers for the live tiers of the models with a thinking format: gpt-oss (`-m gptoss`),
+Gemma 4 with thinking on (`-m gemma`, and `-m hf -k gemma`), Qwen3 with thinking on
+(`-m qwen`) and OLMo 3 Think (`-m olmo`)."""
 
 from __future__ import annotations
 
@@ -94,7 +95,7 @@ def as_streamed_and_as_the_fake_sends(
         texts += [""] * (len(new) - 1) + [text]
     assert ids == reply.record["output_ids"]
     fake = FakeBackend([], tokenizer=session.tokenizer)
-    fake.split_characters = True
+    fake.split_characters = fake.by_id = True  # by_id: plain think tags have no format
     return (ids, texts), fake._pieces(ids)
 
 

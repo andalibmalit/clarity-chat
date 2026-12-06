@@ -20,6 +20,8 @@ INSTRUCT, BASE = "olmo-3-7b-instruct", "olmo-3-7b-base"
 # template ends the last assistant message with eos_token, <|endoftext|> (100257), and the
 # model does the same: both are its declared end tokens.
 END_TOKENS = {100265, 100257}
+THINK, THINK_PROFILE = "olmo-3-7b-think", "olmo-3-7b-think-llamacpp"
+CLOSING = [524, 27963, 1363]  # `</`, `think`, `>` and two newlines: OLMo 3's closing tag
 
 pytestmark = pytest.mark.olmo
 
@@ -279,3 +281,36 @@ def test_each_olmo_3_transformers_profile_repeats_and_replays(session, tmp_path,
         pytest.skip(str(e))
     record = repeats_and_replays(tmp_path, name, "Describe a quiet harbour in two sentences.")
     assert record["backend"]["backend"] == "transformers"
+
+
+def test_olmo_3_think_s_reply_starts_in_reasoning_and_its_chunks_are_as_the_fake_sends(
+    session, tmp_path
+):
+    """Its prompt ends inside an open `<think>`, so the reply starts in its reasoning. The
+    closing tag comes as `</`, `think` and `>` with the newlines after it, all three the
+    marker, and the answer starts at the next token. The parts the session streamed are the
+    turn's, and each ID's text is as the fake sends it."""
+    from tests.thinking_live import as_streamed_and_as_the_fake_sends, record_chunks, say
+
+    try:
+        check_weights_quick(REPO, lock_entry(REPO, load_models(REPO)[THINK]))
+    except ConfigError as e:
+        pytest.skip(str(e))
+    session.new_conversation(THINK_PROFILE)
+    chunks = record_chunks(session)
+    session.set_setting("max_tokens", "4096")
+    reply = say(session, chunks, "If three pencils cost 45 cents, how much do eleven cost?")
+    record = reply.record
+    assert record["prompt_text"].endswith("<think>")
+    assert record["flags"] == [], record["flags"]
+    assert record["thinking_format"] == "think_tags"
+    assert reply.reasoning and reply.reasoning.strip() and reply.answer.strip()
+    kinds = [s["kind"] for s in record["output_spans"]]
+    assert kinds[:3] == ["reasoning", "marker", "answer"], kinds
+    ids, marker = record["output_ids"], record["output_spans"][1]
+    assert ids[slice(*marker["tokens"])] == CLOSING, ids[slice(*marker["tokens"])]
+    assert marker["text"] == "</think>\n\n"
+    assert reply.parts.get("reasoning") == reply.reasoning
+    assert reply.parts.get("answer", "") == reply.answer
+    streamed, fake = as_streamed_and_as_the_fake_sends(session, reply)
+    assert streamed == fake

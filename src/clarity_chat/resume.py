@@ -20,7 +20,7 @@ from clarity_chat.profiles import (
 )
 from clarity_chat.render import NOT_PINNED
 
-FORMATS = ("harmony", "gemma4")  # the thinking formats Clarity writes
+FORMATS = ("harmony", "gemma4", "think_tags")  # the thinking formats Clarity writes
 KINDS = (thinking.MARKER, thinking.REASONING, thinking.ANSWER, thinking.OTHER)
 
 
