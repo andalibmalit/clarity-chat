@@ -69,14 +69,14 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
             return ConfigError(f"{where}: {problem}")
 
         if not isinstance(family, str) or not family:
-            raise refuse("family is a string.")
+            raise refuse("family is a short ID, not blank.")
         if family in families:
             raise refuse(f'family "{family}" is listed twice.')
         families.add(family)
         if extra := set(table) - MODEL_KEYS:
             raise refuse(f"unknown key {min(extra)!r} in a [[models]] table.")
-        if not isinstance(table.get("name"), str) or not table["name"]:
-            raise refuse("name is a string.")
+        if not is_text(table.get("name")):
+            raise refuse("name is a line of text, not blank.")
         if "why" in table and not is_text(table["why"]):
             raise refuse("why is a line of text, not blank.")
         if not isinstance(table.get("test", False), bool):

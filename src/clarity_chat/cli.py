@@ -544,10 +544,7 @@ def memory_line(memory: int | None) -> str:
     (binary GB, as Apple and setup give it), then the decimal figure the sizes use, so a
     16.1 GB row beside "16 GB" isn't read as wrongly unmarked."""
     if memory is None:
-        return (
-            "Clarity can't read this computer's memory, so no row is marked, and any row can "
-            "be refused when it starts."
-        )
+        return "Clarity can't read this computer's memory, so no row is marked."
     sold = memory / 1024**3
     words = f"{sold:.0f}" if sold.is_integer() else f"{sold:.1f}"
     return (

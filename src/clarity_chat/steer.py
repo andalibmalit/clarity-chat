@@ -528,11 +528,13 @@ class Gathered(NamedTuple):
     """The setup lines, which the first checks refuse with, and the page can show before a
     click: torch and the maker's weights as a one-time setup, then the maker's weights if
     they're larger than the GPU can use, then any drafter or target not fetched. Empty when
-    nothing is missing."""
+    nothing is missing. `refused` says the first line is that refusal, which no setup
+    clears."""
 
     missing: list[str]
     maker_weights: Path | None
     target_weights: Path | None
+    refused: bool = False
 
 
 def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) -> Gathered:
@@ -575,7 +577,7 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
         refusal = memory_refusal(maker.model, weight_size(session.root, maker.model))
     # A refusal replaces the setup: torch is installed, so it would only fetch the weights.
     missing = [refusal, *problems] if refusal else [*setup, *problems]
-    return Gathered(missing, maker_weights, target_weights)
+    return Gathered(missing, maker_weights, target_weights, refused=bool(refusal))
 
 
 def matched(maker: Profile, maker_weights: Path, target: Profile, target_weights: Path) -> dict:

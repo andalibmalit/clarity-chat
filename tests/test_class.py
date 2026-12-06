@@ -530,6 +530,9 @@ TERMINAL_ONLY = {
     " isn't set in this chat. Usage: /set NAME VALUE": "the page resets only a changed row",
     "Setup needs the cmake in its own environment. Run it as: uv run --group setup clarity "
     "setup": "only `clarity setup` raises it, and setup has no page (v0.4.2)",
+    " Run clarity setup without --steering to set up the chat.": (
+        "only `clarity setup --steering` raises it, and setup has no page"
+    ),
     "Export for Inspect needs the inspect extra: run uv sync --extra inspect (add --extra hf "
     "if you use the Transformers backend), then try again.": (
         "a setup step outside Clarity, as the torch sentence is; the page has no Inspect "

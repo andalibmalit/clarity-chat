@@ -287,13 +287,14 @@ class Setup:
 
     def refuse_if_too_large(self, model: ModelEntry) -> None:
         """Refuse weights larger than Metal's recommended maximum before they're fetched,
-        as one click would refuse to load them. The check needs torch: it runs before the
-        question when torch is installed, else after the torch step."""
+        as one click would refuse to load them, and say the chat can be set up alone. The
+        check needs torch: it runs before the question when torch is installed, else after
+        the torch step."""
         from clarity_chat.backends.transformers_hf import memory_refusal
         from clarity_chat.models import weight_size
 
         if refusal := memory_refusal(model.name, weight_size(self.root, model.name)):
-            raise ConfigError(refusal)
+            raise ConfigError(f"{refusal} Run clarity setup without --steering to set up the chat.")
 
     def fetch_or_done(self, model: ModelEntry, to_fetch: list[ModelEntry]) -> None:
         if model in to_fetch:
