@@ -117,3 +117,24 @@ def test_the_template_leaves_an_earlier_reply_s_reasoning_out():
     )
     assert "<|im_start|>assistant\nThe Nile.<|im_end|>" in text
     assert "Pick a long one." not in text
+
+
+def test_each_message_of_a_two_turn_chat_has_its_span(tmp_path):
+    """The prompt is cut into messages on this template with thinking off, an earlier
+    reply's dropped reasoning included, so a call's spans aren't unavailable."""
+    from clarity_chat.render import build_prompt, message_spans
+    from tests.conftest import build_tokenizer
+
+    template = (FIXTURES / "qwen3-8b" / "chat_template.jinja").read_text(encoding="utf-8")
+    special = ("<|im_start|>", "<|im_end|>", "<|endoftext|>", "<think>", "</think>")
+    tokenizer = build_tokenizer(tmp_path, None, False, template, special, "<|im_end|>")
+    profile = shipped_profile(INSTRUCT)
+    turns = [("user", "Name a river."), ("assistant", "The Nile."), ("user", "Another?")]
+    reasoning = [None, "Pick a long one.", None]
+    prompt = build_prompt(tokenizer, profile, turns, reasoning=reasoning)
+    assert "Pick a long one." not in prompt.text
+    ids = ["turn-0", "turn-1", "turn-2"]
+    spans = message_spans(tokenizer, profile, turns, ids, prompt, reasoning=reasoning)
+    assert isinstance(spans, list), spans
+    messages = [s for s in spans if s["kind"] == "message"]
+    assert [prompt.text[slice(*s["chars"])] for s in messages] == [t for _, t in turns]
