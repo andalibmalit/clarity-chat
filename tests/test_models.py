@@ -520,6 +520,22 @@ def test_a_convert_fetch_refuses_a_weight_file_the_shipped_lock_hashes_otherwise
     assert not (root / "local" / "models.lock").exists()  # nothing recorded
 
 
+def test_a_convert_fetch_refuses_a_weight_file_the_shipped_lock_doesn_t_name(
+    root, tmp_path, monkeypatch
+):
+    """Where the shipped entry hashes every file, the download loads those files alone: an
+    index changed to name another would load bytes nothing checked."""
+    ship(root, weight_files=[listed()[0]])
+    with pytest.raises(ConfigError) as refused:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, files=SHARDS)
+    assert str(refused.value) == (
+        f"test/embedder at 3123456789ab would load {SHARD_1}, {SHARD_2}, but models.lock "
+        f"lists {SHARD_1}. Not converted or recorded in local/models.lock."
+    )
+    assert not (root / "models" / "embedder").exists()  # nothing converted
+    assert not (root / "local" / "models.lock").exists()  # nothing recorded
+
+
 @pytest.mark.parametrize(
     "shipped",
     [
@@ -620,8 +636,23 @@ def test_verify_re_hashes_a_converted_model_s_weight_files(root):
         False,
         f"embedder: {SHARD_1} sha256 {sha256(b'54321')} != local/models.lock {sha256(b'12345')}",
     )
-    (folder / SHARD_1).unlink()
-    assert models.verify(root, "embedder") == (False, f"embedder: {folder / SHARD_1} is missing")
+    (folder / SHARD_1).unlink()  # the GGUF still verifies, and verify says so
+    assert models.verify(root, "embedder") == (
+        False,
+        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…), but its weight file "
+        f"{folder / SHARD_1} is missing",
+    )
+
+
+def test_verify_reports_a_hand_broken_list_of_weight_files_for_that_model_alone(root):
+    """A failure, said with the GGUF's result, not an error that stops every later model."""
+    converted(root, weight_files=[{"file": SHARD_1}])
+    assert models.verify(root, "embedder") == (
+        False,
+        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…), but local/models.lock's "
+        "entry for embedder has no usable list of its weight files (weight_files). "
+        f"{models.fetch_hint('embedder')}",
+    )
 
 
 def test_verify_takes_the_weight_files_hashes_from_the_shipped_lock_at_the_same_revision(root):
