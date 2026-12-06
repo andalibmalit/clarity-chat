@@ -317,12 +317,13 @@ def on_mps(root: Path, monkeypatch) -> None:
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
 
 
-def test_a_maker_too_large_for_the_gpu_is_refused_beside_its_fetch(
+def test_a_maker_too_large_for_the_gpu_is_refused_without_its_fetch(
     steering, chat_tokenizer, monkeypatch
 ):
     """With torch installed, one click checks the maker's weights against Metal's maximum
-    before they're fetched, from the lock's sizes, so nothing is downloaded to be refused."""
-    from clarity_chat.steer import setup_lines
+    before they're fetched, from the lock's sizes, so nothing is downloaded to be refused.
+    The refusal stands in for the fetch's lines: following them would download weights
+    that won't load."""
     from tests.test_transformers import too_large
 
     (steering / "models" / "tiny-hf" / "config.json").unlink()
@@ -345,7 +346,7 @@ def test_a_maker_too_large_for_the_gpu_is_refused_beside_its_fetch(
         said = refused(c, "brief drafter chat\nPlain.")
     finally:
         c.session.close()
-    assert said.splitlines() == [*setup_lines(steering, "tiny", True), too_large("tiny")]
+    assert said.splitlines() == [too_large("tiny")]
     assert listing(steering) == before and server.calls == []
 
 
