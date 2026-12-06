@@ -2515,6 +2515,18 @@ class Session:
             raise ConfigError(
                 f"Call {call_id} can't be replayed: its {e} isn't one Clarity writes."
             ) from None
+        bos = call.get("bos", {})  # a call logged before the record existed reads as text
+        unwritten = None
+        if not isinstance(bos, dict):
+            unwritten = "bos"
+        elif bos.get("mode") == "chat" and call["stop"] != []:
+            # Chat mode sends no stop strings: llama-server would hold text back on one,
+            # which the split of the reply doesn't undo.
+            unwritten = "stop"
+        if unwritten:
+            raise ConfigError(
+                f"Call {call_id} can't be replayed: its {unwritten} isn't one Clarity writes."
+            )
         name = call["model"]["name"]
         described = call.get("backend") or {}
         backend_name = described.get("backend", "llama.cpp")
@@ -2574,7 +2586,7 @@ class Session:
         if result.stop_type == "cancelled":
             raise ConfigError("Replay stopped: nothing was compared or logged.")
         fields, server_prompt = result_fields(result)
-        chat = (call.get("bos") or {}).get("mode") == "chat"  # a missing one reads as text
+        chat = bos.get("mode") == "chat"
         self._check_output(call["prompt_ids"], result, server_prompt, fields, chat, tokenizer, call)
         now_server = self.backend.server_record
         logged_facts = facts_from_call(call, server)
