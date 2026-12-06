@@ -549,13 +549,27 @@ WRONG = {
         "unknown key 'colour'. The file holds [[models]] tables only.",
     ),
     "models not tables": ("models = [1]\n", "", "the file holds [[models]] tables only."),
-    "no family": ('[[models]]\nname = "X"\n', "[[models]] table 1", "family is a string."),
+    "no family": (
+        '[[models]]\nname = "X"\n',
+        "[[models]] table 1",
+        "family is a short ID, not blank.",
+    ),
     "family not a string": (
         TABLE + ENTRY + '\n[[models]]\nfamily = 3\nname = "Y"\n',
         "[[models]] table 2",
-        "family is a string.",
+        "family is a short ID, not blank.",
     ),
-    "no name": ('[[models]]\nfamily = "x"\n', IN_X, "name is a string."),
+    "no name": ('[[models]]\nfamily = "x"\n', IN_X, "name is a line of text, not blank."),
+    "blank family": (
+        '[[models]]\nfamily = ""\nname = "X"\n',
+        "[[models]] table 1",
+        "family is a short ID, not blank.",
+    ),
+    "blank name": (
+        '[[models]]\nfamily = "x"\nname = " "\n',
+        IN_X,
+        "name is a line of text, not blank.",
+    ),
     "family twice": (
         TABLE + ENTRY + '\n[[models]]\nfamily = "x"\nname = "Y"\n',
         "[[models]] table 2",

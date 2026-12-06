@@ -223,7 +223,8 @@ def test_weights_too_large_for_the_gpu_are_refused_once_torch_is_there_and_befor
         said = str(e)
     assert said == (
         f"{OFFICIAL}'s weights are 16.0 GB, and Metal recommends at most 10.6 GB for this "
-        "Mac's GPU, so Clarity won't load them."
+        "Mac's GPU, so Clarity won't load them. Run clarity setup without --steering to set up "
+        "the chat."
     )
     assert fetch.names == []
     if torch_there:

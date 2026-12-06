@@ -191,8 +191,7 @@ def test_without_a_memory_figure_the_list_says_nothing_is_marked(frame):
     lines = format_profiles(result).splitlines()
     assert MARK not in "\n".join(lines)
     assert lines[-2:] == [
-        "Clarity can't read this computer's memory, so no row is marked, and any row can be "
-        "refused when it starts.",
+        "Clarity can't read this computer's memory, so no row is marked.",
         result["not_checked"],
     ]
 

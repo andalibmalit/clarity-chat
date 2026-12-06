@@ -720,6 +720,21 @@ def test_a_refusal_before_anything_runs_shows_as_steers_problem(steer_page, monk
     assert 'data-waits="Waits until what’s listed is set up."' in line
 
 
+def test_a_maker_too_large_for_this_mac_says_steer_can_t_make_it(steer_page, monkeypatch):
+    """Nothing listed can be set up to clear a refusal, so Steer doesn't wait for it."""
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+    from tests.test_steer_command import on_mps
+
+    client, root, _ = steer_page
+    on_mps(root, monkeypatch)
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    monkeypatch.setattr(transformers_hf, "memory_refusal", lambda name, size: "Made-up refusal.")
+    line = ready(steer_part(raw_view(client).text))
+    assert ">Made-up refusal.</p>" in line
+    assert 'data-waits="Clarity can’t make this vector on this Mac."' in line
+
+
 def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
     client, _, server = steer_page
     server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
