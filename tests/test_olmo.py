@@ -284,13 +284,14 @@ def test_each_olmo_3_transformers_profile_repeats_and_replays(session, tmp_path,
 
 
 def test_olmo_3_think_s_reply_starts_in_reasoning_and_its_chunks_are_as_the_fake_sends(
-    session, tmp_path
+    session, tmp_path, capsys
 ):
     """Its prompt ends inside an open `<think>`, so the reply starts in its reasoning. The
     closing tag comes as `</`, `think` and `>` with the newlines after it, all three the
     marker, and the answer starts at the next token. The parts the session streamed are the
-    turn's, and each ID's text is as the fake sends it."""
-    from tests.thinking_live import as_streamed_and_as_the_fake_sends, record_chunks, say
+    turn's, and each ID's text is as the fake sends it. It prints the memory its start took,
+    at the profile's context."""
+    from tests.thinking_live import as_streamed_and_as_the_fake_sends, memory, record_chunks, say
 
     try:
         check_weights_quick(REPO, lock_entry(REPO, load_models(REPO)[THINK]))
@@ -300,6 +301,12 @@ def test_olmo_3_think_s_reply_starts_in_reasoning_and_its_chunks_are_as_the_fake
     chunks = record_chunks(session)
     session.set_setting("max_tokens", "4096")
     reply = say(session, chunks, "If three pencils cost 45 cents, how much do eleven cost?")
+    conversation = session.conversation
+    assert conversation is not None
+    started = conversation.started_server
+    with capsys.disabled():
+        print(f"\n{THINK_PROFILE} at ctx_size {conversation.ctx_size.value:,}:")
+        print("\n".join(memory(started)) if started else "no start record: its server was running")
     record = reply.record
     assert record["prompt_text"].endswith("<think>")
     assert record["flags"] == [], record["flags"]
