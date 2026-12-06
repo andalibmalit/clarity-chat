@@ -369,15 +369,13 @@ def piece(fmt: Format, tokenizer: Any, ids: list[int], i: int, sent: str | None)
     """ID `i`'s text, for the think-tags pass: `sent` as the backend sent it, or None to
     decode the characters it adds to the IDs before it, a character it leaves unfinished
     held back (the caller adds it once the reply ends, `tail`). A tag token is its tag, and
-    a special token its text, whatever the backend sent; but a tag token keeps the text sent
-    with it when that ends with the tag, since llama-server sends text it held back for a
-    stop string with the next token."""
+    a special token its text, whatever the backend sent. (llama-server holds text back only
+    for a stop string, and a chat call has none.)"""
     token = ids[i]
     if token in fmt.special:
         return tokenizer.decode([token])
     if token == fmt.ids.get("open") or token == fmt.ids.get("close"):
-        tag = OPEN if token == fmt.ids["open"] else CLOSE
-        return sent if sent is not None and sent.endswith(tag) else tag
+        return OPEN if token == fmt.ids["open"] else CLOSE
     if sent is not None:
         return sent
     start = max(0, i - WINDOW)

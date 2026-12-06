@@ -115,9 +115,6 @@ class FakeBackend:
         # True: each ID comes with its text on any tokenizer, as llama-server sends them; a
         # tokenizer whose think tags are plain text has no format of its own to say so.
         self.by_id = False
-        # Stop strings llama-server holds text back for: an ID whose unsent text ends with the
-        # start of one sends nothing, and the held text goes out with the next ID's.
-        self.holds_for: list[str] = []
         self.piece_delay = 0.0  # seconds between streamed pieces (a page can reload meanwhile)
         # Set to an unset Event, a reply holds after its first piece until the test sets it
         # (or a cancel), so a test can act during a reply without racing its end.
@@ -363,19 +360,10 @@ class FakeBackend:
                     texts.append("")
                 continue
             textless = self.tokenizer.tok.convert_ids_to_tokens(token) in self.textless
-            if not textless and self._held(now[given:]):
-                arrived.append(token)
-                texts.append("")
-                continue
             text, given = now[given:], len(now)
             arrived.append(token)
             texts.append("" if textless else text)
         return arrived, texts
-
-    def _held(self, unsent: str) -> bool:
-        """Whether llama-server holds this text back: it ends with the start of a stop
-        string (server-context.cpp, `process_token`)."""
-        return any(unsent.endswith(w[:n]) for w in self.holds_for for n in range(1, len(w)))
 
     def _encode(self, text: str) -> list[int]:
         return self.tokenizer.encode(text) if self.tokenizer else list(range(len(text)))
