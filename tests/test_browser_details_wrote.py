@@ -1,6 +1,7 @@
 """Details' "What the model wrote" in a real browser: its two switches, Text / Whitespace /
 Token IDs and Labelled / One plain block, by mouse and by keyboard, apart and together, at
-the driver's width and at 390 px; the prompt's own switch still moves only the prompt.
+the driver's width and at 390 px; the prompt's own switch still moves only the prompt; and
+each stays as you left it when Details redraws.
 
 Run with `uv run pytest -m browser`. The fake backend writes a made-up reply in gpt-oss's
 shape on a made-up tokenizer that holds its markers (tests/conftest.py).
@@ -167,3 +168,22 @@ def test_one_plain_block_clears_the_token_ids_labels(thinking, page):  # noqa: F
     drawn_plain(page, "ids")
     ids = page.inner_text(f"{WROTE} pre[data-pane=ids]")
     assert ids == " ".join(map(str, call["output_ids"]))
+
+
+def test_the_switches_stay_as_you_left_them_when_details_redraws(thinking, page):  # noqa: F811
+    """A Regenerate redraws the open Details of the earlier reply. The reply stays on Token
+    IDs as one plain block, and the prompt stays on Whitespace."""
+    _, _, backend = thinking
+    opened(page, thinking)
+    page.click(f"{WROTE} button:text-is('Token IDs')")
+    page.click(f"{WROTE} button:text-is('One plain block')")
+    page.click(f"{PROMPT} button:text-is('Whitespace')")
+    backend.replies = [REPLY]
+    page.click(".reply.last [data-action=regen]")
+    page.wait_for_selector("#branches-button:not([hidden])")
+    settled(page)
+    assert page.text_content("#panel-title").startswith("Details · reply 1 of 2")  # redrawn
+    assert shown(page, WROTE) == "ids" and pressed(page, WROTE, "Token IDs") == "true"
+    assert pressed(page, WROTE, "One plain block") == "true"
+    drawn_plain(page, "ids")
+    assert shown(page, PROMPT) == "whitespace" and pressed(page, PROMPT, "Whitespace") == "true"
