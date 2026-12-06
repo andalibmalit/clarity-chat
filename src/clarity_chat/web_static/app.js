@@ -735,27 +735,9 @@ document.addEventListener("click", (event) => {
     return;
   }
   const pane = event.target.closest("#panel .seg [data-pane]");
-  if (pane) {
-    // The prompt, or the reply, as Text, Whitespace or Token IDs: one pane shown at a time.
-    for (const button of pane.parentElement.children) {
-      button.setAttribute("aria-pressed", String(button === pane));
-    }
-    const caption = pane.closest("details").querySelector("[data-caption]");
-    if (caption) caption.hidden = pane.dataset.pane === "ids"; // nothing is marked in the IDs
-    for (const pre of pane.closest("details").querySelectorAll("pre[data-pane]")) {
-      pre.hidden = pre.dataset.pane !== pane.dataset.pane;
-    }
-    return;
-  }
+  if (pane) return void showPane(pane);
   const plain = event.target.closest("#panel .seg [data-plain]");
-  if (plain) {
-    // The reply labelled, or as one plain block: the same characters, drawn bare.
-    for (const button of plain.parentElement.children) {
-      button.setAttribute("aria-pressed", String(button === plain));
-    }
-    plain.closest("details").classList.toggle("bare", plain.dataset.plain === "true");
-    return;
-  }
+  if (plain) return void showPlain(plain);
   const set = event.target.closest("[data-set]");
   if (set) {
     const row = set.closest("#panel .srow"); // a row's button: its refusal goes under it
@@ -1623,6 +1605,30 @@ let panelOf = null; // { name, params, opener }
 let panelAsked = 0;
 let redrawing = false; // while showPanel swaps the panel's contents
 let panelOpening = 0; // the call asked by a control (an opener) still on its way, if any
+
+function pressOne(choice) {
+  for (const button of choice.parentElement.children) {
+    button.setAttribute("aria-pressed", String(button === choice));
+  }
+}
+
+function showPane(pane) {
+  // The prompt, or the reply, as Text, Whitespace or Token IDs: one pane shown at a time.
+  pressOne(pane);
+  const section = pane.closest("details");
+  const caption = section.querySelector("[data-caption]");
+  if (caption) caption.hidden = pane.dataset.pane === "ids"; // nothing is marked in the IDs
+  for (const pre of section.querySelectorAll("pre[data-pane]")) {
+    pre.hidden = pre.dataset.pane !== pane.dataset.pane;
+  }
+}
+
+function showPlain(plain) {
+  // The reply labelled, or as one plain block: the same characters, drawn bare.
+  pressOne(plain);
+  plain.closest("details").classList.toggle("bare", plain.dataset.plain === "true");
+}
+
 async function showPanel(name, params, opener) {
   // The newest call wins; a redraw (no opener) for a panel closed or changed meanwhile
   // draws nothing, so a late view can't reopen it or take the focus. A redraw never
@@ -1646,6 +1652,12 @@ async function showPanel(name, params, opener) {
     ? document.activeElement.id
     : null;
   const sections = new Map([...$("panel").querySelectorAll("details[data-key]")].map((d) => [d.dataset.key, d.open]));
+  // The switches you pressed in each section (Text, Whitespace or Token IDs; Labelled or One
+  // plain block), as the open states, so a redraw shows each section as you left it.
+  const switches = "details[data-key] .seg :is([data-pane], [data-plain])[aria-pressed=true]";
+  const pressed = [...$("panel").querySelectorAll(switches)].map(
+    (button) => [button.closest("details").dataset.key, button.dataset.pane, button.dataset.plain],
+  );
   // A setting's box you're typing in, on a redraw of the same view, such as the one at a
   // reply's end. Its new copy would hold the value in use, with the caret at its start.
   const live = document.activeElement;
@@ -1675,6 +1687,11 @@ async function showPanel(name, params, opener) {
   }
   for (const section of $("panel").querySelectorAll("details[data-key]")) {
     if (sections.has(section.dataset.key)) section.open = sections.get(section.dataset.key); // as left
+  }
+  for (const [key, pane, plain] of pressed) {
+    const section = $("panel").querySelector(`details[data-key="${key}"]`);
+    const button = section?.querySelector(pane ? `.seg [data-pane="${pane}"]` : `.seg [data-plain="${plain}"]`);
+    if (button) (pane ? showPane : showPlain)(button);
   }
   const opening = !panelOf || panelOf.name !== name || opener;
   const same = panelOf && panelOf.name === name && panelOf.params.call === params.call;
