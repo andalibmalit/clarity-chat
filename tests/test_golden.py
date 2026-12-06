@@ -543,3 +543,6 @@ def test_the_v0_5_0_golden_log_holds_reasoning_no_answer_and_a_regenerate():
     assert [r["type"] for r in rows if r["type"] in ("mark", "note")] == ["mark", "note"]
     replay = next(r for r in rows if r["type"] == "replay")
     assert replay["identical"] and replay["call_id"] == reasoned["call_id"]
+    # The replay keeps its reply's split, as the call does.
+    assert replay.get("thinking_format") == reasoned["thinking_format"]
+    assert replay.get("output_spans") == reasoned["output_spans"]
