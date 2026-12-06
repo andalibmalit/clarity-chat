@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from clarity_chat.models import LOCK_FILE, list_profiles, memory_bytes, profiles_result
-from clarity_chat.profiles import ConfigError, load_models, read_toml
+from clarity_chat.profiles import ConfigError, read_models, read_toml
 from clarity_chat.shortlist import SHORTLIST_FILE, read_shortlist
 from tests.conftest import FIXTURES, REPO
 from tests.test_models import GGUF_MODEL, WEIGHTS_SHA256
@@ -110,6 +110,11 @@ def with_yours(root: Path) -> Path:
     return root
 
 
+def shipped_models():
+    """The shipped models.toml's entries alone: never local/models.toml."""
+    return read_models(REPO / "models.toml")
+
+
 def lock() -> dict:
     return json.loads((REPO / LOCK_FILE).read_text(encoding="utf-8"))["models"]
 
@@ -131,7 +136,7 @@ def weights_size(model: str) -> int | None:
 
 def test_the_shortlist_is_shipped_and_reads():
     assert (REPO / SHORTLIST_FILE).is_file(), f"no {SHORTLIST_FILE}"
-    shortlist = read_shortlist(REPO, load_models(REPO))
+    shortlist = read_shortlist(REPO, shipped_models())
     assert [m.family for m in shortlist] == [*WHY, "smollm2-135m"]
     assert {m.family: m.why for m in shortlist if not m.test} == WHY
     assert [m.family for m in shortlist if m.test] == ["smollm2-135m"]
@@ -139,7 +144,7 @@ def test_the_shortlist_is_shipped_and_reads():
 
 def test_every_shipped_model_with_a_profile_is_in_the_shortlist_once():
     assert (REPO / SHORTLIST_FILE).is_file(), f"no {SHORTLIST_FILE}"
-    models = load_models(REPO)
+    models = shipped_models()
     listed = [e.model for m in read_shortlist(REPO, models) for e in m.entries]
     assert len(listed) == len(set(listed))
     assert set(listed) <= set(models)
@@ -161,7 +166,7 @@ def test_each_thinking_default_is_what_the_template_does_without_the_key(model, 
 
     assert (REPO / SHORTLIST_FILE).is_file(), f"no {SHORTLIST_FILE}"
     (entry,) = [
-        e for m in read_shortlist(REPO, load_models(REPO)) for e in m.entries if e.model == model
+        e for m in read_shortlist(REPO, shipped_models()) for e in m.entries if e.model == model
     ]
     assert entry.thinking is not None and entry.thinking["key"] is not None, entry
     template = (FIXTURES / fixture / "chat_template.jinja").read_text(encoding="utf-8")
@@ -178,7 +183,7 @@ def test_every_shortlisted_entry_with_a_thinking_switch_is_tested_above():
     assert (REPO / SHORTLIST_FILE).is_file(), f"no {SHORTLIST_FILE}"
     keyed = {
         e.model
-        for m in read_shortlist(REPO, load_models(REPO))
+        for m in read_shortlist(REPO, shipped_models())
         for e in m.entries
         if e.thinking is not None and e.thinking["key"] is not None
     }
@@ -328,22 +333,52 @@ def test_memory_is_this_computer_s_physical_memory():
     assert memory_bytes() == os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 
 
-def test_a_root_with_no_shortlist_lists_every_model_as_yours(fetched_root):
-    """A copy without the file: nothing is shortlisted, and every row still loads."""
-    result = profiles_result(fetched_root)
-    assert result["profiles"] and all(row["error"] is None for row in result["profiles"])
-    assert all(row.get("family", "missing") is None for row in result["profiles"])
-    assert not any(m["shortlisted"] for m in result["models"])
+# A file that is missing or has no model stops /profiles. A TOML error names the line;
+# a wrong value names the table and the entry.
 
 
-# A broken file stops /profiles with one error naming the file and the line.
+def refused(root: Path) -> str:
+    """profiles_result's error, which must be a ConfigError: any other ends a page session."""
+    try:
+        profiles_result(root)
+    except Exception as e:  # noqa: BLE001 - which error it is is the point
+        error = e
+    else:
+        pytest.fail("not refused")
+    assert isinstance(error, ConfigError), repr(error)
+    return str(error)
 
 
 def broken(root: Path, text: str) -> str:
     (root / SHORTLIST_FILE).write_text(text, encoding="utf-8")
-    with pytest.raises(ConfigError) as caught:
-        profiles_result(root)
-    return str(caught.value)
+    return refused(root)
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        (None, "file not found"),
+        ("", "no [[models]] table"),
+        ("# Only a comment.\n\n# And another.\n", "no [[models]] table"),
+        ("models = []\n", "no [[models]] table"),
+    ],
+    ids=["missing", "empty", "comments", "no-tables"],
+)
+def test_a_shortlist_that_is_missing_or_lists_no_model_is_refused(tmp_path, text, words):
+    """As a missing models.toml is: the shipped models would otherwise be listed as yours."""
+    root = shipped_root(tmp_path)
+    (root / SHORTLIST_FILE).unlink()
+    if text is not None:
+        (root / SHORTLIST_FILE).write_text(text, encoding="utf-8")
+    message = refused(root)
+    assert message.startswith(str(root / SHORTLIST_FILE)) and words in message, message
+
+
+def test_a_folder_in_the_file_s_place_is_refused(tmp_path):
+    root = shipped_root(tmp_path)
+    (root / SHORTLIST_FILE).unlink()
+    (root / SHORTLIST_FILE).mkdir()
+    assert "file not found" in refused(root)
 
 
 def test_a_shortlist_that_isn_t_toml_names_the_file_and_line(tmp_path):
@@ -352,23 +387,140 @@ def test_a_shortlist_that_isn_t_toml_names_the_file_and_line(tmp_path):
     assert SHORTLIST_FILE in message and "line 3" in message
 
 
-@pytest.mark.parametrize(
-    ("text", "words"),
-    [
-        (
-            '[[models]]\nfamily = "x"\nname = "X"\n\n[[models.entries]]\nmodel = "nowhere"\n',
-            "nowhere",
-        ),
-        ('[[models]]\nfamily = "x"\nname = "X"\ncolour = "red"\n', "colour"),
-        ('[[models]]\nfamily = "x"\n', "name"),
-        (
-            '[[models]]\nfamily = "x"\nname = "X"\n\n[[models.entries]]\n'
-            'model = "smollm2-135m-instruct"\nthinking = "sometimes"\n',
-            "thinking",
-        ),
-    ],
+SMOL = "smollm2-135m-instruct"
+TABLE = '[[models]]\nfamily = "x"\nname = "X"\n'
+ENTRY = f'\n[[models.entries]]\nmodel = "{SMOL}"\n'
+OTHER = '\n[[models.entries]]\nmodel = "gpt-oss-20b"\n'
+IN_X = 'family "x"'
+IN_SMOL = f'family "x", entry "{SMOL}"'
+THINKING = (
+    'thinking is "always" or { key = "TEMPLATE_KEY", default = VALUE }, where VALUE is '
+    "true, false, a number or a string."
 )
-def test_a_shortlist_entry_that_can_t_be_read_names_the_file_and_line(tmp_path, text, words):
+
+# Each wrong value, and where and what the error says.
+WRONG = {
+    "table key": (
+        TABLE + 'colour = "red"\n',
+        IN_X,
+        "unknown key 'colour' in a [[models]] table.",
+    ),
+    "file key": (
+        'colour = "red"\n' + TABLE,
+        "",
+        "unknown key 'colour'. The file holds [[models]] tables only.",
+    ),
+    "models not tables": ("models = [1]\n", "", "the file holds [[models]] tables only."),
+    "no family": ('[[models]]\nname = "X"\n', "[[models]] table 1", "family is a string."),
+    "family not a string": (
+        TABLE + ENTRY + '\n[[models]]\nfamily = 3\nname = "Y"\n',
+        "[[models]] table 2",
+        "family is a string.",
+    ),
+    "no name": ('[[models]]\nfamily = "x"\n', IN_X, "name is a string."),
+    "family twice": (
+        TABLE + ENTRY + '\n[[models]]\nfamily = "x"\nname = "Y"\n',
+        "[[models]] table 2",
+        'family "x" is listed twice.',
+    ),
+    "blank why": (TABLE + 'why = "  "\n', IN_X, "why is a line of text, not blank."),
+    "why not a string": (TABLE + "why = 1\n", IN_X, "why is a line of text, not blank."),
+    "test not a bool": (TABLE + 'test = "yes"\n', IN_X, "test is true or false."),
+    "entries not a list": (TABLE + "entries = 5\n", IN_X, "entries are [[models.entries]] tables."),
+    "entry not a table": (
+        TABLE + "entries = [1]\n",
+        IN_X,
+        "entries are [[models.entries]] tables.",
+    ),
+    "no model": (
+        TABLE + '\n[[models.entries]]\ncheckpoint = "Base"\n',
+        f"{IN_X}, entry 1",
+        "model is a name in models.toml.",
+    ),
+    "unknown model": (
+        TABLE + '\n[[models.entries]]\nmodel = "nowhere"\n',
+        f'{IN_X}, entry "nowhere"',
+        "model 'nowhere' isn't in models.toml.",
+    ),
+    "model twice": (
+        TABLE + ENTRY + '\n[[models]]\nfamily = "y"\nname = "Y"\n' + ENTRY,
+        f'family "y", entry "{SMOL}"',
+        f"model {SMOL!r} is listed twice.",
+    ),
+    "entry key": (TABLE + ENTRY + 'weights = "x"\n', IN_SMOL, "unknown key 'weights'."),
+    "checkpoint not a string": (
+        TABLE + ENTRY + "checkpoint = 1\n",
+        IN_SMOL,
+        "checkpoint is a line of text, not blank.",
+    ),
+    "blank checkpoint": (
+        TABLE + ENTRY + 'checkpoint = ""\n',
+        IN_SMOL,
+        "checkpoint is a line of text, not blank.",
+    ),
+    "blank line": (TABLE + ENTRY + 'line = " "\n', IN_SMOL, "line is a line of text, not blank."),
+    "some checkpoints": (
+        TABLE + ENTRY + 'checkpoint = "Instruct"\n' + OTHER,
+        IN_X,
+        "either every entry has a checkpoint or none has.",
+    ),
+    "thinking word": (TABLE + ENTRY + 'thinking = "sometimes"\n', IN_SMOL, THINKING),
+    "thinking key": (
+        TABLE + ENTRY + 'thinking = { key = "a-b", default = true }\n',
+        IN_SMOL,
+        THINKING,
+    ),
+    "thinking extra key": (
+        TABLE + ENTRY + 'thinking = { key = "a", default = true, on = 1 }\n',
+        IN_SMOL,
+        THINKING,
+    ),
+    "thinking date": (
+        TABLE + ENTRY + 'thinking = { key = "a", default = 2026-01-01 }\n',
+        IN_SMOL,
+        THINKING,
+    ),
+    "ndif_checked not a date": (
+        TABLE + ENTRY + 'ndif_checked = "2026-12-06"\n',
+        IN_SMOL,
+        "ndif_checked is a date, such as 2026-12-06.",
+    ),
+}
+
+
+@pytest.mark.parametrize(("text", "where", "problem"), WRONG.values(), ids=WRONG.keys())
+def test_a_wrong_value_names_the_table_and_entry_not_a_line(tmp_path, text, where, problem):
+    """tomllib gives no positions, so the error names the [[models]] table, by family or
+    place, and the entry, by model or place."""
     root = shipped_root(tmp_path)
     message = broken(root, text)
-    assert SHORTLIST_FILE in message and words in message and "line " in message
+    where = f", {where}" if where else ""
+    assert message == f"{root / SHORTLIST_FILE}{where}: {problem}"
+
+
+def test_a_model_of_your_own_can_t_join_a_shipped_family(tmp_path):
+    """The file names shipped models only, so your models are never grouped with them."""
+    root = with_yours(shipped_root(tmp_path))
+    shipped = (root / SHORTLIST_FILE).read_text(encoding="utf-8")
+    yours = '\n[[models.entries]]\nmodel = "wren-7b-chat"\n'
+    olmo_end = shipped.index("[[models]]", shipped.index('family = "olmo-3-7b"'))
+    message = broken(root, shipped[:olmo_end] + yours + "\n" + shipped[olmo_end:])
+    assert message == (
+        f'{root / SHORTLIST_FILE}, family "olmo-3-7b", entry "wren-7b-chat": '
+        "model 'wren-7b-chat' isn't in models.toml."
+    )
+
+
+def test_a_model_with_no_entries_is_listed_with_none(tmp_path):
+    root = shipped_root(tmp_path)
+    shipped = (root / SHORTLIST_FILE).read_text(encoding="utf-8")
+    later = '\n[[models]]\nfamily = "later"\nname = "Later"\nwhy = "Not yet fetched."\n'
+    (root / SHORTLIST_FILE).write_text(later + shipped, encoding="utf-8")
+    models = profiles_result(root)["models"]
+    assert models[0] == {
+        "family": "later",
+        "name": "Later",
+        "why": "Not yet fetched.",
+        "shortlisted": True,
+        "entries": [],
+    }

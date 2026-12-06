@@ -18,12 +18,16 @@ from clarity_chat.profiles import (
     load_server_config,
     read_models,
 )
+from clarity_chat.shortlist import read_shortlist
 from tests.conftest import REPO
 
 PROFILES = sorted((REPO / "profiles").glob("*.toml"))
 # Every file Clarity reads from the checkout, other than code.
 SHIPPED = (
-    [REPO / name for name in ("defaults.toml", "models.toml", "models.lock", "server.toml")]
+    [
+        REPO / name
+        for name in ("defaults.toml", "models.toml", "models.lock", "server.toml", "shortlist.toml")
+    ]
     + PROFILES
     + sorted((REPO / "prompts").glob("*"))
 )
@@ -32,7 +36,9 @@ SHIPPED = (
 def test_the_config_files_load():
     """Shipped files only: never the user's local/models.toml or local/models.lock."""
     load_defaults(REPO)
-    assert read_models(REPO / "models.toml")
+    models = read_models(REPO / "models.toml")
+    assert models
+    assert read_shortlist(REPO, models)
     load_server_config(REPO)
     read_lock_file(REPO / "models.lock")
 
@@ -75,7 +81,7 @@ def test_the_tests_of_shipped_files_never_read_your_local_models(monkeypatch, tm
     from pathlib import Path
 
     from clarity_chat import models, profiles
-    from tests import test_models, test_recommended
+    from tests import test_models, test_recommended, test_shortlist
 
     planted = REPO / "local" / "models.toml"
     is_file = Path.is_file
@@ -94,6 +100,8 @@ def test_the_tests_of_shipped_files_never_read_your_local_models(monkeypatch, tm
     test_models.test_the_converter_s_environment_is_made_from_the_hashed_requirements(
         tmp_path, monkeypatch
     )
+    test_shortlist.test_the_shortlist_is_shipped_and_reads()
+    test_shortlist.test_every_shipped_model_with_a_profile_is_in_the_shortlist_once()
 
 
 @pytest.mark.parametrize("path", PROFILES, ids=lambda p: p.stem)

@@ -66,6 +66,17 @@ tokenizer_repo = "test/tiny"
 tokenizer_revision = "0123456789abcdef0123456789abcdef01234567"
 """
 
+# The made-up model as the test model, as the shipped shortlist.toml lists SmolLM2.
+SHORTLIST = """\
+[[models]]
+family = "tiny"
+name = "tiny"
+test = true
+
+[[models.entries]]
+model = "tiny"
+"""
+
 
 def build_tokenizer(
     folder: Path,
@@ -179,6 +190,7 @@ def root(tmp_path: Path) -> Path:
     for name in ("defaults.toml", "server.toml"):
         shutil.copy(REPO / name, tmp_path / name)
     (tmp_path / "models.toml").write_text(MODELS, encoding="utf-8")
+    (tmp_path / "shortlist.toml").write_text(SHORTLIST, encoding="utf-8")
     (tmp_path / "profiles").mkdir()
     # newline="\n": the same bytes on every OS (Windows would write CRLF), so a profile
     # file matches the text a log recorded from it.

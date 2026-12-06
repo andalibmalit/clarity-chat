@@ -346,7 +346,7 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
         "quantization": None,
         "as_released": False,
         "error": None,
-        "family": None,  # no shortlist.toml here
+        "family": "tiny",  # the test root's shortlist.toml
         "checkpoint": None,
         "weights": "official weights, converted to bf16",
         "thinking": None,
@@ -361,8 +361,8 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
     assert by_name["broken"]["model"] is None
     assert "tokenizer or the server" in result["not_checked"]
     names = [p["name"] for p in result["profiles"]]
-    # By model (other, then tiny); in each, Transformers, then llama.cpp, then yours; the
-    # profile that doesn't load last.
+    # By model (other, one of yours, then tiny, the test model); in each, Transformers,
+    # then llama.cpp, then yours; the profile that doesn't load last.
     tiny = sorted(n for n in names if by_name[n]["model"] == "tiny" and not by_name[n]["local"])
     tiny.sort(key=lambda n: by_name[n]["backend"] != "transformers")
     assert names == ["unfetched", *tiny, "mine", "broken"]
