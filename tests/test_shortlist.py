@@ -275,15 +275,16 @@ def test_each_row_says_its_family_checkpoint_weights_thinking_and_size(tmp_path)
     assert all("ndif_checked" not in row for row in rows.values())  # it's the model's
 
 
-def test_the_result_lists_each_model_and_this_computer_s_memory(tmp_path):
+def test_the_result_lists_each_family_and_this_computer_s_memory(tmp_path):
     root = with_yours(shipped_root(tmp_path))
     result = profiles_result(root)
     assert result["profiles"] == list_profiles(root)
     assert result["memory_bytes"] == memory_bytes()
-    models = result["models"]
-    assert [m["family"] for m in models] == [*WHY, None, "smollm2-135m"]
-    assert [m["shortlisted"] for m in models] == [True] * 5 + [False, False]
-    olmo = models[1]
+    assert "models" not in result  # each item is a family: a model is an entry's `model`
+    families = result["families"]
+    assert [m["family"] for m in families] == [*WHY, None, "smollm2-135m"]
+    assert [m["shortlisted"] for m in families] == [True] * 5 + [False, False]
+    olmo = families[1]
     assert olmo == {
         "family": "olmo-3-7b",
         "name": "OLMo 3 7B",
@@ -313,10 +314,10 @@ def test_the_result_lists_each_model_and_this_computer_s_memory(tmp_path):
             },
         ],
     }
-    assert [e["model"] for e in models[0]["entries"]] == ["gemma-4-e4b-official", "gemma-4-e4b"]
-    dated = {e["model"]: e["ndif_checked"] for m in models[:5] for e in m["entries"]}
+    assert [e["model"] for e in families[0]["entries"]] == ["gemma-4-e4b-official", "gemma-4-e4b"]
+    dated = {e["model"]: e["ndif_checked"] for m in families[:5] for e in m["entries"]}
     assert dated == {name: None if name.startswith("gemma") else "2026-12-06" for name in dated}
-    assert models[5] == {
+    assert families[5] == {
         "family": None,
         "name": "wren-7b-chat",
         "why": None,
@@ -331,7 +332,7 @@ def test_the_result_lists_each_model_and_this_computer_s_memory(tmp_path):
             }
         ],
     }
-    assert models[6]["name"] == "SmolLM2 135M"
+    assert families[6]["name"] == "SmolLM2 135M"
 
 
 def test_memory_is_none_where_the_system_can_t_say(monkeypatch):
@@ -701,13 +702,13 @@ def test_a_model_of_your_own_can_t_join_a_shipped_family(tmp_path):
     )
 
 
-def test_a_model_with_no_entries_is_listed_with_none(tmp_path):
+def test_a_family_with_no_entries_is_listed_with_none(tmp_path):
     root = shipped_root(tmp_path)
     shipped = (root / SHORTLIST_FILE).read_text(encoding="utf-8")
     later = '\n[[models]]\nfamily = "later"\nname = "Later"\nwhy = "Not yet fetched."\n'
     (root / SHORTLIST_FILE).write_text(later + shipped, encoding="utf-8")
-    models = profiles_result(root)["models"]
-    assert models[0] == {
+    families = profiles_result(root)["families"]
+    assert families[0] == {
         "family": "later",
         "name": "Later",
         "why": "Not yet fetched.",

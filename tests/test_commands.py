@@ -366,7 +366,7 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
     tiny = sorted(n for n in names if by_name[n]["model"] == "tiny" and not by_name[n]["local"])
     tiny.sort(key=lambda n: by_name[n]["backend"] != "transformers")
     assert names == ["unfetched", *tiny, "mine", "broken"]
-    assert [m["name"] for m in result["models"]] == ["Other-1B", "tiny"]
+    assert [m["name"] for m in result["families"]] == ["Other-1B", "tiny"]
     assert "memory_bytes" in result
 
 

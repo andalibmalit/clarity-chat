@@ -39,8 +39,8 @@ def frame(tmp_path) -> tuple[dict[str, Any], dict[str, str]]:
     result["memory_bytes"] = GB32
     for row in result["profiles"]:
         row["fetched"] = False
-    for model in result["models"]:
-        for entry in model["entries"]:
+    for family in result["families"]:
+        for entry in family["entries"]:
             entry["ndif_checked"] = None
     return result, {row["name"]: row["description"] for row in result["profiles"]}
 
@@ -200,7 +200,7 @@ def test_without_a_memory_figure_the_list_says_nothing_is_marked(frame):
 
 def test_a_checkpoint_seen_on_ndif_says_when(frame):
     result, _ = frame
-    olmo = next(m for m in result["models"] if m["family"] == "olmo-3-7b")
+    olmo = next(m for m in result["families"] if m["family"] == "olmo-3-7b")
     olmo["entries"][1]["ndif_checked"] = "2026-12-01"
     lines = format_profiles(result).splitlines()
     base = "pretrained only, not tuned for chat: it continues text"
@@ -209,16 +209,16 @@ def test_a_checkpoint_seen_on_ndif_says_when(frame):
 
 
 def test_no_profiles_says_where_it_looked():
-    result = {"profiles": [], "models": [], "memory_bytes": GB32, "not_checked": "Not checked."}
+    result = {"profiles": [], "families": [], "memory_bytes": GB32, "not_checked": "Not checked."}
     assert format_profiles(result) == "No profiles in profiles/ or local/profiles/."
 
 
 def test_a_model_with_one_checkpoint_says_when_it_was_seen_on_ndif(frame):
     """With no checkpoint heading, the date goes on the model's line."""
     result, _ = frame
-    models = {m["family"]: m for m in result["models"]}
-    models["gpt-oss-20b"]["entries"][0]["ndif_checked"] = "2026-12-06"
-    models["gemma-4-e4b"]["entries"][0]["ndif_checked"] = "2026-12-04"  # the official weights
+    families = {m["family"]: m for m in result["families"]}
+    families["gpt-oss-20b"]["entries"][0]["ndif_checked"] = "2026-12-06"
+    families["gemma-4-e4b"]["entries"][0]["ndif_checked"] = "2026-12-04"  # the official weights
     lines = format_profiles(result).splitlines()
     assert (
         "gpt-oss-20b (on NDIF, checked 2026-12-06): OpenAI's open-weight reasoning model. "
@@ -232,7 +232,7 @@ def test_a_model_with_one_checkpoint_says_when_it_was_seen_on_ndif(frame):
 
 def test_a_heading_gives_the_latest_date_among_its_checkpoint_s_entries(frame):
     result, _ = frame
-    olmo = next(m for m in result["models"] if m["family"] == "olmo-3-7b")
+    olmo = next(m for m in result["families"] if m["family"] == "olmo-3-7b")
     olmo["entries"][0]["ndif_checked"] = "2026-12-01"
     olmo["entries"].append({**olmo["entries"][0], "model": "made-up", "ndif_checked": "2026-12-03"})
     lines = format_profiles(result).splitlines()
