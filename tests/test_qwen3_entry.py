@@ -54,8 +54,9 @@ def test_each_qwen3_entry_converts_the_official_weights_at_its_pin(name, repo, r
     ],
 )
 def test_each_qwen3_profile_writes_the_thinking_off_samplers(name, backend, model, mode):
-    """Written out, not use_recommended: the model's file holds thinking on's values. A
-    Transformers profile lists its samplers in the order Transformers applies them."""
+    """Written out, not use_recommended: the model's file holds thinking on's values. Each
+    lists its samplers in the order Transformers applies them, the llama.cpp twin too, so
+    the two sample alike."""
     profile = shipped_profile(name)
     assert (profile.backend, profile.model, profile.mode) == (backend, model, mode)
     assert not profile.use_recommended
@@ -64,11 +65,7 @@ def test_each_qwen3_profile_writes_the_thinking_off_samplers(name, backend, mode
         assert profile.template_kwargs == {"enable_thinking": False}
     else:
         assert "Instruct" in (profile.description or "")  # says whose samplers they are
-    samplers = profile.raw_settings.get("samplers")
-    if backend == "transformers":
-        assert samplers == FIXED_ORDER
-    else:
-        assert samplers is None  # llama.cpp's usual order, from defaults.toml
+    assert profile.raw_settings.get("samplers") == FIXED_ORDER
 
 
 def test_each_llama_cpp_twin_has_the_transformers_profile_s_settings():
@@ -76,8 +73,7 @@ def test_each_llama_cpp_twin_has_the_transformers_profile_s_settings():
         hf, llama = shipped_profile(name), shipped_profile(f"{name}-llamacpp")
         same = ("model", "mode", "template_kwargs", "system", "header", "user_name")
         assert [getattr(llama, k) for k in same] == [getattr(hf, k) for k in same], name
-        without = {k: v for k, v in hf.raw_settings.items() if k != "samplers"}
-        assert llama.raw_settings == without, name
+        assert llama.raw_settings == hf.raw_settings, name
 
 
 def test_steering_runs_on_qwen3_s_blocks():

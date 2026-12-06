@@ -47,16 +47,16 @@ def test_the_think_entry_converts_the_official_weights_at_its_pin():
 )
 def test_each_think_profile_uses_the_recommended_settings_and_room_to_reason(name, backend):
     """The model's own temperature and top_p, 4,096 tokens a reply, and a description that
-    says it always reasons and that its template drops earlier reasoning. A Transformers
-    profile lists its samplers in the order Transformers applies them."""
+    says it always reasons and that its template drops earlier reasoning. Each lists its
+    samplers in the order Transformers applies them, the llama.cpp twin too, so the two
+    sample alike."""
     profile = shipped_profile(name)
     assert (profile.backend, profile.model, profile.mode) == (backend, THINK, "chat")
     assert profile.use_recommended
     assert profile.raw_settings.get("max_tokens") == 4096
     description = profile.description or ""
     assert "every answer" in description and "earlier" in description, description
-    samplers = profile.raw_settings.get("samplers")
-    assert samplers == (FIXED_ORDER if backend == "transformers" else None)
+    assert profile.raw_settings.get("samplers") == FIXED_ORDER
 
 
 def test_the_prompt_ends_by_opening_the_reasoning():
