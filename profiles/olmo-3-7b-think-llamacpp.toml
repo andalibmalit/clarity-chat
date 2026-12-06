@@ -5,11 +5,13 @@ backend = "llama.cpp"
 model = "olmo-3-7b-think"
 mode = "chat"
 use_recommended = true  # the model's generation_config.json, logged with origin `model`
+# Room for a long reasoning: a reply of up to 12,288 tokens and the prompt before it.
+ctx_size = 16384
 
 [settings]
 seed = 42
-# Room for the reasoning and the answer.
-max_tokens = 4096
+# Room for the reasoning and the answer: a reasoning often runs past 4,096 tokens.
+max_tokens = 12288
 # The order Transformers applies them in, as on olmo-3-7b-think, so the two apply the same
 # samplers in the same order.
 samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]
