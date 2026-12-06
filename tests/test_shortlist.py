@@ -8,12 +8,13 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
 
 from clarity_chat.models import LOCK_FILE, list_profiles, memory_bytes, profiles_result
-from clarity_chat.profiles import ConfigError, read_models, read_toml
+from clarity_chat.profiles import ConfigError, load_models, read_models, read_toml
 from clarity_chat.shortlist import SHORTLIST_FILE, read_shortlist
 from tests.conftest import FIXTURES, REPO
 from tests.test_models import GGUF_MODEL, WEIGHTS_SHA256
@@ -326,11 +327,127 @@ def test_the_result_lists_each_model_and_this_computer_s_memory(tmp_path):
     assert models[6]["name"] == "SmolLM2 135M"
 
 
-def test_memory_is_this_computer_s_physical_memory():
-    if not hasattr(os, "sysconf"):
-        assert memory_bytes() is None
-        return
-    assert memory_bytes() == os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+def test_memory_is_none_where_the_system_can_t_say(monkeypatch):
+    """A page count of -1 is sysconf's "can't say": it would mark every row."""
+    sizes = {"SC_PHYS_PAGES": 8, "SC_PAGE_SIZE": 4096}
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(os, "sysconf", sizes.__getitem__, raising=False)
+    assert memory_bytes() == 8 * 4096
+    sizes["SC_PHYS_PAGES"] = -1
+    assert memory_bytes() is None
+    monkeypatch.setattr(sys, "platform", "win32")  # no os.sysconf there
+    sizes["SC_PHYS_PAGES"] = 8
+    assert memory_bytes() is None
+
+
+def mine(root: Path, name: str, text: str) -> dict:
+    """A made-up profile of yours, and its row."""
+    (root / "local" / "profiles" / f"{name}.toml").write_text(
+        f'description = "Made up"\n{text}', encoding="utf-8"
+    )
+    return next(row for row in list_profiles(root) if row["name"] == name)
+
+
+PLAIN = 'user_name = "User"\nassistant_name = "Assistant"\n'
+
+
+def test_a_plain_text_profile_has_no_thinking_setting(tmp_path):
+    """Text mode renders no chat template, so no switch applies, on any model. (A text-mode
+    profile can't set template_kwargs.)"""
+    root = with_yours(shipped_root(tmp_path))
+    for name, model, backend in (
+        ("qwen-plain", "qwen3-8b", "transformers"),
+        ("gemma-plain", "gemma-4-e4b", "llama.cpp"),
+        ("think-plain", "olmo-3-7b-think", "transformers"),
+    ):
+        row = mine(root, name, f'backend = "{backend}"\nmodel = "{model}"\nmode = "text"\n{PLAIN}')
+        assert (row["error"], row["mode"], row["thinking"]) == (None, "text", None), name
+
+
+def test_a_profile_on_another_template_has_no_switch_but_still_always_thinks(tmp_path):
+    """The file's switch and default are the model's own template's."""
+    root = with_yours(shipped_root(tmp_path))
+    other = f'template_repo = "made-up/template"\ntemplate_revision = "{"a" * 40}"\n'
+    qwen = 'backend = "transformers"\nmodel = "qwen3-8b"\nmode = "chat"\n'
+    assert mine(root, "qwen-other", qwen + other)["thinking"] is None
+    think = 'backend = "transformers"\nmodel = "olmo-3-7b-think"\nmode = "chat"\n'
+    assert mine(root, "think-other", think + other)["thinking"] == ALWAYS
+
+
+def write_local_lock(root: Path, entries: dict) -> None:
+    (root / "local" / "models.lock").write_text(
+        json.dumps({"schema_version": lock_file_version(), "models": entries}), encoding="utf-8"
+    )
+
+
+def lock_file_version() -> int:
+    return json.loads((REPO / LOCK_FILE).read_text(encoding="utf-8"))["schema_version"]
+
+
+def wren_lock(root: Path, **gguf) -> dict:
+    """A lock entry for the made-up model of yours, from its models.toml entry."""
+    model = load_models(root)["wren-7b-chat"]
+    keys = ("route", "repo", "revision", "tokenizer_repo", "tokenizer_revision", "file")
+    return {
+        "name": model.name,
+        **{key: getattr(model, key) for key in keys},
+        "weights_sha256": model.weights_sha256,
+        "gguf": {"path": "models/wren.gguf", "sha256": model.sha256, **gguf},
+    }
+
+
+def test_a_gguf_size_comes_from_the_lock_entry_that_matches_the_model(tmp_path):
+    """A lock entry from an earlier pin or file gives no size of its own: a shipped model's
+    comes from the shipped lock, at the pin a fetch gets, and yours has none."""
+    root = with_yours(shipped_root(tmp_path))
+    stale = {**lock()["qwen3-8b"], "revision": "f" * 40}
+    stale["gguf"] = {**stale["gguf"], "size": 1}
+    wren = wren_lock(root, size=4_100_000_000)
+    write_local_lock(root, {"qwen3-8b": stale, "wren-7b-chat": wren})
+    rows = {row["name"]: row for row in list_profiles(root)}
+    assert rows["qwen3-8b-llamacpp"]["size_bytes"] == gguf_size("qwen3-8b")
+    assert rows["wren-chat"]["size_bytes"] == 4_100_000_000
+    write_local_lock(root, {"wren-7b-chat": {**wren, "file": "wren-7b-chat.Q8_0.gguf"}})
+    again = 'backend = "llama.cpp"\nmodel = "wren-7b-chat"\nmode = "chat"\n'
+    assert mine(root, "wren-again", again)["size_bytes"] is None
+
+
+@pytest.mark.parametrize(
+    "gguf",
+    [[1], {"size": "big"}, {"size": -5}, {"size": True}],
+    ids=["a list", "a string", "below 0", "a bool"],
+)
+def test_a_hand_broken_gguf_in_the_lock_gives_no_size(tmp_path, gguf):
+    """local/models.lock is Clarity's own, but a hand edit can't stop /profiles."""
+    root = with_yours(shipped_root(tmp_path))
+    broken = {**lock()["qwen3-8b"]}
+    broken["gguf"] = gguf if isinstance(gguf, list) else {**broken["gguf"], **gguf}
+    wren = wren_lock(root)
+    wren["gguf"] = gguf if isinstance(gguf, list) else {**wren["gguf"], **gguf}
+    write_local_lock(root, {"qwen3-8b": broken, "wren-7b-chat": wren})
+    try:
+        rows = {row["name"]: row for row in list_profiles(root)}
+    except Exception as e:  # noqa: BLE001 - the red names what escaped
+        raise AssertionError(f"/profiles stopped on {type(e).__name__}: {e}") from e
+    assert rows["qwen3-8b-llamacpp"]["size_bytes"] == gguf_size("qwen3-8b")  # the shipped lock's
+    assert rows["wren-chat"]["size_bytes"] is None
+
+
+@pytest.mark.parametrize(
+    ("model", "words"),
+    [
+        ("wren-7b-chat", 'wren-7b-chat is a ready-made GGUF (route = "gguf")'),
+        ("gpt-oss-20b", "gpt-oss-20b runs on llama.cpp only: its official weights are MXFP4"),
+    ],
+)
+def test_a_transformers_profile_on_a_model_with_no_bf16_weights_doesn_t_load(
+    tmp_path, model, words
+):
+    """Its start would refuse it, so the list says why instead of "official weights"."""
+    root = with_yours(shipped_root(tmp_path))
+    row = mine(root, "no-weights", f'backend = "transformers"\nmodel = "{model}"\nmode = "chat"\n')
+    assert row["error"] is not None and row["error"].startswith(f"Profile no-weights: {words}")
+    assert row["weights"] is None
 
 
 # A file that is missing or has no model stops /profiles. A TOML error names the line;

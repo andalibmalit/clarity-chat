@@ -128,7 +128,7 @@ def test_your_models_the_test_model_and_broken_profiles_come_last(frame):
         f"    smol-text (plain text, 0.3 GB) {SMOL}: {about['smol-text']}",
         "Profiles that don't load",
         f"    old-draft: {broken['error']}",
-        f"This computer: 34.4 GB of memory. {CAVEAT}",
+        f"This computer: 32 GB of memory (34.4 GB as the sizes above count it). {CAVEAT}",
         result["not_checked"],
     ]
 
@@ -164,11 +164,34 @@ def test_the_mark_is_a_size_larger_than_memory_and_never_a_guess():
     assert not larger_than_memory(16 * 10**9, None)  # nor on a computer that can't say
 
 
-def test_without_a_memory_figure_no_line_says_one(frame):
+@pytest.mark.parametrize(
+    ("gib", "words"),
+    [
+        (16, "16 GB of memory (17.2 GB"),
+        (8, "8 GB of memory (8.6 GB"),
+        (36, "36 GB of memory (38.7 GB"),
+        (7.5, "7.5 GB of memory (8.1 GB"),  # a virtual machine's
+    ],
+)
+def test_memory_is_the_size_the_computer_is_sold_as_then_the_figure_the_sizes_use(
+    frame, gib, words
+):
+    result, _ = frame
+    result["memory_bytes"] = int(gib * 1024**3)
+    line = f"This computer: {words} as the sizes above count it). {CAVEAT}"
+    assert line in format_profiles(result).splitlines()
+
+
+def test_without_a_memory_figure_the_list_says_nothing_is_marked(frame):
     result, _ = frame
     result["memory_bytes"] = None
-    text = format_profiles(result)
-    assert "This computer" not in text and text.endswith(result["not_checked"])
+    lines = format_profiles(result).splitlines()
+    assert MARK not in "\n".join(lines)
+    assert lines[-2:] == [
+        "Clarity can't read this computer's memory, so no row is marked, and any row can be "
+        "refused when it starts.",
+        result["not_checked"],
+    ]
 
 
 def test_a_checkpoint_seen_on_ndif_says_when(frame):
@@ -184,3 +207,31 @@ def test_a_checkpoint_seen_on_ndif_says_when(frame):
 def test_no_profiles_says_where_it_looked():
     result = {"profiles": [], "models": [], "memory_bytes": GB32, "not_checked": "Not checked."}
     assert format_profiles(result) == "No profiles in profiles/ or local/profiles/."
+
+
+def test_a_model_with_one_checkpoint_says_when_it_was_seen_on_ndif(frame):
+    """With no checkpoint heading, the date goes on the model's line."""
+    result, _ = frame
+    models = {m["family"]: m for m in result["models"]}
+    models["gpt-oss-20b"]["entries"][0]["ndif_checked"] = "2026-12-06"
+    models["gemma-4-e4b"]["entries"][0]["ndif_checked"] = "2026-12-04"  # the official weights
+    lines = format_profiles(result).splitlines()
+    assert (
+        "gpt-oss-20b (on NDIF, checked 2026-12-06): OpenAI's open-weight reasoning model. "
+        "Chat only, on llama.cpp."
+    ) in lines
+    assert (
+        "Gemma 4 E4B (on NDIF, checked 2026-12-04): The starter model. Has a thinking switch."
+        in lines
+    )
+
+
+def test_a_heading_gives_the_latest_date_among_its_checkpoint_s_entries(frame):
+    result, _ = frame
+    olmo = next(m for m in result["models"] if m["family"] == "olmo-3-7b")
+    olmo["entries"][0]["ndif_checked"] = "2026-12-01"
+    olmo["entries"].append({**olmo["entries"][0], "model": "made-up", "ndif_checked": "2026-12-03"})
+    lines = format_profiles(result).splitlines()
+    assert (
+        "  Instruct (on NDIF, checked 2026-12-03): tuned to follow instructions in a chat" in lines
+    )
