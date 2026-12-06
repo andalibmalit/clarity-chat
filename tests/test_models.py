@@ -448,17 +448,210 @@ SHARDS = {
 }
 
 
-def test_a_convert_fetch_records_the_size_of_each_file_transformers_loads(
+SHARD_1, SHARD_2 = "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"
+PINS = {
+    "name": "embedder",
+    "route": "convert",
+    "repo": "test/embedder",
+    "revision": "3123456789abcdef0123456789abcdef01234567",
+}
+GGUF_BYTES = b"GGUF converted"
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def listed(hashes: bool = True) -> list[dict[str, Any]]:
+    """SHARDS' loaded files as a convert fetch lists them: by name, size and sha256."""
+    return [
+        {"file": n, "size": len(SHARDS[n]), **({"sha256": sha256(SHARDS[n])} if hashes else {})}
+        for n in (SHARD_1, SHARD_2)
+    ]
+
+
+def ship(root: Path, **keys: Any) -> None:
+    """models.lock with an entry for embedder at PINS, holding `keys`."""
+    lock = {"schema_version": 1, "models": {"embedder": {**PINS, **keys}}}
+    (root / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+
+
+def test_a_convert_fetch_records_the_size_and_sha256_of_each_file_transformers_loads(
     root, tmp_path, monkeypatch
 ):
-    """By name and size, with no hash: the entry already pins the repository's commit. A
-    repository may ship its weights twice, sharded and consolidated; Transformers loads the
-    files the index names, so only those count."""
+    """A repository may ship its weights twice, sharded and consolidated; Transformers loads
+    the files the index names, so only those count."""
     fetched_with(root, tmp_path, monkeypatch, PICKLE, files=SHARDS)
-    assert models.read_lock(root)["models"]["embedder"].get("weight_files") == [
-        {"file": "model-00001-of-00002.safetensors", "size": 5},
-        {"file": "model-00002-of-00002.safetensors", "size": 3},
-    ]
+    assert models.read_lock(root)["models"]["embedder"].get("weight_files") == listed()
+
+
+@pytest.mark.parametrize(
+    ("shipped", "found_as", "says"),
+    [
+        (
+            [{"file": SHARD_1, "size": 5, "sha256": sha256(b"54321")}],
+            f"{SHARD_1} at 312345678901 has sha256 {sha256(b'12345')}",
+            sha256(b"54321"),
+        ),
+        (
+            [
+                *listed(),
+                {"file": "model-00003-of-00003.safetensors", "size": 1, "sha256": "0" * 64},
+            ],
+            "model-00003-of-00003.safetensors at 312345678901 is missing",
+            "0" * 64,
+        ),
+    ],
+    ids=["other bytes", "missing"],
+)
+def test_a_convert_fetch_refuses_a_weight_file_the_shipped_lock_hashes_otherwise(
+    root, tmp_path, monkeypatch, shipped, found_as, says
+):
+    """At the same repository and revision, before the converter loads them, as the
+    safetensors route checks each file it lists."""
+    ship(root, weight_files=shipped)
+    with pytest.raises(ConfigError) as refused:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, files=SHARDS)
+    assert str(refused.value) == (
+        f"test/embedder/{found_as}, but models.lock says {says}. "
+        "Not converted or recorded in local/models.lock."
+    )
+    assert not (root / "models" / "embedder").exists()  # nothing converted
+    assert not (root / "local" / "models.lock").exists()  # nothing recorded
+
+
+@pytest.mark.parametrize(
+    "shipped",
+    [
+        {"revision": "4" * 40, "weight_files": [{**listed()[0], "sha256": sha256(b"54321")}]},
+        {"weight_files": listed(hashes=False)},
+    ],
+    ids=["another revision", "no hashes"],
+)
+def test_a_convert_fetch_compares_weight_files_with_hashes_at_its_revision_alone(
+    root, tmp_path, monkeypatch, shipped
+):
+    ship(root, **shipped)
+    assert len(fetched_with(root, tmp_path, monkeypatch, PICKLE, files=SHARDS)) == 1
+
+
+def converted(root: Path, shipped: dict[str, Any] | None = None, **keys: Any) -> dict[str, Any]:
+    """embedder converted from root/snapshot (SHARDS and a config.json), its entry in
+    local/models.lock holding `keys`, and models.lock's holding `shipped`, if given."""
+    (root / "models.toml").write_text(CONVERT_MODEL, encoding="utf-8")
+    folder = root / "snapshot"
+    for name, data in {**SHARDS, "config.json": b"{}"}.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+    gguf = root / "models" / "embedder" / "embedder-bf16.gguf"
+    gguf.parent.mkdir(parents=True, exist_ok=True)
+    gguf.write_bytes(GGUF_BYTES)
+    stat = gguf.stat()
+    recorded = {
+        "path": "models/embedder/embedder-bf16.gguf",
+        "size": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
+        "sha256": sha256(GGUF_BYTES),
+        "outtype": "bf16",
+    }
+    models.write_lock_entry(
+        root, "embedder", {**PINS, "source_dir": "snapshot", "gguf": recorded, **keys}
+    )
+    if shipped is not None:
+        ship(root, **shipped)
+    return models.read_lock(root)["models"]["embedder"]
+
+
+def test_a_convert_route_start_checks_each_listed_weight_file_s_size(root):
+    """As the safetensors route's start does; only `clarity verify` re-hashes."""
+    entry = converted(root, weight_files=listed())
+    folder = root / "snapshot"
+    assert models.source_weights(root, entry) == folder
+    (folder / SHARD_1).write_bytes(b"1234")
+    with pytest.raises(ConfigError) as refused:
+        models.source_weights(root, entry)
+    assert str(refused.value) == (
+        f"{folder / SHARD_1} changed since it was fetched: it has 4 bytes, and "
+        f"local/models.lock says 5. {models.fetch_hint('embedder')}"
+    )
+    (folder / SHARD_1).unlink()
+    with pytest.raises(ConfigError) as refused:
+        models.source_weights(root, entry)
+    assert str(refused.value) == f"{folder / SHARD_1} is missing. {models.fetch_hint('embedder')}"
+
+
+def test_a_convert_route_start_reads_the_shipped_list_at_the_same_revision(root):
+    """An entry fetched before Clarity listed weight files: the shipped lock's list, at the
+    same repository and revision, names the same files. At another revision it doesn't."""
+    entry = converted(root, shipped={"weight_files": listed()})
+    (root / "snapshot" / SHARD_1).write_bytes(b"1234")
+    with pytest.raises(ConfigError, match="and models.lock says 5"):
+        models.source_weights(root, entry)
+    ship(root, revision="4" * 40, weight_files=listed())
+    assert models.source_weights(root, entry) == root / "snapshot"
+
+
+def test_a_convert_route_start_refuses_a_weight_file_the_lock_doesn_t_list(root):
+    """Transformers loads what the folder's index names: an index changed to name another
+    file is refused, though each listed file is there at its size."""
+    entry = converted(root, weight_files=listed())
+    folder = root / "snapshot"
+    (folder / "model.safetensors.index.json").write_bytes(index(SHARD_1, "model-extra.safetensors"))
+    (folder / "model-extra.safetensors").write_bytes(b"x")
+    with pytest.raises(ConfigError) as refused:
+        models.source_weights(root, entry)
+    assert str(refused.value) == (
+        f"{folder} changed since it was fetched: Transformers would load {SHARD_1}, "
+        f"model-extra.safetensors, and local/models.lock lists {SHARD_1}, {SHARD_2}. "
+        f"{models.fetch_hint('embedder')}"
+    )
+
+
+def test_verify_re_hashes_a_converted_model_s_weight_files(root):
+    converted(root, weight_files=listed())
+    folder = root / "snapshot"
+    assert models.verify(root, "embedder") == (
+        True,
+        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…), and for its 2 weight files "
+        f"in {folder}",
+    )
+    (folder / SHARD_1).write_bytes(b"54321")  # other bytes of the same size
+    assert models.verify(root, "embedder") == (
+        False,
+        f"embedder: {SHARD_1} sha256 {sha256(b'54321')} != local/models.lock {sha256(b'12345')}",
+    )
+    (folder / SHARD_1).unlink()
+    assert models.verify(root, "embedder") == (False, f"embedder: {folder / SHARD_1} is missing")
+
+
+def test_verify_takes_the_weight_files_hashes_from_the_shipped_lock_at_the_same_revision(root):
+    converted(root, shipped={"weight_files": listed()}, weight_files=listed(hashes=False))
+    (root / "snapshot" / SHARD_1).write_bytes(b"54321")
+    assert models.verify(root, "embedder") == (
+        False,
+        f"embedder: {SHARD_1} sha256 {sha256(b'54321')} != models.lock {sha256(b'12345')}",
+    )
+
+
+def test_verify_says_when_no_lock_hashes_the_weight_files(root):
+    converted(root, weight_files=listed(hashes=False))
+    assert models.verify(root, "embedder") == (
+        True,
+        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…); local/models.lock has no "
+        "sha256 for its 2 weight files, so they weren't checked: fetching it again records "
+        "them.",
+    )
+
+
+def test_a_start_s_recheck_hashes_the_gguf_alone(root):
+    """A GGUF whose modified time changed is hashed at a llama.cpp start; the weight files
+    it was converted from aren't, since that start doesn't read them and they may be gone."""
+    entry = converted(root, weight_files=listed())
+    shutil.rmtree(root / "snapshot")
+    gguf = root / "models" / "embedder" / "embedder-bf16.gguf"
+    os.utime(gguf, ns=(1, 1))
+    path, line = models.recheck_weights(root, entry, "The model file's")
+    assert path == gguf and line is not None
 
 
 def sized(root: Path, shipped: dict[str, Any] | None = None, **keys: Any) -> int | None:
@@ -571,8 +764,19 @@ def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
         [{"file": "original/model.safetensors", "size": 4}],
         [{"file": "../model.safetensors", "size": 4}],
         [{"file": "pytorch_model.bin", "size": 4}],
+        [{"file": "model.safetensors", "size": 4, "sha256": "abc"}],
     ],
-    ids=["text", "no size", "size as text", "size true", "negative", "nested", "up", "pickle"],
+    ids=[
+        "text",
+        "no size",
+        "size as text",
+        "size true",
+        "negative",
+        "nested",
+        "up",
+        "pickle",
+        "sha256 not hex",
+    ],
 )
 def test_a_hand_broken_list_of_weight_files_is_refused_by_name(root, files):
     with pytest.raises(ConfigError) as e:
