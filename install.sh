@@ -1,5 +1,6 @@
 #!/bin/sh
-# Clarity's install command, for a Mac with Apple silicon and 16 GB of memory or more:
+# Clarity's install command, for a Mac with Apple silicon, 16 GB of free disk and Apple's
+# command line tools:
 #
 #   curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.0/install.sh | sh
 #
@@ -21,9 +22,9 @@ UV_VERSION=0.11.19
 # The sha256 of https://astral.sh/uv/0.11.19/install.sh (the owner's run, 2026-11-22).
 UV_INSTALLER_SHA256=ef8cf0575d37cf3c72e05f153dd72a845a87a7bb9be86184d5fe931b8c426250
 # What a whole install keeps (llama.cpp and its build, the converter's environment, Gemma
-# 4 E4B and bge-m3, Clarity, uv and Python), about 10 GB, plus 5 GB to spare: 15 GB (10^9
-# bytes, as setup counts) in df -Pk's 1024-byte blocks.
-NEED_KB=14648438
+# 4 E4B, bge-m3, torch, Clarity, uv and Python), about 11 GB, plus 5 GB to spare: 16 GB
+# (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks.
+NEED_KB=15625000
 GETTING_STARTED=$REPO_URL/blob/$VERSION/docs/getting-started.md
 
 say() {
@@ -63,11 +64,6 @@ main() {
     machine=$(uname -m)
     if [ "$system" != Darwin ] || [ "$machine" != arm64 ]; then
         refuse "Clarity's install command is for a Mac with Apple silicon; this computer is $system on $machine. To install by hand, follow \"Install by hand\" in Getting started: $GETTING_STARTED"
-    fi
-    # State 2: the first model beside bge-m3 (the 16 GB floor).
-    memory=$(sysctl -n hw.memsize)
-    if [ "$memory" -lt 17179869184 ]; then
-        refuse "Clarity needs 16 GB of memory; this Mac has $((memory / 1073741824)) GB."
     fi
     # State 7: room for the whole install, before anything is written.
     free_kb=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')

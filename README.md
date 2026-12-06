@@ -67,7 +67,7 @@ Compare lines up replies by seed, so a change of setting is the only difference 
 
 ## Install on a Mac
 
-On a Mac with Apple silicon and 16 GB of memory or more, paste this into Terminal:
+On a Mac with Apple silicon, paste this into Terminal:
 
 ```
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.0/install.sh | sh

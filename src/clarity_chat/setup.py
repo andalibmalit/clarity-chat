@@ -1,9 +1,9 @@
 """`clarity setup`: a Mac with Apple silicon, from a clone of Clarity to a first chat.
 
 Each step checks its state first and says "already done" when it is, so setup can be run
-again after an interruption. In order: the platform, the memory, the source
-setup never made (refused untouched), the disk, one question with sizes before anything is
-downloaded, then llama.cpp's source. The build, the models and the launcher follow.
+again after an interruption. In order: the platform, the source setup never made
+(refused untouched), the disk, one question with this Mac's memory and the sizes before
+anything is downloaded, then llama.cpp's source. The build, the models and the launcher follow.
 The Mac's facts, the home folder, the commands run (`run`), the
 question's answer (`ask`), what's said (`say`) and git_state are parameters, so the tests
 need no Mac, network or git.
@@ -40,7 +40,6 @@ from clarity_chat.profiles import (
 )
 
 GIB = 1024**3
-MEMORY_FLOOR = 16 * GIB  # the first model beside bge-m3
 SPARE = 5 * 10**9  # free disk left after everything setup keeps
 LLAMA_URL = "https://github.com/ggml-org/llama.cpp"
 # What each missing piece downloads and keeps, in bytes. The source: a shallow
@@ -114,16 +113,14 @@ def run_logged(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
 
 
 def check_mac(mac: Mac) -> None:
-    """The platform and memory checks, before anything runs or is written: `clarity setup`
-    runs them before it looks for uv or cmake, so the platform's sentence comes first."""
+    """The platform check, before anything runs or is written: `clarity setup` runs it
+    before it looks for uv or cmake, so the platform's sentence comes first."""
     if (mac.system, mac.machine) != ("Darwin", "arm64"):
         raise ConfigError(
             f"Setup needs a Mac with Apple silicon; this computer is {mac.system} on "
             f'{mac.machine}. To install by hand, follow "Install by hand" in '
             "docs/getting-started.md."
         )
-    if mac.memory < MEMORY_FLOOR:
-        raise ConfigError(f"Clarity needs 16 GB of memory; this Mac has {mac.memory // GIB} GB.")
 
 
 def gb(n: int) -> str:
@@ -415,7 +412,7 @@ class Setup:
         )
 
     def check_mac(self) -> None:
-        """The platform and memory checks, before anything runs or is written."""
+        """The platform check, before anything runs or is written."""
         check_mac(self.mac)
 
     def link_on_the_way(self) -> str | None:
@@ -499,8 +496,13 @@ class Setup:
         )
 
     def agreed(self, download: int, keep: int) -> bool:
-        """The one question, before anything is downloaded."""
+        """The one question, before anything is downloaded, with what the first model and
+        the search model used (docs/design.md, "Setup recommends memory"), on every Mac."""
         answer = self.ask(
+            f"This Mac has {self.mac.memory // GIB} GB of memory. The first model and the "
+            "search model together used about 4.4 GB of GPU memory and about 3.2 GB of other "
+            "memory. That was measured on a 32 GB Mac, the only size Clarity has been tested "
+            "on.\n"
             f"Setup will download about {gb(download)} GB and keep about {gb(keep)} GB in "
             f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches. Free: "
             f"{gb(self.mac.free)} GB. Continue? [Y/n] "

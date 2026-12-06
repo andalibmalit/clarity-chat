@@ -1,21 +1,21 @@
 # Getting started
 
-This tutorial takes you from nothing to a first chat. On a Mac with Apple silicon and 16 GB of memory or more, one command does the setup; everywhere else, or to make your own build, install by hand.
+This tutorial takes you from nothing to a first chat. On a Mac with Apple silicon, one command does the setup; everywhere else, or to make your own build, install by hand.
 
 ## Install with one command
 
-On a Mac with Apple silicon and 16 GB of memory or more, paste this into Terminal:
+On a Mac with Apple silicon, paste this into Terminal:
 
 ```
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.0/install.sh | sh
 ```
 
 In order, it:
-1. Checks the Mac: Apple silicon, 16 GB of memory, and about 15 GB free in your home folder. It writes nothing until these pass.
+1. Checks the Mac: Apple silicon, and 16 GB free in your home folder. It writes nothing until these pass.
 2. Checks for Apple's command line tools, which bring git and the compiler. If they're missing, it opens Apple's installer and stops: click Install, then paste the command again.
 3. Installs [uv](https://docs.astral.sh/uv/), which runs Clarity, if it's missing. It downloads uv's own installer at a pinned version, checks its sha256, then runs it. uv's installer puts `uv` in `~/.local/bin` and, by default, adds that folder to `PATH` in your shell's profile files: `~/.profile`; `~/.bashrc`, `~/.bash_profile` and `~/.bash_login` if they exist; one zsh file, `~/.zshrc` by default; and a file in fish's `conf.d`.
 4. Puts Clarity in `~/Clarity`, at this release's tag. If `~/Clarity` exists and isn't Clarity, it stops and leaves it alone.
-5. Runs `clarity setup`, which asks once, with the sizes, before it downloads anything: about 7.6 GB to download and 10.4 GB to keep. With uv, Python and Clarity, the whole install keeps about 11 GB. It then fetches llama.cpp's source at the pinned commit, builds `llama-server` (a few minutes), fetches Gemma 4 E4B and bge-m3 (the model meaning search uses), installs torch for the Transformers backend, and puts `Clarity.command` on your Desktop. Gemma 4 E4B comes as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](reference.md#modelstoml) says more.
+5. Runs `clarity setup`, which asks once before it downloads anything: about 7.6 GB to download and 10.4 GB to keep. The question also says this Mac's memory, and what Gemma 4 E4B and bge-m3 used together on a 32 GB Mac, the only size Clarity has been tested on: about 4.4 GB of GPU memory and 3.2 GB of other memory. A Mac with less memory isn't refused. With uv, Python and Clarity, the whole install keeps about 11 GB. It then fetches llama.cpp's source at the pinned commit, builds `llama-server` (a few minutes), fetches Gemma 4 E4B and bge-m3 (the model meaning search uses), installs torch for the Transformers backend, and puts `Clarity.command` on your Desktop. Gemma 4 E4B comes as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](reference.md#modelstoml) says more.
 6. Opens Clarity in your browser.
 
 Most of the time goes to the build and the downloads. uv's installer and git get only your `HOME` and `PATH` from it, so proxy settings don't reach them: behind a proxy, install by hand. uv and setup also get `HF_HOME`, `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE` and `XDG_CACHE_HOME`, if your shell sets them, so the models go where Clarity, started from your shell, looks for them. Set them in your shell profile, not only in this Terminal window: the launcher opens a new window, which reads only the profile, so it would look for the models somewhere else.
@@ -49,7 +49,7 @@ The release's entry in `CHANGELOG.md` says if it moves either. Such a release ne
 
 ## Install by hand
 
-For Linux, an Intel Mac or a Mac with less than 16 GB of memory, or to make your own build. This takes you from a fresh clone to a first chat and a first blind test, using SmolLM2-135M-Instruct, a tiny model that downloads in a minute. It takes about 20 minutes, most of it building llama.cpp.
+For Linux or an Intel Mac, or to make your own build. This takes you from a fresh clone to a first chat and a first blind test, using SmolLM2-135M-Instruct, a tiny model that downloads in a minute. It takes about 20 minutes, most of it building llama.cpp.
 
 ### Before you begin
 
