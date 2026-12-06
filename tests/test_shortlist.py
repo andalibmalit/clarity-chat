@@ -657,13 +657,19 @@ def test_a_wrong_value_names_the_table_and_entry_not_a_line(tmp_path, text, wher
 
 def test_a_text_value_with_a_line_break_or_control_character_is_refused(tmp_path):
     """Each of the characters the terminal shows in ⟨U+…⟩ notation, and a newline or tab,
-    which it passes as they are: a `why` with a newline could print a line of its own."""
+    which it passes as they are: a `why` with a newline could print a line of its own, and
+    a `family` is printed in every error about its table."""
     from clarity_chat.cli import SHOWN_CONTROLS
 
     root = shipped_root(tmp_path)
     for char in sorted({*map(chr, SHOWN_CONTROLS), "\n", "\t"}):
         text = f'"Made-up \\u{ord(char):04X} words"'
         cases = [
+            (  # not named in the error, since it's the family that's broken
+                f'[[models]]\nfamily = {text}\nname = "X"\n',
+                "[[models]] table 1",
+                "family is a short ID",
+            ),
             (f'[[models]]\nfamily = "x"\nname = {text}\n', IN_X, "name is a line of text"),
             (TABLE + f"why = {text}\n", IN_X, "why is a line of text"),
             (TABLE + ENTRY + f"checkpoint = {text}\n", IN_SMOL, "checkpoint is a line of text"),
