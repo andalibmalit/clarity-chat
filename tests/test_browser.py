@@ -1962,6 +1962,21 @@ def test_details_on_the_newest_reply_is_that_reply_s(clarity, page):
         page.get_by_role("complementary").get_by_role("button", name="Close").click()
 
 
+def test_details_closes_when_the_chat_changes(clarity, page):
+    """Details shows a call of the chat on screen. A new chat with it open kept the panel on
+    the earlier chat's call, under "! call-… isn't a call in this conversation.\""""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    settled(page)
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel:not([hidden]) [data-call]")
+    new_chat(page)
+    settled(page)
+    assert (page.is_hidden("#panel"), page.text_content("#notice").strip()) == (True, "")
+
+
 def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, page):
     """After Enter on a profile, focus stayed on the picker button, which
     waits while the model starts, so the next keys went elsewhere. The box takes text
