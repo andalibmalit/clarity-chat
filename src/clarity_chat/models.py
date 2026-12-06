@@ -727,7 +727,13 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
     if entry.get("route") == SAFETENSORS_ROUTE:
         return verify_files(root, entry, lock)
     ok, said = verify_gguf(root, entry, lock)
-    if not ok or "source_dir" not in entry or (listed := listed_weights(root, entry)) is None:
+    if not ok or "source_dir" not in entry:
+        return ok, said
+    try:
+        listed = listed_weights(root, entry)
+    except ConfigError as e:  # a hand-broken list: this model fails, and the next is checked
+        return False, f"{said}, but {e}"
+    if listed is None:
         return ok, said
     files, where = listed
     if not all("sha256" in item for item in files):
@@ -739,7 +745,7 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
     for item in files:
         path = folder / item["file"]
         if not path.is_file():
-            return False, f"{name}: {path} is missing"
+            return False, f"{said}, but its weight file {path} is missing"
         if (digest := sha256_file(path)) != item["sha256"]:
             return False, f"{name}: {item['file']} sha256 {digest} != {where} {item['sha256']}"
     return True, f"{said}, and for its {len(files)} weight files in {folder}"
@@ -1041,7 +1047,8 @@ def hashed_weights(root: Path, model: ModelEntry, source: Path) -> list[dict[str
     """Each weight file Transformers loads from a convert fetch's download, by name, size
     and sha256, checked against the shipped models.lock's entry for the same route,
     repository and revision before the converter loads them, as fetch_safetensors checks
-    its files. A shipped list without hashes is compared with nothing."""
+    its files. Where the shipped list hashes every file, the download loads those files
+    alone. A shipped list without hashes is compared with nothing."""
     names = [n for n in loaded_weights(source) if (source / n).is_file()]
     if names:
         print(f"Hashing {len(names)} weight files …", flush=True)
@@ -1053,7 +1060,8 @@ def hashed_weights(root: Path, model: ModelEntry, source: Path) -> list[dict[str
     pins = (model.route, model.repo, model.revision)
     if shipped and (shipped.get("route"), shipped.get("repo"), shipped.get("revision")) == pins:
         ours = {item["file"]: item["sha256"] for item in files}
-        for item in weight_files(shipped, LOCK_FILE, model.name) or []:
+        theirs = weight_files(shipped, LOCK_FILE, model.name) or []
+        for item in theirs:
             if "sha256" in item and (digest := ours.get(item["file"])) != item["sha256"]:
                 found_as = "is missing" if digest is None else f"has sha256 {digest}"
                 raise ConfigError(  # a fetch writes local/models.lock alone
@@ -1061,6 +1069,13 @@ def hashed_weights(root: Path, model: ModelEntry, source: Path) -> list[dict[str
                     f"{LOCK_FILE} says {item['sha256']}. Not converted or recorded in "
                     "local/models.lock."
                 )
+        named = [item["file"] for item in theirs]
+        if theirs and all("sha256" in item for item in theirs) and set(names) != set(named):
+            raise ConfigError(
+                f"{model.repo} at {model.revision[:12]} would load {', '.join(names)}, but "
+                f"{LOCK_FILE} lists {', '.join(named)}. Not converted or recorded in "
+                "local/models.lock."
+            )
     return files
 
 
