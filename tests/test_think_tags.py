@@ -65,6 +65,10 @@ OLMO_SPLIT = [
     ("answer", '{\n"word": 1\n}'),
     ("marker", "</s>"),
 ]
+SPLIT_DIFFERS = (
+    "! The output IDs match, but the replay splits them into reasoning and answer "
+    "differently from the call. Its prompt_text or message_spans may have been edited."
+)
 MODES = ["ids", "decoded"]  # llama-server's texts beside each ID; Transformers' decoded text
 NOT_SPLIT = (
     "! Clarity couldn't tell where this prompt's messages end, so this reply isn't split "
@@ -560,6 +564,34 @@ def test_a_replay_s_spans_are_the_call_s(fetched_root, tokenizers, shape):
     assert replayed["identical"]
     assert replayed.get("thinking_format") == call.get("thinking_format") == "think_tags"
     assert replayed.get("output_spans") == call["output_spans"]
+    assert "split_differs" not in replayed["flags"]
+
+
+@pytest.mark.parametrize("shape", ["single", "plain"])
+def test_a_replay_that_splits_the_same_ids_differently_says_so(fetched_root, tokenizers, shape):
+    """A prompt_text edited to close no block: the replay's IDs match, but its reply is no
+    longer split as the call's was."""
+    from clarity_chat.replay import replay_notes
+
+    tokenizer = tokenizers(shape, OPENS)
+    session, _ = run(fetched_root, tokenizer, [OLMO])
+    call_id = session.say("Hello").record["call_id"]
+    assert session.conversation is not None
+    log = session.conversation.log.path
+
+    def edited(row: dict[str, Any]) -> None:
+        if row.get("type") == "call":
+            assert row["prompt_text"].endswith("<assistant><think>")
+            row["prompt_text"] = row["prompt_text"].removesuffix("<think>")
+
+    rewrite(log, edited)
+    backend = FakeBackend([OLMO], tokenizer=tokenizer)
+    backend.by_id = True
+    fresh = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    replayed = fresh.replay(log, call_id)
+    assert replayed["identical"]
+    assert "split_differs" in replayed["flags"]
+    assert SPLIT_DIFFERS in replay_notes(replayed)
 
 
 def test_regen_splits_its_reply(fetched_root, tokenizers):
