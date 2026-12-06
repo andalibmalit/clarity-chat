@@ -30,7 +30,13 @@ REPO = Path(__file__).resolve().parents[1]
 INSTRUCT, BASE = "qwen3-8b", "qwen3-8b-base"
 THINK, END_THINK = 151667, 151668  # <think> and </think>, one token each in Qwen3's vocabulary
 MESSAGE = "Describe a quiet harbour in two sentences."  # made-up, like every message here
-THINKING_MESSAGE = "If three pencils cost 45 cents, how much do eleven pencils cost?"
+# A question whose whole reply, reasoning and answer, ran 140 tokens on Transformers and 170
+# on llama.cpp at THINKING_ON's settings and seed 42 (2026-12-06): 2,048 leaves room for a
+# reasoning many times as long.
+THINKING_MESSAGE = "What is 17 plus 25? Answer in one short sentence."
+# The model card's settings for thinking on. Not greedy: the card warns that greedy decoding
+# with thinking on can repeat itself without end.
+THINKING_ON = {"temperature": "0.6", "top_p": "0.95"}
 PROFILES = {  # each model's Transformers profile and its llama.cpp twin
     INSTRUCT: ("qwen3-8b", "qwen3-8b-llamacpp"),
     BASE: ("qwen3-8b-base", "qwen3-8b-base-llamacpp"),
@@ -170,7 +176,7 @@ def test_qwen3_with_thinking_on_splits_its_reply_at_its_tags(tmp_path, capsys, b
     try:
         on = "{ enable_thinking = true }"
         session.new_conversation(
-            copy(tmp_path, name, backend, template_kwargs=on, max_tokens="2048")
+            copy(tmp_path, name, backend, template_kwargs=on, max_tokens="2048", **THINKING_ON)
         )
         chunks = record_chunks(session) if backend == "llama.cpp" else []
         reply = say(session, chunks, THINKING_MESSAGE)
