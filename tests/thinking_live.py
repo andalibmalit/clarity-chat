@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from clarity_chat.session import Session
+from tests import contract
 from tests.fakes import FakeBackend
 
 
@@ -97,6 +98,47 @@ def as_streamed_and_as_the_fake_sends(
     fake = FakeBackend([], tokenizer=session.tokenizer)
     fake.split_characters = fake.by_id = True  # by_id: plain think tags have no format
     return (ids, texts), fake._pieces(ids)
+
+
+def end_ids(session: Session) -> list[int]:
+    """The IDs that end a reply on the session's backend: llama-server's end-of-generation
+    tokens, or the end tokens Transformers was given."""
+    backend: Any = session.backend
+    if backend.name == "transformers":
+        return list(backend.eos_ids)
+    return [token["id"] for token in backend.server_record["model_file"]["eog_tokens"]]
+
+
+def keeps_its_shape(session: Session, reply: Reply) -> None:
+    """A think-tags reply's record has the shape fixtures/backend_shapes.json keeps for its
+    backend: the same for every model whose reasoning is in `<think>` tags."""
+    pieces = [reply.parts.get("reasoning", ""), reply.parts.get("answer", "")]
+    backend: Any = session.backend
+    shape = contract.shape(reply.record, pieces, end_ids(session))
+    contract.check_or_write(f"{backend.name} think_tags", {"eos": shape})
+
+
+def repeats_replays_and_leaves_out_its_reasoning(
+    session: Session,
+    chunks: list[tuple[str, list[int]]],
+    profile: str,
+    message: str,
+    first: Reply,
+) -> dict[str, Any]:
+    """`message`, which `first` answered, gives the same IDs on a new chat of `profile`, and
+    its replay is Identical. Then the next prompt holds the answer and not the reasoning.
+    That next reply is cut at one token, since only its prompt is read. Returns its record."""
+    assert first.reasoning and first.reasoning.strip(), "the first reply didn't reason"
+    session.new_conversation(profile)
+    again = say(session, chunks, message)
+    assert again.record["output_ids"] == first.record["output_ids"]
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed
+    session.set_setting("max_tokens", "1")
+    after = session.say("And what is that plus 8?").record
+    assert first.answer.strip() in after["prompt_text"], after["prompt_text"][-500:]
+    assert first.reasoning.strip() not in after["prompt_text"]
+    return after
 
 
 def memory(start: dict[str, Any]) -> list[str]:

@@ -323,3 +323,39 @@ def test_olmo_3_think_s_reply_starts_in_reasoning_and_its_chunks_are_as_the_fake
     assert reply.parts.get("answer", "") == reply.answer
     streamed, fake = as_streamed_and_as_the_fake_sends(session, reply)
     assert streamed == fake
+
+
+@pytest.mark.parametrize("profile", ["olmo-3-7b-think-llamacpp", "olmo-3-7b-think"])
+def test_olmo_3_think_repeats_replays_and_leaves_its_reasoning_out(session, profile):
+    """On each backend: the reply splits into reasoning and an answer, its record keeps the
+    shape every think-tags reply has on that backend, the same seed gives the same reply,
+    its replay is Identical, and the next prompt holds the answer and not the reasoning.
+    The module's session closes first, so only one model is loaded."""
+    from tests.thinking_live import (
+        keeps_its_shape,
+        record_chunks,
+        repeats_replays_and_leaves_out_its_reasoning,
+        say,
+    )
+
+    session.close()
+    entry = lock_entry(REPO, load_models(REPO)[THINK])
+    try:
+        if profile == THINK_PROFILE:
+            check_weights_quick(REPO, entry)
+        else:
+            pytest.importorskip("torch")
+            source_weights(REPO, entry)
+    except ConfigError as e:
+        pytest.skip(str(e))
+    message = "What is 17 plus 25? Answer in one short sentence."  # as the test above asks
+    session.new_conversation(profile)
+    chunks = record_chunks(session)
+    first = say(session, chunks, message)
+    record = first.record
+    assert record["flags"] == [], record["flags"]
+    kinds = [s["kind"] for s in record["output_spans"]]
+    assert kinds[:3] == ["reasoning", "marker", "answer"], kinds
+    assert record["output_spans"][1]["text"] == "</think>\n\n"
+    repeats_replays_and_leaves_out_its_reasoning(session, chunks, profile, message, first)
+    keeps_its_shape(session, first)

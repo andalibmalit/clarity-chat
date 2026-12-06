@@ -19,8 +19,10 @@ from tests.test_llama import copy, need
 from tests.thinking_live import (
     as_streamed_and_as_the_fake_sends,
     check_split,
+    keeps_its_shape,
     memory,
     record_chunks,
+    repeats_replays_and_leaves_out_its_reasoning,
     say,
 )
 
@@ -31,16 +33,21 @@ INSTRUCT, BASE = "qwen3-8b", "qwen3-8b-base"
 THINK, END_THINK = 151667, 151668  # <think> and </think>, one token each in Qwen3's vocabulary
 MESSAGE = "Describe a quiet harbour in two sentences."  # made-up, like every message here
 # A question whose whole reply, reasoning and answer, ran 140 tokens on Transformers and 170
-# on llama.cpp at THINKING_ON's settings and seed 42 (2026-12-06): 2,048 leaves room for a
-# reasoning many times as long.
+# on llama.cpp at the thinking profiles' settings (2026-12-06): their 4,096 leaves room for
+# a reasoning many times as long. The profiles sample, as the model card says: greedy
+# decoding with thinking on can repeat itself without end.
 THINKING_MESSAGE = "What is 17 plus 25? Answer in one short sentence."
-# The model card's settings for thinking on. Not greedy: the card warns that greedy decoding
-# with thinking on can repeat itself without end.
-THINKING_ON = {"temperature": "0.6", "top_p": "0.95"}
+# A question whose reasoning reached the 4,096-token limit on both backends at the same
+# settings, for timing a long stream.
+LONG_MESSAGE = (
+    "Three friends split a bill of 47 dollars plus a 15 percent tip equally. "
+    "How much does each pay?"
+)
 PROFILES = {  # each model's Transformers profile and its llama.cpp twin
     INSTRUCT: ("qwen3-8b", "qwen3-8b-llamacpp"),
     BASE: ("qwen3-8b-base", "qwen3-8b-base-llamacpp"),
 }
+THINKING = {"transformers": "qwen3-8b-think", "llama.cpp": "qwen3-8b-think-llamacpp"}
 
 
 def printed(session: Session, capsys) -> None:
@@ -167,17 +174,13 @@ def test_a_vector_made_on_transformers_steers_both_backends(tmp_path, capsys):
 
 @pytest.mark.parametrize("backend", ["llama.cpp", "transformers"])
 def test_qwen3_with_thinking_on_splits_its_reply_at_its_tags(tmp_path, capsys, backend):
-    """With thinking on, the reply opens its own block: `<think>` and its newline, then the
-    reasoning, then `</think>` and its newlines, then the answer. The parts the session
-    streamed are the turn's, and nothing is flagged."""
+    """With thinking on, as the shipped profile has it, the reply opens its own block:
+    `<think>` and its newline, then the reasoning, then `</think>` and its newlines, then
+    the answer. The parts the session streamed are the turn's, and nothing is flagged."""
     need(INSTRUCT, backend)
     session = Session(REPO, logs_dir=tmp_path / "logs")
-    name = PROFILES[INSTRUCT][0 if backend == "transformers" else 1]
     try:
-        on = "{ enable_thinking = true }"
-        session.new_conversation(
-            copy(tmp_path, name, backend, template_kwargs=on, max_tokens="2048", **THINKING_ON)
-        )
+        session.new_conversation(THINKING[backend])
         chunks = record_chunks(session) if backend == "llama.cpp" else []
         reply = say(session, chunks, THINKING_MESSAGE)
         printed(session, capsys)
@@ -196,3 +199,53 @@ def test_qwen3_with_thinking_on_splits_its_reply_at_its_tags(tmp_path, capsys, b
         assert sent[THINK] == "<think>" and sent[END_THINK] == "</think>"
         assert streamed[1][-1] == "", (streamed[0][-1], streamed[1][-1])
         assert streamed == fake
+
+
+@pytest.mark.parametrize("backend", ["llama.cpp", "transformers"])
+def test_qwen3_with_thinking_on_repeats_replays_and_leaves_its_reasoning_out(
+    tmp_path, capsys, backend
+):
+    """The shipped thinking profile: the reply's record keeps the shape every think-tags
+    reply has on its backend, the same seed gives the same reply, its replay is Identical,
+    and the next prompt holds the answer with no think block."""
+    need(INSTRUCT, backend)
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation(THINKING[backend])
+        chunks = record_chunks(session)
+        first = say(session, chunks, THINKING_MESSAGE)
+        printed(session, capsys)
+        assert check_split(first, THINK), "the reply didn't reason"
+        after = repeats_replays_and_leaves_out_its_reasoning(
+            session, chunks, THINKING[backend], THINKING_MESSAGE, first
+        )
+        assert THINK not in after["prompt_ids"] and END_THINK not in after["prompt_ids"]
+        keeps_its_shape(session, first)
+    finally:
+        session.close()
+
+
+def test_qwen3_s_transformers_stream_keeps_its_speed_through_a_long_reasoning(tmp_path, capsys):
+    """The Transformers stream decodes a growing run of IDs for each piece it sends. On a
+    reasoning of about 4,000 tokens it still decodes at least half as fast as on a short
+    reply. It prints each reply's tokens, seconds and tokens per second."""
+    need(INSTRUCT, "transformers")
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    rates = {}
+    lines = []
+    try:
+        for label, message in (("short", THINKING_MESSAGE), ("long", LONG_MESSAGE)):
+            session.new_conversation(THINKING["transformers"])
+            # Streamed, as a chat streams: the long reply may end in its reasoning, with no
+            # turn, so only the record is read.
+            timings = session.say(message, on_text=lambda piece, part: None).record["timings"]
+            n, seconds = timings["predicted_n"], timings["predicted_ms"] / 1000
+            rates[label] = n / seconds
+            lines.append(f"{label}: {n:,} tokens in {seconds:,.1f} s, {rates[label]:.2f} tok/s")
+            if label == "long":
+                assert n > 3000, f"the long reply ran {n} tokens: time another question"
+    finally:
+        session.close()
+    with capsys.disabled():
+        print("\nqwen3-8b-think's stream on Transformers:\n" + "\n".join(lines))
+    assert rates["long"] >= rates["short"] / 2, rates
