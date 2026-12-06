@@ -33,14 +33,6 @@ from tests import inspect_gate_logs as gate  # noqa: E402
 SETTLE = 15_000
 
 
-@pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args, browser_name):
-    # Chrome on the Mac for Chromium only, as in test_browser.py.
-    mac_chrome = sys.platform == "darwin" and browser_name == "chromium"
-    channel = {"channel": "chrome"} if mac_chrome else {}
-    return {**browser_type_launch_args, **channel}
-
-
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

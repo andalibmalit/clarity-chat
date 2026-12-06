@@ -13,7 +13,6 @@ from tests.pdfs import make_pdf
 from tests.test_browser import until
 from tests.test_browser_attach import (  # noqa: F401 - fixtures, used by name
     NOTES,
-    browser_type_launch_args,
     chat,
     choose,
     clarity,

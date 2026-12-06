@@ -16,7 +16,6 @@ import pytest
 
 from clarity_chat.profiles import ConfigError
 from tests.test_browser import chat_on, clarity, say, settled, until  # noqa: F401
-from tests.test_browser_attach import browser_type_launch_args  # noqa: F401
 from tests.test_web_settings_context import MEMORY
 
 pytestmark = pytest.mark.browser

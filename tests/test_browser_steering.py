@@ -24,7 +24,6 @@ from clarity_chat.backends import llama_cpp
 from clarity_chat.session import Session
 from tests.fake_llama import fake_llama, startup
 from tests.test_browser import chat_on, say, served, settled, until
-from tests.test_browser_attach import browser_type_launch_args  # noqa: F401
 from tests.test_steering import sha, steer_root, steered
 from tests.test_steering_chat import backend_on, scales
 from tests.test_steering_llama_cpp import model_like

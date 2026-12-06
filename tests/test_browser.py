@@ -12,7 +12,6 @@ import html
 import http.server
 import re
 import socket
-import sys
 import threading
 import time
 from pathlib import Path
@@ -26,14 +25,6 @@ from tests.fakes import FakeBackend
 from tests.test_web_shell import OTHER_MODEL
 
 pytestmark = pytest.mark.browser
-
-
-@pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args, browser_name):
-    # Chrome on the Mac for Chromium only: `--browser webkit` or `firefox` runs locally too.
-    mac_chrome = sys.platform == "darwin" and browser_name == "chromium"
-    channel = {"channel": "chrome"} if mac_chrome else {}
-    return {**browser_type_launch_args, **channel}
 
 
 def free_port() -> int:

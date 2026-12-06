@@ -13,7 +13,7 @@ import pytest
 
 from clarity_chat.documents import library_add, library_documents
 from tests.test_browser import fits_above, open_clarity, settled, until
-from tests.test_browser_attach import browser_type_launch_args, choose, clarity  # noqa: F401
+from tests.test_browser_attach import choose, clarity  # noqa: F401
 
 pytestmark = pytest.mark.browser
 

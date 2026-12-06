@@ -22,7 +22,6 @@ from tests.test_browser import hold_start, open_clarity, until
 from tests.test_browser_attach import (  # noqa: F401 - fixtures, used by name
     LONG,
     NOTES,
-    browser_type_launch_args,
     chat,
     choose,
     clarity,

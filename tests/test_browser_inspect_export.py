@@ -21,7 +21,6 @@ from clarity_chat.export_inspect import export_chat, export_run  # noqa: E402
 from clarity_chat.logs import read_records  # noqa: E402
 from tests import test_export_inspect, test_export_inspect_chat  # noqa: E402
 from tests.test_browser_inspect import (  # noqa: E402
-    browser_type_launch_args,  # noqa: F401  the fixture: Chrome on the Mac
     only_local,
     page_text,
     sample_route,

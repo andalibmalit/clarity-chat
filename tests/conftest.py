@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -303,3 +304,13 @@ def no_running_servers(monkeypatch):
     from clarity_chat.backends import llama_cpp
 
     monkeypatch.setattr(llama_cpp, "RUNNING", [])
+
+
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args, browser_name):
+    """The browser tests' launch: the installed Chrome on the Mac for Chromium, so a run of
+    any one browser file, or any `-k` pick, starts the same Chrome. `--browser webkit` or
+    `firefox` runs Playwright's own build, on the Mac too."""
+    mac_chrome = sys.platform == "darwin" and browser_name == "chromium"
+    channel = {"channel": "chrome"} if mac_chrome else {}
+    return {**browser_type_launch_args, **channel}

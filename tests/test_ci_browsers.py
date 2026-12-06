@@ -86,9 +86,15 @@ def test_an_unreadable_report_is_said_in_the_summary(tmp_path):
 
 
 def test_chrome_s_channel_is_only_for_chromium_and_clipboard_grants_are_guarded():
-    for name in ("test_browser.py", "test_browser_attach.py"):
-        source = (REPO / "tests" / name).read_text(encoding="utf-8")
-        assert 'browser_name == "chromium"' in source, name
+    conftest = (REPO / "tests/conftest.py").read_text(encoding="utf-8")
+    assert 'browser_name == "chromium"' in conftest
+    # One launch fixture for every browser file, so a `-k` pick from any file starts Chrome.
+    copies = [
+        path.name
+        for path in (REPO / "tests").glob("test_browser*.py")
+        if "def browser_type_launch_args" in path.read_text(encoding="utf-8")
+    ]
+    assert copies == []
     browser = (REPO / "tests/test_browser.py").read_text(encoding="utf-8")
     grants = browser.count("grant_permissions(")
     assert grants == browser.count(

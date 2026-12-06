@@ -6,7 +6,6 @@ Run with `uv run pytest -m browser`.
 
 from __future__ import annotations
 
-import sys
 import threading
 
 import pytest
@@ -23,15 +22,6 @@ pytestmark = pytest.mark.browser
 
 NOTES = b"Made-up trail notes.\nThree cairns mark the ridge.\nNo water after the pass.\n"
 LONG = "".join(f"Made-up line {n}.\n" for n in range(200)).encode()
-
-
-@pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args, browser_name):
-    """The installed Chrome on the Mac, as test_browser.py drives it."""
-    # Chrome on the Mac for Chromium only: `--browser webkit` or `firefox` runs locally too.
-    mac_chrome = sys.platform == "darwin" and browser_name == "chromium"
-    channel = {"channel": "chrome"} if mac_chrome else {}
-    return {**browser_type_launch_args, **channel}
 
 
 @pytest.fixture

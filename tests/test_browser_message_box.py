@@ -11,7 +11,6 @@ from __future__ import annotations
 import pytest
 
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
-    browser_type_launch_args,
     chat_on,
     clarity,
     new_chat,
