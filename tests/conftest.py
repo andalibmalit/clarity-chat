@@ -186,6 +186,21 @@ def think_tokenizer(tmp_path_factory) -> Tokenizer:
     return build_tokenizer(folder, True, True, TOY_TEMPLATE, words=("<think>", "</think>", "\n\n"))
 
 
+# The toy template with the prompt ending inside an open `<think>`, as OLMo 3 Think's does,
+# and a tokenizer whose tags are plain text over several tokens: the closing tag shares a
+# token with the newlines after it, or with the text on either side. v0.5.1's open golden
+# log was written on it.
+THINK_OPENS = TOY_TEMPLATE.replace("<assistant>{% endif %}", "<assistant><think>{% endif %}")
+OPEN_WORDS = ("</", "think", ">\n\n", ".\n", "{\n", ".</", ">{")
+
+
+@pytest.fixture(scope="session")
+def open_think_tokenizer(tmp_path_factory) -> Tokenizer:
+    """chat_tokenizer on THINK_OPENS, with OPEN_WORDS as ordinary tokens."""
+    folder = tmp_path_factory.mktemp("tok-open-think")
+    return build_tokenizer(folder, True, True, THINK_OPENS, words=OPEN_WORDS)
+
+
 @pytest.fixture(scope="session")
 def olmo_tokenizer() -> Tokenizer:
     """OLMo 3 Instruct's real tokenizer and chat template (see fixtures/olmo3-instruct)."""

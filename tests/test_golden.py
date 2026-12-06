@@ -70,13 +70,26 @@ def golden(request, tmp_path) -> Path:
 
 
 @pytest.fixture
-def golden_tokenizer(golden, tiny_tokenizer, chat_tokenizer, harmony_dated_tokenizer):
+def golden_tokenizer(
+    golden,
+    tiny_tokenizer,
+    chat_tokenizer,
+    harmony_dated_tokenizer,
+    think_tokenizer,
+    open_think_tokenizer,
+):
     """The tokenizer the log was written with: v0.3.1's chat-mode log (attachments need
-    chat mode) used the tests' chat tokenizer, with the toy template, and v0.5.0's the same
-    with gpt-oss's markers and a dated template; the others are in text mode, on the plain
-    one."""
-    if golden.stem == "v0.5.0":
-        return harmony_dated_tokenizer
+    chat mode) used the tests' chat tokenizer, with the toy template; v0.5.0's the same
+    with gpt-oss's markers and a dated template; v0.5.1's the same with think tags of one
+    token each, and v0.5.1-open's with a template that opens the block and tags as plain
+    text. The others are in text mode, on the plain one."""
+    by_stem = {
+        "v0.5.0": harmony_dated_tokenizer,
+        "v0.5.1": think_tokenizer,
+        "v0.5.1-open": open_think_tokenizer,
+    }
+    if golden.stem in by_stem:
+        return by_stem[golden.stem]
     first = json.loads(golden.read_text(encoding="utf-8").splitlines()[0])
     return chat_tokenizer if 'mode = "chat"' in first["profile"]["toml"] else tiny_tokenizer
 
@@ -110,8 +123,10 @@ def test_a_reply_can_be_marked_after_the_fact(golden):
 
 
 def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
-    # On v0.5.0's harmony format, text outside a final message isn't the answer.
-    final = "<|channel|>final<|message|>" if golden.stem == "v0.5.0" else ""
+    # On v0.5.0's harmony format, text outside a final message isn't the answer; on
+    # v0.5.1-open's, the prompt opens a think block, which the reply closes.
+    final = {"v0.5.0": "<|channel|>final<|message|>", "v0.5.1-open": "</think>"}
+    final = final.get(golden.stem, "")
     backend = FakeBackend([final + " More."], tokenizer=golden_tokenizer)
     session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
     record = session.resume(golden)
@@ -546,3 +561,75 @@ def test_the_v0_5_0_golden_log_holds_reasoning_no_answer_and_a_regenerate():
     # The replay keeps its reply's split, as the call does.
     assert replay.get("thinking_format") == reasoned["thinking_format"]
     assert replay.get("output_spans") == reasoned["output_spans"]
+
+
+def test_the_v0_5_1_golden_log_holds_one_token_tags_no_answer_and_a_regenerate():
+    """v0.5.1 splits replies that reason between `<think>` and `</think>`. With each tag one
+    token and a reply that opens its own block: a reply with reasoning and an answer,
+    replayed identically; a reply with reasoning and no answer, flagged and warned; and a
+    regenerate of it that answers. Each turn keeps its reasoning beside its text."""
+    path = GOLDEN / "v0.5.1.jsonl"
+    assert path.is_file(), f"no {path.name}"
+    rows = list(read_records(path))
+    calls = [r for r in rows if r["type"] == "call"]
+    assert {c["thinking_format"] for c in calls} == {"think_tags"}
+    replies = [r for r in rows if r["type"] == "turn" and r["role"] == "assistant"]
+    assert [(t["text"], t.get("reasoning")) for t in replies] == [
+        ("Wrens sing near water.", "Made-up musing about wrens.\n"),
+        ("", "Made-up musing, then nothing.\n"),
+        ("Herons wade.", "Made-up musing, again.\n"),
+    ]
+    reasoned, unanswered, regenerated = calls
+    assert [(s["kind"], s["text"]) for s in reasoned["output_spans"]] == [
+        ("marker", "<think>\n"),
+        ("reasoning", "Made-up musing about wrens.\n"),
+        ("marker", "</think>\n\n"),
+        ("answer", "Wrens sing near water."),
+        ("marker", "</s>"),
+    ]
+    assert unanswered["flags"] == ["empty_reply"]
+    assert unanswered["warnings"] == ["The reply ended without an answer."]
+    assert regenerated["regen_of"] == unanswered["call_id"]
+    # The next prompt holds each earlier answer alone.
+    assert "<assistant>Wrens sing near water.</s>" in unanswered["prompt_text"]
+    assert "musing" not in unanswered["prompt_text"]
+    assert all(c["stop_type"] == "eos" for c in calls)  # under max_tokens, so replay is exact
+    assert [r["type"] for r in rows if r["type"] in ("mark", "note")] == ["mark", "note"]
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["identical"] and replay["call_id"] == reasoned["call_id"]
+    assert replay.get("output_spans") == reasoned["output_spans"]
+
+
+def test_the_v0_5_1_open_golden_log_holds_plain_tags_and_a_tag_sharing_tokens():
+    """With a prompt that ends inside an open `<think>` and tags as plain text over several
+    tokens: a reply whose closing tag shares its last token with the newlines after it,
+    replayed identically; and one whose closing tag shares a token with the text on each
+    side, cut by character."""
+    path = GOLDEN / "v0.5.1-open.jsonl"
+    assert path.is_file(), f"no {path.name}"
+    rows = list(read_records(path))
+    calls = [r for r in rows if r["type"] == "call"]
+    assert {c["thinking_format"] for c in calls} == {"think_tags"}
+    assert all(c["prompt_text"].endswith("<assistant><think>") for c in calls)
+    plain, shared = calls
+    assert [(s["kind"], s["text"]) for s in plain["output_spans"]] == [
+        ("reasoning", "Made-up musing.\n"),
+        ("marker", "</think>\n\n"),
+        ("answer", '{\n"word": 1\n}'),
+        ("marker", "</s>"),
+    ]
+    assert [(s["kind"], s["text"]) for s in shared["output_spans"]] == [
+        ("reasoning", "Made-up musing about herons."),
+        ("marker", "</think>"),
+        ("answer", "{2}"),
+        ("marker", "</s>"),
+    ]
+    # The tag's first token holds the reasoning's full stop, its last the answer's brace.
+    ids, marker = shared["output_ids"], shared["output_spans"][1]["tokens"]
+    assert len(ids[slice(*marker)]) == 3
+    assert all(c["flags"] == [] and c["stop_type"] == "eos" for c in calls)
+    assert '<assistant>{\n"word": 1\n}</s>' in shared["prompt_text"]
+    assert "musing" not in shared["prompt_text"]
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["identical"] and replay["call_id"] == plain["call_id"]
+    assert replay.get("output_spans") == plain["output_spans"]
