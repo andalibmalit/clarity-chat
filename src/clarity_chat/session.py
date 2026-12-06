@@ -2582,6 +2582,15 @@ class Session:
         diffs = environment_diff(logged_facts, now_facts)
         missing = not_recorded(logged_facts, now_facts)
         comparison = compare_output(call, fields)
+        # The open-block test reads the logged prompt_text, which nothing checks against the
+        # prompt IDs sent: the same output IDs should split as the call's did.
+        same_ids = call["output_ids"] == fields["output_ids"]
+        if (
+            same_ids
+            and "output_spans" in call
+            and call["output_spans"] != fields.get("output_spans")
+        ):
+            fields["flags"].append("split_differs")
         record: dict[str, Any] = {
             "type": "replay",
             "conversation_id": call["conversation_id"],
