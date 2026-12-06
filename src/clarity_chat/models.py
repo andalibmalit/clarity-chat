@@ -179,6 +179,10 @@ def lock_entry(root: Path, model: ModelEntry) -> dict[str, Any]:
             f"{lock}'s recommended settings for {model.name!r} aren't a table of values. "
             f"{fetch_hint(model.name)}"
         )
+    if "gguf" in entry and not isinstance(entry["gguf"], dict):
+        raise ConfigError(
+            f"{lock}'s entry for {model.name!r} has a broken gguf. {fetch_hint(model.name)}"
+        )
     if model.route == "gguf" and entry.get("gguf", {}).get("sha256") != model.sha256:
         raise ConfigError(
             f"{lock} has {model.name!r} with a different sha256 than {toml}. "
@@ -206,7 +210,6 @@ def _profiles(root: Path) -> tuple[list[dict[str, Any]], list[Shortlisted], dict
     models = load_models(root)
     shortlist = read_shortlist(root, read_models(root / "models.toml"))  # shipped only
     listed = {e.model: (m, e) for m in shortlist for e in m.entries}
-    lock = read_lock(root)["models"]
     out = []
     for folder, local in ((root / "profiles", False), (root / "local" / "profiles", True)):
         for path in sorted(folder.glob("*.toml"), key=lambda path: path.stem):
@@ -239,9 +242,12 @@ def _profiles(root: Path) -> tuple[list[dict[str, Any]], list[Shortlisted], dict
                     )
                 if model.route == SAFETENSORS_ROUTE and profile.backend != "transformers":
                     raise ConfigError(no_llama_cpp(path.stem, model.name))
+                if profile.backend == "transformers" and (why := no_bf16_weights(model)):
+                    raise ConfigError(f"Profile {path.stem}: {why}")
             except (ConfigError, OSError, UnicodeDecodeError) as e:  # as list_chats does
                 out.append({**entry, "error": str(e)})
                 continue
+            locked = None
             try:  # in models.lock, from this entry, and its weights still on disk
                 locked = lock_entry(root, model)
                 if profile.backend == "transformers":
@@ -263,7 +269,7 @@ def _profiles(root: Path) -> tuple[list[dict[str, Any]], list[Shortlisted], dict
                     "fetched": fetched,
                     "quantization": model.quantization,
                     "as_released": bool(model.as_released),
-                    **row_facts(root, model, profile, listed.get(model.name), lock),
+                    **row_facts(root, model, profile, listed.get(model.name), locked),
                 }
             )
     return order_rows(out, shortlist), shortlist, models
@@ -274,12 +280,14 @@ def row_facts(
     model: ModelEntry,
     profile: Profile,
     listed: tuple[Shortlisted, Entry] | None,
-    lock: dict[str, Any],
+    locked: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """A loaded profile's family and checkpoint (from shortlist.toml), weights, thinking
     setting and weight size in bytes. On a model the shortlist names, thinking is the
-    template key's value, the profile's or else the template's default; on another, the
-    profile's template_kwargs as written."""
+    template key's value, the profile's or else the template's default, and none with
+    another repo's template; on another model, the profile's template_kwargs as written.
+    In text mode no template runs, so thinking is none. `locked` is the model's lock entry
+    when it matches the model's entry (lock_entry), else None."""
     family = checkpoint = None
     thinking = dict(profile.template_kwargs) or None
     if listed is not None:
@@ -287,7 +295,10 @@ def row_facts(
         family, checkpoint, thinking = shortlisted.family, entry.checkpoint, entry.thinking
         if thinking is not None and thinking["key"] is not None:
             key = thinking["key"]
-            thinking = {"key": key, "value": profile.template_kwargs.get(key, thinking["value"])}
+            value = profile.template_kwargs.get(key, thinking["value"])
+            thinking = None if profile.template_repo else {"key": key, "value": value}
+    if profile.mode == "text":
+        thinking = None
     if profile.backend == "transformers":  # it loads the official safetensors
         weights = "official weights"
         try:
@@ -296,7 +307,7 @@ def row_facts(
             size = None
     else:
         weights = gguf_weights(model)
-        size = lock.get(model.name, {}).get("gguf", {}).get("size")
+        size = gguf_size(root, model, locked)
     return {
         "family": family,
         "checkpoint": checkpoint,
@@ -304,6 +315,45 @@ def row_facts(
         "thinking": thinking,
         "size_bytes": size,
     }
+
+
+def gguf_size(root: Path, model: ModelEntry, locked: dict[str, Any] | None) -> int | None:
+    """The GGUF's size in bytes: from the lock entry that matches the model's entry, else, for
+    a shipped model, the shipped lock's, which is at the pin a fetch gets; None when neither
+    gives a usable one."""
+    shipped = None
+    if model_files(root, model.name)[0] == "models.toml":
+        shipped = read_lock_file(root / LOCK_FILE)["models"].get(model.name)
+    for entry in (locked, shipped):
+        gguf = entry.get("gguf") if isinstance(entry, dict) else None
+        size = gguf.get("size") if isinstance(gguf, dict) else None
+        if type(size) is int and size >= 0:  # not a bool
+            return size
+    return None
+
+
+def no_bf16_weights(model: ModelEntry) -> str | None:
+    """Why the Transformers backend can't load a model, from its entry: a ready-made GGUF, or
+    official weights in a format it doesn't load. None when it can."""
+    if model.route == "gguf":
+        why = (
+            f'{model.name} is a ready-made GGUF (route = "gguf"), and the Transformers backend '
+            "needs the official weights."
+        )
+    elif model.quantization:
+        why = llama_cpp_only(model.name, model.quantization)
+    else:
+        return None
+    return f'{why} Set backend = "llama.cpp" in the profile.'
+
+
+def llama_cpp_only(name: str, quantization: str) -> str:
+    """A model whose official weights are in a format the converter keeps and Transformers
+    doesn't load."""
+    return (
+        f"{name} runs on llama.cpp only: its official weights are {quantization}, which its "
+        "converted file keeps, and the Transformers backend loads bf16 weights."
+    )
 
 
 def gguf_weights(model: ModelEntry) -> str:
@@ -354,7 +404,8 @@ def memory_bytes() -> int | None:
     """This computer's physical memory in bytes; None where os.sysconf can't say (Windows)."""
     if sys.platform == "win32":  # Windows has no os.sysconf
         return None
-    return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    pages, size = os.sysconf("SC_PHYS_PAGES"), os.sysconf("SC_PAGE_SIZE")
+    return pages * size if pages > 0 and size > 0 else None  # -1 is "can't say"
 
 
 def profiles_result(root: Path) -> dict[str, Any]:
@@ -540,10 +591,7 @@ def source_weights(root: Path, entry: dict[str, Any]) -> Path:
                 )
         return path
     if quantization := entry.get("gguf", {}).get("quantization"):
-        raise ConfigError(
-            f"{name} runs on llama.cpp only: its official weights are {quantization}, which its "
-            "converted file keeps, and the Transformers backend loads bf16 weights."
-        )
+        raise ConfigError(llama_cpp_only(name, quantization))
     if entry.get("route") != "convert" or "source_dir" not in entry:
         raise ConfigError(
             f"{name} was fetched as a ready-made GGUF; the Transformers backend needs the "

@@ -535,9 +535,25 @@ def format_profiles(result: dict[str, Any]) -> str:
     if broken := [row for row in rows if row["error"] is not None]:
         lines.append("Profiles that don't load")
         lines += [f"    {row['name']}: {row['error']}" for row in broken]
-    if memory is not None:
-        lines.append(f"This computer: {gb(memory)} GB of memory. {PROFILE_CAVEAT}")
+    lines.append(memory_line(memory))
     return "\n".join([*lines, result["not_checked"]])
+
+
+def memory_line(memory: int | None) -> str:
+    """/profiles' last line before what isn't checked: the memory the computer is sold as
+    (binary GB, as Apple and setup give it), then the decimal figure the sizes use, so a
+    16.1 GB row beside "16 GB" isn't read as wrongly unmarked."""
+    if memory is None:
+        return (
+            "Clarity can't read this computer's memory, so no row is marked, and any row can "
+            "be refused when it starts."
+        )
+    sold = memory / 1024**3
+    words = f"{sold:.0f}" if sold.is_integer() else f"{sold:.1f}"
+    return (
+        f"This computer: {words} GB of memory ({gb(memory)} GB as the sizes above count it). "
+        f"{PROFILE_CAVEAT}"
+    )
 
 
 def model_section(
@@ -545,9 +561,10 @@ def model_section(
 ) -> list[str]:
     """One model's lines in /profiles: its name and why, the shared values, then its rows
     under their checkpoints' headings and yours under "Yours"."""
-    lines = [f"{model['name']}: {model['why']}" if model["why"] else model["name"]]
     shipped = [row for row in rows if not row["local"]]
     headed = len({row["checkpoint"] for row in shipped}) > 1
+    name = model["name"] if headed else model["name"] + on_ndif(model["entries"])
+    lines = [f"{name}: {model['why']}" if model["why"] else name]
     tags = [profile_tags(row, headed) for row in rows]
     shared = [t for t in tags[0] if len(rows) > 1 and all(t in other for other in tags)]
     if shared:
@@ -579,10 +596,16 @@ def checkpoint_heading(model: dict[str, Any], checkpoint: str) -> str:
     """A checkpoint's heading from the model's entries, such as "  Instruct (on NDIF, checked
     DATE): tuned to follow instructions in a chat"."""
     entries = [e for e in model["entries"] if e["checkpoint"] == checkpoint]
-    checked = next((e["ndif_checked"] for e in entries if e["ndif_checked"]), None)
     line = next((e["line"] for e in entries if e["line"]), None)
-    heading = f"  {checkpoint}" + (f" (on NDIF, checked {checked})" if checked else "")
+    heading = f"  {checkpoint}{on_ndif(entries)}"
     return heading + (f": {line[0].lower()}{line[1:].removesuffix('.')}" if line else "")
+
+
+def on_ndif(entries: list[dict[str, Any]]) -> str:
+    """The words "(on NDIF, checked DATE)", with the latest date among `entries` (those a
+    heading or a model's line covers), after a space; empty when none has a date."""
+    dates = [e["ndif_checked"] for e in entries if e["ndif_checked"]]
+    return f" (on NDIF, checked {max(dates)})" if dates else ""
 
 
 def profile_tags(row: dict[str, Any], headed: bool) -> list[tuple[str, str]]:
