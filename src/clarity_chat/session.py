@@ -2416,7 +2416,7 @@ class Session:
                 flags.append("reply_not_split")
         else:
             spans = thinking.split(fmt, tokenizer, ids, result.token_texts)
-            answer, reasoning = thinking.parts(spans)
+            answer, reasoning = thinking.parts(spans, fmt.name)
             record["thinking_format"], record["output_spans"] = fmt.name, spans
             if any(span["kind"] == thinking.OTHER for span in spans):
                 flags.append("unplaced_output")

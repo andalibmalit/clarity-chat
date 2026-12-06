@@ -311,7 +311,8 @@ def test_the_stream_by_part_is_the_split_s_parts(special, reply, size, texts):
         sent += [""] * (len(ids[at : at + size]) - 1) + [piece]
         pairs += stream.feed(piece if texts else "not read", ids[at : at + size])
     pairs += stream.finish()
-    answer, reasoning = thinking.parts(thinking.split(fmt, tokenizer, ids, sent if texts else []))
+    spans = thinking.split(fmt, tokenizer, ids, sent if texts else [])
+    answer, reasoning = thinking.parts(spans, fmt.name)
     got = ["".join(t for p, t in pairs if p == part) for part in ("answer", "reasoning")]
     assert got == [answer, reasoning or ""]
     assert all(text for _, text in pairs) and {p for p, _ in pairs} <= {"reasoning", "answer"}

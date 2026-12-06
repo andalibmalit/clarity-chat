@@ -617,7 +617,7 @@ def test_a_reply_with_no_ids_texts_is_split_by_decoding(gemma_tokenizer):
         ("answer", "Made-up answer."),
         ("marker", "<turn|>"),
     ]
-    assert thinking.parts(spans) == ("Made-up answer.", "Made-up reasoning.")
+    assert thinking.parts(spans, fmt.name) == ("Made-up answer.", "Made-up reasoning.")
 
 
 # --- on the llama.cpp backend: each chunk's text beside its ID

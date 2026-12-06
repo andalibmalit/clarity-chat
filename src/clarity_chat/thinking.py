@@ -519,9 +519,11 @@ def control_runs(tokenizer: Any, ids: list[int]) -> list[dict[str, Any]]:
     return out
 
 
-def parts(spans: list[dict[str, Any]]) -> tuple[str, str | None]:
+def parts(spans: list[dict[str, Any]], fmt_name: str) -> tuple[str, str | None]:
     """The answer, and the reasoning or None: several reasoning messages are joined with a
-    blank line. Text that is neither goes in neither."""
+    blank line, but a think-tags reply's runs of reasoning, which come from one block, with
+    nothing between. Text that is neither goes in neither."""
     answer = "".join(s["text"] for s in spans if s["kind"] == ANSWER)
     reasoning = [s["text"] for s in spans if s["kind"] == REASONING]
-    return answer, "\n\n".join(reasoning) if reasoning else None
+    joined_by = "" if fmt_name == THINK_TAGS else "\n\n"
+    return answer, joined_by.join(reasoning) if reasoning else None
