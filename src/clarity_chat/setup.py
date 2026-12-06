@@ -189,8 +189,6 @@ class Setup:
                 f"Setup needs {gb(keep + SPARE)} GB free for what it still has to keep, with "
                 f"5 GB to spare; this disk has {gb(self.mac.free)} GB free."
             )
-        if maker and (note := steer.memory_note(maker[0].name, round(self.mac.memory / GIB))):
-            self.say(note)
         if missing and not self.agreed(download, keep):
             self.say("Setup stopped. Nothing was downloaded.")
             return

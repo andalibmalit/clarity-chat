@@ -30,6 +30,7 @@ from typing import Any
 from clarity_chat import steering as vectors
 from clarity_chat.backends import BackendError, Result
 from clarity_chat.logs import machine, new_id
+from clarity_chat.models import folder_weight_size
 from clarity_chat.profiles import ConfigError, ModelEntry
 from clarity_chat.render import from_pretrained
 
@@ -319,8 +320,15 @@ def metal_limit() -> int | None:
 
 def memory_refusal(name: str, size: int | None) -> str | None:
     """The refusal when `name`'s weight files, `size` bytes, are larger than Metal's
-    recommended maximum; None when they fit, or when either figure isn't known."""
-    return None
+    recommended maximum; None when they fit, or when either figure isn't known. Other
+    processes' memory isn't counted, the embedder's server included."""
+    limit = metal_limit()
+    if size is None or limit is None or size <= limit:
+        return None
+    return (
+        f"{name}'s weights are {size / 1e9:.1f} GB, and this Mac's GPU can use "
+        f"{limit / 1e9:.1f} GB (Metal's recommended maximum), so Clarity won't load them."
+    )
 
 
 class TransformersBackend:
@@ -386,6 +394,10 @@ class TransformersBackend:
                 "PYTORCH_ENABLE_MPS_FALLBACK is set, so operations MPS lacks would run on the "
                 'CPU without notice. Unset it, or set device = "cpu".'
             )
+        if self.device == "mps" and (
+            refusal := memory_refusal(model.name, folder_weight_size(weights))
+        ):
+            raise ConfigError(refusal)
         self.eos_ids, self.eos_from = end_tokens(weights)
         tokenizer: Any = from_pretrained(AutoTokenizer, weights)
         self.tokenizer = tokenizer

@@ -684,15 +684,13 @@ def test_steer_says_what_it_writes_and_that_it_ends_an_open_chat(steer_page):
     assert f'data-line="{PLAN_LINE} It ends your open chat (it stays in Chats)."' in line
 
 
-def test_the_shipped_makers_line_gives_the_minutes_and_a_small_macs_memory(steer_page, monkeypatch):
+def test_the_shipped_makers_line_gives_the_minutes(steer_page, monkeypatch):
     from clarity_chat import steer
 
     client, _, _ = steer_page
     monkeypatch.setattr(steer, "SHIPPED_PAIR", ("tiny", "tiny"))  # hf-chat's model, as Gemma's
-    monkeypatch.setattr(steer, "memory_gb", lambda: 16)
     line = ready(steer_part(raw_view(client).text))
     assert f'data-line="{PLAN_LINE} It takes 2 to 10 minutes."' in line
-    assert "This Mac has 16 GB of memory. Making a vector for Gemma takes about 15 GB" in line
 
 
 def test_everything_missing_shows_at_once_and_steer_waits(steer_page, monkeypatch):

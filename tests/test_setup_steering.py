@@ -15,7 +15,7 @@ from clarity_chat import setup as clarity_setup
 from clarity_chat import steer
 from clarity_chat.models import lock_entry, source_weights, write_lock_entry
 from clarity_chat.profiles import ConfigError, load_models
-from clarity_chat.setup import GIB, SIZES, Mac
+from clarity_chat.setup import SIZES
 from tests.fakes import FakeRunner
 from tests.test_setup import (
     MAC,
@@ -41,10 +41,6 @@ UV = "/Users/made-up/.local/bin/uv"
 SYNC = [UV, "sync", "--locked", "--inexact", "--no-dev", "--extra", "hf"]
 INSTALLING = f"Installing torch for the Transformers backend: {steer.SYNC} …"
 TORCH_DONE = "torch for the Transformers backend: already done."
-NOTE = (
-    "This Mac has 16 GB of memory. Making a vector for Gemma takes about 15 GB, so it may "
-    "not finish."
-)
 
 
 class Both(Says):
@@ -186,17 +182,6 @@ def test_no_downloads_nothing(steering, no):
     with_steering(root, state, says=says, run=run, fetch=fetch).go()
     assert [argv for argv in run.argvs if argv[0] == UV] == [] and fetch.names == []
     assert says.lines[-1:] == ["Setup stopped. Nothing was downloaded."]
-
-
-def test_at_16_gb_the_memory_sentence_comes_before_the_question(steering):
-    root, state = steering
-    says = Both(answers=["n"])
-    with_steering(root, state, says=says, mac=Mac("Darwin", "arm64", 16 * GIB, MAC.free)).go()
-    asked = question(TORCH[0] + WEIGHTS, TORCH[1] + WEIGHTS, folder(root))
-    assert says.lines[:2] == [NOTE, f"? {asked}"]
-    says = Both(answers=["n"])
-    with_steering(root, state, says=says).go()  # 32 GB
-    assert NOTE not in says.lines
 
 
 def test_a_failed_sync_stops_before_the_fetch_and_a_second_run_goes_on(steering):

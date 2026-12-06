@@ -365,7 +365,12 @@ def weight_size(root: Path, name: str) -> int | None:
             return sum(item["size"] for item in files) or None
     if entry is None or "source_dir" not in entry:
         return None
-    folder = _in_root(root, entry["source_dir"])
+    return folder_weight_size(_in_root(root, entry["source_dir"]))
+
+
+def folder_weight_size(folder: Path) -> int | None:
+    """The total size in bytes of the weight files in `folder` (its top-level safetensors
+    files), or None for none: weight_size's last source, and what a Transformers start loads."""
     return (
         sum(path.stat().st_size for path in folder.glob("*.safetensors") if path.is_file()) or None
     )

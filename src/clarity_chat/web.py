@@ -2408,7 +2408,7 @@ async def steer_top(
         top["ended"] = ended_line(state["title"], "{drafter}")
     elif minutes:
         line += " It takes 2 to 10 minutes."
-    return top | {"line": line, "missing": found.missing, "note": found.note}
+    return top | {"line": line, "missing": found.missing}
 
 
 MAKE_WAITS = "Waits until the vector is made."

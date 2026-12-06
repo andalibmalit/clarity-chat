@@ -349,25 +349,6 @@ def test_a_maker_too_large_for_the_gpu_is_refused_beside_its_fetch(
     assert listing(steering) == before and server.calls == []
 
 
-@pytest.mark.parametrize(
-    ("memory", "model", "said"),
-    [
-        (
-            16,
-            "gemma-4-e4b-official",
-            "This Mac has 16 GB of memory. Making a vector for Gemma takes about 15 GB, so it "
-            "may not finish.",
-        ),
-        (32, "gemma-4-e4b-official", None),
-        (8, "tiny", None),
-    ],
-)
-def test_the_macs_memory_is_said_for_gemma_at_16_gb_or_less(monkeypatch, memory, model, said):
-    patch(monkeypatch, "memory_gb", lambda: memory)
-    assert hasattr(steer_module(), "memory_note"), "no steer.memory_note"
-    assert steer_module().memory_note(model) == said
-
-
 def test_the_second_form_with_no_file_and_no_reply_is_refused(steering, chat_tokenizer):
     c, _ = chain(steering, chat_tokenizer)
     before = listing(steering)

@@ -10,7 +10,6 @@
 <div class="steer-ready" id="steer-ready" data-taken="{{ (s.taken or {})|join(' ') }}" data-paths='{{ (s.taken or {})|tojson }}' data-said="{{ s.taken_said }}" data-waits="{{ 'Waits until what’s listed is set up.' if s.missing or s.problem else '' }}">{% if s.problem %}<p class="warn">! {{ s.problem }}</p>
 {% elif s.missing %}<div class="steer-missing" id="steer-missing">{% for line in s.missing %}<p{% if line.startswith(('cd ', 'uv ')) %} class="steer-cmd"{% endif %}>{{ line }}</p>{% endfor %}</div>
 {% elif s.line %}<p class="pairs-make-line" id="steer-line" data-line="{{ s.line }}"></p>
-{% endif %}{% if s.note and not s.missing %}<p class="pairs-make-line">{{ s.note }}</p>
 {% endif %}</div>
 <div class="steer-run" id="steer-run" role="status"{% if not s.running %} hidden{% endif %}><ol class="steer-steps" id="steer-steps">{% for step, label in s.steps %}<li data-step="{{ step }}" data-state="{{ 'done' if loop.index0 < s.at else 'running' if loop.index0 == s.at else 'waiting' }}">{{ label }}: <span class="steer-state">{{ 'done' if loop.index0 < s.at else 'running' if loop.index0 == s.at else 'waiting' }}</span></li>{% endfor %}</ol>
 <pre class="steer-draft" id="steer-draft" aria-label="The draft" hidden></pre>

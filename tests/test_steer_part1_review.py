@@ -398,8 +398,6 @@ def test_gathered_returns_whats_missing_without_refusing(steering, chat_tokenize
     from clarity_chat.profiles import load_profile
 
     test_steer_command.patch(monkeypatch, "torch_installed", lambda: False)
-    test_steer_command.patch(monkeypatch, "memory_gb", lambda: 8)
-    test_steer_command.patch(monkeypatch, "memory_note", lambda model: NOTE)
     c, _ = chain(steering, chat_tokenizer)
     try:
         defaults = c.session.defaults
@@ -412,8 +410,7 @@ def test_gathered_returns_whats_missing_without_refusing(steering, chat_tokenize
     finally:
         c.session.close()
     assert found.missing[0].startswith("Before the first click, this needs a one-time setup")
-    assert found.missing[-2:] == ["Start Clarity again.", NOTE]
-    assert found.note == NOTE
+    assert found.missing[-1] == "Start Clarity again."
 
 
 # --- Five sentences of the Checks, each with a test that fails -------------------------------

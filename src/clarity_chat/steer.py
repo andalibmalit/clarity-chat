@@ -11,7 +11,6 @@ import math
 import os
 import re
 import shlex
-import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
 
@@ -305,28 +304,6 @@ def torch_installed() -> bool:
     return importlib.util.find_spec("torch") is not None
 
 
-def memory_gb() -> int | None:
-    """This computer's memory in GB, or None where the system doesn't say (Windows)."""
-    if sys.platform == "win32":  # Windows has no os.sysconf, as setup.py says
-        return None
-    try:
-        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30)
-    except (ValueError, OSError):
-        return None
-
-
-def memory_note(maker_model: str, gb: int | None = None) -> str | None:
-    """A fact, not a refusal: Gemma's make may not finish in 16 GB or less. `gb`: this
-    computer's memory, when the caller already has it."""
-    gb = memory_gb() if gb is None else gb
-    if maker_model != SHIPPED_PAIR[0] or gb is None or gb > 16:
-        return None
-    return (
-        f"This Mac has {gb} GB of memory. Making a vector for Gemma takes about 15 GB, so it "
-        "may not finish."
-    )
-
-
 def download_gb(root: Path, model: str) -> float | None:
     """The maker's weight files' size in GB (models.weight_size); None when it isn't known."""
     from clarity_chat.models import weight_size
@@ -375,7 +352,7 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             "Usage: /steer NAME DRAFTER TARGET, then the description on the next lines; "
             "or /steer NAME TARGET"
         )
-    ok = first_checks(c, words, emit)
+    ok = first_checks(c, words)
     session, root = c.session, c.session.root
     pairs_file = f"local/pairs/{ok.name}.toml"
 
@@ -483,7 +460,7 @@ def drafted(c: Commands, drafter: str, description: str, emit: Emit) -> Any:
     return session.conversation.current_reply("steer from")
 
 
-def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
+def first_checks(c: Commands, words: list[str]) -> Checked:
     """Everything that can refuse the click before anything runs: the
     open chat, the model and the files stay as they were."""
     from clarity_chat.commands import is_profile_name, named_profile
@@ -536,8 +513,6 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
     found = gathered(c, maker, drafter, target)
     if found.missing:
         raise ConfigError("\n".join(found.missing))
-    if found.note:
-        emit({"event": "notice", "text": found.note})
     assert found.maker_weights is not None and found.target_weights is not None
     config = matched(maker, found.maker_weights, target, found.target_weights)
     prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
@@ -548,11 +523,11 @@ def first_checks(c: Commands, words: list[str], emit: Emit) -> Checked:
 
 class Gathered(NamedTuple):
     """The setup lines, which the first checks refuse with, and the page can show before a
-    click: torch and the maker's weights as a one-time setup, then the Mac's memory, then any
-    drafter or target not fetched. Empty when nothing is missing, and `note` is then said."""
+    click: torch and the maker's weights as a one-time setup, then the maker's weights if
+    they're larger than the GPU can use, then any drafter or target not fetched. Empty when
+    nothing is missing."""
 
     missing: list[str]
-    note: str | None  # the Mac's memory (memory_note)
     maker_weights: Path | None
     target_weights: Path | None
 
@@ -588,9 +563,15 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
     target_weights = weights(target.name)
     torch = torch_installed()
     setup = setup_lines(session.root, fetch, torch) if fetch or not torch else []
-    note = memory_note(maker.model)
-    missing = [*setup, *([note] if note else []), *problems] if setup or problems else []
-    return Gathered(missing, note, maker_weights, target_weights)
+    # Before a fetch too, from the lock's sizes, so nobody downloads weights to be refused.
+    refusal = None
+    if torch and maker.device == "mps":
+        from clarity_chat.backends.transformers_hf import memory_refusal
+        from clarity_chat.models import weight_size
+
+        refusal = memory_refusal(maker.model, weight_size(session.root, maker.model))
+    missing = [*setup, *([refusal] if refusal else []), *problems]
+    return Gathered(missing, maker_weights, target_weights)
 
 
 def matched(maker: Profile, maker_weights: Path, target: Profile, target_weights: Path) -> dict:

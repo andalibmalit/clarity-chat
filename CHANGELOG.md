@@ -11,6 +11,9 @@ Two headings are Clarity's own, used when they apply:
 ### Added
 - `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it.
 
+### Changed
+- A Transformers profile whose weights are larger than this Mac's GPU can use is refused before anything loads, and before anything is fetched. One click used to show a note on a 16 GB Mac and try; now a Mac whose GPU limit is below the maker's weights (16.0 GB for Gemma's official weights) can't start a make.
+
 ### Fixed
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
