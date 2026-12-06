@@ -34,6 +34,8 @@ HARMONY_REPLY = (
 )
 # Gemma 4: a thought block, then the answer; the fake ends it with <turn|>.
 GEMMA_REPLY = "<|channel>thought\nMade-up reasoning.<channel|>Made-up answer."
+# Qwen3's think tags, each one ordinary token; the fake ends it with </s>.
+THINK_REPLY = "<think>\nMade-up reasoning.\n</think>\n\nMade-up answer."
 
 
 def quiet(event: dict) -> None:
@@ -140,17 +142,28 @@ def test_the_reply_s_result_and_history_carry_the_reasoning(fetched_root, gemma_
 # --- the text check, span by span
 
 
-@pytest.mark.parametrize("reply", [HARMONY_REPLY, GEMMA_REPLY], ids=["harmony", "gemma4"])
+@pytest.mark.parametrize(
+    ("reply", "fixture"),
+    [
+        (HARMONY_REPLY, "harmony_tokenizer"),
+        (GEMMA_REPLY, "gemma_tokenizer"),
+        (THINK_REPLY, "think_tokenizer"),  # compared whole, not span by span
+    ],
+    ids=["harmony", "gemma4", "think_tags"],
+)
 def test_an_answer_whose_text_differs_from_its_ids_is_flagged(
-    fetched_root, harmony_tokenizer, gemma_tokenizer, reply
+    fetched_root, request, reply, fixture
 ):
-    tokenizer = harmony_tokenizer if reply == HARMONY_REPLY else gemma_tokenizer
+    tokenizer = request.getfixturevalue(fixture)
     backend = Altered([reply.replace("answer", "Answer")], tokenizer=tokenizer)
     session, _ = chat(fetched_root, tokenizer, [], backend)
     record = session.say("Hello").record
     assert "text_differs_from_ids" in record["flags"]
     assert "Made-up Answer." in record.get("decoded_output_text", "")
     assert "Made-up answer." in record["output_text"]
+    if fixture == "think_tokenizer":
+        assert record["thinking_format"] == "think_tags"
+        assert record["decoded_output_text"] == tokenizer.decode(record["output_ids"])
 
 
 # --- reasoning and no answer
