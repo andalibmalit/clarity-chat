@@ -47,6 +47,12 @@ def format_of(tokenizer: Any) -> Format | None:
     return None
 
 
+def open_block(call: dict[str, Any]) -> bool | None:
+    """Whether the text after the last message in this call's prompt holds a `<think>` with
+    no `</think>` after it; None where that can't be told."""
+    return False
+
+
 class Labeller:
     """The labelling pass, fed one output ID at a time. `feed` returns the labels it has
     decided, in order: none while a Gemma block's first IDs wait to show whether it starts

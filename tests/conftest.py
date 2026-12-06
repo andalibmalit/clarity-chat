@@ -179,6 +179,14 @@ def gemma_tokenizer(tmp_path_factory) -> Tokenizer:
 
 
 @pytest.fixture(scope="session")
+def think_tokenizer(tmp_path_factory) -> Tokenizer:
+    """chat_tokenizer with `<think>` and `</think>` each one ordinary token, not special, as
+    Qwen3's tokenizer has them, and "\n\n" one token, as Qwen3 writes after `</think>`."""
+    folder = tmp_path_factory.mktemp("tok-think")
+    return build_tokenizer(folder, True, True, TOY_TEMPLATE, words=("<think>", "</think>", "\n\n"))
+
+
+@pytest.fixture(scope="session")
 def olmo_tokenizer() -> Tokenizer:
     """OLMo 3 Instruct's real tokenizer and chat template (see fixtures/olmo3-instruct)."""
     return Tokenizer.from_dir(FIXTURES / "olmo3-instruct")

@@ -21,13 +21,22 @@ from clarity_chat.logs import read_records
 from tests.test_export import GOLDEN, read_export
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, records
 
-REPLY = {"harmony_tokenizer": HARMONY_REPLY, "gemma_tokenizer": GEMMA_REPLY}
-# A reply with no reasoning: harmony's answer is a final message, Gemma's needs no marker.
+REPLY = {
+    "harmony_tokenizer": HARMONY_REPLY,
+    "gemma_tokenizer": GEMMA_REPLY,
+    "think_tokenizer": "<think>Made-up reasoning.</think>Made-up answer.",
+}
+# A reply with no reasoning: harmony's answer is a final message; the others need no marker.
 PLAIN = {
     "harmony_tokenizer": "<|channel|>final<|message|>No thought.",
     "gemma_tokenizer": "No thought.",
+    "think_tokenizer": "No thought.",
 }
-FORMAT = {"harmony_tokenizer": "harmony", "gemma_tokenizer": "gemma4"}
+FORMAT = {
+    "harmony_tokenizer": "harmony",
+    "gemma_tokenizer": "gemma4",
+    "think_tokenizer": "think_tags",
+}
 SPLIT = ("thinking_format", "output_spans", "reasoning")
 
 

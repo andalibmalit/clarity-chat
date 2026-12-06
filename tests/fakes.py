@@ -20,7 +20,7 @@ from clarity_chat.backends.llama_cpp import (
     check_generation_settings,
 )
 from clarity_chat.profiles import ModelEntry
-from clarity_chat.thinking import format_of
+from clarity_chat.thinking import decoded, format_of
 
 # llama-server's timing names (its final chunk), which the fake reports as zero.
 TIMINGS = (
@@ -75,7 +75,10 @@ def echoed(request: dict[str, Any]) -> dict[str, Any]:
 
 class FakeBackend:
     name = "fake"
-    texts_by_id = True  # as llama.cpp, on a tokenizer with a thinking format
+    # As llama.cpp, on a tokenizer with a thinking format. Set False on an instance, the fake
+    # streams as Transformers does: each ID with the decoded reply's new characters, the end
+    # token's ID too, and no text beside each ID in the result.
+    texts_by_id = True
 
     def __init__(
         self, replies: list[str] | None = None, n_ctx: int | None = None, tokenizer: Any = None
@@ -108,6 +111,9 @@ class FakeBackend:
         # True: as llama-server, an ID that leaves a character split sends nothing, and the
         # next carries the whole character (a thinking format's tokenizer only).
         self.split_characters = False
+        # True: each ID comes with its text on any tokenizer, as llama-server sends them; a
+        # tokenizer whose think tags are plain text has no format of its own to say so.
+        self.by_id = False
         self.piece_delay = 0.0  # seconds between streamed pieces (a page can reload meanwhile)
         # Set to an unset Event, a reply holds after its first piece until the test sets it
         # (or a cancel), so a test can act during a reply without racing its end.
@@ -240,12 +246,21 @@ class FakeBackend:
             reply = self.tokenizer.decode(ids) if self.tokenizer else reply[: len(ids)]
             stop_type, stopping_word = "limit", ""
         generated = len(ids)
-        ids, texts = self._pieces(ids)
-        reply = "".join(texts) if texts else reply
+        end = self.tokenizer.tok.eos_token_id if self.tokenizer else None
+        if self.end is not None and self.tokenizer:
+            end = self.tokenizer.tok.convert_tokens_to_ids(self.end)
+        ended = stop_type == "eos" and end is not None and not self.before_v0_2_3
+        if self.texts_by_id:
+            ids, texts = self._pieces(ids)
+            reply = "".join(texts) if texts else reply
+            pieces = self._streamed(ids, texts, reply)
+        else:
+            texts, pieces = [], self._decoded([*ids, end] if ended else ids)
+            reply = decoded(self.tokenizer, [*ids, end] if ended else ids)
         # In pieces, with a cancel checked between them as llama.cpp does.
-        for n, (piece, piece_ids) in enumerate(self._streamed(ids, texts, reply)):
+        for n, (piece, piece_ids) in enumerate(pieces):
             if cancel is not None and cancel.is_set():
-                arrived = (ids[:n], texts[:n]) if texts else None
+                arrived = (ids[:n], texts[:n]) if texts or not self.texts_by_id else None
                 return cancelled("".join(streamed), arrived)
             streamed.append(piece)
             if on_text and (piece or piece_ids):
@@ -255,10 +270,7 @@ class FakeBackend:
             while self.gate is not None and not self.gate.wait(0.05):
                 if cancel is not None and cancel.is_set():
                     break
-        end = self.tokenizer.tok.eos_token_id if self.tokenizer else None
-        if self.end is not None and self.tokenizer:
-            end = self.tokenizer.tok.convert_tokens_to_ids(self.end)
-        if stop_type == "eos" and end is not None and not self.before_v0_2_3:
+        if ended:
             ids.append(end)  # the end token is in the output IDs, as on both real backends
             generated += 1
             texts += [""] if texts else []  # with no text, as llama-server sends it
@@ -319,10 +331,22 @@ class FakeBackend:
             return [(text, [token]) for token, text in zip(ids, texts, strict=True)]
         return [(piece, []) for piece in re.findall(r"\s*\S+\s*", reply) or [reply]]
 
+    def _decoded(self, ids: list[int]) -> list[tuple[str, list[int]]]:
+        """The pieces Transformers streams: each ID with the characters its decoded reply
+        gained, an unfinished character held back, then any characters still held."""
+        pieces, shown = [], 0
+        for i, token in enumerate(ids):
+            now = decoded(self.tokenizer, ids[: i + 1]).rstrip("\ufffd")
+            pieces.append((now[shown:], [token]))
+            shown = max(shown, len(now))
+        rest = decoded(self.tokenizer, ids)[shown:]
+        return pieces + ([(rest, [])] if rest else [])
+
     def _pieces(self, ids: list[int]) -> tuple[list[int], list[str]]:
         """The IDs that arrive and each one's text, as llama-server streams them, on a
-        tokenizer with a thinking format; on any other, the IDs and no texts."""
-        if self.tokenizer is None or format_of(self.tokenizer) is None:
+        tokenizer with a thinking format or with `by_id`; on any other, the IDs and no
+        texts."""
+        if self.tokenizer is None or (format_of(self.tokenizer) is None and not self.by_id):
             return ids, []
         arrived, texts, given = [], [], 0  # given: the decoded reply's characters sent
         for i, token in enumerate(ids):
