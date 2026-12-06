@@ -401,6 +401,7 @@ def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, bu
         ({"default_generation_settings": []}, "/props n_ctx is None"),
         ({"model_path": 5}, "/props model_path is 5"),
         ({"model_path": "/made-up\0.gguf"}, "/props model_path is '/made-up\\x00.gguf'"),
+        ({"model_path": "/made-up\ud800.gguf"}, "/props model_path is '/made-up\\ud800.gguf'"),
     ],
 )
 def test_a_malformed_props_names_its_problem_and_stops_the_server(
