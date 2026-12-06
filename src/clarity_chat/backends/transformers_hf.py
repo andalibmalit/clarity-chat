@@ -326,8 +326,8 @@ def memory_refusal(name: str, size: int | None) -> str | None:
     if size is None or limit is None or size <= limit:
         return None
     return (
-        f"{name}'s weights are {size / 1e9:.1f} GB, and this Mac's GPU can use "
-        f"{limit / 1e9:.1f} GB (Metal's recommended maximum), so Clarity won't load them."
+        f"{name}'s weights are {size / 1e9:.1f} GB, and Metal recommends at most "
+        f"{limit / 1e9:.1f} GB for this Mac's GPU, so Clarity won't load them."
     )
 
 
@@ -372,7 +372,8 @@ class TransformersBackend:
         if self.model is not None and self.weights == weights:
             self._check_positions(model.name, self.model)
             return None
-        self.close()
+        # The model already loaded stays until every check below passes, so a refused
+        # start needs no reload to go back to it.
         try:
             import torch
             import transformers
@@ -398,6 +399,7 @@ class TransformersBackend:
             refusal := memory_refusal(model.name, folder_weight_size(weights))
         ):
             raise ConfigError(refusal)
+        self.close()
         self.eos_ids, self.eos_from = end_tokens(weights)
         tokenizer: Any = from_pretrained(AutoTokenizer, weights)
         self.tokenizer = tokenizer
