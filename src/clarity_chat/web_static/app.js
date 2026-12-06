@@ -393,7 +393,8 @@ async function draw(number) {
   }
   const [thread, row, chips] = await Promise.all([view("thread"), view("picker"), view("pending")]);
   if (number !== drawn) return newest;
-  if (answer.result.conversation_id !== clarity.state?.conversation_id) {
+  const otherChat = answer.result.conversation_id !== clarity.state?.conversation_id;
+  if (otherChat) {
     // A refusal under a row and the bge-m3 notice belong to the chat they came from.
     clarity.rowRefused = null;
     clarity.noEmbedder = false;
@@ -461,7 +462,9 @@ async function draw(number) {
   showWriting(state.running);
   readingLine(state);
   // /settings waits behind a model start, so the panel waits here until it's over.
-  if (panelOf && starting && panelOf.name === "settings") settingsWait();
+  // Details shows a call of the chat on screen, so another chat closes it.
+  if (panelOf && otherChat && panelOf.name === "details") closePanel();
+  else if (panelOf && starting && panelOf.name === "settings") settingsWait();
   else if (panelOf) clarity.panelDrawn = showPanel(panelOf.name, panelOf.params);
   if (!$("drawer").hidden) await showDrawer();
   countBranches(chat);
