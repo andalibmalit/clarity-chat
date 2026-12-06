@@ -73,6 +73,7 @@ from clarity_chat.logs import LogFile, client_git, machine, new_id, read_records
 from clarity_chat.models import (
     check_weights_quick,
     lock_entry,
+    no_bf16_weights,
     no_llama_cpp,
     read_lock,
     recheck_weights,
@@ -712,6 +713,8 @@ class Session:
         model = self.models[profile.model]
         if model.route == SAFETENSORS_ROUTE and profile.backend != "transformers":
             raise ConfigError(no_llama_cpp(profile.name, model.name))  # before "not fetched"
+        if profile.backend == "transformers" and (why := no_bf16_weights(model)):
+            raise ConfigError(f"Profile {profile.name}: {why}")  # as /profiles says it
         entry = lock_entry(self.root, model)
         if profile.use_recommended:
             recommended = entry.get("recommended")

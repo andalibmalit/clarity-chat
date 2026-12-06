@@ -335,13 +335,19 @@ def gguf_size(root: Path, model: ModelEntry, locked: dict[str, Any] | None) -> i
 def no_bf16_weights(model: ModelEntry) -> str | None:
     """Why the Transformers backend can't load a model, from its entry: a ready-made GGUF, or
     official weights in a format it doesn't load. None when it can."""
-    if model.route == "gguf":
+    return no_bf16(model.name, model.route, model.quantization)
+
+
+def no_bf16(name: str, route: str | None, quantization: str | None) -> str | None:
+    """The one sentence for a model the Transformers backend can't load, from its entry or its
+    lock entry, so /profiles, a start and the weights check say the same."""
+    if route == "gguf":
         why = (
-            f'{model.name} is a ready-made GGUF (route = "gguf"), and the Transformers backend '
-            "needs the official weights."
+            f'{name} is a ready-made GGUF (route = "gguf"), and the Transformers backend needs '
+            "the official weights."
         )
-    elif model.quantization:
-        why = llama_cpp_only(model.name, model.quantization)
+    elif quantization:
+        why = llama_cpp_only(name, quantization)
     else:
         return None
     return f'{why} Set backend = "llama.cpp" in the profile.'
@@ -610,12 +616,12 @@ def source_weights(root: Path, entry: dict[str, Any]) -> Path:
                     f"says {item['size']:,}. {fetch_hint(name)}"
                 )
         return path
-    if quantization := entry.get("gguf", {}).get("quantization"):
-        raise ConfigError(llama_cpp_only(name, quantization))
-    if entry.get("route") != "convert" or "source_dir" not in entry:
+    if why := no_bf16(name, entry.get("route"), entry.get("gguf", {}).get("quantization")):
+        raise ConfigError(why)
+    if "source_dir" not in entry:
         raise ConfigError(
-            f"{name} was fetched as a ready-made GGUF; the Transformers backend needs the "
-            f'official weights (route = "convert" or "{SAFETENSORS_ROUTE}").'
+            f"{model_files(root, name)[1]} doesn't say where {name}'s official weights are. "
+            f"{fetch_hint(name)}"
         )
     path = _in_root(root, entry["source_dir"])
     if not (path / "config.json").is_file():

@@ -417,6 +417,17 @@ def test_state_22_a_ready_made_gguf_says_to_use_llama_cpp(fetched_root):
     )
 
 
+def test_a_converted_entry_with_no_source_dir_says_to_fetch_again(fetched_root):
+    """Not "a ready-made GGUF": the model was converted, and its lock entry is incomplete."""
+    entry = {**read_lock_file(fetched_root / LOCAL_LOCK)["models"]["tiny"], "route": "convert"}
+    entry.pop("source_dir", None)
+    with pytest.raises(ConfigError) as refused:
+        source_weights(fetched_root, entry)
+    message = str(refused.value)
+    assert message.startswith("local/models.lock doesn't say where tiny's official weights are.")
+    assert "clarity fetch tiny" in message
+
+
 def test_state_25_a_listed_file_gone_is_refused(official):
     entry = recorded(official.root, official.folder)
     os.remove(official.folder / "sub" / "extra.json")

@@ -81,9 +81,10 @@ def test_a_transformers_profile_on_gpt_oss_is_refused(root):
         Session(root).prepare("hf")
     except ConfigError as e:
         refused = str(e)
-    assert refused == (
-        "gpt-oss-20b runs on llama.cpp only: its official weights are MXFP4, which its "
-        "converted file keeps, and the Transformers backend loads bf16 weights."
+    assert refused == (  # the words /profiles gives
+        "Profile hf: gpt-oss-20b runs on llama.cpp only: its official weights are MXFP4, which "
+        "its converted file keeps, and the Transformers backend loads bf16 weights. "
+        'Set backend = "llama.cpp" in the profile.'
     )
 
 
