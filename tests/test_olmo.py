@@ -278,4 +278,4 @@ def test_each_olmo_3_transformers_profile_repeats_and_replays(session, tmp_path,
     except ConfigError as e:
         pytest.skip(str(e))
     record = repeats_and_replays(tmp_path, name, "Describe a quiet harbour in two sentences.")
-    assert record["backend"]["name"] == "transformers"
+    assert record["backend"]["backend"] == "transformers"

@@ -189,4 +189,4 @@ def test_each_llama_3_1_transformers_profile_repeats_and_replays(session, tmp_pa
     session.close()
     need(model, "transformers")
     record = repeats_and_replays(tmp_path, name, "Describe a quiet harbour in two sentences.")
-    assert record["backend"]["name"] == "transformers"
+    assert record["backend"]["backend"] == "transformers"
