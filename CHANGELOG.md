@@ -12,6 +12,7 @@ Two headings are Clarity's own, used when they apply:
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
+- On a narrow screen, such as a phone's, Appearance's theme names fit their cards: "High contrast" and "Notebook" ran past them.
 
 ## [0.5.0] - 2026-12-05
 
