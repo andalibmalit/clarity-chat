@@ -34,6 +34,7 @@ from clarity_chat.profiles import (
     load_models,
     load_profile,
     model_files,
+    read_models,
     read_toml,
     run_hint,
 )
@@ -203,7 +204,7 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
 def _profiles(root: Path) -> tuple[list[dict[str, Any]], list[Shortlisted], dict[str, ModelEntry]]:
     defaults = load_defaults(root)
     models = load_models(root)
-    shortlist = read_shortlist(root, models)
+    shortlist = read_shortlist(root, read_models(root / "models.toml"))  # shipped only
     listed = {e.model: (m, e) for m in shortlist for e in m.entries}
     lock = read_lock(root)["models"]
     out = []

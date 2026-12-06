@@ -478,16 +478,16 @@ The memory column gives what was measured, on a 32 GB Mac, as a recommendation: 
 
 ## shortlist.toml
 
-The shipped `shortlist.toml` names the models `/profiles` leads with, in its order, and says what each one is for. It is for display only: no prompt, setting or log record reads it. A copy of Clarity without it lists every model as one of your own. A file that can't be read stops `/profiles` with one error that names the file and the line.
+The shipped `shortlist.toml` names the models `/profiles` leads with, in its order, and says what each one is for. It is for display only: no prompt, setting or log record reads it. A missing file, or one with no `[[models]]` table, is refused. A file that can't be read stops every list of profiles (`/profiles`, `/pairs` with no name, the picker, the Steer page and the starting view) with one error. A TOML error names the line; a wrong value names its table, by `family` or place, and its entry, by `model` or place.
 
-Each `[[models]]` table is one model. It takes `family` (a short ID), `name`, `why` (one line on what the model is good for), optional `test = true` for the test model, which is listed after your own models, and `[[models.entries]]` tables. Each entry takes:
+Each `[[models]]` table is one model. It takes `family` (a short ID, listed once), `name`, `why` (one line on what the model is good for), optional `test = true` for the test model, which is listed after your own models, and `[[models.entries]]` tables. Each entry takes:
 
 | Key | Value |
 |---|---|
-| `model` | A name in `models.toml` or `local/models.toml`, listed once in the whole file. |
-| `checkpoint` | Optional: the checkpoint's name, such as `"Instruct"` or `"Base"`. Entries with the same checkpoint share a heading. |
+| `model` | A name in the shipped `models.toml`, listed once in the whole file. Your own models are listed after the shortlisted ones. |
+| `checkpoint` | Optional: the checkpoint's name, such as `"Instruct"` or `"Base"`. Entries with the same checkpoint share a heading. Every entry of a model has one, or none does. |
 | `line` | Optional: one line on what the checkpoint is. |
-| `thinking` | Optional: `{ key = "TEMPLATE_KEY", default = VALUE }`, the chat template's thinking switch and the value the template acts on when the key isn't set; or `"always"` for a model that reasons before every answer. Leave it out for a model that doesn't think. |
+| `thinking` | Optional: `{ key = "TEMPLATE_KEY", default = VALUE }`, the chat template's thinking switch and the value the template acts on when the key isn't set (true, false, a number or a string); or `"always"` for a model that reasons before every answer. Leave it out for a model that doesn't think. |
 | `ndif_checked` | Optional: a date, such as `2026-12-06`, when the model was last seen running on NDIF. |
 
 ## server.toml

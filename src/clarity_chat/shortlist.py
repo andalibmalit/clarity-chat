@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from clarity_chat.files import read_text
 from clarity_chat.profiles import ConfigError, ModelEntry, read_toml
 
 SHORTLIST_FILE = "shortlist.toml"
@@ -44,51 +43,61 @@ class Shortlisted:
 
 
 def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortlisted]:
-    """The shipped shortlist.toml, in its order; none without the file. Anything it can't
-    read stops with one error that names the file and the line."""
+    """The shipped shortlist.toml, in its order. `models` is the shipped models.toml's
+    entries: the file names those only, so a model of your own never joins a shipped
+    family. A missing file, a file with no [[models]] table and a wrong value each stop with
+    one error. A TOML error names the line (read_toml's); a wrong value names its table and
+    entry, since tomllib gives no position for a value."""
     path = root / SHORTLIST_FILE
-    if not path.is_file():
-        return []
-    data, text = read_toml(path), read_text(path)  # read_toml's error names the line
-
-    def refuse(found: str, problem: str) -> ConfigError:
-        """The first line holding `found`, the key or value the problem is about."""
-        lines = text.splitlines()
-        number = next((n for n, line in enumerate(lines, 1) if found in line), len(lines))
-        return ConfigError(f"{path}, line {number}: {problem}")
-
-    unknown = set(data) - {"models"}
-    if unknown or not isinstance(data.get("models", []), list):
-        raise refuse(min(unknown, default="models"), "the file holds [[models]] tables only.")
-    out, seen = [], set()
-    for table in data.get("models", []):
-        if not isinstance(table, dict):
-            raise refuse("models", "the file holds [[models]] tables only.")
+    data = read_toml(path)
+    if unknown := set(data) - {"models"}:
+        raise ConfigError(
+            f"{path}: unknown key {min(unknown)!r}. The file holds [[models]] tables only."
+        )
+    tables = data.get("models")
+    if not tables:
+        raise ConfigError(f"{path}: no [[models]] table. Each model it lists is one.")
+    if not isinstance(tables, list) or not all(isinstance(t, dict) for t in tables):
+        raise ConfigError(f"{path}: the file holds [[models]] tables only.")
+    out, families, seen = [], set(), set()
+    for place, table in enumerate(tables, 1):
         family = table.get("family")
-        where = f'family = "{family}"' if isinstance(family, str) else "[[models]]"
+        named = isinstance(family, str) and family and family not in families
+        where = f'{path}, family "{family}"' if named else f"{path}, [[models]] table {place}"
+
+        def refuse(problem: str, where: str = where) -> ConfigError:
+            return ConfigError(f"{where}: {problem}")
+
+        if not isinstance(family, str) or not family:
+            raise refuse("family is a string.")
+        if family in families:
+            raise refuse(f'family "{family}" is listed twice.')
+        families.add(family)
         if extra := set(table) - MODEL_KEYS:
-            raise refuse(min(extra), f"unknown key {min(extra)!r} in a [[models]] table.")
-        for key in ("family", "name"):
-            if not isinstance(table.get(key), str) or not table[key]:
-                raise refuse(where, f"each [[models]] table needs {key}, a string.")
-        if not isinstance(table.get("why", ""), str) or not isinstance(
-            table.get("test", False), bool
-        ):
-            raise refuse(where, "why is a string and test is true or false.")
+            raise refuse(f"unknown key {min(extra)!r} in a [[models]] table.")
+        if not isinstance(table.get("name"), str) or not table["name"]:
+            raise refuse("name is a string.")
+        if "why" in table and not is_text(table["why"]):
+            raise refuse("why is a line of text, not blank.")
+        if not isinstance(table.get("test", False), bool):
+            raise refuse("test is true or false.")
+        items = table.get("entries", [])
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise refuse("entries are [[models.entries]] tables.")
         entries = []
-        for item in table.get("entries", []):
-            if not isinstance(item, dict):
-                raise refuse(where, "entries are [[models.entries]] tables.")
+        for number, item in enumerate(items, 1):
             model = item.get("model")
-            if not isinstance(model, str) or model not in models:
-                raise refuse(
-                    f'"{model}"' if isinstance(model, str) else where,
-                    f"model {model!r} isn't in models.toml or local/models.toml.",
-                )
+            if not isinstance(model, str):
+                raise refuse("model is a name in models.toml.", f"{where}, entry {number}")
+            here = f'{where}, entry "{model}"'
+            if model not in models:
+                raise refuse(f"model {model!r} isn't in models.toml.", here)
             if model in seen:
-                raise refuse(f'"{model}"', f"model {model!r} is listed twice.")
+                raise refuse(f"model {model!r} is listed twice.", here)
             seen.add(model)
-            entries.append(entry(item, lambda problem, m=model: refuse(f'"{m}"', problem)))
+            entries.append(entry(item, lambda problem, here=here: refuse(problem, here)))
+        if len({e.checkpoint is None for e in entries}) > 1:
+            raise refuse("either every entry has a checkpoint or none has.")
         out.append(
             Shortlisted(
                 family, table["name"], table.get("why"), table.get("test", False), tuple(entries)
@@ -97,12 +106,21 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
     return out
 
 
+def is_text(value: Any) -> bool:
+    """A string with something other than spaces in it."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+# A thinking switch's default: what a TOML value can be that a template compares.
+DEFAULTS = (bool, int, float, str)
+
+
 def entry(item: dict[str, Any], refuse: Callable[[str], ConfigError]) -> Entry:
     if extra := set(item) - ENTRY_KEYS:
-        raise refuse(f"unknown key {min(extra)!r} in an entry.")
+        raise refuse(f"unknown key {min(extra)!r}.")
     for key in ("checkpoint", "line"):
-        if not isinstance(item.get(key, ""), str):
-            raise refuse(f"{key} is a string.")
+        if key in item and not is_text(item[key]):
+            raise refuse(f"{key} is a line of text, not blank.")
     thinking = item.get("thinking")
     if thinking == "always":
         thinking = {"key": None, "value": "always"}
@@ -112,8 +130,12 @@ def entry(item: dict[str, Any], refuse: Callable[[str], ConfigError]) -> Entry:
             and set(thinking) == {"key", "default"}
             and isinstance(thinking["key"], str)
             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", thinking["key"])
+            and isinstance(thinking["default"], DEFAULTS)
         ):
-            raise refuse('thinking is "always" or { key = "TEMPLATE_KEY", default = VALUE }.')
+            raise refuse(
+                'thinking is "always" or { key = "TEMPLATE_KEY", default = VALUE }, where '
+                "VALUE is true, false, a number or a string."
+            )
         thinking = {"key": thinking["key"], "value": thinking["default"]}
     checked = item.get("ndif_checked")
     if checked is not None and type(checked) is not datetime.date:
