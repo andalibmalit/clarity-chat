@@ -148,6 +148,26 @@ def test_the_maker_for_smol_chat_in_the_qa_root_is_the_drivers_copy(tmp_path):
     assert maker(qa_shaped(tmp_path), "smol-chat") == "smol-chat-hf"
 
 
+@pytest.mark.parametrize("target", ["smol-chat-hf", "my-smol"])
+def test_an_unsteered_transformers_target_is_its_own_maker_beside_its_twin(tmp_path, target):
+    """A twin reads the same prompt, so without this rule the target would be refused as one
+    of two makers."""
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    write(root / "local" / "profiles" / "my-smol.toml", hf)
+    assert maker(root, target) == target
+
+
+def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_path):
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    write(root / "local" / "profiles" / "my-smol.toml", hf)
+    assert load(root, "smol-chat").backend == "llama.cpp"
+    assert refusal(lambda: find(root, "smol-chat")).startswith(
+        "Two profiles can make smol-chat's vector:"
+    )
+
+
 def test_no_maker_is_refused(tmp_path):
     root = shipped(tmp_path)
     assert refusal(lambda: find(root, "smol-chat")) == (
