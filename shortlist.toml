@@ -5,7 +5,9 @@
 #   thinking = { key = "TEMPLATE_KEY", default = VALUE }  the chat template's switch, and the
 #                                                          value it takes when it isn't set
 #   thinking = "always"                                    it reasons before every answer
-# ndif_checked = YYYY-MM-DD says when the entry was last seen running on NDIF.
+# ndif_checked = YYYY-MM-DD: when NDIF last listed the model as one it serves, loaded or not,
+# with Clarity's pinned commit equal to the repository's head, so NDIF's tokenizer files are
+# Clarity's.
 # `test = true` marks the test model, listed after your own models.
 
 [[models]]
