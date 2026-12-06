@@ -60,6 +60,30 @@ def official(folder: Path, **extra: str) -> str:
     return profile(folder, Q4_0, **ON_OFFICIAL, **extra)
 
 
+def test_gemma_s_official_weights_fit_metal_s_recommended_maximum_and_start(tmp_path, capsys):
+    """Prints Metal's recommended maximum on this Mac and the official weight files' size,
+    the two figures a start on MPS compares, then starts the profile for real."""
+    from clarity_chat.backends.transformers_hf import memory_refusal, metal_limit
+    from clarity_chat.models import folder_weight_size
+
+    size = folder_weight_size(source_weights(REPO, lock_entry(REPO, load_models(REPO)[OFFICIAL])))
+    limit = metal_limit()
+    with capsys.disabled():
+        print(f"\nMetal's recommended maximum: {limit} bytes ({(limit or 0) / 1e9:.2f} GB)")
+        print(f"{OFFICIAL}'s weight files: {size} bytes ({(size or 0) / 1e9:.2f} GB)")
+    assert isinstance(limit, int) and limit > 0
+    assert size is not None
+    assert memory_refusal(OFFICIAL, size) is None
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    session = Session(REPO, logs_dir=tmp_path)
+    try:
+        session.new_conversation(official(folder))
+        checks_ok(session.say("Name one river.").record)
+    finally:
+        session.close()
+
+
 def test_gemma_loads_chats_repeats_and_replays(tmp_path, capsys):
     """The load: Clarity's attention setting and bf16, and the start record's positions read
     from text_config. A reply ends on one of the three end tokens with every check passing;
