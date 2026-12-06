@@ -29,6 +29,7 @@ Two headings are Clarity's own, used when they apply:
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
 - Starting a new chat, or opening another, with Details open closes it. It stayed on the earlier chat's call, under "isn't a call in this conversation".
 - On a narrow screen, such as a phone's, Appearance's theme names fit their cards: "High contrast" and "Notebook" ran past them.
+- Resume refuses a call whose `output_spans` don't cover its output IDs once each, in order, as a hand-edited log can hold. Such a log showed a reasoning count like -100,009 tokens.
 
 ### Output may change
 - A chat profile on a model you added whose tokenizer has `<think>` and `</think>` as single tokens that aren't marked special, or whose prompt ends inside an open `<think>` block, gets its replies split from this release on. Its call records gain `thinking_format` and `output_spans`, a reply's turn holds the answer alone, and its next prompt changes where its chat template used to carry the reasoning along. A text-mode profile is not split.

@@ -119,13 +119,15 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
 
 
 def check_split(call: dict[str, Any]) -> None:
-    """A call's thinking_format and output_spans as Clarity writes them, or a TypeError:
-    every reader of the chat (history, /state, the facts line, Details) indexes the spans."""
+    """A call's thinking_format and output_spans as Clarity writes them, covering its output
+    IDs in order, or a TypeError: every reader of the chat (history, /state, the facts line,
+    Details) indexes the spans and counts their IDs."""
     if "thinking_format" in call or "output_spans" in call:
         spans = call.get("output_spans")
         if call.get("thinking_format") not in FORMATS:
             raise TypeError(f"call {call['call_id']}'s thinking_format isn't one Clarity writes")
-        if not isinstance(spans, list) or not all(map(is_span, spans)):
+        n = len(call.get("output_ids") or [])
+        if not (isinstance(spans, list) and all(map(is_span, spans)) and thinking.covers(spans, n)):
             raise TypeError(f"call {call['call_id']}'s output_spans isn't one Clarity writes")
 
 

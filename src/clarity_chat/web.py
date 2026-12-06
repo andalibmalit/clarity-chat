@@ -1567,8 +1567,7 @@ def unhighlighted(call: dict[str, Any]) -> str | None:
 def ids_by_span(ids: list[int], spans: Any) -> list[tuple[str, str | None]] | None:
     """The reply's IDs by span, for Token IDs to draw as Text does; None, for the bare list,
     unless the spans cover every ID in order."""
-    ends = [end for span in spans for end in span["tokens"]] if isinstance(spans, list) else []
-    if not ends or ends[0] != 0 or ends[-1] != len(ids) or ends[1:-1:2] != ends[2::2]:
+    if not isinstance(spans, list) or not thinking.covers(spans, len(ids)):
         return None
     return [(" ".join(map(str, ids[slice(*span["tokens"])])), span["kind"]) for span in spans]
 

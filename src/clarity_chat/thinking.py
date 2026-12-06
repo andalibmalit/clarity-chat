@@ -483,6 +483,17 @@ class TagStream:
         return [(kind, text) for kind, text in pairs if kind in (REASONING, ANSWER)]
 
 
+def covers(spans: list[dict[str, Any]], n: int) -> bool:
+    """Whether the spans' `tokens` run forwards, each from where the last ended, from 0 to
+    `n`, as `split` writes them: so each ID is in one span, in order."""
+    at = 0
+    for start, end in (span["tokens"] for span in spans):
+        if start != at or end < start:
+            return False
+        at = end
+    return bool(spans) and at == n
+
+
 def spans(labels: list[str]) -> list[dict[str, Any]]:
     """Runs of one label: each `{"kind", "tokens": [start, end]}`, half-open, covering every
     ID once, in order."""
