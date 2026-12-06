@@ -460,7 +460,7 @@ The context size comes from the profile's `ctx_size` or `server.toml` here too, 
 
 `/steer` drafts pairs with a local model, makes a vector from them and opens a steered chat, in one command. Read [Make a steering vector](#make-a-steering-vector) first: a vector is often not the best way to change replies, and the pairs decide what it carries.
 
-1. Install the `hf` extra and fetch the maker's weights. To steer `gemma-4-e4b`, Clarity makes the vector with `gemma-4-e4b-official`, Google's own weights, a 16.0 GB download. `uv run --group setup clarity setup --steering` does both, after asking once with the sizes. If something is missing, `/steer` says so before it starts, with the commands to run.
+1. Install the `hf` extra and fetch the maker's weights. To steer `gemma-4-e4b`, Clarity makes the vector with `gemma-4-e4b-official`, Google's own weights, a 16.0 GB download. `uv run --group setup clarity setup --steering` does both, after asking once with the sizes. If something is missing, `/steer` says so before it starts, with the commands to run. To steer a profile with its own system prompt, copy `gemma-4-e4b-official`'s profile into `local/profiles/` under a new name, set its `system`, and steer the copy: an unsteered Transformers profile is its own maker.
 2. In a chat, name the pairs, the drafter and the profile to steer, and describe the behaviour on the lines after the first (in the terminal, Alt+Enter starts a new line):
 
    ```

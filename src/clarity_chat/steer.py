@@ -46,7 +46,10 @@ DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     """The one unsteered Transformers chat profile that reads the same prompt as `target`,
     in profiles/ or local/profiles/. A profile that doesn't load can't make
-    anything, so it isn't one."""
+    anything, so it isn't one. A target that is itself such a profile is its own maker,
+    whatever else reads its prompt."""
+    if target.backend == "transformers" and target.steering is None and target.mode == "chat":
+        return target
     models = load_models(root)
 
     def prompt(profile: Profile) -> tuple | None:
