@@ -15,7 +15,7 @@ In order, it:
 2. Checks for Apple's command line tools, which bring git and the compiler. If they're missing, it opens Apple's installer and stops: click Install, then paste the command again.
 3. Installs [uv](https://docs.astral.sh/uv/), which runs Clarity, if it's missing. It downloads uv's own installer at a pinned version, checks its sha256, then runs it. uv's installer puts `uv` in `~/.local/bin` and, by default, adds that folder to `PATH` in your shell's profile files: `~/.profile`; `~/.bashrc`, `~/.bash_profile` and `~/.bash_login` if they exist; one zsh file, `~/.zshrc` by default; and a file in fish's `conf.d`.
 4. Puts Clarity in `~/Clarity`, at this release's tag. If `~/Clarity` exists and isn't Clarity, it stops and leaves it alone.
-5. Runs `clarity setup`, which asks once, with the sizes, before it downloads anything: about 7.5 GB to download and 9.7 GB to keep. With uv, Python and Clarity, the whole install keeps about 10 GB. It then fetches llama.cpp's source at the pinned commit, builds `llama-server` (a few minutes), fetches Gemma 4 E4B and bge-m3 (the model meaning search uses), and puts `Clarity.command` on your Desktop. Gemma 4 E4B comes as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](reference.md#modelstoml) says more.
+5. Runs `clarity setup`, which asks once, with the sizes, before it downloads anything: about 7.6 GB to download and 10.4 GB to keep. With uv, Python and Clarity, the whole install keeps about 11 GB. It then fetches llama.cpp's source at the pinned commit, builds `llama-server` (a few minutes), fetches Gemma 4 E4B and bge-m3 (the model meaning search uses), installs torch for the Transformers backend, and puts `Clarity.command` on your Desktop. Gemma 4 E4B comes as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](reference.md#modelstoml) says more.
 6. Opens Clarity in your browser.
 
 Most of the time goes to the build and the downloads. uv's installer and git get only your `HOME` and `PATH` from it, so proxy settings don't reach them: behind a proxy, install by hand. uv and setup also get `HF_HOME`, `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE` and `XDG_CACHE_HOME`, if your shell sets them, so the models go where Clarity, started from your shell, looks for them. Set them in your shell profile, not only in this Terminal window: the launcher opens a new window, which reads only the profile, so it would look for the models somewhere else.
@@ -40,7 +40,10 @@ cd ~/Clarity
 git fetch --depth 1 origin tag vX.Y.Z
 git checkout vX.Y.Z
 uv sync --locked --inexact --no-dev --group setup
+uv run --group setup clarity setup
 ```
+
+The last line sets up what the release adds and says "already done" for the rest. From 0.5.1, setup installs torch, so the Transformers profiles work; an install from an earlier release gets it from this line.
 
 The release's entry in `CHANGELOG.md` says if it moves either. Such a release needs more than these steps: llama.cpp built again at the new commit, or the model converted again. Clarity is planned to do that for you from 0.8.0.
 

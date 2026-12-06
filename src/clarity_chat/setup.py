@@ -60,7 +60,7 @@ SIZES: dict[str, tuple[int, int]] = {
     # The Q4_0 file is 4,590,807,392 bytes and its tokenizer.json 32,156,428 (Hugging Face);
     # the gguf route keeps both in the Hugging Face cache, nothing more.
     "gemma-4-e4b": (4_630 * 10**6, 4_630 * 10**6),
-    # `--steering`'s hf extra: torch and its packages, as installed (2026-12-03: torch 596 MB,
+    # The hf extra: torch and its packages, as installed (2026-12-03: torch 596 MB,
     # sympy, networkx and the rest about 60 MB), rounded up.
     "torch": (round(steer.TORCH_GB * 1e9), 700 * 10**6),
 }
@@ -146,7 +146,7 @@ class Setup:
         cmake: str,
         models: tuple[str, ...] = SETUP_MODELS,
         fetch: Callable[[Path, ModelEntry, ServerConfig], dict[str, Any]] = fetch_model,
-        steering: str | None = None,  # `--steering`: one click's maker, fetched after torch
+        steering: str | None = None,  # `--steering`: one click's maker, fetched last
     ) -> None:
         self.root, self.mac, self.run, self.ask, self.say = root, mac, run, ask, say
         self.state = state
@@ -179,7 +179,7 @@ class Setup:
         missing += [m.name for m in to_fetch]
         if any(m.route == "convert" for m in to_fetch):  # the converter runs only for these
             missing.append("converter")
-        torch = bool(maker) and not steer.torch_installed()
+        torch = not steer.torch_installed()
         missing += ["torch"] if torch else []
         sizes = {**SIZES, **{m.name: self.weights_size(m.name) for m in maker}}
         download = sum(sizes[piece][0] for piece in missing)
@@ -200,13 +200,13 @@ class Setup:
             self.say("llama-server: already done.")
         else:
             self.build()
-        for model in [*models, *maker]:  # in order; a failure stops here, and a run again goes on
-            if model in maker:
-                self.install_torch(torch)
-            if model in to_fetch:
-                self.fetch(self.root, model, self.config)
-            else:
-                self.say(f"{model.name}: already done.")
+        # In order, torch after setup's own models, so a failed install leaves the chat
+        # working; a failure stops here, and a run again goes on.
+        for model in models:
+            self.fetch_or_done(model, to_fetch)
+        self.install_torch(torch)
+        for model in maker:
+            self.fetch_or_done(model, to_fetch)
         if self.launcher():
             self.say(
                 "Setup is done. Next time, double-click Clarity.command on your Desktop to "
@@ -285,6 +285,12 @@ class Setup:
         if size is None:
             raise ConfigError(f"models.lock doesn't list {name}'s files, so setup can't size it.")
         return round(size * 1e9), round(size * 1e9)
+
+    def fetch_or_done(self, model: ModelEntry, to_fetch: list[ModelEntry]) -> None:
+        if model in to_fetch:
+            self.fetch(self.root, model, self.config)
+        else:
+            self.say(f"{model.name}: already done.")
 
     def install_torch(self, missing: bool) -> None:
         """The hf extra, with the line one click shows, in this folder."""

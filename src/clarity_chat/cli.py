@@ -1607,10 +1607,10 @@ def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     )
     fetch.add_argument("name")
     setup = commands.add_parser(
-        "setup", help="set up this Mac: llama.cpp, the first model, a launcher"
+        "setup", help="set up this Mac: llama.cpp, the first model, torch, a launcher"
     )
     setup.add_argument(
-        "--steering", action="store_true", help="also torch and the weights one click makes on"
+        "--steering", action="store_true", help="also the weights one click makes on"
     )
     verify = commands.add_parser(
         "verify", help="re-hash fetched models against models.lock and local/models.lock"
