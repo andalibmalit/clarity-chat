@@ -480,7 +480,7 @@ The memory each model takes, measured on a 32 GB Mac with Apple silicon at the p
 | `gemma-4-e4b-official` | doesn't run: no GGUF | 14.9 GB, for the text model only |
 | `gpt-oss-20b` | not measured | doesn't run: its weights aren't bf16 |
 | `qwen3-8b` | 16.5 GB | 16.4 GB |
-| `qwen3-8b-base` | 16.5 GB | not measured |
+| `qwen3-8b-base` | 16.5 GB | 16.4 GB |
 | `olmo-3-7b-think` | not measured at 16,384 tokens, its profiles' context | 14.6 GB |
 | `olmo-3-7b-instruct` | not measured | not measured |
 | `olmo-3-7b-base` | not measured | not measured |
