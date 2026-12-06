@@ -401,6 +401,65 @@ def test_replay_of_a_call_logged_unsplit_is_identical_and_leaves_it_as_logged(
     assert not {"thinking_format", "output_spans"} & set(call)
 
 
+MALFORMED = {  # a call field as a hand-edited log might hold it, and the field
+    "a span that isn't a table": ("message_spans", ["x"]),
+    "a span with no characters": ("message_spans", [{"kind": "message"}]),
+    "characters that aren't a pair": ("message_spans", [{"kind": "message", "chars": "x"}]),
+    "characters with text": ("message_spans", [{"kind": "message", "chars": [0, "5"]}]),
+    "characters with a fraction": ("message_spans", [{"kind": "message", "chars": [0, 1.5]}]),
+    "characters with true": ("message_spans", [{"kind": "message", "chars": [0, True]}]),
+    "characters backwards": ("message_spans", [{"kind": "message", "chars": [5, 1]}]),
+    "a span list that isn't one": ("message_spans", "made up"),
+    "a prompt that isn't text": ("prompt_text", 5),
+}
+
+
+@pytest.mark.parametrize("case", list(MALFORMED))
+def test_a_replay_refuses_prompt_fields_clarity_doesn_t_write_before_the_model_runs(
+    fetched_root, tokenizers, case
+):
+    field, value = MALFORMED[case]
+    tokenizer = tokenizers("single")
+    session, _ = run(fetched_root, tokenizer, [QWEN])
+    call_id = session.say("Hello").record["call_id"]
+    assert session.conversation is not None
+    log = session.conversation.log.path
+
+    def crafted(row: dict[str, Any]) -> None:
+        if row.get("type") == "call":
+            row[field] = value
+
+    rewrite(log, crafted)
+    backend = FakeBackend([QWEN], tokenizer=tokenizer)
+    fresh = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    with pytest.raises(ConfigError) as refused:
+        fresh.replay(log, call_id)
+    assert (
+        str(refused.value)
+        == f"Call {call_id} can't be replayed: its {field} isn't one Clarity writes."
+    )
+    assert (backend.started, backend.calls) == ([], [])
+
+
+def test_a_replay_of_a_call_with_no_prompt_text_can_t_tell_a_block_is_open(
+    fetched_root, tokenizers
+):
+    """On plain tags, a call without its prompt's text can't show where the messages end, so
+    the replay's reply isn't split, and is flagged."""
+    tokenizer = tokenizers("plain", OPENS)
+    session, _ = run(fetched_root, tokenizer, [OLMO])
+    call_id = session.say("Hello").record["call_id"]
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    rewrite(log, lambda row: row.pop("prompt_text", None) if row.get("type") == "call" else None)
+    backend = FakeBackend([OLMO], tokenizer=tokenizer)
+    backend.by_id = True
+    fresh = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    replayed = fresh.replay(log, call_id)
+    assert "reply_not_split" in replayed["flags"]
+    assert "thinking_format" not in replayed
+
+
 def test_a_resumed_chat_logged_unsplit_keeps_its_turns_and_splits_new_replies(
     fetched_root, tokenizers
 ):
