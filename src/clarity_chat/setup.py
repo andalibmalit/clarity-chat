@@ -203,6 +203,7 @@ class Setup:
             self.fetch_or_done(model, to_fetch)
         self.install_torch(torch)
         for model in maker:
+            self.refuse_if_too_large(model)
             self.fetch_or_done(model, to_fetch)
         if self.launcher():
             self.say(
@@ -282,6 +283,16 @@ class Setup:
         if size is None:
             raise ConfigError(f"models.lock doesn't list {name}'s files, so setup can't size it.")
         return round(size * 1e9), round(size * 1e9)
+
+    def refuse_if_too_large(self, model: ModelEntry) -> None:
+        """Refuse weights larger than Metal's recommended maximum before they're fetched,
+        as one click would refuse to load them. The check needs torch, so it runs after
+        the torch step."""
+        from clarity_chat.backends.transformers_hf import memory_refusal
+        from clarity_chat.models import weight_size
+
+        if refusal := memory_refusal(model.name, weight_size(self.root, model.name)):
+            raise ConfigError(refusal)
 
     def fetch_or_done(self, model: ModelEntry, to_fetch: list[ModelEntry]) -> None:
         if model in to_fetch:

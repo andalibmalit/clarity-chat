@@ -12,7 +12,7 @@ Two headings are Clarity's own, used when they apply:
 - `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it.
 
 ### Changed
-- A Transformers profile whose weights are larger than this Mac's GPU can use is refused before anything loads, and before anything is fetched. One click used to show a note on a 16 GB Mac and try; now a Mac whose GPU limit is below the maker's weights (16.0 GB for Gemma's official weights) can't start a make.
+- A Transformers profile whose weights are larger than this Mac's GPU can use is refused before anything loads, and before anything is fetched. One click used to show a note on a 16 GB Mac and try; now a Mac whose GPU limit is below the maker's weights (16.0 GB for Gemma's official weights) can't start a make, and `clarity setup --steering` stops before fetching them.
 - One click on an unsteered Transformers profile makes the vector on that profile, even when another profile reads the same prompt.
 - `clarity setup` installs torch, so the Transformers profiles work after the one command. If you installed an earlier version, run `clarity setup` again.
 - The install command and `clarity setup` no longer refuse a Mac with less than 16 GB of memory. Each model's memory is a recommendation; Clarity has been tested on a 32 GB Mac only. The install command now needs 16 GB free in your home folder, up from 15 GB, since setup installs torch.
