@@ -307,6 +307,22 @@ def first_five(names: list[str]) -> str:
     return f"{', '.join(names[:5])}{more}."
 
 
+def metal_limit() -> int | None:
+    """Metal's recommended maximum for this process's GPU memory, in bytes
+    (`torch.mps.recommended_max_memory()`); None where torch sees no Apple GPU."""
+    import torch
+
+    if not torch.backends.mps.is_available():
+        return None
+    return torch.mps.recommended_max_memory()
+
+
+def memory_refusal(name: str, size: int | None) -> str | None:
+    """The refusal when `name`'s weight files, `size` bytes, are larger than Metal's
+    recommended maximum; None when they fit, or when either figure isn't known."""
+    return None
+
+
 class TransformersBackend:
     name = NAME
     texts_by_id = False

@@ -289,6 +289,7 @@ def test_everything_missing_is_refused_at_once_with_the_roots_commands(
     }
     (steering / "models.lock").write_text(json.dumps(shipped), encoding="utf-8")
     patch(monkeypatch, "torch_installed", lambda: False)
+    on_mps(steering, monkeypatch)  # with no torch, no memory claim
     c, server = chain(steering, chat_tokenizer)
     before = listing(steering)
     try:
@@ -304,6 +305,47 @@ def test_everything_missing_is_refused_at_once_with_the_roots_commands(
         "Start Clarity again.",
         f"Model 'small' is not fetched. {fetch_hint('small')}",
     ]
+    assert listing(steering) == before and server.calls == []
+
+
+def on_mps(root: Path, monkeypatch) -> None:
+    """The maker on MPS, where Metal's made-up maximum is 10.6 GB."""
+    from clarity_chat.backends import transformers_hf
+    from tests.test_transformers import GPU
+
+    profile(root, extra="ctx_size = 256", text=HF_CHAT.replace('"cpu"', '"mps"'))
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
+
+
+def test_a_maker_too_large_for_the_gpu_is_refused_beside_its_fetch(
+    steering, chat_tokenizer, monkeypatch
+):
+    """With torch installed, one click checks the maker's weights against Metal's maximum
+    before they're fetched, from the lock's sizes, so nothing is downloaded to be refused."""
+    from clarity_chat.steer import setup_lines
+    from tests.test_transformers import too_large
+
+    (steering / "models" / "tiny-hf" / "config.json").unlink()
+    shipped = {
+        "schema_version": 1,
+        "models": {
+            "tiny": {
+                "name": "tiny",
+                "source_dir": "models/tiny-hf",
+                "weight_files": [{"file": "model.safetensors", "size": 16_400_000_000}],
+            }
+        },
+    }
+    (steering / "models.lock").write_text(json.dumps(shipped), encoding="utf-8")
+    patch(monkeypatch, "torch_installed", lambda: True)
+    on_mps(steering, monkeypatch)
+    c, server = chain(steering, chat_tokenizer)
+    before = listing(steering)
+    try:
+        said = refused(c, "brief drafter chat\nPlain.")
+    finally:
+        c.session.close()
+    assert said.splitlines() == [*setup_lines(steering, "tiny", True), too_large("tiny")]
     assert listing(steering) == before and server.calls == []
 
 

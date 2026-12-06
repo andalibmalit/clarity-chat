@@ -206,6 +206,85 @@ def test_mps_with_the_cpu_fallback_switched_on_is_refused(monkeypatch, tmp_path)
         TransformersBackend("mps", 512).start(model, tmp_path, 512)
 
 
+GPU = 10_600_000_000  # a made-up Metal maximum
+
+
+def too_large(name: str, size: str = "16.4") -> str:
+    return (
+        f"{name}'s weights are {size} GB, and this Mac's GPU can use 10.6 GB (Metal's "
+        "recommended maximum), so Clarity won't load them."
+    )
+
+
+def sparse(path, size: int) -> None:
+    """A file of `size` bytes that takes no disk."""
+    with path.open("wb") as f:
+        f.truncate(size)
+
+
+@pytest.mark.parametrize(
+    ("size", "limit", "said"),
+    [
+        (16_400_000_000, GPU, too_large("made-up-7b")),
+        (GPU, GPU, None),
+        (9_000_000_000, GPU, None),
+        (None, GPU, None),  # the size isn't known
+        (16_400_000_000, None, None),  # torch sees no Apple GPU
+    ],
+)
+def test_weights_larger_than_metal_s_maximum_are_refused_with_both_figures(
+    monkeypatch, size, limit, said
+):
+    from clarity_chat.backends import transformers_hf
+
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: limit)
+    assert transformers_hf.memory_refusal("made-up-7b", size) == said
+
+
+def weights_too_large(monkeypatch, tmp_path):
+    """A folder whose one weight file is 16.4 GB, Metal's maximum 10.6 GB, and a record of
+    any load that starts."""
+    torch = pytest.importorskip("torch")
+    from clarity_chat.backends import transformers_hf
+
+    sparse(tmp_path / "model.safetensors", 16_400_000_000)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)  # on any machine
+    monkeypatch.delenv("PYTORCH_ENABLE_MPS_FALLBACK", raising=False)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
+    loads = []
+
+    def loading(*args, **kwargs):
+        loads.append(args)
+        raise ConfigError("The load started.")
+
+    monkeypatch.setattr(transformers_hf, "end_tokens", loading)
+    monkeypatch.setattr(transformers_hf, "from_pretrained", loading)
+    return loads
+
+
+def test_an_mps_start_too_large_for_the_gpu_is_refused_before_anything_loads(monkeypatch, tmp_path):
+    loads = weights_too_large(monkeypatch, tmp_path)
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    backend = TransformersBackend("mps", 512)
+    with pytest.raises(ConfigError) as refused:
+        backend.start(model, tmp_path, 512)
+    assert (str(refused.value), loads, backend.model) == (too_large("made-up-7b"), [], None)
+
+
+def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):
+    loads = weights_too_large(monkeypatch, tmp_path)
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    with pytest.raises(ConfigError, match="The load started."):
+        TransformersBackend("cpu", 512).start(model, tmp_path, 512)
+    assert len(loads) == 1
+
+
 def custom_code_folder(folder):
     """A model folder whose config and tokenizer name their own Python code, which records
     that it ran."""
