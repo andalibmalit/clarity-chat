@@ -573,7 +573,8 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
         from clarity_chat.models import weight_size
 
         refusal = memory_refusal(maker.model, weight_size(session.root, maker.model))
-    missing = [*setup, *([refusal] if refusal else []), *problems]
+    # A refusal replaces the setup: torch is installed, so it would only fetch the weights.
+    missing = [refusal, *problems] if refusal else [*setup, *problems]
     return Gathered(missing, maker_weights, target_weights)
 
 
