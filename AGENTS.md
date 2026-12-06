@@ -9,7 +9,7 @@ Where things are: choices, tradeoffs and scope in `docs/design.md`; keys, comman
 ```
 uv sync                       # install (add --extra hf for the Transformers backend)
 uv run clarity --help         # the CLI; every command is in docs/reference.md
-uv run pytest                 # offline tests: no network, model or server
+uv run pytest -n 8 --dist loadfile  # offline tests in parallel: no network, model or server
 uv run pytest -m live         # SmolLM2 via the managed llama-server; other tiers: CONTRIBUTING.md's Test table
 uv run ruff check && uv run ruff format --check && uv run ty check
 ```
