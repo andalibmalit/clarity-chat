@@ -518,18 +518,37 @@ def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
 
 
 def is_weight_file(file: str) -> bool:
-    """A model's weight files are its top-level .safetensors files."""
+    """A weight file a lock may list: a top-level .safetensors file."""
     return PurePosixPath(file).name == file and file.endswith(".safetensors")
 
 
+def loaded_weights(folder: Path) -> list[str]:
+    """The weight files Transformers loads from `folder`, as it picks them: model.safetensors
+    when there is one, else the top-level files model.safetensors.index.json's weight_map
+    names. A repository may ship the same weights twice (consolidated and sharded); the
+    copy it doesn't load isn't counted. Empty when there is neither, or the index can't be
+    read, since the load then fails."""
+    if (folder / "model.safetensors").is_file():
+        return ["model.safetensors"]
+    try:
+        names = json.loads(read_text(folder / "model.safetensors.index.json"))[
+            "weight_map"
+        ].values()
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+    return sorted({n for n in names if isinstance(n, str) and is_weight_file(n)})
+
+
 def weight_files(entry: dict[str, Any], lock: str, name: str) -> list[dict[str, Any]] | None:
-    """An entry's weight files, each {file, size}: a convert fetch's `weight_files`, or the
-    weight files in a safetensors fetch's `source_files`. None when it lists neither; a
-    hand-broken list is refused, as source_files refuses one."""
+    """An entry's weight files, each {file, size}: a convert fetch's `weight_files`, or
+    model.safetensors in a safetensors fetch's `source_files`. None when it lists neither,
+    and for a sharded download, whose index the lock hashes but doesn't list. A hand-broken
+    list is refused, as source_files refuses one."""
     if "weight_files" not in entry:
         if "source_files" not in entry:
             return None
-        return [item for item in source_files(entry, lock) if is_weight_file(item["file"])]
+        single = [item for item in source_files(entry, lock) if item["file"] == "model.safetensors"]
+        return single or None
     files = entry["weight_files"]
     if not isinstance(files, list) or not all(
         isinstance(item, dict)
@@ -564,10 +583,11 @@ def weight_size(root: Path, name: str) -> int | None:
 
 
 def folder_weight_size(folder: Path) -> int | None:
-    """The total size in bytes of the weight files in `folder` (its top-level safetensors
-    files), or None for none: weight_size's last source, and what a Transformers start loads."""
+    """The total size in bytes of the weight files a Transformers start loads from `folder`
+    (loaded_weights), or None for none: weight_size's last source."""
     return (
-        sum(path.stat().st_size for path in folder.glob("*.safetensors") if path.is_file()) or None
+        sum((folder / n).stat().st_size for n in loaded_weights(folder) if (folder / n).is_file())
+        or None
     )
 
 
@@ -1027,8 +1047,9 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         "tokenizer_dir": portable_path(str(tokenizer), root),
         # Sizes only: the entry pins the commit, and nothing is checked against them.
         "weight_files": [
-            {"file": path.name, "size": path.stat().st_size}
-            for path in sorted(source.glob("*.safetensors"))
+            {"file": n, "size": (source / n).stat().st_size}
+            for n in loaded_weights(source)
+            if (source / n).is_file()
         ],
         "gguf": {
             "path": out.relative_to(root).as_posix(),

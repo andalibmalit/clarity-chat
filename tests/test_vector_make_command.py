@@ -328,14 +328,14 @@ def test_a_make_too_large_for_the_gpu_is_refused_before_its_model_loads(
     scratch, chat_tokenizer, monkeypatch
 ):
     """The make starts its model through the backend's start, so the same memory refusal
-    stops it. A made-up 16.4 GB file beside the tiny weights stands for a large model."""
+    stops it. A made-up 16.4 GB model.safetensors stands for a large model."""
     torch = pytest.importorskip("torch")
     from clarity_chat.backends import transformers_hf
     from tests.test_maker_render import HF_CHAT
     from tests.test_transformers import GPU, sparse, too_large
 
     profile(scratch, extra="ctx_size = 256", text=HF_CHAT.replace('"cpu"', '"mps"'))
-    sparse(scratch / "models" / "tiny-hf" / "extra.safetensors", 16_400_000_000)
+    sparse(scratch / "models" / "tiny-hf" / "model.safetensors", 16_400_000_000)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)  # on any machine
     monkeypatch.delenv("PYTORCH_ENABLE_MPS_FALLBACK", raising=False)
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
