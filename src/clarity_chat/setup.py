@@ -174,6 +174,9 @@ class Setup:
             missing.append("converter")
         torch = not steer.torch_installed()
         missing += ["torch"] if torch else []
+        if not torch:  # the check needs torch; with it, no question counts refused weights
+            for model in maker:
+                self.refuse_if_too_large(model)
         sizes = {**SIZES, **{m.name: self.weights_size(m.name) for m in maker}}
         download = sum(sizes[piece][0] for piece in missing)
         keep = sum(sizes[piece][1] for piece in missing)
@@ -193,15 +196,17 @@ class Setup:
             self.say("llama-server: already done.")
         else:
             self.build()
-        # In order, torch after setup's own models, so a failed install leaves the chat
-        # working; a failure stops here, and a run again goes on.
+        # In order, torch after setup's own models and the launcher, so a failed install
+        # leaves the chat working; a failure stops here, and a run again goes on.
         for model in models:
             self.fetch_or_done(model, to_fetch)
+        launcher = self.launcher()
         self.install_torch(torch)
         for model in maker:
-            self.refuse_if_too_large(model)
+            if torch:  # checked before the question when torch was there already
+                self.refuse_if_too_large(model)
             self.fetch_or_done(model, to_fetch)
-        if self.launcher():
+        if launcher:
             self.say(
                 "Setup is done. Next time, double-click Clarity.command on your Desktop to "
                 "start Clarity, or run the same command again to check the setup."
@@ -282,8 +287,8 @@ class Setup:
 
     def refuse_if_too_large(self, model: ModelEntry) -> None:
         """Refuse weights larger than Metal's recommended maximum before they're fetched,
-        as one click would refuse to load them. The check needs torch, so it runs after
-        the torch step."""
+        as one click would refuse to load them. The check needs torch: it runs before the
+        question when torch is installed, else after the torch step."""
         from clarity_chat.backends.transformers_hf import memory_refusal
         from clarity_chat.models import weight_size
 
