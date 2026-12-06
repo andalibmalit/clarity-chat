@@ -1520,6 +1520,28 @@ def test_appearance_applies_at_once_is_kept_and_returns_focus(clarity, page):
     assert width.strip() == "3px" and page.is_hidden("#motion-row")
 
 
+def test_every_theme_s_name_fits_its_card_at_390_px(clarity, page):
+    """High contrast, the longest name, among them: none runs past its card's edge."""
+    _, redirect, _ = clarity
+    page.set_viewport_size({"width": 390, "height": 800})
+    chat_on(page, redirect)
+    open_appearance(page)
+    cards = page.eval_on_selector_all(
+        "#appearance .card",
+        """(cards) => cards.map((card) => {
+          const name = card.querySelector(".cn");
+          const words = document.createRange();
+          words.selectNodeContents(name);
+          const text = words.getBoundingClientRect(), box = card.getBoundingClientRect();
+          return [name.textContent.trim(), text.left >= box.left && text.right <= box.right,
+                  name.scrollWidth <= name.clientWidth];
+        })""",
+    )
+    assert "High contrast" in [name for name, _, _ in cards]
+    assert all(inside and fits for _, inside, fits in cards), cards
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
 def test_motion_is_off_by_default_when_the_system_asks(clarity, page):
     _, redirect, _ = clarity
     page.emulate_media(reduced_motion="reduce")
