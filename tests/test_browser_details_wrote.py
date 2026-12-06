@@ -9,6 +9,8 @@ shape on a made-up tokenizer that holds its markers (tests/conftest.py).
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from tests.test_browser import say, settled
@@ -134,12 +136,15 @@ def test_the_prompt_s_switch_moves_only_the_prompt(thinking, page):  # noqa: F81
     assert pressed(page, WROTE, "Whitespace") == "false"
 
 
-def test_the_reply_s_two_switches_by_keyboard(thinking, page):  # noqa: F811
+def test_the_reply_s_two_switches_by_keyboard(thinking, page, browser_name):  # noqa: F811
+    # WebKit on macOS, as Safari, skips buttons on Tab unless "Press Tab to highlight each
+    # item" is on; Option+Tab reaches them.
+    tab = "Alt+Tab" if browser_name == "webkit" and sys.platform == "darwin" else "Tab"
     opened(page, thinking)
     page.focus(f"{WROTE} button:text-is('Token IDs')")
-    page.keyboard.press("Tab")  # the second switch comes next
+    page.keyboard.press(tab)  # the second switch comes next
     assert page.evaluate("document.activeElement.textContent") == "Labelled"
-    page.keyboard.press("Tab")
+    page.keyboard.press(tab)
     assert page.evaluate("document.activeElement.textContent") == "One plain block"
     page.keyboard.press("Enter")
     assert pressed(page, WROTE, "One plain block") == "true"
