@@ -14,6 +14,7 @@ import pytest
 
 from clarity_chat import setup as clarity_setup
 from clarity_chat import steer
+from clarity_chat.backends import transformers_hf
 from clarity_chat.models import lock_entry, source_weights, write_lock_entry
 from clarity_chat.profiles import ConfigError, load_models
 from clarity_chat.setup import SIZES
@@ -83,7 +84,7 @@ def fetched(root: Path) -> dict[str, Any]:
 @pytest.fixture
 def official(root, monkeypatch):
     """The official entry in models.toml and its size in the shipped models.lock, and
-    torch not installed."""
+    torch not installed, on a Mac whose GPU can hold the weights."""
     with (root / "models.toml").open("a", encoding="utf-8") as f:
         f.write(OFFICIAL_ENTRY)
     shipped = {
@@ -100,6 +101,7 @@ def official(root, monkeypatch):
     }
     (root / "models.lock").write_text(json.dumps(shipped), encoding="utf-8")
     monkeypatch.setattr(steer, "torch_installed", lambda: False)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: 2 * WEIGHTS)  # it fits
     return root
 
 
@@ -201,6 +203,29 @@ def test_a_failed_sync_stops_before_the_fetch_and_a_second_run_goes_on(steering)
     again = Fetch()
     with_steering(root, state, fetch=again).go()
     assert again.names == [OFFICIAL]
+
+
+@pytest.mark.parametrize("torch_there", [False, True])
+def test_weights_too_large_for_the_gpu_are_refused_after_torch_and_before_the_fetch(
+    steering, monkeypatch, torch_there
+):
+    """The check needs torch, so it runs once torch is set up, and before 16 GB are
+    downloaded that one click would refuse to load."""
+    root, state = steering
+    monkeypatch.setattr(steer, "torch_installed", lambda: torch_there)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: 10_600_000_000)
+    says, fetch = Both(), Fetch()
+    try:
+        with_steering(root, state, says=says, fetch=fetch).go()
+        said = "no refusal"
+    except ConfigError as e:
+        said = str(e)
+    assert said == (
+        f"{OFFICIAL}'s weights are 16.0 GB, and this Mac's GPU can use 10.6 GB (Metal's "
+        "recommended maximum), so Clarity won't load them."
+    )
+    assert fetch.names == []
+    assert says.lines[-1] == (TORCH_DONE if torch_there else "torch is installed.")
 
 
 def test_afterwards_one_click_finds_the_official_weights(steering):
