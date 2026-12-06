@@ -346,6 +346,11 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
         "quantization": None,
         "as_released": False,
         "error": None,
+        "family": None,  # no shortlist.toml here
+        "checkpoint": None,
+        "weights": "official weights, converted to bf16",
+        "thinking": None,
+        "size_bytes": (fetched_root / "models" / "tiny" / "tiny-bf16.gguf").stat().st_size,
     }
     assert by_name["mine"]["local"] and by_name["mine"]["description"] == "Made up."
     assert by_name["steered"]["steered"] and by_name["steered"]["backend"] == "transformers"
@@ -356,7 +361,13 @@ def test_profiles_lists_every_profile_before_any_conversation(commands, fetched_
     assert by_name["broken"]["model"] is None
     assert "tokenizer or the server" in result["not_checked"]
     names = [p["name"] for p in result["profiles"]]
-    assert names == sorted(names[:-1]) + ["mine"]  # shipped by name, then your own
+    # By model (other, then tiny); in each, Transformers, then llama.cpp, then yours; the
+    # profile that doesn't load last.
+    tiny = sorted(n for n in names if by_name[n]["model"] == "tiny" and not by_name[n]["local"])
+    tiny.sort(key=lambda n: by_name[n]["backend"] != "transformers")
+    assert names == ["unfetched", *tiny, "mine", "broken"]
+    assert [m["name"] for m in result["models"]] == ["Other-1B", "tiny"]
+    assert "memory_bytes" in result
 
 
 def test_profiles_lists_a_name_in_both_folders_as_an_error(commands, fetched_root):

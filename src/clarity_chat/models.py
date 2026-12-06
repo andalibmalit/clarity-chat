@@ -251,6 +251,14 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
     return out
 
 
+def memory_bytes() -> int | None:
+    return None
+
+
+def profiles_result(root: Path) -> dict[str, Any]:
+    return {"profiles": [], "models": [], "memory_bytes": None}
+
+
 WEIGHTS_DIFFER = "Its weights differ from the official release."
 
 
