@@ -433,11 +433,13 @@ MALFORMED = {  # a call field as a hand-edited log might hold it, and the field
     "characters backwards": ("message_spans", [{"kind": "message", "chars": [5, 1]}]),
     "a span list that isn't one": ("message_spans", "made up"),
     "a prompt that isn't text": ("prompt_text", 5),
+    "a BOS record that isn't a table": ("bos", "chat"),
+    "a stop string in a chat call": ("stop", ["Made-up"]),  # chat mode sends none
 }
 
 
 @pytest.mark.parametrize("case", list(MALFORMED))
-def test_a_replay_refuses_prompt_fields_clarity_doesn_t_write_before_the_model_runs(
+def test_a_replay_refuses_call_fields_clarity_doesn_t_write_before_the_model_runs(
     fetched_root, tokenizers, case
 ):
     field, value = MALFORMED[case]
