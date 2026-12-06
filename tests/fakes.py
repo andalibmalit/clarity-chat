@@ -355,7 +355,9 @@ class FakeBackend:
         arrived, texts, given = [], [], 0  # given: the decoded reply's characters sent
         for i, token in enumerate(ids):
             now = self.tokenizer.decode(ids[: i + 1])
-            if now.endswith("\ufffd") and i + 1 < len(ids):  # a character not yet whole
+            # A character not yet whole. With split_characters, a reply cut at the limit
+            # there loses its last ID too: llama-server checks the limit after it drops one.
+            if now.endswith("\ufffd") and (i + 1 < len(ids) or self.split_characters):
                 if not self.split_characters:
                     arrived.append(token)
                     texts.append("")

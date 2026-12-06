@@ -843,6 +843,26 @@ def test_resume_reads_a_log_whose_spans_share_tokens(fetched_root, tokenizers):
     assert (replies[0]["text"], replies[0].get("reasoning")) == ("{1}", "Made-up musing.")
 
 
+def test_resume_reads_a_think_tags_call_with_no_output_ids(fetched_root, tokenizers):
+    """llama-server sends no ID for a token that ends mid-character, and still stops at the
+    limit, so a reply cut there has no output IDs and no spans."""
+    session, backend = run(fetched_root, tokenizers("single"), ["élan."])
+    backend.split_characters = True
+    session.set_setting("max_tokens", "1")
+    session.say("Hello")
+    call = records(session, "call")[-1]
+    assert (call["output_ids"], call["output_spans"], call["thinking_format"]) == (
+        [],
+        [],
+        "think_tags",
+    )
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    session.new_conversation("chat")
+    session.resume(log)
+    assert [t["text"] for t in session.history() if t["role"] == "assistant"] == [""]
+
+
 CRAFTED = {  # a change to a logged call's output spans that Clarity never writes
     "an unknown kind": lambda spans: spans[0].update(kind="thought"),
     "a range backwards": lambda spans: spans[1].update(tokens=[9, -100000]),
