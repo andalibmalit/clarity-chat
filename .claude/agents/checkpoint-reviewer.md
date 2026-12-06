@@ -27,7 +27,7 @@ Past bugs came mostly from five patterns, so start with their checks: sibling pa
 - **Bloat.** Look for code no item asked for, abstractions with one user, options nobody requested, and tests for cases that can't happen. Prefer findings that delete code.
 - **User-facing text.** Messages and docs that claim more than the code does, or that could mislead. Teaching text, which explains how models or settings work, must match its sources.
 - **Docs.** `docs/reference.md`, `docs/guides.md`, `docs/design.md`, the README and `CHANGELOG.md` must match the code.
-- **Size.** Where an item's added source lines pass 1.5 times its estimate and 100 lines over, read that diff for bloat first and say what could be deleted. An overrun alone isn't a finding.
+- **Size.** Where an item's added source lines pass 1.5 times its estimate and 100 lines over, or the running total passes the estimate, read that diff for bloat first and say what could be deleted. An overrun alone isn't a finding.
 
 Skip style: ruff and ty check it.
 
