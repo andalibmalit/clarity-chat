@@ -192,6 +192,39 @@ def test_untrusted_text_in_branches_is_escaped(chat):
     assert "&lt;script&gt;" in raw  # the reply (cut to 16 characters by max_tokens)
 
 
+def test_the_replies_branches_and_show_both_show_a_reply_s_controls_as_the_thread_does(chat):
+    """The Replies list, both Branches lists and Details' Show both draw a reply's U+202E and
+    escape as the thread does: drawn raw, U+202E reorders the line. Each holds replies only:
+    a branch end is always a reply, so your own message, which the thread draws as typed,
+    never reaches the filter here."""
+    client, session = chat
+    session.backend.replies = [" A‮b\x1b.", " C‮d\x1b.", " E‮f\x1b."]
+    first = result(client, "say", "Hi‮")["call"]["call_id"]
+    result(client, "regen")
+    result(client, "mark", first)
+    replay = result(client, "replay", first)["replay"]
+    assert replay["output_text"] != replay["logged_output_text"]  # so Show both is drawn
+    ends = result(client, "branches", "all")["ends"]
+    turns = session.conversation.turns
+    assert {turns[end["turn_id"]].role for end in ends} == {"assistant"}
+    views = {
+        "replies": f"/view/replies?call={first}",
+        "branches": "/view/branches",
+        "show both": f"/view/details?call={first}",
+    }
+    for name, url in views.items():
+        response = client.get(url, headers={**AUTH, **SAME})
+        assert response.status_code == 200, response.text
+        fragment = html.unescape(response.text)
+        if name == "show both":
+            fragment = fragment.split('<details class="both"')[1].split("</details>")[0]
+        if name == "branches":
+            marked = fragment.split('<div data-list="marked" hidden>')[1].split("</div>")[0]
+            assert "⟨U+202E⟩" in marked and "⟨U+001B⟩" in marked, name
+        assert "⟨U+202E⟩" in fragment and "⟨U+001B⟩" in fragment, name
+        assert "‮" not in fragment and "\x1b" not in fragment, name
+
+
 def test_while_a_model_starts_the_panel_says_so(chat):
     """Not "Waits until the reply is done." during a start."""
     from tests.test_web_shell import start_held
