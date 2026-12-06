@@ -221,8 +221,8 @@ def test_weights_too_large_for_the_gpu_are_refused_after_torch_and_before_the_fe
     except ConfigError as e:
         said = str(e)
     assert said == (
-        f"{OFFICIAL}'s weights are 16.0 GB, and this Mac's GPU can use 10.6 GB (Metal's "
-        "recommended maximum), so Clarity won't load them."
+        f"{OFFICIAL}'s weights are 16.0 GB, and Metal recommends at most 10.6 GB for this "
+        "Mac's GPU, so Clarity won't load them."
     )
     assert fetch.names == []
     assert says.lines[-1] == (TORCH_DONE if torch_there else "torch is installed.")

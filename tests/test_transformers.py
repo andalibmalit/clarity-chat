@@ -211,8 +211,8 @@ GPU = 10_600_000_000  # a made-up Metal maximum
 
 def too_large(name: str, size: str = "16.4") -> str:
     return (
-        f"{name}'s weights are {size} GB, and this Mac's GPU can use 10.6 GB (Metal's "
-        "recommended maximum), so Clarity won't load them."
+        f"{name}'s weights are {size} GB, and Metal recommends at most 10.6 GB for this "
+        "Mac's GPU, so Clarity won't load them."
     )
 
 
@@ -272,6 +272,30 @@ def test_an_mps_start_too_large_for_the_gpu_is_refused_before_anything_loads(mon
     with pytest.raises(ConfigError) as refused:
         backend.start(model, tmp_path, 512)
     assert (str(refused.value), loads, backend.model) == (too_large("made-up-7b"), [], None)
+
+
+def test_a_refused_start_keeps_the_model_already_loaded(monkeypatch, tmp_path):
+    """Switching to a profile whose weights are too large leaves the chat's model loaded,
+    so going back to it needs no reload."""
+    weights_too_large(monkeypatch, tmp_path)
+    import torch
+
+    monkeypatch.setattr(torch.mps, "empty_cache", lambda: None)  # no GPU in CI
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    backend = TransformersBackend("mps", 512)
+    loaded, tokenizer = object(), object()
+    backend.model, backend.tokenizer, backend.weights = loaded, tokenizer, tmp_path / "other"
+    with pytest.raises(ConfigError) as refused:
+        backend.start(model, tmp_path, 512)
+    assert (backend.model, backend.tokenizer, backend.weights) == (
+        loaded,
+        tokenizer,
+        tmp_path / "other",
+    )
+    assert str(refused.value) == too_large("made-up-7b")
 
 
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):

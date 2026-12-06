@@ -154,8 +154,8 @@ def test_a_real_load_on_mps_is_checked_against_metal_s_recommended_maximum(
     finally:
         session.close()
     assert str(refused.value) == (
-        f"{MODEL}'s weights are {size / 1e9:.1f} GB, and this Mac's GPU can use "
-        f"{(size - 1) / 1e9:.1f} GB (Metal's recommended maximum), so Clarity won't load them."
+        f"{MODEL}'s weights are {size / 1e9:.1f} GB, and Metal recommends at most "
+        f"{(size - 1) / 1e9:.1f} GB for this Mac's GPU, so Clarity won't load them."
     )
 
 
