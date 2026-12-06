@@ -407,13 +407,13 @@ def test_source_weights_gives_the_folder(official):
     assert source_weights(official.root, entry) == official.folder
 
 
-def test_state_22_a_ready_made_gguf_names_both_routes(fetched_root):
+def test_state_22_a_ready_made_gguf_says_to_use_llama_cpp(fetched_root):
     entry = {**read_lock_file(fetched_root / LOCAL_LOCK)["models"]["tiny"], "route": "gguf"}
     with pytest.raises(ConfigError) as refused:
         source_weights(fetched_root, entry)
-    assert str(refused.value) == (
-        "tiny was fetched as a ready-made GGUF; the Transformers backend needs the official "
-        'weights (route = "convert" or "safetensors").'
+    assert str(refused.value) == (  # the words /profiles and a start give
+        'tiny is a ready-made GGUF (route = "gguf"), and the Transformers backend needs the '
+        'official weights. Set backend = "llama.cpp" in the profile.'
     )
 
 

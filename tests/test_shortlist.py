@@ -452,6 +452,25 @@ def test_a_transformers_profile_on_a_model_with_no_bf16_weights_doesn_t_load(
     assert row["weights"] is None
 
 
+@pytest.mark.parametrize("model", ["wren-7b-chat", "gemma-4-e4b", "gpt-oss-20b"])
+def test_a_start_refuses_a_transformers_profile_on_no_bf16_weights_in_the_list_s_words(
+    tmp_path, model
+):
+    """Before "not fetched", so nobody fetches a GGUF to be told it can't load; and in the
+    list's words, which say nothing of a fetch."""
+    from clarity_chat.session import Session
+
+    root = with_yours(shipped_root(tmp_path))
+    row = mine(root, "no-weights", f'backend = "transformers"\nmodel = "{model}"\nmode = "chat"\n')
+
+    def no_tokenizer(repo: str, revision: str):
+        raise AssertionError("a tokenizer was loaded")
+
+    with pytest.raises(ConfigError) as refused:
+        Session(root, tokenizer_loader=no_tokenizer).prepare("no-weights")
+    assert str(refused.value) == row["error"]
+
+
 # A file that is missing or has no model stops /profiles. A TOML error names the line;
 # a wrong value names the table and the entry.
 
