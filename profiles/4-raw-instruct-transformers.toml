@@ -1,6 +1,7 @@
 # 4-raw-instruct on Transformers, with the official weights on MPS: the same prompt and
 # values, with the samplers in the order Transformers applies them, so the two sample
-# differently where temperature isn't 1 (docs/reference.md, models.toml).
+# differently where temperature is above 0 and isn't 1 (docs/reference.md,
+# models.toml).
 # Check 0, setup 4: the instruct model continuing a plain document (no chat template).
 description = "Plain text, no chat format: the chat-tuned model continues a written conversation"
 backend = "transformers"

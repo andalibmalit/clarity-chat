@@ -1,6 +1,7 @@
 # llama-3.1-8b-base on Transformers, with the official weights on MPS: the same prompt and
 # values, with the samplers in the order Transformers applies them, so the two sample
-# differently where temperature isn't 1 (docs/reference.md, models.toml).
+# differently where temperature is above 0 and isn't 1 (docs/reference.md,
+# models.toml).
 # Llama 3.1 8B base (pretrained only, no chat tuning) continuing a plain document, as
 # 5-raw-base does for OLMo 3. No chat template runs; the tokenizer's BOS is prepended.
 description = "Plain text, no chat format: the base model, not tuned for chat, continues a written conversation"

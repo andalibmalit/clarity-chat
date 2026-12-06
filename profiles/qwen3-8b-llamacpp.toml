@@ -1,5 +1,5 @@
 # qwen3-8b on llama.cpp: the same prompt and values, with the samplers in the order
-# Transformers applies them, so the two profiles differ in backend only.
+# Transformers applies them, so the two apply the same samplers in the same order.
 description = "Chat with thinking off: the template closes an empty reasoning block, and the settings are the model card's for thinking off"
 backend = "llama.cpp"
 model = "qwen3-8b"
@@ -14,5 +14,6 @@ min_p = 0.0
 repeat_penalty = 1.0
 max_tokens = 1024
 seed = 42
-# The order Transformers applies them in, as on qwen3-8b, so the two sample alike.
+# The order Transformers applies them in, as on qwen3-8b, so the two apply the same
+# samplers in the same order.
 samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]

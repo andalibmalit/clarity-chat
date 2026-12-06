@@ -1,6 +1,7 @@
 # 1a-stock on Transformers, with the official weights on MPS: the same prompt and
 # values, with the samplers in the order Transformers applies them, so the two sample
-# differently where temperature isn't 1 (docs/reference.md, models.toml).
+# differently where temperature is above 0 and isn't 1 (docs/reference.md,
+# models.toml).
 # Check 0, setup 1a: chat with no system message. OLMo 3's template then writes
 # its own ("You are a helpful function-calling AI assistant...").
 description = "Standard chat with no system message of your own, so the model's chat template adds its default one"
