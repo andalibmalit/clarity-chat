@@ -1,0 +1,12 @@
+# olmo-3-7b-think on llama.cpp: the same prompt and settings, in llama.cpp's usual sampler
+# order (defaults.toml's).
+description = "Chat with its reasoning shown: the model reasons before every answer, and its template leaves earlier reasoning out of the next prompt"
+backend = "llama.cpp"
+model = "olmo-3-7b-think"
+mode = "chat"
+use_recommended = true  # the model's generation_config.json, logged with origin `model`
+
+[settings]
+seed = 42
+# Room for the reasoning and the answer.
+max_tokens = 4096

@@ -47,6 +47,15 @@ revision = "a81bae42db3975be1671e27b9c9a56da1a9f980f"
 tokenizer_repo = "allenai/Olmo-3-1025-7B"
 tokenizer_revision = "a81bae42db3975be1671e27b9c9a56da1a9f980f"
 
+[olmo-3-7b-think]
+# OLMo 3 7B Think: tuned to reason before every answer. Its template opens the reasoning
+# after the generation prompt, so the model has no thinking switch.
+route = "convert"
+repo = "allenai/Olmo-3-7B-Think"
+revision = "d97e442d7cc678210054dbcc9b440894d62c89a4"
+tokenizer_repo = "allenai/Olmo-3-7B-Think"
+tokenizer_revision = "d97e442d7cc678210054dbcc9b440894d62c89a4"
+
 ["llama-3.1-8b-instruct"]  # quoted: a bare dot would nest tables
 # Llama 3.1 Community License. Gated: accept Meta's licence on the model's Hugging Face
 # page, then log in with `hf auth login`. NDIF serves the same repo.

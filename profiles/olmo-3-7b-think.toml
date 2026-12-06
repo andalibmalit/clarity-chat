@@ -1,0 +1,16 @@
+# OLMo 3 7B Think through its own chat template, which ends the prompt with <think>: every
+# reply starts with the model's reasoning. The template writes only an earlier reply's
+# answer into the next prompt, so the model never sees its earlier reasoning.
+description = "Chat with its reasoning shown: the model reasons before every answer, and its template leaves earlier reasoning out of the next prompt"
+backend = "transformers"
+model = "olmo-3-7b-think"
+device = "mps"
+mode = "chat"
+use_recommended = true  # the model's generation_config.json, logged with origin `model`
+
+[settings]
+seed = 42
+# Room for the reasoning and the answer.
+max_tokens = 4096
+# The order Transformers applies them in, so no call is flagged for an order it can't apply.
+samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]
