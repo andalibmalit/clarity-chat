@@ -175,13 +175,18 @@ def test_another_platform_is_refused_before_any_step(root, system, machine):
     assert run.calls == [] and says.asked == []
 
 
-def test_less_than_16_gb_of_memory_is_refused_and_16_passes(root):
-    run, says = FakeRunner(), Says()
-    with pytest.raises(ConfigError) as refused:
-        made(root, Mac("Darwin", "arm64", 15 * GIB, MAC.free), run, says).go()
-    assert str(refused.value) == "Clarity needs 16 GB of memory; this Mac has 15 GB."
-    assert run.calls == [] and says.asked == []
-    made(root, Mac("Darwin", "arm64", 16 * GIB, MAC.free)).go()
+@pytest.mark.parametrize("memory", [8, 32])
+def test_any_mac_s_memory_passes_and_the_question_says_it(root, memory):
+    """No memory floor: an 8 GB Mac is told the same line as the 32 GB Mac the figures
+    were measured on."""
+    says = Says()
+    try:
+        made(root, Mac("Darwin", "arm64", memory * GIB, MAC.free), says=says).go()
+    except ConfigError as e:
+        pytest.fail(f"setup refused: {e}")
+    assert says.asked == [
+        question(*missing_bytes("source", "build"), f"~/{root.name}", memory=memory)
+    ]
 
 
 # --- the disk and the one question
@@ -205,8 +210,12 @@ def test_too_little_disk_is_refused_before_the_question(root):
     assert run.calls == [] and says.asked == []
 
 
-def question(download: int, keep: int, folder: str = "~/Clarity") -> str:
+def question(download: int, keep: int, folder: str = "~/Clarity", memory: int = 32) -> str:
+    """Setup's one question, on a Mac with `memory` GB (MAC's by default)."""
     return (
+        f"This Mac has {memory} GB of memory. The first model and the search model together "
+        "used about 4.4 GB of GPU memory and about 3.2 GB of other memory. That was measured "
+        "on a 32 GB Mac, the only size Clarity has been tested on.\n"
         f"Setup will download about {download / 1e9:.1f} GB and keep about {keep / 1e9:.1f} GB "
         f"in {folder} and your Hugging Face and uv caches. Free: 212.0 GB. Continue? [Y/n] "
     )

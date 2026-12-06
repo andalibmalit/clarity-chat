@@ -307,10 +307,9 @@ def test_without_a_terminal_it_stops_before_anything(bench, shell):
     [
         ("SYSTEM", "Linux", "is for a Mac with Apple silicon; this computer is Linux on arm64"),
         ("MACHINE", "x86_64", "is for a Mac with Apple silicon; this computer is Darwin on x86_64"),
-        ("MEMORY", str(8 * GIB), "Clarity needs 16 GB of memory; this Mac has 8 GB."),
         ("FREE_KB", "1000", "free in your home folder"),
     ],
-    ids=["linux", "intel", "8-gb", "disk"],
+    ids=["linux", "intel", "disk"],
 )
 def test_another_mac_is_refused_with_nothing_written(bench, fact, value, said):
     bench.facts[fact] = value
@@ -507,28 +506,29 @@ def test_uv_s_range_reaches_to_1_0():
     assert pyproject["tool"]["uv"]["required-version"] == ">=0.11,<1"
 
 
-# --- the disk and memory floors, and the system folders on uv's installer's PATH
+# --- the disk floor, memory, and the system folders on uv's installer's PATH
 
-NEED_KB = 14_648_438  # 15 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks
+NEED_KB = 15_625_000  # 16 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks
 
 
 @pytest.mark.parametrize(
-    "free_kb, has", [(NEED_KB - 1, 14), (9_765_625, 10)], ids=["one-short", "10-gb"]
+    "free_kb, has", [(NEED_KB - 1, 15), (9_765_625, 10)], ids=["one-short", "10-gb"]
 )
-def test_the_disk_floor_is_15_gb_in_df_s_kib(bench, free_kb, has):
+def test_the_disk_floor_is_16_gb_in_df_s_kib(bench, free_kb, has):
     """df -Pk counts 1024-byte blocks; the sentence's GB are 10^9 bytes, as setup's.
-    9,765,625 blocks are exactly 10 GB. One block short of 15 GB is refused."""
+    9,765,625 blocks are exactly 10 GB. One block short of 16 GB is refused: setup itself
+    needs about 15.4 GB free for what it keeps, with 5 GB to spare."""
     bench.facts["FREE_KB"] = str(free_kb)
     done = bench.run()
     assert done.returncode != 0
     assert (
-        "The install needs 15 GB free in your home folder (with 5 GB to spare); it has "
+        "The install needs 16 GB free in your home folder (with 5 GB to spare); it has "
         f"{has} GB free." in done.stderr
     ), done.stderr
     assert bench.lines() == [] and list(bench.home.iterdir()) == []
 
 
-def test_exactly_15_gb_free_passes(bench):
+def test_exactly_16_gb_free_passes(bench):
     """The floor's edge."""
     bench.facts["FREE_KB"] = str(NEED_KB)
     done = bench.run()
@@ -536,15 +536,12 @@ def test_exactly_15_gb_free_passes(bench):
     assert bench.ran("uv run --locked --no-dev --group setup clarity setup")
 
 
-def test_exactly_16_gib_of_memory_passes_and_a_byte_less_is_refused(bench):
-    """The memory floor's edge, 16 GiB as `sysctl -n hw.memsize` counts it."""
-    bench.facts["MEMORY"] = str(16 * GIB - 1)
-    done = bench.run()
-    assert done.returncode != 0
-    assert "Clarity needs 16 GB of memory; this Mac has 15 GB." in done.stderr
-    bench.facts["MEMORY"] = str(16 * GIB)
+def test_an_8_gb_mac_passes_on_to_setup(bench):
+    """No memory floor: setup's question says this Mac's memory instead."""
+    bench.facts["MEMORY"] = str(8 * GIB)
     done = bench.run()
     assert done.returncode == 0, done.stderr
+    assert bench.ran("uv run --locked --no-dev --group setup clarity setup")
 
 
 def test_uv_s_installer_runs_with_the_system_folders_on_its_path(bench):
