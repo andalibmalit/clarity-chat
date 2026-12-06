@@ -333,25 +333,29 @@
       "weight_files": [
         {
           "file": "model-00001-of-00004.safetensors",
-          "size": 4976698672
+          "size": 4976698672,
+          "sha256": "f8b9704ab09cdeb097aa4a0a24bca96f906eec36bad63ab495bc21475058601b"
         },
         {
           "file": "model-00002-of-00004.safetensors",
-          "size": 4999802720
+          "size": 4999802720,
+          "sha256": "c28b25e7541751056ee126627e007f8d4288319733285e9f7b17b9ff6eb313f0"
         },
         {
           "file": "model-00003-of-00004.safetensors",
-          "size": 4915916176
+          "size": 4915916176,
+          "sha256": "d8e9504dd4e4a146d484c52a97584ec14dac92237c46b064934af67a85e7d383"
         },
         {
           "file": "model-00004-of-00004.safetensors",
-          "size": 1168138808
+          "size": 1168138808,
+          "sha256": "e4486f35c040f683f7d790354f66c169c109eb9fa0954a4a35d7c458a108405d"
         }
       ],
       "gguf": {
         "path": "models/llama-3.1-8b-base/llama-3.1-8b-base-bf16.gguf",
         "size": 16068891168,
-        "mtime_ns": 1794682069512461305,
+        "mtime_ns": 1796595855966424430,
         "sha256": "8f4e80771165c918aea04f8b5b9695fa49de189331f9f722ab8291ce65824f3b",
         "outtype": "bf16"
       },
@@ -372,97 +376,86 @@
         "notes": []
       },
       "llama_cpp": {
-        "commit": "f477f795cb071baf5b8af6488378366a72034ac4",
+        "commit": "b1b770d90d94cad9e9ea5b993bdbc383a522fb28",
         "dirty": false
       },
       "converter": {
         "command": [
-          "uv",
-          "run",
-          "--no-project",
-          "--python",
-          "3.13",
-          "--with-requirements",
-          "vendor/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt",
-          "python",
-          "-I",
-          "src/clarity_chat/convert_shim.py",
-          "models/llama-3.1-8b-base/converter-versions.json",
-          "vendor/llama.cpp/convert_hf_to_gguf.py",
-          "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B/snapshots/d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
-          "--outtype",
-          "bf16",
-          "--outfile",
-          "models/llama-3.1-8b-base/llama-3.1-8b-base-bf16.gguf.partial"
+          [
+            "~/.local/bin/uv",
+            "venv",
+            "--clear",
+            "--no-project",
+            "--no-config",
+            "--managed-python",
+            "--python",
+            "3.13",
+            "models/.converter"
+          ],
+          [
+            "~/.local/bin/uv",
+            "pip",
+            "install",
+            "--no-config",
+            "--require-hashes",
+            "--no-build",
+            "--index-strategy",
+            "first-index",
+            "--python",
+            "models/.converter",
+            "-r",
+            "src/clarity_chat/converter-requirements.txt"
+          ],
+          [
+            "models/.converter/bin/python",
+            "-I",
+            "src/clarity_chat/convert_shim.py",
+            "models/llama-3.1-8b-base/converter-versions.json",
+            "vendor/llama.cpp/convert_hf_to_gguf.py",
+            "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B/snapshots/d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
+            "--outtype",
+            "bf16",
+            "--outfile",
+            "models/llama-3.1-8b-base/llama-3.1-8b-base-bf16.gguf.partial"
+          ]
         ],
-        "python": "3.13.12",
-        "torch": "2.15.0",
-        "transformers": "5.22.2",
-        "gguf": "gguf-py at llama.cpp f477f795cb07",
+        "python": "3.13.5",
+        "requirements_sha256": "35ea50305ed7f2b58b83149445609123f1f9e05d664132846ac36b5303c0ec56",
+        "torch": "2.11.0",
+        "transformers": "4.57.6",
+        "gguf": "gguf-py at llama.cpp b1b770d90d94",
         "packages": {
           "Jinja2": "3.1.6",
           "MarkupSafe": "3.0.4",
           "PyYAML": "6.0.3",
-          "Pygments": "2.21.0",
-          "annotated-doc": "0.0.5",
-          "anyio": "4.16.0",
           "certifi": "2026.10.23",
           "charset-normalizer": "3.5.2",
-          "clarity-chat": "0.2.3",
-          "click": "8.5.1",
-          "filelock": "4.2.9",
+          "filelock": "4.2.12",
           "fsspec": "2026.9.0",
           "gguf": "0.19.0",
-          "greenlet": "3.5.6",
-          "h11": "0.16.0",
           "hf-xet": "1.8.0",
-          "httpcore": "1.0.9",
-          "httpcore2": "2.16.0",
-          "httpx": "0.28.1",
-          "httpx2": "2.16.0",
-          "huggingface_hub": "2.4.0",
-          "hypothesis": "6.170.15",
+          "huggingface_hub": "0.36.2",
           "idna": "3.20",
-          "iniconfig": "2.3.1",
-          "markdown-it-py": "4.2.0",
-          "mdurl": "0.1.2",
           "mpmath": "1.3.0",
           "networkx": "3.7",
-          "numpy": "2.5.4",
+          "numpy": "2.2.6",
           "packaging": "26.3",
-          "playwright": "1.65.2",
-          "pluggy": "1.7.0",
-          "prompt_toolkit": "3.0.53",
           "protobuf": "4.25.9",
-          "pytest": "9.2.0",
-          "pytest-playwright": "0.10.0",
-          "python-slugify": "9.1.3",
-          "regex": "2026.11.7",
+          "regex": "2026.11.19",
           "requests": "2.34.2",
-          "rich": "15.0.0",
-          "ruff": "0.17.4",
           "safetensors": "0.8.0",
-          "sentencepiece": "0.2.3",
-          "setuptools": "84.2.1",
-          "shellingham": "1.5.4",
-          "sortedcontainers": "2.4.0",
-          "starlette": "1.10.0",
+          "sentencepiece": "0.2.2",
+          "setuptools": "81.0.0",
           "sympy": "1.14.0",
-          "text-unidecode": "1.3",
-          "tokenizers": "0.23.3",
-          "torch": "2.15.0",
+          "tokenizers": "0.22.2",
+          "torch": "2.11.0",
           "tqdm": "4.70.1",
-          "transformers": "5.22.2",
-          "truststore": "0.10.5",
-          "ty": "0.0.99",
-          "typer": "0.28.0",
+          "transformers": "4.57.6",
           "typing_extensions": "4.16.0",
-          "urllib3": "2.8.0",
-          "uvicorn": "0.54.0",
-          "wcwidth": "0.9.4"
+          "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-11-14T18:47:58.876+00:00"
+      "fetched_at": "2026-12-06T22:24:25.277+00:00"
     },
     "llama-3.1-8b-instruct": {
       "name": "llama-3.1-8b-instruct",
@@ -476,25 +469,29 @@
       "weight_files": [
         {
           "file": "model-00001-of-00004.safetensors",
-          "size": 4976698672
+          "size": 4976698672,
+          "sha256": "2b1879f356aed350030bb40eb45ad362c89d9891096f79a3ab323d3ba5607668"
         },
         {
           "file": "model-00002-of-00004.safetensors",
-          "size": 4999802720
+          "size": 4999802720,
+          "sha256": "09d433f650646834a83c580877bd60c6d1f88f7755305c12576b5c7058f9af15"
         },
         {
           "file": "model-00003-of-00004.safetensors",
-          "size": 4915916176
+          "size": 4915916176,
+          "sha256": "fc1cdddd6bfa91128d6e94ee73d0ce62bfcdb7af29e978ddcab30c66ae9ea7fa"
         },
         {
           "file": "model-00004-of-00004.safetensors",
-          "size": 1168138808
+          "size": 1168138808,
+          "sha256": "92ecfe1a2414458b4821ac8c13cf8cb70aed66b5eea8dc5ad9eeb4ff309d6d7b"
         }
       ],
       "gguf": {
         "path": "models/llama-3.1-8b-instruct/llama-3.1-8b-instruct-bf16.gguf",
         "size": 16068895904,
-        "mtime_ns": 1794681615168775765,
+        "mtime_ns": 1796595793521151854,
         "sha256": "96a614dbcc0f0068ee80d985609873fa4a1bf9e0fdd4b9316cf7002aa1ae7b37",
         "outtype": "bf16"
       },
@@ -519,97 +516,86 @@
         "notes": []
       },
       "llama_cpp": {
-        "commit": "f477f795cb071baf5b8af6488378366a72034ac4",
+        "commit": "b1b770d90d94cad9e9ea5b993bdbc383a522fb28",
         "dirty": false
       },
       "converter": {
         "command": [
-          "uv",
-          "run",
-          "--no-project",
-          "--python",
-          "3.13",
-          "--with-requirements",
-          "vendor/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt",
-          "python",
-          "-I",
-          "src/clarity_chat/convert_shim.py",
-          "models/llama-3.1-8b-instruct/converter-versions.json",
-          "vendor/llama.cpp/convert_hf_to_gguf.py",
-          "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B-Instruct/snapshots/0e9e39f249a16976918f6564b8830bc894c89659",
-          "--outtype",
-          "bf16",
-          "--outfile",
-          "models/llama-3.1-8b-instruct/llama-3.1-8b-instruct-bf16.gguf.partial"
+          [
+            "~/.local/bin/uv",
+            "venv",
+            "--clear",
+            "--no-project",
+            "--no-config",
+            "--managed-python",
+            "--python",
+            "3.13",
+            "models/.converter"
+          ],
+          [
+            "~/.local/bin/uv",
+            "pip",
+            "install",
+            "--no-config",
+            "--require-hashes",
+            "--no-build",
+            "--index-strategy",
+            "first-index",
+            "--python",
+            "models/.converter",
+            "-r",
+            "src/clarity_chat/converter-requirements.txt"
+          ],
+          [
+            "models/.converter/bin/python",
+            "-I",
+            "src/clarity_chat/convert_shim.py",
+            "models/llama-3.1-8b-instruct/converter-versions.json",
+            "vendor/llama.cpp/convert_hf_to_gguf.py",
+            "~/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B-Instruct/snapshots/0e9e39f249a16976918f6564b8830bc894c89659",
+            "--outtype",
+            "bf16",
+            "--outfile",
+            "models/llama-3.1-8b-instruct/llama-3.1-8b-instruct-bf16.gguf.partial"
+          ]
         ],
-        "python": "3.13.12",
-        "torch": "2.15.0",
-        "transformers": "5.22.2",
-        "gguf": "gguf-py at llama.cpp f477f795cb07",
+        "python": "3.13.5",
+        "requirements_sha256": "35ea50305ed7f2b58b83149445609123f1f9e05d664132846ac36b5303c0ec56",
+        "torch": "2.11.0",
+        "transformers": "4.57.6",
+        "gguf": "gguf-py at llama.cpp b1b770d90d94",
         "packages": {
           "Jinja2": "3.1.6",
           "MarkupSafe": "3.0.4",
           "PyYAML": "6.0.3",
-          "Pygments": "2.21.0",
-          "annotated-doc": "0.0.5",
-          "anyio": "4.16.0",
           "certifi": "2026.10.23",
           "charset-normalizer": "3.5.2",
-          "clarity-chat": "0.2.3",
-          "click": "8.5.1",
-          "filelock": "4.2.9",
+          "filelock": "4.2.12",
           "fsspec": "2026.9.0",
           "gguf": "0.19.0",
-          "greenlet": "3.5.6",
-          "h11": "0.16.0",
           "hf-xet": "1.8.0",
-          "httpcore": "1.0.9",
-          "httpcore2": "2.16.0",
-          "httpx": "0.28.1",
-          "httpx2": "2.16.0",
-          "huggingface_hub": "2.4.0",
-          "hypothesis": "6.170.15",
+          "huggingface_hub": "0.36.2",
           "idna": "3.20",
-          "iniconfig": "2.3.1",
-          "markdown-it-py": "4.2.0",
-          "mdurl": "0.1.2",
           "mpmath": "1.3.0",
           "networkx": "3.7",
-          "numpy": "2.5.4",
+          "numpy": "2.2.6",
           "packaging": "26.3",
-          "playwright": "1.65.2",
-          "pluggy": "1.7.0",
-          "prompt_toolkit": "3.0.53",
           "protobuf": "4.25.9",
-          "pytest": "9.2.0",
-          "pytest-playwright": "0.10.0",
-          "python-slugify": "9.1.3",
-          "regex": "2026.11.7",
+          "regex": "2026.11.19",
           "requests": "2.34.2",
-          "rich": "15.0.0",
-          "ruff": "0.17.4",
           "safetensors": "0.8.0",
-          "sentencepiece": "0.2.3",
-          "setuptools": "84.2.1",
-          "shellingham": "1.5.4",
-          "sortedcontainers": "2.4.0",
-          "starlette": "1.10.0",
+          "sentencepiece": "0.2.2",
+          "setuptools": "81.0.0",
           "sympy": "1.14.0",
-          "text-unidecode": "1.3",
-          "tokenizers": "0.23.3",
-          "torch": "2.15.0",
+          "tokenizers": "0.22.2",
+          "torch": "2.11.0",
           "tqdm": "4.70.1",
-          "transformers": "5.22.2",
-          "truststore": "0.10.5",
-          "ty": "0.0.99",
-          "typer": "0.28.0",
+          "transformers": "4.57.6",
           "typing_extensions": "4.16.0",
-          "urllib3": "2.8.0",
-          "uvicorn": "0.54.0",
-          "wcwidth": "0.9.4"
+          "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-11-14T18:40:24.613+00:00"
+      "fetched_at": "2026-12-06T22:23:22.718+00:00"
     },
     "olmo-3-7b-base": {
       "name": "olmo-3-7b-base",
@@ -623,21 +609,24 @@
       "weight_files": [
         {
           "file": "model-00001-of-00003.safetensors",
-          "size": 4969984976
+          "size": 4969984976,
+          "sha256": "0490d6668e613a29b23367e3a7aa9cc6aced3d162694445bb969ed7622b3c4e2"
         },
         {
           "file": "model-00002-of-00003.safetensors",
-          "size": 4981161496
+          "size": 4981161496,
+          "sha256": "e127ea479fb6e208fe9d48d23b11212b5722f4873f6eef9c009b7a855866c641"
         },
         {
           "file": "model-00003-of-00003.safetensors",
-          "size": 4644917240
+          "size": 4644917240,
+          "sha256": "f3ddff10052ffe5de5c6b4cad45c422c0d898acc6beb21b1b8531244adfb3c70"
         }
       ],
       "gguf": {
         "path": "models/olmo-3-7b-base/olmo-3-7b-base-bf16.gguf",
         "size": 14600639232,
-        "mtime_ns": 1794105564915585366,
+        "mtime_ns": 1796595734413134933,
         "sha256": "9ee0521477698a86df94f9e98669ad04c70b73e80c937ee57c2462ca9e009eb5",
         "outtype": "bf16"
       },
@@ -652,90 +641,86 @@
         "notes": []
       },
       "llama_cpp": {
-        "commit": "f477f795cb071baf5b8af6488378366a72034ac4",
+        "commit": "b1b770d90d94cad9e9ea5b993bdbc383a522fb28",
         "dirty": false
       },
       "converter": {
         "command": [
-          "uv",
-          "run",
-          "--no-project",
-          "--python",
-          "3.13",
-          "--with-requirements",
-          "vendor/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt",
-          "python",
-          "-I",
-          "src/clarity_chat/convert_shim.py",
-          "models/olmo-3-7b-base/converter-versions.json",
-          "vendor/llama.cpp/convert_hf_to_gguf.py",
-          "~/.cache/huggingface/hub/models--allenai--Olmo-3-1025-7B/snapshots/a81bae42db3975be1671e27b9c9a56da1a9f980f",
-          "--outtype",
-          "bf16",
-          "--outfile",
-          "models/olmo-3-7b-base/olmo-3-7b-base-bf16.gguf.partial"
+          [
+            "~/.local/bin/uv",
+            "venv",
+            "--clear",
+            "--no-project",
+            "--no-config",
+            "--managed-python",
+            "--python",
+            "3.13",
+            "models/.converter"
+          ],
+          [
+            "~/.local/bin/uv",
+            "pip",
+            "install",
+            "--no-config",
+            "--require-hashes",
+            "--no-build",
+            "--index-strategy",
+            "first-index",
+            "--python",
+            "models/.converter",
+            "-r",
+            "src/clarity_chat/converter-requirements.txt"
+          ],
+          [
+            "models/.converter/bin/python",
+            "-I",
+            "src/clarity_chat/convert_shim.py",
+            "models/olmo-3-7b-base/converter-versions.json",
+            "vendor/llama.cpp/convert_hf_to_gguf.py",
+            "~/.cache/huggingface/hub/models--allenai--Olmo-3-1025-7B/snapshots/a81bae42db3975be1671e27b9c9a56da1a9f980f",
+            "--outtype",
+            "bf16",
+            "--outfile",
+            "models/olmo-3-7b-base/olmo-3-7b-base-bf16.gguf.partial"
+          ]
         ],
-        "python": "3.13.12",
+        "python": "3.13.5",
+        "requirements_sha256": "35ea50305ed7f2b58b83149445609123f1f9e05d664132846ac36b5303c0ec56",
         "torch": "2.11.0",
-        "transformers": "5.22.2",
-        "gguf": "gguf-py at llama.cpp f477f795cb07",
+        "transformers": "4.57.6",
+        "gguf": "gguf-py at llama.cpp b1b770d90d94",
         "packages": {
           "Jinja2": "3.1.6",
           "MarkupSafe": "3.0.4",
           "PyYAML": "6.0.3",
-          "Pygments": "2.21.0",
-          "annotated-doc": "0.0.5",
-          "anyio": "4.16.0",
           "certifi": "2026.10.23",
           "charset-normalizer": "3.5.2",
-          "clarity-chat": "0.1.0",
-          "click": "8.5.1",
-          "filelock": "4.2.9",
+          "filelock": "4.2.12",
           "fsspec": "2026.9.0",
           "gguf": "0.19.0",
-          "h11": "0.16.0",
           "hf-xet": "1.8.0",
-          "httpcore": "1.0.9",
-          "httpcore2": "2.16.0",
-          "httpx": "0.28.1",
-          "httpx2": "2.16.0",
-          "huggingface_hub": "2.4.0",
-          "hypothesis": "6.170.15",
+          "huggingface_hub": "0.36.2",
           "idna": "3.20",
-          "iniconfig": "2.3.1",
-          "markdown-it-py": "4.2.0",
-          "mdurl": "0.1.2",
           "mpmath": "1.3.0",
           "networkx": "3.7",
-          "numpy": "2.5.4",
+          "numpy": "2.2.6",
           "packaging": "26.3",
-          "pluggy": "1.7.0",
-          "prompt_toolkit": "3.0.53",
           "protobuf": "4.25.9",
-          "pytest": "9.2.0",
-          "regex": "2026.11.7",
+          "regex": "2026.11.19",
           "requests": "2.34.2",
-          "rich": "15.0.0",
-          "ruff": "0.17.4",
           "safetensors": "0.8.0",
-          "sentencepiece": "0.2.3",
+          "sentencepiece": "0.2.2",
           "setuptools": "81.0.0",
-          "shellingham": "1.5.4",
-          "sortedcontainers": "2.4.0",
           "sympy": "1.14.0",
-          "tokenizers": "0.23.3",
+          "tokenizers": "0.22.2",
           "torch": "2.11.0",
           "tqdm": "4.70.1",
-          "transformers": "5.22.2",
-          "truststore": "0.10.5",
-          "ty": "0.0.99",
-          "typer": "0.28.0",
+          "transformers": "4.57.6",
           "typing_extensions": "4.16.0",
-          "urllib3": "2.8.0",
-          "wcwidth": "0.9.4"
+          "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-11-08T02:39:38.717+00:00"
+      "fetched_at": "2026-12-06T22:22:23.260+00:00"
     },
     "olmo-3-7b-instruct": {
       "name": "olmo-3-7b-instruct",
@@ -749,21 +734,24 @@
       "weight_files": [
         {
           "file": "model-00001-of-00003.safetensors",
-          "size": 4969984976
+          "size": 4969984976,
+          "sha256": "e7bd4c8ba52177a815aee5929cb458a116a65799688d3e51402500a1cb77023c"
         },
         {
           "file": "model-00002-of-00003.safetensors",
-          "size": 4981161496
+          "size": 4981161496,
+          "sha256": "ea92aa0499a2ca02400e5d87324009e172bdbfb9809f2ac501485d8224382328"
         },
         {
           "file": "model-00003-of-00003.safetensors",
-          "size": 4644917240
+          "size": 4644917240,
+          "sha256": "d50f95e4f2ec5fc4fbce6217cbf54fd1d700928b05e5550c8ee08bf4ba948925"
         }
       ],
       "gguf": {
         "path": "models/olmo-3-7b-instruct/olmo-3-7b-instruct-bf16.gguf",
         "size": 14600642080,
-        "mtime_ns": 1794105101961475068,
+        "mtime_ns": 1796595678717338778,
         "sha256": "015d1b0d9288361ac31d2d33429cf307acbc3e1cb8aaaf241342bd6fc3310e9d",
         "outtype": "bf16"
       },
@@ -787,90 +775,86 @@
         "notes": []
       },
       "llama_cpp": {
-        "commit": "f477f795cb071baf5b8af6488378366a72034ac4",
+        "commit": "b1b770d90d94cad9e9ea5b993bdbc383a522fb28",
         "dirty": false
       },
       "converter": {
         "command": [
-          "uv",
-          "run",
-          "--no-project",
-          "--python",
-          "3.13",
-          "--with-requirements",
-          "vendor/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt",
-          "python",
-          "-I",
-          "src/clarity_chat/convert_shim.py",
-          "models/olmo-3-7b-instruct/converter-versions.json",
-          "vendor/llama.cpp/convert_hf_to_gguf.py",
-          "~/.cache/huggingface/hub/models--allenai--Olmo-3-7B-Instruct/snapshots/6e5971d9eba42665f5bd5a0fcf047f299ce1dccc",
-          "--outtype",
-          "bf16",
-          "--outfile",
-          "models/olmo-3-7b-instruct/olmo-3-7b-instruct-bf16.gguf.partial"
+          [
+            "~/.local/bin/uv",
+            "venv",
+            "--clear",
+            "--no-project",
+            "--no-config",
+            "--managed-python",
+            "--python",
+            "3.13",
+            "models/.converter"
+          ],
+          [
+            "~/.local/bin/uv",
+            "pip",
+            "install",
+            "--no-config",
+            "--require-hashes",
+            "--no-build",
+            "--index-strategy",
+            "first-index",
+            "--python",
+            "models/.converter",
+            "-r",
+            "src/clarity_chat/converter-requirements.txt"
+          ],
+          [
+            "models/.converter/bin/python",
+            "-I",
+            "src/clarity_chat/convert_shim.py",
+            "models/olmo-3-7b-instruct/converter-versions.json",
+            "vendor/llama.cpp/convert_hf_to_gguf.py",
+            "~/.cache/huggingface/hub/models--allenai--Olmo-3-7B-Instruct/snapshots/6e5971d9eba42665f5bd5a0fcf047f299ce1dccc",
+            "--outtype",
+            "bf16",
+            "--outfile",
+            "models/olmo-3-7b-instruct/olmo-3-7b-instruct-bf16.gguf.partial"
+          ]
         ],
-        "python": "3.13.12",
+        "python": "3.13.5",
+        "requirements_sha256": "35ea50305ed7f2b58b83149445609123f1f9e05d664132846ac36b5303c0ec56",
         "torch": "2.11.0",
-        "transformers": "5.22.2",
-        "gguf": "gguf-py at llama.cpp f477f795cb07",
+        "transformers": "4.57.6",
+        "gguf": "gguf-py at llama.cpp b1b770d90d94",
         "packages": {
           "Jinja2": "3.1.6",
           "MarkupSafe": "3.0.4",
           "PyYAML": "6.0.3",
-          "Pygments": "2.21.0",
-          "annotated-doc": "0.0.5",
-          "anyio": "4.16.0",
           "certifi": "2026.10.23",
           "charset-normalizer": "3.5.2",
-          "clarity-chat": "0.1.0",
-          "click": "8.5.1",
-          "filelock": "4.2.9",
+          "filelock": "4.2.12",
           "fsspec": "2026.9.0",
           "gguf": "0.19.0",
-          "h11": "0.16.0",
           "hf-xet": "1.8.0",
-          "httpcore": "1.0.9",
-          "httpcore2": "2.16.0",
-          "httpx": "0.28.1",
-          "httpx2": "2.16.0",
-          "huggingface_hub": "2.4.0",
-          "hypothesis": "6.170.15",
+          "huggingface_hub": "0.36.2",
           "idna": "3.20",
-          "iniconfig": "2.3.1",
-          "markdown-it-py": "4.2.0",
-          "mdurl": "0.1.2",
           "mpmath": "1.3.0",
           "networkx": "3.7",
-          "numpy": "2.5.4",
+          "numpy": "2.2.6",
           "packaging": "26.3",
-          "pluggy": "1.7.0",
-          "prompt_toolkit": "3.0.53",
           "protobuf": "4.25.9",
-          "pytest": "9.2.0",
-          "regex": "2026.11.7",
+          "regex": "2026.11.19",
           "requests": "2.34.2",
-          "rich": "15.0.0",
-          "ruff": "0.17.4",
           "safetensors": "0.8.0",
-          "sentencepiece": "0.2.3",
+          "sentencepiece": "0.2.2",
           "setuptools": "81.0.0",
-          "shellingham": "1.5.4",
-          "sortedcontainers": "2.4.0",
           "sympy": "1.14.0",
-          "tokenizers": "0.23.3",
+          "tokenizers": "0.22.2",
           "torch": "2.11.0",
           "tqdm": "4.70.1",
-          "transformers": "5.22.2",
-          "truststore": "0.10.5",
-          "ty": "0.0.99",
-          "typer": "0.28.0",
+          "transformers": "4.57.6",
           "typing_extensions": "4.16.0",
-          "urllib3": "2.8.0",
-          "wcwidth": "0.9.4"
+          "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-11-08T02:31:55.830+00:00"
+      "fetched_at": "2026-12-06T22:21:27.331+00:00"
     },
     "olmo-3-7b-think": {
       "name": "olmo-3-7b-think",
@@ -884,21 +868,24 @@
       "weight_files": [
         {
           "file": "model-00001-of-00003.safetensors",
-          "size": 4969984976
+          "size": 4969984976,
+          "sha256": "611c266f99a1e0575ba9f595e2f44e103aaa03a0c83b244725d6598aee934a7d"
         },
         {
           "file": "model-00002-of-00003.safetensors",
-          "size": 4981161496
+          "size": 4981161496,
+          "sha256": "a032a27f1768184ad0d955752e3564c14b7d1c673d1630f0df7429a439da4f41"
         },
         {
           "file": "model-00003-of-00003.safetensors",
-          "size": 4644917240
+          "size": 4644917240,
+          "sha256": "50ba91f88796c1ed04cacdb9271fa02d213722734dffe05d399eb27bcff7129b"
         }
       ],
       "gguf": {
         "path": "models/olmo-3-7b-think/olmo-3-7b-think-bf16.gguf",
         "size": 14600641664,
-        "mtime_ns": 1796532824701293311,
+        "mtime_ns": 1796595624916770398,
         "sha256": "150640c48dcc4b3a66b512cdc04bf05bcd1eec0eed6b3d13b4ca4e5950d5a58d",
         "outtype": "bf16"
       },
@@ -1001,7 +988,7 @@
           "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-12-06T04:53:54.438+00:00"
+      "fetched_at": "2026-12-06T22:20:33.285+00:00"
     },
     "qwen3-8b": {
       "name": "qwen3-8b",
@@ -1015,29 +1002,34 @@
       "weight_files": [
         {
           "file": "model-00001-of-00005.safetensors",
-          "size": 3996250744
+          "size": 3996250744,
+          "sha256": "31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f"
         },
         {
           "file": "model-00002-of-00005.safetensors",
-          "size": 3993160032
+          "size": 3993160032,
+          "sha256": "5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282"
         },
         {
           "file": "model-00003-of-00005.safetensors",
-          "size": 3959604768
+          "size": 3959604768,
+          "sha256": "c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836"
         },
         {
           "file": "model-00004-of-00005.safetensors",
-          "size": 3187841392
+          "size": 3187841392,
+          "sha256": "b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a"
         },
         {
           "file": "model-00005-of-00005.safetensors",
-          "size": 1244659840
+          "size": 1244659840,
+          "sha256": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff"
         }
       ],
       "gguf": {
         "path": "models/qwen3-8b/qwen3-8b-bf16.gguf",
         "size": 16388044256,
-        "mtime_ns": 1796531961997347821,
+        "mtime_ns": 1796595496710588656,
         "sha256": "d429365a41ad2978276c84b4e07d5b3a4757c61291b2541c015758d4caebdc05",
         "outtype": "bf16"
       },
@@ -1142,7 +1134,7 @@
           "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-12-06T04:39:32.479+00:00"
+      "fetched_at": "2026-12-06T22:18:26.662+00:00"
     },
     "qwen3-8b-base": {
       "name": "qwen3-8b-base",
@@ -1156,29 +1148,34 @@
       "weight_files": [
         {
           "file": "model-00001-of-00005.safetensors",
-          "size": 3996250744
+          "size": 3996250744,
+          "sha256": "9983f1b9ef2f60e7c3730d9bc11ada914e6ec630639b5b020a89bd158cd0446b"
         },
         {
           "file": "model-00002-of-00005.safetensors",
-          "size": 3993160032
+          "size": 3993160032,
+          "sha256": "9aa12339835bf7a093d3d0b0a0d2d77f8538301cfc7f8e7ec7a585858ebf7a1f"
         },
         {
           "file": "model-00003-of-00005.safetensors",
-          "size": 3959604768
+          "size": 3959604768,
+          "sha256": "c7dd5a191c8da555def0714550375b3c0117751add408fcdda0c2a79ac0186bc"
         },
         {
           "file": "model-00004-of-00005.safetensors",
-          "size": 3187841392
+          "size": 3187841392,
+          "sha256": "ad8b708792105133e03fe19e2d56c89c709f677f01285f8b3ede8947d59fd9fe"
         },
         {
           "file": "model-00005-of-00005.safetensors",
-          "size": 1244659840
+          "size": 1244659840,
+          "sha256": "fbf24915d47ea030bb68ab0b9488f4515a907185baa6dc26837c9c3f2326a550"
         }
       ],
       "gguf": {
         "path": "models/qwen3-8b-base/qwen3-8b-base-bf16.gguf",
         "size": 16388043744,
-        "mtime_ns": 1796532427822499494,
+        "mtime_ns": 1796595569043770430,
         "sha256": "41a03d76e45b799e1a23316281f2271c00f6b3c8fe6fabaa317f9bc38720009e",
         "outtype": "bf16"
       },
@@ -1280,7 +1277,7 @@
           "urllib3": "2.8.0"
         }
       },
-      "fetched_at": "2026-12-06T04:47:17.072+00:00"
+      "fetched_at": "2026-12-06T22:19:38.556+00:00"
     },
     "smollm2-135m-instruct": {
       "name": "smollm2-135m-instruct",
