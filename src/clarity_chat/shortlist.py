@@ -63,13 +63,14 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
     out, families, seen = [], set(), set()
     for place, table in enumerate(tables, 1):
         family = table.get("family")
-        named = isinstance(family, str) and family and family not in families
+        id_like = isinstance(family, str) and bool(family) and plain(family)
+        named = id_like and family not in families
         where = f'{path}, family "{family}"' if named else f"{path}, [[models]] table {place}"
 
         def refuse(problem: str, where: str = where) -> ConfigError:
             return ConfigError(f"{where}: {problem}")
 
-        if not isinstance(family, str) or not family:
+        if not id_like:
             raise refuse("family is a short ID, not blank.")
         if family in families:
             raise refuse(f'family "{family}" is listed twice.')
