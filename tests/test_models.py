@@ -431,18 +431,29 @@ def test_the_pickle_s_hash_is_written_to_the_lock(root, tmp_path, monkeypatch):
     assert models.read_lock(root)["models"]["embedder"].get("weights_sha256") == PICKLE_SHA256
 
 
+def index(*files: str) -> bytes:
+    """A model.safetensors.index.json whose weight_map names `files`, two tensors each."""
+    tensors = {f"layer.{i}.{part}": file for i, file in enumerate(files) for part in "ab"}
+    return json.dumps({"metadata": {}, "weight_map": tensors}).encode()
+
+
 SHARDS = {
     "model-00001-of-00002.safetensors": b"12345",
     "model-00002-of-00002.safetensors": b"123",
-    "model.safetensors.index.json": b"{}",
+    "model.safetensors.index.json": index(
+        "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"
+    ),
+    "consolidated.safetensors": b"the same weights, once more",
     "original/consolidated.safetensors": b"not at the top",
 }
 
 
-def test_a_convert_fetch_records_each_top_level_safetensors_file_s_size(
+def test_a_convert_fetch_records_the_size_of_each_file_transformers_loads(
     root, tmp_path, monkeypatch
 ):
-    """By name and size, with no hash: the entry already pins the repository's commit."""
+    """By name and size, with no hash: the entry already pins the repository's commit. A
+    repository may ship its weights twice, sharded and consolidated; Transformers loads the
+    files the index names, so only those count."""
     fetched_with(root, tmp_path, monkeypatch, PICKLE, files=SHARDS)
     assert models.read_lock(root)["models"]["embedder"].get("weight_files") == [
         {"file": "model-00001-of-00002.safetensors", "size": 5},
@@ -503,9 +514,45 @@ LISTED = [{"file": "a.safetensors", "size": 7}, {"file": "b.safetensors", "size"
     ],
 )
 def test_a_model_s_weight_size_is_the_lock_s_else_its_folder_s_else_none(root, keys, shipped, size):
-    """The weight files are a model's top-level .safetensors files: from the lock where it
-    lists them, else from the model's folder on disk, else nothing."""
+    """The weight files are those Transformers loads: from the lock where it lists them,
+    else from the model's folder on disk, else nothing."""
     assert sized(root, shipped, **keys) == size
+
+
+@pytest.mark.parametrize(
+    ("files", "size"),
+    [
+        ({"model.safetensors": b"1234", **SHARDS}, 4),
+        (SHARDS, 8),
+        ({"consolidated.safetensors": b"1234"}, None),
+        (
+            {
+                "model-00001-of-00002.safetensors": b"12345",
+                "model.safetensors.index.json": b"not json",
+            },
+            None,
+        ),
+    ],
+    ids=["one file", "the files the index names", "neither", "a broken index"],
+)
+def test_a_folder_s_weight_size_is_what_transformers_loads_from_it(tmp_path, files, size):
+    """model.safetensors when there is one, else the files its index names, as Transformers
+    picks them; a consolidated copy beside them isn't loaded, so it isn't counted."""
+    for name, data in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(data)
+    assert models.folder_weight_size(tmp_path) == size
+
+
+def test_a_safetensors_route_list_without_model_safetensors_sizes_from_the_folder(root):
+    """The lock lists the index's hash, not what it names, so the folder's index says which
+    files load. Here the folder holds a 4-byte model.safetensors."""
+    listed = [
+        {"file": "consolidated.safetensors", "size": 50, "sha256": "0" * 64},
+        {"file": "model-00001-of-00001.safetensors", "size": 3, "sha256": "0" * 64},
+        {"file": "model.safetensors.index.json", "size": 1, "sha256": "0" * 64},
+    ]
+    assert sized(root, source_dir="snapshot", source_files=listed) == 4
 
 
 def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
