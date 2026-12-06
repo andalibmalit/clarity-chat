@@ -307,6 +307,18 @@ def torch_installed() -> bool:
     return importlib.util.find_spec("torch") is not None
 
 
+def memory_refusal_for(root: Path, profile: Profile) -> str | None:
+    """The refusal for a Transformers profile on MPS whose model's weights, by the lock's
+    sizes or else its folder's, are larger than Metal's recommended maximum. None otherwise,
+    and when torch isn't installed: with no torch, Clarity makes no memory claim."""
+    if profile.backend != "transformers" or profile.device != "mps" or not torch_installed():
+        return None
+    from clarity_chat.backends.transformers_hf import memory_refusal
+    from clarity_chat.models import weight_size
+
+    return memory_refusal(profile.model, weight_size(root, profile.model))
+
+
 def download_gb(root: Path, model: str) -> float | None:
     """The maker's weight files' size in GB (models.weight_size); None when it isn't known."""
     from clarity_chat.models import weight_size
@@ -547,17 +559,20 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
             profile, _, entry = session.profile_for(name)
             return session.weights_for(backend or profile.backend, entry)
         except ConfigError as e:
-            if str(e) not in problems:
+            if str(e) not in (*problems, refusal):  # the maker's refusal is said first
                 problems.append(str(e))
             return None
 
-    fetch = None
+    # Before a fetch too, from the lock's sizes, so nobody downloads weights to be refused.
+    refusal = memory_refusal_for(session.root, maker)
+    fetch, maker_weights = None, None
     try:
         _, _, entry = session.profile_for(maker.name)
     except ConfigError as e:
-        if str(e) != f"Model {maker.model!r} is not fetched. {fetch_hint(maker.model)}":
+        not_fetched = f"Model {maker.model!r} is not fetched. {fetch_hint(maker.model)}"
+        if str(e) not in (refusal, not_fetched):
             raise
-        fetch, maker_weights = maker.model, None
+        fetch = maker.model if str(e) == not_fetched else None
     else:
         try:
             maker_weights = session.weights_for("transformers", entry)
@@ -568,13 +583,6 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
     target_weights = weights(target.name)
     torch = torch_installed()
     setup = setup_lines(session.root, fetch, torch) if fetch or not torch else []
-    # Before a fetch too, from the lock's sizes, so nobody downloads weights to be refused.
-    refusal = None
-    if torch and maker.device == "mps":
-        from clarity_chat.backends.transformers_hf import memory_refusal
-        from clarity_chat.models import weight_size
-
-        refusal = memory_refusal(maker.model, weight_size(session.root, maker.model))
     # A refusal replaces the setup: torch is installed, so it would only fetch the weights.
     missing = [refusal, *problems] if refusal else [*setup, *problems]
     return Gathered(missing, maker_weights, target_weights, refused=bool(refusal))

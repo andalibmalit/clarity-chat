@@ -717,6 +717,10 @@ class Session:
             raise ConfigError(no_llama_cpp(profile.name, model.name))  # before "not fetched"
         if profile.backend == "transformers" and (why := no_bf16_weights(model)):
             raise ConfigError(f"Profile {profile.name}: {why}")  # as /profiles says it
+        from clarity_chat.steer import memory_refusal_for
+
+        if refusal := memory_refusal_for(self.root, profile):
+            raise ConfigError(refusal)  # before "not fetched": nobody fetches to be refused
         entry = lock_entry(self.root, model)
         if profile.use_recommended:
             recommended = entry.get("recommended")
