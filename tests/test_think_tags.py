@@ -184,6 +184,23 @@ def test_a_tag_token_s_text_is_the_tag_whatever_the_backend_sent(fetched_root, t
     streamed_as_turned(session, events)
 
 
+def test_a_tag_token_keeps_the_text_the_backend_held_back_before_it(fetched_root, tokenizers):
+    """llama-server holds back text that could start a stop string and sends it with the
+    next ID: here the newline before `</think>` arrives with the tag's ID."""
+    tokenizer = tokenizers("single")
+    reply = "<think>\nM.\n</think>\n\nA."
+    backend = FakeBackend([reply], tokenizer=tokenizer)
+    backend.by_id = True
+    backend.holds_for = ["\nUser:"]
+    session, _ = chat(fetched_root, tokenizer, [], backend)
+    call, events = said(session, "Hello")
+    assert "\n</think>" in backend._pieces(tokenizer.encode(reply))[1]
+    assert turn_of(session) == ("A.", "M.\n")
+    assert "".join(s["text"] for s in call["output_spans"]) == reply + "</s>"
+    assert call["flags"] == []
+    streamed_as_turned(session, events)
+
+
 def test_plain_tags_in_a_prompt_that_opened_no_block_are_text(fetched_root, tokenizers):
     session, _ = run(fetched_root, tokenizers("plain"), [QWEN])
     call = session.say("Hello").record
