@@ -46,17 +46,27 @@ def test_the_think_entry_converts_the_official_weights_at_its_pin():
     [("olmo-3-7b-think", "transformers"), ("olmo-3-7b-think-llamacpp", "llama.cpp")],
 )
 def test_each_think_profile_uses_the_recommended_settings_and_room_to_reason(name, backend):
-    """The model's own temperature and top_p, 4,096 tokens a reply, and a description that
-    says it always reasons and that its template drops earlier reasoning. Each lists its
-    samplers in the order Transformers applies them, the llama.cpp twin too, so the two
-    sample alike."""
+    """The model's own temperature and top_p, 12,288 tokens a reply in a 16,384-token
+    context, since a reasoning often runs past 4,096, and a description that says it always
+    reasons and that its template drops earlier reasoning. Each lists its samplers in the
+    order Transformers applies them, the llama.cpp twin too."""
     profile = shipped_profile(name)
     assert (profile.backend, profile.model, profile.mode) == (backend, THINK, "chat")
     assert profile.use_recommended
-    assert profile.raw_settings.get("max_tokens") == 4096
+    assert (profile.raw_settings.get("max_tokens"), profile.ctx_size) == (12288, 16384)
     description = profile.description or ""
     assert "every answer" in description and "earlier" in description, description
     assert profile.raw_settings.get("samplers") == FIXED_ORDER
+
+
+def test_only_olmo_3_think_s_profiles_set_a_context_size():
+    """Every other shipped profile runs at server.toml's 8,192 tokens."""
+    named = sorted(
+        path.stem
+        for path in (REPO / "profiles").glob("*.toml")
+        if shipped_profile(path.stem).ctx_size is not None
+    )
+    assert named == [THINK, f"{THINK}-llamacpp"]
 
 
 def test_the_prompt_ends_by_opening_the_reasoning():
