@@ -2509,6 +2509,12 @@ class Session:
             raise ConfigError(
                 f"Call {call_id} can't be replayed: its record has no {', '.join(missing)}."
             )
+        try:
+            thinking.open_block(call)  # read again once the reply is in
+        except ValueError as e:
+            raise ConfigError(
+                f"Call {call_id} can't be replayed: its {e} isn't one Clarity writes."
+            ) from None
         name = call["model"]["name"]
         described = call.get("backend") or {}
         backend_name = described.get("backend", "llama.cpp")

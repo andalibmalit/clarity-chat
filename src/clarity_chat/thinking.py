@@ -97,8 +97,15 @@ def open_block(call: dict[str, Any]) -> bool | None:
     """Whether the text after the last message in this call's prompt holds a `<think>` with
     no `</think>` after it, from the call's `prompt_text` and `message_spans`. Where the
     messages couldn't be placed, False when the prompt has no `<think>` or its last is
-    closed, as then no block is open wherever the messages end; else None."""
-    text, spans = call.get("prompt_text") or "", call.get("message_spans")
+    closed, as then no block is open wherever the messages end; else None, as with no
+    `prompt_text`. A ValueError names a field that isn't one Clarity writes."""
+    text, spans = call.get("prompt_text"), call.get("message_spans")
+    if not (spans is None or isinstance(spans, dict) or is_spans(spans)):
+        raise ValueError("message_spans")
+    if text is None:
+        return None
+    if not isinstance(text, str):
+        raise ValueError("prompt_text")
     if isinstance(spans, list):
         ends = [s["chars"][1] for s in spans if s.get("kind") == "message"]
         text = text[ends[-1] :] if ends else text
@@ -106,6 +113,19 @@ def open_block(call: dict[str, Any]) -> bool | None:
     if OPEN not in text or CLOSE in text[text.rfind(OPEN) :]:
         return False
     return None
+
+
+def is_spans(spans: Any) -> bool:
+    """A list of message spans as Clarity writes them, as far as `open_block` reads them:
+    each a table whose `chars` are two whole numbers, in order, from 0."""
+    return isinstance(spans, list) and all(
+        isinstance(span, dict)
+        and isinstance(chars := span.get("chars"), list)
+        and len(chars) == 2
+        and all(type(n) is int for n in chars)
+        and 0 <= chars[0] <= chars[1]
+        for span in spans
+    )
 
 
 class Labeller:
