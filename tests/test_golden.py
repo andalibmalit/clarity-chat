@@ -110,6 +110,8 @@ def test_every_reply_replays_identically(golden, steerable, golden_tokenizer):
     for call in complete:
         record = session.replay(golden, call["call_id"])
         assert record["identical"], call["call_id"]
+        # a change to how a format splits would flag every old call as an edited log
+        assert "split_differs" not in record["flags"], call["call_id"]
         assert backend.calls[-1]["token_ids"] == call["prompt_ids"]
         sent = backend.calls[-1]["steering"]  # None for every call before v0.2.2
         assert (sent and sent.to_json()) == call["request"].get("steering")
