@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- A server that reported a model path Clarity couldn't read was left running until Clarity closed.
+
 ## [0.5.0] - 2026-12-05
 
 Live tests on an M2 Max (macOS), 2026-12-05, every tier at commit `18d0756` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m gemma` 4 passed (Gemma 4 E4B with thinking on, on Metal), `-m gptoss` 7 passed (gpt-oss-20b, converted, on Metal), `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 297 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 37 passed, `-m olmo` 14 passed and `-m llama` 5 passed. The llama.cpp pin is unchanged, and no model from an earlier release is converted again. gpt-oss-20b is new: `clarity fetch gpt-oss-20b` downloads OpenAI's weights and converts them.
