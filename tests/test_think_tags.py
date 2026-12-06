@@ -231,6 +231,7 @@ def test_a_reply_that_opens_a_block_after_an_empty_one_is_split(fetched_root, to
 
 # --- stray tags
 
+STRAY_OPEN = "<think>\nA.<think>B.\n</think>\n\nAnswer."
 STRAY = {
     "a closing tag in the answer": (
         "single",
@@ -251,6 +252,19 @@ STRAY = {
             ("answer", "C.\n"),
             ("other", "</think>\n\n"),
             ("answer", "D."),
+        ],
+    ),
+    "an opening tag in the reasoning": (
+        "single",
+        TOY_TEMPLATE,
+        STRAY_OPEN,
+        [
+            ("marker", "<think>\n"),
+            ("reasoning", "A."),
+            ("other", "<think>"),
+            ("reasoning", "B.\n"),
+            ("marker", "</think>\n\n"),
+            ("answer", "Answer."),
         ],
     ),
     "a closing tag after the first, plain tags": (
@@ -278,6 +292,16 @@ def test_a_stray_tag_is_other_and_its_text_after_is_answer(fetched_root, tokeniz
     answer = "".join(text for kind, text in split if kind == "answer")
     assert turn_of(session)[0] == answer
     assert f"<assistant>{answer}</s>" in session.say("And?").record["prompt_text"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_reasoning_around_a_stray_opening_tag_is_one_text(fetched_root, tokenizers, mode):
+    """The runs on either side of the tag come from one block, so the turn joins them as the
+    stream showed them, with nothing between."""
+    session, _ = run(fetched_root, tokenizers("single"), [STRAY_OPEN], mode)
+    _, events = said(session, "Hello")
+    assert turn_of(session) == ("Answer.", "A.B.\n")
+    streamed_as_turned(session, events)
 
 
 @pytest.mark.parametrize("shape", ["single", "plain"])
