@@ -1,0 +1,95 @@
+"""The shipped Transformers twins of llama.cpp profiles: each reads its twin's prompt with
+its twin's settings, lists its samplers in the order Transformers applies them, and is the
+profile one click makes its twin's vector on. Every maker root is a scratch copy of the
+shipped files: nothing reads local/."""
+
+from __future__ import annotations
+
+import dataclasses
+import shutil
+from pathlib import Path
+
+import pytest
+
+from clarity_chat import steer
+from clarity_chat.backends.transformers_hf import FIXED_ORDER
+from clarity_chat.profiles import ConfigError, load_defaults, load_profile
+from tests.conftest import REPO
+
+TWINS = {  # each new Transformers profile: the llama.cpp profile whose prompt it reads
+    "1a-stock-transformers": "1a-stock",
+    "1b-blank-transformers": "1b-blank",
+    "4-raw-instruct-transformers": "4-raw-instruct",
+    "5-raw-base-transformers": "5-raw-base",
+    "llama-3.1-8b-chat-transformers": "llama-3.1-8b-chat",
+    "llama-3.1-8b-base-transformers": "llama-3.1-8b-base",
+    "gemma-4-e4b-official-think": "gemma-4-e4b-think",
+}
+# Fields a twin may differ in. Gemma's official weights are a model entry of their own.
+OWN = {"name", "path", "toml_text", "description", "backend", "device", "settings"}
+OWN |= {"raw_settings", "files"}
+
+
+def shipped_profile(name: str):
+    path = REPO / "profiles" / f"{name}.toml"
+    assert path.is_file(), f"no profiles/{name}.toml"
+    return load_profile(REPO, name, load_defaults(REPO))
+
+
+def shipped_root(root: Path) -> Path:
+    """A scratch root with the shipped config, prompts and profiles, and no local/."""
+    for name in ("defaults.toml", "server.toml", "models.toml"):
+        shutil.copy(REPO / name, root / name)
+    for name in ("profiles", "prompts"):
+        shutil.copytree(REPO / name, root / name)
+    return root
+
+
+@pytest.mark.parametrize(("name", "twin"), TWINS.items())
+def test_each_transformers_twin_reads_its_twin_s_prompt_with_its_settings(name, twin):
+    profile, other = shipped_profile(name), shipped_profile(twin)
+    assert (profile.backend, profile.device, profile.steering) == ("transformers", "mps", None)
+    model = "gemma-4-e4b-official" if twin.startswith("gemma") else other.model
+    assert profile.model == model
+    fields = [f.name for f in dataclasses.fields(profile) if f.name not in OWN | {"model"}]
+    assert {f: getattr(profile, f) for f in fields} == {f: getattr(other, f) for f in fields}
+    order = other.raw_settings.get("samplers") or load_defaults(REPO)["samplers"]
+    written = {k: v for k, v in profile.raw_settings.items() if k != "samplers"}
+    assert written == {k: v for k, v in other.raw_settings.items() if k != "samplers"}
+    assert profile.raw_settings.get("samplers") == [s for s in FIXED_ORDER if s in order]
+    assert profile.description, name
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("1a-stock", "1a-stock-transformers"),
+        ("1b-blank", "1b-blank-transformers"),
+        ("llama-3.1-8b-chat", "llama-3.1-8b-chat-transformers"),
+        ("gemma-4-e4b-think", "gemma-4-e4b-official-think"),
+        ("gemma-4-e4b", "gemma-4-e4b-official"),
+        ("qwen3-8b-llamacpp", "qwen3-8b"),
+        ("olmo-3-7b-think-llamacpp", "olmo-3-7b-think"),
+    ],
+)
+def test_one_click_makes_each_chat_profile_s_vector_on_its_twin(tmp_path, target, expected):
+    root = shipped_root(tmp_path)
+    assert (root / "profiles" / f"{expected}.toml").is_file(), f"no profiles/{expected}.toml"
+    defaults = load_defaults(root)
+    target_profile = load_profile(root, target, defaults)
+    assert steer.maker_for(root, target_profile, defaults).name == expected
+
+
+def test_no_two_shipped_profiles_read_the_same_prompt_on_transformers(tmp_path):
+    """Otherwise one click on a shipped profile would name both and refuse."""
+    root = shipped_root(tmp_path)
+    defaults = load_defaults(root)
+    refused = {}
+    for path in sorted((root / "profiles").glob("*.toml")):
+        try:
+            steer.maker_for(root, load_profile(root, path.stem, defaults), defaults)
+        except ConfigError as e:
+            if not str(e).startswith("No unsteered Transformers chat profile"):
+                refused[path.stem] = str(e)
+    assert not refused
+    assert set(TWINS) <= {p.stem for p in (root / "profiles").glob("*.toml")}
