@@ -299,8 +299,10 @@ def test_olmo_3_think_s_reply_starts_in_reasoning_and_its_chunks_are_as_the_fake
         pytest.skip(str(e))
     session.new_conversation(THINK_PROFILE)
     chunks = record_chunks(session)
-    session.set_setting("max_tokens", "4096")
-    reply = say(session, chunks, "If three pencils cost 45 cents, how much do eleven cost?")
+    # A question whose whole reply ran 298 tokens at this profile's settings and seed
+    # (2026-12-06), asked at the profile's own max_tokens, 12,288: room for a reasoning many
+    # times as long, so the test doesn't hang on how long one sample reasons.
+    reply = say(session, chunks, "What is 17 plus 25? Answer in one short sentence.")
     conversation = session.conversation
     assert conversation is not None
     started = conversation.started_server
