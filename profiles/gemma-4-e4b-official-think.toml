@@ -1,0 +1,17 @@
+# Google's own Gemma 4 E4B weights on the Transformers backend, thinking on: gemma-4-e4b-think's
+# prompt and settings, so it is the profile one click makes gemma-4-e4b-think's vector with.
+description = "Gemma 4 E4B, Google's official weights on Transformers, in chat format with thinking on, with its recommended settings"
+backend = "transformers"
+model = "gemma-4-e4b-official"
+device = "mps"
+mode = "chat"
+use_recommended = true  # the model's generation_config.json, logged with origin `model`
+# true starts the prompt with a system turn that holds <|think|>, which switches thinking on.
+template_kwargs = { enable_thinking = true }
+
+[settings]
+seed = 42
+# Room for the reasoning and the answer.
+max_tokens = 4096
+# The order Transformers applies them in, so no call is flagged for an order it can't apply.
+samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]

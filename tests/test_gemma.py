@@ -810,3 +810,14 @@ def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, ke
         for message in FIRST_TOKEN_MESSAGES:
             assert ids[Q4_0, scale, message] == ids[OFFICIAL, scale, message], (scale, message)
     assert abs(memory["after the free"] - memory["before the click"]) <= 1.0, memory
+
+
+def test_the_official_thinking_profile_repeats_and_replays(tmp_path):
+    """gemma-4-e4b-official-think as shipped: the same seed gives the same reply, reasoning
+    and all, and a replay after a reload is Identical."""
+    from tests.test_hf import repeats_and_replays
+
+    record = repeats_and_replays(
+        tmp_path, "gemma-4-e4b-official-think", "Why is the sea salty?", max_tokens=512
+    )
+    assert "<|think|>" in record["prompt_text"]  # the switch, on

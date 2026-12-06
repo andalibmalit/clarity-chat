@@ -175,3 +175,18 @@ def test_steering_llama_3_1_instruct_on_llama_cpp(session, tmp_path):
     real = steered(folder, base, "local/vectors/random.gguf", real_sha, "8.0", **short)
     message = "Describe a quiet harbour in two sentences."
     check_steering_on_llama_cpp(root, tmp_path / "logs", zero, real, message)
+
+
+@pytest.mark.parametrize(
+    ("name", "model"),
+    [("llama-3.1-8b-chat-transformers", INSTRUCT), ("llama-3.1-8b-base-transformers", BASE)],
+)
+def test_each_llama_3_1_transformers_profile_repeats_and_replays(session, tmp_path, name, model):
+    """Once per weights: Instruct in chat and Base in plain text. The module's session
+    closes first, so only one model is loaded."""
+    from tests.test_hf import repeats_and_replays
+
+    session.close()
+    need(model, "transformers")
+    record = repeats_and_replays(tmp_path, name, "Describe a quiet harbour in two sentences.")
+    assert record["backend"]["name"] == "transformers"

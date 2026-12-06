@@ -260,3 +260,22 @@ def test_steering_olmo_3_instruct_on_llama_cpp(session, tmp_path):
     real = steered(folder, base, "local/vectors/random.gguf", real_sha, "8.0", **short)
     message = "Describe a quiet harbour in two sentences."
     check_steering_on_llama_cpp(root, tmp_path / "logs", zero, real, message)
+
+
+@pytest.mark.parametrize(
+    "name", ["1a-stock-transformers", "4-raw-instruct-transformers", "5-raw-base-transformers"]
+)
+def test_each_olmo_3_transformers_profile_repeats_and_replays(session, tmp_path, name):
+    """Once per weights and mode: Instruct in chat and in plain text, and Base. The module's
+    session closes first, so only one model is loaded."""
+    from tests.test_hf import repeats_and_replays
+
+    session.close()
+    model = BASE if name.startswith("5-") else INSTRUCT
+    pytest.importorskip("torch")
+    try:
+        source_weights(REPO, lock_entry(REPO, load_models(REPO)[model]))
+    except ConfigError as e:
+        pytest.skip(str(e))
+    record = repeats_and_replays(tmp_path, name, "Describe a quiet harbour in two sentences.")
+    assert record["backend"]["name"] == "transformers"

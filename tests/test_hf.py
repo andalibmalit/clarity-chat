@@ -368,6 +368,33 @@ def project(tmp_path: Path) -> Path:
     return root
 
 
+def repeats_and_replays(tmp_path: Path, name: str, message: str, max_tokens: int = 64) -> dict:
+    """The shipped profile `name`, sent `message` twice at its seed: every check passes and
+    the replies match. Then a replay in a new session, after the model is unloaded, is
+    Identical. Returns the first call's record."""
+    session = Session(REPO, logs_dir=tmp_path / "repeat")
+    try:
+        records = []
+        for _ in range(2):
+            conversation = session.new_conversation(name)
+            session.set_setting("max_tokens", str(max_tokens))
+            records.append(session.say(message).record)
+        log = conversation.log.path
+    finally:
+        session.close()
+    first, second = records
+    checks_ok(first)
+    checks_ok(second)
+    assert second["output_ids"] == first["output_ids"], name
+    other = Session(REPO, logs_dir=tmp_path / "replay")
+    try:
+        replayed = other.replay(log, second["call_id"])
+    finally:
+        other.close()
+    assert replayed["identical"], replayed
+    return first
+
+
 def write_vector(path: Path, blocks: dict, model_type: str) -> str:
     """Write a vector with gguf's reference writer; returns its sha256."""
     import hashlib

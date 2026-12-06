@@ -1,0 +1,24 @@
+# 4-raw-instruct on Transformers, with the official weights on MPS: the same prompt and
+# settings, with the samplers in the order Transformers applies them.
+# Check 0, setup 4: the instruct model continuing a plain document (no chat template).
+description = "Plain text, no chat format: the chat-tuned model continues a written conversation"
+backend = "transformers"
+model = "olmo-3-7b-instruct"
+device = "mps"
+mode = "text"
+header = { file = "../prompts/header.txt" }
+user_name = "User"
+assistant_name = "Assistant"
+
+# Check 0 settings, shared by every Check 0 profile (OLMo 3's generation_config.json values
+# for temperature and top_p; everything else off). The context size (8192) is in server.toml.
+[settings]
+temperature = 0.6
+top_p = 0.95
+top_k = 0
+min_p = 0.0
+repeat_penalty = 1.0
+max_tokens = 1024
+seed = 42
+# The order Transformers applies them in, so no call is flagged for an order it can't apply.
+samplers = ["temperature", "top_k", "top_p", "min_p"]

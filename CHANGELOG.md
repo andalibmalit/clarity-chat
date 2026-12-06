@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Added
 - Qwen3 8B and Qwen3 8B Base, on Transformers and on llama.cpp, with thinking off. Steering runs on them.
+- Transformers profiles with the official weights for OLMo 3 7B, Llama 3.1 8B and Gemma 4 E4B with thinking on. One click can now steer `1a-stock`, `1b-blank`, `llama-3.1-8b-chat` and `gemma-4-e4b-think`; if a profile of your own reads the same prompt as one of the new ones, one click names both and asks you to move yours.
 - `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it.
 
 ### Changed
