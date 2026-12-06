@@ -1,6 +1,7 @@
 # Qwen3 8B Base (pretrained only, no chat tuning) continuing a plain document, as
-# llama-3.1-8b-base does. No chat template runs. Its generation_config.json has no sampling
-# values, so the profile writes the Instruct model's for thinking off.
+# llama-3.1-8b-base does. No chat template runs. Its generation_config.json asks for greedy
+# decoding (do_sample false); the profile writes the Instruct model's thinking-off samplers
+# instead, so it samples as qwen3-8b does.
 description = "Plain text, no chat format: the base model, not tuned for chat, continues a written conversation, with the Instruct model's settings for thinking off"
 backend = "transformers"
 model = "qwen3-8b-base"

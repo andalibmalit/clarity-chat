@@ -1,5 +1,5 @@
-# olmo-3-7b-think on llama.cpp: the same prompt and settings, in llama.cpp's usual sampler
-# order (defaults.toml's).
+# olmo-3-7b-think on llama.cpp: the same prompt and values, with the samplers in the order
+# Transformers applies them, so the two profiles differ in backend only.
 description = "Chat with its reasoning shown: the model reasons before every answer, and its template leaves earlier reasoning out of the next prompt"
 backend = "llama.cpp"
 model = "olmo-3-7b-think"
@@ -10,3 +10,5 @@ use_recommended = true  # the model's generation_config.json, logged with origin
 seed = 42
 # Room for the reasoning and the answer.
 max_tokens = 4096
+# The order Transformers applies them in, as on olmo-3-7b-think, so the two sample alike.
+samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]

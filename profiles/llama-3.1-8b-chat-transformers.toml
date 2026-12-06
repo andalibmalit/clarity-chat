@@ -1,5 +1,6 @@
 # llama-3.1-8b-chat on Transformers, with the official weights on MPS: the same prompt and
-# settings, with the samplers in the order Transformers applies them.
+# values, with the samplers in the order Transformers applies them, so the two sample
+# differently where temperature isn't 1 (docs/reference.md, models.toml).
 # Llama 3.1 8B Instruct through its own chat template. With no system message of your own,
 # the template still writes a system header: "Cutting Knowledge Date: December 2023" and
 # "Today Date: 26 Jul 2024". The date is the template's fixed default, not today's, so a
