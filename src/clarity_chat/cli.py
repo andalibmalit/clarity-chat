@@ -515,23 +515,23 @@ def format_profiles(result: dict[str, Any]) -> str:
     checkpoint when it has several, then each profile with the values that differ, its size
     and its description. Your models and the test model follow; then the profiles that don't
     load, this computer's memory and what the list doesn't check."""
-    rows, models = result["profiles"], result["models"]
+    rows, families = result["profiles"], result["families"]
     if not rows:
         return "No profiles in profiles/ or local/profiles/."
-    owner = {e["model"]: n for n, m in enumerate(models) for e in m["entries"]}
+    owner = {e["model"]: n for n, m in enumerate(families) for e in m["entries"]}
     groups: dict[int, list[dict[str, Any]]] = {}
     for row in rows:
         if row["error"] is None:
             groups.setdefault(owner[row["model"]], []).append(row)
     lines, memory = [], result["memory_bytes"]
-    for n, model in enumerate(models):
+    for n, family in enumerate(families):
         if n not in groups:
             continue
-        if model["family"] is None and "Your models" not in lines:
+        if family["family"] is None and "Your models" not in lines:
             lines.append("Your models")
-        elif model["family"] is not None and not model["shortlisted"]:
+        elif family["family"] is not None and not family["shortlisted"]:
             lines.append("Test model")
-        lines += model_section(model, groups[n], memory)
+        lines += model_section(family, groups[n], memory)
     if broken := [row for row in rows if row["error"] is not None]:
         lines.append("Profiles that don't load")
         lines += [f"    {row['name']}: {row['error']}" for row in broken]

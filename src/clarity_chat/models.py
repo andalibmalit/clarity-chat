@@ -415,8 +415,9 @@ def memory_bytes() -> int | None:
 
 
 def profiles_result(root: Path) -> dict[str, Any]:
-    """/profiles' result: the rows; each model they're grouped under, shortlisted first, then
-    your own, then the test model; this computer's memory; and what the list doesn't check."""
+    """/profiles' result: the rows; each family they're grouped under, shortlisted first,
+    then your own models, then the test model; this computer's memory; and what the list
+    doesn't check."""
     rows, shortlist, models = _profiles(root)
     inside = {e.model for m in shortlist for e in m.entries}
     yours = sorted({r["model"] for r in rows if r["error"] is None} - inside)
@@ -433,7 +434,7 @@ def profiles_result(root: Path) -> dict[str, Any]:
 
     return {
         "profiles": rows,
-        "models": [
+        "families": [
             *(shown(m) for m in shortlist if not m.test),
             *(
                 {
