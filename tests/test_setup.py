@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from clarity_chat import setup as clarity_setup
+from clarity_chat import steer
 from clarity_chat.profiles import ConfigError, load_server_config
 from clarity_chat.setup import GIB, SIZES, Mac, Setup
 from tests.fakes import FakeRunner
@@ -32,6 +33,13 @@ def made_up_cmake(monkeypatch, tmp_path_factory):
     cmake = tmp_path_factory.mktemp("venv") / "cmake"
     cmake.write_text("made up", encoding="utf-8")
     monkeypatch.setattr(clarity_setup, "venv_cmake", lambda: cmake)
+
+
+@pytest.fixture(autouse=True)
+def torch_there(monkeypatch):
+    """torch installed, whatever this environment synced, so setup's torch step is already
+    done here; tests/test_setup_steering.py tests the step."""
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
 
 
 CMAKE = "/Users/made-up/Clarity/.venv/bin/cmake"  # the venv's own, by path

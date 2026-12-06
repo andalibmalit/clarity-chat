@@ -1,6 +1,7 @@
-"""`clarity setup --steering`: setup, then what one click needs (torch, through the `hf`
-extra, and the maker's official weights), with both sizes in setup's one question. On
-setup's fakes (tests/test_setup.py): nothing here downloads or runs uv."""
+"""Setup's torch step, on every run, and `clarity setup --steering`: setup, then what one
+click needs (torch, through the `hf` extra, and the maker's official weights), with both
+sizes in setup's one question. On setup's fakes (tests/test_setup.py): nothing here
+downloads or runs uv."""
 
 from __future__ import annotations
 
@@ -215,12 +216,45 @@ def test_afterwards_one_click_finds_the_official_weights(steering):
     assert says.asked == [question(*TORCH, folder(root))]  # torch is still the fake's "no"
 
 
-def test_plain_setup_asks_and_says_nothing_of_steering(steering):
+def test_plain_setup_installs_torch_after_one_question(steering):
+    """Without `--steering`, torch is set up all the same, and the official weights aren't."""
     root, state = steering
+    says, run, fetch = Both(), FakeRunner(), Fetch()
+    run.effects[UV] = lambda argv: says.lines.append("ran uv sync")
+    made(root, state=state, says=says, run=run, uv=UV, fetch=fetch).go()
+    assert [argv for argv in run.argvs if argv[0] == UV] == [[*SYNC, "--directory", str(root)]]
+    steps = [line for line in says.lines if not line.startswith("Made Clarity.command")]
+    assert steps[:-1] == [
+        f"? {question(*TORCH, folder(root))}",
+        "llama.cpp's source: already done.",
+        "llama-server: already done.",
+        INSTALLING,
+        "ran uv sync",
+        "torch is installed.",
+    ]
+    assert fetch.names == [] and not any(OFFICIAL in line for line in says.lines)
+
+
+def test_plain_setup_with_torch_installed_says_it_is_done_and_asks_nothing(steering, monkeypatch):
+    root, state = steering
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
     says, run = Says(answers=[]), FakeRunner()
     made(root, state=state, says=says, run=run, uv=UV).go()
     assert says.asked == [] and [argv for argv in run.argvs if argv[0] == UV] == []
-    assert not any("torch" in line or OFFICIAL in line for line in says.lines)
+    assert TORCH_DONE in says.lines
+
+
+def test_plain_setup_installs_torch_after_its_models(steering, monkeypatch):
+    """A failed torch install leaves setup's own models fetched, so the chat works."""
+    root, state = steering
+    says, run = Both(), FakeRunner()
+    run.effects[UV] = lambda argv: says.lines.append("ran uv sync")
+    fetch = Fetch(says)
+    monkeypatch.setattr(clarity_setup, "SIZES", {**SIZES, OFFICIAL: (WEIGHTS, WEIGHTS)})
+    # a model of setup's own, standing in for gemma-4-e4b
+    made(root, state=state, says=says, run=run, uv=UV, fetch=fetch, models=(OFFICIAL,)).go()
+    steps = [f"fetched {OFFICIAL}", INSTALLING]
+    assert [line for line in says.lines if line in steps] == steps
 
 
 def test_the_flag_reaches_setup(official, tmp_path, monkeypatch, capsys):
