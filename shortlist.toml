@@ -1,0 +1,96 @@
+# The models /profiles and the picker lead with, in this order. For display only: no prompt,
+# setting or log record reads this file. Each [[models]] table is one model: its family (a
+# short id), its name and why line, and its entries, each a models.toml entry with its
+# checkpoint, a line on what that checkpoint is, and its thinking switch:
+#   thinking = { key = "TEMPLATE_KEY", default = VALUE }  the chat template's switch, and the
+#                                                          value it takes when it isn't set
+#   thinking = "always"                                    it reasons before every answer
+# ndif_checked = YYYY-MM-DD says when the entry was last seen running on NDIF.
+# `test = true` marks the test model, listed after your own models.
+
+[[models]]
+family = "gemma-4-e4b"
+name = "Gemma 4 E4B"
+why = "The starter model. Has a thinking switch."
+
+[[models.entries]]
+model = "gemma-4-e4b-official"
+checkpoint = "Instruct"
+line = "Tuned to follow instructions in a chat."
+thinking = { key = "enable_thinking", default = false }
+
+[[models.entries]]
+model = "gemma-4-e4b"
+checkpoint = "Instruct"
+line = "Tuned to follow instructions in a chat."
+thinking = { key = "enable_thinking", default = false }
+
+[[models]]
+family = "olmo-3-7b"
+name = "OLMo 3 7B"
+why = "Fully open: Ai2 releases data, code, weights and checkpoints. Base, Instruct and Think."
+
+[[models.entries]]
+model = "olmo-3-7b-instruct"
+checkpoint = "Instruct"
+line = "Tuned to follow instructions in a chat."
+
+[[models.entries]]
+model = "olmo-3-7b-base"
+checkpoint = "Base"
+line = "Pretrained only, not tuned for chat: it continues text."
+
+[[models.entries]]
+model = "olmo-3-7b-think"
+checkpoint = "Think"
+line = "Tuned to reason before it answers, every time."
+thinking = "always"
+
+[[models]]
+family = "llama-3.1-8b"
+name = "Llama 3.1 8B"
+why = "Base and Instruct. Llama Scope SAEs cover every layer of Base. Gated."
+
+[[models.entries]]
+model = "llama-3.1-8b-instruct"
+checkpoint = "Instruct"
+line = "Tuned to follow instructions in a chat."
+
+[[models.entries]]
+model = "llama-3.1-8b-base"
+checkpoint = "Base"
+line = "Pretrained only, not tuned for chat: it continues text."
+
+[[models]]
+family = "qwen3-8b"
+name = "Qwen3 8B"
+why = "Base, and a post-trained model with a thinking switch."
+
+[[models.entries]]
+model = "qwen3-8b"
+checkpoint = "Instruct"
+line = "Tuned to follow instructions in a chat."
+thinking = { key = "enable_thinking", default = true }
+
+[[models.entries]]
+model = "qwen3-8b-base"
+checkpoint = "Base"
+line = "Pretrained only, not tuned for chat: it continues text."
+
+[[models]]
+family = "gpt-oss-20b"
+name = "gpt-oss-20b"
+why = "OpenAI's open-weight reasoning model. Chat only, on llama.cpp."
+
+[[models.entries]]
+model = "gpt-oss-20b"
+thinking = "always"
+
+[[models]]
+family = "smollm2-135m"
+name = "SmolLM2 135M"
+why = "The test model: tiny and fast, and its replies are rough."
+test = true
+
+[[models.entries]]
+model = "smollm2-135m-instruct"

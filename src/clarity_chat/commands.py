@@ -818,9 +818,9 @@ def _chats(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 
 def _profiles(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
-    from clarity_chat.models import PROFILES_NOT_CHECKED, list_profiles
+    from clarity_chat.models import profiles_result
 
-    return {"profiles": list_profiles(c.session.root), "not_checked": PROFILES_NOT_CHECKED}
+    return profiles_result(c.session.root)
 
 
 def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:

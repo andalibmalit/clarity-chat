@@ -2332,14 +2332,19 @@ async def steer_top(
     rows = (await result_of(worker, "profiles"))["profiles"]
     # Only names /steer can take: whitespace would split its arguments, and the view answers
     # 400 to a name that isn't a profile name (a leading dot, say) once it's chosen.
-    chats = [
-        r
-        for r in rows
-        if r["mode"] == "chat"
-        and not r["error"]
-        and is_profile_name(r["name"])
-        and len(r["name"].split()) == 1
-    ]
+    # By name, shipped then yours, not /profiles' grouping by model: the first is the default
+    # when gemma-4-e4b isn't there.
+    chats = sorted(
+        (
+            r
+            for r in rows
+            if r["mode"] == "chat"
+            and not r["error"]
+            and is_profile_name(r["name"])
+            and len(r["name"].split()) == 1
+        ),
+        key=lambda r: (r["local"], r["name"]),
+    )
     top: dict[str, Any] = {"running": False, "rule": maker.NAME_RULE, "description": ""}
     top |= {"steps": STEER_STEPS, "at": 0, "stopped": steer.STOPPED_DRAFTING}  # for the page
     asked: list[str | None] = [None, None, None]

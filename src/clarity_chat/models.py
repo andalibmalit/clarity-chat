@@ -14,6 +14,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
 
@@ -25,6 +26,7 @@ from clarity_chat.profiles import (
     SAFETENSORS_ROUTE,
     ConfigError,
     ModelEntry,
+    Profile,
     ServerConfig,
     check_setting,
     fetch_hint,
@@ -36,6 +38,7 @@ from clarity_chat.profiles import (
     run_hint,
 )
 from clarity_chat.render import TOKENIZER_FILES
+from clarity_chat.shortlist import Entry, Shortlisted, read_shortlist
 
 # generation_config.json key -> Clarity setting. Everything else in the file is listed as
 # not applied, so nothing is dropped silently.
@@ -191,10 +194,18 @@ PROFILES_NOT_CHECKED = (
 
 
 def list_profiles(root: Path) -> list[dict[str, Any]]:
-    """Every profile in profiles/ (by name), then local/profiles/ (yours), each with its model
-    and whether that is fetched. A profile that doesn't load is listed with its `error`."""
+    """Every profile in profiles/ and local/profiles/ (yours), each with its model, whether
+    that is fetched, and what shortlist.toml and the lock say of it, in order_rows' order. A
+    profile that doesn't load is listed, last, with its `error`."""
+    return _profiles(root)[0]
+
+
+def _profiles(root: Path) -> tuple[list[dict[str, Any]], list[Shortlisted], dict[str, ModelEntry]]:
     defaults = load_defaults(root)
     models = load_models(root)
+    shortlist = read_shortlist(root, models)
+    listed = {e.model: (m, e) for m in shortlist for e in m.entries}
+    lock = read_lock(root)["models"]
     out = []
     for folder, local in ((root / "profiles", False), (root / "local" / "profiles", True)):
         for path in sorted(folder.glob("*.toml"), key=lambda path: path.stem):
@@ -211,6 +222,11 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
                 "quantization": None,
                 "as_released": False,
                 "error": None,
+                "family": None,
+                "checkpoint": None,
+                "weights": None,
+                "thinking": None,
+                "size_bytes": None,
             }
             try:
                 profile = load_profile(root, path.stem, defaults)
@@ -246,17 +262,125 @@ def list_profiles(root: Path) -> list[dict[str, Any]]:
                     "fetched": fetched,
                     "quantization": model.quantization,
                     "as_released": bool(model.as_released),
+                    **row_facts(root, model, profile, listed.get(model.name), lock),
                 }
             )
-    return out
+    return order_rows(out, shortlist), shortlist, models
+
+
+def row_facts(
+    root: Path,
+    model: ModelEntry,
+    profile: Profile,
+    listed: tuple[Shortlisted, Entry] | None,
+    lock: dict[str, Any],
+) -> dict[str, Any]:
+    """A loaded profile's family and checkpoint (from shortlist.toml), weights, thinking
+    setting and weight size in bytes. On a model the shortlist names, thinking is the
+    template key's value, the profile's or else the template's default; on another, the
+    profile's template_kwargs as written."""
+    family = checkpoint = None
+    thinking = dict(profile.template_kwargs) or None
+    if listed is not None:
+        shortlisted, entry = listed
+        family, checkpoint, thinking = shortlisted.family, entry.checkpoint, entry.thinking
+        if thinking is not None and thinking["key"] is not None:
+            key = thinking["key"]
+            thinking = {"key": key, "value": profile.template_kwargs.get(key, thinking["value"])}
+    if profile.backend == "transformers":  # it loads the official safetensors
+        weights = "official weights"
+        try:
+            size = weight_size(root, model.name)
+        except ConfigError:  # a hand-broken lock: its own error comes at the start
+            size = None
+    else:
+        weights = gguf_weights(model)
+        size = lock.get(model.name, {}).get("gguf", {}).get("size")
+    return {
+        "family": family,
+        "checkpoint": checkpoint,
+        "weights": weights,
+        "thinking": thinking,
+        "size_bytes": size,
+    }
+
+
+def gguf_weights(model: ModelEntry) -> str:
+    """What llama.cpp's GGUF holds: a named format, as released or quantized; else the
+    official weights converted to bf16, or a downloaded GGUF's file name."""
+    if model.quantization:
+        return f"{model.quantization}, {'as released' if model.as_released else 'quantized'}"
+    if model.route == "gguf" and model.file:
+        return PurePosixPath(model.file).name
+    return "official weights, converted to bf16"
+
+
+def order_rows(rows: list[dict[str, Any]], shortlist: list[Shortlisted]) -> list[dict[str, Any]]:
+    """By model: the shortlisted ones in the file's order, then your own models by name, then
+    the test model. Within a shortlisted model, by checkpoint in the file's order, each
+    checkpoint's Transformers rows before its llama.cpp rows and each set by name less its
+    backend suffix, so twins line up; then your profiles on that model. Rows that don't
+    load come last, as listed."""
+    place = {}
+    for rank, shortlisted in enumerate(shortlist):
+        labels = list(dict.fromkeys(e.checkpoint for e in shortlisted.entries))
+        for e in shortlisted.entries:
+            place[e.model] = (2 if shortlisted.test else 0, rank, labels.index(e.checkpoint))
+
+    def key(row: dict[str, Any]) -> tuple:
+        *model, group = place.get(row["model"], (1, row["model"], 0))  # ranks never meet names
+        if row["local"]:
+            return (*model, 1, 0, False, "", row["name"])
+        twin = re.sub(r"-(transformers|llamacpp)$", "", row["name"])
+        return (*model, 0, group, row["backend"] != "transformers", twin, row["name"])
+
+    loaded = [row for row in rows if row["error"] is None]
+    return sorted(loaded, key=key) + [row for row in rows if row["error"] is not None]
 
 
 def memory_bytes() -> int | None:
-    return None
+    """This computer's physical memory in bytes; None where os.sysconf can't say (Windows)."""
+    if sys.platform == "win32":  # Windows has no os.sysconf
+        return None
+    return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 
 
 def profiles_result(root: Path) -> dict[str, Any]:
-    return {"profiles": [], "models": [], "memory_bytes": None}
+    """/profiles' result: the rows; each model they're grouped under, shortlisted first, then
+    your own, then the test model; this computer's memory; and what the list doesn't check."""
+    rows, shortlist, models = _profiles(root)
+    inside = {e.model for m in shortlist for e in m.entries}
+    yours = sorted({r["model"] for r in rows if r["error"] is None} - inside)
+
+    def shown(m: Shortlisted) -> dict[str, Any]:
+        entries = [e.to_json() for e in m.entries]
+        return {
+            "family": m.family,
+            "name": m.name,
+            "why": m.why,
+            "shortlisted": not m.test,
+            "entries": entries,
+        }
+
+    return {
+        "profiles": rows,
+        "models": [
+            *(shown(m) for m in shortlist if not m.test),
+            *(
+                {
+                    "family": None,
+                    "name": models[name].display_name,
+                    "why": None,
+                    "shortlisted": False,
+                    "entries": [Entry(name, None, None, None, None).to_json()],
+                }
+                for name in yours
+            ),
+            *(shown(m) for m in shortlist if m.test),
+        ],
+        "memory_bytes": memory_bytes(),
+        "not_checked": PROFILES_NOT_CHECKED,
+    }
 
 
 WEIGHTS_DIFFER = "Its weights differ from the official release."

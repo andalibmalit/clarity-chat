@@ -12,6 +12,7 @@ Two headings are Clarity's own, used when they apply:
 - Qwen3 8B and Qwen3 8B Base, on Transformers and on llama.cpp, with thinking off. Steering runs on them.
 - Transformers profiles with the official weights for OLMo 3 7B, Llama 3.1 8B and Gemma 4 E4B with thinking on. One click can now steer `1a-stock`, `1b-blank`, `llama-3.1-8b-chat` and `gemma-4-e4b-think`; if a profile of your own reads the same prompt as one of the new ones, one click names both and asks you to move yours.
 - `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it.
+- `/profiles` groups profiles by model and says each one's checkpoint, weights, thinking setting and size. `shortlist.toml` names the models it leads with and why.
 
 ### Changed
 - A Transformers profile whose weights are larger than this Mac's GPU can use is refused before anything loads, and before anything is fetched. One click used to show a note on a 16 GB Mac and try; now a Mac whose GPU limit is below the maker's weights (16.0 GB for Gemma's official weights) can't start a make, and `clarity setup --steering` stops before fetching them.
