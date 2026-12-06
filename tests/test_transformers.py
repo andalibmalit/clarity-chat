@@ -298,6 +298,42 @@ def test_a_refused_start_keeps_the_model_already_loaded(monkeypatch, tmp_path):
     assert str(refused.value) == too_large("made-up-7b")
 
 
+def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fetch(
+    root, monkeypatch
+):
+    """With torch installed, a Transformers start on MPS checks the lock's sizes before it
+    says to fetch, so nobody downloads weights to be told they won't load."""
+    import json
+
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+    from clarity_chat.session import Session
+    from tests.test_maker_render import HF_CHAT
+
+    text = HF_CHAT.replace('"cpu"', '"mps"').format(extra="")
+    (root / "profiles" / "hf-mps.toml").write_text(text, encoding="utf-8")
+    shipped = {
+        "schema_version": 1,
+        "models": {
+            "tiny": {
+                "name": "tiny",
+                "route": "convert",
+                "repo": "test/tiny",
+                "revision": "0123456789abcdef0123456789abcdef01234567",
+                "tokenizer_repo": "test/tiny",
+                "tokenizer_revision": "0123456789abcdef0123456789abcdef01234567",
+                "weight_files": [{"file": "model.safetensors", "size": 16_400_000_000}],
+            }
+        },
+    }
+    (root / "models.lock").write_text(json.dumps(shipped), encoding="utf-8")
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
+    with pytest.raises(ConfigError) as refused:
+        Session(root).prepare("hf-mps")
+    assert str(refused.value) == too_large("tiny")
+
+
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):
     loads = weights_too_large(monkeypatch, tmp_path)
     from clarity_chat.backends.transformers_hf import TransformersBackend
