@@ -536,6 +536,22 @@ def test_a_hand_broken_list_of_weight_files_is_refused_by_name(root, files):
     )
 
 
+def test_every_shipped_transformers_profile_s_model_has_its_weight_sizes_in_the_lock():
+    """So Clarity can size what a Transformers profile loads before you fetch it."""
+    import tomllib
+
+    repo = Path(__file__).resolve().parents[1]
+    lock = models.read_lock_file(repo / "models.lock")["models"]
+    profiles = [
+        tomllib.loads(path.read_text("utf-8")) for path in (repo / "profiles").glob("*.toml")
+    ]
+    names = {p["model"] for p in profiles if p.get("backend") == "transformers"}
+    assert names
+    for name in sorted(names):
+        files = models.weight_files(lock[name], "models.lock", name)
+        assert files and all(item["size"] > 0 for item in files), name
+
+
 def test_one_click_sizes_a_convert_route_maker_from_its_weight_files(root):
     from clarity_chat import steer
 
