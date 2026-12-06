@@ -57,7 +57,9 @@ SHIPPED_ORDER = [
     "llama-3.1-8b-base-transformers",
     "llama-3.1-8b-base",
     "qwen3-8b",
+    "qwen3-8b-think",
     "qwen3-8b-llamacpp",
+    "qwen3-8b-think-llamacpp",
     "qwen3-8b-base",
     "qwen3-8b-base-llamacpp",
     "gpt-oss-20b",
@@ -209,6 +211,7 @@ def test_each_row_says_its_family_checkpoint_weights_thinking_and_size(tmp_path)
     new = ("family", "checkpoint", "weights", "thinking", "size_bytes")
 
     def facts(name):
+        assert name in rows, f"no row {name}"
         return {key: rows[name].get(key, "missing") for key in new}
 
     olmo = weights_size("olmo-3-7b-instruct")
@@ -246,6 +249,8 @@ def test_each_row_says_its_family_checkpoint_weights_thinking_and_size(tmp_path)
         "size_bytes": gguf_size("gemma-4-e4b"),
     }
     assert facts("qwen3-8b")["thinking"] == SWITCH_OFF
+    assert facts("qwen3-8b-think")["thinking"] == SWITCH_ON
+    assert facts("qwen3-8b-think-llamacpp")["thinking"] == SWITCH_ON
     assert facts("qwen3-8b-base")["thinking"] is None
     assert facts("gpt-oss-20b") == {
         "family": "gpt-oss-20b",

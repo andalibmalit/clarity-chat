@@ -152,12 +152,14 @@ def test_a_row_larger_than_this_computer_s_memory_is_marked_and_one_just_under_i
     assert MARK not in format_profiles(result)
     result["memory_bytes"] = largest - 1
     lines = format_profiles(result).splitlines()
-    assert [line.split(" (")[0].strip() for line in lines if MARK in line] == ["qwen3-8b-llamacpp"]
-    line = next(line for line in lines if line.startswith("    qwen3-8b-llamacpp ("))
-    assert line.startswith(
-        "    qwen3-8b-llamacpp (llama.cpp, official weights, converted to bf16, chat, "
-        f"thinking off, 16.4 GB{MARK}) (not fetched: clarity fetch qwen3-8b): "
-    )
+    marked = [line.split(" (")[0].strip() for line in lines if MARK in line]
+    assert marked == ["qwen3-8b-llamacpp", "qwen3-8b-think-llamacpp"]
+    for name, thinking in (("qwen3-8b-llamacpp", "off"), ("qwen3-8b-think-llamacpp", "on")):
+        line = next(line for line in lines if line.startswith(f"    {name} ("))
+        assert line.startswith(
+            f"    {name} (llama.cpp, official weights, converted to bf16, chat, "
+            f"thinking {thinking}, 16.4 GB{MARK}) (not fetched: clarity fetch qwen3-8b): "
+        )
 
 
 def test_the_mark_is_a_size_larger_than_memory_and_never_a_guess():

@@ -69,6 +69,7 @@ def test_each_transformers_twin_reads_its_twin_s_prompt_with_its_settings(name, 
         ("gemma-4-e4b-think", "gemma-4-e4b-official-think"),
         ("gemma-4-e4b", "gemma-4-e4b-official"),
         ("qwen3-8b-llamacpp", "qwen3-8b"),
+        ("qwen3-8b-think-llamacpp", "qwen3-8b-think"),
         ("olmo-3-7b-think-llamacpp", "olmo-3-7b-think"),
     ],
 )

@@ -1,5 +1,5 @@
-"""Qwen3 8B and Qwen3 8B Base as shipped: their entries in models.toml, their four profiles,
-the steering table's line, and what the template writes with thinking off. Offline: nothing
+"""Qwen3 8B and Qwen3 8B Base as shipped: their entries in models.toml, their six profiles,
+the steering table's line, and what the template writes with thinking off and on. Offline: nothing
 here fetches or loads a model; the template is the fixture in tests/fixtures/qwen3-8b."""
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ from tests.conftest import FIXTURES, REPO
 INSTRUCT, BASE = "qwen3-8b", "qwen3-8b-base"
 # The model card's values for thinking off; its generation_config.json holds thinking on's.
 NO_THINKING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0}
+# The model card's values for thinking on.
+THINKING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
 
 
 def shipped_profile(name: str):
@@ -68,8 +70,28 @@ def test_each_qwen3_profile_writes_the_thinking_off_samplers(name, backend, mode
     assert profile.raw_settings.get("samplers") == FIXED_ORDER
 
 
+@pytest.mark.parametrize(
+    ("name", "backend"),
+    [("qwen3-8b-think", "transformers"), ("qwen3-8b-think-llamacpp", "llama.cpp")],
+)
+def test_each_qwen3_thinking_profile_writes_the_thinking_on_samplers(name, backend):
+    """Thinking on, written out, with the model card's samplers for it and 4,096 tokens a
+    reply in the default context. Each lists its samplers in the order Transformers applies
+    them, the llama.cpp twin too, so the two sample alike."""
+    profile = shipped_profile(name)
+    assert (profile.backend, profile.model, profile.mode) == (backend, INSTRUCT, "chat")
+    assert not profile.use_recommended
+    assert profile.template_kwargs == {"enable_thinking": True}
+    assert {k: profile.raw_settings.get(k) for k in THINKING} == THINKING
+    assert (profile.raw_settings.get("max_tokens"), profile.ctx_size) == (4096, None)
+    assert profile.raw_settings.get("seed") == 42
+    assert profile.raw_settings.get("samplers") == FIXED_ORDER
+    description = profile.description or ""
+    assert "thinking on" in description and "earlier" in description, description
+
+
 def test_each_llama_cpp_twin_has_the_transformers_profile_s_settings():
-    for name in ("qwen3-8b", "qwen3-8b-base"):
+    for name in ("qwen3-8b", "qwen3-8b-base", "qwen3-8b-think"):
         hf, llama = shipped_profile(name), shipped_profile(f"{name}-llamacpp")
         same = ("model", "mode", "template_kwargs", "system", "header", "user_name")
         assert [getattr(llama, k) for k in same] == [getattr(hf, k) for k in same], name
@@ -92,6 +114,20 @@ def test_thinking_off_ends_the_prompt_with_a_closed_block():
         messages=messages, add_generation_prompt=True, **kwargs
     )
     assert text.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
+
+
+def test_thinking_on_leaves_the_block_to_the_reply():
+    """The thinking profile's template_kwargs, on Qwen3's own template: the prompt ends at the
+    generation prompt, so the reply opens its own block."""
+    from transformers.utils.chat_template_utils import _compile_jinja_template
+
+    template = (FIXTURES / "qwen3-8b" / "chat_template.jinja").read_text(encoding="utf-8")
+    kwargs = shipped_profile("qwen3-8b-think").template_kwargs
+    messages = [{"role": "user", "content": "Name a river."}]
+    text = _compile_jinja_template(template).render(
+        messages=messages, add_generation_prompt=True, **kwargs
+    )
+    assert text.endswith("<|im_start|>user\nName a river.<|im_end|>\n<|im_start|>assistant\n")
 
 
 def test_the_qwen_tier_is_a_marker_and_off_by_default():
