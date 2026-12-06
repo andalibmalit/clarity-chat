@@ -650,6 +650,33 @@ def test_a_wrong_value_names_the_table_and_entry_not_a_line(tmp_path, text, wher
     assert message == f"{root / SHORTLIST_FILE}{where}: {problem}"
 
 
+def test_a_text_value_with_a_line_break_or_control_character_is_refused(tmp_path):
+    """Each of the characters the terminal shows in ⟨U+…⟩ notation, and a newline or tab,
+    which it passes as they are: a `why` with a newline could print a line of its own."""
+    from clarity_chat.cli import SHOWN_CONTROLS
+
+    root = shipped_root(tmp_path)
+    for char in sorted({*map(chr, SHOWN_CONTROLS), "\n", "\t"}):
+        text = f'"Made-up \\u{ord(char):04X} words"'
+        cases = [
+            (f'[[models]]\nfamily = "x"\nname = {text}\n', IN_X, "name is a line of text"),
+            (TABLE + f"why = {text}\n", IN_X, "why is a line of text"),
+            (TABLE + ENTRY + f"checkpoint = {text}\n", IN_SMOL, "checkpoint is a line of text"),
+            (TABLE + ENTRY + f"line = {text}\n", IN_SMOL, "line is a line of text"),
+            (
+                TABLE + ENTRY + f'thinking = {{ key = "a", default = {text} }}\n',
+                IN_SMOL,
+                THINKING,
+            ),
+        ]
+        for toml, where, problem in cases:
+            message = broken(root, toml)
+            assert message.startswith(f"{root / SHORTLIST_FILE}, {where}: {problem}"), (
+                hex(ord(char)),
+                message,
+            )
+
+
 def test_a_model_of_your_own_can_t_join_a_shipped_family(tmp_path):
     """The file names shipped models only, so your models are never grouped with them."""
     root = with_yours(shipped_root(tmp_path))
