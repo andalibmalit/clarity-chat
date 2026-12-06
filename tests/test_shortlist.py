@@ -290,25 +290,27 @@ def test_the_result_lists_each_model_and_this_computer_s_memory(tmp_path):
                 "checkpoint": "Instruct",
                 "line": INSTRUCT_LINE,
                 "thinking": None,
-                "ndif_checked": None,
+                "ndif_checked": "2026-12-06",
             },
             {
                 "model": "olmo-3-7b-base",
                 "checkpoint": "Base",
                 "line": BASE_LINE,
                 "thinking": None,
-                "ndif_checked": None,
+                "ndif_checked": "2026-12-06",
             },
             {
                 "model": "olmo-3-7b-think",
                 "checkpoint": "Think",
                 "line": THINK_LINE,
                 "thinking": ALWAYS,
-                "ndif_checked": None,
+                "ndif_checked": "2026-12-06",
             },
         ],
     }
     assert [e["model"] for e in models[0]["entries"]] == ["gemma-4-e4b-official", "gemma-4-e4b"]
+    dated = {e["model"]: e["ndif_checked"] for m in models[:5] for e in m["entries"]}
+    assert dated == {name: None if name.startswith("gemma") else "2026-12-06" for name in dated}
     assert models[5] == {
         "family": None,
         "name": "wren-7b-chat",

@@ -33,12 +33,15 @@ SMOL = "(not fetched: clarity fetch smollm2-135m-instruct)"
 @pytest.fixture
 def frame(tmp_path) -> tuple[dict[str, Any], dict[str, str]]:
     """/profiles' result on the shipped files and three profiles of yours, on a 32 GB Mac,
-    with nothing fetched (whatever this computer's caches hold); and each profile's
-    description."""
+    with nothing fetched (whatever this computer's caches hold) and no NDIF dates, so a test
+    sets the dates it reads; and each profile's description."""
     result = profiles_result(with_yours(shipped_root(tmp_path)))
     result["memory_bytes"] = GB32
     for row in result["profiles"]:
         row["fetched"] = False
+    for model in result["models"]:
+        for entry in model["entries"]:
+            entry["ndif_checked"] = None
     return result, {row["name"]: row["description"] for row in result["profiles"]}
 
 

@@ -34,17 +34,20 @@ why = "Fully open: Ai2 releases data, code, weights and checkpoints. Base, Instr
 model = "olmo-3-7b-instruct"
 checkpoint = "Instruct"
 line = "Tuned to follow instructions in a chat."
+ndif_checked = 2026-12-06
 
 [[models.entries]]
 model = "olmo-3-7b-base"
 checkpoint = "Base"
 line = "Pretrained only, not tuned for chat: it continues text."
+ndif_checked = 2026-12-06
 
 [[models.entries]]
 model = "olmo-3-7b-think"
 checkpoint = "Think"
 line = "Tuned to reason before it answers, every time."
 thinking = "always"
+ndif_checked = 2026-12-06
 
 [[models]]
 family = "llama-3.1-8b"
@@ -55,11 +58,13 @@ why = "Base and Instruct. Llama Scope SAEs cover every layer of Base. Gated."
 model = "llama-3.1-8b-instruct"
 checkpoint = "Instruct"
 line = "Tuned to follow instructions in a chat."
+ndif_checked = 2026-12-06
 
 [[models.entries]]
 model = "llama-3.1-8b-base"
 checkpoint = "Base"
 line = "Pretrained only, not tuned for chat: it continues text."
+ndif_checked = 2026-12-06
 
 [[models]]
 family = "qwen3-8b"
@@ -71,11 +76,13 @@ model = "qwen3-8b"
 checkpoint = "Instruct"
 line = "Tuned to follow instructions in a chat."
 thinking = { key = "enable_thinking", default = true }
+ndif_checked = 2026-12-06
 
 [[models.entries]]
 model = "qwen3-8b-base"
 checkpoint = "Base"
 line = "Pretrained only, not tuned for chat: it continues text."
+ndif_checked = 2026-12-06
 
 [[models]]
 family = "gpt-oss-20b"
@@ -85,6 +92,7 @@ why = "OpenAI's open-weight reasoning model. Chat only, on llama.cpp."
 [[models.entries]]
 model = "gpt-oss-20b"
 thinking = "always"
+ndif_checked = 2026-12-06
 
 [[models]]
 family = "smollm2-135m"
