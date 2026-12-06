@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,8 +108,16 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
 
 
 def is_text(value: Any) -> bool:
-    """A string with something other than spaces in it."""
-    return isinstance(value, str) and bool(value.strip())
+    """One line: a string with something other than spaces in it, and no control character
+    (`plain`)."""
+    return isinstance(value, str) and bool(value.strip()) and plain(value)
+
+
+def plain(text: str) -> bool:
+    """No line break, tab or other control character (Unicode's Cc), no format character
+    (Cf: the text-direction controls among them), and no line or paragraph separator: the
+    terminal shows most of these in ⟨U+…⟩ notation, but passes a newline and a tab."""
+    return not any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in text)
 
 
 # A thinking switch's default: what a TOML value can be that a template compares.
@@ -131,6 +140,7 @@ def entry(item: dict[str, Any], refuse: Callable[[str], ConfigError]) -> Entry:
             and isinstance(thinking["key"], str)
             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", thinking["key"])
             and isinstance(thinking["default"], DEFAULTS)
+            and (not isinstance(thinking["default"], str) or plain(thinking["default"]))
         ):
             raise refuse(
                 'thinking is "always" or { key = "TEMPLATE_KEY", default = VALUE }, where '
