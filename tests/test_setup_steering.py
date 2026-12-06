@@ -206,11 +206,12 @@ def test_a_failed_sync_stops_before_the_fetch_and_a_second_run_goes_on(steering)
 
 
 @pytest.mark.parametrize("torch_there", [False, True])
-def test_weights_too_large_for_the_gpu_are_refused_after_torch_and_before_the_fetch(
+def test_weights_too_large_for_the_gpu_are_refused_once_torch_is_there_and_before_the_fetch(
     steering, monkeypatch, torch_there
 ):
-    """The check needs torch, so it runs once torch is set up, and before 16 GB are
-    downloaded that one click would refuse to load."""
+    """The check needs torch. With torch installed already, it runs before the question,
+    which would otherwise count 16 GB that one click would refuse to load; on a fresh
+    install, it runs once torch is set up, before the download."""
     root, state = steering
     monkeypatch.setattr(steer, "torch_installed", lambda: torch_there)
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: 10_600_000_000)
@@ -225,7 +226,11 @@ def test_weights_too_large_for_the_gpu_are_refused_after_torch_and_before_the_fe
         "Mac's GPU, so Clarity won't load them."
     )
     assert fetch.names == []
-    assert says.lines[-1] == (TORCH_DONE if torch_there else "torch is installed.")
+    if torch_there:
+        assert says.asked == [] and says.lines == []
+    else:
+        assert says.asked == [question(TORCH[0] + WEIGHTS, TORCH[1] + WEIGHTS, folder(root))]
+        assert says.lines[-1] == "torch is installed."
 
 
 def test_afterwards_one_click_finds_the_official_weights(steering):
@@ -280,6 +285,15 @@ def test_plain_setup_installs_torch_after_its_models(steering, monkeypatch):
     made(root, state=state, says=says, run=run, uv=UV, fetch=fetch, models=(OFFICIAL,)).go()
     steps = [f"fetched {OFFICIAL}", INSTALLING]
     assert [line for line in says.lines if line in steps] == steps
+
+
+def test_a_failed_torch_install_leaves_the_launcher_written(steering):
+    """The chat works without torch, so the launcher is written before the torch step."""
+    root, state = steering
+    run = FakeRunner([(1, "error: made-up failure\n")])
+    with pytest.raises(ConfigError, match="Installing torch failed"):
+        made(root, state=state, run=run, uv=UV).go()
+    assert (root / "Desktop" / "Clarity.command").is_file()
 
 
 def test_the_flag_reaches_setup(official, tmp_path, monkeypatch, capsys):
