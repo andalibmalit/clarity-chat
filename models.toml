@@ -64,6 +64,23 @@ revision = "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b"
 tokenizer_repo = "meta-llama/Llama-3.1-8B"
 tokenizer_revision = "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b"
 
+[qwen3-8b]
+# Qwen3 8B, Alibaba's instruct model (Apache 2.0, not gated), with a thinking switch:
+# `enable_thinking`, which its template reads, is on unless a profile sets it false.
+route = "convert"
+repo = "Qwen/Qwen3-8B"
+revision = "b968826d9c46dd6066d109eabc6255188de91218"
+tokenizer_repo = "Qwen/Qwen3-8B"
+tokenizer_revision = "b968826d9c46dd6066d109eabc6255188de91218"
+
+[qwen3-8b-base]
+# Qwen3 8B Base, pretrained only, not tuned for chat (Apache 2.0, not gated).
+route = "convert"
+repo = "Qwen/Qwen3-8B-Base"
+revision = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
+tokenizer_repo = "Qwen/Qwen3-8B-Base"
+tokenizer_revision = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
+
 [gemma-4-e4b]
 # The first chat model `clarity setup` fetches (v0.4.2; Apache 2.0, not gated): llama.cpp's
 # ggml-org's Q4_0 file of Gemma 4 E4B, with Google's own tokenizer and chat template. Its

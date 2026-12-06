@@ -95,7 +95,7 @@ testpaths = ["tests"]
 # `pytest -m gate -s` (a first model's gate on a scratch root: tests/test_gate_e4b.py) or
 # `pytest -m setup -s` (setup's steps for real into a temporary folder; network to GitHub) or
 # `pytest -m gptoss` and `pytest -m gemma` (gpt-oss-20b, and Gemma 4 E4B with thinking on).
-addopts = "-m 'not live and not olmo and not llama and not hf and not measure and not embed and not browser and not gate and not setup and not gptoss and not gemma'"
+addopts = "-m 'not live and not olmo and not llama and not hf and not measure and not embed and not browser and not gate and not setup and not gptoss and not gemma and not qwen'"
 markers = [
     "live: needs the built llama-server and the fetched SmolLM2 model",
     "gpu: a live test that needs the model on a GPU; CI's CPU job deselects it",
@@ -109,4 +109,5 @@ markers = [
     "setup: clarity setup's steps for real, into a temporary folder; needs network to GitHub",
     "gptoss: needs the fetched gpt-oss-20b",
     "gemma: needs setup's gemma-4-e4b, for its thinking profile",
+    "qwen: needs the fetched Qwen3 8B models, and the hf extra for Transformers",
 ]

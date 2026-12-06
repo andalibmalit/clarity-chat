@@ -313,7 +313,7 @@ def test_check_returns_the_blocks_to_steer(tmp_path):
 @pytest.mark.parametrize(
     ("config", "kwargs", "layers", "message"),
     [
-        ({"model_type": "qwen3"}, {}, None, "hasn't been checked on model type 'qwen3'"),
+        ({"model_type": "apertus"}, {}, None, "hasn't been checked on model type 'apertus'"),
         ({}, {"model_hint": "olmo3"}, None, "was made for model type 'olmo3', not 'llama'"),
         ({}, {"width": 16}, None, "has width 16; this model's hidden size is 32"),
         ({}, {}, [0], "Block 0 can't be steered: llama.cpp's control-vector loader"),
@@ -326,7 +326,7 @@ def test_check_returns_the_blocks_to_steer(tmp_path):
         ({}, {}, [True], "layers must be a list"),
         ({}, {}, [1.0], "layers must be a list"),
         # The order: the model type first, and the block range before the file's blocks.
-        ({"model_type": "qwen3"}, {"width": 16}, [0], "model type 'qwen3'"),
+        ({"model_type": "apertus"}, {"width": 16}, [0], "model type 'apertus'"),
         ({}, {}, [2, 0], "Block 0 can't be steered"),
     ],
 )
@@ -757,10 +757,10 @@ def test_a_model_type_steering_hasnt_been_checked_on_is_refused(session):
 
     config = session.root / "models" / "tiny-hf" / "config.json"
     config.write_text(
-        json.dumps({"model_type": "qwen3", "hidden_size": 8, "num_hidden_layers": 4}),
+        json.dumps({"model_type": "apertus", "hidden_size": 8, "num_hidden_layers": 4}),
         encoding="utf-8",
     )
-    with pytest.raises(ConfigError, match="model type 'qwen3'"):
+    with pytest.raises(ConfigError, match="model type 'apertus'"):
         session.prepare(steered(session.root))
 
 

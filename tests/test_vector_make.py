@@ -400,8 +400,8 @@ def test_a_model_type_steering_hasnt_been_checked_on_is_refused_before_the_model
     root, chat_tokenizer
 ):
     """Make reads the profile unsteered, so the type check steering does on a pinned
-    vector never ran; a Qwen3 profile made a vector every chat would refuse."""
-    config = {"model_type": "qwen3", "hidden_size": 8, "num_hidden_layers": 4}
+    vector never ran; an Apertus profile made a vector every chat would refuse."""
+    config = {"model_type": "apertus", "hidden_size": 8, "num_hidden_layers": 4}
     session = unstarted(root, chat_tokenizer, config)
     profile(root, extra="ctx_size = 256")
     outcome = None
@@ -410,8 +410,8 @@ def test_a_model_type_steering_hasnt_been_checked_on_is_refused_before_the_model
     except (ConfigError, Started) as e:
         outcome = e
     assert str(outcome) == (
-        "Steering hasn't been checked on model type 'qwen3'; it runs on llama, olmo3 and "
-        "gemma4. Ask for it to be added."
+        "Steering hasn't been checked on model type 'apertus'; it runs on llama, olmo3, "
+        "gemma4 and qwen3. Ask for it to be added."
     ), f"not refused: {outcome!r}"
     assert not (root / "local" / "vectors").exists()
 

@@ -1,0 +1,22 @@
+# Qwen3 8B Base (pretrained only, no chat tuning) continuing a plain document, as
+# llama-3.1-8b-base does. No chat template runs. Its generation_config.json has no sampling
+# values, so the profile writes the Instruct model's for thinking off.
+description = "Plain text, no chat format: the base model, not tuned for chat, continues a written conversation, with the Instruct model's settings for thinking off"
+backend = "transformers"
+model = "qwen3-8b-base"
+device = "mps"
+mode = "text"
+header = { file = "../prompts/header.txt" }
+user_name = "User"
+assistant_name = "Assistant"
+
+[settings]
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+repeat_penalty = 1.0
+max_tokens = 1024
+seed = 42
+# The order Transformers applies them in, so no call is flagged for an order it can't apply.
+samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]

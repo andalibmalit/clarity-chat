@@ -1,0 +1,18 @@
+# qwen3-8b-base on llama.cpp: the same document and values, in llama.cpp's usual sampler
+# order (defaults.toml's).
+description = "Plain text, no chat format: the base model, not tuned for chat, continues a written conversation, with the Instruct model's settings for thinking off"
+backend = "llama.cpp"
+model = "qwen3-8b-base"
+mode = "text"
+header = { file = "../prompts/header.txt" }
+user_name = "User"
+assistant_name = "Assistant"
+
+[settings]
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+min_p = 0.0
+repeat_penalty = 1.0
+max_tokens = 1024
+seed = 42

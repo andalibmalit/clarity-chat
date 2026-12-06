@@ -103,3 +103,21 @@ def test_the_qwen_tier_is_a_marker_and_off_by_default():
     options = options["pytest"]["ini_options"]
     assert "qwen" in {line.split(":")[0] for line in options["markers"]}
     assert "not qwen" in options["addopts"]
+
+
+def test_the_template_leaves_an_earlier_reply_s_reasoning_out():
+    """An earlier reply's reasoning, passed as reasoning_content, isn't in the next prompt;
+    its answer is."""
+    from transformers.utils.chat_template_utils import _compile_jinja_template
+
+    template = (FIXTURES / "qwen3-8b" / "chat_template.jinja").read_text(encoding="utf-8")
+    messages = [
+        {"role": "user", "content": "Name a river."},
+        {"role": "assistant", "content": "The Nile.", "reasoning_content": "Pick a long one."},
+        {"role": "user", "content": "Another?"},
+    ]
+    text = _compile_jinja_template(template).render(
+        messages=messages, add_generation_prompt=True, enable_thinking=False
+    )
+    assert "<|im_start|>assistant\nThe Nile.<|im_end|>" in text
+    assert "Pick a long one." not in text

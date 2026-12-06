@@ -1,0 +1,152 @@
+"""Qwen3 8B and Qwen3 8B Base on both backends (opt-in: `uv run pytest -m qwen -v -s`).
+
+Needs both models fetched (`clarity fetch qwen3-8b`, `clarity fetch qwen3-8b-base`), the
+built llama-server, and the `hf` extra for the Transformers tests. Each model is about 16 GB
+and only one is loaded at a time: check that no other model is loaded and that about 20 GB is
+free first. With -s each test prints the memory the model took.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from clarity_chat.session import Session
+from tests.test_hf import checks_ok, make_and_steer, steered
+from tests.test_live import steering_project
+from tests.test_llama import copy, need
+from tests.thinking_live import memory
+
+pytestmark = pytest.mark.qwen
+
+REPO = Path(__file__).resolve().parents[1]
+INSTRUCT, BASE = "qwen3-8b", "qwen3-8b-base"
+THINK, END_THINK = 151667, 151668  # <think> and </think>, one token each in Qwen3's vocabulary
+MESSAGE = "Describe a quiet harbour in two sentences."  # made-up, like every message here
+PROFILES = {  # each model's Transformers profile and its llama.cpp twin
+    INSTRUCT: ("qwen3-8b", "qwen3-8b-llamacpp"),
+    BASE: ("qwen3-8b-base", "qwen3-8b-base-llamacpp"),
+}
+
+
+def printed(session: Session, capsys) -> None:
+    """The memory the running model took: the start record's figures on llama.cpp, MPS's
+    allocation on Transformers."""
+    lines = []
+    backend = session.backend
+    if backend is not None and backend.name == "transformers":
+        import torch
+
+        gb = 1e9
+        lines.append(
+            f"MPS: {torch.mps.current_allocated_memory() / gb:.2f} GB allocated, "
+            f"{torch.mps.driver_allocated_memory() / gb:.2f} GB by the driver"
+        )
+    elif session.conversation is not None and session.conversation.started_server:
+        lines += memory(session.conversation.started_server)
+    with capsys.disabled():
+        print("\n" + "\n".join(lines))
+
+
+@pytest.mark.parametrize("model", [INSTRUCT, BASE])
+def test_both_backends_get_the_same_prompt_ids_and_every_check_passes(tmp_path, capsys, model):
+    """Each model's two profiles send the same message: the same prompt IDs on both backends,
+    and every check passes, the echo check included. On Instruct, thinking off ends the
+    prompt with <think>, newlines, </think> and newlines, and the reply holds no think
+    block."""
+    need(model)
+    need(model, "transformers")
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    records = {}
+    try:
+        for name in PROFILES[model]:
+            backend = "transformers" if name == PROFILES[model][0] else "llama.cpp"
+            session.new_conversation(copy(tmp_path, name, backend, max_tokens="64"))
+            records[backend] = session.say(MESSAGE).record
+            checks_ok(records[backend])
+            printed(session, capsys)
+    finally:
+        session.close()
+    llama, hf = records["llama.cpp"], records["transformers"]
+    assert llama["prompt_ids"] == hf["prompt_ids"]
+    if model == INSTRUCT:
+        ids = llama["prompt_ids"]
+        assert llama["prompt_text"].endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
+        opened = len(ids) - 1 - ids[::-1].index(THINK)
+        closed = ids.index(END_THINK, opened)
+        assert opened < closed - 1 < len(ids) - 2, ids[opened:]  # newlines between and after
+        for record in records.values():
+            assert THINK not in record["output_ids"] and END_THINK not in record["output_ids"]
+            assert "<think>" not in record["output_text"]
+
+
+def test_qwen3_on_transformers_repeats_and_replays(tmp_path, capsys):
+    """The thinking-off profile on MPS: the same seed gives the same reply, and a replay
+    after a reload is Identical."""
+    need(INSTRUCT, "transformers")
+    session = Session(REPO, logs_dir=tmp_path / "chat")
+    try:
+        records = []
+        for _ in range(2):
+            session.new_conversation(copy(tmp_path, "qwen3-8b", "transformers", max_tokens="64"))
+            records.append(session.say(MESSAGE).record)
+        printed(session, capsys)
+        assert session.conversation is not None
+        log = session.conversation.log.path
+    finally:
+        session.close()
+    first, second = records
+    checks_ok(first)
+    assert first["settings"]["seed"]["value"] == 42
+    assert second["output_ids"] == first["output_ids"]
+    other = Session(REPO, logs_dir=tmp_path / "replay")
+    try:
+        replayed = other.replay(log, second["call_id"])
+    finally:
+        other.close()
+    assert replayed["identical"], replayed
+
+
+def test_a_vector_made_on_transformers_steers_both_backends(tmp_path, capsys):
+    """tests/test_hf.py's make on Qwen3 8B, then its snippet (the middle block, scale 1.0)
+    on the llama.cpp twin: the steering checks pass, the reply differs from scale 0 at the
+    same seed, and the steered call replays Identical after its server has stopped."""
+    need(INSTRUCT, "transformers")
+    need(INSTRUCT)
+    root = steering_project(tmp_path)
+    record = make_and_steer(root, tmp_path, capsys, "qwen3-8b", MESSAGE, max_tokens="48")
+    assert record["vector"]["model_hint"] == "qwen3"
+    middle = (len(record["vector"]["blocks"]) + 1) // 2
+    folder = tmp_path / "llamacpp"
+    folder.mkdir()
+    vector = record["vector"]
+    name = steered(
+        folder, "qwen3-8b-llamacpp", vector["file"], vector["sha256"], "1.0",
+        backend="llama.cpp", max_tokens="48",
+    )  # fmt: skip
+    path = Path(name)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + f"layers = [{middle}]\n", encoding="utf-8")
+    session = Session(root, logs_dir=tmp_path / "steer")
+    try:
+        session.new_conversation(name)
+        steered_record = session.say(MESSAGE).record
+        printed(session, capsys)
+        checks_ok(steered_record)
+        assert steered_record["checks"]["steering_start"]["ok"]
+        assert steered_record["request"]["steering"]["layers"] == [middle]
+        assert session.conversation is not None
+        log = session.conversation.log.path
+        session.new_conversation(name)
+        session.set_setting("steering_scale", "0")
+        plain = session.say(MESSAGE).record
+    finally:
+        session.close()
+    assert steered_record["output_ids"] != plain["output_ids"]
+    other = Session(root, logs_dir=tmp_path / "replay")
+    try:
+        replayed = other.replay(log, steered_record["call_id"])
+    finally:
+        other.close()
+    assert replayed["identical"], replayed

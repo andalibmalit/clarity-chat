@@ -57,6 +57,7 @@ MODEL_TYPES = {
     "llama": ModelType(("model", "layers"), None, "llama"),
     "olmo3": ModelType(("model", "layers"), None, "olmo2"),
     "gemma4": ModelType(("model", "language_model", "layers"), "text_config", "gemma4"),
+    "qwen3": ModelType(("model", "layers"), None, "qwen3"),
 }
 
 # GGUF value types with a fixed size; 8 is a string and 9 an array.

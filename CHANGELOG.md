@@ -9,6 +9,7 @@ Two headings are Clarity's own, used when they apply:
 ## [Unreleased]
 
 ### Added
+- Qwen3 8B and Qwen3 8B Base, on Transformers and on llama.cpp, with thinking off. Steering runs on them.
 - `models.lock` records the size of each model's official weight files, so Clarity can say what a Transformers profile loads before you fetch it.
 
 ### Changed

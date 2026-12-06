@@ -114,7 +114,7 @@ def test_an_architecture_steering_hasnt_been_checked_on_is_refused(session):
     model_like(session.root, arch="qwen2")
     assert refusal(session, steered(session.root, backend="llama.cpp")) == (
         "Steering hasn't been checked on llama.cpp architecture 'qwen2'; it runs on llama, "
-        "olmo2 and gemma4. Ask for it to be added."
+        "olmo2, gemma4 and qwen3. Ask for it to be added."
     )
 
 
