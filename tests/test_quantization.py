@@ -151,8 +151,9 @@ def test_a_quantized_model_is_flagged_where_a_profile_is_chosen(client):
     heading, line = fragment.index(">tiny · quantized (Q4_0)<"), fragment.index(f">{LINE}<")
     assert heading < line < fragment.index('data-profile="chat"')
     assert 'aria-label="tiny · quantized (Q4_0). ' + LINE + '"' in fragment
-    text = format_profiles({"profiles": [row], "not_checked": "Not checked."})
-    assert text.splitlines()[:2] == ["  text  tiny · quantized (Q4_0) on llama.cpp", f"    {LINE}"]
+    text = format_profiles(command(c, "profiles").json()["result"])
+    shared = "  All of these: llama.cpp, Q4_0, quantized, unless a line says otherwise"
+    assert shared in text.splitlines() and LINE not in text  # the weights say it
 
 
 def test_a_model_as_released_says_so_and_no_more(client):
@@ -162,9 +163,9 @@ def test_a_model_as_released_says_so_and_no_more(client):
     assert (row.get("quantization"), row.get("as_released")) == ("MXFP4", True)
     assert ">tiny · MXFP4, as released<" in fragment
     assert LINE not in fragment
-    text = format_profiles({"profiles": [row], "not_checked": "Not checked."})
-    assert text.splitlines()[0] == "  text  tiny · MXFP4, as released on llama.cpp"
-    assert LINE not in text
+    text = format_profiles(command(c, "profiles").json()["result"])
+    shared = "  All of these: llama.cpp, MXFP4, as released, unless a line says otherwise"
+    assert shared in text.splitlines() and LINE not in text
 
 
 def test_a_model_without_the_keys_shows_no_flag(client):

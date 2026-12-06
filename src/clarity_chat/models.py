@@ -338,6 +338,10 @@ def order_rows(rows: list[dict[str, Any]], shortlist: list[Shortlisted]) -> list
     return sorted(loaded, key=key) + [row for row in rows if row["error"] is not None]
 
 
+def larger_than_memory(size_bytes: int | None, memory: int | None) -> bool:
+    return False
+
+
 def memory_bytes() -> int | None:
     """This computer's physical memory in bytes; None where os.sysconf can't say (Windows)."""
     if sys.platform == "win32":  # Windows has no os.sysconf
