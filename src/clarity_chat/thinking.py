@@ -118,7 +118,8 @@ def open_block(call: dict[str, Any]) -> bool | None:
 
 def is_spans(spans: Any) -> bool:
     """A list of message spans as Clarity writes them, as far as `open_block` reads them:
-    each a table whose `chars` are two whole numbers, in order, from 0."""
+    each a table whose `chars` are two whole numbers, from 0 up, the first no more than
+    the second."""
     return isinstance(spans, list) and all(
         isinstance(span, dict)
         and isinstance(chars := span.get("chars"), list)
@@ -486,13 +487,14 @@ class TagStream:
 
 def covers(spans: list[dict[str, Any]], n: int) -> bool:
     """Whether the spans' `tokens` run forwards, each from where the last ended, from 0 to
-    `n`, as `split` writes them: so each ID is in one span, in order."""
+    `n`, as `split` writes them: so each ID is in one span, in order. A reply with no IDs
+    has no spans."""
     at = 0
     for start, end in (span["tokens"] for span in spans):
         if start != at or end < start:
             return False
         at = end
-    return bool(spans) and at == n
+    return at == n
 
 
 def spans(labels: list[str]) -> list[dict[str, Any]]:
