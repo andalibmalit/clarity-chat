@@ -793,7 +793,20 @@ def test_resume_reads_a_log_whose_spans_share_tokens(fetched_root, tokenizers):
     assert (replies[0]["text"], replies[0].get("reasoning")) == ("{1}", "Made-up musing.")
 
 
-def test_resume_refuses_a_think_tags_span_clarity_doesn_t_write(fetched_root, tokenizers):
+CRAFTED = {  # a change to a logged call's output spans that Clarity never writes
+    "an unknown kind": lambda spans: spans[0].update(kind="thought"),
+    "a range backwards": lambda spans: spans[1].update(tokens=[9, -100000]),
+    "a range past the reply": lambda spans: spans[-1].update(
+        tokens=[spans[-1]["tokens"][0], spans[-1]["tokens"][1] + 1]
+    ),
+    "a gap": lambda spans: spans[1].update(
+        tokens=[spans[1]["tokens"][0] + 1, spans[1]["tokens"][1]]
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(CRAFTED))
+def test_resume_refuses_a_think_tags_span_clarity_doesn_t_write(fetched_root, tokenizers, case):
     session, _ = run(fetched_root, tokenizers("single"), [QWEN])
     session.say("Hello")
     assert session.conversation is not None
@@ -801,7 +814,7 @@ def test_resume_refuses_a_think_tags_span_clarity_doesn_t_write(fetched_root, to
 
     def crafted(row: dict[str, Any]) -> None:
         if row.get("type") == "call" and "output_spans" in row:
-            row["output_spans"][0]["kind"] = "thought"
+            CRAFTED[case](row["output_spans"])
 
     rewrite(log, crafted)
     assert records(session, "call")[-1].get("thinking_format") == "think_tags"

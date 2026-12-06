@@ -298,6 +298,11 @@ def test_token_ids_are_drawn_by_span_only_when_the_spans_cover_every_id_in_order
         [{"kind": "answer", "tokens": [0, 2]}],  # one short
         [{"kind": "marker", "tokens": [0, 2]}, {"kind": "answer", "tokens": [1, 3]}],  # overlap
         [{"kind": "marker", "tokens": [1, 3]}],  # not from the start
+        [  # backwards: the ends meet, but 8 would show twice
+            {"kind": "marker", "tokens": [0, 2]},
+            {"kind": "other", "tokens": [2, 1]},
+            {"kind": "answer", "tokens": [1, 3]},
+        ],
         {"unavailable": "made-up reason"},
         [],
     ):
