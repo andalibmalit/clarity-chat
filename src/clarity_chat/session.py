@@ -700,10 +700,11 @@ class Session:
         return tokenizer, tokenizer
 
     def profile_for(
-        self, profile_name: str, logged: dict[str, Any] | None = None
+        self, profile_name: str, logged: dict[str, Any] | None = None, loads: bool = True
     ) -> tuple[Profile, ModelEntry, dict[str, Any]]:
         """A profile with its settings resolved, its model entry and lock entry: what a new
-        chat's numbers need, short of the weights."""
+        chat's numbers need, short of the weights. `loads=False` (`document try`, which runs
+        no model) skips the memory check a start makes."""
         profile = load_profile(self.root, profile_name, self.defaults, logged)
         if profile.model not in self.models:
             raise ConfigError(
@@ -719,7 +720,7 @@ class Session:
             raise ConfigError(f"Profile {profile.name}: {why}")  # as /profiles says it
         from clarity_chat.steer import memory_refusal_for
 
-        if refusal := memory_refusal_for(self.root, profile):
+        if loads and (refusal := memory_refusal_for(self.root, profile)):
             raise ConfigError(refusal)  # before "not fetched": nobody fetches to be refused
         entry = lock_entry(self.root, model)
         if profile.use_recommended:
@@ -1309,7 +1310,7 @@ class Session:
             checked_library_name(name)
         if named_twice(names) is not None:
             raise ConfigError("Name each document once.")
-        profile, model, _ = self.profile_for(profile_name)
+        profile, model, _ = self.profile_for(profile_name, loads=False)
         if profile.mode != "chat":  # no search in text mode, as /search says it
             raise ConfigError(SENTENCES["text_mode_search"].format(profile=profile.name))
         search = search_bases(profile)  # a new chat's values, not this chat's /set ones
