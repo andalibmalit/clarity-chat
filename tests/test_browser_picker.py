@@ -527,6 +527,24 @@ def test_escape_while_the_picker_waits_cancels_the_open(clarity, page):  # noqa:
     assert focused(page) == "tiny"  # the chat's model, the picker's usual row
 
 
+def test_an_earlier_read_s_return_leaves_a_later_open_waiting(clarity, page):  # noqa: F811
+    """A slow open shows, is closed, and the picker is opened again. When the first open's read
+    returns, the second open still waits for its own: a press on the button then starts no
+    third read."""
+    held = paused_open(clarity, page, keyboard=True)
+    page.clock.run_for(350)
+    assert page.is_visible("#picker-menu") and busy(page)
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    page.keyboard.press("Enter")
+    assert until(page, lambda: len(held) == 2)
+    held[0].continue_()
+    page.wait_for_timeout(500)  # the first read's return lands
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(500)  # shows nothing happens: no third read
+    assert len(held) == 2
+
+
 def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
     """On the page's own clock: 250 ms into a held read the picker is still shut and says
     nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
