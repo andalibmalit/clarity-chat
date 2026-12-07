@@ -355,25 +355,69 @@ SAID = """() => [...document.querySelectorAll(
 )].map((el) => el.textContent.trim()).filter(Boolean)"""
 
 
-def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read(clarity, page):  # noqa: F811
-    """The open reads /profiles again, and the first read in a chat can take a second (it
-    imports torch to read Metal's limit): the dialog opens at once, busy, and fills then.
-    Closed while it reads, it stays closed."""
+def busy(page) -> bool:
+    """Whether the picker, or a screen of it, is marked busy."""
+    return page.evaluate(
+        "!!document.querySelector('#picker-menu[aria-busy], #picker-menu [aria-busy]')"
+    )
+
+
+def open_slow(page, held: list) -> None:
+    """Open the picker with its read held: it shows once the read passes 300 ms."""
+    reads = len(held)
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == reads + 1 and page.is_visible("#picker-menu"))
+
+
+# Each element focus moves to, and whether the picker was ever marked busy.
+WATCH = """() => {
+  window.moves = [];
+  window.everBusy = false;
+  document.addEventListener("focusin", (e) => {
+    const t = e.target;
+    window.moves.push(t.id || t.dataset.profile || t.dataset.model || t.tagName);
+  });
+  new MutationObserver(() => {
+    const busy = "#picker-menu[aria-busy], #picker-menu [aria-busy]";
+    if (document.querySelector(busy)) window.everBusy = true;
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
+}"""
+
+
+def test_in_a_chat_a_fast_read_opens_the_picker_filled_with_one_focus_move(clarity, page):  # noqa: F811
+    """The open reads the profiles again. A read back within 300 ms (the usual) opens the
+    picker filled: focus moves once, from the button to the chat's model, and the picker is
+    never busy."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    page.click("[data-profile=text]")
+    page.wait_for_selector("#thread .intro")
+    page.evaluate(WATCH)
+    page.click("#picker-button")
+    page.wait_for_selector("#picker-menu:not([hidden])")
+    assert until(page, lambda: focused(page) == "tiny")
+    moves = [m for m in page.evaluate("window.moves") if m != "picker-button"]
+    assert moves == ["tiny"]
+    assert page.evaluate("window.everBusy") is False and page.evaluate(SAID) == []
+
+
+def test_in_a_chat_a_slow_read_opens_the_picker_busy_and_fills_it(clarity, page):  # noqa: F811
+    """A read that passes 300 ms opens the picker busy, with focus on the dialog, and fills
+    it when the read returns. Closed while it reads, it stays closed."""
     held = held_in_a_chat(clarity, page)
 
     page.click("#picker-button")
-    assert until(page, lambda: page.is_visible("#picker-menu"))
     assert until(page, lambda: len(held) == 1)
-    assert page.get_attribute("#picker-menu", "aria-busy") == "true"
-    assert focused(page) == "picker-menu"
+    assert until(page, lambda: page.is_visible("#picker-menu"))
+    assert busy(page) and focused(page) == "picker-menu"
     held[0].continue_()
-    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert until(page, lambda: not busy(page))
     assert page.is_visible("#picker-menu") and focused(page) == "tiny"  # the chat's model
 
     page.keyboard.press("Escape")
     assert page.is_hidden("#picker-menu")
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 2)
+    open_slow(page, held)
     page.keyboard.press("Escape")  # while it reads
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
     held[1].continue_()
@@ -388,26 +432,23 @@ def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page
     meanwhile is answered once the rows can take it, as from the dialog: ArrowDown reaches the
     first row. Any other key leaves the focus on the dialog."""
     held = held_in_a_chat(clarity, page)
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 1)
-    assert until(page, lambda: page.evaluate(SAID) == ["Reading the profiles…"])
+    open_slow(page, held)
+    assert page.evaluate(SAID) == ["Reading the profiles…"]
     held[0].continue_()
-    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert until(page, lambda: not busy(page))
     assert page.evaluate(SAID) == [] and focused(page) == "tiny"
 
     page.keyboard.press("Escape")
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 2)
+    open_slow(page, held)
     page.keyboard.press("ArrowDown")  # while it reads: the rows can't take it yet
     held[1].continue_()
-    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert until(page, lambda: not busy(page))
     assert page.is_visible("#picker-menu") and focused(page) == "other"  # the first row
     assert page.evaluate(SAID) == []
 
     page.keyboard.press("Escape")
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 3)
+    open_slow(page, held)
     page.keyboard.press("x")  # a key the picker doesn't answer
     held[2].continue_()
-    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert until(page, lambda: not busy(page))
     assert page.is_visible("#picker-menu") and focused(page) == "picker-menu"
