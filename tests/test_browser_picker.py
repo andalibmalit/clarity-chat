@@ -430,6 +430,25 @@ def test_in_a_chat_a_slow_read_opens_the_picker_busy_and_fills_it(clarity, page)
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
 
+def test_a_slow_read_that_finds_the_picker_waiting_shuts_it_with_focus_on_its_button(
+    clarity,  # noqa: F811
+    page,
+):
+    """If the picker can't be used by the time a slow read returns (a start or a reply began
+    meanwhile, in another tab, say), it shuts, and focus goes to its button rather than being
+    lost with the dialog the new list replaced."""
+    held = held_in_a_chat(clarity, page)
+    open_slow(page, held)
+    assert focused(page) == "picker-menu"
+    answer = held[0].fetch()
+    button = 'id="picker-button"'
+    waits = answer.text().replace(button, f'{button} aria-disabled="true"', 1)
+    assert waits != answer.text()
+    held[0].fulfill(response=answer, body=waits)
+    assert until(page, lambda: page.get_attribute("#picker-button", "aria-disabled") == "true")
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+
+
 def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
     """On the page's own clock: 250 ms into a held read the picker is still shut and says
     nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
