@@ -205,6 +205,28 @@ def test_arrow_up_from_the_first_row_reaches_the_filter_box(clarity, page, fetch
     assert focused(page) == "tiny"
 
 
+def test_a_profile_that_doesnt_load_is_text_and_its_screen_focuses_the_way_back(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    """Its row says the error; a press could only say it again, so the row isn't a button,
+    and the focus goes to "All models", not to nowhere."""
+    (fetched_root / "profiles" / "old-draft.toml").write_text('model = "gone"\n', "utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    assert shown_screen(page) == "pk-broken"
+    back = "document.activeElement.matches('#pk-broken .pk-back')"
+    assert page.evaluate(back)
+    assert page.text_content("#pk-broken .pk-bad .pname") == "old-draft"
+    page.click("#pk-broken .pk-bad")
+    assert page.is_visible("#picker-menu") and shown_screen(page) == "pk-broken"
+    page.keyboard.press("Escape")
+    assert shown_screen(page) == "pk-models"
+
+
 def test_the_filter_hides_a_checkpoint_heading_with_none_of_its_rows_left(
     clarity,  # noqa: F811
     page,

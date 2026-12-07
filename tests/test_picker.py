@@ -469,7 +469,10 @@ def test_profiles_that_dont_load_have_their_own_screen(frame):
     models = screen(fragment, "pk-models")
     assert "Profiles that don't load (1)" in models and 'data-screen="pk-broken"' in models
     broken = screen(fragment, "pk-broken")
-    assert 'data-profile="old-draft"' in broken
+    # Plain text, not a button: a press could only say the same error again.
+    rows = broken.split('<div class="pk-list">')[1]
+    assert "<button" not in rows and "data-profile" not in rows
+    assert '<div class="pk-bad">' in rows and '<span class="pname">old-draft</span>' in rows
     assert "model 'wren-6b' isn't in models.toml" in html.unescape(broken)
 
 
