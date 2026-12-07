@@ -461,18 +461,22 @@ def test_a_slow_read_that_finds_the_picker_waiting_shuts_it_with_focus_on_its_bu
     page,
 ):
     """If the picker can't be used by the time a slow read returns (a start or a reply began
-    meanwhile, in another tab, say), it shuts, and focus goes to its button rather than being
-    lost with the dialog the new list replaced."""
+    meanwhile, in another tab, say), it shuts and says why, and focus goes to its button rather
+    than being lost with the dialog the new list replaced."""
     held = held_in_a_chat(clarity, page)
     open_slow(page, held)
     assert focused(page) == "picker-menu"
     answer = held[0].fetch()
     button = 'id="picker-button"'
-    waits = answer.text().replace(button, f'{button} aria-disabled="true"', 1)
+    waits = answer.text().replace(
+        button, f'{button} aria-disabled="true" aria-describedby="picker-waits"', 1
+    )
+    waits = waits.replace("</button>", '</button><span class="vh" id="picker-waits">Why.</span>', 1)
     assert waits != answer.text()
     held[0].fulfill(response=answer, body=waits)
     assert until(page, lambda: page.get_attribute("#picker-button", "aria-disabled") == "true")
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    assert page.get_attribute("#picker-waits", "class") == ""
 
 
 def test_a_fast_read_that_finds_the_picker_waiting_says_why_and_keeps_the_focus(
