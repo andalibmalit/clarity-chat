@@ -862,7 +862,6 @@ async function openPicker(which = "first") {
     // Read here, not before the wait: a redraw meanwhile replaces the button and the dialog.
     const button = $("picker-button");
     menu = $("picker-menu");
-    if (read !== pickerRead) return; // a later open waits now: its guard stays
     pickerWaiting = false;
     if (button.getAttribute("aria-disabled") === "true") return;
     shown = true;
@@ -881,11 +880,11 @@ async function openPicker(which = "first") {
   else pickerBusy(menu, false);
   if ($("picker-button").getAttribute("aria-disabled") === "true") {
     // It waits now (a start or a reply began meanwhile): it says why, as a press on a button
-    // that waits does. The dialog that held the focus shuts, or the button that held it was
-    // replaced by the new list, so the focus goes to the button.
+    // that waits does, and shuts if it was shown.
     $("picker-waits")?.classList.remove("vh");
     if (shown) hideMenu(false);
-    if (shown || document.activeElement === document.body) $("picker-button").focus();
+    // The new list replaced whatever held the focus, the dialog or the button.
+    if (document.activeElement === document.body) $("picker-button").focus();
     return;
   }
   showMenu($("picker-button"), which, !pressed.length);
