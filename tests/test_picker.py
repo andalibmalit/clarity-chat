@@ -1,5 +1,5 @@
-"""The picker's two screens, drawn from /profiles on the shipped files: screen 1's models
-with their sizes and the mark, and each model's profiles on screen 2, with the filter box,
+"""The picker's two screens, drawn from /profiles on the shipped files: the model list, with
+the models' sizes and the mark, and a model's screen, its profiles, with the filter box,
 the fetch notice and the profiles that don't load. The page's keys and focus are in
 tests/test_browser_picker.py."""
 
@@ -80,10 +80,10 @@ def rows_of(model):
     return [r for g in model["groups"] for r in g["rows"]]
 
 
-# --- screen 1
+# --- the model list
 
 
-def test_screen_one_lists_the_models_in_order_with_their_sizes(frame):
+def test_the_model_list_gives_the_models_in_order_with_their_sizes(frame):
     screens = web.picker_screens(frame)
     found = [
         (s["heading"], [(m["name"], m["size"]) for m in s["models"]]) for s in screens["sections"]
@@ -120,7 +120,8 @@ def test_screen_one_lists_the_models_in_order_with_their_sizes(frame):
 def test_a_model_is_marked_only_when_every_profile_is(frame):
     frame["memory_bytes"] = GB8
     found = {key: m["marked"] for key, m in models_of(frame).items()}
-    # Gemma's Q4_0 profiles fit in 8 GB, so the model isn't marked; its official ones are.
+    # Against GB8, an 8 GB Mac's memory (8.6 GB): Gemma's Q4_0 profiles (4.6 GB) fit, so the
+    # model isn't marked, though its official ones (16.0 GB) are.
     assert found == {
         "gemma-4-e4b": False,
         "olmo-3-7b": True,
@@ -178,7 +179,7 @@ def test_the_memory_line_says_when_torch_won_t_import(frame):
     }
 
 
-def test_screen_one_counts_profiles_and_yours(frame):
+def test_the_model_list_counts_profiles_and_yours(frame):
     assert model(frame, "olmo-3-7b")["count"] == "11 profiles, 1 of them yours"
     assert model(frame, "gemma-4-e4b")["count"] == "4 profiles"
     assert model(frame, "gpt-oss-20b")["count"] == "1 profile"
@@ -189,7 +190,7 @@ def test_screen_one_counts_profiles_and_yours(frame):
     assert "yours" not in screen(menu(frame), "pk-models").split("Your models")[1]
 
 
-def test_a_model_with_one_profile_starts_it_from_screen_one(frame):
+def test_a_model_with_one_profile_starts_it_from_the_model_list(frame):
     fragment = screen(menu(frame), "pk-models")
     button = find(r'<button [^>]*data-model="gpt-oss-20b"[^>]*>.*?</button>', fragment, 0)
     assert 'data-profile="gpt-oss-20b"' in button and "data-screen" not in button
@@ -201,7 +202,7 @@ def test_a_model_with_one_profile_starts_it_from_screen_one(frame):
         + " · on NDIF, checked 2026-12-06 · 13.8 GB"
     )
     assert "runs on" not in fragment
-    assert 'id="pk-m4"' not in menu(frame)  # no screen 2 for it
+    assert 'id="pk-m4"' not in menu(frame)  # no screen of its own
 
 
 def test_a_one_profile_row_shows_every_value_as_profiles_does(frame):
@@ -231,16 +232,16 @@ def test_a_model_with_nothing_fetched_is_greyed_and_says_so_once(frame):
     gemma = find(r'<button [^>]*data-model="gemma-4-e4b"[^>]*>', models, 0)
     assert 'class="mi pk-model nf"' in smol and " nf" not in gemma
     assert models.count("<b>not on this computer yet</b>") == 2
-    # Screen 2 says it in the notice, not on every row.
+    # The model's screen says it in the notice, not on every row.
     test_model = screen(fragment, "pk-m6")
     assert "not on this computer yet" not in test_model
     assert "isn&#39;t on this computer yet" in test_model
 
 
-# --- screen 2
+# --- a model's screen
 
 
-def test_screen_two_says_shared_values_once_without_a_caveat(frame):
+def test_a_model_s_screen_says_shared_values_once_without_a_caveat(frame):
     assert model(frame, "gemma-4-e4b")["shared"] == "All of these: Instruct, chat."
     assert (
         model(frame, "smollm2-135m")["shared"]
@@ -252,7 +253,7 @@ def test_screen_two_says_shared_values_once_without_a_caveat(frame):
     assert '<p class="pk-common">All of these: Instruct, chat.</p>' in screen(fragment, "pk-m0")
 
 
-def test_screen_two_groups_profiles_by_checkpoint_then_yours(frame):
+def test_a_model_s_screen_groups_profiles_by_checkpoint_then_yours(frame):
     olmo = model(frame, "olmo-3-7b")
     found = [(g["heading"], g["ndif"], [r["name"] for r in g["rows"]]) for g in olmo["groups"]]
     checked = "2026-12-06"
@@ -361,7 +362,7 @@ def test_the_notice_says_first_when_every_profile_is_marked(frame):
         "Every profile here is larger than this computer's memory, so it may not start even "
         "once fetched."
     )
-    assert found["gemma-4-e4b"]["notice"]["lead"] is None  # its Q4_0 profiles fit
+    assert found["gemma-4-e4b"]["notice"]["lead"] is None  # its Q4_0 profiles (4.6 GB) fit
     frame["gpu_limit_bytes"] = GPU
     assert model(frame, "qwen3-8b")["notice"]["lead"] == (
         "Every profile here is larger than Metal's recommended maximum for this Mac's GPU, "

@@ -28,7 +28,7 @@ def shown_screen(page) -> str:
 
 
 def models(page) -> list[str]:
-    """Screen 1's models, by key."""
+    """The model list's models, by key."""
     return page.eval_on_selector_all("[data-model]", "rows => rows.map(r => r.dataset.model)")
 
 
@@ -86,9 +86,9 @@ def test_the_keys_move_among_rows_and_escape_steps_back(clarity, page):  # noqa:
     assert focused(page) == "text"
     page.keyboard.press("ArrowDown")
     assert focused(page) == "chat"
-    page.keyboard.press("Escape")  # screen 2 goes back
+    page.keyboard.press("Escape")  # a model's screen goes back
     assert shown_screen(page) == "pk-models" and focused(page) == "tiny"
-    page.keyboard.press("Escape")  # screen 1 closes
+    page.keyboard.press("Escape")  # the model list closes
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
     page.click("#picker-button")  # it opens on the models again
     page.wait_for_selector("#picker-menu:not([hidden])")
@@ -316,7 +316,7 @@ def test_the_yours_heading_counts_the_rows_the_filter_shows(clarity, page, fetch
 def test_the_picker_buttons_chevron_turns_when_it_opens(clarity, page):  # noqa: F811
     _, redirect, _ = clarity
     open_clarity(page, redirect)
-    assert models(page) == ["other", "tiny"]  # it opens on the first screen
+    assert models(page) == ["other", "tiny"]  # it opens on the model list
     turn = "e => getComputedStyle(e).transform"
     assert page.eval_on_selector("#picker-button svg", turn).startswith("matrix(-1, ")
     page.keyboard.press("Escape")

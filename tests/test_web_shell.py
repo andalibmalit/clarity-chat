@@ -77,7 +77,7 @@ def rows(fragment: str) -> list[str]:
 
 
 def models(fragment: str) -> list[str]:
-    """Screen 1's models, by their key (a shortlisted family, or a model of your own)."""
+    """The model list's models, by their key (a shortlisted family, or a model of your own)."""
     return re.findall(r'data-model="([^"]*)"', fragment)
 
 
@@ -95,11 +95,11 @@ def test_the_picker_lists_every_profile_once_under_its_model(server):
     add_profiles(session.root)
     profiles = command(client, "profiles").json()["result"]["profiles"]
     fragment = get_view(client, "picker")
-    # Every profile /profiles lists, once: a model with one profile starts it from screen 1.
+    # Every profile /profiles lists, once: a model with one profile starts it from the model list.
     assert sorted(rows(fragment)) == sorted(p["name"] for p in profiles)
     far = next(p for p in profiles if p["name"] == "far")
     assert far["model_name"] == "Other-Model-1B" and far["fetched"] is False
-    # `other` has one profile, so its row on screen 1 starts it.
+    # `other` has one profile, so its row on the model list starts it.
     assert re.search(r'data-model="other" data-profile="far"[^>]*>', fragment)
     broken = next(p for p in profiles if p["name"] == "broken")
     assert broken["error"] in html.unescape(fragment)
@@ -150,7 +150,7 @@ def test_in_a_chat_the_picker_ticks_the_profile_and_the_button_names_its_model(s
     assert name == "text · tiny"
     assert f">{name}<" in fragment
     assert f'aria-label="Profile: {name}. Start a new chat with another profile"' in fragment
-    # The chat's model on screen 1, and its profile on the model's screen.
+    # The chat's model on the model list, and its profile on the model's screen.
     assert current(fragment) == ["tiny", "text"]
     assert 'In this chat: <span class="pname">text</span>' in fragment
     assert "aria-disabled" not in fragment  # nothing is waiting

@@ -782,12 +782,12 @@ def starting_profile(state: dict[str, Any], profiles: list[dict[str, Any]]) -> d
     return row or {"name": name, "model_name": None, "backend": None}
 
 
-PICKER_FILTER_PAST = 8  # screen 2 shows its filter box past this many profile rows
+PICKER_FILTER_PAST = 8  # a model's screen shows its filter box past this many profile rows
 
 
 def picker_screens(result: dict[str, Any], current: str | None = None) -> dict[str, Any]:
-    """The picker's two screens from /profiles' `result`: screen 1's models, in its order
-    (shortlisted, then yours, then the test model), each with what screen 2 lists; the
+    """The picker's two screens from /profiles' `result`: the model list, in its order
+    (shortlisted, then yours, then the test model), each model with what its screen lists; the
     profiles that don't load; and the memory line. `current`: the chat's profile."""
     rows, families = result["profiles"], result["families"]
     owner = {e["model"]: n for n, m in enumerate(families) for e in m["entries"]}
@@ -824,8 +824,8 @@ def picker_screens(result: dict[str, Any], current: str | None = None) -> dict[s
 def picker_model(
     family: dict[str, Any], rows: list[dict[str, Any]], result: dict[str, Any], current: str | None
 ) -> dict[str, Any]:
-    """One model: screen 1's row (its why line, how many profiles or its one profile and its
-    values, their size and the mark), and screen 2 (the values every profile shares, its
+    """One model: its row on the model list (its why line, how many profiles or its one profile
+    and its values, their size and the mark), and its screen (the values every profile shares, its
     profiles under their checkpoints and yours under "Yours", the NDIF date in its head when
     no checkpoint heading carries it, and how to fetch it when nothing is on this computer)."""
     shipped = [row for row in rows if not row["local"]]
@@ -894,7 +894,7 @@ def picker_model(
 def checkpoint_group(
     family: dict[str, Any], heading: str | None, rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """A group on screen 2: a checkpoint's heading with its NDIF date and line, "Yours" with
+    """A group on a model's screen: a checkpoint's heading with its NDIF date and line, "Yours" with
     how many (the page counts the rows its filter leaves), or no heading."""
     if heading is None or heading == "Yours":
         label = f"Yours · {sum(row['local'] for row in rows)}" if heading else None
@@ -928,7 +928,7 @@ def size_range(sizes: list[int | None]) -> str | None:
 def fetch_notice(
     family: dict[str, Any], rows: list[dict[str, Any]], headed: bool, result: dict[str, Any]
 ) -> dict[str, Any]:
-    """What screen 2 says when none of a model's profiles is on this computer: first, when
+    """What a model's screen says when none of a model's profiles is on this computer: first, when
     every one is marked, that it won't start once fetched either; then the line to run for
     each checkpoint (or weights) it ships, as a start's refusal words it."""
     lead = None
