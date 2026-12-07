@@ -836,8 +836,10 @@ async function openPicker(which = "first") {
   pickerWaiting = true;
   const read = ++pickerRead;
   let menu = $("picker-menu");
-  const pressed = []; // the keys pressed while it reads
-  const press = (event) => pressed.push(event.key);
+  const pressed = []; // the keys pressed while it reads, not counting a modifier alone
+  const press = (event) => {
+    if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) pressed.push(event.key);
+  };
   let shown = false;
   // Until it shows, a press elsewhere or Escape cancels the open, as either closes the picker.
   // Not focus moving: code opens the picker from elsewhere.
