@@ -326,6 +326,16 @@ def test_the_picker_buttons_chevron_turns_when_it_opens(clarity, page):  # noqa:
     assert page.eval_on_selector("#picker-button svg", turn) == "none"
 
 
+def test_a_model_rows_arrow_draws_at_its_size(clarity, page):  # noqa: F811
+    """The arrow on a row that opens a list tells it from a row that starts a model. A link
+    style's padding left it 3 px to draw in, so it showed as a dot."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    drawn = """e => { const s = getComputedStyle(e), width = e.getBoundingClientRect().width;
+        return width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); }"""
+    assert page.eval_on_selector("[data-model=tiny] svg", drawn) == 15
+
+
 def until(page, condition) -> bool:
     """Whether `condition()` holds within about a second."""
     for _ in range(20):
