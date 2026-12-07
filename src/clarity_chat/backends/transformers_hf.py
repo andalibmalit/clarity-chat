@@ -395,10 +395,16 @@ class TransformersBackend:
                 "PYTORCH_ENABLE_MPS_FALLBACK is set, so operations MPS lacks would run on the "
                 'CPU without notice. Unset it, or set device = "cpu".'
             )
-        if self.device == "mps" and (
-            refusal := memory_refusal(model.name, folder_weight_size(weights))
-        ):
-            raise ConfigError(refusal)
+        if self.device == "mps":
+            size = folder_weight_size(weights)
+            if size is None:  # the load would fail too, and without saying memory wasn't checked
+                raise ConfigError(
+                    f"Clarity can't find {model.name}'s weight files in {weights} "
+                    "(model.safetensors, or the files its index names), so it can't check "
+                    "their size against Metal's recommended maximum or load them."
+                )
+            if refusal := memory_refusal(model.name, size):
+                raise ConfigError(refusal)
         self.close()
         self.eos_ids, self.eos_from = end_tokens(weights)
         tokenizer: Any = from_pretrained(AutoTokenizer, weights)
