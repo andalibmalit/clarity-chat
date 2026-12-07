@@ -134,7 +134,7 @@ ol.thread:empty { display: none; }
 .pk-filter input { appearance: none; font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); width: 100%; }
 .pk-shown { flex: none; font-size: 12px; color: var(--muted); padding: 4px 10px 0; margin: 0; }
 .pk-shown:empty { display: none; }
-.pk-none { font-size: 12.5px; color: var(--ink); padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.pk-none { font-size: 12.5px; color: var(--ink); padding: 10px 10px 4px; }
 .pk .linkbtn { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 12.5px; }
 .pk-mem { flex: none; font-size: 12px; color: var(--muted); padding: 8px 10px 2px; border-top: 1px solid var(--rule); margin: 4px 0 0; }
 /* A narrow window: the picker spans the column, and a row's tags wrap under its name. */

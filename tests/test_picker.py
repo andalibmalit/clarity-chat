@@ -250,7 +250,7 @@ def test_screen_two_says_shared_values_once_without_a_caveat(frame):
 def test_screen_two_groups_profiles_by_checkpoint_then_yours(frame):
     olmo = model(frame, "olmo-3-7b")
     found = [(g["heading"], g["ndif"], [r["name"] for r in g["rows"]]) for g in olmo["groups"]]
-    checked = "on NDIF, checked 2026-12-06"
+    checked = "2026-12-06"
     assert [(heading, ndif) for heading, ndif, _ in found] == [
         ("Instruct", checked),
         ("Base", checked),
