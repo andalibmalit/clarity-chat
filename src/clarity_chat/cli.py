@@ -567,7 +567,12 @@ def memory_line(memory: int | None, gpu_limit: int | None, torch_error: str | No
         f"This computer: {words} GB of memory ({gb(memory)} GB as the sizes above count it). "
         f"{PROFILE_CAVEAT}"
     )
-    return f"{torch}, so rows are compared with memory. {line}" if torch else line
+    if torch:
+        return (
+            f"{torch}, so it can't read this Mac's GPU limit, and the marks compare with this "
+            f"computer's memory. {line}"
+        )
+    return line
 
 
 def model_section(

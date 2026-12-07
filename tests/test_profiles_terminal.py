@@ -237,7 +237,8 @@ def test_a_torch_that_won_t_import_is_named_on_the_memory_line(frame):
     result["torch_error"] = "No module named 'torch._C'"
     torch = "Clarity couldn't import torch (No module named 'torch._C')"
     assert format_profiles(result).splitlines()[-2] == (
-        f"{torch}, so rows are compared with memory. This computer: 32 GB of memory (34.4 GB as "
+        f"{torch}, so it can't read this Mac's GPU limit, and the marks compare with this "
+        "computer's memory. This computer: 32 GB of memory (34.4 GB as "
         f"the sizes above count it). {CAVEAT}"
     )
     result["memory_bytes"] = None
