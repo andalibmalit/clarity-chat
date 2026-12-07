@@ -535,15 +535,19 @@ def format_profiles(result: dict[str, Any]) -> str:
     if broken := [row for row in rows if row["error"] is not None]:
         lines.append("Profiles that don't load")
         lines += [f"    {row['name']}: {row['error']}" for row in broken]
-    lines.append(memory_line(result["memory_bytes"], result["gpu_limit_bytes"]))
+    lines.append(
+        memory_line(result["memory_bytes"], result["gpu_limit_bytes"], result["torch_error"])
+    )
     return "\n".join([*lines, result["not_checked"]])
 
 
-def memory_line(memory: int | None, gpu_limit: int | None) -> str:
+def memory_line(memory: int | None, gpu_limit: int | None, torch_error: str | None) -> str:
     """/profiles' last line before what isn't checked: the memory the computer is sold as
     (binary GB, as Apple and setup give it), then the figure the mark compares with in the
     decimal GB the sizes use: Metal's GPU limit where Clarity read it, else memory, so a
-    16.1 GB row beside "16 GB" isn't read as wrongly unmarked."""
+    16.1 GB row beside "16 GB" isn't read as wrongly unmarked. A torch that won't import is
+    named first, since it's why the limit wasn't read."""
+    torch = f"Clarity couldn't import torch ({torch_error})" if torch_error else None
     words = None
     if memory is not None:
         sold = memory / 1024**3
@@ -556,11 +560,14 @@ def memory_line(memory: int | None, gpu_limit: int | None) -> str:
             "be refused: a start also needs memory for the context."
         )
     if memory is None:
+        if torch:
+            return f"{torch} and can't read this computer's memory, so no row is marked."
         return "Clarity can't read this computer's memory, so no row is marked."
-    return (
+    line = (
         f"This computer: {words} GB of memory ({gb(memory)} GB as the sizes above count it). "
         f"{PROFILE_CAVEAT}"
     )
+    return f"{torch}, so rows are compared with memory. {line}" if torch else line
 
 
 def model_section(

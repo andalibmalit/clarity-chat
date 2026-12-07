@@ -419,7 +419,8 @@ def mark_words(result: dict[str, Any]) -> str:
 
 def gpu_limit_bytes() -> int | None:
     """Metal's recommended maximum for this GPU, the figure a start's memory check uses; None
-    where torch isn't installed (it isn't imported to find out) or sees no Apple GPU."""
+    where torch isn't installed (it isn't imported to find out) or sees no Apple GPU. Raises
+    ImportError or OSError where torch is installed but won't import."""
     from clarity_chat.steer import torch_installed
 
     if not torch_installed():
@@ -472,9 +473,20 @@ def profiles_result(root: Path) -> dict[str, Any]:
             *(shown(m) for m in shortlist if m.test),
         ],
         "memory_bytes": memory_bytes(),
-        "gpu_limit_bytes": gpu_limit_bytes(),
+        **gpu_limit(),
         "not_checked": PROFILES_NOT_CHECKED,
     }
+
+
+def gpu_limit() -> dict[str, Any]:
+    """Metal's limit for the result, and why it's missing where torch won't import (after an
+    interrupted sync, or with a wheel built for a newer macOS): then the mark compares with
+    memory and the memory line says so, so a broken optional extra doesn't stop every list."""
+    try:
+        return {"gpu_limit_bytes": gpu_limit_bytes(), "torch_error": None}
+    except (ImportError, OSError) as e:
+        first = str(e).splitlines()[0] if str(e).strip() else type(e).__name__
+        return {"gpu_limit_bytes": None, "torch_error": first}
 
 
 def official_only(name: str) -> str:

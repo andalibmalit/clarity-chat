@@ -813,7 +813,9 @@ def picker_screens(result: dict[str, Any], current: str | None = None) -> dict[s
     return {
         "sections": sections,
         "broken": [{"name": row["name"], "error": row["error"]} for row in broken],
-        "memory": memory_line(result["memory_bytes"], result["gpu_limit_bytes"]),
+        "memory": memory_line(
+            result["memory_bytes"], result["gpu_limit_bytes"], result["torch_error"]
+        ),
         "nothing_fetched": not any(row["fetched"] for row in rows),
     }
 
