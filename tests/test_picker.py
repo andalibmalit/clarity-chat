@@ -198,12 +198,13 @@ def test_a_model_with_one_profile_starts_it_from_the_model_list(frame):
     assert text == (
         "gpt-oss-20b"
         + model(frame, "gpt-oss-20b")["why"]
-        + "Starts gpt-oss-20b · on NDIF, checked 2026-12-06 · 13.8 GB"
-        + "llama.cppMXFP4, as releasedchatthinks, always"
+        + "Starts gpt-oss-20b · 13.8 GB"
+        + "llama.cppMXFP4, as releasedchatthinks, alwayson NDIF, checked 2026-12-06"
     )
-    # The tags have a line of their own, so the size closes a short line, as on other rows.
+    # The tags and the NDIF date have a line of their own, so the first line stays short:
+    # "Starts NAME · size · not on this computer yet".
     starts = find(r'<span class="cnt">(.*?)</span><span class="pk-tags">', button, 1)
-    assert "stag" not in starts
+    assert "stag" not in starts and "NDIF" not in starts
     assert "runs on" not in fragment
     assert 'id="pk-m4"' not in menu(frame)  # no screen of its own
 
@@ -518,8 +519,8 @@ def test_in_a_chat_on_a_one_profile_model_its_row_names_the_profile_once(frame):
     text = html.unescape(re.sub(r"<[^>]+>", "", button)).removeprefix("gpt-oss-20b")
     assert text == (
         model(frame, "gpt-oss-20b")["why"]
-        + "In this chat: gpt-oss-20b · on NDIF, checked 2026-12-06 · 13.8 GB"
-        + "llama.cppMXFP4, as releasedchatthinks, always✓"
+        + "In this chat: gpt-oss-20b · 13.8 GB"
+        + "llama.cppMXFP4, as releasedchatthinks, alwayson NDIF, checked 2026-12-06✓"
     )
 
 
