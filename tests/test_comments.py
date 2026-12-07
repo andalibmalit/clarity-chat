@@ -14,6 +14,7 @@ has no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
 
 from __future__ import annotations
 
+import itertools
 import re
 import subprocess
 
@@ -33,14 +34,19 @@ PATTERNS = [
     r"\bQA [0-9]+\b|\(run[0-9]+\)",
 ]
 LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
-# One word of a file name, between underscores: a plan's or a review's word and its number
-# ("ruling43", "cut45", "qa3"); a letter and a number ("b2"), but not a release ("v045"), a
-# quantization ("q8"), a float width ("f32") or a norm ("l2"), and not Gemma's size ("e4b"); a
-# review; or what a mutation run left ("survivors").
+# One word of a file name, between underscores, or two joined ("fix_42"): a plan's or a
+# review's word and its number ("ruling43", "cut45", "qa3"); a letter and a number ("b2"), but
+# not a release ("v045"), a quantization ("q8"), a float width ("f32") or a norm ("l2"), and not
+# Gemma's size ("e4b"); a review; or what a mutation run left ("survivors").
 SHORT_CODE = re.compile(
-    r"(decision|state|finding|item|must|should|could|mutation|question|rule|ruling|cut|batch|fix|check|checkpoint|part|round|stage|qa|run)s?[0-9]+[a-z]?"
+    r"(decision|state|finding|item|must|should|could|mutation|question|rule|ruling|cut|batch|fix|check|checkpoint|part|round|stage|qa|run|line|deletion)s?[0-9]+[a-z]?"
     r"|(?!v[0-9]|q[0-9]|f(16|32|64)$|l[12]$)[a-z][0-9]+|reviews?|survivors"
 )
+# Real names that look like a letter-and-number code, each a word of a file name Clarity has or
+# is likely to have.
+NAMES = {
+    "m3",  # bge-m3, the embedder Clarity's documents use
+}
 SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md"}
 FOLDERS = ["src", "tests", "scripts", "tools"]
 THIS = "tests/test_comments.py"
@@ -163,8 +169,10 @@ def test_every_kept_line_is_still_there():
 def named_for_a_stage(path: str) -> bool:
     """Whether a file's name cites a plan or a review stage."""
     stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    words = stem.split("_")
+    pairs = [first + second for first, second in itertools.pairwise(words)]
     return any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")) or any(
-        SHORT_CODE.fullmatch(word) for word in stem.split("_")
+        SHORT_CODE.fullmatch(word) and word not in NAMES for word in words + pairs
     )
 
 
