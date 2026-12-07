@@ -184,6 +184,27 @@ def test_the_filter_box_stays_put_while_it_narrows_the_list(clarity, page, fetch
     assert page.eval_on_selector(box, top) == opened
 
 
+def test_arrow_up_from_the_first_row_reaches_the_filter_box(clarity, page, fetched_root):  # noqa: F811
+    """The mirror of ArrowDown from the box, so the arrows alone reach it. Where there's no
+    box, ArrowUp from the first row still wraps to the last."""
+    for n in range(7):  # ten profiles on tiny
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    screen = tiny_screen(page)
+    page.keyboard.press("Home")
+    first = focused(page)
+    page.keyboard.press("ArrowUp")
+    assert focused(page) == f"{screen}-filter"
+    page.keyboard.press("ArrowDown")
+    assert focused(page) == first
+    page.keyboard.press("ArrowLeft")  # the model list has no box
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowUp")
+    assert focused(page) == "tiny"
+
+
 def test_the_filter_hides_a_checkpoint_heading_with_none_of_its_rows_left(
     clarity,  # noqa: F811
     page,
