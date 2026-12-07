@@ -978,28 +978,47 @@ class Session:
         `settings` say (by default the profile's; a chat's own after its /set). Returns the
         server_start record if a server started. On failure the current conversation's
         model is restarted, so it stays usable (see _restore). `on_start`: the backend's."""
-        previous = self.backend
-        steer = self.start_steering(prepared.profile, settings or prepared.profile.settings)
-        try:
-            backend = self.use_backend(prepared.profile.backend, prepared.profile.device)
-            started = backend.start(
-                prepared.model, prepared.weights, ctx_size.value, **start_args(steer, on_start)
-            )
-        except (ConfigError, BackendError, *MODEL_ERRORS) as e:  # MPS out of memory, say
-            error = e
-            if not isinstance(e, (ConfigError, BackendError)):
-                error = BackendError(f"{prepared.model.name} didn't start ({typed(e)}).")
-            key = start_key(prepared.profile.backend, steer)
-            tried = (prepared.model, prepared.weights, ctx_size.value, key)
-            self._restore(previous, error, tried)
-            if error is e:
-                raise
-            raise error from e
+        profile = prepared.profile
+        steer = self.start_steering(profile, settings or profile.settings)
+        started = self._start(
+            (profile.backend, profile.device),
+            prepared.model,
+            prepared.weights,
+            ctx_size.value,
+            steer,
+            on_start,
+        )
         self.model, self.model_lock, self.weights = prepared.model, prepared.lock, prepared.weights
         self.tokenizer = prepared.tokenizer
         self.template_tokenizer = prepared.template_tokenizer
         self.template = prepared.template
         return started
+
+    def _start(
+        self,
+        where: tuple[str, str | None],
+        model: ModelEntry,
+        weights: Path,
+        size: int,
+        steer: steering.Steering | None,
+        on_start: Callable[[], None] | None = None,
+    ) -> dict[str, Any] | None:
+        """Start `model` on a backend and device (`where`), for a chat, a make or a replay.
+        On failure the current conversation's model is restarted (see _restore), and an
+        error that isn't Clarity's own, as MPS running out of memory, says the model didn't
+        start."""
+        previous = self.backend
+        try:
+            backend = self.use_backend(*where)
+            return backend.start(model, weights, size, **start_args(steer, on_start))
+        except (ConfigError, BackendError, *MODEL_ERRORS) as e:
+            error = e
+            if not isinstance(e, (ConfigError, BackendError)):
+                error = BackendError(f"{model.name} didn't start ({typed(e)}).")
+            self._restore(previous, error, (model, weights, size, start_key(where[0], steer)))
+            if error is e:
+                raise
+            raise error from e
 
     def _restore(self, previous: Backend, error: Exception, tried: tuple) -> None:
         """After a failed switch, restart the current conversation's model, so a bad /new or
@@ -2567,16 +2586,8 @@ class Session:
         steer = self.logged_steering(call, backend_name, weights)
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
-        previous = self.backend
-        try:
-            backend = self.use_backend(backend_name, device)
-            # the call's own size and steering, as logged
-            backend.start(model, weights, call["n_ctx"], **start_args(steer))
-        except (ConfigError, BackendError) as e:
-            # as start_model does: the conversation stays usable
-            tried = (model, weights, call["n_ctx"], start_key(backend_name, steer))
-            self._restore(previous, e, tried)
-            raise
+        # the call's own size and steering, as logged
+        self._start((backend_name, device), model, weights, call["n_ctx"], steer)
         self.model, self.model_lock, self.weights = model, entry, weights
         tokenizer = self.load_tokenizer(
             call["model"]["tokenizer_repo"], call["model"]["tokenizer_revision"]
