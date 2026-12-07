@@ -10,11 +10,12 @@ from typing import Any
 import pytest
 
 from clarity_chat.cli import format_profiles
-from clarity_chat.models import larger_than_memory, profiles_result
+from clarity_chat.models import marked, profiles_result
 from tests.test_shortlist import gguf_size, shipped_root, with_yours
 
 GB32 = 32 * 1024**3  # what a 32 GB Mac reports: 34,359,738,368 bytes
 MARK = ", larger than this computer's memory"
+GPU_MARK = ", larger than this Mac's GPU limit"
 CAVEAT = (
     "A row without the mark can still be refused when it starts, since the GPU can use only "
     "part of it."
@@ -37,6 +38,7 @@ def frame(tmp_path) -> tuple[dict[str, Any], dict[str, str]]:
     sets the dates it reads; and each profile's description."""
     result = profiles_result(with_yours(shipped_root(tmp_path)))
     result["memory_bytes"] = GB32
+    result["gpu_limit_bytes"] = None  # torch not installed: the mark compares with memory
     for row in result["profiles"]:
         row["fetched"] = False
     for family in result["families"]:
@@ -162,11 +164,45 @@ def test_a_row_larger_than_this_computer_s_memory_is_marked_and_one_just_under_i
         )
 
 
-def test_the_mark_is_a_size_larger_than_memory_and_never_a_guess():
-    assert larger_than_memory(16 * 10**9 + 1, 16 * 10**9)
-    assert not larger_than_memory(16 * 10**9, 16 * 10**9)
-    assert not larger_than_memory(None, 16 * 10**9)  # a size not known isn't marked
-    assert not larger_than_memory(16 * 10**9, None)  # nor on a computer that can't say
+def test_the_mark_is_a_size_larger_than_the_gpu_limit_or_else_memory_and_never_a_guess():
+    on = {"memory_bytes": 16 * 10**9, "gpu_limit_bytes": None}
+    assert marked(16 * 10**9 + 1, on)
+    assert not marked(16 * 10**9, on)
+    assert not marked(None, on)  # a size not known isn't marked
+    assert not marked(16 * 10**9, {**on, "memory_bytes": None})  # nor where nothing says
+    gpu = {**on, "gpu_limit_bytes": 11 * 10**9}  # where the limit is read, it is the figure
+    assert marked(11 * 10**9 + 1, gpu)
+    assert not marked(11 * 10**9, gpu)
+    assert marked(11 * 10**9 + 1, {**gpu, "memory_bytes": None})
+
+
+def test_where_the_gpu_limit_is_read_a_row_above_it_is_marked_and_the_line_names_it(frame):
+    """A 16 GB Mac, whose GPU limit is below its memory: a 14.6 GB row is refused at its
+    start, so it's marked, though it's smaller than memory."""
+    result, _ = frame
+    result["memory_bytes"] = 16 * 1024**3
+    result["gpu_limit_bytes"] = limit = 11_500_000_000
+    lines = format_profiles(result).splitlines()
+    sized = [row for row in result["profiles"] if row["size_bytes"] is not None]
+    above = {row["name"] for row in sized if row["size_bytes"] > limit}
+    assert above and len(above) < len(sized)  # some rows each way
+    for row in sized:
+        line = next(line for line in lines if line.startswith(f"    {row['name']} ("))
+        assert (GPU_MARK in line) == (row["name"] in above), line
+    assert MARK not in "\n".join(lines)
+    assert lines[-2] == (
+        "This computer: 16 GB of memory. Metal recommends at most 11.5 GB for its GPU, as the "
+        "sizes above count it. A larger row is marked, since a start on the GPU refuses it. A "
+        "row without the mark can still be refused: a start also needs memory for the context."
+    )
+
+
+def test_the_gpu_limit_line_without_a_memory_figure_still_names_the_limit(frame):
+    result, _ = frame
+    result["memory_bytes"] = None
+    result["gpu_limit_bytes"] = 11_500_000_000
+    line = format_profiles(result).splitlines()[-2]
+    assert line.startswith("This computer: Metal recommends at most 11.5 GB for its GPU, as ")
 
 
 @pytest.mark.parametrize(

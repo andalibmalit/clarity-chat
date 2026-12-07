@@ -400,10 +400,17 @@ def gb(n: int) -> str:
     return f"{n / 1e9:.1f}"
 
 
-def larger_than_memory(size_bytes: int | None, memory: int | None) -> bool:
-    """Whether a row's weights are larger than this computer's memory: the one comparison
-    /profiles' terminal list and the page share. Unknown on either side is never marked."""
+def marked(size_bytes: int | None, result: dict[str, Any]) -> bool:
+    """Whether a row of /profiles' `result` is marked: its weights are larger than this
+    computer's memory. The one comparison the terminal list and the page share. Unknown on
+    either side is never marked."""
+    memory = result["memory_bytes"]
     return size_bytes is not None and memory is not None and size_bytes > memory
+
+
+def gpu_limit_bytes() -> int | None:
+    """Metal's recommended maximum for this GPU."""
+    return None
 
 
 def memory_bytes() -> int | None:
@@ -449,6 +456,7 @@ def profiles_result(root: Path) -> dict[str, Any]:
             *(shown(m) for m in shortlist if m.test),
         ],
         "memory_bytes": memory_bytes(),
+        "gpu_limit_bytes": gpu_limit_bytes(),
         "not_checked": PROFILES_NOT_CHECKED,
     }
 

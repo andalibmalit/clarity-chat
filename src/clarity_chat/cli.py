@@ -32,7 +32,7 @@ from clarity_chat.commands import (
     way_out,
 )
 from clarity_chat.logs import torn_message
-from clarity_chat.models import gb, larger_than_memory
+from clarity_chat.models import gb, marked
 from clarity_chat.profiles import (
     NAME_RULE,
     ConfigError,
@@ -531,7 +531,7 @@ def format_profiles(result: dict[str, Any]) -> str:
             lines.append("Your models")
         elif family["family"] is not None and not family["shortlisted"]:
             lines.append("Test model")
-        lines += model_section(family, groups[n], memory)
+        lines += model_section(family, groups[n], result)
     if broken := [row for row in rows if row["error"] is not None]:
         lines.append("Profiles that don't load")
         lines += [f"    {row['name']}: {row['error']}" for row in broken]
@@ -554,7 +554,7 @@ def memory_line(memory: int | None) -> str:
 
 
 def model_section(
-    model: dict[str, Any], rows: list[dict[str, Any]], memory: int | None
+    model: dict[str, Any], rows: list[dict[str, Any]], result: dict[str, Any]
 ) -> list[str]:
     """One model's lines in /profiles: its name and why, the shared values, then its rows
     under their checkpoints' headings and yours under "Yours"."""
@@ -578,7 +578,7 @@ def model_section(
             lines.append(checkpoint_heading(model, checkpoint))
         words = [value for field, value in own if (field, value) not in shared]
         if row["size_bytes"] is not None:
-            mark = larger_than_memory(row["size_bytes"], memory)
+            mark = marked(row["size_bytes"], result)
             words.append(
                 f"{gb(row['size_bytes'])} GB"
                 + (", larger than this computer's memory" if mark else "")

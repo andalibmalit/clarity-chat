@@ -335,6 +335,23 @@ def test_the_result_lists_each_family_and_this_computer_s_memory(tmp_path):
     assert families[6]["name"] == "SmolLM2 135M"
 
 
+def test_the_result_reads_metal_s_gpu_limit_once_and_only_where_torch_is_installed(
+    tmp_path, monkeypatch
+):
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+
+    root = shipped_root(tmp_path)
+    reads = []
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: reads.append(1) or 11_500_000_000)
+    assert profiles_result(root)["gpu_limit_bytes"] == 11_500_000_000
+    assert reads == [1]
+    monkeypatch.setattr(steer, "torch_installed", lambda: False)  # not imported to ask
+    assert profiles_result(root)["gpu_limit_bytes"] is None
+    assert reads == [1]
+
+
 def test_memory_is_none_where_the_system_can_t_say(monkeypatch):
     """A page count of -1 is sysconf's "can't say": it would mark every row."""
     sizes = {"SC_PHYS_PAGES": 8, "SC_PAGE_SIZE": 4096}
