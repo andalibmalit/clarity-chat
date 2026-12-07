@@ -14,7 +14,7 @@ Choose a model to see its profiles, under their checkpoints:
 - **Think** reasons before every answer.
 - **Post-trained** (Qwen3 8B) is tuned for chat, with a thinking switch that's on by default.
 
-A checkpoint that NDIF serves says so, with the date NDIF last listed it, since the same model there reads the same tokenizer files. Within a checkpoint, the Transformers profiles come first, then the llama.cpp ones. Your own profiles of the model follow all of them, under **Yours**. The line at the top says what every profile of the model shares; each row gives what sets it apart, such as its backend, its weights, text mode, thinking, or a steering vector.
+A checkpoint that NDIF serves says so, with the date NDIF last listed it. On that date, the head of the model's repository was the commit Clarity pins. Within a checkpoint, the Transformers profiles come first, then the llama.cpp ones. Your own profiles of the model follow all of them, under **Yours**. The line at the top says what every profile of the model shares; each row gives what sets it apart, such as its backend, its weights, text mode, thinking, or a steering vector.
 
 For interpretability work, choose a Transformers profile: it runs the official weights, which a steering vector is made on. A llama.cpp profile on a quantized file, such as Gemma's Q4_0, is smaller and faster, but its weights differ from the official ones unless its row says "as released". On a bf16 file, the two backends generated at about the same speed on a 32 GB Mac. The two backends can differ on the same prompt ([Use the Transformers backend](#use-the-transformers-backend)).
 

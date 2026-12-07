@@ -503,7 +503,7 @@ Each `[[models]]` table is one model. It takes `family` (a short ID, listed once
 | `checkpoint` | Optional: the checkpoint's name, such as `"Instruct"` or `"Base"`. Entries with the same checkpoint share a heading. Every entry of a model has one, or none does. |
 | `line` | Optional: one line on what the checkpoint is. |
 | `thinking` | Optional: `{ key = "TEMPLATE_KEY", default = VALUE }`, the chat template's thinking switch and the value the template acts on when the key isn't set (true, false, a number or a string); or `"always"` for a model that reasons before every answer. Leave it out for a model that doesn't think. |
-| `ndif_checked` | Optional: a date, such as `2026-12-06`, when NDIF last listed the model as one it serves, loaded or not, with Clarity's pinned commit equal to the repository's head commit, so NDIF's tokenizer files are Clarity's. |
+| `ndif_checked` | Optional: a date, such as `2026-12-06`, when NDIF last listed the model as one it serves, loaded or not. On that date, the head of the model's repository was the commit Clarity pins. |
 
 ## server.toml
 

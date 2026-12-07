@@ -21,8 +21,8 @@ CAVEAT = (
     "part of it."
 )
 OLMO = (
-    "OLMo 3 7B: Fully open: Ai2 releases data, code, weights and checkpoints. Base, Instruct "
-    "and Think."
+    "OLMo 3 7B: Ai2 releases its code, checkpoints and training details, and names its "
+    "datasets. Base, Instruct and Think."
 )
 LLAMA = "Llama 3.1 8B: Base and Instruct. Llama Scope SAEs cover every layer of Base. Gated."
 BF16 = "  All of these: llama.cpp, official weights, converted to bf16"

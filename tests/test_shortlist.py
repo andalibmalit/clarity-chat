@@ -28,7 +28,8 @@ ALWAYS = {"key": None, "value": "always"}
 WHY = {  # each checked against its sources before it was written here
     "gemma-4-e4b": "The starter model. Has a thinking switch.",
     "olmo-3-7b": (
-        "Fully open: Ai2 releases data, code, weights and checkpoints. Base, Instruct and Think."
+        "Ai2 releases its code, checkpoints and training details, and names its datasets. "
+        "Base, Instruct and Think."
     ),
     "llama-3.1-8b": "Base and Instruct. Llama Scope SAEs cover every layer of Base. Gated.",
     "qwen3-8b": "Base, and a post-trained model with a thinking switch.",

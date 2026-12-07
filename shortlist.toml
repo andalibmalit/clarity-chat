@@ -5,9 +5,8 @@
 #   thinking = { key = "TEMPLATE_KEY", default = VALUE }  the chat template's switch, and the
 #                                                          value it takes when it isn't set
 #   thinking = "always"                                    it reasons before every answer
-# ndif_checked = YYYY-MM-DD: when NDIF last listed the model as one it serves, loaded or not,
-# with Clarity's pinned commit equal to the repository's head, so NDIF's tokenizer files are
-# Clarity's.
+# ndif_checked = YYYY-MM-DD: when NDIF last listed the model as one it serves, loaded or not.
+# On that date, the head of the model's repository was the commit Clarity pins.
 # `test = true` marks the test model, listed after your own models.
 
 [[models]]
@@ -30,7 +29,7 @@ thinking = { key = "enable_thinking", default = false }
 [[models]]
 family = "olmo-3-7b"
 name = "OLMo 3 7B"
-why = "Fully open: Ai2 releases data, code, weights and checkpoints. Base, Instruct and Think."
+why = "Ai2 releases its code, checkpoints and training details, and names its datasets. Base, Instruct and Think."
 
 [[models.entries]]
 model = "olmo-3-7b-instruct"
