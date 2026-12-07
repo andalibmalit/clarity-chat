@@ -411,6 +411,9 @@ def test_in_a_chat_a_slow_read_opens_the_picker_busy_and_fills_it(clarity, page)
     assert until(page, lambda: len(held) == 1)
     assert until(page, lambda: page.is_visible("#picker-menu"))
     assert busy(page) and focused(page) == "picker-menu"
+    # The screens are busy, not the dialog, whose status line must still be read out.
+    assert page.get_attribute("#picker-menu", "aria-busy") is None
+    assert page.get_attribute("#pk-models", "aria-busy") == "true"
     held[0].continue_()
     assert until(page, lambda: not busy(page))
     assert page.is_visible("#picker-menu") and focused(page) == "tiny"  # the chat's model
