@@ -2005,6 +2005,36 @@ def test_details_closes_when_the_chat_changes(clarity, page):
     assert (page.is_hidden("#panel"), page.text_content("#notice").strip()) == (True, "")
 
 
+def test_a_details_read_answered_after_a_new_chat_says_nothing(clarity, page):
+    """A redraw of Details reads its call, which waits behind any command. Starting a new
+    chat just then answers it after the switch: "isn't a call in this conversation". The
+    new chat's redraw closes the panel, so that refusal isn't said."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    settled(page)
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel:not([hidden]) [data-call]")
+    settled(page)
+    details: list = []
+    page.route("**/view/details*", lambda route: details.append(route))
+    page.evaluate("() => { clarity.refresh(); }")  # its Details read is held
+    until(page, lambda: len(details) == 1, what="the redraw's Details read held")
+    # The new chat's redraws wait at their thread read, so none closes the panel yet.
+    threads: list = []
+    page.route("**/view/thread*", lambda route: threads.append(route))
+    assert page.evaluate("clarity.command('new')")["result"]
+    page.unroute("**/view/details*")
+    details[0].continue_()  # answered by the new chat
+    page.evaluate("clarity.panelDrawn")
+    page.unroute("**/view/thread*")
+    for route in threads:
+        route.continue_()
+    settled(page)
+    assert (page.is_hidden("#panel"), page.text_content("#notice").strip()) == (True, "")
+
+
 def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, page):
     """After Enter on a profile, focus stayed on the picker button, which
     waits while the model starts, so the next keys went elsewhere. The box takes text
