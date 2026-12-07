@@ -556,8 +556,8 @@ def test_escape_while_the_picker_waits_cancels_the_open(clarity, page):  # noqa:
 
 
 def test_a_cancelled_second_open_leaves_a_busy_picker_usable(clarity, page):  # noqa: F811
-    """With no chat, a slow open shows busy; Shift+Tab goes to its button, which keeps it open,
-    and ArrowDown there starts a second open, which Escape cancels. The picker that shows is
+    """With no chat, a slow open shows busy; focus moving to its button keeps it open, and
+    ArrowDown there starts a second open, which Escape cancels. The picker that shows is
     no longer busy: it offers the list drawn last, as when a read fails, and stays so when
     the first read returns."""
     _, redirect, _ = clarity
@@ -573,7 +573,9 @@ def test_a_cancelled_second_open_leaves_a_busy_picker_usable(clarity, page):  # 
     assert until(page, lambda: len(held) == 1)
     page.clock.run_for(350)
     assert busy(page) and focused(page) == "picker-menu"
-    page.keyboard.press("Shift+Tab")
+    # Shift+Tab reaches the button in Chrome and Firefox; WebKit's Tab skips buttons by
+    # default. Focusing it runs the same focusin, which keeps the picker open.
+    page.focus("#picker-button")
     assert focused(page) == "picker-button" and page.is_visible("#picker-menu")
     page.keyboard.press("ArrowDown")  # a second open, waiting for its own read
     assert until(page, lambda: len(held) == 2)
