@@ -101,6 +101,7 @@ from clarity_chat.profiles import (
     SETTING_RANGES,
     ConfigError,
     run_line,
+    run_where,
 )
 from clarity_chat.replay import CANNOT_CHANGE_OUTPUT, cancelled_refusal, replay_notes
 from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
@@ -958,14 +959,9 @@ def fetch_notice(
         if headed
         else "the line for the weights you want"
     )
-    where = (
-        "in a new Terminal window,"
-        if run_line("fetch").startswith("cd ")
-        else "in a new terminal window, in Clarity's folder,"
-    )
     text = (
         f"{family['name']} isn't on this computer yet, so these can't start. To fetch it, "
-        f"{where} run {which}. Then try again."
+        f"{run_where()}, run {which}. Then try again."
     )
     return {"lead": lead, "text": text, "lines": lines}
 

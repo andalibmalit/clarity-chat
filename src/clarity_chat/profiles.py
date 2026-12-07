@@ -56,10 +56,16 @@ def run_hint(command: str) -> str:
     """How to run a `clarity` command as written, for someone whose terminal is busy
     running Clarity (the web interface): a new window, `uv run`, and what to do after;
     with the folder, when the run knows it."""
-    line = run_line(command)
-    if not line.startswith("cd "):
-        return f"In a new terminal window, in Clarity's folder, run: {line}. Then try again."
-    return f"In a new Terminal window, run: {line}. Then try again."
+    where = run_where()
+    return f"{where[0].upper()}{where[1:]}, run: {run_line(command)}. Then try again."
+
+
+def run_where() -> str:
+    """Where to run a line run_line gives: a new terminal window, in Clarity's folder unless
+    the line goes there itself."""
+    if run_line("").startswith("cd "):
+        return "in a new Terminal window"
+    return "in a new terminal window, in Clarity's folder"
 
 
 def run_line(command: str) -> str:
