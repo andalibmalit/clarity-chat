@@ -207,6 +207,22 @@ def test_the_picker_is_wide_on_a_desktop_and_wraps_in_a_narrow_window(clarity, p
         assert row["size"] <= row["right"]
 
 
+def test_the_keys_work_after_a_click_on_the_pickers_text(clarity, page):  # noqa: F811
+    """A click on text, not a row (to select it, say), leaves the keys working."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    page.click(f"#{tiny_screen(page)} .pk-mem")
+    page.keyboard.press("ArrowDown")
+    assert focused(page) == "chat"  # the first row
+    page.click(f"#{tiny_screen(page)} .pk-title")
+    page.keyboard.press("Escape")  # goes back
+    assert shown_screen(page) == "pk-models"
+    page.click("#pk-models .pk-mem")
+    page.keyboard.press("Escape")  # closes
+    assert page.is_hidden("#picker-menu")
+
+
 def test_tab_out_of_the_picker_closes_it(clarity, page):  # noqa: F811
     _, redirect, _ = clarity
     open_clarity(page, redirect)
