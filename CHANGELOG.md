@@ -31,6 +31,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Fixed
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
+- A torch that's installed but won't import, after an interrupted sync, say, no longer ends `clarity setup --steering`, the Steer page or a start on the Mac's GPU with a traceback. Each says the import's error and the line that reinstalls torch. The Steer page opens, with the profile to steer as before, and a memory line whose error had a blank first line now names it.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
 - Starting a new chat, or opening another, with Details open closes it. It stayed on the earlier chat's call, under "isn't a call in this conversation".

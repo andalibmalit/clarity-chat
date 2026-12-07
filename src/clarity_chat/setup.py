@@ -297,7 +297,13 @@ class Setup:
         # The check imports torch, which this process may have just installed: Python
         # caches the listings of the folders it imports from, so they're read again.
         importlib.invalidate_caches()
-        if refusal := memory_refusal(model.name, weight_size(self.root, model.name)):
+        size = weight_size(self.root, model.name)
+        try:
+            refusal = memory_refusal(model.name, size)
+        except (ImportError, OSError) as e:  # found but broken
+            then = "run this in Clarity's folder, then run clarity setup --steering again"
+            raise ConfigError(steer.torch_wont_import(e, then)) from None
+        if refusal:
             raise ConfigError(f"{refusal} Run clarity setup without --steering to set up the chat.")
 
     def fetch_or_done(self, model: ModelEntry, to_fetch: list[ModelEntry]) -> None:

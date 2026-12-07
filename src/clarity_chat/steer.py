@@ -267,6 +267,17 @@ def differences(target: Profile, copy: Profile) -> list[str]:
 STRENGTH = 1.0
 TORCH_GB = 0.15  # `--extra hf`'s download: uv.lock's torch wheel for macOS (139 MB) and its deps
 SYNC = "uv sync --locked --inexact --no-dev --extra hf"  # keeps a setup install's packages
+REINSTALL = f"{SYNC} --reinstall-package torch"  # the lock's torch, whatever is there now
+
+
+def torch_wont_import(e: BaseException, then: str) -> str:
+    """Why torch, found, won't import (after an interrupted sync, or with a wheel built for a
+    newer macOS), and the line that reinstalls it, run as `then` says."""
+    from clarity_chat.models import import_reason
+
+    return (
+        f"Clarity couldn't import torch ({import_reason(e)}). To reinstall it, {then}: {REINSTALL}"
+    )
 
 
 STOPPED_DRAFTING = "Stopped while drafting: nothing was saved. The draft chat is in Chats."
@@ -317,21 +328,32 @@ def memory_refusal_for(root: Path, profile: Profile) -> str | None:
     from clarity_chat.backends.transformers_hf import memory_refusal
     from clarity_chat.models import weight_size
 
-    return memory_refusal(profile.model, weight_size(root, profile.model))
+    size = weight_size(root, profile.model)
+    try:
+        return memory_refusal(profile.model, size)
+    except (ImportError, OSError) as e:  # found but broken
+        then = "quit Clarity and run this in Clarity's folder, then start Clarity again"
+        raise ConfigError(torch_wont_import(e, then)) from None
 
 
 def fits(root: Path, profile: Profile) -> bool:
     """Whether `profile`'s weights pass memory_refusal_for's check, fetched or not: one
     click's default target is OFFICIAL_TARGET where they do. Unlike the refusal, a figure
-    that isn't known doesn't pass: no torch, no size, or no Metal limit means no claim."""
+    that isn't known doesn't pass: no torch, a torch that won't import, no size, or no Metal
+    limit means no claim."""
     if profile.backend != "transformers" or profile.device != "mps" or not torch_installed():
         return False
     from clarity_chat.backends.transformers_hf import metal_limit
     from clarity_chat.models import weight_size
 
     size = weight_size(root, profile.model)
-    limit = None if size is None else metal_limit()  # no size: torch isn't imported
-    return limit is not None and size is not None and size <= limit
+    if size is None:
+        return False  # before metal_limit, so torch isn't imported
+    try:
+        limit = metal_limit()
+    except (ImportError, OSError):  # found but broken: models.gpu_limit names it elsewhere
+        return False
+    return limit is not None and size <= limit
 
 
 def download_gb(root: Path, model: str) -> float | None:

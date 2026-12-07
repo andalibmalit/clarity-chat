@@ -335,13 +335,14 @@ def test_no_size_to_compare_asks_metal_for_nothing(monkeypatch):
     assert asked == []
 
 
-@pytest.mark.parametrize("device", ["mps", "cpu"])
+@pytest.mark.parametrize("device", ["mps", "cpu", "mps, torch broken"])
 def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fetch(
     root, monkeypatch, device
 ):
     """With torch installed, a Transformers start on MPS checks the lock's sizes before it
     says to fetch, so nobody downloads weights to be told they won't load. A CPU start
-    doesn't use Metal, so it gets no memory check and says to fetch instead."""
+    doesn't use Metal, so it gets no memory check and says to fetch instead. A torch that's
+    there but won't import stops the check with how to reinstall it."""
     import json
 
     from clarity_chat import steer
@@ -350,6 +351,8 @@ def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fe
     from clarity_chat.session import Session
     from tests.test_maker_render import HF_CHAT
 
+    broken = device.endswith("broken")
+    device = device.split(",")[0]
     text = HF_CHAT.replace('"cpu"', f'"{device}"').format(extra="")
     (root / "profiles" / "hf-mps.toml").write_text(text, encoding="utf-8")
     shipped = {
@@ -368,11 +371,25 @@ def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fe
     }
     (root / "models.lock").write_text(json.dumps(shipped), encoding="utf-8")
     monkeypatch.setattr(steer, "torch_installed", lambda: True)
-    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
-    with pytest.raises(ConfigError) as refused:
+    monkeypatch.setattr(transformers_hf, "metal_limit", dlopen_failed if broken else lambda: GPU)
+    try:
         Session(root).prepare("hf-mps")
+        said = "no refusal"
+    except ConfigError as e:
+        said = str(e)
+    except OSError as e:
+        said = repr(e)
     fetch = f"models.lock doesn't say where tiny's official weights are. {fetch_hint('tiny')}"
-    assert str(refused.value) == (too_large("tiny") if device == "mps" else fetch)
+    reinstall = (
+        "Clarity couldn't import torch (dlopen(libtorch_cpu.dylib, 0x0006): made-up reason). "
+        "To reinstall it, quit Clarity and run this in Clarity's folder, then start Clarity "
+        "again: uv sync --locked --inexact --no-dev --extra hf --reinstall-package torch"
+    )
+    assert said == (reinstall if broken else too_large("tiny") if device == "mps" else fetch)
+
+
+def dlopen_failed():
+    raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
 
 
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):

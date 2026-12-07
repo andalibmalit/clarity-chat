@@ -485,8 +485,14 @@ def gpu_limit() -> dict[str, Any]:
     try:
         return {"gpu_limit_bytes": gpu_limit_bytes(), "torch_error": None}
     except (ImportError, OSError) as e:
-        first = str(e).splitlines()[0] if str(e).strip() else type(e).__name__
-        return {"gpu_limit_bytes": None, "torch_error": first}
+        return {"gpu_limit_bytes": None, "torch_error": import_reason(e)}
+
+
+def import_reason(e: BaseException) -> str:
+    """An import error's first line of text, or its type's name when it has none. Some
+    messages start with a blank line (numpy's does)."""
+    lines = str(e).strip().splitlines()
+    return lines[0] if lines else type(e).__name__
 
 
 def official_only(name: str) -> str:
