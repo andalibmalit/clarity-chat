@@ -131,6 +131,7 @@ ol.thread:empty { display: none; }
 .pk-nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
 .pk-p .pk-nm .pname { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
 .pk-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pk-tags .ndif { font-size: 11.5px; color: var(--muted); align-self: center; }
 .pk .stag { margin-left: 0; }
 .pk-nf { font-size: 11.5px; color: var(--muted); }
 .pk-sz { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
