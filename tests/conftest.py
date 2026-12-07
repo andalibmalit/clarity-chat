@@ -341,6 +341,23 @@ def no_running_servers(monkeypatch):
     monkeypatch.setattr(llama_cpp, "RUNNING", [])
 
 
+# The tiers that run on this computer's models: these keep its real Metal limit.
+MODEL_TIERS = {"live", "gpu", "olmo", "llama", "hf", "measure", "embed", "gate", "setup"}
+MODEL_TIERS |= {"gptoss", "gemma", "qwen"}
+
+
+@pytest.fixture(autouse=True)
+def no_gpu_limit(request, monkeypatch):
+    """Offline and browser tests list profiles with no Metal limit, as in CI, which has no
+    torch. With torch installed, /profiles would import it (over a second) and read this
+    Mac's own limit, so an assertion on the mark or the memory line could pass in CI and
+    fail on a Mac. A test that needs a limit sets it in the result."""
+    if MODEL_TIERS.isdisjoint(marker.name for marker in request.node.iter_markers()):
+        from clarity_chat import models
+
+        monkeypatch.setattr(models, "gpu_limit_bytes", lambda: None)
+
+
 @pytest.fixture(scope="session")
 def browser_type_launch_args(browser_type_launch_args, browser_name):
     """The browser tests' launch: the installed Chrome on the Mac for Chromium, so a run of

@@ -749,8 +749,6 @@ def official(steer_page, monkeypatch):
     monkeypatch.setattr(steer, "torch_installed", lambda: True)
     sizes = {"tiny": GPU}  # no larger than Metal's maximum: it fits
     monkeypatch.setattr(models, "weight_size", lambda root, name: sizes.get(name))
-    # /profiles reads Metal's limit for its size mark; here only the target's check may.
-    monkeypatch.setattr(models, "gpu_limit_bytes", lambda: None)
     return client, root, sizes
 
 
