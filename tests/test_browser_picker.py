@@ -545,6 +545,20 @@ def test_an_earlier_read_s_return_leaves_a_later_open_waiting(clarity, page):  #
     assert len(held) == 2
 
 
+def test_a_modifier_key_pressed_while_the_picker_reads_isn_t_a_press(clarity, page):  # noqa: F811
+    """Shift, Control, Alt or Meta alone, pressed while a slow read fills the picker, is no
+    press: when the list arrives, the focus goes to its usual row, as with no key pressed."""
+    held = paused_open(clarity, page)
+    page.clock.run_for(350)
+    assert busy(page) and focused(page) == "picker-menu"
+    for key in ("Shift", "Control", "Alt", "Meta"):
+        page.keyboard.press(key)
+    page.clock.resume()
+    held[0].continue_()
+    picker_read(page)
+    assert focused(page) == "tiny"  # the chat's model, the picker's usual row
+
+
 def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
     """On the page's own clock: 250 ms into a held read the picker is still shut and says
     nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
