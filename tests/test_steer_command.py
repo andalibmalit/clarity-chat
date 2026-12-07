@@ -317,13 +317,14 @@ def on_mps(root: Path, monkeypatch) -> None:
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
 
 
+@pytest.mark.parametrize("target", ["chat", "hf-chat"])
 def test_a_maker_too_large_for_the_gpu_is_refused_without_its_fetch(
-    steering, chat_tokenizer, monkeypatch
+    steering, chat_tokenizer, monkeypatch, target
 ):
     """With torch installed, one click checks the maker's weights against Metal's maximum
     before they're fetched, from the lock's sizes, so nothing is downloaded to be refused.
     The refusal stands in for the fetch's lines: following them would download weights
-    that won't load."""
+    that won't load. A target that is its own maker says it once."""
     from tests.test_transformers import too_large
 
     (steering / "models" / "tiny-hf" / "config.json").unlink()
@@ -343,7 +344,7 @@ def test_a_maker_too_large_for_the_gpu_is_refused_without_its_fetch(
     c, server = chain(steering, chat_tokenizer)
     before = listing(steering)
     try:
-        said = refused(c, "brief drafter chat\nPlain.")
+        said = refused(c, f"brief drafter {target}\nPlain.")
     finally:
         c.session.close()
     assert said.splitlines() == [too_large("tiny")]
