@@ -423,8 +423,9 @@ class TransformersBackend:
             if refusal := memory_refusal(model.name, size):
                 raise ConfigError(refusal)
         self.close()
-        self.eos_ids, self.eos_from = end_tokens(weights)
         try:
+            # The end tokens first: with none in generation_config.json, the tokenizer loads.
+            self.eos_ids, self.eos_from = end_tokens(weights)
             tokenizer: Any = from_pretrained(AutoTokenizer, weights)
             self.tokenizer = tokenizer
             config = from_pretrained(transformers.AutoConfig, weights)
