@@ -680,7 +680,10 @@ function pickerReset(menu) {
 const PICKER_LIST_MIN = 160;
 
 function showScreen(menu, id) {
-  for (const screen of menu.querySelectorAll(".pk-screen")) screen.hidden = screen.id !== id;
+  for (const screen of menu.querySelectorAll(".pk-screen")) {
+    screen.hidden = screen.id !== id;
+    screen.style.height = ""; // as tall as its rows again (filterRows holds it)
+  }
   menu.setAttribute("aria-label", $(id).dataset.label);
   const list = $(id).querySelector(".pk-list");
   list.style.minHeight = ""; // measured without the last minimum
@@ -711,6 +714,9 @@ function filterRows(box) {
   // "Yours · N" counts the rows left.
   const screen = box.closest(".pk-screen");
   const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+  // The picker opens up from the message box, so a screen that shrank with its list would
+  // move the box you're typing in: it keeps its height until it's shown again.
+  if (words.length && !screen.style.height) screen.style.height = `${screen.offsetHeight}px`;
   const rows = [...screen.querySelectorAll(".pk-p")];
   for (const row of rows) row.hidden = !words.every((word) => row.dataset.words.includes(word));
   for (const group of screen.querySelectorAll(".pk-list .pk-grp")) {
