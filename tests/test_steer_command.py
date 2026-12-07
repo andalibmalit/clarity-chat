@@ -308,6 +308,30 @@ def test_everything_missing_is_refused_at_once_with_the_roots_commands(
     assert listing(steering) == before and server.calls == []
 
 
+def test_a_maker_whose_model_has_no_lock_entry_lists_its_fetch_in_the_setup(
+    steering, chat_tokenizer
+):
+    """A maker on a model never fetched here, such as one of your own: the click lists the
+    setup with that model's fetch line, as for a maker whose weights are gone."""
+    c, server = chain(steering, chat_tokenizer, "Hello.")
+    try:
+        c.run("profile", "chat", quiet)
+        lock = steering / "local" / "models.lock"
+        written = json.loads(lock.read_text(encoding="utf-8"))
+        del written["models"]["tiny"]
+        lock.write_text(json.dumps(written), encoding="utf-8")
+        said = refused(c, "brief drafter chat\nPlain.")
+    finally:
+        c.session.close()
+    assert said.splitlines()[:4] == [
+        "Before the first click, this needs a one-time setup. Quit Clarity, then run in a "
+        "terminal:",
+        f"cd {shlex.quote(str(steering))}",
+        "uv run --locked --no-dev clarity fetch tiny",
+        "Start Clarity again.",
+    ]
+
+
 def on_mps(root: Path, monkeypatch) -> None:
     """The maker on MPS, where Metal's made-up maximum is 10.6 GB."""
     from clarity_chat.backends import transformers_hf
