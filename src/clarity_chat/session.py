@@ -89,6 +89,7 @@ from clarity_chat.profiles import (
     SETTING_NAMES,
     ConfigError,
     ModelEntry,
+    NotFetched,
     Profile,
     ServerConfig,
     Setting,
@@ -897,7 +898,12 @@ class Session:
         the conversation's records and calls."""
         # Everything that can fail on the profile alone is checked before the server or the
         # session changes, so a bad /new leaves the current conversation usable.
-        prepared = profile if isinstance(profile, Prepared) else self.prepare(profile, recheck=True)
+        try:
+            prepared = (
+                profile if isinstance(profile, Prepared) else self.prepare(profile, recheck=True)
+            )
+        except NotFetched as e:  # nothing failed: the page says it as a notice
+            raise e.at_start() from None
         self._profile_documents(prepared.profile)
         label_set = prepared.label_set or self.profile_label_set(prepared.profile)
         model = prepared.model

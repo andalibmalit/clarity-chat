@@ -578,7 +578,9 @@ async function start(name, args, keepsSearch = false) {
     notKept(keepsSearch ? { ...answer.result, search_not_kept: null } : answer.result);
     $("message").focus();
   } else if (!answer.stopped) {
-    notice(`! ${label} didn’t start.`, answer.error);
+    // A model that isn't fetched yet: nothing failed, and the sentence says how to fetch it.
+    if (answer.type === "NotFetched") notice(null, answer.error);
+    else notice(`! ${label} didn’t start.`, answer.error);
     $("picker-button").focus(); // to choose again
   }
   return answer;

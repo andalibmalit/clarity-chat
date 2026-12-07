@@ -26,6 +26,7 @@ from clarity_chat.profiles import (
     SAFETENSORS_ROUTE,
     ConfigError,
     ModelEntry,
+    NotFetched,
     Profile,
     ServerConfig,
     check_setting,
@@ -160,7 +161,7 @@ def lock_entry(root: Path, model: ModelEntry) -> dict[str, Any]:
     """The lock entry for `model`; an error if it's missing or was fetched from other settings."""
     entry = read_lock(root)["models"].get(model.name)
     if entry is None:
-        raise ConfigError(f"Model {model.name!r} is not fetched. {fetch_hint(model.name)}")
+        raise NotFetched(model.name)
     keys = ["route", "repo", "revision", "tokenizer_repo", "tokenizer_revision", "weights_sha256"]
     if model.route == "gguf":
         keys.append("file")
@@ -660,7 +661,7 @@ def check_sizes(folder: Path, files: list[dict[str, Any]], lock: str, name: str)
     for item in files:
         file = folder / item["file"]
         if not file.is_file():
-            raise ConfigError(f"{file} is missing. {fetch_hint(name)}")
+            raise NotFetched(name, file)
         if (size := file.stat().st_size) != item["size"]:
             raise ConfigError(
                 f"{file} changed since it was fetched: it has {size:,} bytes, and {lock} "
@@ -707,7 +708,7 @@ def check_weights_quick(root: Path, entry: dict[str, Any]) -> Path:
     """Size and modified time against models.lock (a full re-hash is `clarity verify`)."""
     path = weights_path(root, entry)
     if not path.is_file():
-        raise ConfigError(f"{path} is missing. {fetch_hint(entry['name'])}")
+        raise NotFetched(entry["name"], path)
     stat = path.stat()
     if stat.st_size != entry["gguf"]["size"] or stat.st_mtime_ns != entry["gguf"]["mtime_ns"]:
         raise ConfigError(
@@ -730,7 +731,7 @@ def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path
     new time is recorded. Returns the GGUF and the line that says so, or None."""
     path, name = weights_path(root, entry), entry["name"]
     if not path.is_file():
-        raise ConfigError(f"{path} is missing. {fetch_hint(name)}")
+        raise NotFetched(name, path)
     lock = model_files(root, name)[1]
     size = path.stat().st_size
     if size != entry["gguf"]["size"]:

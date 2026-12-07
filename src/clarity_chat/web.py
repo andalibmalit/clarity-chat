@@ -886,7 +886,7 @@ def picker_model(
         "head_ndif": None if any(g["ndif"] for g in sections) else model_ndif,
         "groups": sections,
         "filter": len(rows) > PICKER_FILTER_PAST,
-        "notice": fetch_notice(family, rows, headed, result) if greyed else None,
+        "notice": fetch_notice(family, rows, headed, result) if greyed or partly else None,
     }
     return model
 
@@ -928,11 +928,12 @@ def size_range(sizes: list[int | None]) -> str | None:
 def fetch_notice(
     family: dict[str, Any], rows: list[dict[str, Any]], headed: bool, result: dict[str, Any]
 ) -> dict[str, Any]:
-    """What a model's screen says when none of a model's profiles is on this computer: first, when
-    every one is marked, that it won't start once fetched either; then the line to run for
-    each checkpoint (or weights) it ships, as a start's refusal words it."""
+    """What a model's screen says when some or all of its profiles aren't on this computer: first,
+    when every one is marked, that it won't start once fetched either; then the line to run
+    for each checkpoint (or weights) that isn't here, as a start's refusal words it."""
+    some = any(row["fetched"] for row in rows)  # then the rows say which are missing
     lead = None
-    if all(marked(row["size_bytes"], result) for row in rows):
+    if not some and all(marked(row["size_bytes"], result) for row in rows):
         lead = (
             "Every profile here is larger than Metal's recommended maximum for this Mac's GPU, "
             "so Clarity won't start it on the GPU, even once fetched."
@@ -943,6 +944,9 @@ def fetch_notice(
     entries = family["entries"]
     lines = []
     for entry in entries:
+        missing = [row for row in rows if row["model"] == entry["model"] and not row["fetched"]]
+        if not missing:
+            continue
         weights = {row["weights"] for row in rows if row["model"] == entry["model"]}
         label = (
             entry["checkpoint"]
@@ -959,10 +963,13 @@ def fetch_notice(
         if headed
         else "the line for the weights you want"
     )
-    text = (
-        f"{family['name']} isn't on this computer yet, so these can't start. To fetch it, "
-        f"{run_where()}, run {which}. Then try again."
+    what = (
+        "The profiles marked “not on this computer yet” can't start until their weights are "
+        "fetched. To fetch them"
+        if some
+        else f"{family['name']} isn't on this computer yet, so these can't start. To fetch it"
     )
+    text = f"{what}, {run_where()}, run {which}. Then try again."
     return {"lead": lead, "text": text, "lines": lines}
 
 

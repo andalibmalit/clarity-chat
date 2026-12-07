@@ -81,6 +81,24 @@ def fetch_hint(name: str) -> str:
     return run_hint(f"fetch {name}")
 
 
+class NotFetched(ConfigError):
+    """A model whose files aren't on this computer: never fetched (`missing` None), or a
+    file it needs is gone. A fetch brings them, so a start says so as a notice, not as a
+    start that failed (`at_start`)."""
+
+    def __init__(self, model: str, missing: Path | None = None, said: str | None = None) -> None:
+        self.model, self.missing = model, missing
+        what = f"Model {model!r} is not fetched." if missing is None else f"{missing} is missing."
+        super().__init__(said or f"{what} {fetch_hint(model)}")
+
+    def at_start(self) -> NotFetched:
+        """The start's sentence: the model isn't here, the file a start looked for, and how to
+        fetch it."""
+        missing = "" if self.missing is None else f" {self.missing} is missing."
+        said = f"{self.model} isn't on this computer yet.{missing} {fetch_hint(self.model)}"
+        return NotFetched(self.model, self.missing, said)
+
+
 # One set of setting names for every backend; each backend maps them.
 SETTING_NAMES = (
     "temperature",
