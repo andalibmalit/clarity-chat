@@ -927,10 +927,12 @@ def size_range(sizes: list[int | None]) -> str | None:
 
 def fetch_notice(
     family: dict[str, Any], rows: list[dict[str, Any]], headed: bool, result: dict[str, Any]
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     """What a model's screen says when some or all of its profiles aren't on this computer: first,
     when every one is marked, that it won't start once fetched either; then the line to run
-    for each checkpoint (or weights) that isn't here, as a start's refusal words it."""
+    for each checkpoint (or weights) that isn't here, as a start's refusal words it. When some
+    are here, a line whose missing profiles are all larger than Metal's limit is left out (a
+    start refuses them fetched too), and with no line left, None."""
     some = any(row["fetched"] for row in rows)  # then the rows say which are missing
     lead = None
     if not some and all(marked(row["size_bytes"], result) for row in rows):
@@ -945,7 +947,11 @@ def fetch_notice(
     lines = []
     for entry in entries:
         missing = [row for row in rows if row["model"] == entry["model"] and not row["fetched"]]
-        if not missing:
+        if not missing or (
+            some
+            and result["gpu_limit_bytes"] is not None
+            and all(marked(row["size_bytes"], result) for row in missing)
+        ):
             continue
         weights = {row["weights"] for row in rows if row["model"] == entry["model"]}
         label = (
@@ -956,6 +962,8 @@ def fetch_notice(
             else None
         )
         lines.append({"label": label, "line": run_line(f"fetch {entry['model']}")})
+    if not lines:
+        return None
     which = (
         "this line"
         if len(lines) == 1
