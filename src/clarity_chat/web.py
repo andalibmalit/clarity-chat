@@ -821,9 +821,10 @@ def picker_screens(result: dict[str, Any], current: str | None = None) -> dict[s
 def picker_model(
     family: dict[str, Any], rows: list[dict[str, Any]], result: dict[str, Any], current: str | None
 ) -> dict[str, Any]:
-    """One model: screen 1's row (its why line, how many profiles, their size and the mark),
-    and screen 2 (the values every profile shares, its profiles under their checkpoints and
-    yours under "Yours", and how to fetch it when nothing is on this computer)."""
+    """One model: screen 1's row (its why line, how many profiles or its one profile and its
+    weights, their size and the mark), and screen 2 (the values every profile shares, its
+    profiles under their checkpoints and yours under "Yours", and how to fetch it when nothing
+    is on this computer)."""
     shipped = [row for row in rows if not row["local"]]
     headed = len({row["checkpoint"] for row in shipped}) > 1
     tags = [profile_tags(row, headed) for row in rows]
@@ -838,6 +839,7 @@ def picker_model(
                 "name": row["name"],
                 "description": row["description"],
                 "tags": [value for field, value in own if (field, value) not in shared],
+                "weights": row["weights"],
                 "size": size_range([row["size_bytes"]]),
                 "marked": marked(row["size_bytes"], result),
                 "fetched": row["fetched"],

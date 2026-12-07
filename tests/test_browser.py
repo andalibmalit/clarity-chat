@@ -288,7 +288,10 @@ def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
 def test_a_refused_start_shows_the_backends_sentence(clarity, page, fetched_root):
     _, redirect, _ = clarity
     open_clarity(page, redirect)
-    assert page.text_content("[data-model=other] .cnt") == "Starts far · not on this computer yet"
+    assert (
+        page.text_content("[data-model=other] .cnt")
+        == "Starts far official weights, converted to bf16 · not on this computer yet"
+    )
     pick(page, "far", model="other")
     page.wait_for_selector("#notice [role=alert]")
     folder = profiles.shell_folder(fetched_root)  # the hint names the folder

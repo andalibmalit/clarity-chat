@@ -186,7 +186,9 @@ def test_a_model_that_isnt_fetched_says_so_and_a_press_says_how_to_fetch_it(clar
     _, redirect, _ = clarity
     open_clarity(page, redirect)
     assert models(page) == ["other", "tiny"]
-    assert page.text_content("[data-model=other] .cnt") == ("Starts far · not on this computer yet")
+    assert page.text_content("[data-model=other] .cnt") == (
+        "Starts far official weights, converted to bf16 · not on this computer yet"
+    )
     page.click("[data-model=other]")
     page.wait_for_selector("#notice [role=alert]")
     assert "uv run clarity fetch other" in page.text_content("#notice [role=alert]")

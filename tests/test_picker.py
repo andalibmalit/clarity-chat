@@ -186,10 +186,28 @@ def test_a_model_with_one_profile_starts_it_from_screen_one(frame):
     assert text == (
         "gpt-oss-20b"
         + model(frame, "gpt-oss-20b")["why"]
-        + "Starts gpt-oss-20b · on NDIF, checked 2026-12-06 · 13.8 GB"
+        + "Starts gpt-oss-20b MXFP4, as released · on NDIF, checked 2026-12-06 · 13.8 GB"
     )
     assert "runs on" not in fragment
     assert 'id="pk-m4"' not in menu(frame)  # no screen 2 for it
+
+
+def test_a_one_profile_row_shows_its_weights_tag_as_screen_two_would(frame):
+    """A press on it starts the profile, so its row is the only place the format shows
+    before it starts. A row with a screen 2 leaves the tags to that screen."""
+    for row in frame["profiles"]:
+        if row["name"] == "wren-chat":
+            row["weights"] = "Q5_K_M, quantized"
+    fragment = screen(menu(frame), "pk-models")
+    tags = {}
+    for key in ("gpt-oss-20b", "wren-7b-chat", "olmo-3-7b"):
+        button = find(rf'<button [^>]*data-model="{key}"[^>]*>.*?</button>', fragment)
+        tags[key] = re.findall(r'<span class="stag">([^<]*)</span>', button)
+    assert tags == {
+        "gpt-oss-20b": ["MXFP4, as released"],
+        "wren-7b-chat": ["Q5_K_M, quantized"],
+        "olmo-3-7b": [],
+    }
 
 
 def test_a_model_with_nothing_fetched_is_greyed_and_says_so_once(frame):
