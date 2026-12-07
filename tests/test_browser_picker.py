@@ -244,3 +244,125 @@ def test_a_model_that_isnt_fetched_says_so_and_a_press_says_how_to_fetch_it(clar
     page.wait_for_selector("#notice [role=alert]")
     assert "uv run clarity fetch other" in page.text_content("#notice [role=alert]")
     assert page.text_content("#picker-button .nm") == "Choose a model"
+
+
+RING = """r => {
+    const list = r.closest('.pk-list'), style = getComputedStyle(r);
+    const out = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    const row = r.getBoundingClientRect(), box = list.getBoundingClientRect();
+    const left = box.left + list.clientLeft, top = box.top + list.clientTop;
+    return {
+        ring: r.matches(':focus-visible') && style.outlineStyle !== 'none',
+        inside: row.left - out >= left - 0.5 && row.right + out <= left + list.clientWidth + 0.5
+            && row.top - out >= top - 0.5 && row.bottom + out <= top + list.clientHeight + 0.5,
+    };
+}"""
+
+
+def test_a_focused_rows_ring_shows_on_every_edge(clarity, page):  # noqa: F811
+    """The list scrolls, so it clips what's drawn outside it: a ring drawn outside the row
+    showed only on one edge. Each row here is the first or last in its list."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    assert models(page) == ["other", "tiny"]
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowUp")  # by key, so the ring shows
+    assert page.eval_on_selector("[data-model=other]", RING) == {"ring": True, "inside": True}
+    page.keyboard.press("End")
+    assert page.eval_on_selector("[data-model=tiny]", RING) == {"ring": True, "inside": True}
+    page.keyboard.press("Enter")
+    page.keyboard.press("End")
+    assert focused(page) == "text"
+    assert page.eval_on_selector("[data-profile=text]", RING) == {"ring": True, "inside": True}
+
+
+def test_a_row_focus_left_by_key_loses_the_hover_fill(clarity, page):  # noqa: F811
+    """With the mouse resting on one row and focus moved to another by key, only the
+    focused row looks chosen."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    page.hover("[data-profile=chat]")
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowDown")
+    assert focused(page) == "text"
+    fill = "r => getComputedStyle(r).backgroundColor"
+    plain = page.eval_on_selector("[data-profile=long]", fill)
+    assert page.eval_on_selector("[data-profile=chat]", fill) == plain
+
+
+def test_the_yours_heading_counts_the_rows_the_filter_shows(clarity, page, fetched_root):  # noqa: F811
+    local = fetched_root / "local" / "profiles"
+    local.mkdir(parents=True, exist_ok=True)
+    for n in range(7):  # ten profiles on tiny, seven of them yours
+        (local / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    screen = tiny_screen(page)
+    yours = f"#{screen} .pk-grp[aria-label^=Yours]"
+
+    def heading() -> list[str]:
+        return [page.get_attribute(yours, "aria-label"), page.text_content(f"{yours} .ckn")]
+
+    assert heading() == ["Yours · 7", "Yours · 7"]
+    page.fill(f"#{screen}-filter", "plain1")
+    assert shown_rows(page, screen) == ["plain1"]
+    assert heading() == ["Yours · 1", "Yours · 1"]
+    page.fill(f"#{screen}-filter", "")
+    assert heading() == ["Yours · 7", "Yours · 7"]
+
+
+def test_the_picker_buttons_chevron_turns_when_it_opens(clarity, page):  # noqa: F811
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    assert models(page) == ["other", "tiny"]  # it opens on the first screen
+    turn = "e => getComputedStyle(e).transform"
+    assert page.eval_on_selector("#picker-button svg", turn).startswith("matrix(-1, ")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#picker-menu")
+    assert page.eval_on_selector("#picker-button svg", turn) == "none"
+
+
+def until(page, condition) -> bool:
+    """Whether `condition()` holds within about a second."""
+    for _ in range(20):
+        if condition():
+            return True
+        page.wait_for_timeout(50)
+    return condition()
+
+
+def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read(clarity, page):  # noqa: F811
+    """The open reads /profiles again, and the first read in a chat can take a second (it
+    imports torch to read Metal's limit): the dialog opens at once, busy, and fills then.
+    Closed while it reads, it stays closed."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    page.click("[data-profile=text]")
+    page.wait_for_selector("#thread .intro")
+    page.wait_for_function(
+        "document.querySelector('#picker-button .nm').textContent.startsWith('text')"
+    )
+    held: list = []
+    page.route("**/view/picker*", lambda route: held.append(route))  # answered below
+
+    page.click("#picker-button")
+    assert until(page, lambda: page.is_visible("#picker-menu"))
+    assert until(page, lambda: len(held) == 1)
+    assert page.get_attribute("#picker-menu", "aria-busy") == "true"
+    assert focused(page) == "picker-menu"
+    held[0].continue_()
+    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert page.is_visible("#picker-menu") and focused(page) == "tiny"  # the chat's model
+
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#picker-menu")
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 2)
+    page.keyboard.press("Escape")  # while it reads
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    held[1].continue_()
+    page.wait_for_timeout(1000)  # shows nothing happens: the late read doesn't reopen it
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
