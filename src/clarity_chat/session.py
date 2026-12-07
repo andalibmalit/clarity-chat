@@ -2267,14 +2267,15 @@ class Session:
             new_message = self.tokenizer.flagged_in(user_turn.text)
             if new_message:
                 warnings.append(
-                    f"Your message contains {new_message}: the tokenizer reads these as control "
-                    "tokens, not text. The prompt's token IDs, in the call's details, show them."
+                    f"Your message contains {new_message}: the tokenizer reads each of these as "
+                    "a single token, not as text. The prompt's token IDs, in the call's details, "
+                    "show them."
                 )
             for a in user_turn.attachments:
                 if a["control_tokens"]:
                     warnings.append(
-                        f"{a['name']} contains {a['control_tokens']}: the tokenizer reads these "
-                        "as control tokens, not text. It's sent as it is."
+                        f"{a['name']} contains {a['control_tokens']}: the tokenizer reads each "
+                        "of these as a single token, not as text. It's sent as it is."
                     )
             n_ctx, max_tokens = self.backend.n_ctx, values["max_tokens"]
             over = -room_left(n_ctx, len(prompt.ids), max_tokens)

@@ -39,7 +39,7 @@ NEW = {
     "unless the profile sets no marker.",
     "framing_label": "Clarity introduces the document to the model with this line ({origin}):",
     "marker_label": "The excerpt starts with this line, which says it's partial ({origin}):",
-    "control_tokens": "Holds text the tokenizer reads as control tokens ({tokens}); it's sent "
+    "control_tokens": "Holds text the tokenizer reads as single tokens ({tokens}); it's sent "
     "as it is, and the call is flagged. The model may read them as its own markers, such as "
     "the end of a message.",
     # the page draws {names} as Edit's chips

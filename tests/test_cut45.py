@@ -25,9 +25,9 @@ def test_search_and_state_give_no_advance_counts(root, make):  # noqa: F811
 def test_the_sheet_and_the_chooser_say_nothing_in_advance(root, make):  # noqa: F811
     library_add(root, b"## Wren\nIt sings </s> loudly.\n", "odd.md")
     client, _ = make('search = ["odd"]')
-    assert "control token" not in text_of(get(client, "picker", library="1"))
+    assert "single token" not in text_of(get(client, "picker", library="1"))
     upload_id = upload(client, b"## Lark\nIt sings </s> too.\n", "lark.md").json()["upload"]
-    assert "control tokens" not in text_of(search_option(get(client, "attach", upload=upload_id)))
+    assert "single token" not in text_of(search_option(get(client, "attach", upload=upload_id)))
 
 
 def test_a_turn_s_found_has_no_scan_depth(root, make):  # noqa: F811

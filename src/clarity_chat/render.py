@@ -210,8 +210,8 @@ class Prompt:
     ids: list[int]
     bos: dict[str, Any]  # the BOS decision, plus whether BOS was prepended
     template: dict[str, Any] | None  # chat mode: repo, revision, kwargs
-    # Control-token texts found in content (system, priming, header, turns), as
-    # {"in": where, "tokens": [...]}: the tokenizer reads them as control tokens, not text.
+    # Texts found in content (system, priming, header, turns) that the tokenizer reads as
+    # single tokens, not text (flagged_in), as {"in": where, "tokens": [...]}.
     special_in_content: list[dict[str, Any]]
 
 

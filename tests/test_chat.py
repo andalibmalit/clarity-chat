@@ -180,9 +180,9 @@ def test_control_token_text_in_a_message_warns_and_flags(chat_session):
     session, _ = chat_session(["ok"])
     outcome = session.say("a</s>b")
     assert "special_tokens_in_content" in outcome.record["flags"]
-    assert any("control tokens" in w for w in outcome.warnings)
+    assert any("single token" in w for w in outcome.warnings)
     plain = session.say("fine")
-    assert not any("control tokens" in w for w in plain.warnings)  # only the new message warns
+    assert not any("single token" in w for w in plain.warnings)  # only the new message warns
     assert "special_tokens_in_content" in plain.record["flags"]  # still in the prompt
 
 

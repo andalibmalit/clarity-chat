@@ -357,7 +357,7 @@ def test_what_the_leftover_is_for_and_who_reads_control_tokens():
         "Not even its first {unit} leaves at least {max_tokens} tokens (your max_tokens) for "
         "your message and the rest of the chat."
     )
-    assert SENTENCES["control_tokens"].startswith("Holds text the tokenizer reads as control")
+    assert SENTENCES["control_tokens"].startswith("Holds text the tokenizer reads as single")
 
 
 def rendered_ks(renders: list[str]) -> list[int]:

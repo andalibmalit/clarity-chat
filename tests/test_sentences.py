@@ -44,7 +44,7 @@ def test_the_context_refusal(make):
 
 def test_the_control_token_warning(make):
     session, _ = make()
-    (warning,) = [w for w in session.say("a</s>b").warnings if "control token" in w]
+    (warning,) = [w for w in session.say("a</s>b").warnings if "single token" in w]
     assert names_no_command(warning)
 
 

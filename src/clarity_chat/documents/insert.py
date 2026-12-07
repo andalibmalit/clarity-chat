@@ -61,7 +61,7 @@ SENTENCES = {
     "chosen": "{Units} {first} to {last}:",
     "new_chat": "The whole fits a new chat on this profile, with {free} tokens free there.",
     "already": "This file is already in this chat.",
-    "control_tokens": "Holds text the tokenizer reads as control tokens ({tokens}); it's sent as "
+    "control_tokens": "Holds text the tokenizer reads as single tokens ({tokens}); it's sent as "
     "it is, and the call is flagged. The model may read them as its own markers, such as the "
     "end of a message.",
     "closing_tag": "Holds </document>, which ends Clarity's wrapper early; it's sent as it is.",
