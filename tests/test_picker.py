@@ -167,6 +167,14 @@ def test_nothing_is_marked_where_neither_limit_is_known(frame):
     assert 'class="stag big"' not in menu(frame)
 
 
+def test_the_memory_line_says_when_torch_won_t_import(frame):
+    frame["torch_error"] = "No module named 'torch._C'"
+    lines = re.findall(r'<p class="pk-mem">([^<]*)</p>', menu(frame))
+    assert lines and {html.unescape(line).split(", so")[0] for line in lines} == {
+        "Clarity couldn't import torch (No module named 'torch._C')"
+    }
+
+
 def test_screen_one_counts_profiles_and_yours(frame):
     assert model(frame, "olmo-3-7b")["count"] == "11 profiles, 1 of them yours"
     assert model(frame, "gemma-4-e4b")["count"] == "4 profiles"

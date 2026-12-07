@@ -232,6 +232,20 @@ def test_without_a_memory_figure_the_list_says_nothing_is_marked(frame):
     ]
 
 
+def test_a_torch_that_won_t_import_is_named_on_the_memory_line(frame):
+    result, _ = frame
+    result["torch_error"] = "No module named 'torch._C'"
+    torch = "Clarity couldn't import torch (No module named 'torch._C')"
+    assert format_profiles(result).splitlines()[-2] == (
+        f"{torch}, so rows are compared with memory. This computer: 32 GB of memory (34.4 GB as "
+        f"the sizes above count it). {CAVEAT}"
+    )
+    result["memory_bytes"] = None
+    assert format_profiles(result).splitlines()[-2] == (
+        f"{torch} and can't read this computer's memory, so no row is marked."
+    )
+
+
 def test_a_checkpoint_seen_on_ndif_says_when(frame):
     result, _ = frame
     olmo = next(m for m in result["families"] if m["family"] == "olmo-3-7b")

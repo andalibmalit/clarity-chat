@@ -354,6 +354,30 @@ def test_the_result_reads_metal_s_gpu_limit_once_and_only_where_torch_is_install
     assert reads == [1]
 
 
+def test_a_torch_that_won_t_import_gives_no_limit_and_says_why(tmp_path, monkeypatch):
+    """An interrupted sync, or a wheel built for a newer macOS, leaves torch found but
+    broken. The lists of profiles keep working, compared with memory, and say why."""
+    from clarity_chat import models, steer
+    from clarity_chat.backends import transformers_hf
+
+    def broken():
+        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): Symbol not found\n  Referenced from")
+
+    monkeypatch.setattr(models, "gpu_limit_bytes", real_gpu_limit_bytes)
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    try:
+        result = profiles_result(shipped_root(tmp_path))
+    except OSError as e:
+        result = {"raised": repr(e)}
+    assert (result.get("gpu_limit_bytes"), result.get("torch_error")) == (
+        None,
+        "dlopen(libtorch_cpu.dylib, 0x0006): Symbol not found",
+    )
+    monkeypatch.setattr(steer, "torch_installed", lambda: False)
+    assert profiles_result(tmp_path)["torch_error"] is None
+
+
 def test_memory_is_none_where_the_system_can_t_say(monkeypatch):
     """A page count of -1 is sysconf's "can't say": it would mark every row."""
     sizes = {"SC_PHYS_PAGES": 8, "SC_PAGE_SIZE": 4096}
