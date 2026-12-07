@@ -487,8 +487,8 @@ def test_in_a_chat_on_a_one_profile_model_its_row_names_the_profile_once(frame):
     text = html.unescape(re.sub(r"<[^>]+>", "", button)).removeprefix("gpt-oss-20b")
     assert text == (
         model(frame, "gpt-oss-20b")["why"]
-        + "In this chat: gpt-oss-20b llama.cppMXFP4, as releasedchatthinks, always"
-        + " · on NDIF, checked 2026-12-06 · 13.8 GB✓"
+        + "In this chat: gpt-oss-20b · on NDIF, checked 2026-12-06 · 13.8 GB"
+        + "llama.cppMXFP4, as releasedchatthinks, always✓"
     )
 
 
