@@ -234,6 +234,21 @@ def test_weights_too_large_for_the_gpu_are_refused_once_torch_is_there_and_befor
         assert says.lines[-1] == "torch is installed."
 
 
+def test_a_fresh_torch_install_clears_the_import_caches_before_the_check(steering, monkeypatch):
+    """Setup imports torch in the process that just installed it, and Python caches the
+    directory listings it imports from, so the caches go before the import."""
+    import importlib
+
+    root, state = steering
+    happened: list[str] = []
+    monkeypatch.setattr(importlib, "invalidate_caches", lambda: happened.append("caches"))
+    monkeypatch.setattr(
+        transformers_hf, "metal_limit", lambda: happened.append("torch") or 2 * WEIGHTS
+    )
+    with_steering(root, state, says=Both(), fetch=Fetch()).go()
+    assert happened == ["caches", "torch"]
+
+
 def test_afterwards_one_click_finds_the_official_weights(steering):
     """What one click's check reads, the Transformers backend's weights, is there, and setup
     counts it as done the next time."""

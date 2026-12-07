@@ -11,6 +11,7 @@ need no Mac, network or git.
 
 from __future__ import annotations
 
+import importlib
 import os
 import platform
 import re
@@ -293,6 +294,9 @@ class Setup:
         from clarity_chat.backends.transformers_hf import memory_refusal
         from clarity_chat.models import weight_size
 
+        # The check imports torch, which this process may have just installed: Python
+        # caches the listings of the folders it imports from, so they're read again.
+        importlib.invalidate_caches()
         if refusal := memory_refusal(model.name, weight_size(self.root, model.name)):
             raise ConfigError(f"{refusal} Run clarity setup without --steering to set up the chat.")
 
