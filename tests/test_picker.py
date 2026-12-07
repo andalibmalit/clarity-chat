@@ -198,9 +198,12 @@ def test_a_model_with_one_profile_starts_it_from_the_model_list(frame):
     assert text == (
         "gpt-oss-20b"
         + model(frame, "gpt-oss-20b")["why"]
-        + "Starts gpt-oss-20b llama.cppMXFP4, as releasedchatthinks, always"
-        + " · on NDIF, checked 2026-12-06 · 13.8 GB"
+        + "Starts gpt-oss-20b · on NDIF, checked 2026-12-06 · 13.8 GB"
+        + "llama.cppMXFP4, as releasedchatthinks, always"
     )
+    # The tags have a line of their own, so the size closes a short line, as on other rows.
+    starts = find(r'<span class="cnt">(.*?)</span><span class="pk-tags">', button, 1)
+    assert "stag" not in starts
     assert "runs on" not in fragment
     assert 'id="pk-m4"' not in menu(frame)  # no screen of its own
 

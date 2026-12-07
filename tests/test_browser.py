@@ -296,11 +296,7 @@ def test_a_start_on_a_model_that_isnt_here_says_so_as_a_notice(clarity, page, fe
     fetch it."""
     _, redirect, _ = clarity
     open_clarity(page, redirect)
-    assert (
-        page.text_content("[data-model=other] .cnt")
-        == "Starts far llama.cppofficial weights, converted to bf16plain text"
-        " · not on this computer yet"
-    )
+    assert page.text_content("[data-model=other] .cnt") == "Starts far · not on this computer yet"
     pick(page, "far", model="other")
     page.wait_for_selector("#notice [role=status]")
     folder = profiles.shell_folder(fetched_root)  # the hint names the folder
