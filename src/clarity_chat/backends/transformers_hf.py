@@ -386,9 +386,11 @@ class TransformersBackend:
             if steer.torch_installed():  # found but broken: a plain sync leaves it as it is
                 then = "quit Clarity and run this in Clarity's folder, then start Clarity again"
                 raise ConfigError(steer.torch_wont_import(e, then)) from None
+            # A torch installed while Clarity runs isn't seen: Transformers notes on its first
+            # import that torch is missing, and keeps that until Clarity starts again.
             raise ConfigError(
-                "The Transformers backend needs torch. To install it, run this in Clarity's "
-                f"folder: {steer.SYNC}"
+                "The Transformers backend needs torch. To install it, quit Clarity and run this "
+                f"in Clarity's folder, then start Clarity again: {steer.SYNC}"
             ) from e
         if self.device == "mps" and not torch.backends.mps.is_available():
             raise ConfigError(

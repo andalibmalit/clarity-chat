@@ -430,8 +430,9 @@ REINSTALL_LINE = (
         (
             False,
             ImportError("No module named 'torch'"),
-            "The Transformers backend needs torch. To install it, run this in Clarity's "
-            "folder: uv sync --locked --inexact --no-dev --extra hf",
+            "The Transformers backend needs torch. To install it, quit Clarity and run this in "
+            "Clarity's folder, then start Clarity again: "
+            "uv sync --locked --inexact --no-dev --extra hf",
         ),
     ],
     ids=["broken-dlopen", "broken-import", "missing"],
