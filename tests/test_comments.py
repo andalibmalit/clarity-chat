@@ -225,6 +225,8 @@ def test_a_name_with_a_stage_s_code_is_caught(name):
         "test_gemma_e4b.py",
         "test_v045_logs.py",
         "test_bge_m3.py",
+        "test_top_k_1.py",
+        "test_min_p_0.py",
     ],
 )
 def test_a_name_whose_words_only_look_like_a_code_passes(name):
