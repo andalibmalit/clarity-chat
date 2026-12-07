@@ -461,11 +461,12 @@ def test_a_start_says_how_to_install_or_reinstall_a_torch_that_won_t_import(
 
 def test_a_transformers_that_won_t_import_is_not_said_to_need_torch(monkeypatch, tmp_path):
     """Only torch's own import is read as torch missing or broken: an error from importing
-    Transformers is its own."""
+    Transformers is its own, said as a start that failed."""
     import builtins
     import types
 
     from clarity_chat import steer
+    from clarity_chat.backends import BackendError
     from clarity_chat.backends.transformers_hf import TransformersBackend
     from clarity_chat.profiles import ModelEntry
 
@@ -483,9 +484,10 @@ def test_a_transformers_that_won_t_import_is_not_said_to_need_torch(monkeypatch,
     try:
         TransformersBackend("cpu", 512).start(model, tmp_path, 512)
         found = "started"
-    except (ConfigError, ImportError) as e:
+    except (BackendError, ConfigError, ImportError) as e:
         found = f"{type(e).__name__}: {e}"
-    assert found == "ImportError: made-up: transformers is broken"
+    said = "made-up-7b didn't start (ImportError: made-up: transformers is broken)."
+    assert found == f"BackendError: {said}"
 
 
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):

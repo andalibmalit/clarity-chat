@@ -103,6 +103,52 @@ def test_steer_refuses_a_link_at_local_vectors_before_the_draft(steering, chat_t
 # --- An unexpected error at the start or the read is said, and restored ----------------------
 
 
+BROKEN = "made-up: a module Transformers loads is missing"
+
+
+@pytest.mark.parametrize("where", ["import", "load"])
+def test_a_transformers_that_won_t_import_refuses_the_start_and_keeps_the_chat(
+    scratch, chat_tokenizer, monkeypatch, where
+):
+    """An interrupted install can leave a Transformers whose own import, or a module its load
+    imports, fails with an ImportError. The start is refused with the error, and the chat's
+    model starts again."""
+    import builtins
+
+    from clarity_chat.backends import transformers_hf
+
+    if where == "import":
+        real = builtins.__import__
+
+        def importing(name, globals=None, *args, **kwargs):
+            if (globals or {}).get("__name__") == transformers_hf.__name__ and (
+                name == "transformers" or name.startswith("transformers.")
+            ):
+                raise ImportError(BROKEN)
+            return real(name, globals, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", importing)
+    else:
+
+        def loading(*args, **kwargs):
+            raise ImportError(BROKEN)
+
+        monkeypatch.setattr(transformers_hf, "from_pretrained", loading)
+    c, server = mixed(scratch, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        c.run("say", "Hi.", quiet)
+        chat = c.session.conversation
+        error = failed(c, "profile", "hf-chat")
+        assert isinstance(error, BackendError), repr(error)
+        assert str(error) == f"tiny didn't start (ImportError: {BROKEN})."
+        assert c.session.conversation is chat
+        assert c.session.backend is server and server.started == ["tiny", "tiny"]
+        assert c.run("say", "Why?", quiet)["call"]["output_text"] == "Hello again."
+    finally:
+        c.session.close()
+
+
 @pytest.mark.parametrize("command", ["vector make brief hf-chat", "profile hf-chat"])
 def test_an_unexpected_start_error_brings_the_chats_model_back(
     scratch, chat_tokenizer, monkeypatch, command
