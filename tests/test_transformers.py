@@ -274,6 +274,32 @@ def test_an_mps_start_too_large_for_the_gpu_is_refused_before_anything_loads(mon
     assert (str(refused.value), loads, backend.model) == (too_large("made-up-7b"), [], None)
 
 
+@pytest.mark.parametrize("device", ["mps", "cpu"])
+def test_an_mps_start_that_can_t_find_its_weight_files_is_refused_before_anything_loads(
+    monkeypatch, tmp_path, device
+):
+    """With no model.safetensors and no index naming files that are there, the size can't
+    be checked against Metal's maximum, so an MPS start says so rather than load unchecked.
+    On the CPU no memory is checked, and Transformers' own load says what's missing."""
+    loads = weights_too_large(monkeypatch, tmp_path)
+    (tmp_path / "model.safetensors").unlink()
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    with pytest.raises(ConfigError) as refused:
+        TransformersBackend(device, 512).start(model, tmp_path, 512)
+    if device == "cpu":
+        assert str(refused.value) == "The load started."
+        return
+    assert (str(refused.value), loads) == (
+        f"Clarity can't find made-up-7b's weight files in {tmp_path} (model.safetensors, or "
+        "the files its index names), so it can't check their size against Metal's "
+        "recommended maximum or load them.",
+        [],
+    )
+
+
 def test_a_refused_start_keeps_the_model_already_loaded(monkeypatch, tmp_path):
     """Switching to a profile whose weights are too large leaves the chat's model loaded,
     so going back to it needs no reload."""
