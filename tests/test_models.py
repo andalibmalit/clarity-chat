@@ -655,6 +655,17 @@ def test_verify_reports_a_hand_broken_list_of_weight_files_for_that_model_alone(
     )
 
 
+def test_verify_reports_a_hand_edited_source_dir_for_that_model_alone(root):
+    """A folder in a home folder that doesn't exist: a failure, said with the GGUF's
+    result, not an error that stops every later model."""
+    converted(root, weight_files=listed(), source_dir="~no-such-user-here/snapshot")
+    assert models.verify(root, "embedder") == (
+        False,
+        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…), but its weights' folder "
+        "~no-such-user-here/snapshot is in a home folder this computer doesn't have.",
+    )
+
+
 def test_verify_takes_the_weight_files_hashes_from_the_shipped_lock_at_the_same_revision(root):
     converted(root, shipped={"weight_files": listed()}, weight_files=listed(hashes=False))
     (root / "snapshot" / SHARD_1).write_bytes(b"54321")
