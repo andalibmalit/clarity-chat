@@ -52,8 +52,9 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
     path = root / SHORTLIST_FILE
     if not path.is_file():  # as read_toml says, with how to get one for a folder made by hand
         raise ConfigError(
-            f"{path}: file not found. It names the models Clarity lists first: copy it from "
-            "Clarity's folder, and keep only the models this folder's models.toml has."
+            f"{path}: file not found. It names the models Clarity lists first. A Clarity "
+            "folder you made by hand needs a copy from Clarity's own folder, keeping only the "
+            "models its models.toml has."
         )
     data = read_toml(path)
     if unknown := set(data) - {"models"}:

@@ -571,8 +571,8 @@ def test_a_missing_shortlist_says_where_to_get_one(tmp_path):
     (root / SHORTLIST_FILE).unlink()
     assert refused(root) == (
         f"{root / SHORTLIST_FILE}: file not found. It names the models Clarity lists "
-        "first: copy it from Clarity's folder, and keep only the models this folder's "
-        "models.toml has."
+        "first. A Clarity folder you made by hand needs a copy from Clarity's own folder, "
+        "keeping only the models its models.toml has."
     )
 
 
