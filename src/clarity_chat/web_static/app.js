@@ -720,7 +720,10 @@ function filterRows(box) {
   // The picker opens up from the message box, so a screen that shrank with its list would
   // move the box you're typing in: it keeps the height it first held until the picker opens
   // again, going back and forth between screens included.
-  if (words.length && !screen.style.height) screen.style.height = `${screen.offsetHeight}px`;
+  // The exact height: offsetHeight rounds, and a fractional layout (Firefox) then moves the box.
+  if (words.length && !screen.style.height) {
+    screen.style.height = `${screen.getBoundingClientRect().height}px`;
+  }
   const rows = [...screen.querySelectorAll(".pk-p")];
   for (const row of rows) row.hidden = !words.every((word) => row.dataset.words.includes(word));
   for (const group of screen.querySelectorAll(".pk-list .pk-grp")) {
