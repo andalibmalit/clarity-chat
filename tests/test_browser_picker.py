@@ -184,6 +184,30 @@ def test_the_filter_box_stays_put_while_it_narrows_the_list(clarity, page, fetch
     assert page.eval_on_selector(box, top) == opened
 
 
+def test_a_filtered_screen_left_and_opened_again_keeps_its_first_height(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    """Going back keeps the filter's words, so the screen opens again on fewer rows. It keeps
+    the height it first held for the whole open, so emptying the box gives every row room
+    again instead of a short list that scrolls."""
+    for n in range(7):  # ten profiles on tiny
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    screen = f"#{tiny_screen(page)}"
+    height = "e => e.offsetHeight"
+    opened = page.eval_on_selector(screen, height)
+    page.fill(f"{screen}-filter", "plain1")
+    page.click(f"{screen} .pk-back")
+    page.click("[data-model=tiny]")
+    page.fill(f"{screen}-filter", "plain")  # a keystroke on the narrowed screen
+    page.fill(f"{screen}-filter", "")
+    assert page.eval_on_selector(screen, height) == opened
+
+
 def test_arrow_up_from_the_first_row_reaches_the_filter_box(clarity, page, fetched_root):  # noqa: F811
     """The mirror of ArrowDown from the box, so the arrows alone reach it. Where there's no
     box, ArrowUp from the first row still wraps to the last."""
