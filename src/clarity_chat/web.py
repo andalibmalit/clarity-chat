@@ -969,7 +969,8 @@ def fetch_notice(
         if some
         else f"{family['name']} isn't on this computer yet, so these can't start. To fetch it"
     )
-    text = f"{what}, {run_where()}, run {which}. Then try again."
+    # The picker reads the profiles again each time it opens, so reopening it is the retry.
+    text = f"{what}, {run_where()}, run {which}. Then open this list again."
     return {"lead": lead, "text": text, "lines": lines}
 
 
