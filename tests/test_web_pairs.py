@@ -828,6 +828,28 @@ def test_a_torch_that_won_t_import_opens_the_page_with_the_target_as_before(offi
     assert found == ("chat", "chat")
 
 
+def test_a_torch_that_won_t_import_is_the_pages_problem_with_how_to_reinstall_it(
+    official, monkeypatch
+):
+    """The check before a click reads Metal's limit too, for the vector's own model."""
+    from clarity_chat.backends import transformers_hf
+
+    def broken():
+        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
+
+    client, _, _ = official
+    monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    try:
+        part = html.unescape(steer_part(raw_view(client).text))
+    except OSError as e:
+        part = repr(e)
+    assert (
+        "! Clarity couldn't import torch (dlopen(libtorch_cpu.dylib, 0x0006): made-up reason). "
+        "To reinstall it, quit Clarity and run this in Clarity's folder, then start Clarity "
+        "again: uv sync --locked --inexact --no-dev --extra hf --reinstall-package torch"
+    ) in part
+
+
 def test_a_target_the_link_names_wins_over_the_official_weights(official):
     client, _, _ = official
     part = steer_part(raw_view(client, target="drafter").text)

@@ -360,20 +360,24 @@ def test_a_torch_that_won_t_import_gives_no_limit_and_says_why(tmp_path, monkeyp
     from clarity_chat import models, steer
     from clarity_chat.backends import transformers_hf
 
-    def broken():
-        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): Symbol not found\n  Referenced from")
+    def broken(message="dlopen(libtorch_cpu.dylib, 0x0006): Symbol not found\n  Referenced from"):
+        raise OSError(message)
 
     monkeypatch.setattr(models, "gpu_limit_bytes", real_gpu_limit_bytes)
     monkeypatch.setattr(steer, "torch_installed", lambda: True)
     monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    root = shipped_root(tmp_path)
     try:
-        result = profiles_result(shipped_root(tmp_path))
+        result = profiles_result(root)
     except OSError as e:
         result = {"raised": repr(e)}
     assert (result.get("gpu_limit_bytes"), result.get("torch_error")) == (
         None,
         "dlopen(libtorch_cpu.dylib, 0x0006): Symbol not found",
     )
+    # A message that starts with a blank line, as numpy's import error does, still says why.
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: broken("\n\nmade-up reason"))
+    assert profiles_result(root)["torch_error"] == "made-up reason"
     monkeypatch.setattr(steer, "torch_installed", lambda: False)
     assert profiles_result(tmp_path)["torch_error"] is None
 

@@ -234,6 +234,35 @@ def test_weights_too_large_for_the_gpu_are_refused_once_torch_is_there_and_befor
         assert says.lines[-1] == "torch is installed."
 
 
+@pytest.mark.parametrize("torch_there", [False, True])
+def test_a_torch_that_won_t_import_stops_setup_with_how_to_reinstall_it(
+    steering, monkeypatch, torch_there
+):
+    """Found but broken, after an interrupted sync or with a wheel for a newer macOS: the
+    GPU check can't import it, so setup stops there, before the weights' download."""
+    root, state = steering
+
+    def broken():
+        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
+
+    monkeypatch.setattr(steer, "torch_installed", lambda: torch_there)
+    monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    fetch = Fetch()
+    try:
+        with_steering(root, state, says=Both(), fetch=fetch).go()
+        said = "no refusal"
+    except ConfigError as e:
+        said = str(e)
+    except OSError as e:
+        said = repr(e)
+    assert said == (
+        "Clarity couldn't import torch (dlopen(libtorch_cpu.dylib, 0x0006): made-up reason). "
+        "To reinstall it, run this in Clarity's folder, then run clarity setup --steering "
+        "again: uv sync --locked --inexact --no-dev --extra hf --reinstall-package torch"
+    )
+    assert fetch.names == []
+
+
 def test_a_fresh_torch_install_clears_the_import_caches_before_the_check(steering, monkeypatch):
     """Setup imports torch in the process that just installed it, and Python caches the
     directory listings it imports from, so the caches go before the import."""
