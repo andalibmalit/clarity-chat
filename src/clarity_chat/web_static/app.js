@@ -716,11 +716,12 @@ function filterRows(box) {
     group.hidden = !group.querySelector(".pk-p:not([hidden])");
   }
   const shown = rows.filter((row) => !row.hidden).length;
-  screen.querySelector(".pk-shown").textContent =
-    words.length && shown ? `Showing ${shown} of ${rows.length}` : "";
-  const none = screen.querySelector(".pk-none");
-  none.hidden = !words.length || shown > 0;
-  none.querySelector("p").textContent = `No profiles match “${box.value.trim()}”.`;
+  // The status line says either, so a screen reader hears an empty result too.
+  const status = screen.querySelector(".pk-shown");
+  if (!words.length) status.textContent = "";
+  else if (shown) status.textContent = `Showing ${shown} of ${rows.length}`;
+  else status.textContent = `No profiles match “${box.value.trim()}”.`;
+  screen.querySelector(".pk-none").hidden = !words.length || shown > 0;
 }
 
 function pickerPress(target) {
