@@ -88,6 +88,10 @@ ol.thread:empty { display: none; }
 .pk-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .pk-grp { display: flex; flex-direction: column; gap: 1px; }
+/* The list scrolls, so it clips a ring drawn outside a row: a row's ring goes inside it. While
+   keys move the focus, the ring alone marks the row, not a fill under a resting mouse too. */
+.pk-list .mi:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
+.pk-list:has(.mi:focus-visible) .mi:hover:not(:focus-visible, [aria-current]) { background: none; }
 .pk-sec { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 12px 10px 3px; }
 .mi.pk-model, .mi.pk-p { align-items: flex-start; gap: 10px; }
 .pk-model .t, .pk-p .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
