@@ -56,15 +56,18 @@ def run_hint(command: str) -> str:
     """How to run a `clarity` command as written, for someone whose terminal is busy
     running Clarity (the web interface): a new window, `uv run`, and what to do after;
     with the folder, when the run knows it."""
+    line = run_line(command)
+    if not line.startswith("cd "):
+        return f"In a new terminal window, in Clarity's folder, run: {line}. Then try again."
+    return f"In a new Terminal window, run: {line}. Then try again."
+
+
+def run_line(command: str) -> str:
+    """The line run_hint gives for a `clarity` command: `uv run clarity COMMAND`, after
+    `cd FOLDER && ` when the run knows the folder."""
     if HINT_FOLDER is None or sys.platform == "win32":  # "cd … && …" is a POSIX shell's
-        return (
-            f"In a new terminal window, in Clarity's folder, run: uv run clarity {command}. "
-            "Then try again."
-        )
-    return (
-        f"In a new Terminal window, run: cd {shell_folder(HINT_FOLDER)} && uv run clarity "
-        f"{command}. Then try again."
-    )
+        return f"uv run clarity {command}"
+    return f"cd {shell_folder(HINT_FOLDER)} && uv run clarity {command}"
 
 
 def fetch_hint(name: str) -> str:

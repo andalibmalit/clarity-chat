@@ -51,7 +51,14 @@ from starlette.types import Message, Receive, Scope, Send
 from clarity_chat import maker, thinking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
-from clarity_chat.cli import FLAG_DETAILS, FLAG_WARNINGS, made_elsewhere, visible_controls
+from clarity_chat.cli import (
+    FLAG_DETAILS,
+    FLAG_WARNINGS,
+    made_elsewhere,
+    memory_line,
+    profile_tags,
+    visible_controls,
+)
 from clarity_chat.commands import (
     CALL_ID,
     COMMANDS,
@@ -85,7 +92,7 @@ from clarity_chat.documents import (
 from clarity_chat.export import holds
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import unreadable
-from clarity_chat.models import model_heading
+from clarity_chat.models import gb, mark_words, marked
 from clarity_chat.profiles import (
     CHAT_KEYS,
     NAME_RULE,
@@ -93,6 +100,7 @@ from clarity_chat.profiles import (
     SETTING_HELP,
     SETTING_RANGES,
     ConfigError,
+    run_line,
 )
 from clarity_chat.replay import CANNOT_CHANGE_OUTPUT, cancelled_refusal, replay_notes
 from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
@@ -773,38 +781,191 @@ def starting_profile(state: dict[str, Any], profiles: list[dict[str, Any]]) -> d
     return row or {"name": name, "model_name": None, "backend": None}
 
 
-def profile_line(profile: dict[str, Any]) -> str:
-    """A picker row's second line: what it's for, where it runs, and whether it can start."""
-    if profile["error"]:
-        return profile["error"]
-    parts = [profile["description"], f"runs on {profile['backend']}"]
-    return " · ".join([p for p in parts if p] + ([] if profile["fetched"] else ["not fetched"]))
-
-
-def picker_groups(profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Profiles under their model, models with a fetched profile first, then in /profiles'
-    order; profiles that don't load last."""
-    groups: dict[str | None, dict[str, Any]] = {}
-    for profile in profiles:
-        if profile["model"] not in groups:
-            heading, line = model_heading(profile) if profile["model"] else (None, None)
-            groups[profile["model"]] = {"heading": heading, "line": line, "rows": []}
-        groups[profile["model"]]["rows"].append(profile)
-    readable = [g for model, g in groups.items() if model is not None]
-    readable.sort(key=lambda g: not any(p["fetched"] for p in g["rows"]))
-    return readable + ([groups[None]] if None in groups else [])
+PICKER_FILTER_PAST = 8  # screen 2 shows its filter box past this many profile rows
 
 
 def picker_screens(result: dict[str, Any], current: str | None = None) -> dict[str, Any]:
-    """The picker's two screens: not built yet."""
-    return {"sections": [], "broken": [], "memory": "", "nothing_fetched": False}
+    """The picker's two screens from /profiles' `result`: screen 1's models, in its order
+    (shortlisted, then yours, then the test model), each with what screen 2 lists; the
+    profiles that don't load; and the memory line. `current`: the chat's profile."""
+    rows, families = result["profiles"], result["families"]
+    owner = {e["model"]: n for n, m in enumerate(families) for e in m["entries"]}
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row["error"] is None:
+            groups.setdefault(owner[row["model"]], []).append(row)
+    sections: list[dict[str, Any]] = []
+    for n, family in enumerate(families):
+        if n not in groups:
+            continue
+        heading = (
+            None
+            if family["shortlisted"]
+            else "Your models"
+            if family["family"] is None
+            else "Test model"
+        )
+        if not sections or sections[-1]["heading"] != heading:
+            sections.append({"heading": heading, "models": []})
+        view = picker_model(family, groups[n], result, current)
+        sections[-1]["models"].append({**view, "id": f"pk-m{n}"})
+    broken = [row for row in rows if row["error"] is not None]
+    return {
+        "sections": sections,
+        "broken": [{"name": row["name"], "error": row["error"]} for row in broken],
+        "memory": memory_line(result["memory_bytes"], result["gpu_limit_bytes"]),
+        "nothing_fetched": not any(row["fetched"] for row in rows),
+    }
+
+
+def picker_model(
+    family: dict[str, Any], rows: list[dict[str, Any]], result: dict[str, Any], current: str | None
+) -> dict[str, Any]:
+    """One model: screen 1's row (its why line, how many profiles, their size and the mark),
+    and screen 2 (the values every profile shares, its profiles under their checkpoints and
+    yours under "Yours", and how to fetch it when nothing is on this computer)."""
+    shipped = [row for row in rows if not row["local"]]
+    headed = len({row["checkpoint"] for row in shipped}) > 1
+    tags = [profile_tags(row, headed) for row in rows]
+    shared = [t for t in tags[0] if len(rows) > 1 and all(t in other for other in tags)]
+    greyed = not any(row["fetched"] for row in rows)
+    partly = not greyed and not all(row["fetched"] for row in rows)
+    views = []
+    for row, own in zip(rows, tags, strict=True):
+        known = [row["name"], row["description"] or "", row["checkpoint"] or ""]
+        views.append(
+            {
+                "name": row["name"],
+                "description": row["description"],
+                "tags": [value for field, value in own if (field, value) not in shared],
+                "size": size_range([row["size_bytes"]]),
+                "marked": marked(row["size_bytes"], result),
+                "fetched": row["fetched"],
+                "not_here": partly and not row["fetched"],
+                "current": row["name"] == current,
+                "words": " ".join(dict.fromkeys([*known, *(value for _, value in own)])).lower(),
+            }
+        )
+    sections, checkpoint = [], None
+    for row, view in zip(rows, views, strict=True):
+        heading = (
+            "Yours"
+            if row["local"] and shipped
+            else row["checkpoint"]
+            if headed and not row["local"]
+            else None
+        )
+        if not sections or heading != checkpoint:
+            checkpoint = heading
+            sections.append(checkpoint_group(family, heading, rows if heading == "Yours" else []))
+        sections[-1]["rows"].append(view)
+    yours = sum(row["local"] for row in rows)
+    count = f"{len(rows)} profile{'s' if len(rows) != 1 else ''}"
+    if yours and family["family"] is not None:
+        count += f", {yours} of them yours"
+    model = {
+        "key": family["family"] or family["entries"][0]["model"],
+        "name": family["name"],
+        "why": family["why"],
+        "size": size_range([row["size_bytes"] for row in rows]),
+        "marked": all(marked(row["size_bytes"], result) for row in rows),
+        "greyed": greyed,
+        "count": count,
+        "one": views[0] if len(rows) == 1 else None,
+        "ndif": ndif_words(family["entries"]),
+        "current": next((row["name"] for row in rows if row["name"] == current), None),
+        "shared": f"All of these: {', '.join(v for _, v in shared)}." if shared else None,
+        "groups": sections,
+        "filter": len(rows) > PICKER_FILTER_PAST,
+        "notice": fetch_notice(family, rows, headed, result) if greyed else None,
+    }
+    return model
+
+
+def checkpoint_group(
+    family: dict[str, Any], heading: str | None, rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """A group on screen 2: a checkpoint's heading with its NDIF date and line, "Yours" with
+    how many, or no heading."""
+    if heading is None or heading == "Yours":
+        label = f"Yours · {sum(row['local'] for row in rows)}" if heading else None
+        return {"heading": label, "ndif": None, "line": None, "rows": []}
+    entries = [e for e in family["entries"] if e["checkpoint"] == heading]
+    line = next((e["line"] for e in entries if e["line"]), None)
+    return {"heading": heading, "ndif": ndif_words(entries), "line": line, "rows": []}
+
+
+def ndif_words(entries: list[dict[str, Any]]) -> str | None:
+    """ "on NDIF, checked DATE", with the latest date among `entries`; None when none has one."""
+    dates = [e["ndif_checked"] for e in entries if e["ndif_checked"]]
+    return f"on NDIF, checked {max(dates)}" if dates else None
+
+
+def size_range(sizes: list[int | None]) -> str | None:
+    """A size in decimal GB, as /profiles gives it, or the range of the known ones."""
+    known = [size for size in sizes if size is not None]
+    if not known:
+        return None
+    low, high = gb(min(known)), gb(max(known))
+    return f"{low} GB" if low == high else f"{low} to {high} GB"
+
+
+def fetch_notice(
+    family: dict[str, Any], rows: list[dict[str, Any]], headed: bool, result: dict[str, Any]
+) -> dict[str, Any]:
+    """What screen 2 says when none of a model's profiles is on this computer: first, when
+    every one is marked, that it won't start once fetched either; then the line to run for
+    each checkpoint (or weights) it ships, as a start's refusal words it."""
+    lead = None
+    if all(marked(row["size_bytes"], result) for row in rows):
+        lead = (
+            "Every profile here is larger than this Mac's GPU limit, and a start on the GPU "
+            "refuses that, fetched or not."
+            if result["gpu_limit_bytes"] is not None
+            else "Every profile here is larger than this computer's memory, so it may not "
+            "start even once fetched."
+        )
+    entries = family["entries"]
+    lines = []
+    for entry in entries:
+        weights = {row["weights"] for row in rows if row["model"] == entry["model"]}
+        label = (
+            entry["checkpoint"]
+            if headed
+            else next(iter(weights))
+            if len(entries) > 1 and len(weights) == 1
+            else None
+        )
+        lines.append({"label": label, "line": run_line(f"fetch {entry['model']}")})
+    which = (
+        "this line"
+        if len(lines) == 1
+        else "the line for the checkpoint you want"
+        if headed
+        else "the line for the weights you want"
+    )
+    where = (
+        "in a new Terminal window,"
+        if run_line("fetch").startswith("cd ")
+        else "in a new terminal window, in Clarity's folder,"
+    )
+    text = (
+        f"{family['name']} isn't on this computer yet, so these can't start. To fetch it, "
+        f"{where} run {which}. Then try again."
+    )
+    return {"lead": lead, "text": text, "lines": lines}
 
 
 def picker_view(
     result: dict[str, Any], current: str | None = None, in_chat: bool = False
 ) -> dict[str, Any]:
-    """What the picker's dialog renders: not built yet."""
-    return {"screens": picker_screens(result, current), "mark": "", "in_chat": in_chat}
+    """What pickmenu.html draws: the screens, the mark's words, and the chat's profile."""
+    return {
+        "screens": picker_screens(result, current),
+        "mark": mark_words(result),
+        "in_chat": in_chat,
+        "current": current,
+    }
 
 
 def steering_words(settings: dict[str, Any]) -> str | None:
@@ -1071,7 +1232,8 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
     """The row under the message box: the picker button and its list of profiles, Settings
     with how many settings this chat changed, and the context figure."""
     state = await result_of(worker, "state")
-    profiles = (await result_of(worker, "profiles"))["profiles"]
+    listed = await result_of(worker, "profiles")
+    profiles = listed["profiles"]
     starting = starting_profile(state, profiles)
     in_chat = state["conversation_id"] is not None and starting is None
     running = (changing(state) or {}).get("command")
@@ -1103,14 +1265,10 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
     return templates.get_template("picker.html").render(
         search=search,
         button=button,
-        current=state["profile"] if in_chat else None,
-        in_chat=in_chat,
         waits=waits,
         changed=changed,
         context=context,
-        groups=picker_groups(profiles),
-        nothing_fetched=not any(p["fetched"] for p in profiles),
-        line=profile_line,
+        **picker_view(listed, state["profile"] if in_chat else None, in_chat),
     )
 
 

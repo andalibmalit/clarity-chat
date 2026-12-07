@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from tests.pdfs import make_pdf
-from tests.test_browser import make_three, open_clarity, open_replies, until
+from tests.test_browser import make_three, open_clarity, open_replies, pick, until
 from tests.test_browser_attach import (  # noqa: F401 - fixtures, used by name
     LONG,
     NOTES,
@@ -113,7 +113,7 @@ def test_the_text_mode_refusal_is_a_refusal(clarity, page):  # noqa: F811
     """The text-mode refusal shows as a problem in the notice box."""
     redirect, _ = clarity
     open_clarity(page, redirect)
-    page.click("[data-profile=text]")
+    pick(page, "text")
     page.wait_for_selector("#thread .intro")
     page.click("#clip")
     page.wait_for_selector("#notice .problem:has-text('Attaching needs a chat-mode profile')")

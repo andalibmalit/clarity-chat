@@ -32,7 +32,7 @@ from clarity_chat.commands import (
     way_out,
 )
 from clarity_chat.logs import torn_message
-from clarity_chat.models import gb, marked
+from clarity_chat.models import gb, mark_words, marked
 from clarity_chat.profiles import (
     NAME_RULE,
     ConfigError,
@@ -575,9 +575,7 @@ def model_section(
     tags = [profile_tags(row, headed) for row in rows]
     shared = [t for t in tags[0] if len(rows) > 1 and all(t in other for other in tags)]
     if shared:
-        lines.append(
-            f"  All of these: {', '.join(v for _, v in shared)}, unless a line says otherwise"
-        )
+        lines.append(f"  All of these: {', '.join(v for _, v in shared)}")
     checkpoint = None
     for row, own in zip(rows, tags, strict=True):
         if row["local"] and shipped and checkpoint != "Yours":
@@ -588,13 +586,8 @@ def model_section(
             lines.append(checkpoint_heading(model, checkpoint))
         words = [value for field, value in own if (field, value) not in shared]
         if row["size_bytes"] is not None:
-            mark = marked(row["size_bytes"], result)
-            limit = (
-                "this Mac's GPU limit"
-                if result["gpu_limit_bytes"] is not None
-                else "this computer's memory"
-            )
-            words.append(f"{gb(row['size_bytes'])} GB" + (f", larger than {limit}" if mark else ""))
+            mark = f", {mark_words(result)}" if marked(row["size_bytes"], result) else ""
+            words.append(f"{gb(row['size_bytes'])} GB{mark}")
         line = f"    {row['name']}" + (f" ({', '.join(words)})" if words else "")
         line += "" if row["fetched"] else f" (not fetched: clarity fetch {row['model']})"
         lines.append(line + (f": {row['description']}" if row["description"] else ""))

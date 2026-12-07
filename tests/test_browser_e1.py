@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from tests.test_browser import hold_start, open_clarity, until
+from tests.test_browser import hold_start, open_clarity, pick, until
 from tests.test_browser_attach import (  # noqa: F401 - fixtures, used by name
     LONG,
     NOTES,
@@ -135,7 +135,7 @@ def starting(c: Ctx, again: bool) -> None:
     if not again:
         open_clarity(c.page, c.redirect)
         hold_start(c.backend, 600)
-        c.page.click("[data-profile=chat]")
+        pick(c.page, "chat")
     c.page.wait_for_selector("#thread [role=status]:has-text('Starting')")
 
 

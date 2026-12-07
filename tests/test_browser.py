@@ -232,7 +232,18 @@ def hold_start(backend, seconds: float) -> None:
 
 
 def focused(page) -> str:
-    return page.evaluate("document.activeElement.id || document.activeElement.dataset.profile")
+    return page.evaluate(
+        "document.activeElement.id || document.activeElement.dataset.profile"
+        " || document.activeElement.dataset.model"
+    )
+
+
+def pick(page, profile: str, model: str = "tiny") -> None:
+    """Start `profile` from the open picker: its model on the first screen, then the
+    profile on that model's screen (a model with one profile starts it at once)."""
+    page.click(f"#picker-menu [data-model={model}]")
+    if page.get_attribute(f"#picker-menu [data-model={model}]", "data-profile") is None:
+        page.click(f"#picker-menu .pk-screen:not([hidden]) [data-profile={profile}]")
 
 
 def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
@@ -240,11 +251,11 @@ def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
     open_clarity(page, redirect)
     # The picker is open, focus on its first row, and the message box waits.
     assert page.is_visible("#picker-menu")
-    assert page.text_content("#picker-menu .mhead") == "Choose a profile to start"
-    assert focused(page) == "chat"
+    assert page.text_content("#picker-menu .mhead") == "Choose a model to start"
+    assert focused(page) == "far"  # the first model: a model of your own, before the test model
     assert page.is_disabled("#message") and page.is_disabled("#send")
     hold_start(backend, 1.5)
-    page.click("[data-profile=text]")
+    pick(page, "text")
     # Starting, from the status events; you can type, and Send and the picker wait.
     page.wait_for_selector("#thread [role=status]")
     assert page.text_content("#thread [role=status]") == "Starting text…"
@@ -260,11 +271,16 @@ def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
     assert page.text_content("#picker-button .nm") == "text · tiny"
     assert page.text_content("#title-text") == "New chat"
     assert page.is_enabled("#send") and focused(page) == "message"
-    # In a chat the picker ticks the profile; Escape closes it and returns focus.
+    # In a chat the picker marks the chat's model and profile; Escape steps back and closes
+    # it, and returns focus.
     page.click("#picker-button")
     page.wait_for_selector("#picker-menu:not([hidden])")  # it opens once its list is read
-    assert page.get_attribute("[data-profile=text]", "aria-checked") == "true"
+    assert page.get_attribute("[data-model=tiny]", "aria-current") == "true"
+    assert focused(page) == "tiny"
+    page.keyboard.press("Enter")
+    assert page.get_attribute("[data-profile=text]", "aria-current") == "true"
     assert focused(page) == "text"
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
@@ -272,15 +288,15 @@ def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
 def test_a_refused_start_shows_the_backends_sentence(clarity, page, fetched_root):
     _, redirect, _ = clarity
     open_clarity(page, redirect)
-    assert page.text_content("[data-profile=far] .d2") == "runs on llama.cpp · not fetched"
-    page.click("[data-profile=far]")
+    assert page.text_content("[data-model=other] .cnt") == "Starts far · not on this computer yet"
+    pick(page, "far", model="other")
     page.wait_for_selector("#notice [role=alert]")
     folder = profiles.shell_folder(fetched_root)  # the hint names the folder
     assert page.text_content("#notice [role=alert]") == (
         "! far didn’t start. Model 'other' is not fetched. In a new Terminal window, run: cd "
         f"{folder} && uv run clarity fetch other. Then try again."
     )
-    assert page.text_content("#picker-button .nm") == "Choose a profile"
+    assert page.text_content("#picker-button .nm") == "Choose a model"
     assert page.is_disabled("#message")
 
 
@@ -299,7 +315,7 @@ def test_a_start_warning_shows_whole(clarity, page):
     )
     backend.start_warnings = [warning]
     open_clarity(page, redirect)
-    page.click("[data-profile=text]")
+    pick(page, "text")
     page.wait_for_selector("#thread .intro")
     assert page.text_content("#thread .problem") == f"! {warning}"
 
@@ -307,7 +323,7 @@ def test_a_start_warning_shows_whole(clarity, page):
 def test_the_picker_waits_while_a_reply_is_written(clarity, page):
     _, redirect, backend = clarity
     open_clarity(page, redirect)
-    page.click("[data-profile=text]")
+    pick(page, "text")
     page.wait_for_selector("#thread .intro")
     backend.replies, backend.piece_delay = [" A slow reply, one piece at a time."], 0.3
     page.evaluate("() => { clarity.command('say', 'Hi'); }")
@@ -400,7 +416,7 @@ def test_a_second_tab_offers_use_it_here_and_takes_over(clarity, context):
 def chat_on(page, redirect, profile: str = "text") -> None:
     """Open Clarity and start a profile: `long` for replies longer than 16 tokens."""
     open_clarity(page, redirect)
-    page.click(f"[data-profile={profile}]")
+    pick(page, profile)
     page.wait_for_selector("#thread .intro")
 
 
@@ -1891,8 +1907,10 @@ def test_the_picker_reads_the_profiles_again_when_it_opens(clarity, page):
     (root / "profiles" / "later.toml").write_text(TEXT_PROFILE, encoding="utf-8")
     page.click("#picker-button")
     page.wait_for_selector("#picker-menu:not([hidden])")
+    page.click("#picker-menu [data-model=tiny]")
     assert page.query_selector("#picker-menu [data-profile=later]") is not None
     assert page.get_attribute("#picker-button", "aria-expanded") == "true"
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     assert page.is_hidden("#picker-menu")
     assert page.evaluate("document.activeElement.id") == "picker-button"
@@ -1910,7 +1928,7 @@ def test_enter_during_a_start_says_it_waits_and_enter_after_it_sends(clarity, pa
     _, redirect, backend = clarity
     open_clarity(page, redirect)
     hold_start(backend, 3)
-    page.click("[data-profile=text]")
+    pick(page, "text")
     page.wait_for_selector("#thread [role=status]")  # Starting text…
     page.get_by_role("textbox", name="Message").click()
     page.keyboard.type("Name one animal.")
@@ -1984,7 +2002,10 @@ def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, pag
     _, redirect, backend = clarity
     open_clarity(page, redirect)
     hold_start(backend, 3)
-    page.focus("#picker-menu [data-profile=text]")
+    page.focus("#picker-menu [data-model=tiny]")
+    page.keyboard.press("Enter")  # focus on the model's first fetched profile, chat
+    page.keyboard.press("End")
+    assert focused(page) == "text"
     page.keyboard.press("Enter")
     page.wait_for_selector("#thread [role=status]")  # Starting text…
     until(page, lambda: focused(page) == "message", what="focus in the message box")
@@ -2118,7 +2139,7 @@ def test_a_refusal_command_already_handled_isnt_called_a_dropped_connection(clar
     first, second = context.new_page(), context.new_page()
     first.goto(found.group(1))
     first.wait_for_selector("body[data-page=ready]")
-    first.click("[data-profile=text]")
+    pick(first, "text")
     first.wait_for_selector("#thread .intro")
     second.goto(found.group(1))
     second.wait_for_selector("body[data-page=not-live]")
@@ -2135,7 +2156,7 @@ def test_a_start_whose_request_drops_says_so_and_focuses_the_picker(clarity, pag
     _, redirect, _ = clarity
     open_clarity(page, redirect)
     page.route("**/command", lambda route: route.abort())
-    page.click("[data-profile=text]")
+    pick(page, "text")
     until(page, lambda: page.is_visible("#notice .problem"), what="a notice")
     page.unroute("**/command")
     assert page.text_content("#notice .problem").startswith("! text didn’t start. Clarity didn't")
@@ -2181,12 +2202,14 @@ def test_a_compare_card_s_bookmark_marks_its_reply(clarity, page):
 # --- menus that open up from the message box fit in the window
 
 
-def fits_above(page, menu: str) -> None:
+def fits_above(page, menu: str, scroller: str | None = None) -> None:
     """A menu that opens up from the message box fits in the window: its top is inside it,
-    and a list too long for the room scrolls."""
+    and a list too long for the room scrolls (the menu, or `scroller` inside it)."""
     box = page.eval_on_selector(
         menu,
-        "m => ({top: m.getBoundingClientRect().top, scrolls: m.scrollHeight > m.clientHeight})",
+        "(m, s) => { const l = s ? m.querySelector(s) : m;"
+        " return {top: m.getBoundingClientRect().top, scrolls: l.scrollHeight > l.clientHeight}; }",
+        scroller,
     )
     assert box["scrolls"], f"{menu}'s list doesn't fill the room, so this tests nothing"
     assert box["top"] >= 0, f"{menu}'s top is {box['top']:.0f} px, above the window"
@@ -2201,4 +2224,5 @@ def test_a_long_picker_opens_inside_a_short_window(clarity, page):
     chat_on(page, redirect)
     page.click("#picker-button")
     page.wait_for_selector("#picker-menu:not([hidden])")
-    fits_above(page, "#picker-menu")
+    page.click("#picker-menu [data-model=tiny]")
+    fits_above(page, "#picker-menu", ".pk-screen:not([hidden]) .pk-list")

@@ -12,7 +12,7 @@ import pytest
 from clarity_chat.documents import library_add, reading
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend, FakeEmbedder
-from tests.test_browser import open_clarity, served, settled
+from tests.test_browser import open_clarity, pick, served, settled
 from tests.test_browser_attach import choose  # noqa: F401
 from tests.test_meaning import ASKED, GLOSSARY, MEANING, profile
 
@@ -46,7 +46,7 @@ def clarity(fetched_root, chat_tokenizer):
 
 def start(page, redirect, name: str) -> None:
     open_clarity(page, redirect)
-    page.click(f"[data-profile={name}]")
+    pick(page, name)
     page.wait_for_selector("#thread .intro")
 
 

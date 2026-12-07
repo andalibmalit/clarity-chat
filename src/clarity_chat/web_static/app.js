@@ -654,11 +654,119 @@ function act(element) {
 
 // Menus (the Clarity menu, the picker): a button with aria-haspopup and aria-controls
 // opens its menu; arrows, Home and End move, Escape closes and returns to the button, Tab
-// or a click elsewhere closes it.
+// or a click elsewhere closes it. The picker is a dialog of two screens, models and then
+// one model's profiles: there Tab moves freely, and focus leaving it closes it.
 let openMenu = null;
+const OPENS_MENU = '[aria-haspopup="menu"], #picker-button';
 
 function itemsOf(menu) {
-  return [...menu.querySelectorAll('[role^="menuitem"]')];
+  if (menu.id !== "picker-menu") return [...menu.querySelectorAll('[role^="menuitem"]')];
+  const rows = menu.querySelectorAll(".pk-screen:not([hidden]) button.mi");
+  return [...rows].filter((row) => !row.closest("[hidden]"));
+}
+
+function pickerReset(menu) {
+  // Each open starts on the models, with every filter empty.
+  for (const box of menu.querySelectorAll(".pk-filter input")) {
+    box.value = "";
+    filterRows(box);
+  }
+  showScreen(menu, "pk-models");
+}
+
+function showScreen(menu, id) {
+  for (const screen of menu.querySelectorAll(".pk-screen")) screen.hidden = screen.id !== id;
+  menu.setAttribute("aria-label", $(id).dataset.label);
+}
+
+function openScreen(menu, id) {
+  // A model's profiles: focus on the chat's profile, else the first that's on this
+  // computer, else the first.
+  showScreen(menu, id);
+  const rows = itemsOf(menu);
+  const target =
+    rows.find((row) => row.getAttribute("aria-current") === "true") ||
+    rows.find((row) => !row.classList.contains("nf")) ||
+    rows[0];
+  if (target) target.focus();
+}
+
+function backToModels(menu) {
+  const from = menu.querySelector(".pk-screen:not([hidden])").id;
+  showScreen(menu, "pk-models");
+  menu.querySelector(`[data-screen="${from}"]`)?.focus();
+}
+
+function filterRows(box) {
+  // Every typed word must be part of a row's words (name, description, values), so "off"
+  // also finds "official"; a checkpoint's group hides when none of its rows is left.
+  const screen = box.closest(".pk-screen");
+  const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = [...screen.querySelectorAll(".pk-p")];
+  for (const row of rows) row.hidden = !words.every((word) => row.dataset.words.includes(word));
+  for (const group of screen.querySelectorAll(".pk-list .pk-grp")) {
+    group.hidden = !group.querySelector(".pk-p:not([hidden])");
+  }
+  const shown = rows.filter((row) => !row.hidden).length;
+  screen.querySelector(".pk-shown").textContent =
+    words.length && shown ? `Showing ${shown} of ${rows.length}` : "";
+  const none = screen.querySelector(".pk-none");
+  none.hidden = !words.length || shown > 0;
+  none.querySelector("p").textContent = `No profiles match “${box.value.trim()}”.`;
+}
+
+function pickerPress(target) {
+  const menu = openMenu.menu;
+  if (target.dataset.screen) {
+    openScreen(menu, target.dataset.screen);
+  } else if (target.matches(".pk-back")) {
+    backToModels(menu);
+  } else if (target.dataset.clear !== undefined) {
+    const box = target.closest(".pk-screen").querySelector(".pk-filter input");
+    box.value = "";
+    filterRows(box);
+    box.focus();
+  } else if (target.dataset.profile !== undefined) {
+    hideMenu(true);
+    act(target);
+  }
+}
+
+function pickerKey(event) {
+  const menu = openMenu.menu;
+  const onModels = !$("pk-models").hidden;
+  const box = event.target.closest(".pk-filter") && event.target;
+  if (event.key === "Escape") {
+    // Escape empties the filter first, then goes back to the models, then closes. On a
+    // search box it would also clear the text itself, so it's handled here alone.
+    event.preventDefault();
+    if (box && box.value) {
+      box.value = "";
+      filterRows(box);
+    } else if (!onModels) backToModels(menu);
+    else hideMenu(true);
+    return;
+  }
+  const items = itemsOf(menu);
+  if (box) {
+    if (event.key === "ArrowDown" && items.length) {
+      event.preventDefault();
+      items[0].focus();
+    }
+    return;
+  }
+  const at = items.indexOf(event.target);
+  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
+  if (to !== undefined && items.length) {
+    event.preventDefault();
+    items[(to + items.length) % items.length].focus();
+  } else if (event.key === "ArrowLeft" && !onModels) {
+    event.preventDefault();
+    backToModels(menu);
+  } else if (event.key === "ArrowRight" && event.target.dataset.screen) {
+    event.preventDefault();
+    openScreen(menu, event.target.dataset.screen);
+  }
 }
 
 function showMenu(button, which = "first") {
@@ -673,8 +781,11 @@ function showMenu(button, which = "first") {
   }
   button.setAttribute("aria-expanded", "true");
   openMenu = { button, menu };
+  if (menu.id === "picker-menu") pickerReset(menu);
   const items = itemsOf(menu);
-  const ticked = items.find((item) => item.getAttribute("aria-checked") === "true");
+  const ticked = items.find(
+    (item) => item.getAttribute("aria-checked") === "true" || item.hasAttribute("aria-current"),
+  );
   const target = which === "last" ? items[items.length - 1] : ticked || items[0];
   if (target) target.focus();
 }
@@ -697,7 +808,7 @@ function hideMenu(returnFocus) {
 }
 
 document.addEventListener("click", (event) => {
-  const button = event.target.closest('[aria-haspopup="menu"]');
+  const button = event.target.closest(OPENS_MENU);
   if (button) {
     if (button.getAttribute("aria-disabled") === "true") {
       // A menu that waits says why on screen, not only to a screen reader.
@@ -708,6 +819,11 @@ document.addEventListener("click", (event) => {
     if (openMenu && openMenu.button === button) hideMenu(false);
     else if (button.id === "picker-button") openPicker();
     else showMenu(button);
+    return;
+  }
+  if (openMenu && openMenu.menu.id === "picker-menu" && openMenu.menu.contains(event.target)) {
+    const pressed = event.target.closest("button");
+    if (pressed) pickerPress(pressed);
     return;
   }
   const item = event.target.closest('[role^="menuitem"]');
@@ -772,7 +888,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  const button = event.target.closest && event.target.closest('[aria-haspopup="menu"]');
+  const button = event.target.closest && event.target.closest(OPENS_MENU);
   if (button && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
     if (button.getAttribute("aria-disabled") === "true") return;
     event.preventDefault();
@@ -821,6 +937,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (!openMenu || !openMenu.menu.contains(event.target)) return;
+  if (openMenu.menu.id === "picker-menu") return void pickerKey(event);
   const items = itemsOf(openMenu.menu);
   const at = items.indexOf(event.target);
   const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
@@ -831,6 +948,18 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     hideMenu(true);
   } else if (event.key === "Tab") {
+    hideMenu(false);
+  }
+});
+
+document.addEventListener("input", (event) => {
+  if (event.target.closest && event.target.closest(".pk-filter")) filterRows(event.target);
+});
+
+document.addEventListener("focusin", (event) => {
+  // Tab moves freely in the picker; focus leaving it closes it.
+  const picker = openMenu && openMenu.menu.id === "picker-menu" && openMenu;
+  if (picker && !picker.menu.contains(event.target) && event.target !== picker.button) {
     hideMenu(false);
   }
 });

@@ -12,7 +12,7 @@ import shutil
 import pytest
 
 from clarity_chat.documents import library_add, library_documents
-from tests.test_browser import fits_above, open_clarity, settled, until
+from tests.test_browser import fits_above, open_clarity, pick, settled, until
 from tests.test_browser_attach import choose, clarity  # noqa: F401
 
 pytestmark = pytest.mark.browser
@@ -22,7 +22,7 @@ GLOSSARY = b"## Wren\nThe wren is a small brown bird.\n\n## Dipper\nIt walks und
 
 def chat(page, redirect) -> None:
     open_clarity(page, redirect)
-    page.click("[data-profile=chat]")
+    pick(page, "chat")
     page.wait_for_selector("#thread .intro")
 
 

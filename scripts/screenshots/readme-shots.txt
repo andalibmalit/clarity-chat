@@ -1,7 +1,8 @@
 # The README screenshots chat.png, details.png and compare.png (SmolLM2, made-up text);
 # settings.png is in readme-settings.txt. Details' record section stays closed.
 sleep 3
-click role=menuitemradio[name=/^smol-chat Tiny model.*llama.cpp/]
+click [data-model=smollm2-135m]
+click [data-profile=smol-chat]
 wait role=textbox[name="Message"]
 sleep 5
 fill role=textbox[name="Message"] :: Name three colours you might see in a sunset.

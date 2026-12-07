@@ -15,7 +15,7 @@ from clarity_chat.documents import reading
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.pdfs import encrypted_pdf, make_pdf
-from tests.test_browser import free_port, open_clarity, until
+from tests.test_browser import free_port, open_clarity, pick, until
 from tests.test_documents_extract import stub
 
 pytestmark = pytest.mark.browser
@@ -56,7 +56,7 @@ def clarity(fetched_root, chat_tokenizer):
 
 def chat(page, redirect) -> None:
     open_clarity(page, redirect)
-    page.click("[data-profile=chat]")
+    pick(page, "chat")
     page.wait_for_selector("#thread .intro")
 
 
@@ -335,7 +335,7 @@ def test_the_paperclip_refuses_in_text_mode_before_the_picker(clarity, page):
     """The session's sentence shows under the composer, and nothing is uploaded."""
     redirect, _ = clarity
     open_clarity(page, redirect)
-    page.click("[data-profile=text]")
+    pick(page, "text")
     page.wait_for_selector("#thread .intro")
     choosers = []
     page.on("filechooser", lambda chooser: choosers.append(chooser))

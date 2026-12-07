@@ -217,7 +217,7 @@ The web interface runs the same chats in a page on your computer. Everything it 
 
    Clarity opens the page in your browser. The link holds a secret made for this start, so only someone with the link can use Clarity. One tab at a time can use it.
 
-2. In **Choose a profile to start**, pick `smol-chat`. The page says "Starting smol-chat…" while the model starts, then shows the profile, the model and its backend.
+2. In **Choose a model to start**, pick **SmolLM2 135M**, then `smol-chat`. The page says "Starting smol-chat…" while the model starts, then shows the profile, the model and its backend.
 
 3. Type a message and press Enter. Shift+Enter starts a new line. The reply appears as it's written, and **Stop** keeps the part that arrived. Under the reply are **Copy**, **Regenerate**, **Replies** and **Details**. **Details** shows exactly what the model got, as text and as token IDs, how the reply stopped, the settings as logged, and **Replay**.
 

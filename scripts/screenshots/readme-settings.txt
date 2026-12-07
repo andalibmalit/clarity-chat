@@ -3,7 +3,8 @@
 # memory figure (a machine fact) stays out of view. The click is scoped to the open panel,
 # because a hidden popover holds the same line.
 sleep 3
-click role=menuitemradio[name=/^smol-chat Tiny model.*llama.cpp/]
+click [data-model=smollm2-135m]
+click [data-profile=smol-chat]
 wait role=textbox[name="Message"]
 sleep 5
 fill role=textbox[name="Message"] :: Name three colours you might see in a sunset.

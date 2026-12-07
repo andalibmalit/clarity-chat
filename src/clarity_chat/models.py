@@ -409,6 +409,14 @@ def marked(size_bytes: int | None, result: dict[str, Any]) -> bool:
     return size_bytes is not None and limit is not None and size_bytes > limit
 
 
+def mark_words(result: dict[str, Any]) -> str:
+    """What a marked row of /profiles' `result` is larger than, as the terminal and the page
+    say it."""
+    if result["gpu_limit_bytes"] is not None:
+        return "larger than this Mac's GPU limit"
+    return "larger than this computer's memory"
+
+
 def gpu_limit_bytes() -> int | None:
     """Metal's recommended maximum for this GPU, the figure a start's memory check uses; None
     where torch isn't installed (it isn't imported to find out) or sees no Apple GPU."""
@@ -467,20 +475,6 @@ def profiles_result(root: Path) -> dict[str, Any]:
         "gpu_limit_bytes": gpu_limit_bytes(),
         "not_checked": PROFILES_NOT_CHECKED,
     }
-
-
-WEIGHTS_DIFFER = "Its weights differ from the official release."
-
-
-def model_heading(row: dict[str, Any]) -> tuple[str, str | None]:
-    """A /profiles row's model as a person choosing should see it: its name, with its file's
-    format when its entry gives one, and a line under it when the weights aren't as released."""
-    name, quantization = row["model_name"], row.get("quantization")
-    if quantization is None:
-        return name, None
-    if row.get("as_released"):
-        return f"{name} · {quantization}, as released", None
-    return f"{name} · quantized ({quantization})", WEIGHTS_DIFFER
 
 
 def official_only(name: str) -> str:

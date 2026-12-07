@@ -1,1 +1,35 @@
-<div class="menu pickmenu" id="picker-menu" hidden></div>
+{% macro icon(name, cls="icon sm") %}<svg class="{{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>{% endmacro %}{% macro size(text, is_marked) %}<span class="pk-sz"><span class="pk-size">{{ text }}</span>{% if is_marked %}<span class="stag big">{{ mark }}</span>{% endif %}</span>{% endmacro %}{% macro profile(r) %}<button type="button" class="mi pk-p{% if not r.fetched %} nf{% endif %}" data-profile="{{ r.name }}" data-words="{{ r.words }}"{% if r.current %} aria-current="true"{% endif %}><span class="t">{% if r.description %}<span class="pk-desc">{{ r.description }}</span>{% endif %}<span class="pk-nm"><span class="pname">{{ r.name }}</span>{% if r.tags %}<span class="pk-tags">{% for t in r.tags %}<span class="stag">{{ t }}</span>{% endfor %}</span>{% endif %}{% if r.not_here %}<span class="pk-nf">not on this computer yet</span>{% endif %}{% if r.size %}{{ size(r.size, r.marked) }}{% endif %}</span></span>{% if r.current %}<span class="r chk" aria-hidden="true">✓</span>{% endif %}</button>
+{% endmacro %}{% macro head(title, why) %}<div class="pk-head"><button type="button" class="pk-back">{{ icon("left") }}All models</button><h3 class="pk-title">{{ title }}</h3>{% if why %}<p class="pk-why">{{ why }}</p>{% endif %}{{ caller() }}{% if in_chat %}<p class="pk-keep">Your current chat stays as it is.</p>{% endif %}</div>
+{% endmacro %}{% set heading = "Start a new chat with" if in_chat else "Choose a model to start" %}<div class="menu pickmenu pk" id="picker-menu" role="dialog" aria-label="{{ heading }}"{% if screens.nothing_fetched %} aria-describedby="picker-none"{% endif %} hidden>
+<div class="pk-screen" id="pk-models" data-label="{{ heading }}">
+<div class="mhead{% if not in_chat %} big{% endif %}">{{ heading }}</div>
+<div class="pk-list">
+{% if not screens.sections and not screens.broken %}<p class="pnote">There are no profiles to start. Clarity reads them from profiles/ and local/profiles/.</p>
+{% elif screens.nothing_fetched %}<p class="pnote" id="picker-none">No model is on this computer yet, so none of these can start. Pick one to see how to fetch its model.</p>
+{% endif %}{% for section in screens.sections %}<div class="pk-grp" role="group" aria-label="{{ section.heading or "Shortlisted models" }}">
+{% if section.heading %}<div class="pk-sec" aria-hidden="true">{{ section.heading }}</div>
+{% endif %}{% for m in section.models %}<button type="button" class="mi pk-model{% if m.greyed %} nf{% endif %}{% if m.one %} one{% endif %}" data-model="{{ m.key }}"{% if m.one %} data-profile="{{ m.one.name }}"{% else %} data-screen="{{ m.id }}"{% endif %}{% if m.current %} aria-current="true"{% endif %}><span class="t"><span class="mname">{{ m.name }}</span>{% if m.why %}<span class="why">{{ m.why }}</span>{% endif %}<span class="cnt">{% if m.current %}In this chat: <span class="pname">{{ m.current }}</span> · {% endif %}{% if m.one %}Starts <span class="pname">{{ m.one.name }}</span>{% if m.ndif %} · {{ m.ndif }}{% endif %}{% else %}{{ m.count }}{% endif %}{% if m.size %} · {{ size(m.size, m.marked) }}{% endif %}{% if m.greyed %} · <b>not on this computer yet</b>{% endif %}</span></span>{% if m.current %}<span class="r chk" aria-hidden="true">✓</span>{% endif %}{% if not m.one %}{{ icon("right", "icon sm go") }}{% endif %}</button>
+{% endfor %}</div>
+{% endfor %}{% if screens.broken %}<button type="button" class="mi pk-model bad" data-screen="pk-broken"><span class="t"><span class="mname">Profiles that don't load ({{ screens.broken | length }})</span></span>{{ icon("right", "icon sm go") }}</button>
+{% endif %}{% if in_chat %}<p class="note3">Your current chat stays as it is.</p>
+{% endif %}</div>
+<p class="pk-mem">{{ screens.memory }}</p>
+</div>
+{% for section in screens.sections %}{% for m in section.models if not m.one %}<div class="pk-screen" id="{{ m.id }}" data-label="{{ m.name }}" hidden>
+{% call head(m.name, m.why) %}{% if m.shared %}<p class="pk-common">{{ m.shared }}</p>{% endif %}{% endcall %}<div class="pk-list">
+{% if m.filter %}<div class="pk-filter"><label for="{{ m.id }}-filter">Filter profiles</label><input type="search" id="{{ m.id }}-filter" autocomplete="off" spellcheck="false"></div>
+<p class="pk-shown" role="status"></p>
+{% endif %}{% if m.notice %}<div class="pk-warn">{% if m.notice.lead %}<p class="pk-lead">{{ m.notice.lead }}</p>{% endif %}<p>{{ m.notice.text }}</p><ul class="pk-cmds">{% for c in m.notice.lines %}<li>{% if c.label %}<span class="ckn">{{ c.label }}</span> {% endif %}<code>{{ c.line }}</code></li>{% endfor %}</ul></div>
+{% endif %}{% for g in m.groups %}<div class="pk-grp" role="group"{% if g.heading %} aria-label="{{ g.heading }}{% if g.line %}. {{ g.line }}{% endif %}"{% endif %}>
+{% if g.heading %}<div class="pk-ck" aria-hidden="true"><span class="ckn">{{ g.heading }}{% if g.ndif %}<span class="ndif"> · {{ g.ndif }}</span>{% endif %}</span>{% if g.line %}<span class="ckl">{{ g.line }}</span>{% endif %}</div>
+{% endif %}{% for r in g.rows %}{{ profile(r) }}{% endfor %}</div>
+{% endfor %}{% if m.filter %}<div class="pk-none" hidden><p></p><button type="button" class="linkbtn" data-clear>Clear the filter</button></div>
+{% endif %}</div>
+<p class="pk-mem">{{ screens.memory }}</p>
+</div>
+{% endfor %}{% endfor %}{% if screens.broken %}<div class="pk-screen" id="pk-broken" data-label="Profiles that don't load" hidden>
+{% call head("Profiles that don't load", None) %}{% endcall %}<div class="pk-list">
+{% for b in screens.broken %}<button type="button" class="mi pk-p err" data-profile="{{ b.name }}" data-words="{{ b.name | lower }}"><span class="t"><span class="pk-desc">! {{ b.error }}</span><span class="pk-nm"><span class="pname">{{ b.name }}</span></span></span></button>
+{% endfor %}</div>
+</div>
+{% endif %}</div>
