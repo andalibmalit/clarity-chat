@@ -120,7 +120,7 @@ def test_source_weights_need_the_convert_route(tmp_path):
     with pytest.raises(ConfigError, match="ready-made GGUF"):
         source_weights(tmp_path, {"name": "m", "route": "gguf"})
     (tmp_path / "src").mkdir()
-    with pytest.raises(ConfigError, match="no config.json"):
+    with pytest.raises(ConfigError, match=r"config\.json is missing\."):
         source_weights(tmp_path, {"name": "m", "route": "convert", "source_dir": "src"})
     (tmp_path / "src" / "config.json").write_text("{}", encoding="utf-8")
     assert source_weights(tmp_path, {"name": "m", "route": "convert", "source_dir": "src"}) == (

@@ -690,7 +690,7 @@ def source_weights(root: Path, entry: dict[str, Any]) -> Path:
         )
     path = _in_root(root, entry["source_dir"])
     if not (path / "config.json").is_file():
-        raise ConfigError(f"{path} has no config.json. {fetch_hint(entry['name'])}")
+        raise NotFetched(name, path / "config.json")
     if (listed := listed_weights(root, entry)) is not None:
         files, lock = listed
         check_sizes(path, files, lock, name)
