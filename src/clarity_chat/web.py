@@ -895,13 +895,19 @@ def checkpoint_group(
     family: dict[str, Any], heading: str | None, rows: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """A group on screen 2: a checkpoint's heading with its NDIF date and line, "Yours" with
-    how many, or no heading."""
+    how many (the page counts the rows its filter leaves), or no heading."""
     if heading is None or heading == "Yours":
         label = f"Yours · {sum(row['local'] for row in rows)}" if heading else None
-        return {"heading": label, "ndif": None, "line": None, "rows": []}
+        return {"heading": label, "ndif": None, "line": None, "yours": bool(heading), "rows": []}
     entries = [e for e in family["entries"] if e["checkpoint"] == heading]
     line = next((e["line"] for e in entries if e["line"]), None)
-    return {"heading": heading, "ndif": ndif_date(entries), "line": line, "rows": []}
+    return {
+        "heading": heading,
+        "ndif": ndif_date(entries),
+        "line": line,
+        "yours": False,
+        "rows": [],
+    }
 
 
 def ndif_date(entries: list[dict[str, Any]]) -> str | None:

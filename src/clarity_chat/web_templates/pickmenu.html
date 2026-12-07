@@ -20,7 +20,7 @@
 <p class="pk-shown" role="status"></p>
 {% endif %}<div class="pk-list">
 {% if m.notice %}<div class="pk-warn">{% if m.notice.lead %}<p class="pk-lead">{{ m.notice.lead }}</p>{% endif %}<p>{{ m.notice.text }}</p><ul class="pk-cmds">{% for c in m.notice.lines %}<li>{% if c.label %}<span class="ckn">{{ c.label }}</span> {% endif %}<code>{{ c.line }}</code></li>{% endfor %}</ul></div>
-{% endif %}{% for g in m.groups %}<div class="pk-grp" role="group"{% if g.heading %} aria-label="{{ g.heading }}{% if g.line %}. {{ g.line }}{% endif %}"{% endif %}>
+{% endif %}{% for g in m.groups %}<div class="pk-grp" role="group"{% if g.yours %} data-yours{% endif %}{% if g.heading %} aria-label="{{ g.heading }}{% if g.line %}. {{ g.line }}{% endif %}"{% endif %}>
 {% if g.heading %}<div class="pk-ck" aria-hidden="true"><span class="ckn">{{ g.heading }}{% if g.ndif %}<span class="ndif"> · on NDIF, checked {{ g.ndif }}</span>{% endif %}</span>{% if g.line %}<span class="ckl">{{ g.line }}</span>{% endif %}</div>
 {% endif %}{% for r in g.rows %}{{ profile(r) }}{% endfor %}</div>
 {% endfor %}{% if m.filter %}<div class="pk-none" hidden><button type="button" class="linkbtn" data-clear>Clear the filter</button></div>

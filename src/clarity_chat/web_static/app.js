@@ -707,13 +707,19 @@ function backToModels(menu) {
 
 function filterRows(box) {
   // Every typed word must be part of a row's words (name, description, values), so "off"
-  // also finds "official"; a checkpoint's group hides when none of its rows is left.
+  // also finds "official"; a checkpoint's group hides when none of its rows is left, and
+  // "Yours · N" counts the rows left.
   const screen = box.closest(".pk-screen");
   const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = [...screen.querySelectorAll(".pk-p")];
   for (const row of rows) row.hidden = !words.every((word) => row.dataset.words.includes(word));
   for (const group of screen.querySelectorAll(".pk-list .pk-grp")) {
-    group.hidden = !group.querySelector(".pk-p:not([hidden])");
+    const left = group.querySelectorAll(".pk-p:not([hidden])").length;
+    group.hidden = !left;
+    if (group.dataset.yours !== undefined) {
+      group.setAttribute("aria-label", `Yours · ${left}`);
+      group.querySelector(".ckn").textContent = `Yours · ${left}`;
+    }
   }
   const shown = rows.filter((row) => !row.hidden).length;
   // The status line says either, so a screen reader hears an empty result too.
