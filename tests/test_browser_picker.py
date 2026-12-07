@@ -478,6 +478,55 @@ def test_a_redraw_while_the_picker_waits_leaves_it_bound_to_the_button_on_the_pa
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
 
+def paused_open(clarity, page, keyboard: bool = False) -> list:  # noqa: F811
+    """A chat whose picker was opened, by a click or by Enter on its button, with its read
+    held and the page's clock paused, so the 300 ms wait doesn't end until the test runs the
+    clock."""
+    held = held_in_a_chat(clarity, page)
+    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + datetime.timedelta(seconds=5))
+    if keyboard:
+        page.focus("#picker-button")
+        page.keyboard.press("Enter")
+    else:
+        page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    return held
+
+
+def test_a_press_outside_while_the_picker_waits_cancels_the_open(clarity, page):  # noqa: F811
+    """A press elsewhere while the picker waits for its read cancels the open, as it closes an
+    open picker: the picker doesn't show at 300 ms, nor when the read returns, and the focus
+    stays where the press put it."""
+    held = paused_open(clarity, page)
+    page.click("#message")
+    page.clock.run_for(350)
+    assert page.is_hidden("#picker-menu") and focused(page) == "message"
+    page.clock.resume()
+    held[0].continue_()
+    page.wait_for_timeout(500)  # shows nothing happens: the read's return doesn't open it
+    assert page.is_hidden("#picker-menu") and focused(page) == "message"
+
+
+def test_escape_while_the_picker_waits_cancels_the_open(clarity, page):  # noqa: F811
+    """Escape while the picker waits for its read cancels the open, as it closes an open
+    picker, and leaves the focus on the button."""
+    held = paused_open(clarity, page, keyboard=True)
+    page.keyboard.press("Escape")
+    page.clock.run_for(350)
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    page.clock.resume()
+    held[0].continue_()
+    page.wait_for_timeout(500)  # shows nothing happens: the read's return doesn't open it
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    page.click("#picker-button")  # and the next press opens it as usual
+    assert until(page, lambda: len(held) == 2)
+    held[1].continue_()
+    picker_read(page)
+    assert focused(page) == "tiny"  # the chat's model, the picker's usual row
+
+
 def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
     """On the page's own clock: 250 ms into a held read the picker is still shut and says
     nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
