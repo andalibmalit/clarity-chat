@@ -321,8 +321,17 @@ def memory_refusal_for(root: Path, profile: Profile) -> str | None:
 
 
 def fits(root: Path, profile: Profile) -> bool:
-    """Whether `profile`'s weights pass the memory check, for one click's default target."""
-    return False
+    """Whether `profile`'s weights pass memory_refusal_for's check, fetched or not: one
+    click's default target is OFFICIAL_TARGET where they do. Unlike the refusal, a figure
+    that isn't known doesn't pass: no torch, no size, or no Metal limit means no claim."""
+    if profile.backend != "transformers" or profile.device != "mps" or not torch_installed():
+        return False
+    from clarity_chat.backends.transformers_hf import metal_limit
+    from clarity_chat.models import weight_size
+
+    size = weight_size(root, profile.model)
+    limit = None if size is None else metal_limit()  # no size: torch isn't imported
+    return limit is not None and size is not None and size <= limit
 
 
 def download_gb(root: Path, model: str) -> float | None:

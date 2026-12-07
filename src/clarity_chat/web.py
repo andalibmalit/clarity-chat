@@ -2383,22 +2383,30 @@ async def steer_top(
         return names[0] if names else None
 
     top["drafters"] = [(r["name"], r["steered"]) for r in chats]
-    top["targets"] = [r["name"] for r in chats if not r["steered"]]
+    targets = top["targets"] = [r["name"] for r in chats if not r["steered"]]
     drafter = top["drafter"] = pick([d for d, _ in top["drafters"]], params["drafter"] or asked[0])
-    target = top["target"] = pick(top["targets"], params["target"] or asked[1])
+    wanted = params["target"] or asked[1]
+    target = top["target"] = pick(targets, wanted)
     if target is None or drafter is None:
         top["problem"] = "No chat-mode profile here loads, so there's nothing to steer."
         return top
     session = worker.commands.session
 
-    def first_checks() -> tuple[Any, Any, dict[str, str]]:
-        profile = session.load_profile(target)
+    def first_checks() -> tuple[str, Any, Any, dict[str, str]]:
+        chosen = target
+        # The official weights where they fit, so the vector is made on the weights it
+        # steers. Read here, as the check reads the machine: Metal's limit imports torch.
+        if wanted not in targets and steer.OFFICIAL_TARGET in targets:
+            if steer.fits(session.root, session.load_profile(steer.OFFICIAL_TARGET)):
+                chosen = steer.OFFICIAL_TARGET
+        profile = session.load_profile(chosen)
         made_on = steer.maker_for(session.root, profile, session.defaults)
-        taken = steer.taken_names(session.root, made_on.name, target)
-        return made_on, steer.gathered(worker.commands, made_on, drafter, profile), taken
+        taken = steer.taken_names(session.root, made_on.name, chosen)
+        return chosen, made_on, steer.gathered(worker.commands, made_on, drafter, profile), taken
 
     try:
-        made_on, found, top["taken"] = await worker.read(first_checks)
+        target, made_on, found, top["taken"] = await worker.read(first_checks)
+        top["target"] = target
         top["taken_said"] = steer.taken("{path}")
     except (ConfigError, BackendError) as e:
         top["problem"] = page_words(str(e))
