@@ -449,6 +449,26 @@ def test_a_slow_read_that_finds_the_picker_waiting_shuts_it_with_focus_on_its_bu
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
 
+def test_a_fast_read_that_finds_the_picker_waiting_says_why_and_keeps_the_focus(
+    clarity,  # noqa: F811
+    page,
+):
+    """If the picker can't be used by the time a fast read returns, it doesn't open: it says
+    why, as a press on a button that waits does, and the focus stays on the new button rather
+    than being lost with the one the new list replaced."""
+    held = paused_open(clarity, page, keyboard=True)  # paused: the read returns before 300 ms
+    answer = held[0].fetch()
+    button = 'id="picker-button"'
+    waits = answer.text().replace(
+        button, f'{button} aria-disabled="true" aria-describedby="picker-waits"', 1
+    )
+    waits = waits.replace("</button>", '</button><span class="vh" id="picker-waits">Why.</span>', 1)
+    held[0].fulfill(response=answer, body=waits)
+    assert until(page, lambda: page.get_attribute("#picker-button", "aria-disabled") == "true")
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    assert page.get_attribute("#picker-waits", "class") == ""
+
+
 def test_a_redraw_while_the_picker_waits_leaves_it_bound_to_the_button_on_the_page(
     clarity,  # noqa: F811
     page,
