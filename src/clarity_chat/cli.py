@@ -587,7 +587,7 @@ def model_section(
     tags = [profile_tags(row, headed) for row in rows]
     shared = [t for t in tags[0] if len(rows) > 1 and all(t in other for other in tags)]
     if shared:
-        lines.append(f"  All of these: {', '.join(v for _, v in shared)}")
+        lines.append(f"  All of these: {' · '.join(v for _, v in shared)}")  # a value has commas
     checkpoint = None
     for row, own in zip(rows, tags, strict=True):
         if row["local"] and shipped and checkpoint != "Yours":

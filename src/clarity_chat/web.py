@@ -881,7 +881,8 @@ def picker_model(
         "one": views[0] if len(rows) == 1 else None,
         "ndif": model_ndif,
         "current": next((row["name"] for row in rows if row["name"] == current), None),
-        "shared": f"All of these: {', '.join(v for _, v in shared)}." if shared else None,
+        "shared": [v for _, v in shared]
+        or None,  # drawn as tags, so "Q4_0, quantized" reads as one
         "head_ndif": None if any(g["ndif"] for g in sections) else model_ndif,
         "groups": sections,
         "filter": len(rows) > PICKER_FILTER_PAST,
