@@ -597,8 +597,8 @@ def test_a_convert_route_start_checks_each_listed_weight_file_s_size(root):
 
 
 def test_a_convert_route_start_reads_the_shipped_list_at_the_same_revision(root):
-    """An entry fetched before Clarity listed weight files: the shipped lock's list, at the
-    same repository and revision, names the same files. At another revision it doesn't."""
+    """A local entry with no `weight_files` list borrows the shipped lock's list at the same
+    repository and revision, which names the same files. At another revision it doesn't."""
     entry = converted(root, shipped={"weight_files": listed()})
     (root / "snapshot" / SHARD_1).write_bytes(b"1234")
     with pytest.raises(ConfigError, match="and models.lock says 5"):
@@ -875,6 +875,8 @@ def test_every_shipped_converted_model_s_weight_files_carry_a_sha256():
     repo = Path(__file__).resolve().parents[1]
     lock = models.read_lock_file(repo / "models.lock")["models"]
     converted = {n: e for n, e in lock.items() if e["route"] == "convert" and "weight_files" in e}
+    # Llama 3.1 8B and Qwen3 8B, base and tuned, and OLMo 3 7B's three: the models the shipped
+    # Transformers profiles load. A lock that lost their lists would pass the loop unread.
     assert len(converted) >= 7
     for name, entry in sorted(converted.items()):
         files = models.weight_files(entry, "models.lock", name)
@@ -883,7 +885,9 @@ def test_every_shipped_converted_model_s_weight_files_carry_a_sha256():
             assert models.SHA256_RE.match(item.get("sha256", "")), (name, item["file"])
 
 
-def test_one_click_sizes_a_convert_route_maker_from_its_weight_files(root):
+def test_steer_sizes_the_maker_s_download_from_its_weight_files(root):
+    """The Steer page's setup says how much the maker (the Transformers profile that makes the
+    vector) downloads: the sum of its weight files' sizes, from the lock."""
     from clarity_chat import steer
 
     files = [{"file": "model.safetensors", "size": 2_850_000_000}]

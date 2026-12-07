@@ -1,7 +1,9 @@
 """Golden logs: one small made-up log written by each released version's code, never edited.
 
 Current code must still read, replay and annotate every one of them: replay is Clarity's
-promise, and it covers logs written by older versions.
+promise, and it covers logs written by older versions. A release may add more than one, each
+named for its release and what sets it apart: `v0.5.1-open` is a chat whose prompt ends
+inside an open `<think>`, and `v0.3.1-html` one with an HTML attachment.
 """
 
 from __future__ import annotations

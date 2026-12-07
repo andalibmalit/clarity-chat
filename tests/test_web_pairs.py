@@ -870,7 +870,8 @@ def test_a_target_the_link_names_wins_over_the_official_weights(official):
 
 
 def test_after_a_failed_click_its_target_wins_over_the_official_weights(official, steer_page):
-    """The page keeps the target the last click named, so it matches Draft again's."""
+    """The page keeps the target the last click named, so it matches the target the Draft again
+    button sends."""
     client, _, server = steer_page  # the client `official` set up
     server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
     assert post(client, "steer", f"brief chat drafter\n{DESCRIPTION}").json()["error"]

@@ -50,8 +50,9 @@ def shipped(root: Path) -> Path:
 
 
 def qa_shaped(root: Path) -> Path:
-    """The QA driver's root: smol-chat, its Transformers copy and a steered copy, made as
-    `qa_session.py` makes them."""
+    """A root shaped like the one `scripts/qa_session.py --init` makes for by-hand testing: the
+    shipped files, plus `smol-chat-hf` (smol-chat on Transformers, on the CPU) and
+    `smol-steer-hf` (that profile with a steering vector at scale 4)."""
     shipped(root)
     chat = (root / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
     hf = chat.replace('backend = "llama.cpp"', 'backend = "transformers"\ndevice = "cpu"', 1)
@@ -143,7 +144,7 @@ def test_the_maker_for_the_official_profile_is_itself(tmp_path):
     assert maker(shipped(tmp_path), "gemma-4-e4b-official") == "gemma-4-e4b-official"
 
 
-def test_the_maker_for_smol_chat_in_the_qa_root_is_the_drivers_copy(tmp_path):
+def test_the_maker_for_smol_chat_in_a_qa_shaped_root_is_its_transformers_copy(tmp_path):
     """The steered copy reads the same prompt too, and is passed over."""
     assert maker(qa_shaped(tmp_path), "smol-chat") == "smol-chat-hf"
 

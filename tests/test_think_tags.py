@@ -364,7 +364,7 @@ def test_a_text_mode_reply_keeps_its_tags(fetched_root, tokenizers, shape):
     assert turn_of(session) == (reply, None)
 
 
-# --- calls logged before this format
+# --- calls logged before think-tag splitting (0.5.0 and earlier)
 
 
 def rewrite(log, change) -> None:
@@ -375,7 +375,8 @@ def rewrite(log, change) -> None:
 
 
 def unsplit(row: dict[str, Any]) -> None:
-    """A row as a release before this format wrote it: the call unsplit, its turn whole."""
+    """A think-tag model's row as 0.5.0 wrote it, before `thinking_format = "think_tags"`: the
+    call has no `thinking_format` or `output_spans`, and its turn holds reasoning and answer."""
     if row.get("type") == "call":
         row.pop("thinking_format", None)
         row.pop("output_spans", None)

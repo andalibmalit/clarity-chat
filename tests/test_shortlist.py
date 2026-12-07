@@ -25,7 +25,7 @@ THINK_LINE = "Tuned to reason before it answers, every time."
 SWITCH_OFF = {"key": "enable_thinking", "value": False}
 SWITCH_ON = {"key": "enable_thinking", "value": True}
 ALWAYS = {"key": None, "value": "always"}
-WHY = {  # each checked against its sources before it was written here
+WHY = {  # each shortlisted model's why line, word for word as shortlist.toml ships it
     "gemma-4-e4b": "The starter model. Has a thinking switch.",
     "olmo-3-7b": (
         "Ai2 releases its code, checkpoints and training details, and names its datasets. "
@@ -68,6 +68,8 @@ SHIPPED_ORDER = [
     "smol-text",
 ]
 
+# A made-up model of your own, as local/models.toml would hold it: a Q5_K_M GGUF, so its
+# profiles show a quantized weights tag where the shipped models show official ones.
 WREN = (
     GGUF_MODEL.format(sha256=WEIGHTS_SHA256)
     .replace("[ready]", "[wren-7b-chat]")
@@ -135,7 +137,8 @@ def weights_size(model: str) -> int | None:
     return sum(f["size"] for f in files) or None
 
 
-# The shipped file, kept honest.
+# The shipped shortlist.toml: it reads, lists every shipped model that has a profile once,
+# and its thinking defaults match what the templates do.
 
 
 def test_the_shortlist_is_shipped_and_reads():
@@ -508,7 +511,7 @@ def test_a_start_refuses_a_transformers_profile_on_no_bf16_weights_in_the_list_s
     tmp_path, model
 ):
     """Before "not fetched", so nobody fetches a GGUF to be told it can't load; and in the
-    list's words, which say nothing of a fetch."""
+    words of the /profiles row's error, which say nothing of a fetch."""
     from clarity_chat.session import Session
 
     root = with_yours(shipped_root(tmp_path))

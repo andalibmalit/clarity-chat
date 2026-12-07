@@ -4,6 +4,8 @@
 
 It writes `v0.5.1.jsonl` and `v0.5.1-open.jsonl` there and nowhere else, and refuses a
 folder under `tests/fixtures/`. Compare its output with `tests/fixtures/golden/` by hand.
+Each release that adds a golden log adds its own script, named for that release; this one
+stays as it is, so v0.5.1's logs can be written again on the code that wrote them.
 
 v0.5.1 splits replies that reason between `<think>` and `</think>`. A golden log is one
 chat on one tokenizer, so each of the two tag shapes gets its own:

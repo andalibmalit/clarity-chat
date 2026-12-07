@@ -188,8 +188,8 @@ def think_tokenizer(tmp_path_factory) -> Tokenizer:
 
 # The toy template with the prompt ending inside an open `<think>`, as OLMo 3 Think's does,
 # and a tokenizer whose tags are plain text over several tokens: the closing tag shares a
-# token with the newlines after it, or with the text on either side. v0.5.1's open golden
-# log was written on it.
+# token with the newlines after it, or with the text on either side. Splitting a reply must
+# find a tag that doesn't start or end on a token's edge.
 THINK_OPENS = TOY_TEMPLATE.replace("<assistant>{% endif %}", "<assistant><think>{% endif %}")
 OPEN_WORDS = ("</", "think", ">\n\n", ".\n", "{\n", ".</", ">{")
 
