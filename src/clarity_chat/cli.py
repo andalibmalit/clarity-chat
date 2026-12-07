@@ -1446,7 +1446,10 @@ def cmd_verify(root: Path, names: list[str]) -> int:
     names = names or sorted(read_lock(root)["models"])
     ok_all = True
     for name in names:
-        ok, message = verify(root, name)
+        try:
+            ok, message = verify(root, name)
+        except ConfigError as e:  # a hand-edited entry fails alone; the next is still checked
+            ok, message = False, f"{name}: {e}"
         ok_all &= ok
         print(("ok    " if ok else "FAIL  ") + message)
     return 0 if ok_all else 1
