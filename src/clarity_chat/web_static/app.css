@@ -251,6 +251,7 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 /* Writing, stopping, failing */
 .writing { display: flex; flex-direction: column; gap: 8px; }
 .status { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); align-self: flex-start; }
+.status > p { overflow-wrap: anywhere; } /* a notice's long path, such as a cache's hash */
 .dots { display: inline-flex; gap: 4px; }
 .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .dots span.off { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
