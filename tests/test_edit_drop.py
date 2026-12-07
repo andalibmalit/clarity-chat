@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.test_attach_c2 import make, sent  # noqa: F401
+from tests.test_attach_lines import make, sent  # noqa: F401
 from tests.test_web import command
 from tests.test_web_upload import upload
 
@@ -76,7 +76,7 @@ def test_edit_text_that_starts_with_two_dashes_is_kept(make):  # noqa: F811
 def edit_form(client) -> str:
     import re
 
-    from tests.test_attach_c2 import shown
+    from tests.test_attach_lines import shown
 
     form = re.search(r'<form class="editbox".*?</form>', shown(client, "thread"), re.S)
     assert form, "no edit form"
@@ -90,7 +90,7 @@ def test_the_keeps_sentence_says_an_edit_can_t_add():
 
 
 def test_edit_s_kept_attachments_are_chips_with_an_x(make):  # noqa: F811
-    from tests.test_web_search_c2 import text_of  # tags read as spaces
+    from tests.test_web_search_it import text_of  # tags read as spaces
 
     client, _, _ = make()
     attach(client, OTHER, "other.md")
@@ -111,7 +111,7 @@ def test_edit_s_kept_attachments_are_chips_with_an_x(make):  # noqa: F811
 
 
 def test_the_terminal_s_edit_drop_prefills_your_message(root_and_tokenizer):
-    from tests.test_attach_close import chat_loop
+    from tests.test_attach_exit_and_refusals import chat_loop
 
     root, tokenizer, notes = root_and_tokenizer
     loop, output, _ = chat_loop(root, tokenizer)
@@ -169,7 +169,7 @@ def test_the_same_drop_twice_is_refused(make):  # noqa: F811
 
 
 def test_the_terminal_refuses_a_drop_that_isn_t_a_number(root_and_tokenizer):
-    from tests.test_attach_close import chat_loop
+    from tests.test_attach_exit_and_refusals import chat_loop
 
     root, tokenizer, notes = root_and_tokenizer
     loop, output, _ = chat_loop(root, tokenizer)

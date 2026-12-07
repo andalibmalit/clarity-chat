@@ -6,7 +6,8 @@ brackets ("(K1)"), a review stage ("the fix review") or run ("QA 3"), "the owner
 the private notes folder. KEPT lists the lines that match a pattern but cite nothing: real paths,
 PDF encryption versions, and strings that a test or a user matches, which change only with that
 test. This file holds the patterns themselves, so it isn't read. A file's name is held to the
-same patterns, with its underscores read as spaces and as hyphens.
+same patterns, with its underscores read as spaces and as hyphens, and to SHORT_CODE, since a name
+has no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -32,6 +33,12 @@ PATTERNS = [
     r"\bQA [0-9]+\b|\(run[0-9]+\)",
 ]
 LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
+# One word of a file name, between underscores: a letter and a number ("b2", not "v045", a release,
+# or "e4b", Gemma's size), a stage and its number ("cut45", "checkpoint2", "part1"), a review, or
+# what a mutation run left ("survivors").
+SHORT_CODE = re.compile(
+    r"(?!v[0-9])[a-z][0-9]+|cuts?[0-9]*|(check|checkpoint|part|batch|round|stage)[0-9]+|reviews?|whole|survivors"
+)
 SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md"}
 FOLDERS = ["src", "tests", "scripts", "tools"]
 THIS = "tests/test_comments.py"
@@ -61,7 +68,7 @@ KEPT = {
         'assert "demo: a clarity ui is still running; stopping it is the owner\'s step" in err',
         'assert "demo: a llama-server is still running; stopping it is the owner\'s step" in err',
     },
-    "tests/test_documents_checkpoint1.py": {
+    "tests/test_documents_edge_cases.py": {
         'data = (root / "local/documents/notes/parts.jsonl").read_bytes()',
         'path = root / "local/documents/notes/manifest.json"',
     },
@@ -111,7 +118,7 @@ KEPT = {
         'assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"',
         'assert isinstance(refused, ConfigError), f"not refused as state 9b: {refused!r}"',
     },
-    "tests/test_web_found_c3.py": {
+    "tests/test_web_found.py": {
         'assert re.search(r"Search words, titles weighted double \\(word rule 1 · common words 1 · "',
     },
     "tests/test_web_meaning.py": {
@@ -156,7 +163,9 @@ def test_no_file_is_named_for_a_plan_or_a_review():
     found = []
     for path in out.stdout.splitlines():
         stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        if any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")):
+        if any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")) or any(
+            SHORT_CODE.fullmatch(word) for word in stem.split("_")
+        ):
             found.append(path)
     assert not found, (
         "These files are named for a plan or a review stage. Name each for what it holds:\n"

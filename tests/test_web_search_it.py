@@ -94,7 +94,7 @@ def test_search_it_is_the_sheet_s_third_choice_and_says_where_the_copy_goes(root
     )
 
 
-def test_search_it_is_offered_for_a_file_that_doesn_t_fit_whole(root, make):  # RAG 11
+def test_search_it_is_offered_for_a_file_that_doesn_t_fit_whole(root, make):
     client, _ = make(n_ctx=300)
     long = "".join(f"## Line {n}\nMade-up line {n}.\n\n" for n in range(200)).encode()
     upload_id = upload(client, long, "long.md").json()["upload"]

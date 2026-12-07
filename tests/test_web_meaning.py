@@ -22,7 +22,7 @@ from clarity_chat.session import Session
 from tests.fakes import FakeBackend, FakeEmbedder
 from tests.test_meaning import ASKED, GLOSSARY, MEANING, profile
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command
-from tests.test_web_search_c2 import chooser, get, search_option, text_of
+from tests.test_web_search_it import chooser, get, search_option, text_of
 from tests.test_web_upload import upload
 
 GOLDEN = Path(__file__).parent / "fixtures" / "golden" / "v0.3.2.jsonl"

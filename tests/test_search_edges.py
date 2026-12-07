@@ -138,7 +138,7 @@ def test_a_parts_file_without_its_last_newline_is_refused(root):
     )
 
 
-# --- a stale document's refusal gives the page's way out (more tests in test_part1_whole.py)
+# --- a stale document's refusal gives the page's way out (more tests in test_search_ways_out.py)
 
 
 def stale(root: Path, how: str) -> str:

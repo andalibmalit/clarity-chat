@@ -16,7 +16,7 @@ from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.test_search_try import quiet
 from tests.test_web import command
-from tests.test_web_search_c2 import make, root  # noqa: F401
+from tests.test_web_search_it import make, root  # noqa: F401
 
 KEY = "Take it out of search under [documents] in the profile's file."
 

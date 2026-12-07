@@ -4,7 +4,7 @@ browser checks in test_browser_search.py. Made-up documents, scratch roots."""
 
 from __future__ import annotations
 
-from tests.test_web_search_c2 import get, make, root, search_option, text_of  # noqa: F401
+from tests.test_web_search_it import get, make, root, search_option, text_of  # noqa: F401
 from tests.test_web_upload import upload
 
 COPY = (

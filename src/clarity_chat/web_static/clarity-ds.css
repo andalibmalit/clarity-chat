@@ -287,7 +287,7 @@
 
 /* Added only. Details' second highlight, for the
    framing line and documents Clarity put in your message: a fill in another hue than --you's,
-   with an underline so it differs by more than colour. tests/test_attach_c2.py checks every
+   with an underline so it differs by more than colour. tests/test_attach_lines.py checks every
    theme and scheme: ink on the fill at least 4.5:1, the underline at least 3:1 on the fill
    and on the prompt's ground (--sunken). */
 :root, .clarity {

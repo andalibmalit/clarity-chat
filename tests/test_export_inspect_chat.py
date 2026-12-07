@@ -491,7 +491,7 @@ def test_a_chats_inspect_log_says_whose_text_it_holds(
     """The privacy line for a file someone may share, as the plain export's says it."""
     from clarity_chat.documents import library_add, reading
     from tests.test_documents_board import chat, quiet
-    from tests.test_search_b3 import GLOSSARY
+    from tests.test_search_spans_and_export import GLOSSARY
 
     reading._last = None
     library_add(fetched_root, GLOSSARY, "glossary.md")

@@ -588,7 +588,7 @@ def wrong_engine_key(found: dict) -> None:
     ids=lambda v: getattr(v, "__name__", str(v)),  # a function's name, not its address (xdist)
 )
 def test_a_meaning_found_field_of_the_wrong_type_is_refused(meaning_session, path, value):  # noqa: F811
-    """As test_search_survivors' word-search sweep, for a meaning found's own fields."""
+    """As test_search_rules_kept' word-search sweep, for a meaning found's own fields."""
     from tests.test_class import meaning_log, refused_by_resume_and_export
 
     def change(row: dict) -> bool:

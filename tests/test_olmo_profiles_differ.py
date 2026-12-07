@@ -1,4 +1,4 @@
-"""Four shipped OLMo 3 profiles, the ones in CHECK0, differ only as intended."""
+"""Four shipped OLMo 3 profiles, the ones in FOUR, differ only as intended."""
 
 from __future__ import annotations
 
@@ -9,22 +9,22 @@ from clarity_chat.render import build_prompt
 from tests.conftest import REPO
 from tests.test_chat import OLMO_BLANK_SYSTEM, OLMO_NO_SYSTEM
 
-CHECK0 = ["1a-stock", "1b-blank", "4-raw-instruct", "5-raw-base"]
+FOUR = ["1a-stock", "1b-blank", "4-raw-instruct", "5-raw-base"]
 
 
 def repo_profile(name):
     return load_profile(REPO, name, load_defaults(REPO))
 
 
-def test_check0_profiles_share_every_setting():
-    settings = [repo_profile(name).settings for name in CHECK0]
+def test_the_four_profiles_share_every_setting():
+    settings = [repo_profile(name).settings for name in FOUR]
     assert all(s == settings[0] for s in settings)
     assert settings[0]["max_tokens"].value == 1024
     assert settings[0]["temperature"].value == 0.6
 
 
-def test_check0_models_and_modes():
-    got = {name: (p.model, p.mode) for name in CHECK0 for p in [repo_profile(name)]}
+def test_the_four_profiles_models_and_modes():
+    got = {name: (p.model, p.mode) for name in FOUR for p in [repo_profile(name)]}
     assert got["1a-stock"] == ("olmo-3-7b-instruct", "chat")
     assert got["4-raw-instruct"] == ("olmo-3-7b-instruct", "text")
     assert got["5-raw-base"] == ("olmo-3-7b-base", "text")

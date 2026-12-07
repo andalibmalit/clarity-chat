@@ -44,7 +44,7 @@ def users(session) -> list[dict]:
 # --- a replaced PDF, ignored words, a manifest of another schema
 
 
-def test_replacing_a_pdf_document_with_a_text_file_leaves_no_original_pdf(root):  # 9
+def test_replacing_a_pdf_document_with_a_text_file_leaves_no_original_pdf(root):
     library_add(root, make_pdf(["The wren.", "The dipper."]), "guide.pdf")
     (root / "local/documents/guide/mine.txt").write_text("Mine.\n", encoding="utf-8")
     library_add(root, b"# Text\n\nNow text.\n", "guide.md")
@@ -57,14 +57,14 @@ def test_replacing_a_pdf_document_with_a_text_file_leaves_no_original_pdf(root):
     ]
 
 
-def test_a_repeated_common_word_is_listed_once_in_ignored():  # 10
+def test_a_repeated_common_word_is_listed_once_in_ignored():
     assert words_of("The cat and the dog and the wren") == (
         ["cat", "dog", "wren"],
         ["the", "and"],
     )
 
 
-def test_a_full_manifest_of_another_schema_is_unreadable(root):  # 11
+def test_a_full_manifest_of_another_schema_is_unreadable(root):
     path = root / "local/documents/glossary/manifest.json"
     manifest = json.loads(path.read_bytes())
     path.write_text(json.dumps({**manifest, "schema": 2}), encoding="utf-8")
@@ -167,7 +167,7 @@ def test_a_search_record_whose_documents_isn_t_a_list_is_refused(root, chat_toke
 # --- replace leaves the new manifest
 
 
-def test_replace_leaves_the_new_manifest(root):  # 262
+def test_replace_leaves_the_new_manifest(root):
     import hashlib
 
     data = b"## Heron\nTall.\n\n## Egret\nWhite.\n\n## Crane\nGrey.\n"

@@ -13,7 +13,7 @@ from clarity_chat.documents import SENTENCES
 from clarity_chat.session import SearchRefused, Session
 from tests.fakes import FakeBackend
 from tests.test_search_try import quiet
-from tests.test_web_search_c2 import get, make, root, text_of  # noqa: F401
+from tests.test_web_search_it import get, make, root, text_of  # noqa: F401
 
 T1 = "A change applies from your next message. Regenerate keeps the parts a message already has."
 

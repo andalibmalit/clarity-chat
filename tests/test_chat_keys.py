@@ -156,7 +156,7 @@ def test_a_search_key_in_a_text_mode_log_is_refused_as_unreadable(fetched_root, 
     TypeError."""
     import json
 
-    from tests.test_checkpoint2 import text_chat
+    from tests.test_search_terminal_records import text_chat
 
     session, path = text_chat(fetched_root, tiny_tokenizer)
     assert session.conversation is not None

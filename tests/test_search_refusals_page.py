@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from clarity_chat.documents import library_add
 from tests.test_web import command
-from tests.test_web_search_c2 import GLOSSARY, get, make, root, text_of  # noqa: F401
+from tests.test_web_search_it import GLOSSARY, get, make, root, text_of  # noqa: F401
 
 PAGE_WAY = "Add the file again with the paperclip's Search it, under the same name."
 

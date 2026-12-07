@@ -11,7 +11,7 @@ from pathlib import Path
 
 from clarity_chat.documents import SENTENCES, way_out
 from clarity_chat.documents.refused import problem_words
-from tests.test_web_search_c2 import get, make, root, search_option, text_of  # noqa: F401
+from tests.test_web_search_it import get, make, root, search_option, text_of  # noqa: F401
 from tests.test_web_upload import upload
 
 INDEX = Path(__file__).resolve().parents[1] / "src/clarity_chat/web_static/index.html"

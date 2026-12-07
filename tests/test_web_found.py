@@ -10,7 +10,7 @@ from clarity_chat import web
 from clarity_chat.documents import library_add
 from clarity_chat.session import found_summary
 from tests.test_web import command
-from tests.test_web_search_c2 import GLOSSARY, get, make, root, text_of  # noqa: F401
+from tests.test_web_search_it import GLOSSARY, get, make, root, text_of  # noqa: F401
 
 SEARCHES = 'search = ["glossary"]'
 

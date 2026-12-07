@@ -17,7 +17,7 @@ from clarity_chat.session import SearchRefused, Session
 from tests.fakes import FakeBackend
 from tests.test_documents_board import chat, quiet
 from tests.test_documents_security import retamper
-from tests.test_part1_whole import PAGE_ONLY
+from tests.test_search_ways_out import PAGE_ONLY
 
 GLOSSARY = b"## Wren\nThe wren is a small brown bird.\n"
 
@@ -218,7 +218,7 @@ def test_search_refuses_a_parts_file_clarity_didn_t_write_with_its_way_out(root,
 
 def test_the_terminal_s_no_fts5_names_search_none(root, chat_tokenizer, monkeypatch):
     from clarity_chat.cli import ChatLoop
-    from tests.test_part1_whole import no_fts5
+    from tests.test_search_ways_out import no_fts5
 
     search(root, ["glossary"])
     backend = FakeBackend([" R."], tokenizer=chat_tokenizer)
