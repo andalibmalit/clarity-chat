@@ -860,8 +860,9 @@ async function openPicker(which = "first") {
     // Read here, not before the wait: a redraw meanwhile replaces the button and the dialog.
     const button = $("picker-button");
     menu = $("picker-menu");
+    if (read !== pickerRead) return; // a later open waits now: its guard stays
     pickerWaiting = false;
-    if (read !== pickerRead || button.getAttribute("aria-disabled") === "true") return;
+    if (button.getAttribute("aria-disabled") === "true") return;
     shown = true;
     pickerBusy(menu, true);
     menu.addEventListener("keydown", press);
@@ -870,9 +871,9 @@ async function openPicker(which = "first") {
   const row = await view("picker").catch(() => null);
   clearTimeout(slow);
   watch(false);
-  pickerWaiting = false;
   menu.removeEventListener("keydown", press);
-  if (read !== pickerRead) return; // a later open reads again
+  if (read !== pickerRead) return; // a later open reads again, and its guard stays
+  pickerWaiting = false;
   if (shown && openMenu?.menu !== menu) return void pickerBusy(menu, false); // closed meanwhile
   if (row !== null) swap($("composer-row"), row);
   else pickerBusy(menu, false);
