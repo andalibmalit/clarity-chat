@@ -809,41 +809,52 @@ function showMenu(button, which = "first", focusRow = true) {
 }
 
 let pickerRead = 0; // counts the picker's opens, so only the last one's read draws it
+let pickerWaiting = false; // an open waits up to 300 ms for its read before it shows
 
 function pickerBusy(menu, busy) {
   // While the picker's row is read, the rows drawn last can't be focused or pressed.
   if (busy) menu.setAttribute("aria-busy", "true");
   else menu.removeAttribute("aria-busy");
   for (const screen of menu.querySelectorAll(".pk-screen")) screen.inert = busy;
-  menu.querySelector(".pk-reading").textContent = "";
+  menu.querySelector(".pk-reading").textContent = busy ? "Reading the profiles…" : "";
 }
 
 async function openPicker(which = "first") {
-  // The picker's row is read again on each open, so a profile saved since the last redraw
-  // is listed. The first read in a chat can take a second (it imports torch to read Metal's
-  // limit), so the picker opens at once, busy, and says so if the read takes over 300 ms.
-  // Closed meanwhile, it stays closed. If the read fails, the list drawn last is used. The
-  // status line says it once; when the list arrives, focus goes to its usual row, unless a
-  // key was pressed meanwhile: then it stays on the dialog, and an arrow pressed meanwhile is
-  // answered there, now that the rows can take it.
+  // The picker's row is read again on each open, so a profile saved since the last redraw is
+  // listed. A read back within 300 ms, the usual, opens the picker filled, with focus on its
+  // usual row. A slower read opens it then, busy, with focus on the dialog and "Reading the
+  // profiles…" in its status line, and fills it when the read returns. Closed meanwhile, it
+  // stays closed. A key pressed meanwhile keeps the focus on the dialog, and an arrow pressed
+  // meanwhile is answered there once the rows can take it. A press on the button while it
+  // waits starts no second read. If the read fails, the list drawn last opens.
+  if (pickerWaiting) return;
+  pickerWaiting = true;
   const read = ++pickerRead;
+  const button = $("picker-button");
   const menu = $("picker-menu");
   const pressed = []; // the keys pressed while it reads
   const press = (event) => pressed.push(event.key);
-  menu.addEventListener("keydown", press);
-  pickerBusy(menu, true);
-  showMenu($("picker-button"), which, false);
+  let shown = false;
   const slow = setTimeout(() => {
-    if (menu.getAttribute("aria-busy")) menu.querySelector(".pk-reading").textContent = "Reading the profiles…";
+    pickerWaiting = false;
+    if (read !== pickerRead || button.getAttribute("aria-disabled") === "true") return;
+    shown = true;
+    pickerBusy(menu, true);
+    menu.addEventListener("keydown", press);
+    showMenu(button, which, false);
   }, 300);
   const row = await view("picker").catch(() => null);
   clearTimeout(slow);
+  pickerWaiting = false;
   menu.removeEventListener("keydown", press);
   if (read !== pickerRead) return; // a later open reads again
-  if (openMenu?.menu !== menu) return void pickerBusy(menu, false);
+  if (shown && openMenu?.menu !== menu) return void pickerBusy(menu, false); // closed meanwhile
   if (row !== null) swap($("composer-row"), row);
   else pickerBusy(menu, false);
-  if ($("picker-button").getAttribute("aria-disabled") === "true") return void hideMenu(false);
+  if ($("picker-button").getAttribute("aria-disabled") === "true") {
+    if (shown) hideMenu(false);
+    return;
+  }
   showMenu($("picker-button"), which, !pressed.length);
   for (const key of pressed.filter((key) => ["ArrowDown", "ArrowUp", "Home", "End"].includes(key))) {
     pickerKey({ key, target: document.activeElement, preventDefault() {} });

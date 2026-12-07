@@ -239,9 +239,9 @@ def focused(page) -> str:
 
 
 def picker_read(page) -> None:
-    """Wait until the picker is open with its profiles read. It opens at once, busy, with
-    focus on the dialog, and fills (focus on its usual row) when /view/picker answers."""
-    page.wait_for_selector("#picker-menu:not([hidden]):not([aria-busy])")
+    """Wait until the picker is open with its profiles read. A read back within 300 ms opens it
+    filled; a slower one opens it busy, with focus on the dialog, and fills it when it returns."""
+    page.wait_for_selector("#picker-menu:not([hidden]):not([aria-busy]):not(:has([aria-busy]))")
 
 
 def pick(page, profile: str, model: str = "tiny") -> None:
