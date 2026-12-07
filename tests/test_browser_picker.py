@@ -12,7 +12,7 @@ import datetime
 import pytest
 
 from tests.conftest import TEXT_PROFILE
-from tests.test_browser import clarity, open_clarity, picker_read  # noqa: F401  (the fixture)
+from tests.test_browser import clarity, open_clarity, picker_read, settled  # noqa: F401  (the fixture)
 
 pytestmark = pytest.mark.browser
 
@@ -337,7 +337,8 @@ def until(page, condition) -> bool:
 
 def held_in_a_chat(served, page) -> list:
     """A chat on `text` (`served` is the clarity fixture), with each read of the picker's row
-    held until the test answers it."""
+    held until the test answers it. The chat's last redraw lands first, so a read it makes
+    isn't held in a test's place."""
     _, redirect, _ = served
     open_clarity(page, redirect)
     page.click("[data-model=tiny]")
@@ -346,6 +347,7 @@ def held_in_a_chat(served, page) -> list:
     page.wait_for_function(
         "document.querySelector('#picker-button .nm').textContent.startsWith('text')"
     )
+    settled(page)
     held: list = []
     page.route("**/view/picker*", lambda route: held.append(route))
     return held
