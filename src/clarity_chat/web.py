@@ -844,7 +844,6 @@ def picker_model(
                 "name": row["name"],
                 "description": row["description"],
                 "tags": [value for field, value in own if (field, value) not in shared],
-                "weights": row["weights"],
                 "size": size_range([row["size_bytes"]]),
                 "marked": marked(row["size_bytes"], result),
                 "fetched": row["fetched"],
