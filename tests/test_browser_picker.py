@@ -333,11 +333,10 @@ def until(page, condition) -> bool:
     return condition()
 
 
-def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read(clarity, page):  # noqa: F811
-    """The open reads /profiles again, and the first read in a chat can take a second (it
-    imports torch to read Metal's limit): the dialog opens at once, busy, and fills then.
-    Closed while it reads, it stays closed."""
-    _, redirect, _ = clarity
+def held_in_a_chat(served, page) -> list:
+    """A chat on `text` (`served` is the clarity fixture), with each read of the picker's row
+    held until the test answers it."""
+    _, redirect, _ = served
     open_clarity(page, redirect)
     page.click("[data-model=tiny]")
     page.click("[data-profile=text]")
@@ -346,7 +345,21 @@ def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read
         "document.querySelector('#picker-button .nm').textContent.startsWith('text')"
     )
     held: list = []
-    page.route("**/view/picker*", lambda route: held.append(route))  # answered below
+    page.route("**/view/picker*", lambda route: held.append(route))
+    return held
+
+
+# What the picker's live regions say: its status line while it reads, and nothing else.
+SAID = """() => [...document.querySelectorAll(
+  '#picker-menu [role=status], #picker-menu [aria-live]'
+)].map((el) => el.textContent.trim()).filter(Boolean)"""
+
+
+def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read(clarity, page):  # noqa: F811
+    """The open reads /profiles again, and the first read in a chat can take a second (it
+    imports torch to read Metal's limit): the dialog opens at once, busy, and fills then.
+    Closed while it reads, it stays closed."""
+    held = held_in_a_chat(clarity, page)
 
     page.click("#picker-button")
     assert until(page, lambda: page.is_visible("#picker-menu"))
@@ -366,3 +379,25 @@ def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read
     held[1].continue_()
     page.wait_for_timeout(1000)  # shows nothing happens: the late read doesn't reopen it
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+
+
+def test_a_slow_read_is_said_once_and_a_key_pressed_meanwhile_keeps_the_focus(clarity, page):  # noqa: F811
+    """A read past 300 ms says "Reading the profiles…" in the status line, once; the filled
+    list says nothing more. Focus goes to the chat's model when the list arrives, unless a key
+    was pressed while it read: then it stays on the dialog, not moved from under the person."""
+    held = held_in_a_chat(clarity, page)
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    assert until(page, lambda: page.evaluate(SAID) == ["Reading the profiles…"])
+    held[0].continue_()
+    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert page.evaluate(SAID) == [] and focused(page) == "tiny"
+
+    page.keyboard.press("Escape")
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 2)
+    page.keyboard.press("ArrowDown")  # while it reads: the rows can't take it yet
+    held[1].continue_()
+    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert page.is_visible("#picker-menu") and focused(page) == "picker-menu"
+    assert page.evaluate(SAID) == []
