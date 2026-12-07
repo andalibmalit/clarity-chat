@@ -70,7 +70,7 @@ Compare lines up replies by seed, so a change of setting is the only difference 
 On a Mac with Apple silicon, paste this into Terminal:
 
 ```
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.0/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.1/install.sh | sh
 ```
 
 It checks the Mac, installs uv if it's missing, puts Clarity in `~/Clarity`, builds llama.cpp, fetches a first chat model and the model meaning search uses, and puts a `Clarity.command` launcher on your Desktop. The chat model is Gemma 4 E4B, as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](docs/reference.md#modelstoml) says more. It asks once, with the sizes, before it downloads anything. See [Getting started](docs/getting-started.md#install-with-one-command) for what it does and writes, and how to read the script first.

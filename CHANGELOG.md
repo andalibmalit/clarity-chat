@@ -8,6 +8,8 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-07
+
 ### Added
 - Qwen3 8B and Qwen3 8B Base, on Transformers and on llama.cpp, with thinking off. Steering runs on them. Their llama.cpp profiles, and `olmo-3-7b-think-llamacpp`, list the samplers in Transformers' order, so each pair applies the same samplers in the same order; the older `-transformers` twins sample differently from their llama.cpp profiles where temperature is above 0 and isn't 1, as the reference now says.
 - Qwen3 8B with thinking on, on Transformers (`qwen3-8b-think`) and on llama.cpp (`qwen3-8b-think-llamacpp`), with the model card's settings for thinking on and 4,096 tokens a reply. Its reasoning is shown apart from its answer, and the next prompt holds each earlier answer alone.
@@ -564,7 +566,8 @@ The first release.
 - Models at a pinned commit: converted from the official weights, or a ready-made GGUF checked by sha256.
 - A llama-server that Clarity starts and checks itself, and a Transformers backend for the same weights.
 
-[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.7...v0.4.8
