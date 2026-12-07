@@ -1871,7 +1871,16 @@ async function showPanel(name, params, opener) {
   try {
     html = await view(name, params);
   } catch (error) {
-    if (asked === panelAsked) notice("!", error.message);
+    if (asked !== panelAsked) return;
+    if (!opener) {
+      // A redraw's read waits behind any command, so one sent just before a new chat starts
+      // is answered for that chat: Details' call isn't in it. The new chat's redraw closes
+      // the panel, so that refusal isn't said.
+      const shown = clarity.state?.conversation_id;
+      const now = await command("state").catch(() => null); // unread: say the refusal
+      if (asked !== panelAsked || (now?.result ? now.result.conversation_id : shown) !== shown) return;
+    }
+    notice("!", error.message);
     return;
   } finally {
     if (panelOpening === asked) panelOpening = 0;
