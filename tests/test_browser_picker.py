@@ -167,6 +167,23 @@ def test_the_filter_narrows_the_profiles(clarity, page, fetched_root):  # noqa: 
     assert shown_screen(page) == "pk-models"
 
 
+def test_the_filter_box_stays_put_while_it_narrows_the_list(clarity, page, fetched_root):  # noqa: F811
+    """The picker opens up from the message box, so a screen that shrank with its list moved
+    the box you type in. The screen keeps the height it opened with."""
+    for n in range(7):  # ten profiles on tiny
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    box = f"#{tiny_screen(page)}-filter"
+    top = "e => Math.round(e.getBoundingClientRect().top)"
+    opened = page.eval_on_selector(box, top)
+    page.fill(box, "plain1")  # one row and the status line
+    assert page.eval_on_selector(box, top) == opened
+    page.fill(box, "pirate")  # no row: the status line and Clear the filter
+    assert page.eval_on_selector(box, top) == opened
+
+
 def test_the_filter_hides_a_checkpoint_heading_with_none_of_its_rows_left(
     clarity,  # noqa: F811
     page,
