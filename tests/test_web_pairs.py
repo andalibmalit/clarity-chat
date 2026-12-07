@@ -817,6 +817,16 @@ def test_a_target_the_link_names_wins_over_the_official_weights(official):
     assert pressed(part) == ("chat", "drafter")
 
 
+def test_after_a_failed_click_its_target_wins_over_the_official_weights(official, steer_page):
+    """The page keeps the target the last click named, so it matches Draft again's."""
+    client, _, server = steer_page  # the client `official` set up
+    server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
+    assert post(client, "steer", f"brief chat drafter\n{DESCRIPTION}").json()["error"]
+    part = steer_part(raw_view(client).text)
+    assert 'data-action="steer-again" data-args="brief drafter">Draft again<' in part
+    assert pressed(part) == ("chat", "drafter")
+
+
 def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
     client, _, server = steer_page
     server.replies[:] = ['description = "Made up."\nauthor = "a test", made up\n']
