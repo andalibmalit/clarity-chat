@@ -33,6 +33,7 @@ Two headings are Clarity's own, used when they apply:
 - A command that needs a model that isn't fetched (a start, a resume, a restart, a replay, `clarity run`, one click) says "MODEL isn't on this computer yet.", then the file it looked for, if any, and the line that fetches it. It said "Model 'MODEL' is not fetched.", "PATH is missing." or "The model file PATH is missing." On the page a start shows this as a notice, not "PROFILE didn't start", and so does Start the model again. With `--json`, its error's type is `NotFetched`, a kind of `ConfigError`.
 
 ### Fixed
+- One click whose maker and target are on a model that isn't fetched says so once, as the setup's fetch line. It also said the model wasn't on this computer, with the same line.
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
