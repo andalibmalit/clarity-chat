@@ -856,7 +856,12 @@ async function openPicker(which = "first") {
   if (row !== null) swap($("composer-row"), row);
   else pickerBusy(menu, false);
   if ($("picker-button").getAttribute("aria-disabled") === "true") {
-    if (shown) hideMenu(false);
+    // It waits now (a start or a reply began meanwhile): the dialog that held the focus shuts,
+    // or was replaced by the new list, so the focus goes to the button.
+    if (shown) {
+      hideMenu(false);
+      $("picker-button").focus();
+    }
     return;
   }
   showMenu($("picker-button"), which, !pressed.length);
