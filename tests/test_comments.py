@@ -191,6 +191,15 @@ def test_no_file_is_named_for_a_plan_or_a_review():
         "test_cut45.py",
         "test_checkpoint2.py",
         "test_attach_review.py",
+        "test_fix_42.py",
+        "test_qa_3.py",
+        "test_part_1.py",
+        "test_stage_2.py",
+        "test_round_3.py",
+        "test_check_0.py",
+        "test_run_7.py",
+        "test_line18.py",
+        "test_deletion1.py",
     ],
 )
 def test_a_name_with_a_stage_s_code_is_caught(name):
@@ -207,6 +216,7 @@ def test_a_name_with_a_stage_s_code_is_caught(name):
         "test_whole_word_search.py",
         "test_gemma_e4b.py",
         "test_v045_logs.py",
+        "test_bge_m3.py",
     ],
 )
 def test_a_name_whose_words_only_look_like_a_code_passes(name):
