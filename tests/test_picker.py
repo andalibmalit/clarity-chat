@@ -352,6 +352,23 @@ def test_a_partly_fetched_model_s_screen_says_how_to_fetch_what_is_missing(frame
     assert model(frame, "olmo-3-7b")["notice"] is None  # everything fetched
 
 
+def test_a_partly_fetched_model_s_screen_asks_for_no_fetch_a_start_would_refuse(frame):
+    """On a 16 GB Mac, Gemma's official weights are larger than Metal's limit, so a start
+    refuses them once fetched too: the screen gives no line to fetch them. With only the
+    memory known, a larger row may still start, so its line stays."""
+    unfetch(frame, "gemma-4-e4b-official", "gemma-4-e4b-official-think")
+    frame["memory_bytes"], frame["gpu_limit_bytes"] = 16 * 1024**3, GPU
+    gemma = model(frame, "gemma-4-e4b")
+    assert all(r["marked"] for r in rows_of(gemma) if not r["fetched"])
+    assert gemma["notice"] is None
+    assert '<div class="pk-warn">' not in screen(menu(frame), "pk-m0")
+    frame["memory_bytes"], frame["gpu_limit_bytes"] = 8 * 1024**3, None
+    lines = model(frame, "gemma-4-e4b")["notice"]["lines"]
+    assert lines == [
+        {"label": "official weights", "line": "uv run clarity fetch gemma-4-e4b-official"}
+    ]
+
+
 def test_the_fetch_notice_gives_a_line_per_checkpoint(frame):
     unfetch(frame)
     qwen = model(frame, "qwen3-8b")["notice"]
