@@ -351,6 +351,29 @@ def held_in_a_chat(served, page) -> list:
     return held
 
 
+def pause_clock(page) -> None:
+    """Pause the page's clock: its timers, the picker's 300 ms wait among them, run only when
+    the test runs the clock."""
+    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + datetime.timedelta(seconds=5))
+
+
+def paused_open(clarity, page, keyboard: bool = False) -> list:  # noqa: F811
+    """A chat whose picker was opened, by a click or by Enter on its button, with its read
+    held and the page's clock paused, so the 300 ms wait doesn't end until the test runs the
+    clock."""
+    held = held_in_a_chat(clarity, page)
+    pause_clock(page)
+    if keyboard:
+        page.focus("#picker-button")
+        page.keyboard.press("Enter")
+    else:
+        page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    return held
+
+
 # What the picker's live regions say: its status line while it reads, and nothing else.
 SAID = """() => [...document.querySelectorAll(
   '#picker-menu [role=status], #picker-menu [aria-live]'
@@ -395,9 +418,10 @@ def test_in_a_chat_a_fast_read_opens_the_picker_filled_with_one_focus_move(clari
     page.click("[data-model=tiny]")
     page.click("[data-profile=text]")
     page.wait_for_selector("#thread .intro")
+    pause_clock(page)  # so the read always returns before the wait ends, however slow the machine
     page.evaluate(WATCH)
     page.click("#picker-button")
-    page.wait_for_selector("#picker-menu:not([hidden])")
+    assert until(page, lambda: page.is_visible("#picker-menu"))
     assert until(page, lambda: focused(page) == "tiny")
     moves = [m for m in page.evaluate("window.moves") if m != "picker-button"]
     assert moves == ["tiny"]
@@ -476,12 +500,7 @@ def test_a_redraw_while_the_picker_waits_leaves_it_bound_to_the_button_on_the_pa
     """A redraw replaces the picker's button and dialog. One that lands while an open waits
     for its slow read leaves the open on the new pair: at 300 ms the picker shows busy, its
     button says it's expanded, and Escape gives the focus back to that button."""
-    held = held_in_a_chat(clarity, page)
-    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
-    page.clock.install(time=start)
-    page.clock.pause_at(start + datetime.timedelta(seconds=5))
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 1)
+    held = paused_open(clarity, page)
     page.evaluate("document.getElementById('picker-button').dataset.old = 'yes'")
     page.evaluate("() => { clarity.refresh(); }")  # not awaited: its read is held too
     assert until(page, lambda: len(held) == 2)
@@ -496,23 +515,6 @@ def test_a_redraw_while_the_picker_waits_leaves_it_bound_to_the_button_on_the_pa
     held[0].continue_()
     page.wait_for_timeout(500)  # shows nothing happens: the late read doesn't reopen it
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
-
-
-def paused_open(clarity, page, keyboard: bool = False) -> list:  # noqa: F811
-    """A chat whose picker was opened, by a click or by Enter on its button, with its read
-    held and the page's clock paused, so the 300 ms wait doesn't end until the test runs the
-    clock."""
-    held = held_in_a_chat(clarity, page)
-    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
-    page.clock.install(time=start)
-    page.clock.pause_at(start + datetime.timedelta(seconds=5))
-    if keyboard:
-        page.focus("#picker-button")
-        page.keyboard.press("Enter")
-    else:
-        page.click("#picker-button")
-    assert until(page, lambda: len(held) == 1)
-    return held
 
 
 def test_a_press_outside_while_the_picker_waits_cancels_the_open(clarity, page):  # noqa: F811
@@ -582,12 +584,7 @@ def test_a_modifier_key_pressed_while_the_picker_reads_isn_t_a_press(clarity, pa
 def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
     """On the page's own clock: 250 ms into a held read the picker is still shut and says
     nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
-    held = held_in_a_chat(clarity, page)
-    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
-    page.clock.install(time=start)
-    page.clock.pause_at(start + datetime.timedelta(seconds=5))
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 1)
+    held = paused_open(clarity, page)
     page.clock.run_for(250)
     assert page.is_hidden("#picker-menu") and page.evaluate(SAID) == []
     page.clock.run_for(100)
@@ -603,12 +600,7 @@ def test_a_second_press_while_the_picker_waits_starts_no_second_read(clarity, pa
     """A press on the button while the picker waits for its read is the same open: one read,
     and the picker opens once, filled, with focus on the chat's model. The page's clock is
     paused, so the 300 ms wait can't pass while the read is held."""
-    held = held_in_a_chat(clarity, page)
-    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
-    page.clock.install(time=start)
-    page.clock.pause_at(start + datetime.timedelta(seconds=5))
-    page.click("#picker-button")
-    assert until(page, lambda: len(held) == 1)
+    held = paused_open(clarity, page)
     page.click("#picker-button")  # again, while it waits
     page.keyboard.press("ArrowDown")  # the button's own key opens it too
     page.wait_for_timeout(500)  # shows nothing happens: no second read
