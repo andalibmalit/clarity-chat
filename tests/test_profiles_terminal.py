@@ -25,7 +25,7 @@ OLMO = (
     "datasets. Base, Instruct and Think."
 )
 LLAMA = "Llama 3.1 8B: Base and Instruct. Llama Scope SAEs cover every layer of Base. Gated."
-BF16 = "  All of these: llama.cpp, official weights, converted to bf16"
+BF16 = "  All of these: llama.cpp · official weights, converted to bf16"
 SMOL = "(not fetched: clarity fetch smollm2-135m-instruct)"
 
 
@@ -88,7 +88,7 @@ def test_values_every_profile_of_a_model_has_are_said_once(frame):
     lines = section(text, "Gemma 4 E4B: The starter model. Has a thinking switch.", OLMO)
     assert lines[:4] == [
         "Gemma 4 E4B: The starter model. Has a thinking switch.",
-        "  All of these: Instruct, chat",
+        "  All of these: Instruct · chat",
         "    gemma-4-e4b-official (Transformers, official weights, thinking off, 16.0 GB) "
         f"(not fetched: clarity fetch gemma-4-e4b-official): {about['gemma-4-e4b-official']}",
         "    gemma-4-e4b-official-think (Transformers, official weights, thinking on, 16.0 GB) "

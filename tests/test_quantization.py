@@ -33,6 +33,12 @@ AS_RELEASED = 'quantization = "MXFP4"\nas_released = true\n'
 LINE = "Its weights differ from the official release."
 
 
+def tags(*values: str) -> str:
+    """A model's screen's line of values every profile shares, drawn as tags."""
+    drawn = "".join(f'<span class="stag">{v}</span>' for v in values)
+    return f'<p class="pk-common">All of these: <span class="pk-tags">{drawn}</span></p>'
+
+
 @pytest.fixture
 def client(root, tiny_tokenizer):
     """The web app on `root`, before any chat, with the tiny model's entry given these keys
@@ -148,10 +154,10 @@ def test_a_quantized_model_is_flagged_where_a_profile_is_chosen(client):
         fragment = get_view(c, "picker")
     assert (row.get("quantization"), row.get("as_released")) == ("Q4_0", False)
     # The model's profiles say it once, in the values they all share.
-    assert '<p class="pk-common">All of these: llama.cpp, Q4_0, quantized.</p>' in fragment
+    assert tags("llama.cpp", "Q4_0, quantized") in fragment
     assert LINE not in fragment
     text = format_profiles(command(c, "profiles").json()["result"])
-    shared = "  All of these: llama.cpp, Q4_0, quantized"
+    shared = "  All of these: llama.cpp · Q4_0, quantized"
     assert shared in text.splitlines() and LINE not in text  # the weights say it
 
 
@@ -160,10 +166,10 @@ def test_a_model_as_released_says_so_and_no_more(client):
         row = rows_of(c)["text"]
         fragment = get_view(c, "picker")
     assert (row.get("quantization"), row.get("as_released")) == ("MXFP4", True)
-    assert '<p class="pk-common">All of these: llama.cpp, MXFP4, as released.</p>' in fragment
+    assert tags("llama.cpp", "MXFP4, as released") in fragment
     assert LINE not in fragment
     text = format_profiles(command(c, "profiles").json()["result"])
-    shared = "  All of these: llama.cpp, MXFP4, as released"
+    shared = "  All of these: llama.cpp · MXFP4, as released"
     assert shared in text.splitlines() and LINE not in text
 
 

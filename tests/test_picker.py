@@ -242,15 +242,18 @@ def test_a_model_with_nothing_fetched_is_greyed_and_says_so_once(frame):
 
 
 def test_a_model_s_screen_says_shared_values_once_without_a_caveat(frame):
-    assert model(frame, "gemma-4-e4b")["shared"] == "All of these: Instruct, chat."
-    assert (
-        model(frame, "smollm2-135m")["shared"]
-        == "All of these: llama.cpp, official weights, converted to bf16."
-    )
+    assert model(frame, "gemma-4-e4b")["shared"] == ["Instruct", "chat"]
+    # Tags, as the rows draw them: a value with a comma reads as one.
+    smol = ["llama.cpp", "official weights, converted to bf16"]
+    assert model(frame, "smollm2-135m")["shared"] == smol
     assert model(frame, "olmo-3-7b")["shared"] is None  # backends and weights differ
     fragment = menu(frame)
     assert "unless" not in fragment
-    assert '<p class="pk-common">All of these: Instruct, chat.</p>' in screen(fragment, "pk-m0")
+    shared = (
+        '<p class="pk-common">All of these: <span class="pk-tags"><span class="stag">Instruct'
+        '</span><span class="stag">chat</span></span></p>'
+    )
+    assert shared in screen(fragment, "pk-m0")
 
 
 def test_a_model_s_screen_groups_profiles_by_checkpoint_then_yours(frame):
