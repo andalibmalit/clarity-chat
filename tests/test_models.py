@@ -661,7 +661,7 @@ def test_verify_reports_a_hand_edited_source_dir_for_that_model_alone(root):
     converted(root, weight_files=listed(), source_dir="~no-such-user-here/snapshot")
     assert models.verify(root, "embedder") == (
         False,
-        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…), but its weights' folder "
+        f"embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…), but "
         "~no-such-user-here/snapshot is in a home folder this computer doesn't have.",
     )
 

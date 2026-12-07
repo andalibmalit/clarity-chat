@@ -484,7 +484,10 @@ def no_llama_cpp(profile: str, name: str) -> str:
 
 
 def _in_root(root: Path, text: str) -> Path:
-    path = Path(text).expanduser()
+    try:
+        path = Path(text).expanduser()
+    except RuntimeError:  # a hand-edited `~name/...` for a user this computer lacks
+        raise ConfigError(f"{text} is in a home folder this computer doesn't have.") from None
     return path if path.is_absolute() else root / path
 
 
@@ -732,7 +735,8 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
         return ok, said
     try:
         listed = listed_weights(root, entry)
-    except ConfigError as e:  # a hand-broken list: this model fails, and the next is checked
+        folder = _in_root(root, entry["source_dir"])
+    except ConfigError as e:  # a hand-broken lock: this model fails, and the next is checked
         return False, f"{said}, but {e}"
     if listed is None:
         return ok, said
@@ -742,7 +746,6 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
             f"{said}; {where} has no sha256 for its {len(files)} weight files, so they weren't "
             "checked: fetching it again records them."
         )
-    folder = _in_root(root, entry["source_dir"])
     for item in files:
         path = folder / item["file"]
         if not path.is_file():
