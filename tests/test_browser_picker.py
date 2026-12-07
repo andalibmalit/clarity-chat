@@ -495,7 +495,10 @@ def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page
     assert page.text_content("#notice") == said
     held[1].continue_()
     assert until(page, lambda: not busy(page))
-    assert page.is_visible("#picker-menu") and focused(page) == "other"  # the first row
+    # The first row, model `other`. Its one profile's key is on the row too, and focused()
+    # reads that first, so the row is named by its model here.
+    assert page.is_visible("#picker-menu")
+    assert page.evaluate("document.activeElement.dataset.model") == "other"
     assert page.evaluate(SAID) == []
 
     page.keyboard.press("Escape")
