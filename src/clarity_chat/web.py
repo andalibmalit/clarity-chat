@@ -836,6 +836,8 @@ def picker_model(
     views = []
     for row, own in zip(rows, tags, strict=True):
         known = [row["name"], row["description"] or "", row["checkpoint"] or ""]
+        if row["local"] and shipped:
+            known.append("yours")  # the heading it sits under
         views.append(
             {
                 "name": row["name"],

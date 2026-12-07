@@ -412,6 +412,12 @@ def test_each_rows_words_hold_its_name_description_checkpoint_and_every_value(fr
     assert words == gemma[3]["words"].replace("'", "&#39;")
 
 
+def test_a_profile_of_yours_is_found_by_the_word_on_its_heading(frame):
+    """A profile of yours sits under "Yours", so typing "yours" finds it, and only it."""
+    olmo = rows_of(model(frame, "olmo-3-7b"))
+    assert [r["name"] for r in olmo if "yours" in r["words"].split()] == ["short-answers"]
+
+
 # --- what doesn't load, a chat, nothing at all, and hostile text
 
 
