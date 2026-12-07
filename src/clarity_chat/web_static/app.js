@@ -824,11 +824,12 @@ async function openPicker(which = "first") {
   // limit), so the picker opens at once, busy, and says so if the read takes over 300 ms.
   // Closed meanwhile, it stays closed. If the read fails, the list drawn last is used. The
   // status line says it once; when the list arrives, focus goes to its usual row, unless a
-  // key was pressed meanwhile: then it stays on the dialog.
+  // key was pressed meanwhile: then it stays on the dialog, and an arrow pressed meanwhile is
+  // answered there, now that the rows can take it.
   const read = ++pickerRead;
   const menu = $("picker-menu");
-  let pressed = false;
-  const press = () => (pressed = true);
+  const pressed = []; // the keys pressed while it reads
+  const press = (event) => pressed.push(event.key);
   menu.addEventListener("keydown", press);
   pickerBusy(menu, true);
   showMenu($("picker-button"), which, false);
@@ -842,8 +843,11 @@ async function openPicker(which = "first") {
   if (openMenu?.menu !== menu) return void pickerBusy(menu, false);
   if (row !== null) swap($("composer-row"), row);
   else pickerBusy(menu, false);
-  if ($("picker-button").getAttribute("aria-disabled") === "true") hideMenu(false);
-  else showMenu($("picker-button"), which, !pressed);
+  if ($("picker-button").getAttribute("aria-disabled") === "true") return void hideMenu(false);
+  showMenu($("picker-button"), which, !pressed.length);
+  for (const key of pressed.filter((key) => ["ArrowDown", "ArrowUp", "Home", "End"].includes(key))) {
+    pickerKey({ key, target: document.activeElement, preventDefault() {} });
+  }
 }
 
 function hideMenu(returnFocus) {
