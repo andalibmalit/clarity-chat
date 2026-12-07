@@ -655,7 +655,7 @@ function act(element) {
 // Menus (the Clarity menu, the picker): a button with aria-haspopup and aria-controls
 // opens its menu; arrows, Home and End move, Escape closes and returns to the button, Tab
 // or a click elsewhere closes it. The picker is a dialog of two screens, models and then
-// one model's profiles: there Tab moves freely, and focus leaving it closes it.
+// one model's profiles: there Tab moves freely, and focus leaving it and its button closes it.
 let openMenu = null;
 const OPENS_MENU = '[aria-haspopup="menu"], #picker-button';
 
@@ -967,7 +967,7 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("focusin", (event) => {
-  // Tab moves freely in the picker; focus leaving it closes it.
+  // Tab moves freely in the picker; focus leaving it and its button closes it.
   const picker = openMenu && openMenu.menu.id === "picker-menu" && openMenu;
   if (picker && !picker.menu.contains(event.target) && event.target !== picker.button) {
     hideMenu(false);
