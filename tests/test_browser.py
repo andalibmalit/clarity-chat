@@ -238,6 +238,12 @@ def focused(page) -> str:
     )
 
 
+def picker_read(page) -> None:
+    """Wait until the picker is open with its profiles read. It opens at once, busy, with
+    focus on the dialog, and fills (focus on its usual row) when /view/picker answers."""
+    page.wait_for_selector("#picker-menu:not([hidden]):not([aria-busy])")
+
+
 def pick(page, profile: str, model: str = "tiny") -> None:
     """Start `profile` from the open picker: its model on the first screen, then the
     profile on that model's screen (a model with one profile starts it at once)."""
@@ -274,7 +280,7 @@ def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
     # In a chat the picker marks the chat's model and profile; Escape steps back and closes
     # it, and returns focus.
     page.click("#picker-button")
-    page.wait_for_selector("#picker-menu:not([hidden])")  # it opens once its list is read
+    picker_read(page)
     assert page.get_attribute("[data-model=tiny]", "aria-current") == "true"
     assert focused(page) == "tiny"
     page.keyboard.press("Enter")
@@ -1910,7 +1916,7 @@ def test_the_picker_reads_the_profiles_again_when_it_opens(clarity, page):
     root = redirect.parent.parent
     (root / "profiles" / "later.toml").write_text(TEXT_PROFILE, encoding="utf-8")
     page.click("#picker-button")
-    page.wait_for_selector("#picker-menu:not([hidden])")
+    picker_read(page)
     page.click("#picker-menu [data-model=tiny]")
     assert page.query_selector("#picker-menu [data-profile=later]") is not None
     assert page.get_attribute("#picker-button", "aria-expanded") == "true"
@@ -2227,7 +2233,7 @@ def test_a_long_picker_opens_inside_a_short_window(clarity, page):
     page.set_viewport_size({"width": 1280, "height": 420})
     chat_on(page, redirect)
     page.click("#picker-button")
-    page.wait_for_selector("#picker-menu:not([hidden])")
+    picker_read(page)
     page.click("#picker-menu [data-model=tiny]")
     fits_above(page, "#picker-menu", ".pk-screen:not([hidden]) .pk-list")
 
@@ -2256,6 +2262,7 @@ def test_a_picker_too_short_for_its_head_still_shows_a_whole_row(clarity, page):
     page.set_viewport_size({"width": 1280, "height": 420})
     chat_on(page, redirect)
     page.click("#picker-button")
+    picker_read(page)
     page.click("#picker-menu [data-model=tiny]")
     tall = page.eval_on_selector("#picker-menu", PICKER_PARTS)
     # The room that leaves the list half a row, and the window height that gives it: the
@@ -2266,6 +2273,7 @@ def test_a_picker_too_short_for_its_head_still_shows_a_whole_row(clarity, page):
     page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1280, "height": 420 - round(tall["max"] - room)})
     page.click("#picker-button")
+    picker_read(page)
     page.click("#picker-menu [data-model=tiny]")
     short = page.eval_on_selector("#picker-menu", PICKER_PARTS)
     assert short["max"] < tall["chrome"] + tall["fixed"] + tall["row"], (tall, short)

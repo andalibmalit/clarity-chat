@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import TEXT_PROFILE
-from tests.test_browser import clarity, open_clarity  # noqa: F401  (the fixture)
+from tests.test_browser import clarity, open_clarity, picker_read  # noqa: F401  (the fixture)
 
 pytestmark = pytest.mark.browser
 
@@ -91,7 +91,7 @@ def test_the_keys_move_among_rows_and_escape_steps_back(clarity, page):  # noqa:
     page.keyboard.press("Escape")  # the model list closes
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
     page.click("#picker-button")  # it opens on the models again
-    page.wait_for_selector("#picker-menu:not([hidden])")
+    picker_read(page)
     assert shown_screen(page) == "pk-models"
 
 
@@ -103,7 +103,7 @@ def test_in_a_chat_focus_goes_to_the_chats_model_then_its_profile(clarity, page)
     page.click("[data-profile=text]")
     page.wait_for_selector("#thread .intro")
     page.click("#picker-button")
-    page.wait_for_selector("#picker-menu:not([hidden])")
+    picker_read(page)
     assert page.text_content("#picker-menu .mhead") == "Start a new chat with"
     assert focused(page) == "tiny"
     page.keyboard.press("Enter")
@@ -278,16 +278,16 @@ def test_a_focused_rows_ring_shows_on_every_edge(clarity, page):  # noqa: F811
 
 def test_a_row_focus_left_by_key_loses_the_hover_fill(clarity, page):  # noqa: F811
     """With the mouse resting on one row and focus moved to another by key, only the
-    focused row looks chosen."""
+    focused row looks chosen. tiny's rows are chat, long and text; hovering moves no focus."""
     _, redirect, _ = clarity
     open_clarity(page, redirect)
     page.click("[data-model=tiny]")
     page.hover("[data-profile=chat]")
     page.keyboard.press("Home")
     page.keyboard.press("ArrowDown")
-    assert focused(page) == "text"
+    assert focused(page) == "long"
     fill = "r => getComputedStyle(r).backgroundColor"
-    plain = page.eval_on_selector("[data-profile=long]", fill)
+    plain = page.eval_on_selector("[data-profile=text]", fill)
     assert page.eval_on_selector("[data-profile=chat]", fill) == plain
 
 
