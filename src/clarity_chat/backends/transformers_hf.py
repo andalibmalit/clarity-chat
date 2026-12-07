@@ -376,10 +376,8 @@ class TransformersBackend:
             return None
         # The model already loaded stays until every check below passes, so a refused
         # start needs no reload to go back to it.
-        try:
+        try:  # torch alone, so an error from Transformers' own import isn't said as torch's
             import torch
-            import transformers
-            from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
         except (ImportError, OSError) as e:  # OSError: a library torch loads is missing
             from clarity_chat import steer
 
@@ -392,6 +390,9 @@ class TransformersBackend:
                 "The Transformers backend needs torch. To install it, quit Clarity and run this "
                 f"in Clarity's folder, then start Clarity again: {steer.SYNC}"
             ) from e
+        import transformers
+        from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
+
         if self.device == "mps" and not torch.backends.mps.is_available():
             raise ConfigError(
                 'device "mps" is not available here (no Apple GPU, or the process can\'t see '

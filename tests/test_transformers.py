@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from clarity_chat.backends.transformers_hf import (
@@ -455,6 +457,35 @@ def test_a_start_says_how_to_install_or_reinstall_a_torch_that_won_t_import(
     except (ConfigError, ImportError, OSError) as e:
         found = f"{type(e).__name__}: {e}"
     assert found == f"ConfigError: {said}"
+
+
+def test_a_transformers_that_won_t_import_is_not_said_to_need_torch(monkeypatch, tmp_path):
+    """Only torch's own import is read as torch missing or broken: an error from importing
+    Transformers is its own."""
+    import builtins
+    import types
+
+    from clarity_chat import steer
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    monkeypatch.setattr(steer, "torch_installed", lambda: False)
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    real = builtins.__import__
+
+    def importing(name, *args, **kwargs):
+        if name == "transformers" or name.startswith("transformers."):
+            raise ImportError("made-up: transformers is broken")
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", importing)
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    try:
+        TransformersBackend("cpu", 512).start(model, tmp_path, 512)
+        found = "started"
+    except (ConfigError, ImportError) as e:
+        found = f"{type(e).__name__}: {e}"
+    assert found == "ImportError: made-up: transformers is broken"
 
 
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):
