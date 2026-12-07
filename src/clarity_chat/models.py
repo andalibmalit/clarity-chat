@@ -413,7 +413,7 @@ def mark_words(result: dict[str, Any]) -> str:
     """What a marked row of /profiles' `result` is larger than, as the terminal and the page
     say it."""
     if result["gpu_limit_bytes"] is not None:
-        return "larger than this Mac's GPU limit"
+        return "larger than Metal's recommended maximum for this Mac's GPU"
     return "larger than this computer's memory"
 
 

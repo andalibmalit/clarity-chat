@@ -156,7 +156,10 @@ def test_with_the_gpu_limit_the_mark_names_it(frame):
         "gpt-oss-20b",
     ]
     fragment = menu(frame)
-    assert '<span class="stag big">larger than this Mac&#39;s GPU limit</span>' in fragment
+    assert (
+        '<span class="stag big">larger than Metal&#39;s recommended maximum for this Mac&#39;s '
+        "GPU</span>"
+    ) in fragment
     assert "larger than this computer" not in fragment
 
 
@@ -359,8 +362,8 @@ def test_the_notice_says_first_when_every_profile_is_marked(frame):
     assert found["gemma-4-e4b"]["notice"]["lead"] is None  # its Q4_0 profiles fit
     frame["gpu_limit_bytes"] = GPU
     assert model(frame, "qwen3-8b")["notice"]["lead"] == (
-        "Every profile here is larger than this Mac's GPU limit, so a start on the GPU "
-        "refuses it, even once fetched."
+        "Every profile here is larger than Metal's recommended maximum for this Mac's GPU, "
+        "so Clarity won't start it on the GPU, even once fetched."
     )
     fragment = screen(menu(frame), "pk-m3")
     parts = [

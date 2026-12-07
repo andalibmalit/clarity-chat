@@ -17,7 +17,7 @@ A checkpoint that NDIF serves says so, with the date NDIF last listed it, since 
 
 For interpretability work, choose a Transformers profile: it runs the official weights, which a steering vector is made on. A llama.cpp profile on a quantized file, such as Gemma's Q4_0, is smaller and faster, but its weights differ from the official ones unless its row says "as released". On a bf16 file, the two backends generated at about the same speed on a 32 GB Mac. The two backends can differ on the same prompt ([Use the Transformers backend](#use-the-transformers-backend)).
 
-Each row's size is what its weights take. It's marked when it's larger than Metal's recommended limit for this Mac's GPU, because a start on the GPU refuses it; where Clarity can't read that limit, the mark compares with this computer's memory. A row without the mark can still be refused, since a start also needs memory for the context. The line at the bottom gives this computer's memory and the figure the marks compare with. The picker never picks a profile for you: what fits is yours to decide.
+Each row's size is what its weights take. It's marked when it's larger than Metal's recommended maximum for this Mac's GPU, because Clarity won't start it on the GPU; where Clarity can't read that figure, the mark compares with this computer's memory. A row without the mark can still be refused, since a start also needs memory for the context. The line at the bottom gives this computer's memory and the figure the marks compare with. The picker never picks a profile for you: what fits is yours to decide.
 
 ## Write a profile
 

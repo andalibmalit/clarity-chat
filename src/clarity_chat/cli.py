@@ -544,7 +544,7 @@ def format_profiles(result: dict[str, Any]) -> str:
 def memory_line(memory: int | None, gpu_limit: int | None, torch_error: str | None) -> str:
     """/profiles' last line before what isn't checked: the memory the computer is sold as
     (binary GB, as Apple and setup give it), then the figure the mark compares with in the
-    decimal GB the sizes use: Metal's GPU limit where Clarity read it, else memory, so a
+    decimal GB the sizes use: Metal's recommended maximum where Clarity read it, else memory, so a
     16.1 GB row beside "16 GB" isn't read as wrongly unmarked. A torch that won't import is
     named first, since it's why the limit wasn't read."""
     torch = f"Clarity couldn't import torch ({torch_error})" if torch_error else None
@@ -569,8 +569,8 @@ def memory_line(memory: int | None, gpu_limit: int | None, torch_error: str | No
     )
     if torch:
         return (
-            f"{torch}, so it can't read this Mac's GPU limit, and the marks compare with this "
-            f"computer's memory. {line}"
+            f"{torch}, so it can't read Metal's recommended maximum for this Mac's GPU, and "
+            f"the marks compare with this computer's memory. {line}"
         )
     return line
 

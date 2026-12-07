@@ -15,7 +15,7 @@ from tests.test_shortlist import gguf_size, shipped_root, with_yours
 
 GB32 = 32 * 1024**3  # what a 32 GB Mac reports: 34,359,738,368 bytes
 MARK = ", larger than this computer's memory"
-GPU_MARK = ", larger than this Mac's GPU limit"
+GPU_MARK = ", larger than Metal's recommended maximum for this Mac's GPU"
 CAVEAT = (
     "A row without the mark can still be refused when it starts, since the GPU can use only "
     "part of it."
@@ -175,7 +175,7 @@ def test_the_mark_is_a_size_larger_than_the_gpu_limit_or_else_memory_and_never_a
 
 
 def test_where_the_gpu_limit_is_read_a_row_above_it_is_marked_and_the_line_names_it(frame):
-    """A 16 GB Mac, whose GPU limit is below its memory: a 14.6 GB row is refused at its
+    """A 16 GB Mac, where Metal recommends less than its memory: a 14.6 GB row is refused at its
     start, so it's marked, though it's smaller than memory."""
     result, _ = frame
     result["memory_bytes"] = 16 * 1024**3
@@ -237,8 +237,8 @@ def test_a_torch_that_won_t_import_is_named_on_the_memory_line(frame):
     result["torch_error"] = "No module named 'torch._C'"
     torch = "Clarity couldn't import torch (No module named 'torch._C')"
     assert format_profiles(result).splitlines()[-2] == (
-        f"{torch}, so it can't read this Mac's GPU limit, and the marks compare with this "
-        "computer's memory. This computer: 32 GB of memory (34.4 GB as "
+        f"{torch}, so it can't read Metal's recommended maximum for this Mac's GPU, and the "
+        "marks compare with this computer's memory. This computer: 32 GB of memory (34.4 GB as "
         f"the sizes above count it). {CAVEAT}"
     )
     result["memory_bytes"] = None
