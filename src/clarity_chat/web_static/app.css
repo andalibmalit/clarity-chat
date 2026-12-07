@@ -105,7 +105,7 @@ ol.thread:empty { display: none; }
 .pk-model .why { font-size: 12.5px; color: var(--ink); }
 .pk-model .cnt { font-size: 12px; color: var(--muted); }
 .pk-model .cnt .pname { color: var(--ink); }
-.pk-model .go, .pk .chk { flex: none; align-self: center; color: var(--muted); }
+.pk-model .pk-go, .pk .chk { flex: none; align-self: center; color: var(--muted); }
 .pk .chk { color: var(--accent); }
 .pk-model.nf .mname, .pk-model.nf .why { color: var(--muted); }
 .pk-model.nf .cnt b { font-weight: 500; color: var(--ink); }
