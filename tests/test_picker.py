@@ -357,8 +357,8 @@ def test_the_notice_says_first_when_every_profile_is_marked(frame):
     assert found["gemma-4-e4b"]["notice"]["lead"] is None  # its Q4_0 profiles fit
     frame["gpu_limit_bytes"] = GPU
     assert model(frame, "qwen3-8b")["notice"]["lead"] == (
-        "Every profile here is larger than this Mac's GPU limit, and a start on the GPU "
-        "refuses that, fetched or not."
+        "Every profile here is larger than this Mac's GPU limit, so a start on the GPU "
+        "refuses it, even once fetched."
     )
     fragment = screen(menu(frame), "pk-m3")
     parts = [

@@ -931,8 +931,8 @@ def fetch_notice(
     lead = None
     if all(marked(row["size_bytes"], result) for row in rows):
         lead = (
-            "Every profile here is larger than this Mac's GPU limit, and a start on the GPU "
-            "refuses that, fetched or not."
+            "Every profile here is larger than this Mac's GPU limit, so a start on the GPU "
+            "refuses it, even once fetched."
             if result["gpu_limit_bytes"] is not None
             else "Every profile here is larger than this computer's memory, so it may not "
             "start even once fetched."
