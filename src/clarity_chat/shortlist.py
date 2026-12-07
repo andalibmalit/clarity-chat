@@ -50,6 +50,11 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
     one error. A TOML error names the line (read_toml's); a wrong value names its table and
     entry, since tomllib gives no position for a value."""
     path = root / SHORTLIST_FILE
+    if not path.is_file():  # as read_toml says, with how to get one for a folder made by hand
+        raise ConfigError(
+            f"{path}: file not found. It names the models Clarity lists first: copy it from "
+            "Clarity's folder, and keep only the models this folder's models.toml has."
+        )
     data = read_toml(path)
     if unknown := set(data) - {"models"}:
         raise ConfigError(
@@ -93,7 +98,11 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
                 raise refuse("model is a name in models.toml.", f"{where}, entry {number}")
             here = f'{where}, entry "{model}"'
             if model not in models:
-                raise refuse(f"model {model!r} isn't in models.toml.", here)
+                raise refuse(
+                    f"model {model!r} isn't in models.toml. Delete the entry: the shortlist "
+                    "names only models listed there.",
+                    here,
+                )
             if model in seen:
                 raise refuse(f"model {model!r} is listed twice.", here)
             seen.add(model)

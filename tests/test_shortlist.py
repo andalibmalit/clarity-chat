@@ -561,6 +561,17 @@ def test_a_shortlist_that_is_missing_or_lists_no_model_is_refused(tmp_path, text
     assert message.startswith(str(root / SHORTLIST_FILE)) and words in message, message
 
 
+def test_a_missing_shortlist_says_where_to_get_one(tmp_path):
+    """A folder made by hand for --root needs the file too, so the refusal says how."""
+    root = shipped_root(tmp_path)
+    (root / SHORTLIST_FILE).unlink()
+    assert refused(root) == (
+        f"{root / SHORTLIST_FILE}: file not found. It names the models Clarity lists "
+        "first: copy it from Clarity's folder, and keep only the models this folder's "
+        "models.toml has."
+    )
+
+
 def test_a_folder_in_the_file_s_place_is_refused(tmp_path):
     root = shipped_root(tmp_path)
     (root / SHORTLIST_FILE).unlink()
@@ -641,7 +652,8 @@ WRONG = {
     "unknown model": (
         TABLE + '\n[[models.entries]]\nmodel = "nowhere"\n',
         f'{IN_X}, entry "nowhere"',
-        "model 'nowhere' isn't in models.toml.",
+        "model 'nowhere' isn't in models.toml. Delete the entry: the shortlist names only "
+        "models listed there.",
     ),
     "model twice": (
         TABLE + ENTRY + '\n[[models]]\nfamily = "y"\nname = "Y"\n' + ENTRY,
@@ -741,7 +753,8 @@ def test_a_model_of_your_own_can_t_join_a_shipped_family(tmp_path):
     message = broken(root, shipped[:olmo_end] + yours + "\n" + shipped[olmo_end:])
     assert message == (
         f'{root / SHORTLIST_FILE}, family "olmo-3-7b", entry "wren-7b-chat": '
-        "model 'wren-7b-chat' isn't in models.toml."
+        "model 'wren-7b-chat' isn't in models.toml. Delete the entry: the shortlist names "
+        "only models listed there."
     )
 
 
