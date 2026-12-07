@@ -15,7 +15,13 @@ import pytest
 
 from clarity_chat import models
 from clarity_chat.models import check_weights_quick, lock_entry, portable_path, weights_path
-from clarity_chat.profiles import ConfigError, load_models, load_server_config, read_models
+from clarity_chat.profiles import (
+    ConfigError,
+    NotFetched,
+    load_models,
+    load_server_config,
+    read_models,
+)
 
 
 def test_portable_path_hides_the_home_folder_and_the_repo_location(tmp_path):
@@ -597,6 +603,22 @@ def test_a_convert_route_start_checks_each_listed_weight_file_s_size(root):
         f"embedder isn't on this computer yet. {folder / SHARD_1} is missing. "
         f"{models.fetch_hint('embedder')}"
     )
+
+
+def test_a_convert_route_start_with_its_official_weights_gone_says_they_aren_t_here(root):
+    """Clearing the Hugging Face cache keeps the GGUF but removes the folder Transformers
+    loads: the start says what a model that was never fetched says, so the page shows it as
+    a notice."""
+    entry = converted(root, weight_files=listed())
+    folder = root / "snapshot"
+    shutil.rmtree(folder)
+    with pytest.raises(ConfigError) as refused:
+        models.source_weights(root, entry)
+    assert str(refused.value) == (
+        f"embedder isn't on this computer yet. {folder / 'config.json'} is missing. "
+        f"{models.fetch_hint('embedder')}"
+    )
+    assert isinstance(refused.value, NotFetched)
 
 
 def test_a_convert_route_start_reads_the_shipped_list_at_the_same_revision(root):
