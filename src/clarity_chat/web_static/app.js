@@ -784,7 +784,9 @@ function pickerKey(event) {
   }
 }
 
-function showMenu(button, which = "first") {
+function showMenu(button, which = "first", focusRow = true) {
+  // focusRow false: the menu takes the focus itself, as the picker does when a key was
+  // pressed while it read its profiles, so the focus doesn't jump to a row.
   hideMenu(false);
   const menu = button && $(button.getAttribute("aria-controls"));
   if (!menu) return;
@@ -802,7 +804,8 @@ function showMenu(button, which = "first") {
     (item) => item.getAttribute("aria-checked") === "true" || item.hasAttribute("aria-current"),
   );
   const target = which === "last" ? items[items.length - 1] : ticked || items[0];
-  if (target) target.focus();
+  if (!focusRow) menu.focus();
+  else if (target) target.focus();
 }
 
 let pickerRead = 0; // counts the picker's opens, so only the last one's read draws it
@@ -819,23 +822,28 @@ async function openPicker(which = "first") {
   // The picker's row is read again on each open, so a profile saved since the last redraw
   // is listed. The first read in a chat can take a second (it imports torch to read Metal's
   // limit), so the picker opens at once, busy, and says so if the read takes over 300 ms.
-  // Closed meanwhile, it stays closed. If the read fails, the list drawn last is used.
+  // Closed meanwhile, it stays closed. If the read fails, the list drawn last is used. The
+  // status line says it once; when the list arrives, focus goes to its usual row, unless a
+  // key was pressed meanwhile: then it stays on the dialog.
   const read = ++pickerRead;
   const menu = $("picker-menu");
+  let pressed = false;
+  const press = () => (pressed = true);
+  menu.addEventListener("keydown", press);
   pickerBusy(menu, true);
-  showMenu($("picker-button"), which);
-  menu.focus();
+  showMenu($("picker-button"), which, false);
   const slow = setTimeout(() => {
     if (menu.getAttribute("aria-busy")) menu.querySelector(".pk-reading").textContent = "Reading the profiles…";
   }, 300);
   const row = await view("picker").catch(() => null);
   clearTimeout(slow);
+  menu.removeEventListener("keydown", press);
   if (read !== pickerRead) return; // a later open reads again
   if (openMenu?.menu !== menu) return void pickerBusy(menu, false);
   if (row !== null) swap($("composer-row"), row);
   else pickerBusy(menu, false);
   if ($("picker-button").getAttribute("aria-disabled") === "true") hideMenu(false);
-  else showMenu($("picker-button"), which);
+  else showMenu($("picker-button"), which, !pressed);
 }
 
 function hideMenu(returnFocus) {
