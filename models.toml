@@ -120,8 +120,8 @@ tokenizer_revision = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"
 
 [gpt-oss-20b]
 # OpenAI's gpt-oss-20b (Apache 2.0, not gated), converted from the weights OpenAI released:
-# the experts stay in MXFP4, as released, and the rest is bf16, with biases and norms in
-# F32. The tokenizer and chat template are OpenAI's. It runs on llama.cpp only: the
+# the experts stay in MXFP4, as released; the attention weights, token embeddings and output
+# layer are bf16; the norms, biases, router and attention sinks are F32. The tokenizer and chat template are OpenAI's. It runs on llama.cpp only: the
 # Transformers backend loads bf16 weights. The fetch downloads 13.8 GB and writes a
 # 13.8 GB GGUF.
 route = "convert"
