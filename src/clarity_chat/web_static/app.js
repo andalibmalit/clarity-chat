@@ -780,7 +780,11 @@ function pickerKey(event) {
   }
   const at = items.indexOf(event.target);
   const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
-  if (to !== undefined && items.length) {
+  const filter = menu.querySelector(".pk-screen:not([hidden]) .pk-filter input");
+  if (event.key === "ArrowUp" && at === 0 && filter) {
+    event.preventDefault(); // the mirror of ArrowDown from the box
+    filter.focus();
+  } else if (to !== undefined && items.length) {
     event.preventDefault();
     items[(to + items.length) % items.length].focus();
   } else if (event.key === "ArrowLeft" && !onModels) {
