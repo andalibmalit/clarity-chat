@@ -158,6 +158,14 @@ def test_an_unsteered_transformers_target_is_its_own_maker_beside_its_twin(tmp_p
     assert maker(root, target) == target
 
 
+def test_a_steered_transformers_target_s_maker_is_its_unsteered_twin(tmp_path):
+    """A steered profile reads a vector, so it can't make one: its maker is the unsteered
+    Transformers profile that reads its prompt, not itself."""
+    root = qa_shaped(tmp_path)
+    assert load(root, "smol-steer-hf").backend == "transformers"
+    assert maker(root, "smol-steer-hf") == "smol-chat-hf"
+
+
 def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
