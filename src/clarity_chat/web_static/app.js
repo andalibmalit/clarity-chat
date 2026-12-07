@@ -842,12 +842,14 @@ async function openPicker(which = "first") {
   };
   let shown = false;
   // Until it shows, a press elsewhere or Escape cancels the open, as either closes the picker.
-  // Not focus moving: code opens the picker from elsewhere.
+  // Not focus moving: code opens the picker from elsewhere. An earlier open's picker may show
+  // busy meanwhile; its read's return is dropped now, so the cancel ends its busy mark.
   const cancel = () => {
     pickerRead += 1;
     clearTimeout(slow);
     pickerWaiting = false;
     watch(false);
+    pickerBusy($("picker-menu"), false);
   };
   const outside = (event) => $("picker-button").contains(event.target) || cancel();
   const escape = (event) => event.key === "Escape" && cancel();
