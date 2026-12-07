@@ -106,13 +106,14 @@ def test_steer_refuses_a_link_at_local_vectors_before_the_draft(steering, chat_t
 BROKEN = "made-up: a module Transformers loads is missing"
 
 
-@pytest.mark.parametrize("where", ["import", "load"])
+@pytest.mark.parametrize("where", ["import", "end tokens", "load"])
 def test_a_transformers_that_won_t_import_refuses_the_start_and_keeps_the_chat(
     scratch, chat_tokenizer, monkeypatch, where
 ):
     """An interrupted install can leave a Transformers whose own import, or a module its load
-    imports, fails with an ImportError. The start is refused with the error, and the chat's
-    model starts again."""
+    imports, fails with an ImportError. The load includes reading the model's end tokens, which
+    loads the tokenizer when generation_config.json lists none. The start is refused with the
+    error, and the chat's model starts again."""
     import builtins
 
     from clarity_chat.backends import transformers_hf
@@ -133,7 +134,8 @@ def test_a_transformers_that_won_t_import_refuses_the_start_and_keeps_the_chat(
         def loading(*args, **kwargs):
             raise ImportError(BROKEN)
 
-        monkeypatch.setattr(transformers_hf, "from_pretrained", loading)
+        name = "end_tokens" if where == "end tokens" else "from_pretrained"
+        monkeypatch.setattr(transformers_hf, name, loading)
     c, server = mixed(scratch, chat_tokenizer)
     try:
         c.run("profile", "chat", quiet)
