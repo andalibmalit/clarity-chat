@@ -741,6 +741,11 @@ LISTED = [{"file": "a.safetensors", "size": 7}, {"file": "b.safetensors", "size"
         ({"source_dir": "snapshot", "weight_files": LISTED}, None, 9),
         ({"source_dir": "snapshot"}, {"weight_files": LISTED}, 9),
         (
+            {"source_dir": "snapshot", "weight_files": LISTED},
+            {"weight_files": [{"file": "c.safetensors", "size": 100}]},
+            9,
+        ),
+        (
             {
                 "source_dir": "snapshot",
                 "source_files": [
@@ -760,6 +765,7 @@ LISTED = [{"file": "a.safetensors", "size": 7}, {"file": "b.safetensors", "size"
     ids=[
         "your lock's list",
         "the shipped lock's list",
+        "your lock's list before the shipped lock's",
         "the safetensors route's list",
         "the folder",
         "an empty list",
