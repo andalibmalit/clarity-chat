@@ -2712,7 +2712,8 @@ async function openChat(row) {
       clarity.opening = null;
     });
   if (answer.handled) return;
-  if (answer.error && answer.type === "ConfigError") {
+  // A refusal (a model that isn't fetched among them) stays under its row, drawer open.
+  if (answer.error && ["ConfigError", "NotFetched"].includes(answer.type)) {
     clarity.drawerRefusal = { id: row.dataset.resume, text: answer.error };
     await refresh();
     const shown = $("drawer").querySelector(`[data-resume="${CSS.escape(row.dataset.resume)}"]`);
