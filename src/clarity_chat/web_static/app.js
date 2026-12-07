@@ -834,12 +834,14 @@ async function openPicker(which = "first") {
   if (pickerWaiting) return;
   pickerWaiting = true;
   const read = ++pickerRead;
-  const button = $("picker-button");
-  const menu = $("picker-menu");
+  let menu = $("picker-menu");
   const pressed = []; // the keys pressed while it reads
   const press = (event) => pressed.push(event.key);
   let shown = false;
   const slow = setTimeout(() => {
+    // Read here, not before the wait: a redraw meanwhile replaces the button and the dialog.
+    const button = $("picker-button");
+    menu = $("picker-menu");
     pickerWaiting = false;
     if (read !== pickerRead || button.getAttribute("aria-disabled") === "true") return;
     shown = true;
