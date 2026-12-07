@@ -63,7 +63,7 @@ def run_hint(command: str) -> str:
 def run_where() -> str:
     """Where to run a line run_line gives: a new terminal window, in Clarity's folder unless
     the line goes there itself."""
-    if run_line("").startswith("cd "):
+    if HINT_FOLDER is not None and sys.platform != "win32":  # run_line's line has the cd
         return "in a new Terminal window"
     return "in a new terminal window, in Clarity's folder"
 
