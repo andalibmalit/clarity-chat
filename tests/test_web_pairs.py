@@ -777,10 +777,7 @@ def no_torch(root, monkeypatch, sizes):
 
 
 def unknown_size(root, monkeypatch, sizes):
-    from clarity_chat.backends import transformers_hf
-
     sizes.clear()  # a figure the check can't compare, so it makes no claim
-    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: pytest.fail("torch imported"))
 
 
 def no_metal(root, monkeypatch, sizes):

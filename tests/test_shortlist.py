@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from clarity_chat.models import LOCK_FILE, list_profiles, memory_bytes, profiles_result
-from clarity_chat.models import gpu_limit_bytes as real_gpu_limit_bytes  # before conftest's patch
 from clarity_chat.profiles import ConfigError, load_models, read_models, read_toml
 from clarity_chat.shortlist import SHORTLIST_FILE, read_shortlist
 from tests.conftest import FIXTURES, REPO
@@ -339,12 +338,11 @@ def test_the_result_lists_each_family_and_this_computer_s_memory(tmp_path):
 def test_the_result_reads_metal_s_gpu_limit_once_and_only_where_torch_is_installed(
     tmp_path, monkeypatch
 ):
-    from clarity_chat import models, steer
+    from clarity_chat import steer
     from clarity_chat.backends import transformers_hf
 
     root = shipped_root(tmp_path)
     reads = []
-    monkeypatch.setattr(models, "gpu_limit_bytes", real_gpu_limit_bytes)
     monkeypatch.setattr(steer, "torch_installed", lambda: True)
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: reads.append(1) or 11_500_000_000)
     assert profiles_result(root)["gpu_limit_bytes"] == 11_500_000_000
@@ -357,13 +355,12 @@ def test_the_result_reads_metal_s_gpu_limit_once_and_only_where_torch_is_install
 def test_a_torch_that_won_t_import_gives_no_limit_and_says_why(tmp_path, monkeypatch):
     """An interrupted sync, or a wheel built for a newer macOS, leaves torch found but
     broken. The lists of profiles keep working, compared with memory, and say why."""
-    from clarity_chat import models, steer
+    from clarity_chat import steer
     from clarity_chat.backends import transformers_hf
 
     def broken(message="dlopen(libtorch_cpu.dylib, 0x0006): Symbol not found\n  Referenced from"):
         raise OSError(message)
 
-    monkeypatch.setattr(models, "gpu_limit_bytes", real_gpu_limit_bytes)
     monkeypatch.setattr(steer, "torch_installed", lambda: True)
     monkeypatch.setattr(transformers_hf, "metal_limit", broken)
     root = shipped_root(tmp_path)

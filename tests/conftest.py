@@ -341,21 +341,24 @@ def no_running_servers(monkeypatch):
     monkeypatch.setattr(llama_cpp, "RUNNING", [])
 
 
-# The tiers that run on this computer's models: these keep its real Metal limit.
+# The tiers that run on this computer's models: these keep its real Metal limit. They're
+# the tiers addopts leaves out, but the browser's, and "gpu", a part of the live tier;
+# test_conftest checks the two lists agree.
 MODEL_TIERS = {"live", "gpu", "olmo", "llama", "hf", "measure", "embed", "gate", "setup"}
 MODEL_TIERS |= {"gptoss", "gemma", "qwen"}
 
 
 @pytest.fixture(autouse=True)
 def no_gpu_limit(request, monkeypatch):
-    """Offline and browser tests list profiles with no Metal limit, as in CI, which has no
-    torch. With torch installed, /profiles would import it (over a second) and read this
-    Mac's own limit, so an assertion on the mark or the memory line could pass in CI and
-    fail on a Mac. A test that needs a limit sets it in the result."""
+    """Offline and browser tests read no Metal limit, as in CI, which has no torch. With
+    torch installed, reading it imports torch (over a second here, an ImportError in CI)
+    and gives this Mac's own limit, so an assertion on the mark or the memory line could
+    pass here and fail in CI. metal_limit is the one place Clarity reads the limit. A test
+    that needs one sets it."""
     if MODEL_TIERS.isdisjoint(marker.name for marker in request.node.iter_markers()):
-        from clarity_chat import models
+        from clarity_chat.backends import transformers_hf
 
-        monkeypatch.setattr(models, "gpu_limit_bytes", lambda: None)
+        monkeypatch.setattr(transformers_hf, "metal_limit", lambda: None)
 
 
 @pytest.fixture(scope="session")
