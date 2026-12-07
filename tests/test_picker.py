@@ -355,19 +355,24 @@ def test_a_partly_fetched_model_s_screen_says_how_to_fetch_what_is_missing(frame
 
 def test_a_partly_fetched_model_s_screen_asks_for_no_fetch_a_start_would_refuse(frame):
     """On a 16 GB Mac, Gemma's official weights are larger than Metal's limit, so a start
-    refuses them once fetched too: the screen gives no line to fetch them. With only the
-    memory known, a larger row may still start, so its line stays."""
+    refuses them once fetched too: the screen gives no line to fetch them. A line stays when
+    one profile it would fetch fits, and with only the memory known, since a larger row may
+    still start."""
     unfetch(frame, "gemma-4-e4b-official", "gemma-4-e4b-official-think")
     frame["memory_bytes"], frame["gpu_limit_bytes"] = 16 * 1024**3, GPU
     gemma = model(frame, "gemma-4-e4b")
     assert all(r["marked"] for r in rows_of(gemma) if not r["fetched"])
     assert gemma["notice"] is None
     assert '<div class="pk-warn">' not in screen(menu(frame), "pk-m0")
+    official = {"label": "official weights", "line": "uv run clarity fetch gemma-4-e4b-official"}
+    rows = {row["name"]: row for row in frame["profiles"]}
+    size = rows["gemma-4-e4b-official"]["size_bytes"]
+    rows["gemma-4-e4b-official"]["size_bytes"] = GPU // 2  # this one starts once fetched
+    assert (model(frame, "gemma-4-e4b")["notice"] or {}).get("lines") == [official]
+    rows["gemma-4-e4b-official"]["size_bytes"] = size
     frame["memory_bytes"], frame["gpu_limit_bytes"] = 8 * 1024**3, None
     lines = model(frame, "gemma-4-e4b")["notice"]["lines"]
-    assert lines == [
-        {"label": "official weights", "line": "uv run clarity fetch gemma-4-e4b-official"}
-    ]
+    assert lines == [official]
 
 
 def test_the_fetch_notice_gives_a_line_per_checkpoint(frame):
