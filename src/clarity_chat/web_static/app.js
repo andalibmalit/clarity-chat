@@ -830,7 +830,8 @@ async function openPicker(which = "first") {
   // profiles…" in its status line, and fills it when the read returns. Closed meanwhile, it
   // stays closed. A key pressed meanwhile keeps the focus on the dialog, and an arrow pressed
   // meanwhile is answered there once the rows can take it. A press on the button while it
-  // waits starts no second read. If the read fails, the list drawn last opens.
+  // waits starts no second read; a press elsewhere, or Escape, cancels the open. If the read
+  // fails, the list drawn last opens.
   if (pickerWaiting) return;
   pickerWaiting = true;
   const read = ++pickerRead;
@@ -838,7 +839,24 @@ async function openPicker(which = "first") {
   const pressed = []; // the keys pressed while it reads
   const press = (event) => pressed.push(event.key);
   let shown = false;
+  // Until it shows, a press elsewhere or Escape cancels the open, as either closes the picker.
+  // Not focus moving: code opens the picker from elsewhere.
+  const cancel = () => {
+    pickerRead += 1;
+    clearTimeout(slow);
+    pickerWaiting = false;
+    watch(false);
+  };
+  const outside = (event) => $("picker-button").contains(event.target) || cancel();
+  const escape = (event) => event.key === "Escape" && cancel();
+  const watch = (on) => {
+    const listen = on ? "addEventListener" : "removeEventListener";
+    document[listen]("pointerdown", outside, true);
+    document[listen]("keydown", escape, true);
+  };
+  watch(true);
   const slow = setTimeout(() => {
+    watch(false);
     // Read here, not before the wait: a redraw meanwhile replaces the button and the dialog.
     const button = $("picker-button");
     menu = $("picker-menu");
@@ -851,6 +869,7 @@ async function openPicker(which = "first") {
   }, 300);
   const row = await view("picker").catch(() => null);
   clearTimeout(slow);
+  watch(false);
   pickerWaiting = false;
   menu.removeEventListener("keydown", press);
   if (read !== pickerRead) return; // a later open reads again
