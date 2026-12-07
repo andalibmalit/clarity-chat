@@ -248,9 +248,8 @@ def test_with_nothing_fetched_the_model_rows_leave_it_to_the_note(frame):
     models = screen(menu(frame), "pk-models")
     assert 'id="picker-none"' in models
     assert "not on this computer yet" not in models
-    assert re.findall(r'class="mi pk-model[^"]*"', models) == ['class="mi pk-model"'] * len(
-        models_of(frame)
-    )
+    rows = re.findall(r'class="(mi pk-model[^"]*)" data-model', models)
+    assert rows == ["mi pk-model"] * len(models_of(frame))
 
 
 # --- a model's screen
