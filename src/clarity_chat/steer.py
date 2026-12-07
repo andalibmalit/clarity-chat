@@ -21,9 +21,9 @@ from clarity_chat.files import NotPlain, local_path, write_new
 from clarity_chat.maker import toml_string
 from clarity_chat.profiles import (
     ConfigError,
+    NotFetched,
     Profile,
     SteeringTable,
-    fetch_hint,
     load_defaults,
     load_models,
     load_profile,
@@ -605,11 +605,13 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
     fetch, maker_weights = None, None
     try:
         _, _, entry = session.profile_for(maker.name)
-    except ConfigError as e:
-        not_fetched = f"Model {maker.model!r} is not fetched. {fetch_hint(maker.model)}"
-        if str(e) not in (refusal, not_fetched):
+    except NotFetched as e:
+        if e.model != maker.model or e.missing is not None:
             raise
-        fetch = maker.model if str(e) == not_fetched else None
+        fetch = maker.model
+    except ConfigError as e:
+        if str(e) != refusal:
+            raise
     else:
         try:
             maker_weights = session.weights_for("transformers", entry)
