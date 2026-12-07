@@ -320,6 +320,7 @@ flowchart LR
 
 ## Next steps
 
+- Choose a model for an experiment: see [Choose a model](guides.md#choose-a-model).
 - Write your own profile: see [Write a profile](guides.md#write-a-profile).
 - Fetch the OLMo 3 models (`uv run clarity fetch olmo-3-7b-instruct`, then `olmo-3-7b-base`) and try the four OLMo 3 profiles in `profiles/`: `1a-stock` (no system message, so OLMo 3's template writes its own), `1b-blank` (a blank one, so none), `4-raw-instruct` (the instruct model continuing a plain document) and `5-raw-base` (the base model on the same document).
 - Fetch Llama 3.1 8B (`llama-3.1-8b-instruct` and `llama-3.1-8b-base`). Meta gates its repos, so accept the licence and log in first: see [Fetch a gated model](guides.md#fetch-a-gated-model). Then try `llama-3.1-8b-chat` and `llama-3.1-8b-base`. Llama's chat template starts every chat with a system header that says today is 26 Jul 2024, even with no system message of yours. That date is the template's fixed default, not today's, so a chat renders the same tokens on any day. `/prompt` shows it.

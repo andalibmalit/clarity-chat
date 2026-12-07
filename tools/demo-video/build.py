@@ -222,6 +222,7 @@ CHAPTERS = (
 # Every key doc_keys finds maps to "CHAPTER/SHOT" or to NOT_SHOWN and why. A chat command
 # maps to the shot whose control sends it; one with no control shows on the CLI card.
 COVERAGE: dict[str, str] = {
+    "guides: Choose a model": "quick-start/first-reply",
     "guides: Write a profile": "brief/system",
     "guides: Use another repo's chat template": NOT_SHOWN + "a profile key; the docs show it",
     "guides: Compare two setups": "brief/limit",

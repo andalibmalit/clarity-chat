@@ -41,7 +41,7 @@ The same call on the same machine and llama.cpp build gives the same output. Liv
 - Search your documents by meaning (with bge-m3, a second local model) or by word: each message you send adds the best parts of the documents a chat searches, within a token budget, and logs which parts and why ([Search your documents](docs/guides.md#search-your-documents)).
 - A web interface on your own computer (`clarity ui`), over the same commands and logs: the exact prompt, Replay, Settings, Compare, branches and chats.
 - Models at a pinned commit: converted from the official weights, a ready-made GGUF checked by sha256, or the official weights downloaded as they are, for the Transformers backend.
-- Profiles for SmolLM2-135M, OLMo 3 7B (Instruct and base) and Llama 3.1 8B (Instruct and base; Meta gates its download, see [Fetch a gated model](docs/guides.md#fetch-a-gated-model)).
+- Profiles for Gemma 4 E4B, OLMo 3 7B (Base, Instruct and Think), Llama 3.1 8B (Base and Instruct; Meta gates its download, see [Fetch a gated model](docs/guides.md#fetch-a-gated-model)), Qwen3 8B (Base, and thinking off or on), gpt-oss-20b and SmolLM2-135M. Where a model's official weights run on Transformers, that profile comes first. The picker lists the models with why each is there, then a model's profiles by checkpoint, each with its backend, weights and size ([Choose a model](docs/guides.md#choose-a-model)).
 - A llama-server that Clarity starts and checks itself, and a Transformers backend that runs the same weights in-process (`uv sync --extra hf`).
 - Steering on either backend: a vector made by `clarity vector make` or another tool, pinned by its hash, checked against the model, logged with every reply and replayed. On llama.cpp, each new strength starts the model again.
 
@@ -77,7 +77,7 @@ It checks the Mac, installs uv if it's missing, puts Clarity in `~/Clarity`, bui
 
 ## Quick start (by hand)
 
-On Linux, an Intel Mac or a Mac with less memory, or to make your own build. Needs [uv](https://docs.astral.sh/uv/), CMake, a C++ compiler and a GPU that llama.cpp supports (or see [Getting started](docs/getting-started.md#before-you-begin) to run on the CPU). Live tests have run on Apple Silicon only; other GPUs are untested. Getting started also walks through these steps.
+On Linux or an Intel Mac, or to make your own build. Needs [uv](https://docs.astral.sh/uv/), CMake, a C++ compiler and a GPU that llama.cpp supports (or see [Getting started](docs/getting-started.md#before-you-begin) to run on the CPU). Live tests have run on Apple Silicon only; other GPUs are untested. Getting started also walks through these steps.
 
 ```
 uv sync

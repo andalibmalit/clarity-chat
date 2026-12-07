@@ -2,6 +2,23 @@
 
 Short recipes for common tasks. [Getting started](getting-started.md) covers installation and a first chat. [Reference](reference.md) lists every key and command.
 
+## Choose a model
+
+Pick the model first, then the profile that runs it the way your experiment needs. On the page, open the picker under the message box; in a terminal chat, `/profiles` lists the same profiles in the same order.
+
+The picker's first screen lists the models: the shortlisted ones, each with a line on why it's listed, then your own, then the test model, SmolLM2 135M. Each says how many profiles it has and their size. A model none of whose files is on this computer says so, and its screen gives the `clarity fetch` line for each checkpoint.
+
+Choose a model to see its profiles, under their checkpoints:
+- **Instruct** is tuned to follow instructions in a chat.
+- **Base** is pretrained only: it continues text, so its profiles run in text mode.
+- **Think** reasons before every answer.
+
+A checkpoint that NDIF serves says so, with the date Clarity last checked, since the same model there reads the same tokenizer files. Within a checkpoint, the Transformers profiles come first, then the llama.cpp ones, then yours under **Yours**. The line at the top says what every profile of the model shares; each row gives what sets it apart, such as its backend, its weights, text mode, thinking, or a steering vector.
+
+For interpretability work, choose a Transformers profile: it runs the official weights, which a steering vector is made on. A llama.cpp profile is usually faster, and its file may be quantized, which makes its weights differ from the official ones. The two backends can differ on the same prompt ([Use the Transformers backend](#use-the-transformers-backend)).
+
+Each row's size is what its weights take. It's marked when it's larger than Metal's recommended limit for this Mac's GPU, because a start on the GPU refuses it; where Clarity can't read that limit, the mark compares with this computer's memory. A row without the mark can still be refused, since a start also needs memory for the context. The line at the bottom gives this computer's memory and the figure the marks compare with. Clarity never picks a profile for you: what fits is yours to decide.
+
 ## Write a profile
 
 A profile is one experimental setup: a model, a mode, the prompt pieces and the settings. Save it as `local/profiles/NAME.toml` (create the folder the first time) and start it with `uv run clarity chat --profile NAME`. The profiles in `profiles/` ship with Clarity; copy one into `local/profiles/` under a new name to change it.
