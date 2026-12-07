@@ -151,8 +151,10 @@ def test_the_filter_narrows_the_profiles(clarity, page, fetched_root):  # noqa: 
     assert len(shown_rows(page, screen)) == 10
     page.click(box)
     page.fill(box, "pirate")
-    assert page.is_visible(f"#{screen} .pk-none")
-    assert page.text_content(f"#{screen} .pk-none p") == "No profiles match “pirate”."
+    # The status line says it, so a screen reader hears an empty result.
+    assert page.get_attribute(f"#{screen} .pk-shown", "role") == "status"
+    assert page.text_content(f"#{screen} .pk-shown") == "No profiles match “pirate”."
+    assert page.is_visible(f"#{screen} .pk-none [data-clear]")
     page.click(f"#{screen} [data-clear]")
     assert page.input_value(box) == "" and focused(page) == f"{screen}-filter"
     assert page.is_hidden(f"#{screen} .pk-none")
