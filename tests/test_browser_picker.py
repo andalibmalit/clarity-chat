@@ -430,7 +430,7 @@ def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page
     list says nothing more. Focus goes to the chat's model when the list arrives, unless a key
     was pressed while it read: then it isn't moved from under the person. An arrow pressed
     meanwhile is answered once the rows can take it, as from the dialog: ArrowDown reaches the
-    first row. Any other key leaves the focus on the dialog."""
+    first row. Any other key leaves the focus on the dialog. Until then a row can't be pressed."""
     held = held_in_a_chat(clarity, page)
     open_slow(page, held)
     assert page.evaluate(SAID) == ["Reading the profiles…"]
@@ -441,6 +441,14 @@ def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page
     page.keyboard.press("Escape")
     open_slow(page, held)
     page.keyboard.press("ArrowDown")  # while it reads: the rows can't take it yet
+    assert focused(page) == "picker-menu"
+    said = page.text_content("#notice")
+    row = page.locator("[data-model=other]").bounding_box()
+    assert row is not None
+    page.mouse.click(row["x"] + row["width"] / 2, row["y"] + row["height"] / 2)
+    # The row can't be pressed yet: pressed, it would start `far`, which isn't fetched.
+    assert page.is_visible("#picker-menu") and shown_screen(page) == "pk-models"
+    assert page.text_content("#notice") == said
     held[1].continue_()
     assert until(page, lambda: not busy(page))
     assert page.is_visible("#picker-menu") and focused(page) == "other"  # the first row
