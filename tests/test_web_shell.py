@@ -76,42 +76,50 @@ def rows(fragment: str) -> list[str]:
     return [html.unescape(name) for name in re.findall(r'data-profile="([^"]*)"', fragment)]
 
 
+def models(fragment: str) -> list[str]:
+    """Screen 1's models, by their key (a shortlisted family, or a model of your own)."""
+    return re.findall(r'data-model="([^"]*)"', fragment)
+
+
+def current(fragment: str) -> list[str]:
+    """The profile or model of each button the picker marks as the chat's."""
+    buttons = [b for b in re.findall(r"<button [^>]*>", fragment) if 'aria-current="true"' in b]
+    return [m.group(1) for b in buttons if (m := re.search(r'data-(?:profile|model)="([^"]*)"', b))]
+
+
 # --- the picker and the composer row
 
 
-def test_the_picker_lists_every_profile_grouped_by_model_with_fetched_models_first(server):
+def test_the_picker_lists_every_profile_once_under_its_model(server):
     client, session, _ = server
     add_profiles(session.root)
     profiles = command(client, "profiles").json()["result"]["profiles"]
     fragment = get_view(client, "picker")
-    # Every profile /profiles lists, once; the unfetched model's group after the fetched one,
-    # though "far" sorts between "chat" and "text"; profiles that don't load last.
+    # Every profile /profiles lists, once: a model with one profile starts it from screen 1.
     assert sorted(rows(fragment)) == sorted(p["name"] for p in profiles)
-    assert rows(fragment) == ["chat", "text", "mine", "far", "broken"]
-    assert fragment.index(">tiny<") < fragment.index(">Other-Model-1B<")
     far = next(p for p in profiles if p["name"] == "far")
     assert far["model_name"] == "Other-Model-1B" and far["fetched"] is False
-    assert "runs on llama.cpp · not fetched" in fragment
+    assert 'data-model="test/Other-Model-1B"' not in fragment
     broken = next(p for p in profiles if p["name"] == "broken")
     assert broken["error"] in html.unescape(fragment)
-    # No chat yet: the first screen's heading and button, no tick.
-    assert "Choose a profile to start" in fragment and ">Choose a profile<" in fragment
-    assert 'aria-checked="true"' not in fragment
+    assert "Profiles that don't load (1)" in html.unescape(fragment)
+    # No chat yet: the first screen's heading and button, nothing marked as the chat's.
+    assert "Choose a model to start" in fragment and ">Choose a model<" in fragment
+    assert 'aria-haspopup="dialog"' in fragment.split("</button>")[0]
+    assert current(fragment) == []
     assert "Your current chat stays as it is." not in fragment
     assert "No model is on this computer yet" not in fragment
 
 
-def test_models_with_a_fetched_profile_come_first_whatever_the_names(server):
-    """A profile on a model that isn't fetched, first by name, still goes after the
-    fetched model's group."""
+def test_models_keep_the_order_profiles_gives_whatever_is_fetched(server):
+    """Your models come before the test model, as /profiles lists them, even when only the
+    test model is fetched."""
     client, session, _ = server
-    with (session.root / "models.toml").open("a", encoding="utf-8") as f:
-        f.write(OTHER_MODEL)
-    first = TEXT_PROFILE.replace('model = "tiny"', 'model = "other"')
-    (session.root / "profiles" / "aaa.toml").write_text(first, encoding="utf-8")
-    names = [p["name"] for p in command(client, "profiles").json()["result"]["profiles"]]
-    assert names[0] == "aaa"
-    assert rows(get_view(client, "picker")) == ["chat", "text", "aaa"]
+    add_profiles(session.root)
+    result = command(client, "profiles").json()["result"]
+    keys = [f["family"] or f["entries"][0]["model"] for f in result["families"]]
+    assert keys == ["other", "tiny"]
+    assert models(get_view(client, "picker")) == keys
 
 
 def test_the_picker_escapes_a_description(server):
@@ -129,7 +137,7 @@ def test_with_nothing_fetched_the_picker_says_so(root, tiny_tokenizer):
         fragment = get_view(client, "picker")
     assert "No model is on this computer yet, so none of these can start." in fragment
     assert "aria-describedby=" in fragment  # the menu points at the sentence
-    assert rows(fragment) == ["chat", "text"]  # the usual order
+    assert rows(fragment) == ["chat", "text"]  # /profiles' order
 
 
 def test_in_a_chat_the_picker_ticks_the_profile_and_the_button_names_its_model(server):
@@ -141,10 +149,9 @@ def test_in_a_chat_the_picker_ticks_the_profile_and_the_button_names_its_model(s
     assert name == "text · tiny"
     assert f">{name}<" in fragment
     assert f'aria-label="Profile: {name}. Start a new chat with another profile"' in fragment
-    ticked = re.findall(r'aria-checked="true"[^>]*data-profile="([^"]*)"', fragment)
-    assert ticked == ["text"]
-    assert "Start a new chat with" in fragment and "Your current chat stays as it is." in fragment
-    assert "aria-disabled" not in fragment
+    # The chat's model on screen 1, and its profile on the model's screen.
+    assert current(fragment) == ["tiny", "text"]
+    assert 'In this chat: <span class="pname">text</span>' in fragment
 
 
 def test_settings_counts_the_settings_changed_in_this_chat(server):

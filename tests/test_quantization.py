@@ -147,12 +147,11 @@ def test_a_quantized_model_is_flagged_where_a_profile_is_chosen(client):
         row = rows_of(c)["text"]
         fragment = get_view(c, "picker")
     assert (row.get("quantization"), row.get("as_released")) == ("Q4_0", False)
-    assert ">tiny · quantized (Q4_0)<" in fragment
-    heading, line = fragment.index(">tiny · quantized (Q4_0)<"), fragment.index(f">{LINE}<")
-    assert heading < line < fragment.index('data-profile="chat"')
-    assert 'aria-label="tiny · quantized (Q4_0). ' + LINE + '"' in fragment
+    # The model's profiles say it once, in the values they all share.
+    assert '<p class="pk-common">All of these: llama.cpp, Q4_0, quantized.</p>' in fragment
+    assert LINE not in fragment
     text = format_profiles(command(c, "profiles").json()["result"])
-    shared = "  All of these: llama.cpp, Q4_0, quantized, unless a line says otherwise"
+    shared = "  All of these: llama.cpp, Q4_0, quantized"
     assert shared in text.splitlines() and LINE not in text  # the weights say it
 
 
@@ -161,10 +160,10 @@ def test_a_model_as_released_says_so_and_no_more(client):
         row = rows_of(c)["text"]
         fragment = get_view(c, "picker")
     assert (row.get("quantization"), row.get("as_released")) == ("MXFP4", True)
-    assert ">tiny · MXFP4, as released<" in fragment
+    assert '<p class="pk-common">All of these: llama.cpp, MXFP4, as released.</p>' in fragment
     assert LINE not in fragment
     text = format_profiles(command(c, "profiles").json()["result"])
-    shared = "  All of these: llama.cpp, MXFP4, as released, unless a line says otherwise"
+    shared = "  All of these: llama.cpp, MXFP4, as released"
     assert shared in text.splitlines() and LINE not in text
 
 
@@ -173,15 +172,8 @@ def test_a_model_without_the_keys_shows_no_flag(client):
         row = rows_of(c)["text"]
         fragment = get_view(c, "picker")
     assert (row.get("quantization", "absent"), row.get("as_released", "absent")) == (None, False)
-    groups = re.findall(r'<div class="grp" aria-hidden="true">([^<]*)</div>', fragment)
-    assert groups == ["tiny"]
-    # The group's markup as it was before models.toml had the keys.
-    group = (
-        '<div role="group" aria-label="tiny">\n'
-        '<div class="grp" aria-hidden="true">tiny</div>\n<button'
-    )
-    assert group in fragment
-    assert LINE not in fragment and "quantized" not in fragment
+    assert re.findall(r'<span class="mname">([^<]*)</span>', fragment) == ["tiny"]
+    assert LINE not in fragment and "quantized" not in fragment and "as released" not in fragment
 
 
 # --- the record ---

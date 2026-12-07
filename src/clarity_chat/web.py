@@ -795,6 +795,18 @@ def picker_groups(profiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return readable + ([groups[None]] if None in groups else [])
 
 
+def picker_screens(result: dict[str, Any], current: str | None = None) -> dict[str, Any]:
+    """The picker's two screens: not built yet."""
+    return {"sections": [], "broken": [], "memory": "", "nothing_fetched": False}
+
+
+def picker_view(
+    result: dict[str, Any], current: str | None = None, in_chat: bool = False
+) -> dict[str, Any]:
+    """What the picker's dialog renders: not built yet."""
+    return {"screens": picker_screens(result, current), "mark": "", "in_chat": in_chat}
+
+
 def steering_words(settings: dict[str, Any]) -> str | None:
     """How a new chat says it's steered: "steered ×0.5", "not steered" at 0, or nothing."""
     if settings["steering"] is None:
