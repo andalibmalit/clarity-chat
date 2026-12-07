@@ -668,11 +668,13 @@ function itemsOf(menu) {
 }
 
 function pickerReset(menu) {
-  // Each open starts on the models, with every filter empty.
+  // Each open starts on the models, with every filter empty and every screen as tall as its
+  // rows again (filterRows holds a screen's height for the rest of the open).
   for (const box of menu.querySelectorAll(".pk-filter input")) {
     box.value = "";
     filterRows(box);
   }
+  for (const screen of menu.querySelectorAll(".pk-screen")) screen.style.height = "";
   showScreen(menu, "pk-models");
 }
 
@@ -682,10 +684,7 @@ function pickerReset(menu) {
 const PICKER_LIST_MIN = 160;
 
 function showScreen(menu, id) {
-  for (const screen of menu.querySelectorAll(".pk-screen")) {
-    screen.hidden = screen.id !== id;
-    screen.style.height = ""; // as tall as its rows again (filterRows holds it)
-  }
+  for (const screen of menu.querySelectorAll(".pk-screen")) screen.hidden = screen.id !== id;
   menu.setAttribute("aria-label", $(id).dataset.label);
   const list = $(id).querySelector(".pk-list");
   list.style.minHeight = ""; // measured without the last minimum
@@ -719,7 +718,8 @@ function filterRows(box) {
   const screen = box.closest(".pk-screen");
   const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
   // The picker opens up from the message box, so a screen that shrank with its list would
-  // move the box you're typing in: it keeps its height until it's shown again.
+  // move the box you're typing in: it keeps the height it first held until the picker opens
+  // again, going back and forth between screens included.
   if (words.length && !screen.style.height) screen.style.height = `${screen.offsetHeight}px`;
   const rows = [...screen.querySelectorAll(".pk-p")];
   for (const row of rows) row.hidden = !words.every((word) => row.dataset.words.includes(word));
