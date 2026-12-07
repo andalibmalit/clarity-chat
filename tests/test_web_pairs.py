@@ -811,6 +811,23 @@ def test_where_the_official_weights_dont_fit_the_target_is_as_before(official, m
     assert pressed(steer_part(raw_view(client).text)) == ("chat", "chat")
 
 
+def test_a_torch_that_won_t_import_opens_the_page_with_the_target_as_before(official, monkeypatch):
+    """Found but broken, after an interrupted sync or with a wheel for a newer macOS: the
+    check makes no claim, as with no torch."""
+    from clarity_chat.backends import transformers_hf
+
+    def broken():
+        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
+
+    client, _, _ = official
+    monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    try:
+        found = pressed(steer_part(raw_view(client).text))
+    except OSError as e:
+        found = repr(e)
+    assert found == ("chat", "chat")
+
+
 def test_a_target_the_link_names_wins_over_the_official_weights(official):
     client, _, _ = official
     part = steer_part(raw_view(client, target="drafter").text)
