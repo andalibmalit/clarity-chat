@@ -324,6 +324,17 @@ def test_a_refused_start_keeps_the_model_already_loaded(monkeypatch, tmp_path):
     assert str(refused.value) == too_large("made-up-7b")
 
 
+def test_no_size_to_compare_asks_metal_for_nothing(monkeypatch):
+    """Metal's maximum comes from torch, whose first import takes seconds: with no size to
+    compare, the memory check doesn't ask for it."""
+    from clarity_chat.backends import transformers_hf
+
+    asked: list[str] = []
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: asked.append("limit") or GPU)
+    assert transformers_hf.memory_refusal("made-up-7b", None) is None
+    assert asked == []
+
+
 @pytest.mark.parametrize("device", ["mps", "cpu"])
 def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fetch(
     root, monkeypatch, device
