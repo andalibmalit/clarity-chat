@@ -30,8 +30,8 @@ from clarity_chat.profiles import (
     WORDS_WAY_OUT,
     ConfigError,
     ModelEntry,
+    NotFetched,
     ServerConfig,
-    fetch_hint,
 )
 
 NAME = "llama.cpp"
@@ -1039,9 +1039,7 @@ class LlamaCppBackend:
         try:
             st = weights.stat()
         except FileNotFoundError:
-            raise ConfigError(
-                f"The model file {weights} is missing. {fetch_hint(model.name)}"
-            ) from None
+            raise NotFetched(model.name, weights) from None
         identity = (st.st_ino, st.st_size, st.st_mtime_ns)
         server = self.server
         if (

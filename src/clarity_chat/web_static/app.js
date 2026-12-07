@@ -2750,7 +2750,9 @@ async function restartModel() {
   if (answer.handled) return;
   await refresh(); // first: a redraw that fails says so, and the sentence below stays
   if (!answer.error) notKept(answer.result);
-  if (answer.error && !answer.stopped) {
+  // A model that isn't fetched any more: nothing failed, and the sentence says how to fetch it.
+  if (answer.error && !answer.stopped && answer.type === "NotFetched") notice(null, answer.error);
+  else if (answer.error && !answer.stopped) {
     const [first, ...rest] = answer.error.split("\n");
     const box = notice("! The model didn’t start again.", first);
     if (rest.length) {
