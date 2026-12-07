@@ -130,7 +130,7 @@ def test_marks_and_the_note_show_in_the_reply_s_popover(chat):
         ({"flags": ["cancelled"]}, ["stopped by you"], []),
         ({"flags": ["empty_reply"]}, ["empty reply (nothing, or only blank space)"], []),
         ({"flags": [], "request": {"steering": {"scale": 0.5}}}, ["steered ×0.5"], []),
-        ({"flags": ["special_tokens_in_content"]}, [], ["! text read as a control token"]),
+        ({"flags": ["special_tokens_in_content"]}, [], ["! text read as a single token"]),
         (
             {"flags": ["incomplete_output_ids"]},
             [],

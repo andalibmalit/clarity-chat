@@ -671,7 +671,7 @@ def format_chats(chats: list[dict[str, Any]]) -> str:
 
 
 FLAG_WARNINGS = {  # a reply's flags in words, page and terminal, checked against the code
-    "special_tokens_in_content": "! text read as a control token",
+    "special_tokens_in_content": "! text read as a single token",
     "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
     "text_differs_from_ids": "! the text differs from its token IDs",
     "reply_not_split": (
