@@ -16,10 +16,10 @@
 <p class="pk-mem">{{ screens.memory }}</p>
 </div>
 {% for section in screens.sections %}{% for m in section.models if not m.one %}<div class="pk-screen" id="{{ m.id }}" data-label="{{ m.name }}" hidden>
-{% call head(m.name, m.why) %}{% if m.shared %}<p class="pk-common">{{ m.shared }}</p>{% endif %}{% endcall %}<div class="pk-list">
-{% if m.filter %}<div class="pk-filter"><label for="{{ m.id }}-filter">Filter profiles</label><input type="search" id="{{ m.id }}-filter" autocomplete="off" spellcheck="false"></div>
+{% call head(m.name, m.why) %}{% if m.shared %}<p class="pk-common">{{ m.shared }}</p>{% endif %}{% endcall %}{% if m.filter %}<div class="pk-filter"><label for="{{ m.id }}-filter">Filter profiles</label><input type="search" id="{{ m.id }}-filter" autocomplete="off" spellcheck="false"></div>
 <p class="pk-shown" role="status"></p>
-{% endif %}{% if m.notice %}<div class="pk-warn">{% if m.notice.lead %}<p class="pk-lead">{{ m.notice.lead }}</p>{% endif %}<p>{{ m.notice.text }}</p><ul class="pk-cmds">{% for c in m.notice.lines %}<li>{% if c.label %}<span class="ckn">{{ c.label }}</span> {% endif %}<code>{{ c.line }}</code></li>{% endfor %}</ul></div>
+{% endif %}<div class="pk-list">
+{% if m.notice %}<div class="pk-warn">{% if m.notice.lead %}<p class="pk-lead">{{ m.notice.lead }}</p>{% endif %}<p>{{ m.notice.text }}</p><ul class="pk-cmds">{% for c in m.notice.lines %}<li>{% if c.label %}<span class="ckn">{{ c.label }}</span> {% endif %}<code>{{ c.line }}</code></li>{% endfor %}</ul></div>
 {% endif %}{% for g in m.groups %}<div class="pk-grp" role="group"{% if g.heading %} aria-label="{{ g.heading }}{% if g.line %}. {{ g.line }}{% endif %}"{% endif %}>
 {% if g.heading %}<div class="pk-ck" aria-hidden="true"><span class="ckn">{{ g.heading }}{% if g.ndif %}<span class="ndif"> · {{ g.ndif }}</span>{% endif %}</span>{% if g.line %}<span class="ckl">{{ g.line }}</span>{% endif %}</div>
 {% endif %}{% for r in g.rows %}{{ profile(r) }}{% endfor %}</div>

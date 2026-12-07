@@ -345,6 +345,8 @@ def test_the_filter_box_shows_past_eight_profiles(frame):
     assert '<label for="pk-m3-filter">Filter profiles</label>' in fragment
     assert '<input type="search" id="pk-m3-filter"' in fragment
     assert "data-clear>Clear the filter</button>" in fragment
+    # The box sits above the scrolling list, not in it, so it never covers a row.
+    assert fragment.index('class="pk-filter"') < fragment.index('class="pk-list"')
     assert model(frame, "olmo-3-7b")["filter"] is True  # OLMo ships ten
 
 

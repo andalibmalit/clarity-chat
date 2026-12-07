@@ -98,10 +98,12 @@ def test_in_a_chat_focus_goes_to_the_chats_model_then_its_profile(clarity, page)
 
 def test_a_model_opens_on_its_first_fetched_profile(clarity, page, fetched_root):  # noqa: F811
     """A model whose first profiles aren't fetched (Gemma, where a default install fetched
-    only its Q4_0 weights) opens on the first one that is."""
+    only its Q4_0 weights) opens on the first one that is. Rows go by checkpoint, then
+    backend, then name, so `other` gets the first checkpoint to put `far` first."""
     (fetched_root / "shortlist.toml").write_text(
         '[[models]]\nfamily = "tiny"\nname = "tiny"\ntest = true\n\n'
-        '[[models.entries]]\nmodel = "other"\n\n[[models.entries]]\nmodel = "tiny"\n',
+        '[[models.entries]]\nmodel = "other"\ncheckpoint = "Instruct"\n\n'
+        '[[models.entries]]\nmodel = "tiny"\ncheckpoint = "Base"\n',
         encoding="utf-8",
     )
     _, redirect, _ = clarity
