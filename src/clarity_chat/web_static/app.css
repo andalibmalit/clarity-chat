@@ -85,7 +85,7 @@ ol.thread:empty { display: none; }
 .mi.nf .pname { color: var(--muted); }
 .stag { display: inline-block; font-size: 11.5px; padding: 0 6px; border-radius: 999px; background: var(--you); color: var(--ink); margin-left: 6px; font-family: var(--sans); }
 .note3 { font-size: 12.5px; color: var(--muted); padding: 8px 10px 2px; }
-.pk-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pk-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .pk-grp { display: flex; flex-direction: column; gap: 1px; }
 .pk-sec { font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 12px 10px 3px; }

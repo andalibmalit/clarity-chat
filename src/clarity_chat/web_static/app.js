@@ -674,9 +674,17 @@ function pickerReset(menu) {
   showScreen(menu, "pk-models");
 }
 
+// However short the window, a screen's list keeps room for a few rows (its whole height
+// when it's shorter), and the screen scrolls instead: its title, filter box and memory line
+// then can't squeeze the list to nothing and leave no place to show a row.
+const PICKER_LIST_MIN = 160;
+
 function showScreen(menu, id) {
   for (const screen of menu.querySelectorAll(".pk-screen")) screen.hidden = screen.id !== id;
   menu.setAttribute("aria-label", $(id).dataset.label);
+  const list = $(id).querySelector(".pk-list");
+  list.style.minHeight = ""; // measured without the last minimum
+  list.style.minHeight = `${Math.min(list.scrollHeight, PICKER_LIST_MIN)}px`;
 }
 
 function openScreen(menu, id) {
