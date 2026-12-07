@@ -524,9 +524,6 @@ TERMINAL_ONLY = {
         "which the page refuses"
     ),
     "Usage: /documents [add PATH [NAME]]": ("the page sends /documents, or add with an upload ID"),
-    "The Transformers backend needs torch: run `uv sync --extra hf`.": (
-        "a setup step outside Clarity, not a terminal equivalent of a page control"
-    ),
     " isn't set in this chat. Usage: /set NAME VALUE": "the page resets only a changed row",
     "Setup needs the cmake in its own environment. Run it as: uv run --group setup clarity "
     "setup": "only `clarity setup` raises it, and setup has no page (v0.4.2)",

@@ -380,9 +380,15 @@ class TransformersBackend:
             import torch
             import transformers
             from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
-        except ImportError as e:
+        except (ImportError, OSError) as e:  # OSError: a library torch loads is missing
+            from clarity_chat import steer
+
+            if steer.torch_installed():  # found but broken: a plain sync leaves it as it is
+                then = "quit Clarity and run this in Clarity's folder, then start Clarity again"
+                raise ConfigError(steer.torch_wont_import(e, then)) from None
             raise ConfigError(
-                "The Transformers backend needs torch: run `uv sync --extra hf`."
+                "The Transformers backend needs torch. To install it, run this in Clarity's "
+                f"folder: {steer.SYNC}"
             ) from e
         if self.device == "mps" and not torch.backends.mps.is_available():
             raise ConfigError(
