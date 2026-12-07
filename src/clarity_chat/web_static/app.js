@@ -746,8 +746,8 @@ function pickerKey(event) {
   const onModels = !$("pk-models").hidden;
   const box = event.target.closest(".pk-filter") && event.target;
   if (event.key === "Escape") {
-    // Escape empties the filter first, then goes back to the models, then closes. On a
-    // search box it would also clear the text itself, so it's handled here alone.
+    // Escape in the filter box empties it; otherwise it goes back to the models, then
+    // closes. On a search box it would also clear the text itself, so it's handled here alone.
     event.preventDefault();
     if (box && box.value) {
       box.value = "";
