@@ -139,7 +139,8 @@ def test_document_try_on_the_command_line(root, chat_tokenizer, monkeypatch, cap
 def test_document_try_on_a_profile_too_large_for_the_gpu_still_searches(
     root, chat_tokenizer, monkeypatch
 ):
-    """`document try` loads no model, so the memory check a start makes doesn't stop it."""
+    """`document try` loads no model, so the memory check a start makes doesn't stop it.
+    The attach sheet's count for /new stands for a start, so it keeps the check."""
     from clarity_chat import steer
     from clarity_chat.backends import transformers_hf
     from clarity_chat.models import read_lock, write_lock_entry
@@ -153,9 +154,10 @@ def test_document_try_on_a_profile_too_large_for_the_gpu_still_searches(
     write_lock_entry(root, "tiny", {**entry, "weight_files": big})
     monkeypatch.setattr(steer, "torch_installed", lambda: True)
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: 10_600_000_000)
-    session = Session(root, tokenizer_loader=lambda r, v: chat_tokenizer)
+    session, _ = chat(root, chat_tokenizer)
     with pytest.raises(ConfigError, match="Metal recommends"):  # a start is refused
         session.prepare("hf-mps")
+    assert session.new_chat("hf-mps") is None and session.new_chat("chat") is not None
     asked = "What lives near water?"
     expected = session.try_documents(["glossary"], "chat", asked)
     assert session.try_documents(["glossary"], "hf-mps", asked) == expected

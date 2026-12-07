@@ -703,8 +703,9 @@ class Session:
         self, profile_name: str, logged: dict[str, Any] | None = None, loads: bool = True
     ) -> tuple[Profile, ModelEntry, dict[str, Any]]:
         """A profile with its settings resolved, its model entry and lock entry: what a new
-        chat's numbers need, short of the weights. `loads=False` (`document try`, which runs
-        no model) skips the memory check a start makes."""
+        chat's numbers need, short of the weights. `loads=False` skips the memory check a
+        start makes, for a caller that neither loads a model nor stands for one that would
+        (`document try`). new_chat and /pairs keep the check: /new and a make would refuse."""
         profile = load_profile(self.root, profile_name, self.defaults, logged)
         if profile.model not in self.models:
             raise ConfigError(
