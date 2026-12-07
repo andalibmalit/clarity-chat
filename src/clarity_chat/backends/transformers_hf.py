@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat import steering as vectors
-from clarity_chat.backends import BackendError, Result
+from clarity_chat.backends import BackendError, Result, typed
 from clarity_chat.logs import machine, new_id
 from clarity_chat.models import folder_weight_size
 from clarity_chat.profiles import ConfigError, ModelEntry
@@ -390,8 +390,14 @@ class TransformersBackend:
                 "The Transformers backend needs torch. To install it, quit Clarity and run this "
                 f"in Clarity's folder, then start Clarity again: {steer.SYNC}"
             ) from e
-        import transformers
-        from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
+        # An interrupted install can leave Transformers, or a module its load imports, broken.
+        # Said as a failed start, so the chat's model starts again; an ImportError would stop
+        # Clarity.
+        try:
+            import transformers
+            from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
+        except ImportError as e:
+            raise BackendError(f"{model.name} didn't start ({typed(e)}).") from e
 
         if self.device == "mps" and not torch.backends.mps.is_available():
             raise ConfigError(
@@ -418,22 +424,25 @@ class TransformersBackend:
                 raise ConfigError(refusal)
         self.close()
         self.eos_ids, self.eos_from = end_tokens(weights)
-        tokenizer: Any = from_pretrained(AutoTokenizer, weights)
-        self.tokenizer = tokenizer
-        config = from_pretrained(transformers.AutoConfig, weights)
-        towers = TOWERS if getattr(config, "model_type", None) == "gemma4" else []
-        if towers:  # Clarity sends text only: the towers' configs go, and their weights stay
-            config.audio_config = config.vision_config = None
-        loaded, info = from_pretrained(
-            AutoModelForCausalLM,
-            weights,
-            config=config,
-            dtype=torch.bfloat16,
-            attn_implementation=ATTN_IMPLEMENTATION,
-            # Never a pytorch_model.bin found beside them, unlisted and unhashed.
-            use_safetensors=True,
-            output_loading_info=True,
-        )
+        try:
+            tokenizer: Any = from_pretrained(AutoTokenizer, weights)
+            self.tokenizer = tokenizer
+            config = from_pretrained(transformers.AutoConfig, weights)
+            towers = TOWERS if getattr(config, "model_type", None) == "gemma4" else []
+            if towers:  # Clarity sends text only: the towers' configs go, their weights stay
+                config.audio_config = config.vision_config = None
+            loaded, info = from_pretrained(
+                AutoModelForCausalLM,
+                weights,
+                config=config,
+                dtype=torch.bfloat16,
+                attn_implementation=ATTN_IMPLEMENTATION,
+                # Never a pytorch_model.bin found beside them, unlisted and unhashed.
+                use_safetensors=True,
+                output_loading_info=True,
+            )
+        except ImportError as e:  # the model's own modules, which Transformers imports late
+            raise BackendError(f"{model.name} didn't start ({typed(e)}).") from e
         if missing := sorted(info["missing_keys"]):  # Transformers fills these at random
             raise ConfigError(
                 f"{model.name}'s weights lack {len(missing)} tensors the model needs, so "
