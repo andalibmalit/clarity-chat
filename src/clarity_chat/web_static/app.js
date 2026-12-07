@@ -805,12 +805,37 @@ function showMenu(button, which = "first") {
   if (target) target.focus();
 }
 
+let pickerRead = 0; // counts the picker's opens, so only the last one's read draws it
+
+function pickerBusy(menu, busy) {
+  // While the picker's row is read, the rows drawn last can't be focused or pressed.
+  if (busy) menu.setAttribute("aria-busy", "true");
+  else menu.removeAttribute("aria-busy");
+  for (const screen of menu.querySelectorAll(".pk-screen")) screen.inert = busy;
+  menu.querySelector(".pk-reading").textContent = "";
+}
+
 async function openPicker(which = "first") {
   // The picker's row is read again on each open, so a profile saved since the last redraw
-  // is listed. If the read fails, the list drawn last opens.
+  // is listed. The first read in a chat can take a second (it imports torch to read Metal's
+  // limit), so the picker opens at once, busy, and says so if the read takes over 300 ms.
+  // Closed meanwhile, it stays closed. If the read fails, the list drawn last is used.
+  const read = ++pickerRead;
+  const menu = $("picker-menu");
+  pickerBusy(menu, true);
+  showMenu($("picker-button"), which);
+  menu.focus();
+  const slow = setTimeout(() => {
+    if (menu.getAttribute("aria-busy")) menu.querySelector(".pk-reading").textContent = "Reading the profiles…";
+  }, 300);
   const row = await view("picker").catch(() => null);
+  clearTimeout(slow);
+  if (read !== pickerRead) return; // a later open reads again
+  if (openMenu?.menu !== menu) return void pickerBusy(menu, false);
   if (row !== null) swap($("composer-row"), row);
-  if ($("picker-button").getAttribute("aria-disabled") !== "true") showMenu($("picker-button"), which);
+  else pickerBusy(menu, false);
+  if ($("picker-button").getAttribute("aria-disabled") === "true") hideMenu(false);
+  else showMenu($("picker-button"), which);
 }
 
 function hideMenu(returnFocus) {

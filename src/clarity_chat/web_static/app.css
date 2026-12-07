@@ -90,6 +90,10 @@ ol.thread:empty { display: none; }
 .pk-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .pk-grp { display: flex; flex-direction: column; gap: 1px; }
+/* Its rows while it reads them again: said, and dimmed, only when the read is slow. */
+.pk-reading { font-size: 12.5px; color: var(--muted); padding: 8px 10px 4px; }
+.pk-reading:empty { display: none; }
+.pk-reading:not(:empty) ~ .pk-screen { opacity: 0.55; }
 /* The list scrolls, so it clips a ring drawn outside a row: a row's ring goes inside it. While
    keys move the focus, the ring alone marks the row, not a fill under a resting mouse too. */
 .pk-list .mi:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }
