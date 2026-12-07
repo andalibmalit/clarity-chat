@@ -45,6 +45,15 @@ def test_the_real_backends_differ_only_where_written_down(scenario):
     assert contract.allowed(contract.BACKENDS_DIFFER, scenario) <= set(found)
 
 
+def test_a_record_s_shape_is_the_same_whether_its_profile_takes_the_recommended_settings():
+    """Two live tiers write the same key from different profiles: one with
+    use_recommended, which logs `recommended` as a table, and one without, which logs
+    null. Their shapes must agree, or each tier rewrites the other's."""
+    plain = {"flags": [], "output_text": "A.", "output_ids": [1], "recommended": None}
+    taken = {**plain, "recommended": {"temperature": 0.6}}
+    assert contract.shape(taken, ["A."], [1]) == contract.shape(plain, ["A."], [1])
+
+
 def test_the_fake_backend_writes_a_gpt_oss_reply_s_record_shape(fetched_root, harmony_tokenizer):
     """A reasoned reply on a made-up harmony tokenizer, ended by <|return|> as gpt-oss's
     replies end, against the shape `-m gptoss` keeps for a gpt-oss reply."""

@@ -79,12 +79,22 @@ def type_name(value: Any) -> str:
     return type(value).__name__
 
 
+def field_type(field: str, value: Any) -> str:
+    """A field's type in the shape. `recommended` is a table when the profile takes the
+    model's recommended settings and null when it doesn't: that depends on the profile, not
+    the backend, and two tiers keep one key from different profiles (think_tags, from Qwen3
+    and OLMo 3 Think), so either is one type here."""
+    if field == "recommended" and (value is None or isinstance(value, dict)):
+        return "dict or null"
+    return type_name(value)
+
+
 def shape(record: dict[str, Any], pieces: list[str], end_ids: list[int]) -> dict[str, Any]:
     """What the contract compares: field names and types, nested keys, each check's keys,
     the flags, whether the streamed pieces add up to the reply, and whether the output IDs
     end with an end token."""
     return {
-        "fields": {k: type_name(v) for k, v in sorted(record.items())},
+        "fields": {k: field_type(k, v) for k, v in sorted(record.items())},
         "keys": {k: sorted(record[k]) for k in NESTED if isinstance(record.get(k), dict)},
         "checks": {k: sorted(v) for k, v in sorted(record.get("checks", {}).items())},
         # not_applied depends on the profile's settings and the backend, not the stop: the
