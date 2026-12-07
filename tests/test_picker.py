@@ -263,6 +263,20 @@ def test_screen_two_groups_profiles_by_checkpoint_then_yours(frame):
     assert [g["heading"] for g in gemma["groups"]] == [None]  # one checkpoint: no heading
 
 
+def test_an_ndif_date_with_no_checkpoint_heading_shows_in_the_screens_head(frame):
+    """Gemma's rows have no heading to carry a date, so its screen's head says it, as the
+    terminal's model line does. OLMo's headings each carry theirs."""
+    gemma = next(f for f in frame["families"] if f["family"] == "gemma-4-e4b")
+    for entry in gemma["entries"]:
+        entry["ndif_checked"] = "2026-12-01"
+    fragment = menu(frame)
+    heads = {}
+    for key in ("gemma-4-e4b", "olmo-3-7b"):
+        part = screen(fragment, model(frame, key)["id"])
+        heads[key] = re.findall(r"On NDIF[^<]*", part[: part.index('<div class="pk-list">')])
+    assert heads == {"gemma-4-e4b": ["On NDIF, checked 2026-12-01."], "olmo-3-7b": []}
+
+
 def test_a_profile_row_ends_with_its_size_and_mark_as_one_unit(frame):
     frame["memory_bytes"] = GB8
     fragment = screen(menu(frame), "pk-m0")

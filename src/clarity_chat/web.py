@@ -825,8 +825,8 @@ def picker_model(
 ) -> dict[str, Any]:
     """One model: screen 1's row (its why line, how many profiles or its one profile and its
     weights, their size and the mark), and screen 2 (the values every profile shares, its
-    profiles under their checkpoints and yours under "Yours", and how to fetch it when nothing
-    is on this computer)."""
+    profiles under their checkpoints and yours under "Yours", the NDIF date in its head when
+    no checkpoint heading carries it, and how to fetch it when nothing is on this computer)."""
     shipped = [row for row in rows if not row["local"]]
     headed = len({row["checkpoint"] for row in shipped}) > 1
     tags = [profile_tags(row, headed) for row in rows]
@@ -867,6 +867,7 @@ def picker_model(
     count = f"{len(rows)} profile{'s' if len(rows) != 1 else ''}"
     if yours and family["family"] is not None:
         count += f", {yours} of them yours"
+    model_ndif = ndif_words(family["entries"])
     model = {
         "key": family["family"] or family["entries"][0]["model"],
         "name": family["name"],
@@ -876,9 +877,10 @@ def picker_model(
         "greyed": greyed,
         "count": count,
         "one": views[0] if len(rows) == 1 else None,
-        "ndif": ndif_words(family["entries"]),
+        "ndif": model_ndif,
         "current": next((row["name"] for row in rows if row["name"] == current), None),
         "shared": f"All of these: {', '.join(v for _, v in shared)}." if shared else None,
+        "head_ndif": None if any(g["ndif"] for g in sections) else sentence(model_ndif),
         "groups": sections,
         "filter": len(rows) > PICKER_FILTER_PAST,
         "notice": fetch_notice(family, rows, headed, result) if greyed else None,
@@ -903,6 +905,12 @@ def ndif_words(entries: list[dict[str, Any]]) -> str | None:
     """ "on NDIF, checked DATE", with the latest date among `entries`; None when none has one."""
     dates = [e["ndif_checked"] for e in entries if e["ndif_checked"]]
     return f"on NDIF, checked {max(dates)}" if dates else None
+
+
+def sentence(words: str | None) -> str | None:
+    """`words` as a sentence on its own: "on NDIF, checked DATE" becomes "On NDIF, checked
+    DATE."."""
+    return f"{words[0].upper()}{words[1:]}." if words else None
 
 
 def size_range(sizes: list[int | None]) -> str | None:
