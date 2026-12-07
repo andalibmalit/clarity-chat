@@ -376,10 +376,12 @@ def test_the_filter_box_shows_past_eight_profiles(frame):
     assert model(frame, "olmo-3-7b")["filter"] is True  # OLMo ships ten
 
 
-def test_the_filter_keeps_rows_with_every_typed_word_as_part_of_a_word(frame):
-    """The box keeps a row when each typed word is a substring of the row's words (its name,
-    description, checkpoint and values), so "off" also finds "official"."""
+def test_each_rows_words_hold_its_name_description_checkpoint_and_every_value(frame):
+    """What the filter box searches: a row's words, with the values its model's profiles
+    share, which the screen says once above the list. The page's matching is held in
+    tests/test_browser_picker.py."""
     gemma = rows_of(model(frame, "gemma-4-e4b"))
+    assert all("instruct" in r["words"] and "chat" in r["words"] for r in gemma)  # shared
 
     def kept(typed: str) -> list[str]:
         return [r["name"] for r in gemma if all(w in r["words"] for w in typed.lower().split())]

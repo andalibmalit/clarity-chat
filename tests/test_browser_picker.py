@@ -36,6 +36,21 @@ def tiny_screen(page) -> str:
     return page.get_attribute("[data-model=tiny]", "data-screen")
 
 
+def shown_rows(page, screen: str) -> list[str]:
+    """The profiles a screen shows, in order."""
+    return page.eval_on_selector_all(
+        f"#{screen} .pk-p:not([hidden])", "rows => rows.map(r => r.dataset.profile)"
+    )
+
+
+# tiny with two checkpoints: `other`'s profile `far` under Instruct, tiny's under Base.
+TWO_CHECKPOINTS = (
+    '[[models]]\nfamily = "tiny"\nname = "tiny"\ntest = true\n\n'
+    '[[models.entries]]\nmodel = "other"\ncheckpoint = "Instruct"\n\n'
+    '[[models.entries]]\nmodel = "tiny"\ncheckpoint = "Base"\n'
+)
+
+
 def test_the_picker_opens_on_the_models_and_moves_between_screens(clarity, page):  # noqa: F811
     _, redirect, _ = clarity
     open_clarity(page, redirect)
@@ -100,12 +115,7 @@ def test_a_model_opens_on_its_first_fetched_profile(clarity, page, fetched_root)
     """A model whose first profiles aren't fetched (Gemma, where a default install fetched
     only its Q4_0 weights) opens on the first one that is. Rows go by checkpoint, then
     backend, then name, so `other` gets the first checkpoint to put `far` first."""
-    (fetched_root / "shortlist.toml").write_text(
-        '[[models]]\nfamily = "tiny"\nname = "tiny"\ntest = true\n\n'
-        '[[models.entries]]\nmodel = "other"\ncheckpoint = "Instruct"\n\n'
-        '[[models.entries]]\nmodel = "tiny"\ncheckpoint = "Base"\n',
-        encoding="utf-8",
-    )
+    (fetched_root / "shortlist.toml").write_text(TWO_CHECKPOINTS, encoding="utf-8")
     _, redirect, _ = clarity
     open_clarity(page, redirect)
     assert models(page) == ["tiny"] and focused(page) == "tiny"  # one model now
@@ -130,13 +140,15 @@ def test_the_filter_narrows_the_profiles(clarity, page, fetched_root):  # noqa: 
     assert page.text_content(f"#{screen} .pk-filter label") == "Filter profiles"
     page.click(box)
     page.keyboard.type("Text plain")  # every word, each part of a word, in any case
-    shown = page.eval_on_selector_all(
-        f"#{screen} .pk-p:not([hidden])", "rows => rows.map(r => r.dataset.profile)"
-    )
+    shown = shown_rows(page, screen)
     assert sorted(shown) == ["long", *(f"plain{n}" for n in range(7)), "text"]  # not chat
     assert page.text_content(f"#{screen} .pk-shown") == "Showing 9 of 10"
     page.keyboard.press("ArrowDown")
     assert focused(page) == shown[0]
+    page.fill(box, "plain long")  # a row needs every word, not one of them
+    assert shown_rows(page, screen) == ["long"]
+    page.fill(box, "llama.cpp")  # a value every profile shares, said once above the list
+    assert len(shown_rows(page, screen)) == 10
     page.click(box)
     page.fill(box, "pirate")
     assert page.is_visible(f"#{screen} .pk-none")
@@ -149,6 +161,26 @@ def test_the_filter_narrows_the_profiles(clarity, page, fetched_root):  # noqa: 
     assert page.input_value(box) == "" and shown_screen(page) == screen
     page.keyboard.press("Escape")
     assert shown_screen(page) == "pk-models"
+
+
+def test_the_filter_hides_a_checkpoint_heading_with_none_of_its_rows_left(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    (fetched_root / "shortlist.toml").write_text(TWO_CHECKPOINTS, encoding="utf-8")
+    for n in range(7):  # eleven profiles on tiny, so it has the filter box
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    screen = tiny_screen(page)
+    page.fill(f"#{screen}-filter", "far")
+    groups = page.eval_on_selector_all(
+        f"#{screen} .pk-list .pk-grp", "gs => gs.map(g => [g.getAttribute('aria-label'), g.hidden])"
+    )
+    assert groups == [["Instruct", False], ["Base", True]]
+    assert shown_rows(page, screen) == ["far"]
 
 
 def test_the_picker_is_wide_on_a_desktop_and_wraps_in_a_narrow_window(clarity, page):  # noqa: F811
