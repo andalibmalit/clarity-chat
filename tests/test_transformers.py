@@ -324,19 +324,22 @@ def test_a_refused_start_keeps_the_model_already_loaded(monkeypatch, tmp_path):
     assert str(refused.value) == too_large("made-up-7b")
 
 
+@pytest.mark.parametrize("device", ["mps", "cpu"])
 def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fetch(
-    root, monkeypatch
+    root, monkeypatch, device
 ):
     """With torch installed, a Transformers start on MPS checks the lock's sizes before it
-    says to fetch, so nobody downloads weights to be told they won't load."""
+    says to fetch, so nobody downloads weights to be told they won't load. A CPU start
+    doesn't use Metal, so it gets no memory check and says to fetch instead."""
     import json
 
     from clarity_chat import steer
     from clarity_chat.backends import transformers_hf
+    from clarity_chat.profiles import fetch_hint
     from clarity_chat.session import Session
     from tests.test_maker_render import HF_CHAT
 
-    text = HF_CHAT.replace('"cpu"', '"mps"').format(extra="")
+    text = HF_CHAT.replace('"cpu"', f'"{device}"').format(extra="")
     (root / "profiles" / "hf-mps.toml").write_text(text, encoding="utf-8")
     shipped = {
         "schema_version": 1,
@@ -357,7 +360,8 @@ def test_an_unfetched_mps_profile_too_large_for_the_gpu_is_refused_before_its_fe
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
     with pytest.raises(ConfigError) as refused:
         Session(root).prepare("hf-mps")
-    assert str(refused.value) == too_large("tiny")
+    fetch = f"models.lock doesn't say where tiny's official weights are. {fetch_hint('tiny')}"
+    assert str(refused.value) == (too_large("tiny") if device == "mps" else fetch)
 
 
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):
