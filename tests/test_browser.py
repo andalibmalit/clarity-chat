@@ -1502,6 +1502,35 @@ def test_a_restart_whose_model_file_is_gone_says_how_to_fetch_it(clarity, page):
     assert page.query_selector("#notice .problem") is None
 
 
+@pytest.mark.parametrize("kind", ["not fetched", "failed"])
+def test_a_notice_with_a_long_unbroken_path_fits_its_column(clarity, page, kind):
+    """A path in the Hugging Face cache holds a 40-character hash with nowhere to break, which
+    ran past a narrow column and scrolled the thread sideways. Each notice wraps it."""
+    from clarity_chat.backends import BackendError
+    from clarity_chat.profiles import NotFetched
+
+    _, redirect, backend = clarity
+    page.set_viewport_size({"width": 390, "height": 800})
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    backend.stopped = True
+    say(page, "Again")
+    page.wait_for_selector("#thread [data-action=restart]")
+    gone = Path("models") / "snapshots" / ("0123456789abcdef" * 3) / "chat_template.jinja"
+
+    def refused(*args):
+        if kind == "not fetched":
+            raise NotFetched("tiny", gone)
+        raise BackendError(f"llama-server failed to start: {gone} can't be read.")
+
+    backend.start = refused
+    page.click("#thread [data-action=restart]")
+    page.wait_for_selector("#notice .status" if kind == "not fetched" else "#notice .problem")
+    widths = page.eval_on_selector("#notice", "e => [e.scrollWidth, e.clientWidth]")
+    assert widths[0] <= widths[1], widths
+
+
 def test_a_refused_restart_shows_the_server_s_output(clarity, page):
     from clarity_chat.backends import BackendError
 
