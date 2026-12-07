@@ -2025,12 +2025,13 @@ def test_a_details_read_answered_after_a_new_chat_says_nothing(clarity, page):
     threads: list = []
     page.route("**/view/thread*", lambda route: threads.append(route))
     assert page.evaluate("clarity.command('new')")["result"]
-    page.unroute("**/view/details*")
     details[0].continue_()  # answered by the new chat
     page.evaluate("clarity.panelDrawn")
-    page.unroute("**/view/thread*")
+    # Continued before unrouting: unroute lets a held read go on, and none goes on twice.
     for route in threads:
         route.continue_()
+    page.unroute("**/view/thread*")
+    page.unroute("**/view/details*")
     settled(page)
     assert (page.is_hidden("#panel"), page.text_content("#notice").strip()) == (True, "")
 
