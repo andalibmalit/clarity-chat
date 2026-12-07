@@ -291,7 +291,9 @@ def test_with_no_profile_chosen_a_pick_starts_the_model(clarity, page):
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
 
-def test_a_refused_start_shows_the_backends_sentence(clarity, page, fetched_root):
+def test_a_start_on_a_model_that_isnt_here_says_so_as_a_notice(clarity, page, fetched_root):
+    """Not "far didn't start": the row said the model isn't here, and the notice says how to
+    fetch it."""
     _, redirect, _ = clarity
     open_clarity(page, redirect)
     assert (
@@ -300,12 +302,13 @@ def test_a_refused_start_shows_the_backends_sentence(clarity, page, fetched_root
         " · not on this computer yet"
     )
     pick(page, "far", model="other")
-    page.wait_for_selector("#notice [role=alert]")
+    page.wait_for_selector("#notice [role=status]")
     folder = profiles.shell_folder(fetched_root)  # the hint names the folder
-    assert page.text_content("#notice [role=alert]") == (
-        "! far didn’t start. Model 'other' is not fetched. In a new Terminal window, run: cd "
+    assert page.text_content("#notice [role=status]") == (
+        "other isn't on this computer yet. In a new Terminal window, run: cd "
         f"{folder} && uv run clarity fetch other. Then try again."
     )
+    assert page.query_selector("#notice [role=alert]") is None
     assert page.text_content("#picker-button .nm") == "Choose a model"
     assert page.is_disabled("#message")
 

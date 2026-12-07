@@ -209,10 +209,41 @@ def test_a_model_that_isnt_fetched_says_how_to_fetch_it_as_written(fetched_root,
     )
     with pytest.raises(ConfigError) as caught:
         session.new_conversation("far")
+    # Not a start that failed: the model isn't here yet, and the hint says how to fetch it.
+    assert type(caught.value).__name__ == "NotFetched"
     assert str(caught.value) == (
-        "Model 'other' is not fetched. In a new terminal window, in Clarity's folder, run: "
+        "other isn't on this computer yet. In a new terminal window, in Clarity's folder, run: "
         "uv run clarity fetch other. Then try again."
     )
+
+
+def test_a_start_whose_weights_are_missing_says_so_alike_on_the_page_and_in_the_terminal(
+    fetched_root, tiny_tokenizer
+):
+    """The page frames a not-fetched start as a notice by the answer's type; the terminal
+    prints the same sentence. The missing file is named, as a start's check found it."""
+    from starlette.testclient import TestClient
+
+    from clarity_chat import web
+    from clarity_chat.cli import ChatLoop
+    from clarity_chat.profiles import fetch_hint
+    from tests.test_web import ORIGIN, PORT, SECRET, command
+
+    gguf = fetched_root / "models" / "tiny" / "tiny-bf16.gguf"
+    gguf.unlink()
+    said = f"tiny isn't on this computer yet. {gguf} is missing. {fetch_hint('tiny')}"
+
+    def session() -> Session:
+        return Session(
+            fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
+        )
+
+    with TestClient(web.make_app(session(), SECRET.encode(), port=PORT), base_url=ORIGIN) as c:
+        answer = command(c, "profile", "text").json()
+    assert (answer["error"], answer["type"]) == (said, "NotFetched")
+    output: list[str] = []
+    ChatLoop(session(), "text", read=lambda d: "", write=output.append).handle("/profile text")
+    assert "".join(output) == f"! {said}\n"
 
 
 # --- one helper words every fetch hint

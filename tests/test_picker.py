@@ -307,7 +307,7 @@ def test_a_profile_row_ends_with_its_size_and_mark_as_one_unit(frame):
 def test_a_partly_fetched_model_says_which_profiles_are_missing(frame):
     unfetch(frame, "gemma-4-e4b-official", "gemma-4-e4b-official-think")
     gemma = model(frame, "gemma-4-e4b")
-    assert gemma["notice"] is None and gemma["greyed"] is False
+    assert gemma["greyed"] is False
     assert [(r["name"], r["fetched"], r["not_here"]) for r in rows_of(gemma)] == [
         ("gemma-4-e4b-official", False, True),
         ("gemma-4-e4b-official-think", False, True),
@@ -318,6 +318,24 @@ def test_a_partly_fetched_model_says_which_profiles_are_missing(frame):
     classes = re.findall(r'<button type="button" class="([^"]*)" data-profile', fragment)
     assert classes == ["mi pk-p nf", "mi pk-p nf", "mi pk-p", "mi pk-p"]
     assert fragment.count('<span class="pk-nf">not on this computer yet</span>') == 2
+
+
+def test_a_partly_fetched_model_s_screen_says_how_to_fetch_what_is_missing(frame):
+    """The rows marked "not on this computer yet" can't start: the screen says how to fetch
+    their weights, and only theirs, as a model with nothing fetched does."""
+    unfetch(frame, "gemma-4-e4b-official", "gemma-4-e4b-official-think")
+    notice = model(frame, "gemma-4-e4b")["notice"]
+    assert notice == {
+        "lead": None,
+        "text": "The profiles marked “not on this computer yet” can't start until their weights "
+        "are fetched. To fetch them, in a new terminal window, in Clarity's folder, run this "
+        "line. Then try again.",
+        "lines": [
+            {"label": "official weights", "line": "uv run clarity fetch gemma-4-e4b-official"}
+        ],
+    }
+    assert '<div class="pk-warn">' in screen(menu(frame), "pk-m0")
+    assert model(frame, "olmo-3-7b")["notice"] is None  # everything fetched
 
 
 def test_the_fetch_notice_gives_a_line_per_checkpoint(frame):

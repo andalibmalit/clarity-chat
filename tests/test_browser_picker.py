@@ -260,8 +260,10 @@ def test_a_model_that_isnt_fetched_says_so_and_a_press_says_how_to_fetch_it(clar
         " · not on this computer yet"
     )
     page.click("[data-model=other]")
-    page.wait_for_selector("#notice [role=alert]")
-    assert "uv run clarity fetch other" in page.text_content("#notice [role=alert]")
+    page.wait_for_selector("#notice [role=status]")
+    said = page.text_content("#notice [role=status]")
+    assert said.startswith("other isn't on this computer yet. ")
+    assert "uv run clarity fetch other" in said
     assert page.text_content("#picker-button .nm") == "Choose a model"
 
 
