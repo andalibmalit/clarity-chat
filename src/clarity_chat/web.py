@@ -961,12 +961,11 @@ def fetch_notice(
 def picker_view(
     result: dict[str, Any], current: str | None = None, in_chat: bool = False
 ) -> dict[str, Any]:
-    """What pickmenu.html draws: the screens, the mark's words, and the chat's profile."""
+    """What pickmenu.html draws: the screens, with the chat's profile, and the mark's words."""
     return {
         "screens": picker_screens(result, current),
         "mark": mark_words(result),
         "in_chat": in_chat,
-        "current": current,
     }
 
 
