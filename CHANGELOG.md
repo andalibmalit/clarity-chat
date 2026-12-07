@@ -28,9 +28,9 @@ Two headings are Clarity's own, used when they apply:
 - Replay refuses a call whose `message_spans`, `prompt_text` or `bos` isn't one Clarity writes, or a chat-mode call with stop strings, as a hand-edited log can hold, before the model runs.
 - `clarity setup` installs torch, so the Transformers profiles work after the one command. It writes the launcher first, so a failed install leaves the chat working. If you installed an earlier version, run `clarity setup` again.
 - The install command and `clarity setup` no longer refuse a Mac with less than 16 GB of memory. Each model's memory is a recommendation; Clarity has been tested on a 32 GB Mac only. The reference gives each model's measured memory on each backend, and says where none was measured. The install command now needs 16 GB free in your home folder, up from 15 GB, since setup installs torch.
+- The warning for text in your message or an attachment that the tokenizer reads as one token says it reads each as "a single token", not as "control tokens", and so does the facts line under a reply ("text read as a single token"): Qwen3's `<think>` and `</think>` are single tokens, but not control tokens.
 
 ### Fixed
-- The warning for text in your message or an attachment that the tokenizer reads as one token says it reads each as "a single token", not as "control tokens", and so does the facts line under a reply ("text read as a single token"): Qwen3's `<think>` and `</think>` are single tokens, but not control tokens.
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
