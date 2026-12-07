@@ -33,11 +33,13 @@ PATTERNS = [
     r"\bQA [0-9]+\b|\(run[0-9]+\)",
 ]
 LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
-# One word of a file name, between underscores: a letter and a number ("b2", not "v045", a release,
-# or "e4b", Gemma's size), a stage and its number ("cut45", "checkpoint2", "part1"), a review, or
-# what a mutation run left ("survivors").
+# One word of a file name, between underscores: a plan's or a review's word and its number
+# ("ruling43", "cut45", "qa3"); a letter and a number ("b2"), but not a release ("v045"), a
+# quantization ("q8"), a float width ("f32") or a norm ("l2"), and not Gemma's size ("e4b"); a
+# review; or what a mutation run left ("survivors").
 SHORT_CODE = re.compile(
-    r"(?!v[0-9])[a-z][0-9]+|cuts?[0-9]*|(check|checkpoint|part|batch|round|stage)[0-9]+|reviews?|whole|survivors"
+    r"(decision|state|finding|item|must|should|could|mutation|question|rule|ruling|cut|batch|fix|check|checkpoint|part|round|stage|qa|run)s?[0-9]+[a-z]?"
+    r"|(?!v[0-9]|q[0-9]|f(16|32|64)$|l[12]$)[a-z][0-9]+|reviews?|survivors"
 )
 SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md"}
 FOLDERS = ["src", "tests", "scripts", "tools"]
@@ -158,16 +160,54 @@ def test_every_kept_line_is_still_there():
     assert not gone, "KEPT lists lines that changed or went; take them out:\n" + "\n".join(gone)
 
 
+def named_for_a_stage(path: str) -> bool:
+    """Whether a file's name cites a plan or a review stage."""
+    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    return any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")) or any(
+        SHORT_CODE.fullmatch(word) for word in stem.split("_")
+    )
+
+
 def test_no_file_is_named_for_a_plan_or_a_review():
     out = subprocess.run(["git", "ls-files", *FOLDERS], cwd=REPO, capture_output=True, text=True)
-    found = []
-    for path in out.stdout.splitlines():
-        stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        if any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")) or any(
-            SHORT_CODE.fullmatch(word) for word in stem.split("_")
-        ):
-            found.append(path)
+    found = [path for path in out.stdout.splitlines() if named_for_a_stage(path)]
     assert not found, (
         "These files are named for a plan or a review stage. Name each for what it holds:\n"
         + "\n".join(found)
     )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "test_ruling43.py",
+        "test_item28.py",
+        "test_decision18.py",
+        "test_state57.py",
+        "test_fix42.py",
+        "test_qa3.py",
+        "test_mutation7.py",
+        "test_search_b2.py",
+        "test_cut45.py",
+        "test_checkpoint2.py",
+        "test_attach_review.py",
+    ],
+)
+def test_a_name_with_a_stage_s_code_is_caught(name):
+    assert named_for_a_stage(f"tests/{name}")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "test_q8_0_weights.py",
+        "test_l2_norm.py",
+        "test_f32_logits.py",
+        "test_cut_reply.py",
+        "test_whole_word_search.py",
+        "test_gemma_e4b.py",
+        "test_v045_logs.py",
+    ],
+)
+def test_a_name_whose_words_only_look_like_a_code_passes(name):
+    assert not named_for_a_stage(f"tests/{name}")
