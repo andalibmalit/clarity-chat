@@ -15,13 +15,13 @@ CLARITY_ARGS are relative to ROOT.
 You allowlist this script to run outside the sandbox, which blocks pseudo-terminals
 and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bge-m3
 (meaning search's embedder), plus Gemma 4 E4B and gpt-oss-20b if this checkout has fetched
-them, as the run starts. Every run rewrites the root's models.toml, models.lock and profiles
-from this checkout, listing those models only (Clarity loads models by name through
-models.lock), plus `smol-steer-hf`, steered by the repeng test vector that `--init` copies
-into the root's local/vectors/. The root keeps its own copy of SmolLM2's and bge-m3's
-weights; it reads Gemma's, 5 GB, at the one Hugging Face cache path models.toml gives
-it, and gpt-oss's, 14 GB, at the one path in this checkout its conversion writes (see
-check_cached for the tradeoff). It checks that server.toml
+them, as the run starts. Every run rewrites the root's models.toml, models.lock,
+shortlist.toml and profiles from this checkout, listing those models only (Clarity loads
+models by name through models.lock), plus `smol-steer-hf`, steered by the repeng test
+vector that `--init` copies into the root's local/vectors/. The root keeps its own copy
+of SmolLM2's and bge-m3's weights; it reads Gemma's, 5 GB, at the one Hugging Face cache
+path models.toml gives it, and gpt-oss's, 14 GB, at the one path in this checkout its
+conversion writes (see check_cached for the tradeoff). It checks that server.toml
 differs from the checkout's in its flags only, that every model's weights match
 models.lock's sha256, that nothing in the root is a link (Clarity and the driver follow
 links, so one could reach a private folder), and that the root has no local/models.toml or
@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime
 import hashlib
 import json
 import os
@@ -277,6 +278,40 @@ def prepare_root(root: Path, repo: Path = REPO, init: bool = False) -> None:
         raise Refused(f"{root} couldn't be prepared: {e}") from e
 
 
+def shortlist_for(repo: Path, models: set[str]) -> bytes:
+    """The checkout's shortlist.toml with only the entries whose model is in `models`, the
+    root's models.toml, and only the models left with one: Clarity refuses a shortlist that
+    names a model its models.toml lacks, and without the file it lists no profiles."""
+    shortlist = tomllib.loads((repo / "shortlist.toml").read_text(encoding="utf-8"))
+    out = []
+    for table in shortlist["models"]:
+        entries = [e for e in table.get("entries", []) if e.get("model") in models]
+        if not entries:
+            continue
+        out.append("[[models]]")
+        out += [f"{k} = {toml_value(v)}" for k, v in table.items() if k != "entries"]
+        for entry in entries:
+            out += ["", "[[models.entries]]", *(f"{k} = {toml_value(v)}" for k, v in entry.items())]
+        out.append("")
+    return "\n".join(out).encode()
+
+
+def toml_value(value: object) -> str:
+    """A shortlist value as TOML: a string, a boolean, a number, a date, or an inline table
+    of these (a thinking switch). A JSON string is a TOML basic string."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{k} = {toml_value(v)}" for k, v in value.items()) + " }"
+    raise Refused(f"shortlist.toml holds a value the QA root can't copy: {value!r}")
+
+
 def fill_root(top: Folder, repo: Path, init: bool) -> None:
     """prepare_root's writes, each through `top` (see Folder)."""
     from clarity_chat.files import sha256_file
@@ -295,6 +330,7 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
         for line in (f"[{name}]", *(f"{k} = {json.dumps(v)}" for k, v in shipped[name].items()))
     ]
     top.write("models.toml", ("\n".join(lines) + "\n").encode())
+    top.write("shortlist.toml", shortlist_for(repo, {*QA_MODELS, *cached}))
     entries = {name: lock["models"][name] for name in QA_MODELS}
     lock = {**lock, "models": {**entries, **found}}
     top.write("models.lock", (json.dumps(lock, indent=2) + "\n").encode())
