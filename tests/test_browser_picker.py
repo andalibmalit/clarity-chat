@@ -381,10 +381,12 @@ def test_in_a_chat_the_picker_opens_at_once_and_fills_when_its_profiles_are_read
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
 
-def test_a_slow_read_is_said_once_and_a_key_pressed_meanwhile_keeps_the_focus(clarity, page):  # noqa: F811
+def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page):  # noqa: F811
     """A read past 300 ms says "Reading the profiles…" in the status line, once; the filled
     list says nothing more. Focus goes to the chat's model when the list arrives, unless a key
-    was pressed while it read: then it stays on the dialog, not moved from under the person."""
+    was pressed while it read: then it isn't moved from under the person. An arrow pressed
+    meanwhile is answered once the rows can take it, as from the dialog: ArrowDown reaches the
+    first row. Any other key leaves the focus on the dialog."""
     held = held_in_a_chat(clarity, page)
     page.click("#picker-button")
     assert until(page, lambda: len(held) == 1)
@@ -399,5 +401,13 @@ def test_a_slow_read_is_said_once_and_a_key_pressed_meanwhile_keeps_the_focus(cl
     page.keyboard.press("ArrowDown")  # while it reads: the rows can't take it yet
     held[1].continue_()
     assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
-    assert page.is_visible("#picker-menu") and focused(page) == "picker-menu"
+    assert page.is_visible("#picker-menu") and focused(page) == "other"  # the first row
     assert page.evaluate(SAID) == []
+
+    page.keyboard.press("Escape")
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 3)
+    page.keyboard.press("x")  # a key the picker doesn't answer
+    held[2].continue_()
+    assert until(page, lambda: page.get_attribute("#picker-menu", "aria-busy") is None)
+    assert page.is_visible("#picker-menu") and focused(page) == "picker-menu"
