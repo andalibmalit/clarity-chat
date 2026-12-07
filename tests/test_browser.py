@@ -1394,6 +1394,24 @@ def test_a_refused_chat_says_so_under_its_row_and_the_open_one_stays(clarity, pa
     page.wait_for_selector(".reply.last .msg:has-text('ok')")
 
 
+def test_a_chat_whose_model_is_gone_says_so_under_its_row(clarity, page, fetched_root):
+    """A chat whose model file was deleted, or a log copied from another computer: the
+    refusal says how to fetch it, under the chat's row, with the drawer still open."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    first = new_chat(page)
+    (fetched_root / "models" / "tiny" / "tiny-bf16.gguf").unlink()
+    open_drawer(page)
+    page.click(f"#drawer [data-resume='{first}']")
+    item = f"#drawer li:has([data-resume='{first}'])"
+    page.wait_for_selector(f"{item} .problem:not([hidden])")
+    problem = page.text_content(f"{item} .problem")
+    assert "tiny-bf16.gguf is missing." in problem and "uv run clarity fetch tiny" in problem
+    assert page.is_visible("#drawer") and page.query_selector("#notice .problem") is None
+
+
 def test_with_no_chats_the_drawer_says_so(clarity, page):
     _, redirect, _ = clarity
     open_clarity(page, redirect)
