@@ -343,7 +343,7 @@ def test_a_partly_fetched_model_s_screen_says_how_to_fetch_what_is_missing(frame
         "lead": None,
         "text": "The profiles marked “not on this computer yet” can't start until their weights "
         "are fetched. To fetch them, in a new terminal window, in Clarity's folder, run this "
-        "line. Then try again.",
+        "line. Then open this list again.",
         "lines": [
             {"label": "official weights", "line": "uv run clarity fetch gemma-4-e4b-official"}
         ],
@@ -359,7 +359,7 @@ def test_the_fetch_notice_gives_a_line_per_checkpoint(frame):
     assert qwen["text"] == (
         "Qwen3 8B isn't on this computer yet, so these can't start. To fetch it, in a new "
         "terminal window, in Clarity's folder, run the line for the checkpoint you want. "
-        "Then try again."
+        "Then open this list again."
     )
     assert qwen["lines"] == [
         {"label": "Post-trained", "line": "uv run clarity fetch qwen3-8b"},
