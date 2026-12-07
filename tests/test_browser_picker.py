@@ -551,6 +551,37 @@ def test_escape_while_the_picker_waits_cancels_the_open(clarity, page):  # noqa:
     assert focused(page) == "tiny"  # the chat's model, the picker's usual row
 
 
+def test_a_cancelled_second_open_leaves_a_busy_picker_usable(clarity, page):  # noqa: F811
+    """With no chat, a slow open shows busy; Shift+Tab goes to its button, which keeps it open,
+    and ArrowDown there starts a second open, which Escape cancels. The picker that shows is
+    no longer busy: it offers the list drawn last, as when a read fails, and stays so when
+    the first read returns."""
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    assert models(page) == ["other", "tiny"]
+    page.keyboard.press("Escape")  # the first screen's picker closes
+    assert page.is_hidden("#picker-menu")
+    settled(page)  # no redraw's read is held in the open's place
+    held: list = []
+    page.route("**/view/picker*", lambda route: held.append(route))
+    pause_clock(page)
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    page.clock.run_for(350)
+    assert busy(page) and focused(page) == "picker-menu"
+    page.keyboard.press("Shift+Tab")
+    assert focused(page) == "picker-button" and page.is_visible("#picker-menu")
+    page.keyboard.press("ArrowDown")  # a second open, waiting for its own read
+    assert until(page, lambda: len(held) == 2)
+    page.keyboard.press("Escape")  # cancels the second open
+    assert page.is_visible("#picker-menu") and not busy(page)
+    page.clock.resume()
+    for route in held:
+        route.continue_()
+    page.wait_for_timeout(500)  # both reads' returns land, and are dropped
+    assert page.is_visible("#picker-menu") and not busy(page)
+
+
 def test_an_earlier_read_s_return_leaves_a_later_open_waiting(clarity, page):  # noqa: F811
     """A slow open shows, is closed, and the picker is opened again. When the first open's read
     returns, the second open still waits for its own: a press on the button then starts no
