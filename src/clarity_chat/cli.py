@@ -523,7 +523,7 @@ def format_profiles(result: dict[str, Any]) -> str:
     for row in rows:
         if row["error"] is None:
             groups.setdefault(owner[row["model"]], []).append(row)
-    lines, memory = [], result["memory_bytes"]
+    lines = []
     for n, family in enumerate(families):
         if n not in groups:
             continue
@@ -535,18 +535,28 @@ def format_profiles(result: dict[str, Any]) -> str:
     if broken := [row for row in rows if row["error"] is not None]:
         lines.append("Profiles that don't load")
         lines += [f"    {row['name']}: {row['error']}" for row in broken]
-    lines.append(memory_line(memory))
+    lines.append(memory_line(result["memory_bytes"], result["gpu_limit_bytes"]))
     return "\n".join([*lines, result["not_checked"]])
 
 
-def memory_line(memory: int | None) -> str:
+def memory_line(memory: int | None, gpu_limit: int | None) -> str:
     """/profiles' last line before what isn't checked: the memory the computer is sold as
-    (binary GB, as Apple and setup give it), then the decimal figure the sizes use, so a
+    (binary GB, as Apple and setup give it), then the figure the mark compares with in the
+    decimal GB the sizes use: Metal's GPU limit where Clarity read it, else memory, so a
     16.1 GB row beside "16 GB" isn't read as wrongly unmarked."""
+    words = None
+    if memory is not None:
+        sold = memory / 1024**3
+        words = f"{sold:.0f}" if sold.is_integer() else f"{sold:.1f}"
+    if gpu_limit is not None:
+        return (
+            f"This computer: {f'{words} GB of memory. ' if words else ''}Metal recommends at "
+            f"most {gb(gpu_limit)} GB for its GPU, as the sizes above count it. A larger row "
+            "is marked, since a start on the GPU refuses it. A row without the mark can still "
+            "be refused: a start also needs memory for the context."
+        )
     if memory is None:
         return "Clarity can't read this computer's memory, so no row is marked."
-    sold = memory / 1024**3
-    words = f"{sold:.0f}" if sold.is_integer() else f"{sold:.1f}"
     return (
         f"This computer: {words} GB of memory ({gb(memory)} GB as the sizes above count it). "
         f"{PROFILE_CAVEAT}"
@@ -579,10 +589,12 @@ def model_section(
         words = [value for field, value in own if (field, value) not in shared]
         if row["size_bytes"] is not None:
             mark = marked(row["size_bytes"], result)
-            words.append(
-                f"{gb(row['size_bytes'])} GB"
-                + (", larger than this computer's memory" if mark else "")
+            limit = (
+                "this Mac's GPU limit"
+                if result["gpu_limit_bytes"] is not None
+                else "this computer's memory"
             )
+            words.append(f"{gb(row['size_bytes'])} GB" + (f", larger than {limit}" if mark else ""))
         line = f"    {row['name']}" + (f" ({', '.join(words)})" if words else "")
         line += "" if row["fetched"] else f" (not fetched: clarity fetch {row['model']})"
         lines.append(line + (f": {row['description']}" if row["description"] else ""))

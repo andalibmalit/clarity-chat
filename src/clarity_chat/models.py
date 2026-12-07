@@ -401,16 +401,24 @@ def gb(n: int) -> str:
 
 
 def marked(size_bytes: int | None, result: dict[str, Any]) -> bool:
-    """Whether a row of /profiles' `result` is marked: its weights are larger than this
-    computer's memory. The one comparison the terminal list and the page share. Unknown on
-    either side is never marked."""
-    memory = result["memory_bytes"]
-    return size_bytes is not None and memory is not None and size_bytes > memory
+    """Whether a row of /profiles' `result` is marked: its weights are larger than Metal's
+    limit for this GPU where Clarity read it, else than this computer's memory. The one
+    comparison the terminal list and the page share. Unknown on either side is never marked."""
+    limit = result["gpu_limit_bytes"]
+    limit = result["memory_bytes"] if limit is None else limit
+    return size_bytes is not None and limit is not None and size_bytes > limit
 
 
 def gpu_limit_bytes() -> int | None:
-    """Metal's recommended maximum for this GPU."""
-    return None
+    """Metal's recommended maximum for this GPU, the figure a start's memory check uses; None
+    where torch isn't installed (it isn't imported to find out) or sees no Apple GPU."""
+    from clarity_chat.steer import torch_installed
+
+    if not torch_installed():
+        return None
+    from clarity_chat.backends.transformers_hf import metal_limit
+
+    return metal_limit()
 
 
 def memory_bytes() -> int | None:
