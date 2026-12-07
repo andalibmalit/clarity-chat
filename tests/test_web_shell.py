@@ -99,7 +99,8 @@ def test_the_picker_lists_every_profile_once_under_its_model(server):
     assert sorted(rows(fragment)) == sorted(p["name"] for p in profiles)
     far = next(p for p in profiles if p["name"] == "far")
     assert far["model_name"] == "Other-Model-1B" and far["fetched"] is False
-    assert 'data-model="test/Other-Model-1B"' not in fragment
+    # `other` has one profile, so its row on screen 1 starts it.
+    assert re.search(r'data-model="other" data-profile="far"[^>]*>', fragment)
     broken = next(p for p in profiles if p["name"] == "broken")
     assert broken["error"] in html.unescape(fragment)
     assert "Profiles that don't load (1)" in html.unescape(fragment)
@@ -152,6 +153,7 @@ def test_in_a_chat_the_picker_ticks_the_profile_and_the_button_names_its_model(s
     # The chat's model on screen 1, and its profile on the model's screen.
     assert current(fragment) == ["tiny", "text"]
     assert 'In this chat: <span class="pname">text</span>' in fragment
+    assert "aria-disabled" not in fragment  # nothing is waiting
 
 
 def test_settings_counts_the_settings_changed_in_this_chat(server):
