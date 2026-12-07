@@ -136,6 +136,31 @@ def test_document_try_on_the_command_line(root, chat_tokenizer, monkeypatch, cap
     assert tried["found"]["parts"][0]["id"] == "glossary:1" and tried["refused"] is None
 
 
+def test_document_try_on_a_profile_too_large_for_the_gpu_still_searches(
+    root, chat_tokenizer, monkeypatch
+):
+    """`document try` loads no model, so the memory check a start makes doesn't stop it."""
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+    from clarity_chat.models import read_lock, write_lock_entry
+
+    profiles = root / "profiles"
+    text = (profiles / "chat.toml").read_text(encoding="utf-8")
+    mps = text.replace('backend = "llama.cpp"', 'backend = "transformers"\ndevice = "mps"')
+    (profiles / "hf-mps.toml").write_text(mps, encoding="utf-8")
+    entry = read_lock(root)["models"]["tiny"]
+    big = [{"file": "model.safetensors", "size": 16_400_000_000}]
+    write_lock_entry(root, "tiny", {**entry, "weight_files": big})
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: 10_600_000_000)
+    session = Session(root, tokenizer_loader=lambda r, v: chat_tokenizer)
+    with pytest.raises(ConfigError, match="Metal recommends"):  # a start is refused
+        session.prepare("hf-mps")
+    asked = "What lives near water?"
+    expected = session.try_documents(["glossary"], "chat", asked)
+    assert session.try_documents(["glossary"], "hf-mps", asked) == expected
+
+
 # --- blind runs
 
 
