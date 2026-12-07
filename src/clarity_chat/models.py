@@ -735,9 +735,12 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
         return ok, said
     try:
         listed = listed_weights(root, entry)
-        folder = _in_root(root, entry["source_dir"])
     except ConfigError as e:  # a hand-broken lock: this model fails, and the next is checked
         return False, f"{said}, but {e}"
+    try:
+        folder = _in_root(root, entry["source_dir"])
+    except ConfigError as e:
+        return False, f"{said}, but its weights' folder {e}"
     if listed is None:
         return ok, said
     files, where = listed
