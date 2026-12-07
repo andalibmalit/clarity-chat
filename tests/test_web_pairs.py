@@ -808,23 +808,6 @@ def test_where_the_official_weights_dont_fit_the_target_is_as_before(official, m
     assert pressed(steer_part(raw_view(client).text)) == ("chat", "chat")
 
 
-def test_a_torch_that_won_t_import_opens_the_page_with_the_target_as_before(official, monkeypatch):
-    """Found but broken, after an interrupted sync or with a wheel for a newer macOS: the
-    check makes no claim, as with no torch."""
-    from clarity_chat.backends import transformers_hf
-
-    def broken():
-        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
-
-    client, _, _ = official
-    monkeypatch.setattr(transformers_hf, "metal_limit", broken)
-    try:
-        found = pressed(steer_part(raw_view(client).text))
-    except OSError as e:
-        found = repr(e)
-    assert found == ("chat", "chat")
-
-
 def test_a_torch_that_won_t_import_is_the_pages_problem_with_how_to_reinstall_it(
     official, monkeypatch
 ):
@@ -845,6 +828,39 @@ def test_a_torch_that_won_t_import_is_the_pages_problem_with_how_to_reinstall_it
         "To reinstall it, quit Clarity and run this in Clarity's folder, then start Clarity "
         "again: uv sync --locked --inexact --no-dev --extra hf --reinstall-package torch"
     ) in part
+    assert pressed(part) == ("chat", "chat")  # the target as before: no claim on memory
+
+
+def official_profile(root):
+    from clarity_chat import steer
+    from clarity_chat.profiles import load_defaults, load_profile
+
+    return load_profile(root, steer.OFFICIAL_TARGET, load_defaults(root))
+
+
+def test_a_torch_that_won_t_import_doesn_t_fit(official, monkeypatch):
+    """Where no refusal follows (a maker of your own on the CPU), only this False keeps the
+    official weights from being the default."""
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+
+    def broken():
+        raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
+
+    _, root, _ = official
+    monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    assert steer.fits(root, official_profile(root)) is False
+
+
+def test_an_unknown_size_doesn_t_fit_and_imports_no_torch(official, monkeypatch):
+    """Metal's limit is read only once there's a size to compare: reading it imports torch."""
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+
+    _, root, sizes = official
+    sizes.clear()
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: pytest.fail("torch imported"))
+    assert steer.fits(root, official_profile(root)) is False
 
 
 def test_a_target_the_link_names_wins_over_the_official_weights(official):

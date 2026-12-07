@@ -342,9 +342,9 @@ def no_running_servers(monkeypatch):
 
 
 # The tiers that run on this computer's models: these keep its real Metal limit. They're
-# the tiers addopts leaves out, but the browser's, and "gpu", a part of the live tier;
-# test_conftest checks the two lists agree.
-MODEL_TIERS = {"live", "gpu", "olmo", "llama", "hf", "measure", "embed", "gate", "setup"}
+# the tiers pyproject.toml's addopts leaves out, all but the browser's; test_conftest checks
+# that the two lists agree.
+MODEL_TIERS = {"live", "olmo", "llama", "hf", "measure", "embed", "gate", "setup"}
 MODEL_TIERS |= {"gptoss", "gemma", "qwen"}
 
 

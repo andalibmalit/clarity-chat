@@ -259,6 +259,8 @@ def test_screen_two_groups_profiles_by_checkpoint_then_yours(frame):
     ]
     assert found[-1][2] == ["short-answers"]
     assert olmo["groups"][0]["line"] == "Tuned to follow instructions in a chat."
+    heading = find(r'<span class="ckn">Instruct.*?</span></span>', screen(menu(frame), olmo["id"]))
+    assert re.sub("<[^>]+>", "", heading) == f"Instruct · on NDIF, checked {checked}"
     gemma = model(frame, "gemma-4-e4b")
     assert [g["heading"] for g in gemma["groups"]] == [None]  # one checkpoint: no heading
 

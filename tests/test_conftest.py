@@ -14,7 +14,7 @@ def test_the_tiers_that_keep_the_real_gpu_limit_are_the_tiers_addopts_leaves_out
     pytest_options = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     addopts = pytest_options["tool"]["pytest"]["ini_options"]["addopts"]
     left_out = set(re.findall(r"not (\w+)", addopts))
-    assert left_out - {"browser"} == MODEL_TIERS - {"gpu"}
+    assert left_out - {"browser"} == MODEL_TIERS
 
 
 def test_an_offline_test_reads_no_metal_limit(monkeypatch):
