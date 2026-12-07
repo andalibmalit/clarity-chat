@@ -7,6 +7,8 @@ with one profile, `far`), then the test model `tiny` (fetched: `chat`, `text` an
 
 from __future__ import annotations
 
+import datetime
+
 import pytest
 
 from tests.conftest import TEXT_PROFILE
@@ -426,6 +428,26 @@ def test_in_a_chat_a_slow_read_opens_the_picker_busy_and_fills_it(clarity, page)
     held[1].continue_()
     page.wait_for_timeout(1000)  # shows nothing happens: the late read doesn't reopen it
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+
+
+def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
+    """On the page's own clock: 250 ms into a held read the picker is still shut and says
+    nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
+    held = held_in_a_chat(clarity, page)
+    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + datetime.timedelta(seconds=5))
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    page.clock.run_for(250)
+    assert page.is_hidden("#picker-menu") and page.evaluate(SAID) == []
+    page.clock.run_for(100)
+    assert page.is_visible("#picker-menu") and busy(page)
+    assert page.evaluate(SAID) == ["Reading the profiles…"]
+    page.clock.resume()
+    held[0].continue_()
+    assert until(page, lambda: not busy(page))
+    assert focused(page) == "tiny"
 
 
 def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page):  # noqa: F811
