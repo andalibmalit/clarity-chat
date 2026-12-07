@@ -13,7 +13,7 @@ from clarity_chat.profiles import ConfigError, load_defaults, load_profile
 from clarity_chat.session import Session
 from tests.conftest import CHAT_PROFILE
 from tests.fakes import FakeBackend
-from tests.test_search_b4 import chat, quiet, root, run  # noqa: F401
+from tests.test_search_try import chat, quiet, root, run  # noqa: F401
 
 CHAT_WAY = "`/documents add PATH glossary` adds the file again."
 

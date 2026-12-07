@@ -22,7 +22,7 @@ from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.pdfs import make_pdf
-from tests.test_attach_whole_branch import text_of
+from tests.test_attach_server_edges import text_of
 from tests.test_cli_attach import chat_loop
 from tests.test_session_attach import chat_session, doc
 from tests.test_web import GET, command

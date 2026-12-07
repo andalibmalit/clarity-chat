@@ -14,7 +14,7 @@ from clarity_chat.export import export_log
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
-from tests.test_search_b4 import quiet
+from tests.test_search_try import quiet
 from tests.test_web import command
 from tests.test_web_search_c2 import make, root  # noqa: F401
 

@@ -5,7 +5,8 @@ the maintainer's planning records: a numbered entry ("decision 17", "State 10a")
 brackets ("(K1)"), a review stage ("the fix review") or run ("QA 3"), "the owner", or a path into
 the private notes folder. KEPT lists the lines that match a pattern but cite nothing: real paths,
 PDF encryption versions, and strings that a test or a user matches, which change only with that
-test. This file holds the patterns themselves, so it isn't read.
+test. This file holds the patterns themselves, so it isn't read. A file's name is held to the
+same patterns, with its underscores read as spaces and as hyphens.
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -53,7 +54,7 @@ KEPT = {
         '"control (v0.4.3 D4) and reaches it only through a scripted POST /command"',
         '"only `clarity document try` raises it (decision 17); the page has no such command"',
     },
-    "tests/test_close_batch_page.py": {
+    "tests/test_search_refusals_page.py": {
         '(root / "local/documents/notes/manifest.json").write_text("{garbage", encoding="utf-8")',
     },
     "tests/test_demo_record.py": {
@@ -148,3 +149,16 @@ def test_every_kept_line_is_still_there():
         if line not in {t.strip() for t in (REPO / path).read_text(encoding="utf-8").splitlines()}
     ]
     assert not gone, "KEPT lists lines that changed or went; take them out:\n" + "\n".join(gone)
+
+
+def test_no_file_is_named_for_a_plan_or_a_review():
+    out = subprocess.run(["git", "ls-files", *FOLDERS], cwd=REPO, capture_output=True, text=True)
+    found = []
+    for path in out.stdout.splitlines():
+        stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        if any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")):
+            found.append(path)
+    assert not found, (
+        "These files are named for a plan or a review stage. Name each for what it holds:\n"
+        + "\n".join(found)
+    )

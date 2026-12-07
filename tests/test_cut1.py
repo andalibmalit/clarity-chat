@@ -10,7 +10,7 @@ from clarity_chat import cli
 from clarity_chat.documents import library_add, library_documents, library_state
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import SearchRefused
-from tests.test_search_b4 import GLOSSARY, chat, quiet, root  # noqa: F401
+from tests.test_search_try import GLOSSARY, chat, quiet, root  # noqa: F401
 
 
 def exit_code(argv: list[str]) -> int:

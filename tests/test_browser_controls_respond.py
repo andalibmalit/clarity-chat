@@ -1,4 +1,4 @@
-"""Sent or said why. In each waiting state, every
+"""Every control responds: it sends, or it says why it can't. In each waiting state, every
 control on screen, and one level into whatever it opens (a menu, a popover, a panel, a
 dialog), either sends a command, opens something, or puts a reason on screen; none does
 nothing. A control that waits with `aria-disabled` passes when the reason it's described
@@ -37,10 +37,11 @@ READS = {"state", "history", "branches", "compare", "prompt", "probs", "settings
 READS |= {"chats"}
 
 # The controls a person can press now: in the open dialog if there is one, else the app.
-# `opened` keeps only those in something a press opens that weren't there before.
+# `opened` keeps only those in something a press opens that weren't there before. Each gets
+# `data-control`, its place in the list returned, so a later step can find it and press it.
 TAG = """(opened) => {
   const root = document.querySelector("dialog[open]") || document.getElementById("app");
-  for (const el of document.querySelectorAll("[data-e1]")) delete el.dataset.e1;
+  for (const el of document.querySelectorAll("[data-control]")) delete el.dataset.control;
   // What a press opens: a menu, a popover, the panel, the drawer, a dialog or Compare.
   const OPENS = "[role=menu], .pop, .listpop, #panel, #drawer, dialog[open], #compare";
   const out = [];
@@ -55,7 +56,7 @@ TAG = """(opened) => {
     if (el.getAttribute("aria-pressed") === "true" && el.closest(".seg")) continue;
     if (opened && el.dataset.before) continue;
     if (!opened) el.dataset.before = "1";
-    el.dataset.e1 = String(out.length);
+    el.dataset.control = String(out.length);
     out.push((el.getAttribute("aria-label") || el.textContent || el.id).trim().slice(0, 40));
   }
   return out;
@@ -75,7 +76,7 @@ SHOWN = """() => {
 
 # A control that waits (aria-disabled) and is described by a reason already on screen.
 SAYS_WHY = """(k) => {
-  const el = document.querySelector(`[data-e1="${k}"]`);
+  const el = document.querySelector(`[data-control="${k}"]`);
   if (!el || el.getAttribute("aria-disabled") !== "true") return false;
   const ids = (el.getAttribute("aria-describedby") || "").split(" ").filter(Boolean);
   return ids.some((id) => {
@@ -181,7 +182,7 @@ STATES = {
 
 # A control's own state as it shows it: chosen, pressed or open.
 OWN = """(k) => {
-  const el = document.querySelector(`[data-e1="${k}"]`);
+  const el = document.querySelector(`[data-control="${k}"]`);
   return el ? ["aria-checked", "aria-pressed", "aria-expanded"].map((a) => el.getAttribute(a)) : [];
 }"""
 
@@ -196,8 +197,8 @@ def press(page, k: int, sent: list, asked: list) -> bool:
     sent.clear()
     asked.clear()
     # In the middle of its scroller, as a person would bring it before pressing it.
-    page.locator(f'[data-e1="{k}"]').evaluate("el => el.scrollIntoView({block: 'center'})")
-    page.click(f'[data-e1="{k}"]', force=True)
+    page.locator(f'[data-control="{k}"]').evaluate("el => el.scrollIntoView({block: 'center'})")
+    page.click(f'[data-control="{k}"]', force=True)
     deadline = time.monotonic() + 2
     while time.monotonic() < deadline:
         page.wait_for_timeout(100)
@@ -264,7 +265,7 @@ def test_every_control_sends_or_says_why(clarity, page, state, monkeypatch):  # 
         for j, child in enumerate(inside):
             back()
             page.evaluate(TAG, False)
-            page.click(f'[data-e1="{k}"]', force=True)
+            page.click(f'[data-control="{k}"]', force=True)
             again = opened(page)
             assert again[j : j + 1] == [child], f"{state}: {name} opened {again}, not {inside}"
             if not press(page, j, sent, asked):

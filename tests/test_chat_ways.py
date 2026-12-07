@@ -12,7 +12,7 @@ from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import Commands
 from clarity_chat.session import SearchRefused, Session
 from tests.fakes import FakeBackend
-from tests.test_search_b4 import chat, quiet, root  # noqa: F401
+from tests.test_search_try import chat, quiet, root  # noqa: F401
 
 
 def terminal_of(act) -> str:
