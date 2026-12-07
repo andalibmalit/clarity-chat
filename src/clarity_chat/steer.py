@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from clarity_chat.commands import Commands, Emit
 
 SHIPPED_PAIR = ("gemma-4-e4b-official", "gemma-4-e4b")  # the maker's model, the target's
+OFFICIAL_TARGET = "gemma-4-e4b-official"  # one click's default target where its weights fit
 # A copy may differ from its target in these fields only.
 COPY_CHANGES = {"name", "path", "toml_text", "description", "steering", "settings", "raw_settings"}
 # A table's header, where the top level ends; not a line of a multi-line array. Each line
@@ -317,6 +318,11 @@ def memory_refusal_for(root: Path, profile: Profile) -> str | None:
     from clarity_chat.models import weight_size
 
     return memory_refusal(profile.model, weight_size(root, profile.model))
+
+
+def fits(root: Path, profile: Profile) -> bool:
+    """Whether `profile`'s weights pass the memory check, for one click's default target."""
+    return False
 
 
 def download_gb(root: Path, model: str) -> float | None:

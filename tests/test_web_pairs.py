@@ -21,6 +21,7 @@ from tests.fakes import FakeBackend
 from tests.test_maker_render import PAIRS, hf_root, profile
 from tests.test_pairs_command import LIST
 from tests.test_steer_command import DESCRIPTION, DRAFT
+from tests.test_transformers import GPU
 from tests.test_vector_make_command import project, scratch  # noqa: F401 - fixtures, by name
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET
 from tests.test_web import command as post
@@ -733,6 +734,87 @@ def test_a_maker_too_large_for_this_mac_says_steer_can_t_make_it(steer_page, mon
     line = ready(steer_part(raw_view(client).text))
     assert ">Made-up refusal.</p>" in line
     assert 'data-waits="Clarity can’t make this vector on this Mac."' in line
+
+
+@pytest.fixture
+def official(steer_page, monkeypatch):
+    """hf-chat on MPS stands in for Gemma's official weights, with torch installed and
+    Metal's made-up maximum. Its model's size is `sizes["tiny"]`, from no files."""
+    from clarity_chat import models, steer
+    from tests.test_steer_command import on_mps
+
+    client, root, _ = steer_page
+    on_mps(root, monkeypatch)
+    monkeypatch.setattr(steer, "OFFICIAL_TARGET", "hf-chat")
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    sizes = {"tiny": GPU}  # no larger than Metal's maximum: it fits
+    monkeypatch.setattr(models, "weight_size", lambda root, name: sizes.get(name))
+    return client, root, sizes
+
+
+def pressed(part: str) -> tuple[str, str]:
+    """The chosen drafter and target."""
+    drafter, target = re.findall(r'data-pick="([^"]+)" aria-pressed="true"', part)
+    return drafter, target
+
+
+def test_one_click_offers_the_official_weights_as_the_target_where_they_fit(official):
+    client, _, _ = official
+    part = steer_part(raw_view(client).text)
+    assert pressed(part) == ("chat", "hf-chat"), (
+        "the drafter's default changed, or the target's didn't"
+    )
+    line = "Makes local/pairs/{name}.toml, a vector on hf-chat, and the profile {name}-hf-chat."
+    assert f'data-line="{line}' in ready(part)
+
+
+def no_torch(root, monkeypatch, sizes):
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+
+    monkeypatch.setattr(steer, "torch_installed", lambda: False)
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: pytest.fail("torch imported"))
+
+
+def unknown_size(root, monkeypatch, sizes):
+    from clarity_chat.backends import transformers_hf
+
+    sizes.clear()  # a figure the check can't compare, so it makes no claim
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: pytest.fail("torch imported"))
+
+
+def no_metal(root, monkeypatch, sizes):
+    from clarity_chat.backends import transformers_hf
+
+    monkeypatch.setattr(transformers_hf, "metal_limit", lambda: None)
+
+
+def on_the_cpu(root, monkeypatch, sizes):
+    profile(root, extra="ctx_size = 256")  # device = "cpu": no memory check runs
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        lambda root, monkeypatch, sizes: sizes.update(tiny=GPU + 1),
+        no_torch,
+        unknown_size,
+        no_metal,
+        on_the_cpu,
+    ],
+    ids=["too-large", "no-torch", "unknown-size", "no-metal", "cpu"],
+)
+def test_where_the_official_weights_dont_fit_the_target_is_as_before(official, monkeypatch, why):
+    """Before, the target was gemma-4-e4b where it's listed, else the first: chat here."""
+    client, root, sizes = official
+    why(root, monkeypatch, sizes)
+    assert pressed(steer_part(raw_view(client).text)) == ("chat", "chat")
+
+
+def test_a_target_the_link_names_wins_over_the_official_weights(official):
+    client, _, _ = official
+    part = steer_part(raw_view(client, target="drafter").text)
+    assert pressed(part) == ("chat", "drafter")
 
 
 def test_a_draft_that_fails_the_check_offers_draft_again(steer_page):
