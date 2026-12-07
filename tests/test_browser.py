@@ -2229,3 +2229,44 @@ def test_a_long_picker_opens_inside_a_short_window(clarity, page):
     page.wait_for_selector("#picker-menu:not([hidden])")
     page.click("#picker-menu [data-model=tiny]")
     fits_above(page, "#picker-menu", ".pk-screen:not([hidden]) .pk-list")
+
+
+PICKER_PARTS = """menu => {
+  const screen = menu.querySelector(".pk-screen:not([hidden])");
+  const list = screen.querySelector(".pk-list");
+  return {
+    max: parseFloat(menu.style.maxHeight),
+    chrome: menu.offsetHeight - screen.clientHeight,
+    fixed: screen.scrollHeight - list.offsetHeight,
+    row: list.querySelector(".pk-p").offsetHeight,
+    shown: list.clientHeight,
+    top: menu.getBoundingClientRect().top,
+  };
+}"""
+
+
+def test_a_picker_too_short_for_its_head_still_shows_a_whole_row(clarity, page):
+    """A window just short enough that the screen's title, filter box and memory line fill
+    the picker: its list keeps room for a row, and the screen scrolls."""
+    _, redirect, _ = clarity
+    root = redirect.parent.parent
+    for n in range(14):
+        (root / "profiles" / f"plain{n:02}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    page.set_viewport_size({"width": 1280, "height": 420})
+    chat_on(page, redirect)
+    page.click("#picker-button")
+    page.click("#picker-menu [data-model=tiny]")
+    tall = page.eval_on_selector("#picker-menu", PICKER_PARTS)
+    # The room that leaves the list half a row, and the window height that gives it: the
+    # room moves one for one with the window's height.
+    room = tall["chrome"] + tall["fixed"] + tall["row"] // 2
+    assert room >= 120, f"{tall}: the head fits the picker's least height, so this tests nothing"
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 1280, "height": 420 - round(tall["max"] - room)})
+    page.click("#picker-button")
+    page.click("#picker-menu [data-model=tiny]")
+    short = page.eval_on_selector("#picker-menu", PICKER_PARTS)
+    assert short["max"] < tall["chrome"] + tall["fixed"] + tall["row"], (tall, short)
+    assert short["top"] >= 0, short
+    assert short["shown"] >= short["row"], f"the list shows {short['shown']} px of a row: {short}"
