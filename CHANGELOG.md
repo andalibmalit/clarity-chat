@@ -29,13 +29,13 @@ Two headings are Clarity's own, used when they apply:
 - The picker is two screens: models first, each with a line on why it's listed, its size and how many profiles it has (a model with one profile names it and each of its values, as `/profiles` does, and starts it), then that model's profiles by checkpoint, with each one's backend, weights, thinking setting and size. A model with more than 8 profiles has a filter box.
 - Within a checkpoint, `/profiles` and the picker list the shipped Transformers profiles, which run the official weights, before the llama.cpp ones. The picker never picks a profile for you. A new guide, Choose a model, says how to read the list.
 - Replay refuses a call whose `message_spans`, `prompt_text` or `bos` isn't one Clarity writes, or a chat-mode call with stop strings, as a hand-edited log can hold, before the model runs.
-- `clarity setup` installs torch, so the Transformers profiles work after the one command. It writes the launcher first, so a failed install leaves the chat working. If you installed an earlier version, run `clarity setup` again.
+- `clarity setup` installs torch, so the Transformers profiles work after the one command. It writes the launcher first, so a failed install leaves the chat working.
 - The install command and `clarity setup` no longer refuse a Mac with less than 16 GB of memory. Each model's memory is a recommendation; Clarity has been tested on a 32 GB Mac only. The reference gives each model's measured memory on each backend, and says where none was measured. The install command now needs 16 GB free in your home folder, up from 15 GB, since setup installs torch.
 - The warning for text in your message or an attachment that the tokenizer reads as one token says it reads each as "a single token", not as "control tokens", and so does the facts line under a reply ("text read as a single token"): Qwen3's `<think>` and `</think>` are single tokens, but not control tokens.
 - A command that needs a model that isn't fetched (a start, a resume, a restart, a replay, `clarity run`, one click) says "MODEL isn't on this computer yet.", then the file it looked for, if any, and the line that fetches it. It said "Model 'MODEL' is not fetched.", "PATH is missing." or "The model file PATH is missing." On the page a start shows this as a notice, not "PROFILE didn't start", and so does Start the model again. With `--json`, its error's type is `NotFetched`, a kind of `ConfigError`.
 
 ### Fixed
-- One click whose maker and its target or drafter are on a model that isn't fetched says so once, as the setup's fetch line. It also said the model wasn't on this computer, with the same line.
+- One click whose maker and its target or drafter are on a model that isn't fetched says so once, as the setup's fetch line. After the setup it also said the model wasn't fetched, with the same line.
 - A server that reported a model path Clarity couldn't read was left running until Clarity closed.
 - The Replies list, the Branches cards and Details' Show both now show a reply's control characters as ⟨U+202E⟩, as the thread does.
 - Details keeps What the model wrote, and What the model got, on the view you chose when the page redraws.
@@ -43,6 +43,9 @@ Two headings are Clarity's own, used when they apply:
 - On a narrow screen, such as a phone's, Appearance's theme names fit their cards: "High contrast" and "Notebook" ran past them.
 - Resume refuses a call whose `output_spans` don't cover its output IDs once each, in order, as a hand-edited log can hold. Such a log showed a reasoning count like -100,009 tokens.
 - `clarity verify` goes on to the next model when it can't read one model's lock entry, such as a hand-edited path in a home folder this computer doesn't have: that model fails, with the reason. It used to stop with one error, or a traceback, and check no later model.
+
+### Migration
+- If you installed an earlier version, run `clarity setup` again: it installs torch, which the Transformers profiles need.
 
 ### Output may change
 - A chat profile on a model you added whose tokenizer has `<think>` and `</think>` as single tokens that aren't marked special, or whose prompt ends inside an open `<think>` block, gets its replies split from this release on. Its call records gain `thinking_format` and `output_spans`, a reply's turn holds the answer alone, and its next prompt changes where its chat template used to carry the reasoning along. A text-mode profile is not split.
