@@ -449,6 +449,16 @@ def test_in_a_chat_the_picker_shows_the_chats_profile(frame):
     assert "aria-current" not in menu(frame)
 
 
+def test_in_a_chat_on_a_one_profile_model_its_row_names_the_profile_once(frame):
+    models = screen(menu(frame, current="gpt-oss-20b"), "pk-models")
+    button = find(r'<button [^>]*data-model="gpt-oss-20b"[^>]*>.*?</button>', models, 0)
+    text = html.unescape(re.sub(r"<[^>]+>", "", button)).removeprefix("gpt-oss-20b")
+    assert text == (
+        model(frame, "gpt-oss-20b")["why"]
+        + "In this chat: gpt-oss-20b MXFP4, as released · on NDIF, checked 2026-12-06 · 13.8 GB✓"
+    )
+
+
 def test_with_no_profiles_the_picker_says_where_they_come_from(frame):
     frame["profiles"], frame["families"] = [], []
     fragment = menu(frame)
