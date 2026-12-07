@@ -946,6 +946,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (!openMenu || !openMenu.menu.contains(event.target)) return;
+  // A click on the picker's text focuses the dialog itself (tabindex -1), so its keys work.
   if (openMenu.menu.id === "picker-menu") return void pickerKey(event);
   const items = itemsOf(openMenu.menu);
   const at = items.indexOf(event.target);
