@@ -30,7 +30,7 @@
 </div>
 {% endfor %}{% endfor %}{% if screens.broken %}<div class="pk-screen" id="pk-broken" data-label="Profiles that don't load" hidden>
 {% call head("Profiles that don't load", None) %}{% endcall %}<div class="pk-list">
-{% for b in screens.broken %}<button type="button" class="mi pk-p err" data-profile="{{ b.name }}" data-words="{{ b.name | lower }}"><span class="t"><span class="pk-desc">! {{ b.error }}</span><span class="pk-nm"><span class="pname">{{ b.name }}</span></span></span></button>
+{% for b in screens.broken %}<div class="pk-bad"><span class="pk-desc">! {{ b.error }}</span><span class="pname">{{ b.name }}</span></div>
 {% endfor %}</div>
 </div>
 {% endif %}</div>

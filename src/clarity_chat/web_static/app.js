@@ -694,13 +694,15 @@ function showScreen(menu, id) {
 
 function openScreen(menu, id) {
   // A model's profiles: focus on the chat's profile, else the first that's on this
-  // computer, else the first.
+  // computer, else the first; a screen with nothing to press (profiles that don't load)
+  // focuses its way back.
   showScreen(menu, id);
   const rows = itemsOf(menu);
   const target =
     rows.find((row) => row.getAttribute("aria-current") === "true") ||
     rows.find((row) => !row.classList.contains("nf")) ||
-    rows[0];
+    rows[0] ||
+    $(id).querySelector(".pk-back");
   if (target) target.focus();
 }
 

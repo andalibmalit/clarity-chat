@@ -95,8 +95,11 @@ def test_the_picker_lists_every_profile_once_under_its_model(server):
     add_profiles(session.root)
     profiles = command(client, "profiles").json()["result"]["profiles"]
     fragment = get_view(client, "picker")
-    # Every profile /profiles lists, once: a model with one profile starts it from the model list.
-    assert sorted(rows(fragment)) == sorted(p["name"] for p in profiles)
+    # Every profile /profiles lists, once: a model with one profile starts it from the model list,
+    # and a profile that doesn't load is its name and error, with nothing to press.
+    bad = re.findall(r'<div class="pk-bad">.*?<span class="pname">(.*?)</span></div>', fragment)
+    assert sorted(rows(fragment) + bad) == sorted(p["name"] for p in profiles)
+    assert bad == [p["name"] for p in profiles if p.get("error")]
     far = next(p for p in profiles if p["name"] == "far")
     assert far["model_name"] == "Other-Model-1B" and far["fetched"] is False
     # `other` has one profile, so its row on the model list starts it.

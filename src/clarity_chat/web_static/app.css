@@ -123,7 +123,10 @@ ol.thread:empty { display: none; }
 /* A profile leads with its description; its name line ends with the size and the mark,
    which never break apart. */
 .pk-desc { font-size: 13.5px; color: var(--ink); }
-.mi.err .pk-desc { color: var(--warn); overflow-wrap: anywhere; }
+/* A profile that doesn't load is text: a press could only say its error again. */
+.pk-bad { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; }
+.pk-bad .pk-desc { color: var(--warn); overflow-wrap: anywhere; }
+.pk-bad .pname { font-size: 11.5px; color: var(--muted); }
 .mi.nf .pk-desc, .mi.nf .stag { color: var(--muted); }
 .pk-nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
 .pk-p .pk-nm .pname { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
