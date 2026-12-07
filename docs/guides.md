@@ -6,7 +6,7 @@ Short recipes for common tasks. [Getting started](getting-started.md) covers ins
 
 Pick the model first, then the profile that runs it the way your experiment needs. On the page, open the picker under the message box; in a terminal chat, `/profiles` lists the same profiles in the same order.
 
-The picker's first screen lists the models: the shortlisted ones, each with a line on why it's listed, then your own, then the test model, SmolLM2 135M. Each says how many profiles it has and their size, or, with one profile, which one it starts. A model none of whose files is on this computer says so; its screen, or a press on its row, gives the `clarity fetch` lines.
+The picker's first screen lists the models: the shortlisted ones, each with a line on why it's listed, then your own, then the test model, SmolLM2 135M. Each says how many profiles it has and their size, or, with one profile, which one it starts and its values: its backend, weights, mode and thinking setting. A model none of whose files is on this computer says so; its screen, or a press on its row, gives the `clarity fetch` lines.
 
 Choose a model to see its profiles, under their checkpoints:
 - **Instruct** is tuned to follow instructions in a chat.

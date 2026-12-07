@@ -197,15 +197,17 @@ def test_a_model_with_one_profile_starts_it_from_screen_one(frame):
     assert text == (
         "gpt-oss-20b"
         + model(frame, "gpt-oss-20b")["why"]
-        + "Starts gpt-oss-20b MXFP4, as released · on NDIF, checked 2026-12-06 · 13.8 GB"
+        + "Starts gpt-oss-20b llama.cppMXFP4, as releasedchatthinks, always"
+        + " · on NDIF, checked 2026-12-06 · 13.8 GB"
     )
     assert "runs on" not in fragment
     assert 'id="pk-m4"' not in menu(frame)  # no screen 2 for it
 
 
-def test_a_one_profile_row_shows_its_weights_tag_as_screen_two_would(frame):
-    """A press on it starts the profile, so its row is the only place the format shows
-    before it starts. A row with a screen 2 leaves the tags to that screen."""
+def test_a_one_profile_row_shows_every_value_as_profiles_does(frame):
+    """A press on it starts the profile, so its row is the only place its values show
+    before it starts: each one /profiles prints, as a tag. A row with a profile list leaves
+    the tags to that list."""
     for row in frame["profiles"]:
         if row["name"] == "wren-chat":
             row["weights"] = "Q5_K_M, quantized"
@@ -213,11 +215,11 @@ def test_a_one_profile_row_shows_its_weights_tag_as_screen_two_would(frame):
     tags = {}
     for key in ("gpt-oss-20b", "wren-7b-chat", "olmo-3-7b"):
         button = find(rf'<button [^>]*data-model="{key}"[^>]*>.*?</button>', fragment)
-        tags[key] = re.findall(r'<span class="stag">([^<]*)</span>', button)
+        tags[key] = [html.unescape(t) for t in re.findall(r'<span class="stag">([^<]*)<', button)]
     assert tags == {
-        "gpt-oss-20b": ["MXFP4, as released"],
-        "wren-7b-chat": ["Q5_K_M, quantized"],
-        "olmo-3-7b": [],
+        "gpt-oss-20b": ["llama.cpp", "MXFP4, as released", "chat", "thinks, always"],
+        "wren-7b-chat": ["llama.cpp", "Q5_K_M, quantized", "chat", 'think_mode = "off"'],
+        "olmo-3-7b": [],  # a profile list, so no tags here
     }
 
 
@@ -460,7 +462,8 @@ def test_in_a_chat_on_a_one_profile_model_its_row_names_the_profile_once(frame):
     text = html.unescape(re.sub(r"<[^>]+>", "", button)).removeprefix("gpt-oss-20b")
     assert text == (
         model(frame, "gpt-oss-20b")["why"]
-        + "In this chat: gpt-oss-20b MXFP4, as released · on NDIF, checked 2026-12-06 · 13.8 GB✓"
+        + "In this chat: gpt-oss-20b llama.cppMXFP4, as releasedchatthinks, always"
+        + " · on NDIF, checked 2026-12-06 · 13.8 GB✓"
     )
 
 

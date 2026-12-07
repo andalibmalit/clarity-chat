@@ -290,7 +290,8 @@ def test_a_refused_start_shows_the_backends_sentence(clarity, page, fetched_root
     open_clarity(page, redirect)
     assert (
         page.text_content("[data-model=other] .cnt")
-        == "Starts far official weights, converted to bf16 · not on this computer yet"
+        == "Starts far llama.cppofficial weights, converted to bf16plain text"
+        " · not on this computer yet"
     )
     pick(page, "far", model="other")
     page.wait_for_selector("#notice [role=alert]")

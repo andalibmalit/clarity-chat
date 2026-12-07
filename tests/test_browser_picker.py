@@ -237,7 +237,8 @@ def test_a_model_that_isnt_fetched_says_so_and_a_press_says_how_to_fetch_it(clar
     open_clarity(page, redirect)
     assert models(page) == ["other", "tiny"]
     assert page.text_content("[data-model=other] .cnt") == (
-        "Starts far official weights, converted to bf16 · not on this computer yet"
+        "Starts far llama.cppofficial weights, converted to bf16plain text"
+        " · not on this computer yet"
     )
     page.click("[data-model=other]")
     page.wait_for_selector("#notice [role=alert]")
