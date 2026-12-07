@@ -59,26 +59,28 @@ def test_a_model_with_several_checkpoints_heads_each_and_tags_what_differs(frame
     def row(name: str, tags: str, model: str = "olmo-3-7b-instruct") -> str:
         return f"    {name} ({tags}) (not fetched: clarity fetch {model}): {about[name]}"
 
-    hf, gguf = "Transformers, official weights", "llama.cpp, official weights, converted to bf16"
+    hf, gguf = "Transformers · official weights", "llama.cpp · official weights, converted to bf16"
     assert section(text, OLMO, LLAMA) == [
         OLMO,
         "  Instruct: tuned to follow instructions in a chat",
-        row("1a-stock-transformers", f"{hf}, chat, 14.6 GB"),
-        row("1b-blank-transformers", f"{hf}, chat, 14.6 GB"),
-        row("4-raw-instruct-transformers", f"{hf}, plain text, 14.6 GB"),
-        row("1a-stock", f"{gguf}, chat, 14.6 GB"),
-        row("1b-blank", f"{gguf}, chat, 14.6 GB"),
-        row("4-raw-instruct", f"{gguf}, plain text, 14.6 GB"),
+        row("1a-stock-transformers", f"{hf} · chat · 14.6 GB"),
+        row("1b-blank-transformers", f"{hf} · chat · 14.6 GB"),
+        row("4-raw-instruct-transformers", f"{hf} · plain text · 14.6 GB"),
+        row("1a-stock", f"{gguf} · chat · 14.6 GB"),
+        row("1b-blank", f"{gguf} · chat · 14.6 GB"),
+        row("4-raw-instruct", f"{gguf} · plain text · 14.6 GB"),
         "  Base: pretrained only, not tuned for chat: it continues text",
-        row("5-raw-base-transformers", f"{hf}, plain text, 14.6 GB", "olmo-3-7b-base"),
-        row("5-raw-base", f"{gguf}, plain text, 14.6 GB", "olmo-3-7b-base"),
+        row("5-raw-base-transformers", f"{hf} · plain text · 14.6 GB", "olmo-3-7b-base"),
+        row("5-raw-base", f"{gguf} · plain text · 14.6 GB", "olmo-3-7b-base"),
         "  Think: tuned to reason before it answers, every time",
-        row("olmo-3-7b-think", f"{hf}, chat, thinks, always, 14.6 GB", "olmo-3-7b-think"),
+        row("olmo-3-7b-think", f"{hf} · chat · thinks, always · 14.6 GB", "olmo-3-7b-think"),
         row(
-            "olmo-3-7b-think-llamacpp", f"{gguf}, chat, thinks, always, 14.6 GB", "olmo-3-7b-think"
+            "olmo-3-7b-think-llamacpp",
+            f"{gguf} · chat · thinks, always · 14.6 GB",
+            "olmo-3-7b-think",
         ),
         "  Yours",
-        row("short-answers", f"Instruct, steered, {hf}, chat, 14.6 GB"),
+        row("short-answers", f"Instruct · steered · {hf} · chat · 14.6 GB"),
     ]
 
 

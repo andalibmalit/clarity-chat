@@ -600,7 +600,7 @@ def model_section(
         if row["size_bytes"] is not None:
             mark = f", {mark_words(result)}" if marked(row["size_bytes"], result) else ""
             words.append(f"{gb(row['size_bytes'])} GB{mark}")
-        line = f"    {row['name']}" + (f" ({', '.join(words)})" if words else "")
+        line = f"    {row['name']}" + (f" ({' · '.join(words)})" if words else "")
         line += "" if row["fetched"] else f" (not fetched: clarity fetch {row['model']})"
         lines.append(line + (f": {row['description']}" if row["description"] else ""))
     return lines
