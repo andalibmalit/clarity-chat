@@ -252,6 +252,45 @@ def test_state_6_on_transformers_through_clarity_replay(
     assert replays(log)[-1].get("model_used") == "aaa"
 
 
+def test_a_transformers_replay_with_a_torch_that_won_t_import_says_how_to_reinstall_it(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
+    """A replay starts its backend without a new chat's memory check, so the start itself
+    says it, and the command stops with exit 1 rather than a traceback."""
+    from clarity_chat import steer
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from tests.test_transformers import REINSTALL_LINE, torch_import_raises
+
+    root, log, call_id = logged
+    as_transformers(log)
+    path = root / "local" / "models.lock"
+    lock = json.loads(path.read_text(encoding="utf-8"))
+    (root / "source").mkdir()
+    (root / "source" / "config.json").write_text("{}", encoding="utf-8")
+    lock["models"]["tiny"]["source_dir"] = "source"
+    path.write_text(json.dumps(lock), encoding="utf-8")
+    monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    torch_import_raises(monkeypatch, OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up"))
+    backend = TransformersBackend("cpu", 512)
+
+    def session(root, logs_dir, on_server=None):
+        return Session(
+            root, backend=backend, logs_dir=logs_dir, tokenizer_loader=lambda r, v: tiny_tokenizer
+        )
+
+    monkeypatch.setattr(cli, "Session", session)
+    try:
+        status = cli.main(["--root", str(root), "replay", str(log), call_id])
+    except OSError as e:
+        status = repr(e)
+    said = (
+        "Clarity couldn't import torch (dlopen(libtorch_cpu.dylib, 0x0006): made-up). "
+        f"{REINSTALL_LINE}"
+    )
+    err = capsys.readouterr().err
+    assert (status, said in err) == (1, True), err
+
+
 def test_in_a_conversation_the_conversations_model_is_used(logged, tiny_tokenizer):
     """Resumed after the entry's file changed, while another entry has the call's
     old file, /replay still runs on the conversation's model and lists the file."""

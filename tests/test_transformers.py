@@ -392,6 +392,70 @@ def dlopen_failed():
     raise OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason")
 
 
+def torch_import_raises(monkeypatch, error: Exception) -> None:
+    """`import torch` raises `error`, as a broken or missing install's does."""
+    import builtins
+
+    real = builtins.__import__
+
+    def importing(name, *args, **kwargs):
+        if name == "torch" or name.startswith("torch."):
+            raise error
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", importing)
+
+
+REINSTALL_LINE = (
+    "To reinstall it, quit Clarity and run this in Clarity's folder, then start Clarity again: "
+    "uv sync --locked --inexact --no-dev --extra hf --reinstall-package torch"
+)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda", "mps"])
+@pytest.mark.parametrize(
+    ("installed", "error", "said"),
+    [
+        (
+            True,
+            OSError("dlopen(libtorch_cpu.dylib, 0x0006): made-up reason"),
+            "Clarity couldn't import torch (dlopen(libtorch_cpu.dylib, 0x0006): made-up "
+            f"reason). {REINSTALL_LINE}",
+        ),
+        (
+            True,
+            ImportError("No module named 'torch._C'"),
+            f"Clarity couldn't import torch (No module named 'torch._C'). {REINSTALL_LINE}",
+        ),
+        (
+            False,
+            ImportError("No module named 'torch'"),
+            "The Transformers backend needs torch. To install it, run this in Clarity's "
+            "folder: uv sync --locked --inexact --no-dev --extra hf",
+        ),
+    ],
+    ids=["broken-dlopen", "broken-import", "missing"],
+)
+def test_a_start_says_how_to_install_or_reinstall_a_torch_that_won_t_import(
+    monkeypatch, tmp_path, device, installed, error, said
+):
+    """Every start passes here, a replay's and a resume's too, on any device. A torch that's
+    found but won't import needs a reinstall: a plain sync leaves the broken files."""
+    from clarity_chat import steer
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    monkeypatch.setattr(steer, "torch_installed", lambda: installed)
+    torch_import_raises(monkeypatch, error)
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    try:
+        TransformersBackend(device, 512).start(model, tmp_path, 512)
+        found = "started"
+    except (ConfigError, ImportError, OSError) as e:
+        found = f"{type(e).__name__}: {e}"
+    assert found == f"ConfigError: {said}"
+
+
 def test_a_cpu_start_has_no_memory_check(monkeypatch, tmp_path):
     loads = weights_too_large(monkeypatch, tmp_path)
     from clarity_chat.backends.transformers_hf import TransformersBackend
