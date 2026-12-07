@@ -449,6 +449,35 @@ def test_a_slow_read_that_finds_the_picker_waiting_shuts_it_with_focus_on_its_bu
     assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
 
 
+def test_a_redraw_while_the_picker_waits_leaves_it_bound_to_the_button_on_the_page(
+    clarity,  # noqa: F811
+    page,
+):
+    """A redraw replaces the picker's button and dialog. One that lands while an open waits
+    for its slow read leaves the open on the new pair: at 300 ms the picker shows busy, its
+    button says it's expanded, and Escape gives the focus back to that button."""
+    held = held_in_a_chat(clarity, page)
+    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + datetime.timedelta(seconds=5))
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    page.evaluate("document.getElementById('picker-button').dataset.old = 'yes'")
+    page.evaluate("() => { clarity.refresh(); }")  # not awaited: its read is held too
+    assert until(page, lambda: len(held) == 2)
+    held[1].continue_()
+    assert until(page, lambda: page.get_attribute("#picker-button", "data-old") is None)
+    page.clock.run_for(350)
+    assert page.get_attribute("#picker-button", "aria-expanded") == "true"
+    assert page.is_visible("#picker-menu") and busy(page) and focused(page) == "picker-menu"
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+    page.clock.resume()
+    held[0].continue_()
+    page.wait_for_timeout(500)  # shows nothing happens: the late read doesn't reopen it
+    assert page.is_hidden("#picker-menu") and focused(page) == "picker-button"
+
+
 def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page):  # noqa: F811
     """On the page's own clock: 250 ms into a held read the picker is still shut and says
     nothing; at 350 ms it is open, busy, saying "Reading the profiles…"."""
