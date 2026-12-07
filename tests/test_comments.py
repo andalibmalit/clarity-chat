@@ -34,14 +34,16 @@ PATTERNS = [
     r"\bQA [0-9]+\b|\(run[0-9]+\)",
 ]
 LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
-# One word of a file name, between underscores, or two joined ("fix_42"): a plan's or a
-# review's word and its number ("ruling43", "cut45", "qa3"); a letter and a number ("b2"), but
-# not a release ("v045"), a quantization ("q8"), a float width ("f32") or a norm ("l2"), and not
+# A plan's or a review's word and its number ("ruling43", "cut45", "qa3").
+STAGE = r"(decision|state|finding|item|must|should|could|mutation|question|rule|ruling|cut|batch|fix|check|checkpoint|part|round|stage|qa|run|line|deletion)s?[0-9]+[a-z]?"
+# One word of a file name, between underscores: a stage; a letter and a number ("b2"), but not a
+# release ("v045"), a quantization ("q8"), a float width ("f32") or a norm ("l2"), and not
 # Gemma's size ("e4b"); a review; or what a mutation run left ("survivors").
 SHORT_CODE = re.compile(
-    r"(decision|state|finding|item|must|should|could|mutation|question|rule|ruling|cut|batch|fix|check|checkpoint|part|round|stage|qa|run|line|deletion)s?[0-9]+[a-z]?"
-    r"|(?!v[0-9]|q[0-9]|f(16|32|64)$|l[12]$)[a-z][0-9]+|reviews?|survivors"
+    STAGE + r"|(?!v[0-9]|q[0-9]|f(16|32|64)$|l[12]$)[a-z][0-9]+|reviews?|survivors"
 )
+# Two words joined ("fix_42") count only as a stage: "top_k_1" names a sampler's value.
+JOINED_STAGE = re.compile(STAGE)
 # Real names that look like a letter-and-number code, each a word of a file name Clarity has or
 # is likely to have.
 NAMES = {
@@ -171,8 +173,10 @@ def named_for_a_stage(path: str) -> bool:
     stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     words = stem.split("_")
     pairs = [first + second for first, second in itertools.pairwise(words)]
-    return any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-")) or any(
-        SHORT_CODE.fullmatch(word) and word not in NAMES for word in words + pairs
+    return (
+        any(LABEL.search(stem.replace("_", gap)) for gap in (" ", "-"))
+        or any(SHORT_CODE.fullmatch(word) and word not in NAMES for word in words)
+        or any(JOINED_STAGE.fullmatch(pair) for pair in pairs)
     )
 
 
