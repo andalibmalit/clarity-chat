@@ -666,6 +666,25 @@ def test_verify_reports_a_hand_edited_source_dir_for_that_model_alone(root):
     )
 
 
+def test_clarity_verify_reports_a_hand_edited_gguf_path_and_checks_the_next_model(root, capsys):
+    """A model's lock entry that can't be read is that model's failure: every later model
+    is still checked."""
+    from clarity_chat import cli
+
+    entry = converted(root)
+    edited = CONVERT_MODEL.replace("[embedder]", "[aaa-edited]")  # first in sorted order
+    with (root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(edited)
+    gguf = {**entry["gguf"], "path": "~no-such-user-here/x.gguf"}
+    models.write_lock_entry(root, "aaa-edited", {**entry, "name": "aaa-edited", "gguf": gguf})
+    assert cli.main(["--root", str(root), "verify"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "FAIL  aaa-edited: ~no-such-user-here/x.gguf is in a home folder this computer "
+        "doesn't have.",
+        f"ok    embedder: sha256 matches ({sha256(GGUF_BYTES)[:16]}…)",
+    ]
+
+
 def test_verify_takes_the_weight_files_hashes_from_the_shipped_lock_at_the_same_revision(root):
     converted(root, shipped={"weight_files": listed()}, weight_files=listed(hashes=False))
     (root / "snapshot" / SHARD_1).write_bytes(b"54321")
