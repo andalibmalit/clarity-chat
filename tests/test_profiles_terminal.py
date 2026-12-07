@@ -89,13 +89,13 @@ def test_values_every_profile_of_a_model_has_are_said_once(frame):
     assert lines[:4] == [
         "Gemma 4 E4B: The starter model. Has a thinking switch.",
         "  All of these: Instruct · chat",
-        "    gemma-4-e4b-official (Transformers, official weights, thinking off, 16.0 GB) "
+        "    gemma-4-e4b-official (Transformers · official weights · thinking off · 16.0 GB) "
         f"(not fetched: clarity fetch gemma-4-e4b-official): {about['gemma-4-e4b-official']}",
-        "    gemma-4-e4b-official-think (Transformers, official weights, thinking on, 16.0 GB) "
+        "    gemma-4-e4b-official-think (Transformers · official weights · thinking on · 16.0 GB) "
         f"(not fetched: clarity fetch gemma-4-e4b-official): {about['gemma-4-e4b-official-think']}",
     ]
     assert lines[5].startswith(
-        "    gemma-4-e4b-think (llama.cpp, Q4_0, quantized, thinking on, 4.6 GB)"
+        "    gemma-4-e4b-think (llama.cpp · Q4_0, quantized · thinking on · 4.6 GB)"
     )
     assert BF16 in text.splitlines()
     assert "Its weights differ from the official release." not in text  # the tag says it
@@ -108,7 +108,7 @@ def test_a_model_with_one_profile_tags_everything_and_shares_nothing(frame):
     assert model in lines
     start = lines.index(model)
     assert lines[start + 1] == (
-        "    gpt-oss-20b (llama.cpp, MXFP4, as released, chat, thinks, always, 13.8 GB) "
+        "    gpt-oss-20b (llama.cpp · MXFP4, as released · chat · thinks, always · 13.8 GB) "
         f"(not fetched: clarity fetch gpt-oss-20b): {about['gpt-oss-20b']}"
     )
 
@@ -122,13 +122,13 @@ def test_your_models_the_test_model_and_broken_profiles_come_last(frame):
     assert lines[start:] == [
         "Your models",
         "wren-7b-chat",
-        '    wren-chat (llama.cpp, wren-7b-chat.Q5_K_M.gguf, chat, think_mode = "off") '
+        '    wren-chat (llama.cpp · wren-7b-chat.Q5_K_M.gguf · chat · think_mode = "off") '
         f"(not fetched: clarity fetch wren-7b-chat): {about['wren-chat']}",
         "Test model",
         "SmolLM2 135M: The test model: tiny and fast, and its replies are rough.",
         BF16,
-        f"    smol-chat (chat, 0.3 GB) {SMOL}: {about['smol-chat']}",
-        f"    smol-text (plain text, 0.3 GB) {SMOL}: {about['smol-text']}",
+        f"    smol-chat (chat · 0.3 GB) {SMOL}: {about['smol-chat']}",
+        f"    smol-text (plain text · 0.3 GB) {SMOL}: {about['smol-text']}",
         "Profiles that don't load",
         f"    old-draft: {broken['error']}",
         f"This computer: 32 GB of memory (34.4 GB as the sizes above count it). {CAVEAT}",
@@ -157,8 +157,8 @@ def test_a_row_larger_than_this_computer_s_memory_is_marked_and_one_just_under_i
     for name, thinking in (("qwen3-8b-llamacpp", "off"), ("qwen3-8b-think-llamacpp", "on")):
         line = next(line for line in lines if line.startswith(f"    {name} ("))
         assert line.startswith(
-            f"    {name} (llama.cpp, official weights, converted to bf16, chat, "
-            f"thinking {thinking}, 16.4 GB{MARK}) (not fetched: clarity fetch qwen3-8b): "
+            f"    {name} (llama.cpp · official weights, converted to bf16 · chat · "
+            f"thinking {thinking} · 16.4 GB{MARK}) (not fetched: clarity fetch qwen3-8b): "
         )
 
 
