@@ -64,7 +64,7 @@ def repo(tmp_path: Path) -> Path:
     models with tiny weights files."""
     fake = tmp_path / "repo"
     (fake / "profiles").mkdir(parents=True)
-    for name in ("defaults.toml", "server.toml", "models.toml"):
+    for name in ("defaults.toml", "server.toml", "models.toml", "shortlist.toml"):
         shutil.copy(REPO / name, fake / name)
     for name in ("smol-chat", "smol-text", "1a-stock"):
         shutil.copy(REPO / "profiles" / f"{name}.toml", fake / "profiles" / f"{name}.toml")
@@ -120,6 +120,27 @@ def test_the_root_holds_only_smollm2_bge_m3_and_the_profiles(root, repo):
     assert not (root / "models" / "olmo-3-7b-instruct").exists()
     server = tomllib.loads((root / "server.toml").read_text(encoding="utf-8"))
     assert server["llama_cpp_dir"] == (repo / "vendor" / "llama.cpp").as_posix()
+
+
+def families(root: Path) -> object:
+    """Each profile the root lists with its family, or what listing them raised: a root
+    whose shortlist.toml is missing, or names a model its models.toml lacks, lists none."""
+    from clarity_chat.models import list_profiles
+
+    try:
+        rows = list_profiles(root)
+    except Exception as e:
+        return e
+    return sorted((row["name"], row.get("error") or row["family"]) for row in rows)
+
+
+def test_the_root_lists_its_profiles_with_smollm2_as_the_test_model(root):
+    assert families(root) == [
+        ("smol-chat", "smollm2-135m"),
+        ("smol-chat-hf", "smollm2-135m"),
+        ("smol-steer-hf", "smollm2-135m"),
+        ("smol-text", "smollm2-135m"),
+    ]
 
 
 def test_each_run_rewrites_what_an_agent_could_have_changed(root, repo):
@@ -258,6 +279,20 @@ def test_fetched_gemma_and_gpt_oss_are_read_from_the_cache_with_their_profiles(c
         ["gemma-4-e4b-think.toml", "gemma-4-e4b.toml", "gpt-oss-20b.toml"],
         [BGE, SMOL],
     )
+
+
+def test_fetched_gemma_and_gpt_oss_are_listed_under_their_shortlisted_models(cached, repo):
+    """The root's shortlist keeps the entries its models.toml has: Gemma's official weights
+    aren't there, so its model lists the Q4_0 file's profiles alone."""
+    scratch = repo / "fresh"
+    qa.prepare_root(scratch, repo, init=False)
+    got = families(scratch)
+    assert isinstance(got, list), got
+    assert [row for row in got if not row[0].startswith("smol-")] == [
+        ("gemma-4-e4b", "gemma-4-e4b"),
+        ("gemma-4-e4b-think", "gemma-4-e4b"),
+        ("gpt-oss-20b", "gpt-oss-20b"),
+    ]
 
 
 def test_a_fetched_gpt_oss_alone_brings_only_its_own_profile(cached, repo):
