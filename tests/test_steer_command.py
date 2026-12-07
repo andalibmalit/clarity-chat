@@ -312,7 +312,8 @@ def test_a_maker_whose_model_has_no_lock_entry_lists_its_fetch_in_the_setup(
     steering, chat_tokenizer
 ):
     """A maker on a model never fetched here, such as one of your own: the click lists the
-    setup with that model's fetch line, as for a maker whose weights are gone."""
+    setup with that model's fetch line, as for a maker whose weights are gone. The target on
+    the same model isn't said again: the setup's fetch brings it."""
     c, server = chain(steering, chat_tokenizer, "Hello.")
     try:
         c.run("profile", "chat", quiet)
@@ -323,7 +324,7 @@ def test_a_maker_whose_model_has_no_lock_entry_lists_its_fetch_in_the_setup(
         said = refused(c, "brief drafter chat\nPlain.")
     finally:
         c.session.close()
-    assert said.splitlines()[:4] == [
+    assert said.splitlines() == [
         "Before the first click, this needs a one-time setup. Quit Clarity, then run in a "
         "terminal:",
         f"cd {shlex.quote(str(steering))}",
