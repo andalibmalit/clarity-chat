@@ -469,6 +469,28 @@ def test_the_picker_waits_300_ms_for_its_read_before_it_opens_busy(clarity, page
     assert focused(page) == "tiny"
 
 
+def test_a_second_press_while_the_picker_waits_starts_no_second_read(clarity, page):  # noqa: F811
+    """A press on the button while the picker waits for its read is the same open: one read,
+    and the picker opens once, filled, with focus on the chat's model. The page's clock is
+    paused, so the 300 ms wait can't pass while the read is held."""
+    held = held_in_a_chat(clarity, page)
+    start = datetime.datetime(2030, 1, 1, 9, 0, 0)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + datetime.timedelta(seconds=5))
+    page.click("#picker-button")
+    assert until(page, lambda: len(held) == 1)
+    page.click("#picker-button")  # again, while it waits
+    page.keyboard.press("ArrowDown")  # the button's own key opens it too
+    page.wait_for_timeout(500)  # shows nothing happens: no second read
+    assert len(held) == 1 and page.is_hidden("#picker-menu")
+    held[0].continue_()
+    assert until(page, lambda: page.is_visible("#picker-menu"))
+    assert not busy(page) and page.evaluate(SAID) == [] and focused(page) == "tiny"
+    page.clock.resume()
+    page.wait_for_timeout(500)  # the 300 ms wait, had it been left running, would show now
+    assert len(held) == 1 and page.is_visible("#picker-menu") and focused(page) == "tiny"
+
+
 def test_a_slow_read_is_said_once_and_keys_pressed_meanwhile_count(clarity, page):  # noqa: F811
     """A read past 300 ms says "Reading the profiles…" in the status line, once; the filled
     list says nothing more. Focus goes to the chat's model when the list arrives, unless a key
