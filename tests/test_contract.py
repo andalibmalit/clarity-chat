@@ -48,10 +48,13 @@ def test_the_real_backends_differ_only_where_written_down(scenario):
 def test_a_record_s_shape_is_the_same_whether_its_profile_takes_the_recommended_settings():
     """Two live tiers write the same key from different profiles: one with
     use_recommended, which logs `recommended` as a table, and one without, which logs
-    null. Their shapes must agree, or each tier rewrites the other's."""
+    null. Their shapes must agree, or each tier rewrites the other's. Any other type still
+    shows as itself, so it fails the shape."""
     plain = {"flags": [], "output_text": "A.", "output_ids": [1], "recommended": None}
     taken = {**plain, "recommended": {"temperature": 0.6}}
     assert contract.shape(taken, ["A."], [1]) == contract.shape(plain, ["A."], [1])
+    listed = contract.shape({**plain, "recommended": []}, ["A."], [1])
+    assert listed["fields"]["recommended"] == "list"  # any other type still shows as itself
 
 
 def test_the_fake_backend_writes_a_gpt_oss_reply_s_record_shape(fetched_root, harmony_tokenizer):
