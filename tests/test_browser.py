@@ -1476,6 +1476,32 @@ def test_export_shows_the_sheet_and_downloads_the_file(clarity, page):
     assert not page.evaluate("document.getElementById('export-sheet').open")
 
 
+def test_a_restart_whose_model_file_is_gone_says_how_to_fetch_it(clarity, page):
+    """Nothing failed: the model isn't on this computer any more. Start the model again says
+    so as a notice with the fetch line, as a start does, not as a start that failed."""
+    from clarity_chat.profiles import NotFetched, fetch_hint
+
+    _, redirect, backend = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    backend.stopped = True
+    say(page, "Again")
+    page.wait_for_selector("#thread [data-action=restart]")
+    gone = Path("models") / "tiny" / "tiny-bf16.gguf"
+
+    def refused(*args):
+        raise NotFetched("tiny", gone)
+
+    backend.start = refused
+    page.click("#thread [data-action=restart]")
+    page.wait_for_selector("#notice .status")
+    assert page.text_content("#notice [role=status]") == (
+        f"tiny isn't on this computer yet. {gone} is missing. {fetch_hint('tiny')}"
+    )
+    assert page.query_selector("#notice .problem") is None
+
+
 def test_a_refused_restart_shows_the_server_s_output(clarity, page):
     from clarity_chat.backends import BackendError
 

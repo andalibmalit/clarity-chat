@@ -309,7 +309,11 @@ def test_a_model_file_gone_at_start_says_so_plainly(root):
     # one fetch hint; `verify` would only report it missing.
     from clarity_chat.profiles import fetch_hint
 
-    assert str(caught) == f"The model file {missing} is missing. {fetch_hint('tiny')}"
+    assert str(caught) == (
+        f"tiny isn't on this computer yet. {missing} is missing. {fetch_hint('tiny')}"
+    )
+    # A NotFetched, so the page says it as a notice, not as a start that failed.
+    assert type(caught).__name__ == "NotFetched"
 
 
 def test_the_reply_is_in_reply_so_far_or_the_turns_at_every_moment(commands):
