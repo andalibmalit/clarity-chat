@@ -241,6 +241,18 @@ def test_a_model_with_nothing_fetched_is_greyed_and_says_so_once(frame):
     assert "isn&#39;t on this computer yet" in test_model
 
 
+def test_with_nothing_fetched_the_model_rows_leave_it_to_the_note(frame):
+    """The note above the list says no model is here; each row saying it again, greyed,
+    made eight lines of one fact and left no row to stand out."""
+    unfetch(frame)
+    models = screen(menu(frame), "pk-models")
+    assert 'id="picker-none"' in models
+    assert "not on this computer yet" not in models
+    assert re.findall(r'class="mi pk-model[^"]*"', models) == ['class="mi pk-model"'] * len(
+        models_of(frame)
+    )
+
+
 # --- a model's screen
 
 
