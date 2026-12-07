@@ -189,7 +189,7 @@ REFUSALS = {
     "the drafter not fetched": (
         "brief far chat\nPlain.",
         add_small,
-        f"Model 'small' is not fetched. {fetch_hint('small')}",
+        f"small isn't on this computer yet. {fetch_hint('small')}",
     ),
     "a target that can't be copied": (
         "brief drafter dotted\nPlain.",
@@ -303,7 +303,7 @@ def test_everything_missing_is_refused_at_once_with_the_roots_commands(
         "uv sync --locked --inexact --no-dev --extra hf",
         "uv run --locked --no-dev clarity fetch tiny",
         "Start Clarity again.",
-        f"Model 'small' is not fetched. {fetch_hint('small')}",
+        f"small isn't on this computer yet. {fetch_hint('small')}",
     ]
     assert listing(steering) == before and server.calls == []
 

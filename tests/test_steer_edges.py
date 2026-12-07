@@ -536,8 +536,8 @@ def test_a_target_not_fetched_is_in_the_list(steering, chat_tokenizer, monkeypat
     assert said[0].startswith("Before the first click, this needs a one-time setup")
     assert said[-2:] == [
         "Start Clarity again.",
-        f"{gguf} is missing. In a new terminal window, in Clarity's folder, run: uv run clarity "
-        "fetch tiny. Then try again.",
+        f"tiny isn't on this computer yet. {gguf} is missing. In a new terminal window, in "
+        "Clarity's folder, run: uv run clarity fetch tiny. Then try again.",
     ]
     assert server.calls == []
 

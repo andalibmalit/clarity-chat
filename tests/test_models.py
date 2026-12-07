@@ -593,7 +593,10 @@ def test_a_convert_route_start_checks_each_listed_weight_file_s_size(root):
     (folder / SHARD_1).unlink()
     with pytest.raises(ConfigError) as refused:
         models.source_weights(root, entry)
-    assert str(refused.value) == f"{folder / SHARD_1} is missing. {models.fetch_hint('embedder')}"
+    assert str(refused.value) == (
+        f"embedder isn't on this computer yet. {folder / SHARD_1} is missing. "
+        f"{models.fetch_hint('embedder')}"
+    )
 
 
 def test_a_convert_route_start_reads_the_shipped_list_at_the_same_revision(root):

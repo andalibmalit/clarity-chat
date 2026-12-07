@@ -278,7 +278,7 @@ def test_a_name_moved_to_your_file_reads_your_lock_only(mine):
     (mine / LOCAL_TOML).write_text(MODELS, encoding="utf-8")
     (mine / "models.toml").write_text("", encoding="utf-8")
     assert "tiny" in json.loads((mine / "models.lock").read_text(encoding="utf-8"))["models"]
-    with pytest.raises(ConfigError, match="is not fetched"):
+    with pytest.raises(ConfigError, match="^tiny isn't on this computer yet. "):
         lock_entry(mine, loaded(mine, "tiny"))
 
 

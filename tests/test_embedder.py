@@ -205,7 +205,7 @@ def test_the_flags_are_the_plan_s_table_and_nothing_else(m3_root, fake):
 def test_bge_m3_not_fetched_is_refused_before_any_process(root, fake):
     with (root / "models.toml").open("a", encoding="utf-8") as f:
         f.write(BGE_M3)
-    with pytest.raises(ConfigError, match="'bge-m3' is not fetched"):
+    with pytest.raises(ConfigError, match="^bge-m3 isn't on this computer yet. "):
         made(root).vector([0, 5, 2])
     assert fake.argv == []
 

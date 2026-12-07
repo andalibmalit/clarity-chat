@@ -434,7 +434,8 @@ def test_state_25_a_listed_file_gone_is_refused(official):
     with pytest.raises(ConfigError) as refused:
         source_weights(official.root, entry)
     message = str(refused.value)
-    assert message.startswith(f"{official.folder / 'sub' / 'extra.json'} is missing. ")
+    gone = official.folder / "sub" / "extra.json"
+    assert message.startswith(f"official isn't on this computer yet. {gone} is missing. ")
     assert "fetch official" in message
 
 

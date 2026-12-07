@@ -307,12 +307,13 @@ def test_in_a_conversation_the_conversations_model_is_used(logged, tiny_tokenize
 
 def test_a_name_there_but_not_fetched_says_fetch_it(logged, monkeypatch, tiny_tokenizer, capsys):
     """Only models.toml's names are searched, so a name there but unfetched gets the
-    usual "not fetched" refusal, not the pins."""
+    usual "isn't on this computer yet" refusal, not the pins."""
     root, log, call_id = logged
     models_toml(root, "tiny", "other")
     set_lock(root, other=OTHER_SHA)
     status, out, _ = replay(monkeypatch, tiny_tokenizer, root, log, call_id, capsys)
-    assert status == 1 and "is not fetched" in out.err and "Its pins" not in out.err
+    assert status == 1 and "tiny isn't on this computer yet." in out.err
+    assert "Its pins" not in out.err
 
 
 def test_the_refusal_lists_the_tokenizer_pins_with_their_own_values(
