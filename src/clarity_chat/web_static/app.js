@@ -812,10 +812,14 @@ let pickerRead = 0; // counts the picker's opens, so only the last one's read dr
 let pickerWaiting = false; // an open waits up to 300 ms for its read before it shows
 
 function pickerBusy(menu, busy) {
-  // While the picker's row is read, the rows drawn last can't be focused or pressed.
-  if (busy) menu.setAttribute("aria-busy", "true");
-  else menu.removeAttribute("aria-busy");
-  for (const screen of menu.querySelectorAll(".pk-screen")) screen.inert = busy;
+  // While the picker's row is read, the rows drawn last can't be focused or pressed. The
+  // screens are marked busy, not the dialog: a screen reader may hold back what changes inside
+  // a busy element, and the dialog holds the status line that says it's reading.
+  for (const screen of menu.querySelectorAll(".pk-screen")) {
+    screen.inert = busy;
+    if (busy) screen.setAttribute("aria-busy", "true");
+    else screen.removeAttribute("aria-busy");
+  }
   menu.querySelector(".pk-reading").textContent = busy ? "Reading the profiles…" : "";
 }
 
