@@ -322,8 +322,10 @@ def memory_refusal(name: str, size: int | None) -> str | None:
     """The refusal when `name`'s weight files, `size` bytes, are larger than Metal's
     recommended maximum; None when they fit, or when either figure isn't known. Other
     processes' memory isn't counted, the embedder's server included."""
+    if size is None:  # nothing to compare, so torch isn't imported for the limit
+        return None
     limit = metal_limit()
-    if size is None or limit is None or size <= limit:
+    if limit is None or size <= limit:
         return None
     return (
         f"{name}'s weights are {size / 1e9:.1f} GB, and Metal recommends at most "
