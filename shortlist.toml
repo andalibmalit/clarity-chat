@@ -75,8 +75,8 @@ why = "Base, and a post-trained model with a thinking switch."
 
 [[models.entries]]
 model = "qwen3-8b"
-checkpoint = "Instruct"
-line = "Tuned to follow instructions in a chat."
+checkpoint = "Post-trained"
+line = "Tuned for chat, with a thinking switch that's on by default."
 thinking = { key = "enable_thinking", default = true }
 ndif_checked = 2026-12-06
 

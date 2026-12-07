@@ -66,7 +66,7 @@ def test_each_qwen3_profile_writes_the_thinking_off_samplers(name, backend, mode
     if mode == "chat":
         assert profile.template_kwargs == {"enable_thinking": False}
     else:
-        assert "Instruct" in (profile.description or "")  # says whose samplers they are
+        assert "post-trained" in (profile.description or "")  # says whose samplers they are
     assert profile.raw_settings.get("samplers") == FIXED_ORDER
 
 

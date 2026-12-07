@@ -324,7 +324,7 @@ def test_the_fetch_notice_gives_a_line_per_checkpoint(frame):
         "Then try again."
     )
     assert qwen["lines"] == [
-        {"label": "Instruct", "line": "uv run clarity fetch qwen3-8b"},
+        {"label": "Post-trained", "line": "uv run clarity fetch qwen3-8b"},
         {"label": "Base", "line": "uv run clarity fetch qwen3-8b-base"},
     ]
     gemma = model(frame, "gemma-4-e4b")["notice"]

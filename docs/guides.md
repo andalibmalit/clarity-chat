@@ -12,6 +12,7 @@ Choose a model to see its profiles, under their checkpoints:
 - **Instruct** is tuned to follow instructions in a chat.
 - **Base** is pretrained only: it continues text, so its profiles run in text mode.
 - **Think** reasons before every answer.
+- **Post-trained** (Qwen3 8B) is tuned for chat, with a thinking switch that's on by default.
 
 A checkpoint that NDIF serves says so, with the date NDIF last listed it, since the same model there reads the same tokenizer files. Within a checkpoint, the Transformers profiles come first, then the llama.cpp ones. Your own profiles of the model follow all of them, under **Yours**. The line at the top says what every profile of the model shares; each row gives what sets it apart, such as its backend, its weights, text mode, thinking, or a steering vector.
 
