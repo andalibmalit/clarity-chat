@@ -801,6 +801,16 @@ function pickerKey(event) {
   }
 }
 
+function fitAbove(menu) {
+  // The picker and the Searching list open up from the message box, whose height varies, so
+  // each fits the room above it, however little; a screen too short for the picker's list
+  // then scrolls. A window resized while one is open moves the box, so it fits again.
+  if (!menu.matches(".pickmenu, .searchmenu")) return;
+  const room = menu.offsetParent.getBoundingClientRect().top - 8;
+  menu.style.maxHeight = `${Math.max(room, 0)}px`;
+}
+window.addEventListener("resize", () => openMenu && fitAbove(openMenu.menu));
+
 function showMenu(button, which = "first", focusRow = true) {
   // focusRow false: the menu takes the focus itself, as the picker does when a key was
   // pressed while it read its profiles, so the focus doesn't jump to a row.
@@ -808,11 +818,7 @@ function showMenu(button, which = "first", focusRow = true) {
   const menu = button && $(button.getAttribute("aria-controls"));
   if (!menu) return;
   menu.hidden = false;
-  if (menu.matches(".pickmenu, .searchmenu")) {
-    // It opens up from the message box, whose height varies, so it fits the room above.
-    const room = menu.offsetParent.getBoundingClientRect().top - 8;
-    menu.style.maxHeight = `${Math.max(room, 120)}px`;
-  }
+  fitAbove(menu);
   button.setAttribute("aria-expanded", "true");
   openMenu = { button, menu };
   if (menu.id === "picker-menu") pickerReset(menu);
