@@ -2514,6 +2514,8 @@ async def steer_top(
         first, _, description = running["args"].strip().partition("\n")
         name, *_, target = first.split() or ["", ""]
         # Before its first step, as the page drew it at the click: a two-word chain has no draft.
+        # /state gives only the command, its args and its step, so the args say which: /steer
+        # takes a drafter only as the middle of three words on the first line, as click() reads.
         drafts = len(first.split()) == 3
         at = [s for s, _ in STEER_STEPS].index(
             running.get("step") or ("draft" if drafts else "check")
