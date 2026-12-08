@@ -228,3 +228,43 @@ def test_a_strength_set_in_settings_closes_the_confirm(steered_chat, root, page)
     settled(page)
     assert page.is_hidden(CONFIRM)
     assert path.read_bytes() == before
+
+
+def test_reset_all_in_settings_closes_the_confirm(steered_chat, root, page):  # noqa: F811
+    """Settings, open beside Compare, resets every setting while the confirm shows 2.0: the
+    chat is back at the profile's 4.0, so the confirm closes, and nothing is written."""
+    redirect, _ = steered_chat
+    path = mine(root)
+    before = path.read_bytes()
+    compare_at_2(page, redirect)
+    page.click("#compare-back")
+    settled(page)
+    open_settings(page)
+    open_replies(page)
+    page.click(".listpop [data-action=compare]")
+    page.wait_for_selector("#compare:not([hidden]) .cmp-grid")
+    asks(page)
+    page.click("#panel [data-action=reset-all]")
+    page.wait_for_selector("#panel [data-action=reset-all]", state="detached", timeout=20_000)
+    settled(page)
+    assert page.is_hidden(CONFIRM), "the confirm stayed open after Reset all"
+    assert path.read_bytes() == before
+
+
+def test_save_when_the_file_already_says_the_chat_s_strength_says_so(steered_chat, root, page):  # noqa: F811
+    """The confirm shows 2.0, and the chat goes back to the profile's 4.0 by a command that
+    doesn't close it, as another tab's would: Save writes nothing, and says why."""
+    redirect, _ = steered_chat
+    path = mine(root)
+    before = path.read_bytes()
+    compare_at_2(page, redirect)
+    asks(page)
+    answer = page.evaluate("clarity.command('set', 'steering_scale')")
+    assert "result" in answer, answer
+    page.click("#keep-save")
+    until(page, lambda: page.locator("#compare .status").count(), what="Save's line")
+    settled(page)
+    assert page.text_content("#compare .status") == (
+        "local/profiles/mine.toml already says steering_scale = 4.0."
+    )
+    assert path.read_bytes() == before

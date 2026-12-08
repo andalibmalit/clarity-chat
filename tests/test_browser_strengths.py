@@ -22,6 +22,7 @@ import pytest
 
 from clarity_chat import commands
 from clarity_chat.backends import llama_cpp
+from clarity_chat.profiles import ConfigError
 from tests import fake_llama
 from tests.test_browser import (
     cancels,
@@ -426,6 +427,7 @@ def compare_open(page, redirect) -> None:
 
 
 SEED_STOP = "#cmp-seeds [data-action=stop-seed]"
+CUT_FIRST = "You stopped Add a seed at its first reply, which is cut short and stays in its row."
 
 
 def test_a_stop_whose_start_back_fails_says_both_in_the_thread(steered_chat, page, monkeypatch):  # noqa: F811
@@ -507,7 +509,7 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
         gate.set()
     until(page, lambda: page.locator("#compare .status").count(), what="the stop's line")
     settled(page)
-    assert page.text_content("#compare .status") == "You stopped Add a seed at its first reply."
+    assert page.text_content("#compare .status") == CUT_FIRST
     assert scales(seen) == ALL, "the sweep went on after the Stop"
     assert page.locator(SEED_STOP).count() == 0
     assert page.locator("#compare .card:has(.here) .cfoot").inner_text().startswith("reply 1 of"), (
@@ -578,7 +580,9 @@ def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monke
         what="Compare open with the stop's line",
     )
     settled(page)
-    assert page.text_content("#compare .status") == "You stopped Add a seed at its first reply."
+    # Only a cancel that lands mid-reply cuts it; later, the reply ended whole.
+    first = CUT_FIRST if at == "mid-reply" else "You stopped Add a seed at its first reply."
+    assert page.text_content("#compare .status") == first
     assert page.locator("#compare .status").count() == 1, page.inner_text("#compare")
     assert page.inner_text("#notice") == ""
     assert scales(seen) == ALL, "the sweep went on after the Stop"
@@ -819,3 +823,81 @@ def test_replies_after_try_strengths_say_which_is_being_written(steered_chat, pa
         gate.set()
     settled(page)
     assert scales(seen) == ALL, "replies at the chat's own strength started the model"
+
+
+def test_add_a_seed_s_stop_hides_while_its_sweep_goes_back(steered_chat, page):  # noqa: F811
+    """As the thread's Stop does: the start back at the chat's strength can't be stopped,
+    so the seed line's Stop isn't offered while it runs."""
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    gate, back = threading.Event(), threading.Event()
+
+    def during_start():
+        # The chat's, Try strengths' four, then Add a seed's 0.0, 2.0 and 6.0: this one goes back.
+        if len(seen["argv"]) == 9:
+            back.set()
+            gate.wait(30)
+
+    seen["during_start"] = during_start
+    try:
+        page.click("#cmp-seeds [data-action=add-seed]")
+        until(page, back.is_set, timeout=20, what="Add a seed's start back at 4.0")
+        until(page, lambda: page.is_hidden(SEED_STOP), what="the seed line's Stop hidden")
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector("#compare .seed >> nth=1", timeout=20_000)
+    settled(page)
+    assert scales(seen) == [*ALL, 0.0, 2.0, 6.0, 4.0]
+
+
+def test_a_refused_switch_back_keeps_add_a_seed_s_ending(steered_chat, page, monkeypatch):  # noqa: F811
+    """Add a seed stopped in its sweep, and the switch back to the reply the thread showed
+    is refused: Compare says both, the refusal and where Add a seed stopped."""
+    redirect, _ = steered_chat
+    compare_open(page, redirect)
+    real = commands.COMMANDS["switch"]
+
+    def refused(c, args, emit):
+        raise ConfigError("A made-up refusal.")
+
+    monkeypatch.setitem(commands.COMMANDS, "switch", dataclasses.replace(real, run=refused))
+    said = cancels(monkeypatch)
+    gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
+    try:
+        page.click("#cmp-seeds [data-action=add-seed]")
+        page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (3 of 4)')")
+        page.click(SEED_STOP)
+        until(page, lambda: said, what="the Stop's cancel")
+    finally:
+        gate.set()
+    until(page, lambda: page.locator("#compare .problem").count(), timeout=20, what="the refusal")
+    settled(page)
+    problems = page.locator("#compare .problem").all_inner_texts()
+    assert len(problems) == 1 and problems[0].endswith("A made-up refusal."), problems
+    assert page.locator("#compare .status").all_inner_texts() == [
+        "You stopped Add a seed at strength 2.0 (3 of 4)."
+    ]
+
+
+CUT = """() => {
+  // The open popover's bottom, against the grid's when the grid clips what overflows it.
+  const pop = document.querySelector("#compare .card .pop:not([hidden])").getBoundingClientRect();
+  const grid = document.querySelector("#compare .cmp-grid");
+  if (getComputedStyle(grid).overflowY === "visible") return "";
+  const bottom = grid.getBoundingClientRect().bottom;
+  const below = Math.round(pop.bottom - bottom);
+  if (below > 0) return `the popover runs ${below} px below the grid, which clips it`;
+  if (grid.scrollHeight > grid.clientHeight) return "the grid scrolls up and down to show it";
+  return "";
+}"""
+
+
+def test_a_last_row_card_s_bookmark_popover_isn_t_cut_by_the_grid(steered_chat, page):  # noqa: F811
+    """After Try strengths with one seed every card is on the grid's last row, so its
+    bookmark's popover hangs below the grid: the grid mustn't cut it off."""
+    redirect, _ = steered_chat
+    compare_open(page, redirect)
+    page.click("#compare .cmp-row:not(.cmp-heads) .card [data-action=marks] >> nth=-1")
+    page.wait_for_selector("#compare .card .pop:not([hidden])")
+    assert page.evaluate(CUT) == ""

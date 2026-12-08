@@ -218,6 +218,39 @@ def test_a_bad_value_or_a_setting_it_leaves_out_makes_nothing(root, tiny_tokeniz
     assert head(c) == start
 
 
+def test_a_strength_sweep_with_today_s_max_tokens_too_large_is_refused_before_anything(
+    root, tiny_tokenizer
+):
+    """max_tokens is 8192 in a context of 8,192 tokens: no reply fits at any strength, so a
+    strength sweep is refused with the call's own sentence before it sets or makes anything
+    (on llama.cpp, before the model starts)."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    c.run("set", "max_tokens 8192", quiet)
+    start, logged, calls = head(c), log_bytes(c), len(backend.calls)
+    refused = raised(lambda: c.run("sweep", "steering_scale", quiet))
+    assert isinstance(refused, ContextError), f"not refused as the call is: {refused!r}"
+    assert "with max_tokens 8192 it doesn't fit in the context of 8,192 tokens." in str(refused)
+    assert len(backend.calls) == calls, "a reply was made"
+    assert log_bytes(c) == logged, "something was logged"
+    assert head(c) == start
+
+
+def test_a_reply_one_token_short_of_the_context_fits(root, tiny_tokenizer):
+    """A call needs prompt + max_tokens < n_ctx: one token short fits, and at n_ctx the
+    sweep's check refuses it, as the call does."""
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    session, conversation = c.session, c.session.conversation
+    assert conversation is not None
+    user = conversation.turns[conversation.current_reply("regenerate").parent_id or ""]
+    room = backend.n_ctx - len(session.build_prompt(user).ids)
+    fits = raised(lambda: session.check_fit([room - 1]))
+    assert fits is None, f"refused one token short of the context: {fits!r}"
+    assert isinstance(raised(lambda: session.check_fit([room])), ContextError)
+
+
 @pytest.mark.parametrize("args", ["max_tokens 8 8192", "max_tokens 8192 8"])
 def test_a_max_tokens_that_doesn_t_fit_is_refused_before_anything_is_made(
     root, tiny_tokenizer, args

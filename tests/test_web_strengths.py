@@ -19,6 +19,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from clarity_chat import web
+from clarity_chat.commands import model_starts
 from tests.fakes import FakeBackend
 from tests.test_steering import steer_root, steered
 from tests.test_steering_chat import quiet, say, session_on
@@ -435,7 +436,10 @@ def test_rows_that_each_lack_a_strength_aren_t_called_one_seed_at_each(steered_w
     run(steered_web, "regen")
     fragment = compare(steered_web)
     assert fragment.count('<span class="seed" role="rowheader">') == 2
-    line = '<span class="sl" role="status">1 seed at each strength, 2 in all. Add a seed makes 5'
+    line = (
+        '<span class="sl" role="status">1 seed at each strength, 2 in all. Add a seed makes 10 '
+        "more replies: one at each strength, and 5 where a seed has none yet.</span>"
+    )
     assert line in fragment
 
 
@@ -514,6 +518,48 @@ def test_the_seed_line_says_what_add_a_seed_makes(steered_web):
         '<span class="sl" role="status">1 seed: one sample at each strength. Add a seed makes 4 '
         "more replies, one at each strength.</span>"
     ) in fragment
+
+
+@pytest.mark.parametrize(
+    ("before", "at", "makes", "gaps", "n", "starts"),
+    [
+        # Use 3.0, then Regenerate: seed 42 has none at 3.0, the new seed none at the others.
+        ([("set", "steering_scale 3.0"), ("regen", "")], "3.0", 10, 5, 6, 6),
+        # Add a seed stopped after 0.0: its seed has none at 2.0 and 6.0.
+        ([("regen", ""), ("sweep", "steering_scale 0.0")], "4.0", 6, 2, 4, 4),
+    ],
+)
+def test_add_a_seed_counts_the_gaps_its_sweep_fills(
+    steered_web, monkeypatch, before, at, makes, gaps, n, starts
+):
+    """Its sweep makes every seed that has no reply at a strength, not only the new one:
+    the line's replies and starts, and its place's "1 of n", count those too, and Add a
+    seed then makes just that."""
+    swept(steered_web)
+    for name, args in before:
+        run(steered_web, name, args)
+    real = web.result_of
+
+    async def on_llama_cpp(worker, name, args=""):
+        out = await real(worker, name, args)
+        return {**out, "backend": "llama.cpp"} if name == "settings" else out
+
+    monkeypatch.setattr(web, "result_of", on_llama_cpp)
+    fragment = compare(steered_web)
+    assert (
+        f"Add a seed makes {makes} more replies: one at each strength, and {gaps} where a seed "
+        f"has none yet; on llama.cpp, {starts} model starts.</span>"
+    ) in fragment
+    button = add_seed(fragment)
+    assert f'data-adding="Adding a seed: strength {at} (1 of {n})…"' in button, button
+    values = re.search(r'data-values="([^"]*)"', button)
+    assert values
+    # What Add a seed sends: /regen, then /sweep at the columns' strengths.
+    made = run(steered_web, "regen")
+    ran = run(steered_web, "sweep", f"steering_scale {values.group(1)}")
+    assert len(made["replies"]) + sum(len(v["replies"]) for v in ran["values"]) == makes
+    assert 1 + len(ran["values"]) == n
+    assert model_starts(float(at), [v["value"] for v in ran["values"]]) == starts
 
 
 def test_with_add_a_seed_waiting_the_seed_line_says_nothing_it_would_make(steered_web):

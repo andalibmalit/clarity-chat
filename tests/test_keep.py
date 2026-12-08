@@ -408,6 +408,31 @@ def test_a_new_chat_on_a_profile_whose_file_can_t_be_read_is_refused(
     assert c.session.conversation is not None
 
 
+@pytest.mark.parametrize("command", ["new", "profile"])
+@pytest.mark.parametrize(
+    ("change", "reason"), [("not-utf-8", "not UTF-8 text"), ("unreadable", "Permission denied")]
+)
+def test_a_new_chat_on_a_profile_file_that_can_t_be_read_is_refused(
+    root, tiny_tokenizer, command, change, reason
+):
+    """The profile's own file is re-saved with a Latin-1 line, or made unreadable: /new and
+    /profile refuse with a sentence, and the chat that was open stays."""
+    c, path = local_chat(root, tiny_tokenizer)
+    if change == "not-utf-8":
+        with path.open("ab") as file:
+            file.write("# A café.\n".encode("latin-1"))
+    else:
+        os.chmod(path, 0)
+    try:
+        args = "mine" if command == "profile" else ""
+        refused = raised(lambda: c.run(command, args, quiet, paths=True))
+    finally:
+        os.chmod(path, 0o644)
+    assert isinstance(refused, ConfigError), f"not refused with a sentence: {refused!r}"
+    assert str(refused).endswith(f"mine.toml can't be read ({reason})."), refused
+    assert c.session.conversation is not None
+
+
 def test_a_file_the_profile_reads_unchanged_is_written(root, tiny_tokenizer):
     steer_root(root)
     head = root / "local" / "profiles" / "head.txt"
