@@ -20,6 +20,7 @@ Two headings are Clarity's own, used when they apply:
 ### Changed
 - The pasted install command now moves an existing `~/Clarity` to its release, or refuses and says why, where it used to leave it as it was. When `~/Clarity` already holds Clarity, it skips the 16 GB disk check: setup's own check counts what is still to keep.
 - `clarity setup` leaves a checkout it made movable when Finder has left `.DS_Store` files in it, and refuses one whose `build/` holds a GGUF, which the move would delete.
+- filelock, which huggingface-hub and torch use, is now 4.3.0, for four security advisories: its ReadWriteLock could remove unrelated empty folders, and in some cases two processes could both hold a FileLock or SoftFileLock. Clarity's own lock doesn't use filelock.
 - Compare sorts its columns when they differ in one number, heads strength columns "Strength V", and gives each reply's token count.
 
 ### Fixed
