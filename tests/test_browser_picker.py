@@ -430,6 +430,32 @@ def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
     assert back[0], f"opened by Enter, tiny's back button isn't whole: {back}"
 
 
+def test_in_a_short_picker_the_chats_profile_further_down_opens_in_view(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    """A short screen opens at its top, but the row it focuses, the chat's own profile, is
+    scrolled into view when none of it would show there."""
+    for n in range(7):  # ten profiles on tiny
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    open_clarity(page, redirect)
+    page.click("[data-model=tiny]")
+    last = shown_rows(page, tiny_screen(page))[-1]
+    page.click(f"#{tiny_screen(page)} [data-profile={last}]")
+    page.wait_for_selector("#thread .intro")
+    page.set_viewport_size({"width": 390, "height": 364})
+    page.click("#picker-button")
+    picker_read(page)
+    page.click("[data-model=tiny]")
+    screen = f"#{tiny_screen(page)}"
+    assert "short" in (page.get_attribute("#picker-menu", "class") or "").split()
+    assert focused(page) == last
+    shown = page.eval_on_selector(f"{screen} [data-profile={last}]", SHOWN)
+    assert shown[0], f"the chat's profile, {last}, isn't whole: {shown}"
+
+
 def test_the_keys_work_after_a_click_on_the_pickers_text(clarity, page):  # noqa: F811
     """A click on text, not a row (to select it, say), leaves the keys working."""
     _, redirect, _ = clarity
