@@ -1,0 +1,139 @@
+"""Save V to the profile in a real browser, on llama.cpp: after Try strengths and Use 2.0,
+Compare's 2.0 column offers Save. It asks first, with the file's path, the line before and
+after and what the save changes; Cancel and Escape write nothing; Save writes that one line
+and says where at Compare's top; a refusal shows there too, and nothing is written.
+
+The real llama.cpp backend on the fake llama-server, as tests/test_browser_strengths.py runs
+it, on local/profiles/mine.toml: a copy of the profile `steered`, at ×4.0. The words drawn
+from data are tests/test_web_keep.py's; the write is tests/test_keep.py's. Made-up text
+only.
+
+Run with `uv run pytest -m browser`.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tests.test_browser import chat_on, focused, settled, until
+from tests.test_browser_steering import reply, steered_chat  # noqa: F401 (a fixture)
+from tests.test_browser_strengths import try_strengths
+
+pytestmark = pytest.mark.browser
+
+SAVE = "#compare .colh [data-action=save-strength]"
+CONFIRM = "#keep-confirm"
+
+
+def mine(root: Path) -> Path:
+    """local/profiles/mine.toml, a copy of `steered`."""
+    path = root / "local" / "profiles" / "mine.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(root / "profiles" / "steered.toml", path)
+    return path
+
+
+def line_number(path: Path) -> int:
+    lines = path.read_text(encoding="utf-8").split("\n")
+    return next(i for i, line in enumerate(lines, 1) if line.startswith("steering_scale"))
+
+
+def compare_at_2(page, redirect, where: str = "colh") -> None:
+    """A chat on mine, Try strengths, then Use 2.0 from Compare."""
+    chat_on(page, redirect, "mine")
+    reply(page)
+    try_strengths(page)
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    page.click(f"#compare .{where} [data-action=use-strength]:has-text('Use 2.0')")
+    page.wait_for_selector(f"#compare .{where}:has-text('This chat uses strength 2.0')")
+    settled(page)
+
+
+def asks(page, save: str = SAVE) -> None:
+    """Press Save and wait for its confirm."""
+    page.click(save)
+    until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
+
+
+def test_save_asks_first_and_cancel_writes_nothing(steered_chat, root, page):  # noqa: F811
+    redirect, _ = steered_chat
+    path = mine(root)
+    before = path.read_bytes()
+    compare_at_2(page, redirect)
+    assert page.text_content(SAVE) == "Save 2.0 to the profile…"
+    asks(page)
+    assert page.text_content(f"{CONFIRM} .kt") == "Save strength 2.0 to the profile?"
+    assert (
+        page.text_content(f"{CONFIRM} .kw")
+        == f"local/profiles/mine.toml, line {line_number(path)}:"
+    )
+    assert page.text_content(f"{CONFIRM} .kl") == "steering_scale = 4.0\nsteering_scale = 2.0"
+    assert focused(page) == "keep-cancel"  # the choice that changes nothing
+    page.click("#keep-cancel")
+    assert page.is_hidden(CONFIRM)
+    assert path.read_bytes() == before
+    assert page.evaluate("document.activeElement.dataset.action") == "save-strength"
+
+
+def test_save_writes_the_line_and_says_where_at_compare_s_top(steered_chat, root, page):  # noqa: F811
+    redirect, _ = steered_chat
+    path = mine(root)
+    before = path.read_text(encoding="utf-8")
+    compare_at_2(page, redirect)
+    asks(page)
+    page.click("#keep-save")
+    until(page, lambda: page.locator("#compare .status").count(), what="the saved line")
+    settled(page)
+    assert page.text_content("#compare .status") == "Saved to local/profiles/mine.toml."
+    assert path.read_text(encoding="utf-8") == before.replace(
+        "steering_scale = 4.0", "steering_scale = 2.0"
+    )
+    assert page.locator("#compare [data-action=save-strength]").count() == 0  # it says 2.0 now
+    assert page.is_visible("#compare .colh:has-text('This chat uses strength 2.0')")
+
+
+def test_a_refusal_shows_at_compare_s_top_and_writes_nothing(steered_chat, root, page):  # noqa: F811
+    redirect, _ = steered_chat
+    path = mine(root)
+    compare_at_2(page, redirect)
+    with path.open("a", encoding="utf-8") as file:
+        file.write("# changed by hand\n")
+    before = path.read_bytes()
+    page.click(SAVE)
+    until(page, lambda: page.locator("#compare .problem").count(), what="the refusal")
+    assert page.text_content("#compare .problem") == (
+        "! local/profiles/mine.toml has changed since this chat started, so Clarity wrote "
+        "nothing. Start a new chat on it, and keep the strength there."
+    )
+    assert page.is_hidden(CONFIRM)
+    assert path.read_bytes() == before
+
+
+def test_escape_in_the_confirm_closes_it_and_compare_stays(steered_chat, root, page):  # noqa: F811
+    redirect, _ = steered_chat
+    path = mine(root)
+    before = path.read_bytes()
+    compare_at_2(page, redirect)
+    asks(page)
+    page.keyboard.press("Escape")
+    assert page.is_hidden(CONFIRM)
+    assert page.is_visible("#compare")
+    assert path.read_bytes() == before
+
+
+def test_at_390_px_save_is_in_the_card_and_asks_first(steered_chat, root, page):  # noqa: F811
+    redirect, _ = steered_chat
+    path = mine(root)
+    page.set_viewport_size({"width": 390, "height": 800})
+    compare_at_2(page, redirect, where="cellh")
+    save = "#compare .cellh [data-action=save-strength]"
+    assert page.is_visible(save)
+    asks(page, save)
+    assert page.is_visible("#keep-save") and page.is_visible("#keep-cancel")
+    page.click("#keep-save")
+    page.wait_for_selector("#compare .status:has-text('Saved to local/profiles/mine.toml.')")
+    assert "steering_scale = 2.0" in path.read_text(encoding="utf-8")
