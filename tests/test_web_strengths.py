@@ -10,9 +10,11 @@ as Transformers does (a new strength starts nothing). The page's own flow, at 12
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import html
 import re
+import threading
 from typing import Any
 
 import pytest
@@ -20,9 +22,11 @@ from starlette.testclient import TestClient
 
 from clarity_chat import web
 from clarity_chat.commands import model_starts
+from tests.fake_llama import fake_llama, startup
 from tests.fakes import FakeBackend
 from tests.test_steering import steer_root, steered
 from tests.test_steering_chat import quiet, say, session_on
+from tests.test_steering_llama_cpp import model_like
 from tests.test_sweep import llama, sweep, transformers_chat  # noqa: F401 (a fixture)
 from tests.test_web import GET, ORIGIN, PORT, SECRET, command
 from tests.test_web_settings import TRANSFORMERS, row
@@ -617,3 +621,73 @@ def test_one_seed_at_four_strengths_is_still_the_same_seed():
         "Answers your last message again at strength 0.0, 0.75, 1.5 and 2.25 with the same "
         "seed, then opens Compare."
     )
+
+
+def test_the_picker_row_never_waits_behind_a_sweep_s_start(monkeypatch, root, tiny_tokenizer):
+    """The row is drawn on every redraw. Its Settings count reads /settings, which runs at
+    once during a reply but not once the sweep starts the model: a row whose read of /state
+    came first would wait for the whole start, holding one of the browser's few connections
+    to the server. Drawn then, it leaves the count out."""
+    steer_root(root)
+    model_like(root)
+    seen = fake_llama(monkeypatch, root, {"tiny": startup()}, tiny_tokenizer)
+    session = session_on(root, tiny_tokenizer)
+    steered(root, backend="llama.cpp")
+    in_reply, reply_gate = threading.Event(), threading.Event()
+    back, start_gate = threading.Event(), threading.Event()
+    at_profiles = threading.Event()
+    finals: list[Any] = []
+
+    def final(chunk: dict[str, Any]) -> None:
+        finals.append(chunk)
+        if len(finals) == 3:  # the sweep's last reply, before its start back at 4.0
+            in_reply.set()
+            reply_gate.wait(30)
+
+    def during_start() -> None:
+        if back.is_set() or not in_reply.is_set():
+            return
+        back.set()
+        start_gate.wait(30)
+
+    real_ask = web.Worker.ask
+
+    async def ask(self, name: str, args: str) -> dict[str, Any]:
+        answer = await real_ask(self, name, args)
+        if name == "profiles" and in_reply.is_set() and not at_profiles.is_set():
+            at_profiles.set()  # the row has read /state mid-reply; the start begins now
+            await asyncio.to_thread(back.wait, 30)
+        return answer
+
+    monkeypatch.setattr(web.Worker, "ask", ask)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        run(client, "profile", "steered")
+        run(client, "say", "Hi")
+        seen["final"], seen["during_start"] = final, during_start
+        answers: dict[str, Any] = {}
+
+        def ask_for(what: str, path: str, *body: str) -> threading.Thread:
+            send = (
+                (lambda: command(client, *body))
+                if body
+                else (lambda: client.get(path, headers=GET))
+            )
+            thread = threading.Thread(target=lambda: answers.update({what: send()}), daemon=True)
+            thread.start()
+            return thread
+
+        swept = ask_for("sweep", "", "sweep", "steering_scale 0.0 2.0 6.0")
+        try:
+            assert in_reply.wait(20), "the sweep's last reply never came"
+            row = ask_for("row", "/view/picker")
+            assert at_profiles.wait(10), "the row never read /profiles"
+            reply_gate.set()
+            assert back.wait(10), "the sweep never started back at 4.0"
+            row.join(5)
+            assert "row" in answers, "the row waited behind the sweep's start"
+            assert answers["row"].status_code == 200
+        finally:
+            reply_gate.set()
+            start_gate.set()
+            swept.join(20)
+        assert "result" in answers["sweep"].json()
