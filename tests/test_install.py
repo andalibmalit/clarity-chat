@@ -35,10 +35,10 @@ mkdir -p "$HOME/.local/bin"
 cp "{stub_uv}" "$HOME/.local/bin/uv"
 """
 SH_SETS = {"PWD", "SHLVL", "_", "OLDPWD"}  # what sh itself puts in a child's environment
-# git's whole environment: none of the user's git config, never a prompt, and no
-# repository above ~/Clarity
+# git's whole environment: none of the user's git config, never a prompt, no repository
+# above ~/Clarity, and no transport but the release URL's
 GIT_ENV = {"HOME", "PATH", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT",
-           "GIT_CEILING_DIRECTORIES"}  # fmt: skip
+           "GIT_CEILING_DIRECTORIES", "GIT_ALLOW_PROTOCOL"}  # fmt: skip
 # The variables that move the Hugging Face cache and uv's own, passed to uv
 CACHES = ("HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "XDG_CACHE_HOME")
 NEED_KB = 15_625_000  # 16 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks
@@ -59,9 +59,10 @@ class Bench:
                       "FREE_KB": str(500 * 10**6), "TOOLS": "1"}  # fmt: skip
         # What the git stub answers in ~/Clarity, read from files so that no test's name in
         # a path can match the stub's patterns: the tags at HEAD, a line each; `status
-        # --porcelain`'s lines; the branch HEAD is on; and the error a fetch or a checkout
-        # fails with (none: it works).
-        self.git = {"TAG": version(), "CHANGED": "", "BRANCH": "", "FETCH": "", "CHECKOUT": ""}
+        # --porcelain`'s lines; the branch HEAD is on; whether the clone is shallow; and the
+        # error a fetch or a checkout fails with (none: it works).
+        self.git = {"TAG": version(), "CHANGED": "", "BRANCH": "", "SHALLOW": "true",
+                    "FETCH": "", "CHECKOUT": ""}  # fmt: skip
         self.real_git = False  # the system's git, for the tests with a made-up GitHub
         self.sync_fails = False  # uv sync exits 2, as on a network error
         self.uv_on_path = True
@@ -119,7 +120,7 @@ class Bench:
                 'echo "git $*" >> "$LOG"\n'
                 "echo \"git-env $(env | cut -d= -f1 | sort | tr '\\n' ' ')\" >> \"$LOG\"\n"
                 'echo "git-config $GIT_CONFIG_NOSYSTEM $GIT_CONFIG_GLOBAL $GIT_TERMINAL_PROMPT'
-                ' $GIT_CEILING_DIRECTORIES" >> "$LOG"\n'
+                ' $GIT_CEILING_DIRECTORIES $GIT_ALLOW_PROTOCOL" >> "$LOG"\n'
                 "for last; do :; done\n"  # the clone's folder is its last argument
                 'case " $* " in *" clone "*) mkdir -p "$last"; : > "$last/defaults.toml";'
                 ' : > "$last/server.toml";'
@@ -127,6 +128,7 @@ class Bench:
                 ' *" tag --points-at "*) cat "$A/TAG";;'
                 ' *" status "*) cat "$A/CHANGED";;'
                 ' *" symbolic-ref "*) [ -s "$A/BRANCH" ] || exit 1; cat "$A/BRANCH";;'
+                ' *" rev-parse --is-shallow-repository "*) cat "$A/SHALLOW";;'
                 ' *" fetch "*) [ -s "$A/FETCH" ] || exit 0; cat "$A/FETCH" >&2; exit 128;;'
                 ' *" checkout "*) [ -s "$A/CHECKOUT" ] || exit 0; cat "$A/CHECKOUT" >&2;'
                 " exit 1;; esac\n",
@@ -160,7 +162,7 @@ class Bench:
         return text.replace("/dev/tty", str(terminal if tty else self.root / "no" / "tty"))
 
     def run(
-        self, text: str | None = None, tty: bool = True, shell: str = "sh"
+        self, text: str | None = None, tty: bool = True, shell: str = "sh", timeout: int = 60
     ) -> subprocess.CompletedProcess:
         """`… | sh`: the script on sh's stdin, as curl's pipe gives it. `shell` is another
         POSIX sh to pipe it into instead (dash, Ubuntu's sh)."""
@@ -172,7 +174,7 @@ class Bench:
         # checkout (nothing_outside checks).
         return subprocess.run(
             [shell], input=self.script(text, tty), env=env, capture_output=True, text=True,
-            timeout=60, check=False, cwd=self.root,
+            timeout=timeout, check=False, cwd=self.root,
         )  # fmt: skip
 
     def lines(self) -> list[str]:
@@ -260,8 +262,9 @@ def test_a_mac_installs_clarity_and_runs_setup_and_the_page_on_the_terminal(benc
     (git_env,) = bench.ran("git-env ")  # nothing of the user's git, and never a prompt
     assert set(git_env.split()[1:]) - SH_SETS == GIT_ENV, git_env
     # No system or global git config (a url.insteadOf there could send the clone elsewhere),
-    # no prompt, and no repository found above ~/Clarity (one in the home folder).
-    assert bench.ran("git-config ") == [f"git-config 1 /dev/null 0 {bench.home}"]
+    # no prompt, no repository found above ~/Clarity (one in the home folder), and only the
+    # release URL's transport.
+    assert bench.ran("git-config ") == [f"git-config 1 /dev/null 0 {bench.home} https"]
     uv = bench.ran("uv ")
     assert uv == [  # --inexact, so a hand install keeps its extras; no dev
         "uv sync --locked --inexact --no-dev --group setup",  # group, and the lock checked
@@ -491,12 +494,20 @@ def test_clarity_at_an_older_release_moves_to_this_one(bench):
         f" fetch --quiet --depth 1 {GITHUB} tag {version()}"
     ), fetch
     (checkout,) = [call for call in calls if " checkout " in call]
-    assert checkout.endswith(f" checkout --quiet --detach refs/tags/{version()}"), checkout
-    for call in fetch, checkout:  # no hook or file monitor the folder's own config names
-        assert "-c core.hooksPath=/dev/null -c core.fsmonitor=false " in call, call
+    # --no-overwrite-ignore: a file git ignores where the release tracks one stops it
+    assert checkout.endswith(
+        f" checkout --quiet --detach --no-overwrite-ignore refs/tags/{version()}"
+    ), checkout
+    for call in fetch, checkout:  # no hook, file monitor, credential helper or password
+        assert (  # program from the folder's own config
+            "-c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= "
+            "-c core.askPass= " in call
+        ), call
     assert calls.index(fetch) + 1 == calls.index(checkout) == len(calls) - 1
     for line in bench.ran("git-env "):
         assert set(line.split()[1:]) - SH_SETS == GIT_ENV, line
+    for line in bench.ran("git-config "):  # only the release URL's transport
+        assert line.endswith(" https"), line
     assert bench.ran("uv ") == [
         "uv sync --locked --inexact --no-dev --group setup",
         "uv run --locked --no-dev --group setup clarity setup",
@@ -658,6 +669,60 @@ def test_a_clarity_that_isn_t_running_is_moved(bench, left):
     done = bench.run()
     assert done.returncode == 0, done.stderr
     assert done.stdout.startswith(moving("v0.0.1", version())), done.stdout
+
+
+def test_a_lock_check_that_can_t_tell_is_refused(bench):
+    """Clarity's Python stops with neither 0 (not running) nor 3 (running): the install
+    can't tell, so it moves nothing."""
+    clarity = bench.home / "Clarity"
+    clarity_there(bench)
+    (clarity / ".venv" / "bin").mkdir(parents=True)
+    broken = clarity / ".venv" / "bin" / "python"
+    broken.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    broken.chmod(0o755)
+    (clarity / "local").mkdir()
+    (clarity / "local" / "clarity.lock").write_text("", encoding="utf-8")
+    bench.git["TAG"] = "v0.0.1"
+    done = bench.run()
+    refused(
+        done,
+        "The install couldn't tell if Clarity is running from ~/Clarity: its Python in "
+        "~/Clarity/.venv stopped with status 1. ~/Clarity is still at v0.0.1. Quit Clarity "
+        "if it's running. If it isn't, delete ~/Clarity/.venv, which the install makes again, "
+        "then paste the command again.",
+    )
+    untouched(bench)
+
+
+def test_a_clone_with_its_history_is_fetched_without_a_depth(bench):
+    """--depth 1 only on a shallow clone: on a full one it would cut the history off."""
+    clarity_there(bench)
+    bench.git["TAG"], bench.git["SHALLOW"] = "v0.0.1", "false"
+    done = bench.run()
+    assert done.returncode == 0, done.stderr
+    (fetch,) = [line for line in bench.ran("git ") if " fetch " in line]
+    assert fetch.endswith(f" fetch --quiet {GITHUB} tag {version()}"), fetch
+
+
+def test_a_pyproject_toml_that_isn_t_a_file_isn_t_read(bench):
+    """A pipe named pyproject.toml would hold grep, and the install, until something wrote
+    to it: only a regular file is read."""
+    assert sys.platform != "win32"  # for ty's win32 run: this file is skipped on Windows
+    clarity_there(bench)
+    pyproject = bench.home / "Clarity" / "pyproject.toml"
+    pyproject.unlink()
+    os.mkfifo(pyproject)
+    try:
+        done = bench.run(timeout=15)
+    except subprocess.TimeoutExpired:
+        done = None
+    finally:  # let a grep still waiting on the pipe go: a writer opens it, then closes
+        try:
+            os.close(os.open(pyproject, os.O_WRONLY | os.O_NONBLOCK))
+        except OSError:
+            pass  # nothing waiting on it
+    assert done is not None, "the install waited on the pipe"
+    assert done.returncode != 0 and "~/Clarity exists and isn't Clarity" in done.stderr
 
 
 def test_a_fetch_that_fails_is_refused_with_git_s_last_line(bench):
@@ -868,6 +933,50 @@ def test_a_repository_in_the_home_folder_isn_t_read_as_clarity_s(bench, github):
     done = bench.run(from_github(bench, github))
     assert done.returncode != 0 and "no release tag" in done.stderr, done.stderr
     assert git(home, "tag") == "v0.0.1" and not (home / "Clarity" / ".git").exists()
+
+
+def test_a_transport_the_folder_s_config_names_isn_t_used(bench, github):
+    """The folder's own config can send the fetch elsewhere with url.insteadOf, even to
+    `ext::`, which runs a command. Only the release URL's transport is allowed, so the
+    fetch fails there and the command never runs."""
+    clarity = clone(bench, github, "v0.0.1")
+    ran = bench.root / "ext-ran"
+    command = bench.root / "made-up-remote"
+    command.write_text(f'#!/bin/sh\n: > "{ran}"\nexit 1\n', encoding="utf-8")
+    command.chmod(0o755)
+    git(clarity, "config", "protocol.ext.allow", "always")
+    git(clarity, "config", f"url.ext::{command}.insteadOf", f"file://{github}")
+    done = bench.run(from_github(bench, github))
+    assert not ran.exists()
+    assert done.returncode != 0 and "couldn't fetch v0.0.2" in done.stderr, done.stderr
+    assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.1"
+
+
+def test_an_ignored_file_where_the_release_tracks_one_is_kept(bench, github):
+    """git's checkout would overwrite a file it ignores without a word; the install stops
+    instead, and the file stays as it was."""
+    git(github, "switch", "-q", "--detach", "v0.0.2")
+    (github / "made-up.txt").write_text("the release's\n", encoding="utf-8")
+    git(github, "add", "made-up.txt")
+    git(github, *IDENT, "commit", "-q", "-m", "made up")
+    git(github, "tag", "v0.0.3")
+    clarity = clone(bench, github, "v0.0.1")
+    (clarity / ".git" / "info" / "exclude").write_text("made-up.txt\n", encoding="utf-8")
+    (clarity / "made-up.txt").write_text("mine\n", encoding="utf-8")
+    done = bench.run(from_github(bench, github, "v0.0.3"))
+    assert done.returncode != 0 and "couldn't check out v0.0.3" in done.stderr, done.stderr
+    assert (clarity / "made-up.txt").read_text(encoding="utf-8") == "mine\n"
+    assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.1"
+
+
+def test_a_clone_with_its_history_keeps_it_with_real_git(bench, github):
+    clarity = bench.home / "Clarity"
+    git(bench.root, "clone", "-q", "--branch", "v0.0.1", f"file://{github}", str(clarity))
+    assert git(clarity, "rev-parse", "--is-shallow-repository") == "false"
+    done = bench.run(from_github(bench, github))
+    assert done.returncode == 0, done.stderr
+    assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.2"
+    assert git(clarity, "rev-parse", "--is-shallow-repository") == "false"
 
 
 @pytest.mark.setup
