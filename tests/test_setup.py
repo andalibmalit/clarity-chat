@@ -1654,6 +1654,8 @@ def unlike(folder: Path, how: str, root: Path) -> None:
         git_out(folder, "config", "status.showUntrackedFiles", "no")
     elif how == "ignored-gguf":
         (folder / "mine.gguf").write_bytes(b"made up")
+    elif how == "gguf-in-pycache":
+        (folder / "conversion" / "__pycache__" / "mine.gguf").write_bytes(b"made up")
     elif how == "another-build-folder":
         (folder / "build-mine").mkdir()
         (folder / "build-mine" / "mine.txt").write_text("mine\n", encoding="utf-8")
@@ -1672,8 +1674,8 @@ def unlike(folder: Path, how: str, root: Path) -> None:
     "how",
     [
         "branch", "tag", "remote", "stash", "second-commit", "changed-file", "hidden-change",
-        "untracked-file", "untracked-hidden", "ignored-gguf", "another-build-folder",
-        "build-link", "git-file",
+        "untracked-file", "untracked-hidden", "ignored-gguf", "gguf-in-pycache",
+        "another-build-folder", "build-link", "git-file",
     ],
 )  # fmt: skip
 def test_a_checkout_unlike_setup_s_gets_today_s_refusal(root, how):
@@ -1750,7 +1752,7 @@ def moving(root: Path) -> Path:
 
 def shaped(monkeypatch, answer=lambda folder, commit, env: True) -> None:
     """setup's read of a checkout's shape, made up: one setup made, or `answer`'s word."""
-    monkeypatch.setattr(clarity_setup, "setup_shape", answer, raising=False)
+    monkeypatch.setattr(clarity_setup, "setup_shape", answer)
 
 
 def move_states(root: Path, **partial: Any):

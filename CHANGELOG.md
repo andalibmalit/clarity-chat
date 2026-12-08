@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Added
 - The install command also moves an install to a new release. Paste the new release's command: your chats, documents and models stay.
+- `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made.
 
 ### Fixed
 - Changing the context size or the strength after a chat's model file was deleted no longer ends the chat. The change is refused once, and the chat goes on at its old setting.

@@ -17,6 +17,7 @@ import platform
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import tomllib
 from collections.abc import Callable
@@ -156,13 +157,14 @@ class Setup:
         check_required_llama_cpp_dir(self.source.resolve(), str(root / "server.toml"))
         self.partial = self.source.parent / f"{self.source.name}.partial"
         self.named = Path(os.path.relpath(self.source, root)).as_posix()  # as a sentence says it
+        self.moving: str | None = None  # the commit of a checkout setup made, to move to the pin
 
     def go(self) -> None:
         """Every step, in order; a ConfigError says why setup stopped."""
         self.check_mac()
         source_done = self.check_source()
         missing = [] if source_done else ["source"]
-        built = self.built()
+        built = not self.moving and self.built()  # a move deletes the build with the source
         if not built:
             self.check_build_folder()
             missing.append("build")
@@ -186,7 +188,12 @@ class Setup:
                 f"Setup needs {gb(keep + SPARE)} GB free for what it still has to keep, with "
                 f"5 GB to spare; this disk has {gb(self.mac.free)} GB free."
             )
-        if missing and not self.agreed(download, keep):
+        move = self.moving and (
+            f"llama.cpp moves from {self.moving[:12]} to {self.pin[:12]}: setup fetches its "
+            "source again, builds llama-server again, and deletes the old source and build "
+            f"({gb(folder_size(self.source))} GB)."
+        )
+        if missing and not self.agreed(download, keep, move or None):
             self.say("Setup stopped. Nothing was downloaded.")
             return
         if source_done:
@@ -478,6 +485,10 @@ class Setup:
         if state.get("commit") is None:
             why = "isn't a git checkout"
         elif state["commit"] != self.pin:
+            if state.get("dirty") is False and self.movable(state["commit"]):
+                self.moving = state["commit"]
+                self.check_partial()
+                return False
             why = f"is at commit {state['commit'][:12]}, not the pinned {self.pin[:12]}"
         elif state.get("dirty") is not False:
             why = "has uncommitted changes"
@@ -486,6 +497,17 @@ class Setup:
         raise ConfigError(
             f"{named} {why}, so setup leaves it alone: it may be your own work. Move it out of "
             f"{parent}/, then run setup again."
+        )
+
+    def movable(self, commit: str) -> bool:
+        """Whether setup may delete the checkout at `commit` for one at the pin: reached
+        without a link, inside Clarity's folder, and as setup's fetch and use leave it."""
+        return (
+            not self.source.is_symlink()
+            and self.link_on_the_way() is None
+            and self.source.is_relative_to(self.root)
+            and self.source != self.root
+            and setup_shape(self.source, commit, self.git_env())
         )
 
     def check_partial(self) -> None:
@@ -518,14 +540,16 @@ class Setup:
             f"of {Path(self.named).parent.as_posix()}/, then run setup again."
         )
 
-    def agreed(self, download: int, keep: int) -> bool:
+    def agreed(self, download: int, keep: int, move: str | None = None) -> bool:
         """The one question, before anything is downloaded, with what the first model and
-        the search model used (docs/design.md, "Setup recommends memory"), on every Mac."""
+        the search model used (docs/design.md, "Setup recommends memory"), on every Mac, and
+        llama.cpp's move when there is one."""
         answer = self.ask(
             f"This Mac has {self.mac.memory // GIB} GB of memory. The first model and the "
             "search model together used about 4.4 GB of GPU memory and about 3.2 GB of other "
             "memory. That was measured on a 32 GB Mac, the only size Clarity has been tested "
             "on.\n"
+            f"{move + chr(10) if move else ''}"
             f"Setup will download about {gb(download)} GB and keep about {gb(keep)} GB in "
             f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches. Free: "
             f"{gb(self.mac.free)} GB. Continue? [Y/n] "
@@ -547,7 +571,8 @@ class Setup:
     def fetch_source(self) -> None:
         """llama.cpp at the pin, fetched into .partial and renamed only once git_state says
         it's at the pin and clean. A .partial left by a setup that
-        didn't finish is deleted first."""
+        didn't finish is deleted first. A checkout setup made at another commit is deleted
+        just before the rename, once its shape is read again."""
         if self.partial.exists():
             self.say(f"Deleting {self.named}.partial, left by a setup that didn't finish.")
             shutil.rmtree(self.partial)
@@ -572,8 +597,82 @@ class Setup:
                 f"llama.cpp's source didn't check out at {self.pin[:12]} cleanly. Run setup "
                 "again: it starts the fetch over."
             )
+        if self.moving:
+            state = self.state(self.source, self.git_env())
+            if not (
+                state.get("commit") == self.moving
+                and state.get("dirty") is False
+                and self.movable(self.moving)
+            ):
+                raise ConfigError(
+                    f"{self.named} changed while setup fetched llama.cpp's new source, so setup "
+                    "leaves it alone: it may be your own work. Move it out of "
+                    f"{Path(self.named).parent.as_posix()}/, then run setup again."
+                )
+            self.say(f"Deleting {self.named} at {self.moving[:12]}, which setup made.")
+            shutil.rmtree(self.source)
         self.partial.rename(self.source)
         self.say(f"llama.cpp's source is in {self.named}.")
+
+
+def setup_shape(folder: Path, commit: str, env: dict[str, str]) -> bool:
+    """Whether a llama.cpp checkout is as setup's fetch and its use leave it: its own .git
+    folder, HEAD detached at `commit`, that one commit in .git/shallow, no ref (a branch, tag
+    or stash) and no remote, no tracked file changed or marked to hide a change, and nothing
+    untracked or ignored but build/ and __pycache__/ folders of .pyc files, which a build and
+    the converter leave. Every install since setup was added has this shape, so it needs no
+    marker file."""
+    dot = folder / ".git"
+    if dot.is_symlink() or not dot.is_dir():
+        return False
+    try:
+        shallow = (dot / "shallow").read_text(encoding="utf-8").split()
+    except OSError:
+        return False
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        argv = ["git", "-C", str(folder), "-c", "core.fsmonitor=false", *args]
+        return subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
+
+    head, detached = git("rev-parse", "HEAD"), git("symbolic-ref", "-q", "HEAD")
+    refs, remotes, files = git("for-each-ref"), git("remote"), git("ls-files", "-v", "-z")
+    # The folder's own config can't hide what's untracked: both modes are given.
+    status = git("status", "--porcelain", "-z", "--ignored=traditional", "--untracked-files=normal")
+    if shallow != [commit] or head.stdout.strip() != commit or detached.returncode != 1:
+        return False
+    if any(r.returncode for r in (head, refs, remotes, files, status)):
+        return False
+    if refs.stdout or remotes.stdout:
+        return False
+    if any(not f.startswith("H ") for f in files.stdout.split("\0") if f):  # h, S: hidden
+        return False
+    return all(kept(folder, entry) for entry in status.stdout.split("\0") if entry)
+
+
+def kept(folder: Path, entry: str) -> bool:
+    """An entry of `git status --ignored` that setup's shape allows: build/ at the top, or a
+    __pycache__/ folder at any depth that holds only .pyc files."""
+    if not entry.startswith("!! "):
+        return False
+    path = entry.removeprefix("!! ")
+    if path == "build/":
+        return True
+    if path != "__pycache__/" and not path.endswith("/__pycache__/"):
+        return False
+    cache = folder / path
+    return not cache.is_symlink() and all(
+        file.suffix == ".pyc" and file.is_file() and not file.is_symlink()
+        for file in cache.iterdir()
+    )
+
+
+def folder_size(folder: Path) -> int:
+    """The bytes of the files in a folder, without following links."""
+    return sum(
+        os.lstat(os.path.join(top, name)).st_size
+        for top, _, names in os.walk(folder)
+        for name in names
+    )
 
 
 def empty(folder: Path) -> bool:
