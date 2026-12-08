@@ -52,22 +52,28 @@ uv_run() {
         "$uv" "$@"
 }
 
+# Only a regular file is read: grep would wait on a pipe named pyproject.toml.
 is_clarity() {
-    [ -f "$1/defaults.toml" ] && [ -f "$1/server.toml" ] &&
+    [ -f "$1/defaults.toml" ] && [ -f "$1/server.toml" ] && [ -f "$1/pyproject.toml" ] &&
         grep -q '^name = "clarity-chat"' "$1/pyproject.toml" 2>/dev/null
 }
 
 # git with none of the user's config (a url.insteadOf there could send a fetch elsewhere),
 # never a prompt (a moved repository would ask for a password), no repository found above
-# ~/Clarity (a home folder can be one), and no hook or file monitor a config names.
+# ~/Clarity (a home folder can be one), and no transport but the release URL's.
 git_safe() {
     env -i HOME="$HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
         GIT_TERMINAL_PROMPT=0 GIT_CEILING_DIRECTORIES="$HOME" \
+        GIT_ALLOW_PROTOCOL="${REPO_URL%%://*}" \
         git "$@"
 }
 
+# In ~/Clarity, the folder's own config still applies, so a url.insteadOf there can send
+# the fetch elsewhere, though only over the release URL's transport. No hook, file
+# monitor, credential helper or password program it names runs.
 git_in_clarity() {
-    git_safe -C "$HOME/Clarity" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
+    git_safe -C "$HOME/Clarity" -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+        -c credential.helper= -c core.askPass= "$@"
 }
 
 # The highest release tag among the lines on its input, compared as three numbers; nothing
@@ -77,16 +83,17 @@ highest_release() {
         sed -n '$s/^/v/p'
 }
 
-# Whether a Clarity runs from ~/Clarity: its own Python tries the lock, without waiting,
-# as instance.hold does, and lets go at once. A crash leaves the file but no lock on it;
-# with no .venv or no lock file, Clarity never ran there.
-lock_held() {
+# Whether a Clarity runs from ~/Clarity, in lock_status: its own Python tries the lock,
+# without waiting, as instance.hold does, and lets go at once. 0 is not running, 3 is
+# running, and anything else means it couldn't tell. A crash leaves the file but no lock on
+# it; with no .venv or no lock file, Clarity never ran there.
+check_lock() {
+    lock_status=0
     venv_python="$HOME/Clarity/.venv/bin/python"
     lock_file="$HOME/Clarity/local/clarity.lock"
     if [ ! -x "$venv_python" ] || [ ! -f "$lock_file" ]; then
-        return 1
+        return 0
     fi
-    lock_status=0
     env -i HOME="$HOME" PATH="$PATH" "$venv_python" -I -S -c '
 import fcntl, os, sys
 fd = os.open(sys.argv[1], os.O_RDONLY)
@@ -95,7 +102,6 @@ try:
 except BlockingIOError:
     sys.exit(3)
 ' "$lock_file" 2>/dev/null || lock_status=$?
-    [ "$lock_status" = 3 ]
 }
 
 # "a", "a and b", "a, b and c", or "a, b, c and N more", from one name a line
@@ -164,9 +170,12 @@ main() {
                 named=$(printf '%s\n' "$changed" | cut -c 4- | some_names)
                 refuse "~/Clarity has changes to Clarity's own files ($named), so the install leaves it at $moving_from. Your chats, documents and models are in folders it never touches. To set your changes aside, run: git -C ~/Clarity -c user.name=Clarity -c user.email=clarity@localhost stash. Then paste this command again, and bring them back with: git -C ~/Clarity stash pop."
             fi
-            if lock_held; then
-                refuse "Clarity is running from ~/Clarity. Quit it, then paste the command again."
-            fi
+            check_lock
+            case "$lock_status" in
+                0) ;;
+                3) refuse "Clarity is running from ~/Clarity. Quit it, then paste the command again." ;;
+                *) refuse "The install couldn't tell if Clarity is running from ~/Clarity: its Python in ~/Clarity/.venv stopped with status $lock_status. ~/Clarity is still at $moving_from. Quit Clarity if it's running. If it isn't, delete ~/Clarity/.venv, which the install makes again, then paste the command again." ;;
+            esac
             branch=$(git_in_clarity symbolic-ref --quiet --short HEAD || true)
         fi
     fi
@@ -198,16 +207,23 @@ main() {
         uv="$HOME/.local/bin/uv"
     fi
     # ~/Clarity at this release's tag: a move fetches the tag from this release's own URL,
-    # never from the clone's remote, which could have been edited. A branch stays where it
+    # never from the clone's remote, which could have been edited; the folder's own git
+    # config still applies (git_in_clarity says what it can't do). A branch stays where it
     # was; HEAD is detached at the tag, as a fresh install's is.
     if [ -n "$moving_from" ]; then
         say "Moving ~/Clarity from $moving_from to $VERSION …${branch:+ Your branch $branch stays at $moving_from.}"
         say "What changed, and any step to take by hand: $REPO_URL/blob/$VERSION/CHANGELOG.md"
-        if ! fetched=$(git_in_clarity fetch --quiet --depth 1 "$REPO_URL" tag "$VERSION" 2>&1); then
+        # Only a shallow clone is fetched shallow: --depth would cut a full one's history off.
+        shallow=""
+        if [ "$(git_in_clarity rev-parse --is-shallow-repository 2>/dev/null || true)" = true ]; then
+            shallow=1
+        fi
+        if ! fetched=$(git_in_clarity fetch --quiet ${shallow:+--depth} ${shallow:+1} "$REPO_URL" tag "$VERSION" 2>&1); then
             refuse "The install couldn't fetch $VERSION ($(printf '%s\n' "$fetched" | tail -n 1)). ~/Clarity is still at $moving_from. Paste the command again when the network is back."
         fi
-        # git's message for a file in the way is several lines, so it's shown whole
-        if ! git_in_clarity checkout --quiet --detach "refs/tags/$VERSION"; then
+        # git's message for a file in the way is several lines, so it's shown whole. A file
+        # git ignores where the release tracks one stops it too, rather than being lost.
+        if ! git_in_clarity checkout --quiet --detach --no-overwrite-ignore "refs/tags/$VERSION"; then
             refuse "The install couldn't check out $VERSION in ~/Clarity (git's message is above). ~/Clarity is still at $moving_from. Fix what git names, then paste the command again."
         fi
     elif [ -e "$clarity" ]; then

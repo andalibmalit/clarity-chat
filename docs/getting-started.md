@@ -36,11 +36,11 @@ Your chats, documents and models stay when you move `~/Clarity` to a new release
 To move, quit Clarity, then paste the new release's command from [Install with one command](#install-with-one-command) into Terminal. It moves `~/Clarity` to the release's tag, says where the release's entry in `CHANGELOG.md` is, and runs setup, which sets up what the release adds and says "already done" for the rest. A branch you had checked out stays where it was.
 
 It leaves `~/Clarity` as it was, and says why, if:
-- Clarity is running from it.
+- Clarity is running from it, or the install can't tell.
 - You changed a file Clarity ships, such as `server.toml`.
 - Its commit has no release tag, so it may be your own work.
 - It holds a newer release than the command's.
-- git can't fetch the release or check it out.
+- git can't fetch the release or check it out, as when a file git ignores is where the release puts one.
 
 To keep a change to `server.toml` or another shipped file, set it aside, paste the command, then bring it back. The install names both commands:
 
