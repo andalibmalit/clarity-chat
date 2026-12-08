@@ -704,8 +704,9 @@ function fitShort(menu) {
 function openScreen(menu, id) {
   // A model's profiles: focus on the chat's profile, else the first that's on this
   // computer, else the first; a screen with nothing to press (profiles that don't load)
-  // focuses its way back. A short screen opens at its top, so its way back shows, and
-  // scrolls only as far as the focused row needs.
+  // focuses its way back. A short screen opens at its top, so its way back shows, even when
+  // the focused row then shows only in part: there the head and a row can be taller than the
+  // screen, and the arrows scroll to the rest.
   showScreen(menu, id);
   const rows = itemsOf(menu);
   const target =
@@ -714,9 +715,9 @@ function openScreen(menu, id) {
     rows[0] ||
     $(id).querySelector(".pk-back");
   if (!target) return;
+  if (!menu.classList.contains("short")) return target.focus();
   target.focus({ preventScroll: true });
   $(id).scrollTop = 0;
-  target.scrollIntoView({ block: "nearest" });
 }
 
 function backToModels(menu) {
