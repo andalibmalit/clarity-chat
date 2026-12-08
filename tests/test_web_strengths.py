@@ -1,0 +1,380 @@
+"""Try strengths on the page, offline: Settings' Strength row and its line, the thread's
+line while a sweep runs, /state's thread during a sweep, and Compare's strength columns
+with "Use V in this chat", the chat's own column and the seed line with "Add a seed".
+
+The row's line is drawn from a made-up /settings result, as tests/test_web_settings.py
+draws the steered rows; Compare is drawn from a real sweep on a fake backend that steers
+as Transformers does (a new strength starts nothing). The page's own flow, at 1280 and
+390 px, is tests/test_browser_strengths.py's. Made-up text only.
+"""
+
+from __future__ import annotations
+
+import copy
+import html
+import re
+from typing import Any
+
+import pytest
+from starlette.testclient import TestClient
+
+from clarity_chat import web
+from tests.fakes import FakeBackend
+from tests.test_steering import steer_root, steered
+from tests.test_steering_chat import quiet, say, session_on
+from tests.test_sweep import llama, sweep, transformers_chat  # noqa: F401 (a fixture)
+from tests.test_web import GET, ORIGIN, PORT, SECRET, command
+from tests.test_web_settings import TRANSFORMERS, row
+
+LINE = "try-line"  # the line's id: a button that waits points at it
+
+# --- Settings' Strength row: the button and its line -----------------------------------------
+
+
+def panel(settings: dict[str, Any], waits: str | None = None, running=None) -> str:
+    fragment = web.templates.get_template("settings.html").render(
+        **web.settings_panel(settings, waits, running)
+    )
+    return row(html.unescape(fragment), "steering_scale")
+
+
+def with_sweep(values: list[tuple[float, list[int]]], starts: int = 0) -> dict[str, Any]:
+    """TRANSFORMERS (strength 1.5 in the chat, 0.5 in the profile) with /settings' `sweep`."""
+    settings: dict[str, Any] = copy.deepcopy(TRANSFORMERS)
+    settings["sweep"] = {
+        "name": "steering_scale",
+        "values": [{"value": v, "seeds": seeds} for v, seeds in values],
+        "starts": starts,
+    }
+    return settings
+
+
+def button(fragment: str) -> str:
+    found = re.search(r'<button [^>]*data-action="try-strengths"[^>]*>Try strengths<', fragment)
+    assert found, "no Try strengths button"
+    return found.group(0)
+
+
+def line(fragment: str) -> str | None:
+    found = re.search(rf'<p class="gl" id="{LINE}">(.*?)</p>', fragment, re.S)
+    return found.group(1) if found else None
+
+
+DEFAULTS = [(0.0, [7]), (0.75, [7]), (1.5, []), (2.25, [7])]
+
+
+def test_the_line_lists_only_the_strengths_it_will_make_with_the_same_seed():
+    fragment = panel(with_sweep(DEFAULTS))
+    assert line(fragment) == (
+        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seed, "
+        "then opens Compare."
+    )
+    assert "aria-disabled" not in button(fragment)
+
+
+def test_with_more_than_one_seed_the_line_counts_the_replies():
+    values = [(0.0, [7, 9]), (0.75, [7, 9]), (1.5, []), (2.25, [7, 9])]
+    assert line(panel(with_sweep(values))) == (
+        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seeds "
+        "(6 replies), then opens Compare."
+    )
+
+
+def test_seeds_that_differ_by_strength_count_as_more_than_one():
+    """After a stop, one strength can lack a seed the others have."""
+    values = [(0.0, [9]), (0.75, [7, 9]), (1.5, []), (2.25, [7, 9])]
+    assert line(panel(with_sweep(values))) == (
+        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seeds "
+        "(5 replies), then opens Compare."
+    )
+
+
+def test_on_llama_cpp_the_line_says_how_many_starts():
+    settings = {**with_sweep(DEFAULTS, starts=4), "backend": "llama.cpp"}
+    assert line(panel(settings)) == (
+        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seed, "
+        "then opens Compare. On llama.cpp the model starts again for each new strength and "
+        "once to come back: 4 starts."
+    )
+
+
+def test_when_every_strength_has_its_reply_the_button_opens_compare():
+    values = [(0.0, []), (0.75, []), (1.5, []), (2.25, [])]
+    fragment = panel(with_sweep(values, starts=0))
+    assert line(fragment) == (
+        "This message already has a reply at strength 0.0, 0.75, 1.5 and 2.25. Try strengths "
+        "opens Compare. To try others, change the strength first."
+    )
+    assert "aria-disabled" not in button(fragment)
+
+
+def test_at_strength_0_in_the_chat_and_the_profile_the_button_waits_and_says_why():
+    settings: dict[str, Any] = copy.deepcopy(TRANSFORMERS)
+    settings["settings"]["steering_scale"] = {"value": 0.0, "origin": "default"}
+    settings["sweep"] = None
+    fragment = panel(settings)
+    assert line(fragment) == (
+        "This chat's strength is 0, in the chat and in its profile. Set a strength first."
+    )
+    assert 'aria-disabled="true"' in button(fragment)
+    assert f'aria-describedby="{LINE}"' in button(fragment)
+
+
+def test_at_strength_0_in_the_chat_only_it_waits_for_a_reply_not_a_strength():
+    """The profile's strength is the sweep's base then: only a missing reply stops it."""
+    settings: dict[str, Any] = copy.deepcopy(TRANSFORMERS)
+    settings["settings"]["steering_scale"] = {
+        "value": 0.0,
+        "origin": "chat",
+        "profile": {"value": 0.5, "origin": "profile"},
+    }
+    settings["sweep"] = None
+    fragment = panel(settings)
+    assert line(fragment) == "Try strengths waits until your last message has a reply."
+    assert 'aria-disabled="true"' in button(fragment)
+
+
+def test_with_no_reply_to_start_from_the_button_waits_and_says_why():
+    settings: dict[str, Any] = copy.deepcopy(TRANSFORMERS)
+    settings["sweep"] = None
+    fragment = panel(settings)
+    assert line(fragment) == "Try strengths waits until your last message has a reply."
+    assert 'aria-disabled="true"' in button(fragment)
+    assert f'aria-describedby="{LINE}"' in button(fragment)
+
+
+def test_while_a_reply_is_written_the_button_waits_with_the_panel_and_has_no_line():
+    settings: dict[str, Any] = copy.deepcopy(TRANSFORMERS)
+    settings["sweep"] = None  # the turn being written isn't a reply yet
+    running = {"command": "say", "args": "Hi", "k": 1, "n": 1}
+    fragment = panel(settings, "Changes wait until this reply is done.", running)
+    assert line(fragment) is None
+    assert 'aria-disabled="true" aria-describedby="settings-waits"' in button(fragment)
+
+
+SWEEPING: dict[str, Any] = {
+    "command": "sweep",
+    "args": "steering_scale",
+    "k": 1,
+    "n": 1,
+    "sweep": {"name": "steering_scale", "value": 0.75, "k": 2, "n": 3, "from_reply": "t1"},
+}
+
+
+def test_while_a_sweep_runs_the_line_gives_its_place_not_a_plan():
+    """/settings' `sweep` is worked out from the strength being tried, so the line says
+    the place from /state instead."""
+    settings = with_sweep([(0.0, [7]), (0.375, [7]), (0.75, []), (1.125, [7])])
+    fragment = panel(settings, web.panel_waits("sweep"), SWEEPING)
+    assert line(fragment) == (
+        "Try strengths is at strength 0.75 (2 of 3). The strength goes back when it's done."
+    )
+    assert 'aria-disabled="true"' in button(fragment)
+
+
+def test_while_a_sweep_runs_the_panel_says_until_when_its_changes_wait():
+    assert web.panel_waits("sweep") == "Changes wait until Try strengths is done."
+    assert web.panel_waits("regen") == "Changes wait until this reply is done."
+
+
+# --- the thread while a sweep runs ------------------------------------------------------------
+
+
+def test_the_thread_s_line_says_the_strength_being_tried_and_where_the_replies_go():
+    assert web.sweep_status(SWEEPING) == (
+        "Trying strength 0.75 (2 of 3)… Compare opens when it's done."
+    )
+
+
+def test_after_the_last_strength_the_line_says_it_is_going_back():
+    back = {**SWEEPING, "sweep": {**SWEEPING["sweep"], "k": 3, "value": 1.125, "back": True}}
+    assert web.sweep_status(back) == "Going back to this chat's strength…"
+
+
+def test_no_line_for_another_command_or_before_the_first_strength():
+    assert web.sweep_status({"command": "regen", "args": "", "k": 1, "n": 2}) is None
+    assert web.sweep_status({**SWEEPING, "sweep": None}) is None
+    assert web.sweep_status(None) is None
+
+
+def test_during_a_sweep_state_s_thread_ends_on_the_reply_it_started_from(root, tiny_tokenizer):
+    """The head moves to each new reply as it's made; the thread /state draws stays put."""
+    c, _ = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    start = c.session.conversation and c.session.conversation.head
+    seen: list[tuple[str | None, str]] = []
+
+    def look(event: dict[str, Any]) -> None:
+        if event["event"] == "sweep_value" and event["k"] > 1:
+            state = c.run("state", "", quiet)
+            seen.append((state["head"], state["turns"][-1]["turn_id"]))
+
+    sweep(c, "steering_scale", look)
+    assert len(seen) == 2
+    assert all(head != start for head, _ in seen), "the head didn't move: nothing to hold"
+    assert [last for _, last in seen] == [start, start]
+
+
+def test_state_says_when_a_sweep_is_going_back(llama):  # noqa: F811
+    """On llama.cpp the last start comes back to the chat's strength: /state's place says
+    so, as the start the page shows has no strength of its own."""
+    c, _ = llama
+    say(c)
+    backs: list[Any] = []
+
+    def look(event: dict[str, Any]) -> None:
+        if event["event"] == "status" and event["status"] == "starting":
+            backs.append(c.run("state", "", quiet)["running"]["sweep"].get("back"))
+
+    sweep(c, "steering_scale", look)
+    assert backs == [None, None, None, True]
+
+
+# --- Compare's strength columns ----------------------------------------------------------------
+
+
+@pytest.fixture
+def steered_web(root, tiny_tokenizer):
+    """The page over a chat on `steered` at ×4, on a fake backend that steers as
+    Transformers does."""
+    steer_root(root)
+    backend = FakeBackend([" Hi."] * 30, tokenizer=tiny_tokenizer)
+    backend.name = "transformers"
+    session = session_on(root, tiny_tokenizer, backend)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        run(client, "profile", steered(root, scale="4.0"))
+        yield client
+
+
+def run(client, name: str, args: str = "") -> dict[str, Any]:
+    answer = command(client, name, args).json()
+    assert "result" in answer, answer
+    return answer["result"]
+
+
+def compare(client) -> str:
+    call = run(client, "state")["turns"][-1]["call_id"]
+    response = client.get("/view/compare", params={"call": call}, headers=GET)
+    assert response.status_code == 200, response.text
+    return html.unescape(response.text)
+
+
+def heads(fragment: str) -> list[str]:
+    """Each column head's markup, left to right."""
+    found = re.search(r'<div class="cmp-row cmp-heads" role="row">(.*?)</div>', fragment, re.S)
+    assert found, "no column heads"
+    return found.group(1).split('<span class="colh"')[1:]
+
+
+def uses(fragment: str) -> list[tuple[str, str]]:
+    """Each Use button: (what it sends, its label)."""
+    return re.findall(r'data-action="use-strength" data-args="([^"]*)"[^>]*>([^<]*)<', fragment)
+
+
+def swept(client) -> str:
+    run(client, "say", "Hi")
+    run(client, "sweep", "steering_scale")
+    return compare(client)
+
+
+def test_each_strength_column_offers_use_and_the_chat_s_own_says_in_this_chat(steered_web):
+    fragment = swept(steered_web)
+    columns = heads(fragment)
+    labels = [re.search(r">(Strength [\d.]+)<", h) for h in columns]
+    assert [m.group(1) if m else None for m in labels] == [
+        "Strength 0.0",
+        "Strength 2.0",
+        "Strength 4.0",
+        "Strength 6.0",
+    ]
+    assert [uses(h) for h in columns] == [
+        [("steering_scale 0.0", "Use 0.0 in this chat")],
+        [("steering_scale 2.0", "Use 2.0 in this chat")],
+        [],
+        [("steering_scale 6.0", "Use 6.0 in this chat")],
+    ]
+    assert "In this chat" in columns[2]
+    assert all("In this chat" not in h for i, h in enumerate(columns) if i != 2)
+
+
+def test_under_700_px_use_is_in_the_first_row_s_cards(steered_web):
+    """The heads are hidden there, so each of the first row's cards has its own Use."""
+    fragment = swept(steered_web)
+    cards = re.findall(r'<p class="cellh">(.*?)</p>', fragment, re.S)
+    assert [uses(c) for c in cards] == [
+        [("steering_scale 0.0", "Use 0.0 in this chat")],
+        [("steering_scale 2.0", "Use 2.0 in this chat")],
+        [],
+        [("steering_scale 6.0", "Use 6.0 in this chat")],
+    ]
+    assert "In this chat" in cards[2]
+
+
+def test_after_use_the_chat_s_column_says_it_from_the_next_reply(steered_web):
+    """Use 2.0 sets the chat's strength; the reply shown is still at 4.0, so the 2.0 column
+    says the chat uses it from the next reply, and 4.0, the profile's, goes back to it."""
+    swept(steered_web)
+    run(steered_web, "set", "steering_scale 2.0")
+    columns = heads(compare(steered_web))
+    assert "This chat uses strength 2.0 from the next reply." in columns[1]
+    assert uses(columns[1]) == []
+    assert sum("This chat uses strength" in h for h in columns) == 1
+    assert uses(columns[2]) == [("steering_scale", "Use 4.0 in this chat")]
+    assert all("In this chat" not in h for h in columns)
+
+
+def test_the_seed_line_counts_the_seeds_and_add_a_seed_sends_the_columns_values(steered_web):
+    fragment = swept(steered_web)
+    seeds = re.search(r'<div class="cmp-seeds" id="cmp-seeds">(.*?)</div>', fragment, re.S)
+    assert seeds, "no seed line"
+    assert '<span class="sl">1 seed: one sample at each strength.</span>' in seeds.group(1)
+    assert 'data-action="add-seed" data-values="0.0 2.0 4.0 6.0"' in seeds.group(1)
+
+
+def test_two_seeds_make_two_rows_and_one_lead_sentence(steered_web):
+    swept(steered_web)
+    run(steered_web, "regen")
+    run(steered_web, "sweep", "steering_scale 0.0 2.0 4.0 6.0")
+    fragment = compare(steered_web)
+    assert fragment.count('<span class="seed" role="rowheader">') == 2
+    assert "2 seeds: 2 samples at each strength." in fragment
+    assert (
+        '<p class="cmp-lead">Each row reuses one seed, so its replies differ only in '
+        "strength.</p>" in fragment
+    )
+
+
+def test_one_seed_keeps_the_sentence_that_names_the_replies(steered_web):
+    fragment = swept(steered_web)
+    assert "reused the seed of reply 1, so each row differs only in strength." in fragment
+
+
+def test_replies_that_differ_in_more_than_strength_get_no_use_and_no_seed_line(steered_web):
+    """The sweep matches on every setting: after a new temperature it makes a reply at the
+    chat's own strength too, and Compare can't say a column is only a strength."""
+    run(steered_web, "say", "Hi")
+    run(steered_web, "set", "temperature 0.3")
+    run(steered_web, "sweep", "steering_scale")
+    fragment = compare(steered_web)
+    assert uses(fragment) == []
+    assert "cmp-seeds" not in fragment
+
+
+def test_while_a_command_runs_use_and_add_a_seed_wait(steered_web, monkeypatch):
+    """Compare drawn mid-command (a second tab): its buttons wait, as the bookmarks do."""
+    fragment = swept(steered_web)
+    assert 'aria-disabled="true"' not in "".join(
+        re.findall(r'<button [^>]*data-action="(?:use-strength|add-seed)"[^>]*>', fragment)
+    )
+    real = web.result_of
+
+    async def running(worker, name, args=""):
+        out = await real(worker, name, args)
+        if name == "state":
+            out = {**out, "running": {"command": "regen", "args": "", "k": 1, "n": 1}}
+        return out
+
+    monkeypatch.setattr(web, "result_of", running)
+    fragment = compare(steered_web)
+    buttons = re.findall(r'<button [^>]*data-action="(?:use-strength|add-seed)"[^>]*>', fragment)
+    assert buttons and all('aria-disabled="true"' in b for b in buttons)

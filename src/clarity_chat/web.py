@@ -1682,7 +1682,32 @@ def choice_row(
     return row
 
 
-def settings_panel(settings: dict[str, Any], waits: str | None) -> dict[str, Any]:
+def try_strengths(
+    settings: dict[str, Any], running: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The Strength row's Try strengths: its line and whether it waits."""
+    return None
+
+
+def sweep_status(running: dict[str, Any] | None) -> str | None:
+    """The thread's line while Try strengths runs."""
+    return None
+
+
+def panel_waits(command: str | None) -> str | None:
+    """Why Settings' controls wait, from the command that runs."""
+    return (
+        "Changes wait until this reply is done."
+        if command in REPLY_COMMANDS
+        else "Changes wait until the file is read."
+        if command == "attach"
+        else None
+    )
+
+
+def settings_panel(
+    settings: dict[str, Any], waits: str | None, running: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """What the Settings panel draws, from /settings: Common, Documents (chat mode),
     Steering, Probabilities (on Transformers), Context, Labels, More settings, and the Transformers
     lines from `not_applied`."""
@@ -1740,15 +1765,9 @@ async def _settings(worker: Worker, params: dict[str, str | None]) -> str:
     then wait, and say until when."""
     state = await result_of(worker, "state")
     settings = await result_of(worker, "settings")
-    command = (state["running"] or {}).get("command")
-    waits = (
-        "Changes wait until this reply is done."
-        if command in REPLY_COMMANDS
-        else "Changes wait until the file is read."
-        if command == "attach"
-        else None
-    )
-    return templates.get_template("settings.html").render(**settings_panel(settings, waits))
+    waits = panel_waits((state["running"] or {}).get("command"))
+    panel = settings_panel(settings, waits, state["running"])
+    return templates.get_template("settings.html").render(**panel)
 
 
 # --- Details, from /prompt CALL_ID
