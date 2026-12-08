@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from clarity_chat import files
+from clarity_chat import keep as keeping
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import COMMANDS, Commands
 from clarity_chat.json_chat import JsonChat
@@ -258,6 +259,27 @@ def test_a_file_without_one_steering_scale_line_of_its_own_is_refused(
     }[case]
     c, path = local_chat(root, tokenizer, text)
     c.run("set", "steering_scale 0.5", quiet)
+    before = path.read_bytes()
+    assert refusal(c) == NO_LINE
+    assert refusal(c, "steering_scale check") == NO_LINE
+    assert path.read_bytes() == before
+
+
+def test_a_line_whose_number_doesn_t_reach_the_setting_is_refused(
+    root, tiny_tokenizer, monkeypatch
+):
+    """The line is the setting only if another number there gives steering_scale that
+    number. A line whose new number loads as the same profile, the strength unchanged, is
+    refused too. No profile text found does that alone (each line that isn't the setting
+    changes another field), so a load that reads every text as the logged one stands in."""
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    real = keeping.load
+    monkeypatch.setattr(
+        keeping,
+        "load",
+        lambda root, profile, defaults, text: real(root, profile, defaults, profile.toml_text),
+    )
     before = path.read_bytes()
     assert refusal(c) == NO_LINE
     assert refusal(c, "steering_scale check") == NO_LINE

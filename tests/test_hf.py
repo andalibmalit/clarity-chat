@@ -544,6 +544,64 @@ def test_a_sweep_s_reply_is_the_one_regenerate_makes_at_its_strength_and_seed(tm
     assert at_4[0]["output_ids"] == regenerated["output_ids"]
 
 
+def test_a_regen_after_a_sweep_and_a_sweep_after_a_regen_are_unchanged_in_the_same_chat(
+    tmp_path,
+):
+    """Add a seed's order, in one chat: a sweep, then /regen at strength 4.0. Its reply is
+    the one a /regen at 4.0 makes in a chat with no sweep before it; and a sweep made after
+    that /regen gives the reply at 4.0 the first chat's sweep gave. Each pair has the same
+    message, strength and seed: nothing a sweep or a /regen leaves behind changes the next.
+    The /regen takes the next seed, 43: a reply at 4.0 with seed 42 is one the sweep would
+    skip."""
+    import shutil
+
+    from clarity_chat.commands import Commands
+
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    real = steered(folder, "smol-chat", "local/vectors/repeng.gguf", REPENG_SHA256, "0.0")
+    session = Session(root, logs_dir=tmp_path / "logs")
+
+    def at(swept: dict, value: float) -> list[dict]:
+        return [r["call"] for v in swept["values"] if v["value"] == value for r in v["replies"]]
+
+    try:
+        c = Commands(session)
+
+        def chat() -> dict:
+            session.new_conversation(real)
+            session.set_setting("max_tokens", "48")
+            return session.say("Tell me about rivers.").record
+
+        def regen_at_4() -> dict:
+            session.set_setting("steering_scale", "4.0")
+            return c.run("regen", "", lambda event: None)["replies"][0]["call"]
+
+        first = chat()  # seed 42 at 0.0
+        swept = c.run("sweep", "steering_scale 2.0 4.0", lambda event: None)
+        after_sweep = regen_at_4()
+        chat()
+        alone = regen_at_4()
+        swept_after = c.run("sweep", "steering_scale 2.0 4.0", lambda event: None)
+    finally:
+        session.close()
+    seed = first["settings"]["seed"]["value"]
+    for result in (swept, swept_after):
+        assert "stopped" not in result and "cancelled" not in result, result
+    swept_4, later_4 = at(swept, 4.0), at(swept_after, 4.0)
+    assert [call["settings"]["seed"]["value"] for call in swept_4 + later_4] == [seed, seed]
+    regens = (after_sweep, alone)
+    assert [call["settings"]["seed"]["value"] for call in regens] == [seed + 1, seed + 1]
+    for call in (*swept_4, *later_4, *regens):
+        checks_ok(call)
+        assert call["request"]["steering"] == swept_4[0]["request"]["steering"]
+    assert alone["output_ids"] != first["output_ids"], "strength 4.0 changed nothing"
+    assert after_sweep["output_ids"] == alone["output_ids"], "the sweep changed the /regen"
+    assert later_4[0]["output_ids"] == swept_4[0]["output_ids"], "the /regen changed the sweep"
+
+
 # --- making a vector -------------------------------------------------------------------------
 
 
