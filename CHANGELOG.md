@@ -31,6 +31,7 @@ Two headings are Clarity's own, used when they apply:
 - On the pairs page, the chosen profile under What the model reads couldn't be unchosen, though its button says it toggles. Pressing it again now chooses none.
 - Compare's sentence named the replies in the first column made as the ones whose seeds the others reused, which was wrong when a seed was first used in another column. It now names the reply made first in each row.
 - An open Replies pop-out kept the list it opened with when the chat changed under it, as a mark made in another tab does. It is now drawn again, and a count typed in More replies stays.
+- A profile whose `{ file = … }` text isn't UTF-8, or can't be read, is refused with a sentence. It stopped with an error instead, which in the web interface ended the session.
 - A Stop pressed before its command's turn had come (Send, Regenerate, Edit, Try strengths, Add a seed, Replay, Make or Steer) was dropped, and the command ran whole. It's now kept, and the command starts stopped. A replay or a one-click steer stopped that way stops before any check or model.
 
 ## [0.5.1] - 2026-12-07

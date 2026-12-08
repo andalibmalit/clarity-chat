@@ -819,7 +819,13 @@ def _text_or_file(
                 )
             if not path.is_file():
                 raise ConfigError(f"{where}: {key} file {value['file']!r} not found ({path}).")
-            text = read_text(path)
+            try:
+                text = read_text(path)
+            except (OSError, UnicodeDecodeError) as e:  # re-saved in another encoding, say
+                reason = "not UTF-8 text" if isinstance(e, UnicodeDecodeError) else e.strerror
+                raise ConfigError(
+                    f"{where}: {key} file {value['file']!r} can't be read ({reason or e})."
+                ) from None
         files[value["file"]] = text
         return text
     raise ConfigError(f'{where}: {key} must be a string or {{ file = "..." }}, got {value!r}.')

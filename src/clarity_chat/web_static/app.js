@@ -2117,6 +2117,8 @@ async function setting(args, row = null, box = null) {
   // /set NAME VALUE, or /set NAME (back to the profile's value). A row's refusal shows
   // under it: a box's, or a button's (a preset's).
   clarity.rowRefused = null;
+  // Save's confirm in Compare would write the strength this leaves: it closes, as on Use.
+  if (args.startsWith("steering_scale") && $("keep-confirm")) $("keep-confirm").hidden = true;
   const chat = clarity.state && clarity.state.conversation_id;
   const answer = await command("set", args);
   const sentence = answer.error && answer.error.replace(/^\/set: /, ""); // no command line here
