@@ -291,8 +291,9 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .cmp-msg { font-family: var(--read); font-size: 17px; }
 .cmp-lead, .cmp-same, .cmp-legend { font-size: 13px; color: var(--muted); }
 .cmp-lead { color: var(--ink); }
-.cmp-grid { display: flex; flex-direction: column; gap: 10px; }
-.cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+/* Columns keep 180 px; more than fit scroll sideways, the seed labels staying in view. */
+.cmp-grid { display: flex; flex-direction: column; gap: 10px; overflow-x: auto; }
+.cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; }
 .cmp-heads .colh { font-weight: 500; font-size: 13px; display: flex; flex-direction: column; }
 .cmp-heads .sub { font-weight: 400; font-size: 12px; color: var(--muted); }
 .colh .use, .colh .inchat, .cellh .use, .cellh .inchat { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; color: var(--muted); }
@@ -303,7 +304,7 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .keep .kw, .keep .kc { overflow-wrap: anywhere; }
 .keep .kb { display: flex; gap: 8px; margin-top: 10px; }
 .cmp-seeds { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); }
-.cmp-row .seed { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding-top: 12px; }
+.cmp-row .seed { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding-top: 12px; position: sticky; left: 0; z-index: 1; background: var(--paper); align-self: stretch; }
 .cmp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .card { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cmp-row > .card:empty { background: none; border-style: dashed; }

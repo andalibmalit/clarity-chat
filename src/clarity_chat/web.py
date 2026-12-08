@@ -345,7 +345,7 @@ class Refused(Exception):
 
 # Where a command's control is on the page; the others name no place.
 PLACES = {"mark": "box_marks", "unmark": "box_marks", "note": "box_marks"} | {
-    "set": "box_settings", "settings": "box_settings"
+    "set": "box_settings", "settings": "box_settings", "sweep": "box_settings"  # Try strengths
 }  # fmt: skip
 
 
@@ -1415,7 +1415,7 @@ def setting_words(name: str, value: Any) -> str:
 
 
 def changed_words(settings: dict[str, Any], joiner: str = " ") -> str:
-    """A change as "now at …" and the divider say it: steering's strength by that word."""
+    """Settings as "now at …" and the divider say them: steering's strength by that word."""
     names = {"steering_scale": "strength"}
     return " and ".join(
         f"{names.get(n, n)}{joiner}{value_words(v, n)}" for n, v in settings.items()
@@ -1453,7 +1453,7 @@ def same_seeds(n: int) -> str:
 def reply_rows(compared: dict[str, Any]) -> list[dict[str, Any]]:
     """The pop-out's rows: what differs (the seed, and the settings when the replies fall in
     groups), how each stopped and where its branch went, and a divider where a group starts,
-    naming the change and whether its seeds are the group before's again."""
+    stating its settings: not how it was made, which a sweep or a Regenerate could have."""
     replies, groups = compared["replies"], compared["groups"]
     rows: list[dict[str, Any]] = []
     for i, reply in enumerate(replies):
@@ -1467,11 +1467,7 @@ def reply_rows(compared: dict[str, Any]) -> list[dict[str, Any]]:
             words.append(f"continued, {later} more turn{'' if later == 1 else 's'}")
         divider = None
         if i and reply["group"] != replies[i - 1]["group"]:
-            before = [r["seed"] for r in replies if r["group"] == replies[i - 1]["group"]]
-            run = [r["seed"] for r in replies[i:] if r["group"] == reply["group"]]
-            divider = "You set " + changed_words(groups[reply["group"]]["settings"], " to ")
-            if run == before:
-                divider += f", then chose “Again with {same_seeds(len(run))}”"
+            divider = "At " + changed_words(groups[reply["group"]]["settings"])
         rows.append({**reply, "words": " · ".join(words), "divider": divider})
     return rows
 
@@ -1545,11 +1541,8 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         for g in order:
             # A strength column is "Strength 0.0", not "not steered".
             label = " · ".join(changed_words({n: v}) for n, v in groups[g]["settings"].items())
-            ks = [r["k"] for r in replies if r["group"] == g]
             value = groups[g]["settings"].get("steering_scale")
-            columns.append(
-                {"label": label[:1].upper() + label[1:], "ks": numbers(ks), "value": value}
-            )
+            columns.append({"label": label[:1].upper() + label[1:], "value": value})
         for seed in dict.fromkeys(r["seed"] for r in replies):
             cells = [[r for r in replies if r["seed"] == seed and r["group"] == g] for g in order]
             for i in range(max(len(c) for c in cells)):
@@ -1593,13 +1586,16 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         )
         if answers_last(compared, state):
             seeding = {"waits": seed_waits(compared, columns, settings["settings"])}
-            now = settings["settings"]["steering_scale"]["value"]
-            starts = model_starts(now, [c["value"] for c in columns if c["value"] != now])
-            if backend == "llama.cpp" and starts:  # its /regen is at `now`, which starts nothing
-                seeding["starts"] = (
-                    "On llama.cpp, Add a seed starts the model again for each other strength "
-                    f"and once to come back: {starts} starts."
-                )
+            if not seeding["waits"]:  # what it makes from where the chat is now
+                now = settings["settings"]["steering_scale"]["value"]
+                starts = model_starts(now, [c["value"] for c in columns if c["value"] != now])
+                makes = f"Add a seed makes {len(columns)} more replies, one at each strength"
+                if backend == "llama.cpp" and starts:  # its /regen at `now` starts nothing
+                    makes += f"; on llama.cpp, {starts} model starts"
+                seeding["makes"] = makes + "."
+                # The line while its first reply is made, at the chat's strength.
+                at = value_words(now)
+                seeding["adding"] = f"Adding a seed: strength {at} (1 of {len(columns)})…"
     keeping = None
     if any(c.get("save") for c in columns):
         chat = value_words(settings["settings"]["steering_scale"]["value"])
@@ -1656,9 +1652,7 @@ def seed_line(rows: list[dict[str, Any]], columns: list[dict[str, Any]]) -> str:
         return f"{n} seed{'s' if n != 1 else ''} at each strength, {len(rows)} in all."
     if len(set(counts)) == 1:
         n = counts[0]
-        if n == 1:
-            return "1 seed: one sample at each strength."
-        return f"{n} seeds: {n} samples at each strength."
+        return "1 seed: one sample at each strength." if n == 1 else f"{n} seeds at each strength."
     parts = []
     for n in sorted(set(counts), reverse=True):
         values = joined(
@@ -1673,8 +1667,12 @@ def seed_waits(
 ) -> str | None:
     """Why Add a seed waits, though no command runs: its /regen makes the new seed's first
     reply at the chat's settings, so they must be Compare's, at one of its strengths."""
-    if chat["steering_scale"]["value"] not in [c["value"] for c in columns]:
-        return "Waits until this chat is at one of these strengths."
+    now = chat["steering_scale"]["value"]
+    if now not in [c["value"] for c in columns]:
+        return (
+            f"This chat is at strength {value_words(now)}, which has no reply here. Add a seed "
+            "waits until the chat is at one of these strengths."
+        )
     moved = {n: v for n, v in compared["same"].items() if n in chat and chat[n]["value"] != v}
     if moved:
         return f"Waits until this chat is back at {changed_words(moved)}."
@@ -1706,11 +1704,8 @@ def strength_columns(
     for column in columns:
         value = column["value"]
         if value == chat:
-            column["here"] = (
-                "In this chat"
-                if shown == chat
-                else f"This chat uses strength {value_words(value)} from the next reply."
-            )
+            later = "" if shown == chat else ", from the next reply"
+            column["here"] = f"In this chat{later}"
             if keep is not None and keep["value"] != chat:
                 column["save"] = f"Save {value_words(value)} to the profile…"
         else:
@@ -1891,10 +1886,7 @@ def sweep_status(running: dict[str, Any] | None) -> str | None:
         return None
     if place.get("back"):
         return "Going back to this chat's strength…"
-    return (
-        f"Trying strength {value_words(place['value'])} ({place['k']} of {place['n']})… "
-        "Compare opens when it's done."
-    )
+    return f"Trying strength {value_words(place['value'])} ({place['k']} of {place['n']})…"
 
 
 def panel_waits(command: str | None) -> str | None:

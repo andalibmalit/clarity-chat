@@ -26,7 +26,6 @@ from tests import fake_llama
 from tests.test_browser import (
     cancels,
     chat_on,
-    lands_once_ended,
     settled,
     until,
     waiting_its_turn,
@@ -611,41 +610,6 @@ def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, mon
     )
     assert scales(seen)[-1] == 4.0
     assert page.get_attribute("#compare .card:has(.here)", "data-call") == here
-
-
-def test_a_stop_that_lands_after_add_a_seed_s_sweep_says_it_in_compare(
-    steered_chat,  # noqa: F811
-    page,
-    monkeypatch,
-):
-    """The seed line's Stop pressed as the sweep ends: its cancel stops nothing, and Compare,
-    drawn again with the new seed, says so."""
-    redirect, seen = steered_chat
-    compare_open(page, redirect)
-    gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
-    said = lands_once_ended(monkeypatch, before=gate.set)
-    # Compare's redraw waits until the cancel has answered, so a line drawn as the answer
-    # came would be wiped by it, every run.
-    held = []
-    page.route("**/view/compare?*", lambda route: route.continue_() if said else held.append(route))
-    try:
-        page.click("#cmp-seeds [data-action=add-seed]")
-        page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (2 of 3)')")
-        page.click(SEED_STOP)
-        until(page, lambda: said, timeout=30, what="the Stop's cancel")
-    finally:
-        gate.set()
-        for route in held:
-            route.continue_()
-    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
-    settled(page)
-    until(
-        page,
-        lambda: "Nothing is running." in page.inner_text("#compare"),
-        what="the Stop's line in Compare",
-    )
-    assert page.inner_text("#notice") == ""
-    assert scales(seen)[-1] == 4.0
 
 
 def test_on_llama_cpp_use_says_the_model_is_starting_and_waits(steered_chat, page):  # noqa: F811

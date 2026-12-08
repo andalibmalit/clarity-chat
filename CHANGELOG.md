@@ -9,8 +9,8 @@ Two headings are Clarity's own, used when they apply:
 ## [Unreleased]
 
 ### Added
-- `/sweep NAME [VALUE …]` answers your last message again at several values of one setting, with the same seeds, and leaves the chat where it was. With no values, `/sweep steering_scale` tries 0, half, the current strength and 1.5 times it; `--json`'s `settings` result says the seeds it would make at each, and the model starts it would take.
-- In the web interface, Settings' Strength row has Try strengths, which answers your last message again at several strengths and opens Compare. Compare's strength columns have "Use V in this chat", and, for your last message, Add a seed tries each strength with one more seed, with a Stop of its own; on llama.cpp it says how many model starts that takes.
+- `/sweep NAME [VALUE …]` answers your last message again at several values of one setting, with the same seeds, and leaves the chat where it was. With no values, `/sweep steering_scale` tries 0, half, the current strength and 1.5 times it; `--json`'s `settings` result says the seeds it would make at each, and the model starts it would take. A `max_tokens` value that doesn't fit the context is refused before anything is made.
+- In the web interface, Settings' Strength row has Try strengths, which answers your last message again at several strengths and opens Compare. Compare's strength columns have "Use V in this chat", and, for your last message, Add a seed tries each strength with one more seed, with a Stop of its own; it says how many replies that makes and, on llama.cpp, how many model starts, and leaves the thread on the reply it showed. Compare's columns keep their width, and more than fit scroll sideways.
 - `/keep steering_scale` writes this chat's strength into its profile in `local/profiles/`, after showing the one line that changes. In the web interface, Compare offers it as "Save V to the profile…" on the chat's own strength. A read-only file is refused, as is one changed since the chat started, the files it reads included. Chats already logged keep the profile they started with.
 - The install command also moves an install to a new release. Paste the new release's command: your chats, documents and models stay.
 - `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made; `.DS_Store` files Finder left in it don't count. It refuses a checkout whose `build/` holds a GGUF, which the move would delete.
@@ -31,7 +31,7 @@ Two headings are Clarity's own, used when they apply:
 - On the pairs page, the chosen profile under What the model reads couldn't be unchosen, though its button says it toggles. Pressing it again now chooses none.
 - Compare's sentence named the replies in the first column made as the ones whose seeds the others reused, which was wrong when a seed was first used in another column. It now names the reply made first in each row.
 - An open Replies pop-out kept the list it opened with when the chat changed under it, as a mark made in another tab does. It is now drawn again, and a count typed in More replies stays.
-- A Stop pressed before its command's turn had come (Send, Regenerate, Edit, Try strengths, Add a seed, Replay, Make or Steer) was dropped, and the command ran whole. It's now kept, and the command starts stopped. Any Stop that comes as its command ends, and so stops nothing, now says "Nothing is running." where you pressed it: above the message box, in Compare, in Details, or in the make's or the steer's view. A replay or a one-click steer stopped that way stops before any check or model.
+- A Stop pressed before its command's turn had come (Send, Regenerate, Edit, Try strengths, Add a seed, Replay, Make or Steer) was dropped, and the command ran whole. It's now kept, and the command starts stopped. A replay or a one-click steer stopped that way stops before any check or model.
 
 ## [0.5.1] - 2026-12-07
 

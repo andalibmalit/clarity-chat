@@ -53,6 +53,7 @@ from clarity_chat.profiles import (
 from clarity_chat.session import (
     CallOutcome,
     CancelledBeforeReply,
+    ContextError,
     Conversation,
     DoesntFit,
     Session,
@@ -405,6 +406,8 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             check_setting(name, value, "/sweep")
     for value in values:
         session.checked_settings({**conversation.chat_settings, name: value}, "/sweep")
+    if name == "max_tokens":
+        session.check_fit([int(v) for v in values])  # each checked as a whole number
     planned = sweep_plan(session, name, values)
     plan = [(v["value"], v["seeds"]) for v in planned["values"] if v["seeds"]]
     had = conversation.chat_settings.get(name)  # None: the profile's value
@@ -436,7 +439,7 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             except CancelledBeforeReply:
                 cancelled = True
                 break
-            except (BackendError, ConfigError) as e:
+            except (BackendError, ConfigError, ContextError) as e:
                 if session.conversation is not conversation:
                     raise  # the restart failed too: there's no chat to come back to
                 stopped = str(e)

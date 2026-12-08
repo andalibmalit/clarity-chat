@@ -59,7 +59,7 @@ def test_save_shows_on_the_chat_s_column_when_the_file_says_another_strength(min
     client, _ = mine_web
     columns = heads(swept_at(client, "2.0"))
     assert [SAVE.findall(h) for h in columns] == [[], ["Save 2.0 to the profile…"], [], []]
-    assert "This chat uses strength 2.0 from the next reply." in columns[1]
+    assert "In this chat, from the next reply" in columns[1]
 
 
 def test_under_700_px_save_is_in_the_first_row_s_card(mine_web):
@@ -79,7 +79,7 @@ def test_no_save_when_the_file_already_says_the_chat_s_strength(mine_web):
 
 def test_no_save_for_a_profile_in_the_shipped_folder(steered_web):  # noqa: F811
     fragment = swept_at(steered_web, "2.0")
-    assert "This chat uses strength 2.0 from the next reply." in heads(fragment)[1]
+    assert "In this chat, from the next reply" in heads(fragment)[1]
     assert SAVE.findall(fragment) == []
 
 

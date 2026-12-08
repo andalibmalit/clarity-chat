@@ -2200,6 +2200,38 @@ class Session:
                     entry["attachments"] = found
         return prompt
 
+    def misfit(
+        self, user_turn: Turn, prompt: Prompt, spans: Any, max_tokens: int, waiting: bool
+    ) -> ContextError | None:
+        """The call's refusal when `prompt` and `max_tokens` don't fit the context, or None.
+        `waiting`: the message's attachments wait as chips, so removing one is the advice."""
+        conversation = self._require_conversation()
+        n_ctx = self.backend.n_ctx
+        over = -room_left(n_ctx, len(prompt.ids), max_tokens)
+        if over <= 0:
+            return None
+        of_them = attached_tokens(spans, conversation, user_turn)
+        advice = SENTENCES["remove_waiting" if waiting else "stop_advice"]
+        # max_tokens as typed, a setting; the counts with separators.
+        return ContextError(
+            f"The prompt is {len(prompt.ids):,} tokens{of_them}; with max_tokens "
+            f"{max_tokens} it doesn't fit in the context of {n_ctx:,} tokens. Nothing "
+            f"was sent. {SENTENCES['too_long'].format(over=f'{over:,}')} {advice}"
+        )
+
+    def check_fit(self, max_tokens: Sequence[int]) -> None:
+        """Refuse, as the call would, the first of `max_tokens` with which a reply to the
+        current message wouldn't fit: so /sweep refuses before it makes anything."""
+        conversation = self._require_conversation()
+        message = conversation.current_reply("regenerate").parent_id
+        assert message is not None
+        user = conversation.turns[message]
+        prompt = self.build_prompt(user)
+        spans = self.message_spans(user, prompt)
+        for value in max_tokens:
+            if error := self.misfit(user, prompt, spans, value, waiting=False):
+                raise error
+
     def message_spans(self, user_turn: Turn, prompt: Prompt) -> list[dict] | dict[str, str]:
         """Where each message sits in `prompt` (render.message_spans), with turn IDs."""
         conversation = self._require_conversation()
@@ -2324,20 +2356,13 @@ class Session:
                         f"{a['name']} contains {a['control_tokens']}: the tokenizer reads each "
                         "of these as a single token, not as text. It's sent as it is."
                     )
-            n_ctx, max_tokens = self.backend.n_ctx, values["max_tokens"]
-            over = -room_left(n_ctx, len(prompt.ids), max_tokens)
-            if over > 0:
-                of_them = attached_tokens(record["message_spans"], conversation, user_turn)
-                # Only a failed send puts its attachments back as chips, so removing one is
-                # advice you can follow only then: not after /regen or /edit.
-                waiting = back_to is None and bool(user_turn.attachments)
-                advice = SENTENCES["remove_waiting" if waiting else "stop_advice"]
-                # max_tokens as typed, a setting; the counts with separators.
-                raise ContextError(
-                    f"The prompt is {len(prompt.ids):,} tokens{of_them}; with max_tokens "
-                    f"{max_tokens} it doesn't fit in the context of {n_ctx:,} tokens. Nothing "
-                    f"was sent. {SENTENCES['too_long'].format(over=f'{over:,}')} {advice}"
-                )
+            n_ctx = self.backend.n_ctx
+            # Only a failed send puts its attachments back as chips, so removing one is
+            # advice you can follow only then: not after /regen or /edit.
+            waiting = back_to is None and bool(user_turn.attachments)
+            spans = record["message_spans"]
+            if error := self.misfit(user_turn, prompt, spans, values["max_tokens"], waiting):
+                raise error
             if len(prompt.ids) > CONTEXT_WARN_FRACTION * n_ctx:
                 warnings.append(
                     f"The prompt uses {len(prompt.ids):,} of {n_ctx:,} context tokens "

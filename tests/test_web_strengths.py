@@ -327,7 +327,7 @@ def test_the_seed_line_counts_the_seeds_and_add_a_seed_sends_the_columns_values(
     fragment = swept(steered_web)
     seeds = re.search(r'<div class="cmp-seeds" id="cmp-seeds">(.*?)</div>', fragment, re.S)
     assert seeds, "no seed line"
-    assert '<span class="sl" role="status">1 seed: one sample at each strength.</span>' in (
+    assert '<span class="sl" role="status">1 seed: one sample at each strength. Add a' in (
         seeds.group(1)
     )
     assert 'data-action="add-seed" data-values="0.0 2.0 4.0 6.0"' in seeds.group(1)
@@ -435,7 +435,7 @@ def test_rows_that_each_lack_a_strength_aren_t_called_one_seed_at_each(steered_w
     run(steered_web, "regen")
     fragment = compare(steered_web)
     assert fragment.count('<span class="seed" role="rowheader">') == 2
-    line = '<span class="sl" role="status">1 seed at each strength, 2 in all.</span>'
+    line = '<span class="sl" role="status">1 seed at each strength, 2 in all. Add a seed makes 5'
     assert line in fragment
 
 
