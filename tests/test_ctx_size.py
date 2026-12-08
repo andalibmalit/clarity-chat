@@ -160,6 +160,23 @@ def test_a_size_past_the_trained_maximum_is_refused_and_the_old_size_runs_on(lla
     assert session.say("Hi").record["n_ctx"] == 8192
 
 
+def test_a_new_size_after_the_chat_s_file_was_deleted_keeps_the_chat(llama):
+    """A new size can't start once the chat's GGUF is deleted, and starting the old size
+    again would fail the same way. The old server runs on: the chat stays at its old size,
+    and the sentence is said once."""
+    session, seen = llama
+    assert session.weights is not None
+    session.weights.unlink()
+    before = len(seen["procs"])
+    refused = refusal_of(lambda: session.set_setting("ctx_size", "16384"))
+    assert str(refused).count("isn't on this computer yet") == 1, str(refused)
+    assert type(refused).__name__ == "NotFetched", repr(refused)
+    assert session.conversation is not None, "the chat was ended"
+    assert size_of(session) == Setting(8192, "server.toml")
+    assert len(seen["procs"]) == before and not seen["procs"][-1].terminated
+    assert records(session, "settings") == [], "a refused size was logged as the chat's"
+
+
 def test_a_refused_size_on_a_backend_that_sets_it_first_leaves_the_old_size(fake):
     """The Transformers backend sets its size before its positions check, so a
     refused size must be put back: the next call's n_ctx is the old size."""

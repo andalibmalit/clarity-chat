@@ -7,15 +7,20 @@ SmolLM2 fetched. CI's live-cpu job runs all but the `gpu`-marked check.
 
 from __future__ import annotations
 
+import os
+import shutil
 from typing import Any
 
 import pytest
 
+from clarity_chat import session as session_module
+from clarity_chat.backends import BackendError
 from clarity_chat.commands import Commands
 from clarity_chat.logs import read_records
-from clarity_chat.profiles import ConfigError
+from clarity_chat.models import check_weights_quick, lock_entry
+from clarity_chat.profiles import ConfigError, NotFetched, load_models
 from clarity_chat.session import Session
-from tests.test_live import REPO, _available, all_checks_ok
+from tests.test_live import MODEL, REPO, _available, all_checks_ok
 
 pytestmark = pytest.mark.live
 
@@ -126,3 +131,32 @@ def test_a_reset_goes_back_to_8192_and_the_4096_call_replays_at_its_size(sized, 
     assert record["n_ctx_from"] == "the call's log"
     assert record["identical"], record
     assert set(record["differences"]) <= {"client", "libraries"}, record["differences"]
+
+
+def test_a_new_size_after_the_chat_s_file_was_deleted_leaves_the_old_server_answering(
+    tmp_path, monkeypatch
+):
+    """The chat's GGUF is deleted while its server runs. Here the chat loads a link to
+    SmolLM2's file, so the shipped one stays. A new size can't start, and the old server
+    runs on: the chat answers the next message at the old size."""
+    real = check_weights_quick(REPO, lock_entry(REPO, load_models(REPO)[MODEL]))
+    link = tmp_path / real.name
+    try:
+        os.link(real, link)
+    except OSError:  # another volume
+        shutil.copyfile(real, link)
+    monkeypatch.setattr(session_module, "recheck_weights", lambda root, entry, whose: (link, None))
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    c = Commands(session)
+    try:
+        c.run("profile", "smol-chat", quiet)
+        link.unlink()
+        with pytest.raises((ConfigError, BackendError)) as refused:
+            c.run("set", "ctx_size 4096", quiet)
+        assert str(refused.value).count("isn't on this computer yet") == 1, refused.value
+        assert isinstance(refused.value, NotFetched), repr(refused.value)
+        call = c.run("say", "Name one colour.", quiet)["call"]
+    finally:
+        session.close()
+    all_checks_ok(call)
+    assert call["n_ctx"] == 8192

@@ -227,6 +227,26 @@ def test_a_new_strength_that_cant_start_leaves_the_old_one_running(chat):
     assert each_call_ran_on_its_server(conversation.log.path) == 2
 
 
+def test_a_new_strength_after_the_chat_s_file_was_deleted_keeps_the_chat(chat):
+    """A new strength can't start once the chat's GGUF is deleted, and starting the old
+    strength again would fail the same way. The old server runs on: the chat stays at ×4,
+    and the sentence is said once."""
+    c, seen = chat
+    c.run("profile", "steered", quiet)
+    say(c)
+    assert c.session.weights is not None
+    c.session.weights.unlink()
+    refused = raised(lambda: c.run("set", "steering_scale 2.0", quiet))
+    assert str(refused).count("isn't on this computer yet") == 1, str(refused)
+    assert type(refused).__name__ == "NotFetched", repr(refused)
+    assert scales(seen) == [4.0], "a start was tried"
+    assert not seen["procs"][-1].terminated, "the old server was stopped"
+    conversation = c.session.conversation
+    assert conversation is not None, "the chat was ended"
+    assert conversation.settings["steering_scale"].value == 4.0
+    assert "steering_scale" not in conversation.chat_settings
+
+
 def test_reset_all_with_a_changed_strength_starts_the_model_once(chat):
     """The page's Reset all is one /set per changed setting, Strength kept."""
     c, seen = chat
