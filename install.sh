@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2088  # its sentences name ~/Clarity as the user knows it
 # Clarity's install command, for a Mac with Apple silicon, 16 GB of free disk and Apple's
 # command line tools:
 #
@@ -6,8 +7,9 @@
 #
 # It checks this Mac first and writes nothing until those checks pass. Then it installs uv
 # if it's missing (its installer checked by sha256 first), puts Clarity in ~/Clarity at
-# this release's tag, and runs `clarity setup`, which asks once before it downloads
-# anything, then the web interface. Run again, it does only what's missing.
+# this release's tag, or moves an older release there to it, and runs `clarity setup`,
+# which asks once before it downloads anything, then the web interface. Run again, it does
+# only what's missing.
 #
 # The whole script is one function, called on its last line, so a download cut short runs
 # nothing. Under `curl … | sh` the script itself is sh's input, so setup's question and the
@@ -26,6 +28,8 @@ UV_INSTALLER_SHA256=ef8cf0575d37cf3c72e05f153dd72a845a87a7bb9be86184d5fe931b8c42
 # (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks.
 NEED_KB=15625000
 GETTING_STARTED=$REPO_URL/blob/$VERSION/docs/getting-started.md
+# A release tag: vN.N.N, each number without a leading zero (nine digits at most)
+RELEASE_TAG='v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})'
 
 say() {
     printf '%s\n' "$*"
@@ -53,6 +57,58 @@ is_clarity() {
         grep -q '^name = "clarity-chat"' "$1/pyproject.toml" 2>/dev/null
 }
 
+# git with none of the user's config (a url.insteadOf there could send a fetch elsewhere),
+# never a prompt (a moved repository would ask for a password), no repository found above
+# ~/Clarity (a home folder can be one), and no hook or file monitor a config names.
+git_safe() {
+    env -i HOME="$HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_TERMINAL_PROMPT=0 GIT_CEILING_DIRECTORIES="$HOME" \
+        git "$@"
+}
+
+git_in_clarity() {
+    git_safe -C "$HOME/Clarity" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
+}
+
+# The highest release tag among the lines on its input, compared as three numbers; nothing
+# if none is a release tag.
+highest_release() {
+    grep -xE "$RELEASE_TAG" | sed 's/^v//' | sort -t . -k 1,1n -k 2,2n -k 3,3n |
+        sed -n '$s/^/v/p'
+}
+
+# Whether a Clarity runs from ~/Clarity: its own Python tries the lock, without waiting,
+# as instance.hold does, and lets go at once. A crash leaves the file but no lock on it;
+# with no .venv or no lock file, Clarity never ran there.
+lock_held() {
+    venv_python="$HOME/Clarity/.venv/bin/python"
+    lock_file="$HOME/Clarity/local/clarity.lock"
+    if [ ! -x "$venv_python" ] || [ ! -f "$lock_file" ]; then
+        return 1
+    fi
+    lock_status=0
+    env -i HOME="$HOME" PATH="$PATH" "$venv_python" -I -S -c '
+import fcntl, os, sys
+fd = os.open(sys.argv[1], os.O_RDONLY)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(3)
+' "$lock_file" 2>/dev/null || lock_status=$?
+    [ "$lock_status" = 3 ]
+}
+
+# "a", "a and b", "a, b and c", or "a, b, c and N more", from one name a line
+some_names() {
+    awk 'NR <= 3 { name[NR] = $0 }
+        END {
+            if (NR > 3) print name[1] ", " name[2] ", " name[3] " and " (NR - 3) " more"
+            else if (NR == 3) print name[1] ", " name[2] " and " name[3]
+            else if (NR == 2) print name[1] " and " name[2]
+            else print name[1]
+        }'
+}
+
 main() {
     # State 23: setup asks one question, so there must be a terminal to ask on. `true`, not
     # `:`: a redirection that fails on a special builtin like `:` ends a POSIX sh (dash).
@@ -65,18 +121,54 @@ main() {
     if [ "$system" != Darwin ] || [ "$machine" != arm64 ]; then
         refuse "Clarity's install command is for a Mac with Apple silicon; this computer is $system on $machine. To install by hand, follow \"Install by hand\" in Getting started: $GETTING_STARTED"
     fi
-    # State 7: room for the whole install, before anything is written.
-    free_kb=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')
-    case "$free_kb" in  # `[` errors on a word, which counts as false: refuse it first
-        '' | *[!0-9]*) refuse "The install couldn't tell how much disk your home folder has free (df said \"$free_kb\"), so it stopped." ;;
-    esac
-    if [ "$free_kb" -lt "$NEED_KB" ]; then
-        refuse "The install needs $((NEED_KB * 1024 / 1000000000)) GB free in your home folder (with 5 GB to spare); it has $((free_kb * 1024 / 1000000000)) GB free."
+    # State 7: room for the whole install, before anything is written. Not when ~/Clarity
+    # holds Clarity: setup's own check counts what is still to keep.
+    clarity="$HOME/Clarity"
+    if ! is_clarity "$clarity"; then
+        free_kb=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')
+        case "$free_kb" in  # `[` errors on a word, which counts as false: refuse it first
+            '' | *[!0-9]*) refuse "The install couldn't tell how much disk your home folder has free (df said \"$free_kb\"), so it stopped." ;;
+        esac
+        if [ "$free_kb" -lt "$NEED_KB" ]; then
+            refuse "The install needs $((NEED_KB * 1024 / 1000000000)) GB free in your home folder (with 5 GB to spare); it has $((free_kb * 1024 / 1000000000)) GB free."
+        fi
     fi
     # State 3: Apple's command line tools bring git and the compiler llama.cpp's build needs.
     if ! xcode-select -p >/dev/null 2>&1; then
         xcode-select --install >/dev/null 2>&1 || true
         refuse "Apple's command line tools aren't installed. Their installer has opened: click Install, then paste the command again."
+    fi
+    # ~/Clarity, read before anything is written. A folder that isn't Clarity is left. One
+    # at an older release tag is moved to this one, unless the move could lose something:
+    # each refusal leaves the folder as it was and says the way out.
+    moving_from=""
+    if [ -e "$clarity" ]; then
+        if ! is_clarity "$clarity"; then
+            refuse "~/Clarity exists and isn't Clarity, so the install leaves it alone. Move or rename it, then paste the command again."
+        fi
+        # Every tag at its commit, a line each: describe would name only one of several.
+        # This release's among them is enough; otherwise the highest release tag counts.
+        tags=$(git_in_clarity tag --points-at HEAD 2>/dev/null || true)
+        if ! printf '%s\n' "$tags" | grep -qxF "$VERSION"; then
+            moving_from=$(printf '%s\n' "$tags" | highest_release)
+            if [ -z "$moving_from" ]; then
+                refuse "~/Clarity holds Clarity at a commit with no release tag, so the install leaves it alone: it may be your own work. To move it yourself, follow \"Move to a new release\" in Getting started: $GETTING_STARTED#move-to-a-new-release"
+            fi
+            if [ "$(printf '%s\n%s\n' "$moving_from" "$VERSION" | highest_release)" = "$moving_from" ]; then
+                refuse "~/Clarity holds Clarity $moving_from, which is newer than this command's $VERSION, and the install doesn't move it back. Paste the newest release's command."
+            fi
+            # A checkout would carry a change along or stop on it; untracked files are
+            # Clarity's own folders (local/, logs/, models/), which no release tracks.
+            changed=$(git_in_clarity --no-optional-locks status --porcelain --untracked-files=no)
+            if [ -n "$changed" ]; then
+                named=$(printf '%s\n' "$changed" | cut -c 4- | some_names)
+                refuse "~/Clarity has changes to Clarity's own files ($named), so the install leaves it at $moving_from. Your chats, documents and models are in folders it never touches. To set your changes aside, run: git -C ~/Clarity -c user.name=Clarity -c user.email=clarity@localhost stash. Then paste this command again, and bring them back with: git -C ~/Clarity stash pop."
+            fi
+            if lock_held; then
+                refuse "Clarity is running from ~/Clarity. Quit it, then paste the command again."
+            fi
+            branch=$(git_in_clarity symbolic-ref --quiet --short HEAD || true)
+        fi
     fi
     # States 4 and 4b: uv, from its own installer at a pinned version, checked first. A run
     # again in the same window finds the uv it installed before the shell profile is read.
@@ -105,36 +197,37 @@ main() {
         trap - EXIT HUP INT TERM
         uv="$HOME/.local/bin/uv"
     fi
-    # States 5 and 6: ~/Clarity, at this release's tag; a folder that isn't Clarity is left,
-    # and one at another version is said, not updated. git gets none of the user's config,
-    # and never prompts (a moved repository would ask for a password).
-    clarity="$HOME/Clarity"
-    if [ -e "$clarity" ]; then
-        if ! is_clarity "$clarity"; then
-            # shellcheck disable=SC2088  # the sentence names the folder as the user knows it
-            refuse "~/Clarity exists and isn't Clarity, so the install leaves it alone. Move or rename it, then paste the command again."
+    # ~/Clarity at this release's tag: a move fetches the tag from this release's own URL,
+    # never from the clone's remote, which could have been edited. A branch stays where it
+    # was; HEAD is detached at the tag, as a fresh install's is.
+    if [ -n "$moving_from" ]; then
+        say "Moving ~/Clarity from $moving_from to $VERSION …${branch:+ Your branch $branch stays at $moving_from.}"
+        say "What changed, and any step to take by hand: $REPO_URL/blob/$VERSION/CHANGELOG.md"
+        if ! fetched=$(git_in_clarity fetch --quiet --depth 1 "$REPO_URL" tag "$VERSION" 2>&1); then
+            refuse "The install couldn't fetch $VERSION ($(printf '%s\n' "$fetched" | tail -n 1)). ~/Clarity is still at $moving_from. Paste the command again when the network is back."
         fi
-        # Every tag at its commit, a line each: describe would name only one of several.
-        tags=$(env -i HOME="$HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-            GIT_TERMINAL_PROMPT=0 git -C "$clarity" tag --points-at HEAD 2>/dev/null || true)
-        if ! printf '%s\n' "$tags" | grep -qxF "$VERSION"; then
-            # Tags have no spaces, so echo joins the lines with one.
-            # shellcheck disable=SC2086
-            at=$(echo $tags | sed 's/ / and /g')
-            # shellcheck disable=SC2088  # as above
-            say "~/Clarity holds Clarity at ${at:-a commit with no release tag}, not $VERSION, and the install doesn't update it."
+        # git's message for a file in the way is several lines, so it's shown whole
+        if ! git_in_clarity checkout --quiet --detach "refs/tags/$VERSION"; then
+            refuse "The install couldn't check out $VERSION in ~/Clarity (git's message is above). ~/Clarity is still at $moving_from. Fix what git names, then paste the command again."
         fi
+    elif [ -e "$clarity" ]; then
         say "Clarity is already in ~/Clarity; checking its setup."
     else
         say "Putting Clarity $VERSION in ~/Clarity …"
-        env -i HOME="$HOME" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-            GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch "$VERSION" "$REPO_URL" "$clarity"
+        git_safe clone --depth 1 --branch "$VERSION" "$REPO_URL" "$clarity"
     fi
     cd "$clarity"
     # --inexact: a hand install's extras (--extra hf, the browser group) stay installed.
     # --locked stops at a uv.lock that doesn't match pyproject.toml; --no-dev leaves out the
-    # dev group, which only the tests use.
-    uv_run sync --locked --inexact --no-dev --group setup
+    # dev group, which only the tests use. After a move, the next paste starts from here.
+    synced=0
+    uv_run sync --locked --inexact --no-dev --group setup || synced=$?
+    if [ "$synced" != 0 ]; then
+        if [ -n "$moving_from" ]; then
+            refuse "~/Clarity is at $VERSION now, but its packages didn't install (uv's message is above). Fix that, then paste the command again: it goes on from there."
+        fi
+        exit "$synced"
+    fi
     uv_run run --locked --no-dev --group setup clarity setup </dev/tty
     uv_run run --locked --no-dev clarity ui </dev/tty
 }

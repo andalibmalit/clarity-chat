@@ -11,10 +11,10 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibm
 ```
 
 In order, it:
-1. Checks the Mac: Apple silicon, and 16 GB free in your home folder. It writes nothing until these pass.
+1. Checks the Mac: Apple silicon, and 16 GB free in your home folder (not when `~/Clarity` holds Clarity: setup checks the space it still needs). It writes nothing until these pass.
 2. Checks for Apple's command line tools, which bring git and the compiler. If they're missing, it opens Apple's installer and stops: click Install, then paste the command again.
 3. Installs [uv](https://docs.astral.sh/uv/), which runs Clarity, if it's missing. It downloads uv's own installer at a pinned version, checks its sha256, then runs it. uv's installer puts `uv` in `~/.local/bin` and, by default, adds that folder to `PATH` in your shell's profile files: `~/.profile`; `~/.bashrc`, `~/.bash_profile` and `~/.bash_login` if they exist; one zsh file, `~/.zshrc` by default; and a file in fish's `conf.d`.
-4. Puts Clarity in `~/Clarity`, at this release's tag. If `~/Clarity` exists and isn't Clarity, it stops and leaves it alone.
+4. Puts Clarity in `~/Clarity`, at this release's tag, or moves an older release there to it ([Move to a new release](#move-to-a-new-release)). If `~/Clarity` exists and isn't Clarity, it stops and leaves it alone.
 5. Runs `clarity setup`, which asks once before it downloads anything: about 7.6 GB to download and 10.4 GB to keep. The question also says this Mac's memory, and what Gemma 4 E4B and bge-m3 used together on a 32 GB Mac, the only size Clarity has been tested on: about 4.4 GB of GPU memory and 3.2 GB of other memory. A Mac with less memory isn't refused. With uv, Python and Clarity, the whole install keeps about 11 GB. It then fetches llama.cpp's source at the pinned commit, builds `llama-server` (a few minutes), fetches Gemma 4 E4B and bge-m3 (the model meaning search uses), installs torch for the Transformers backend, and puts `Clarity.command` on your Desktop. Gemma 4 E4B comes as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](reference.md#modelstoml) says more.
 6. Opens Clarity in your browser.
 
@@ -33,7 +33,25 @@ sh install.sh
 
 Your chats, documents and models stay when you move `~/Clarity` to a new release. They live in its `logs/`, `runs/`, `local/` and `models/` folders, which git ignores, so moving leaves them alone. Don't delete `~/Clarity` to install again: that deletes them too.
 
-For a release that moves neither llama.cpp's pinned commit nor a model's conversion, quit Clarity, then run these lines in Terminal, with the new release's tag in place of `vX.Y.Z`:
+To move, quit Clarity, then paste the new release's command from [Install with one command](#install-with-one-command) into Terminal. It moves `~/Clarity` to the release's tag, says where the release's entry in `CHANGELOG.md` is, and runs setup, which sets up what the release adds and says "already done" for the rest. A branch you had checked out stays where it was.
+
+It leaves `~/Clarity` as it was, and says why, if:
+- Clarity is running from it.
+- You changed a file Clarity ships, such as `server.toml`.
+- Its commit has no release tag, so it may be your own work.
+- It holds a newer release than the command's.
+- git can't fetch the release or check it out.
+
+To keep a change to `server.toml` or another shipped file, set it aside, paste the command, then bring it back. The install names both commands:
+
+```
+git -C ~/Clarity -c user.name=Clarity -c user.email=clarity@localhost stash
+git -C ~/Clarity stash pop
+```
+
+If the release changed the same lines, `stash pop` marks the conflict in the file and keeps your change in the stash.
+
+To move by hand, quit Clarity, then run these lines in Terminal, with the new release's tag in place of `vX.Y.Z`:
 
 ```
 cd ~/Clarity
@@ -45,7 +63,7 @@ uv run --group setup clarity setup
 
 The last line sets up what the release adds and says "already done" for the rest. From 0.5.1, setup installs torch, so the Transformers profiles work; an install from an earlier release gets it from this line.
 
-The release's entry in `CHANGELOG.md` says if it moves either. Such a release needs more than these steps: llama.cpp built again at the new commit, or the model converted again. Clarity is planned to do that for you from 0.8.0.
+The release's entry in `CHANGELOG.md` says if it moves llama.cpp's pinned commit or a model's conversion. Such a release needs more than either way: llama.cpp built again at the new commit, or the model converted again.
 
 ## Install by hand
 
