@@ -962,6 +962,22 @@ def test_an_earlier_reply_s_pop_out_lists_without_more_replies(clarity, page):
     assert "continued, 2 more turns" in page.text_content(".listpop .lrow.cur")
 
 
+def test_a_redraw_that_changes_the_list_draws_the_open_pop_out_again(clarity, page):
+    """A mark made elsewhere (another tab, say) while the Replies pop-out is open: the thread
+    is drawn again with the mark, and the pop-out, still open, lists it too."""
+    _, redirect, backend = clarity
+    chat_on(page, redirect)
+    make_three(page, backend)
+    open_replies(page)
+    marked = ".listpop .lrow.cur .mkc svg"
+    assert page.locator(marked).count() == 0
+    page.evaluate("clarity.command('mark', 'landed')")  # elsewhere: this page hasn't redrawn
+    page.evaluate("clarity.refresh()")  # awaited: the redraw with the mark has landed
+    until(page, lambda: page.locator(marked).count() == 1, what="the mark in the open pop-out")
+    assert page.is_visible(".listpop")
+    assert page.evaluate("Boolean(document.activeElement.closest('.listpop'))"), "focus lost"
+
+
 # --- Settings
 
 
