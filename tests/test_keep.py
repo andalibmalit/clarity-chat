@@ -25,7 +25,7 @@ from clarity_chat import files
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import COMMANDS, Commands
 from clarity_chat.json_chat import JsonChat
-from clarity_chat.profiles import load_defaults, load_profile
+from clarity_chat.profiles import ConfigError, load_defaults, load_profile
 from clarity_chat.steer import steered_profile_text
 from tests.fakes import FakeBackend
 from tests.test_meaning import raised
@@ -319,26 +319,71 @@ def test_a_file_grown_past_what_keep_reads_is_refused_whole(root, tiny_tokenizer
     assert path.read_text(encoding="utf-8") == grown
 
 
-@pytest.mark.parametrize("change", ["rewritten", "gone"])
+KEEPS = ("steering_scale", "steering_scale check")
+
+
+def break_head(head: Path, change: str) -> None:
+    """head.txt changed since the chat started: rewritten, gone, re-saved in Latin-1, or
+    made unreadable (undone by the caller)."""
+    if change == "rewritten":
+        head.write_text("Another conversation.\n\n", encoding="utf-8")
+    elif change == "gone":
+        head.unlink()
+    elif change == "not-utf-8":
+        head.write_bytes("A café.\n\n".encode("latin-1"))
+    else:
+        os.chmod(head, 0)
+
+
+@pytest.mark.parametrize("change", ["rewritten", "gone", "not-utf-8", "unreadable"])
 def test_a_file_the_profile_reads_changed_since_the_chat_started_is_refused(
     root, tiny_tokenizer, change
 ):
     """`header = { file = "head.txt" }`: the chat logged head.txt's text, so a strength kept
-    beside another header is the profile changed since, as a changed line is."""
+    beside another header is the profile changed since, as a changed line is. A text that
+    can't be read is changed too, and /state goes on, with no strength to save."""
     steer_root(root)
     head = root / "local" / "profiles" / "head.txt"
     head.parent.mkdir(parents=True)
     head.write_text("A conversation.\n\n", encoding="utf-8")
     c, path = local_chat(root, tiny_tokenizer, text_profile(root, header='{ file = "head.txt" }'))
-    if change == "rewritten":
-        head.write_text("Another conversation.\n\n", encoding="utf-8")
-    else:
-        head.unlink()
     c.run("set", "steering_scale 0.5", quiet)
     before = path.read_bytes()
-    assert refusal(c) == CHANGED
-    assert refusal(c, "steering_scale check") == CHANGED
+    break_head(head, change)
+    state: dict[str, Any] = {}
+    try:
+        said = [str(raised(lambda a=a: c.run("keep", a, quiet))) for a in KEEPS]
+        failed = raised(lambda: state.update(c.run("state", "", quiet)))
+    finally:
+        if head.exists():
+            os.chmod(head, 0o644)
+    assert failed is None, f"/state failed: {failed!r}"
+    assert said == [CHANGED, CHANGED]
+    assert state["keep"] == {"path": WHERE, "value": None}
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"), [("not-utf-8", "not UTF-8 text"), ("unreadable", "Permission denied")]
+)
+def test_a_new_chat_on_a_profile_whose_file_can_t_be_read_is_refused(
+    root, tiny_tokenizer, change, reason
+):
+    """The text a profile reads is re-saved in another encoding, or made unreadable: a new
+    chat on it is refused with a sentence, and the chat that was open stays."""
+    steer_root(root)
+    head = root / "local" / "profiles" / "head.txt"
+    head.parent.mkdir(parents=True)
+    head.write_text("A conversation.\n\n", encoding="utf-8")
+    c, _ = local_chat(root, tiny_tokenizer, text_profile(root, header='{ file = "head.txt" }'))
+    break_head(head, change)
+    try:
+        refused = raised(lambda: c.run("profile", "mine", quiet, paths=True))
+    finally:
+        os.chmod(head, 0o644)
+    assert isinstance(refused, ConfigError), f"not refused with a sentence: {refused!r}"
+    assert str(refused).endswith(f"header file 'head.txt' can't be read ({reason})."), refused
+    assert c.session.conversation is not None
 
 
 def test_a_file_the_profile_reads_unchanged_is_written(root, tiny_tokenizer):
@@ -602,6 +647,27 @@ def test_what_sits_at_the_temp_name_is_replaced_not_written_through(
     assert path.read_bytes() == expected
     assert stat.S_ISREG(os.lstat(path).st_mode)
     assert sorted(p.name for p in path.parent.iterdir()) == ["mine.toml"]
+
+
+def test_a_file_made_at_the_temp_name_after_its_removal_is_never_written_through(
+    root, tiny_tokenizer, monkeypatch
+):
+    """A link made at the temp name between its removal and the open: the open makes a new
+    file only, so it fails and says so, and the file the link leads to keeps its bytes."""
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    outside = root / "outside.txt"
+    outside.write_text("Not the profile.\n", encoding="utf-8")
+    tmp = path.with_name(".mine.toml.planted.tmp")
+    monkeypatch.setattr(files, "temp_path", lambda _path: tmp)
+    os.link(outside, tmp)  # as if made just after the removal
+    unlink = Path.unlink
+    monkeypatch.setattr(Path, "unlink", lambda p, **kw: None if p == tmp else unlink(p, **kw))
+    before = path.read_bytes()
+    said = refusal(c)
+    assert outside.read_text(encoding="utf-8") == "Not the profile.\n"
+    assert said == f"Clarity couldn't write {WHERE} (File exists); the file is as it was."
+    assert path.read_bytes() == before
 
 
 # --- the terminal and --json -------------------------------------------------------------------

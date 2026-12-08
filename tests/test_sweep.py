@@ -21,7 +21,7 @@ import pytest
 
 from clarity_chat.backends import BackendError
 from clarity_chat.cli import ChatLoop
-from clarity_chat.commands import COMMANDS, Commands
+from clarity_chat.commands import COMMANDS, Commands, model_starts
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
@@ -995,3 +995,13 @@ def test_a_backend_error_in_a_sweep_is_a_stop_not_a_raise(root, tiny_tokenizer):
     assert result["stopped"] == "made-up failure"
     assert result["values"][0]["replies"] == []
     assert head(c) == start
+
+
+@pytest.mark.parametrize(
+    ("values", "starts"),
+    [([], 0), ([0.0], 2), ([4.0, 0.0], 2), ([0.0, 4.0], 2), ([0.0, 2.0], 3), ([0.0, 4.0, 2.0], 4)],
+)
+def test_the_model_starts_once_for_each_change_of_strength(values, starts):
+    """From strength 4.0 through `values` and back to it: a value the model already runs at
+    starts nothing, so a sweep through the chat's own strength counts no start there."""
+    assert model_starts(4.0, values) == starts

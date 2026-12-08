@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_browser import chat_on, focused, settled, until
-from tests.test_browser_steering import reply, steered_chat  # noqa: F401 (a fixture)
+from tests.test_browser import chat_on, focused, open_replies, settled, until
+from tests.test_browser_steering import ROW, open_settings, reply, steered_chat  # noqa: F401 (a fixture)
 from tests.test_browser_strengths import chat_at, try_strengths
 
 pytestmark = pytest.mark.browser
@@ -191,6 +191,36 @@ def test_use_in_another_column_closes_the_confirm(steered_chat, root, page):  # 
             what="the start in the seed line",
         )
         assert page.is_hidden(CONFIRM), "the confirm stayed open while Use ran"
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector(chat_at("6.0"))
+    settled(page)
+    assert page.is_hidden(CONFIRM)
+    assert path.read_bytes() == before
+
+
+def test_a_strength_set_in_settings_closes_the_confirm(steered_chat, root, page):  # noqa: F811
+    """Settings, open beside Compare, sets 6.0 while the confirm shows 2.0: its Save would
+    write 6.0, so the confirm closes, and nothing is written."""
+    redirect, seen = steered_chat
+    path = mine(root)
+    before = path.read_bytes()
+    compare_at_2(page, redirect)
+    page.click("#compare-back")
+    settled(page)
+    open_settings(page)
+    open_replies(page)
+    page.click(".listpop [data-action=compare]")
+    page.wait_for_selector("#compare:not([hidden]) .cmp-grid")
+    assert page.is_visible(ROW), "Settings closed when Compare opened"
+    asks(page)
+    gate = threading.Event()
+    seen["during_start"] = lambda: gate.wait(30)  # the start at 6.0 waits
+    try:
+        page.fill(f"{ROW} #set-steering_scale", "6.0")
+        page.press(f"{ROW} #set-steering_scale", "Enter")
+        until(page, lambda: page.is_hidden(CONFIRM), what="the confirm closes")
     finally:
         seen["during_start"] = None
         gate.set()
