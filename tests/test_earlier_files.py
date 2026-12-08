@@ -35,8 +35,11 @@ def kept_name(data: bytes) -> str:
     return f"models/tiny/tiny-bf16.{sha(data)[:12]}.gguf"
 
 
-def convert(root: Path, monkeypatch, data: bytes, name: str = "tiny") -> dict:
-    """fetch_convert on `name` with every command stubbed: the converter writes `data`."""
+def convert(
+    root: Path, monkeypatch, data: bytes, name: str = "tiny", versions: bool = True
+) -> dict:
+    """`clarity fetch` of `name`, on the convert route, with every command stubbed: the
+    converter writes `data`, and its versions file unless `versions` is False."""
     server = load_server_config(root)
     snapshot = root / "snapshot"
     snapshot.mkdir(exist_ok=True)
@@ -47,12 +50,14 @@ def convert(root: Path, monkeypatch, data: bytes, name: str = "tiny") -> dict:
     def converter(command, log, env=None):
         out = Path(command[command.index("--outfile") + 1])
         out.write_bytes(data)
-        versions = {"python": "3.13", "packages": {"torch": "0", "transformers": "0"}}
-        (out.parent / "converter-versions.json").write_text(json.dumps(versions), "utf-8")
+        if versions:
+            found = {"python": "3.13", "packages": {"torch": "0", "transformers": "0"}}
+            (out.parent / "converter-versions.json").write_text(json.dumps(found), "utf-8")
         return 0
 
     monkeypatch.setattr(models, "_logged", converter)
-    return models.fetch_convert(root, load_models(root)[name], server)
+    (root / "models" / name / "converter-versions.json").unlink(missing_ok=True)
+    return models.fetch(root, load_models(root)[name], server)
 
 
 def local_entry(root: Path, name: str = "tiny") -> dict:
@@ -69,6 +74,31 @@ def edit_local(root: Path, change, name: str = "tiny") -> None:
 
 def gguf_files(root: Path) -> list[str]:
     return sorted(p.name for p in (root / "models" / "tiny").glob("*.gguf"))
+
+
+def misfiled(root: Path) -> list[str]:
+    """tiny's GGUFs that local/models.lock doesn't name, as the current file or an earlier
+    one, and the files it names that don't hold the bytes it says."""
+    entry = local_entry(root)
+    records = [entry["gguf"], *(record["gguf"] for record in entry.get("earlier", []))]
+    wrong = [
+        r["path"]
+        for r in records
+        if (root / r["path"]).is_file() and sha((root / r["path"]).read_bytes()) != r["sha256"]
+    ]
+    named = {r["path"] for r in records}
+    files = sorted((root / "models" / "tiny").glob("*.gguf"))
+    return wrong + [p.name for p in files if p.relative_to(root).as_posix() not in named]
+
+
+def moved_to(root: Path, name: str) -> str:
+    """tiny's current GGUF moved to `name` in its folder, and its record with it, as when a
+    later release names its output otherwise. Returns its new path."""
+    current = root / "models" / "tiny" / "tiny-bf16.gguf"
+    current.rename(current.with_name(name))  # a rename keeps its time
+    path = f"models/tiny/{name}"
+    edit_local(root, lambda entry: entry["gguf"].update(path=path))
+    return path
 
 
 # --- the fetch keeps a chat model's earlier file ---------------------------------------------
@@ -205,6 +235,92 @@ def test_a_ready_made_gguf_s_earlier_record_keeps_its_own_path(root, monkeypatch
     )
 
 
+def test_the_kept_line_gives_the_earlier_file_s_size(root, monkeypatch, capsys):
+    """A 1.5 GB earlier file (sparse: its size, not its blocks), not the new file's size."""
+    convert(root, monkeypatch, ONE)
+    current = root / "models/tiny/tiny-bf16.gguf"
+    with current.open("r+b") as f:
+        f.truncate(1_500_000_000)
+    stat = current.stat()
+    edit_local(root, lambda e: e["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns))
+    capsys.readouterr()
+    convert(root, monkeypatch, TWO)
+    assert f"Kept the earlier tiny as {kept_name(ONE)} (1.5 GB)." in capsys.readouterr().out
+
+
+def test_a_conversion_that_fails_after_the_rename_still_lists_the_earlier_file(root, monkeypatch):
+    """The disk fills as the new file takes the old one's place: the renamed file is in
+    local/models.lock already, so its calls still replay."""
+    convert(root, monkeypatch, ONE)
+    replace = os.replace
+
+    def full(src, dst):
+        if str(src).endswith(".partial"):
+            raise OSError(28, "No space left on device (made up)")
+        replace(src, dst)
+
+    monkeypatch.setattr(models.os, "replace", full)
+    with pytest.raises(OSError):
+        convert(root, monkeypatch, TWO)
+    assert (root / kept_name(ONE)).read_bytes() == ONE
+    assert [e["gguf"]["path"] for e in local_entry(root).get("earlier", [])] == [kept_name(ONE)]
+
+
+def test_a_conversion_that_fails_before_its_file_is_ready_leaves_the_earlier_one(root, monkeypatch):
+    """The converter wrote no versions file: nothing is renamed or recorded."""
+    convert(root, monkeypatch, ONE)
+    with pytest.raises((ConfigError, OSError)):
+        convert(root, monkeypatch, TWO, versions=False)
+    assert (root / "models/tiny/tiny-bf16.gguf").read_bytes() == ONE
+    assert gguf_files(root) == ["tiny-bf16.gguf"]
+
+
+def test_a_kept_file_where_the_new_one_goes_is_moved_aside(root, monkeypatch):
+    """An earlier file listed at the path the new file takes, as after a release that named
+    its output otherwise: it moves aside as the current file would, and its record with
+    it."""
+    convert(root, monkeypatch, ONE)
+    moved_to(root, "tiny-q8_0.gguf")
+    there = root / "models/tiny/tiny-bf16.gguf"
+    there.write_bytes(TWO)
+    stat = there.stat()
+    record = {
+        "gguf": {
+            "path": "models/tiny/tiny-bf16.gguf",
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+            "sha256": sha(TWO),
+        }
+    }
+    edit_local(root, lambda entry: entry.update(earlier=[record]))
+    convert(root, monkeypatch, THREE)
+    assert misfiled(root) == []
+    assert (root / kept_name(TWO)).read_bytes() == TWO
+    assert there.read_bytes() == THREE
+
+
+def test_a_kept_copy_with_the_same_bytes_at_another_path_stays_listed(root, monkeypatch):
+    """ONE, TWO, then ONE again, from a file named otherwise: ONE's first copy stays
+    listed beside its second."""
+    convert(root, monkeypatch, ONE)
+    convert(root, monkeypatch, TWO)
+    convert(root, monkeypatch, ONE)
+    path = moved_to(root, "tiny-q8_0.gguf")
+    convert(root, monkeypatch, THREE)
+    assert misfiled(root) == []
+    paths = [e["gguf"]["path"] for e in local_entry(root)["earlier"]]
+    assert sorted(paths) == sorted([kept_name(ONE), kept_name(TWO), path])
+
+
+def test_replay_takes_the_kept_copy_still_there_when_one_has_gone(root, monkeypatch):
+    convert(root, monkeypatch, ONE)
+    convert(root, monkeypatch, TWO)
+    gone = {**local_entry(root)["earlier"][0]["gguf"], "path": "models/tiny/gone.gguf"}
+    edit_local(root, lambda entry: entry["earlier"].insert(0, {"gguf": gone}))
+    _, gguf = models.on_earlier_file(root, local_entry(root), sha(ONE))
+    assert gguf is not None and gguf["path"] == kept_name(ONE)
+
+
 # --- the lock ---------------------------------------------------------------------------------
 
 
@@ -234,9 +350,27 @@ def test_a_hand_broken_earlier_is_refused_by_name(root, monkeypatch, broken):
     edit_local(root, lambda entry: entry.update(earlier=broken))
     with pytest.raises(ConfigError) as refused:
         lock_entry(root, load_models(root)["tiny"])
-    assert str(refused.value).startswith(
-        "local/models.lock's entry for 'tiny' has a broken earlier list."
-    )
+    assert str(refused.value) == BROKEN
+
+
+BROKEN = (
+    "local/models.lock's entry for 'tiny' has a broken earlier list. Fix the list, or remove "
+    "its earlier key: calls made on the files it lists then replay on the current file."
+)
+
+
+def test_a_fetch_refuses_a_broken_earlier_list_before_it_downloads(root, monkeypatch):
+    """A fetch would write the entry again without the list, and the kept files it names
+    would be listed nowhere."""
+    convert(root, monkeypatch, ONE)
+    convert(root, monkeypatch, TWO)
+    edit_local(root, lambda entry: entry["earlier"].append(1))
+    before = (root / LOCAL_LOCK).read_text("utf-8")
+    with pytest.raises(ConfigError) as refused:
+        convert(root, monkeypatch, THREE)
+    assert str(refused.value) == BROKEN
+    assert (root / LOCAL_LOCK).read_text("utf-8") == before
+    assert (root / "models/tiny/tiny-bf16.gguf").read_bytes() == TWO
 
 
 # --- clarity verify ---------------------------------------------------------------------------

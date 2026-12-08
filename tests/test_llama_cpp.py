@@ -909,13 +909,33 @@ def test_the_start_refuses_a_llama_cpp_folder_whose_git_can_t_be_read_inside_a_r
     assert server.proc is None
 
 
-def test_a_start_at_another_commit_says_to_run_clarity_setup(root, monkeypatch):
+@pytest.mark.parametrize(
+    "system, machine, then",
+    [
+        (
+            "Darwin",
+            "arm64",
+            "Setup fetches and builds that commit: quit Clarity, then, in a new terminal "
+            "window, in Clarity's folder, run: uv run --group setup clarity setup. If you built "
+            "llama.cpp yourself, check out that commit and build it again.",
+        ),
+        ("Linux", "x86_64", "Check out that commit and rebuild."),
+        ("Darwin", "x86_64", "Check out that commit and rebuild."),
+    ],
+    ids=["mac", "linux", "intel-mac"],
+)
+def test_a_start_at_another_commit_says_how_to_move_to_it(root, monkeypatch, system, machine, then):
     """llama.cpp's checkout isn't at the pin, as after a move to a new release whose
-    setup wasn't run: the refusal names `clarity setup`, which fetches and builds the pin,
-    with the line to run it once Clarity is quit (setup refuses while Clarity runs)."""
+    setup wasn't run. On a Mac with Apple silicon the refusal names `clarity setup`, which
+    fetches and builds the pin, with the line to run it once Clarity is quit (setup refuses
+    while Clarity runs), and the way for a checkout you built. Setup runs nowhere else."""
+    import platform
+
     from clarity_chat.backends import llama_cpp
     from clarity_chat.profiles import ConfigError, load_server_config
 
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(platform, "machine", lambda: machine)
     config = load_server_config(root)
     monkeypatch.setattr(llama_cpp, "llama_config_files", lambda: [])
     monkeypatch.setattr(llama_cpp, "git_state", lambda d: {"commit": "0" * 40})
@@ -924,8 +944,6 @@ def test_a_start_at_another_commit_says_to_run_clarity_setup(root, monkeypatch):
         server.start()
     assert str(refused.value) == (
         f"{config.llama_cpp_dir} is at {'0' * 40}, but server.toml pins "
-        f"{config.llama_cpp_commit}. Setup fetches and builds that commit: quit Clarity, "
-        "then, in a new terminal window, in Clarity's folder, run: "
-        "uv run --group setup clarity setup."
+        f"{config.llama_cpp_commit}. {then}"
     )
     assert server.proc is None

@@ -13,6 +13,7 @@ import pytest
 from clarity_chat.models import lock_entry, read_lock_file, source_files
 from clarity_chat.profiles import (
     SAFETENSORS_ROUTE,
+    ConfigError,
     load_defaults,
     load_profile,
     load_server_config,
@@ -59,6 +60,32 @@ def test_each_locked_model_matches_its_entry_in_models_toml(tmp_path, name):
     entry = lock_entry(tmp_path, read_models(REPO / "models.toml")[name])
     if entry["route"] == SAFETENSORS_ROUTE:  # its list of files is usable
         source_files(entry, "models.lock")
+
+
+@pytest.mark.parametrize("name", sorted(read_lock_file(REPO / "models.lock")["models"]))
+def test_setup_can_size_each_shipped_model_it_may_fetch_again(root, name):
+    """A release that moves a model's pins has setup fetch it again, and its question
+    gives the size first: a model it can't size would stop setup, llama.cpp's move with
+    it. A setup in the `root` fixture, on fakes, sizes the shipped entry."""
+    from clarity_chat.setup import GIB, Mac, Setup
+
+    setup = Setup(
+        root,
+        Mac("Darwin", "arm64", 32 * GIB, 200 * GIB),
+        lambda argv, env: (0, ""),
+        lambda question: "n",
+        lambda line: None,
+        home=root.parent,
+        desktop=root,
+        uv="uv",
+        cmake="cmake",
+    )
+    entry = read_lock_file(REPO / "models.lock")["models"][name]
+    try:
+        sized: tuple[int, int] | str = setup.again_size(name, entry)
+    except ConfigError as e:
+        sized = str(e)
+    assert isinstance(sized, tuple) and 0 < sized[0] <= sized[1], sized
 
 
 @pytest.mark.parametrize("path", PROFILES, ids=lambda p: p.stem)

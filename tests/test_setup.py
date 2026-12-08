@@ -1580,7 +1580,8 @@ def setup_s_checkout(root: Path) -> tuple[Path, str]:
     pinned at the second. Returns the checkout and the first commit."""
     upstream = root.parent / f"{root.name}-upstream"
     (upstream / "conversion").mkdir(parents=True)
-    (upstream / ".gitignore").write_text("/build*\n__pycache__/\n*.gguf\n", encoding="utf-8")
+    ignored = "/build*\n__pycache__/\n*.gguf\n.DS_Store\n"
+    (upstream / ".gitignore").write_text(ignored, encoding="utf-8")
     (upstream / "conversion" / "convert.py").write_text("made up\n", encoding="utf-8")
     (upstream / "README.md").write_text("made up\n", encoding="utf-8")
     git_out(upstream, "init", "-q")
@@ -1628,6 +1629,46 @@ def test_a_checkout_setup_made_at_another_commit_is_to_move(root, where):
     assert f"\nllama.cpp moves from {first[:12]} to {pin(root)[:12]}: " in says.asked[0]
 
 
+@pytest.mark.parametrize("where", [".", "conversion", "conversion/__pycache__", "build"])
+def test_finder_s_files_leave_a_checkout_setup_made_to_move(root, where):
+    """Real git: Finder's .DS_Store files, which llama.cpp's .gitignore ignores, at any
+    depth: the checkout is still setup's, and moved."""
+    from clarity_chat.logs import git_state
+
+    folder, first = setup_s_checkout(root)
+    used(folder, ".", "conversion")
+    (folder / where / ".DS_Store").write_bytes(b"made up")
+    says = Says(answers=["n"])
+    assert refusal(made(root, says=says, state=git_state).go) is None
+    assert f"\nllama.cpp moves from {first[:12]} to {pin(root)[:12]}: " in says.asked[0]
+
+
+def test_a_shallow_list_that_isn_t_a_file_is_read_as_unlike_setup_s(root):
+    """A pipe at .git/shallow would hold a read until something writes to it: the shape
+    test answers at once, without reading it."""
+    import threading
+
+    folder, first = setup_s_checkout(root)
+    shallow = folder / ".git" / "shallow"
+    shallow.unlink()
+    assert hasattr(os, "mkfifo")  # setup runs on macOS only
+    os.mkfifo(shallow)
+    answers: list[bool] = []
+    env = dict(os.environ)
+    thread = threading.Thread(
+        target=lambda: answers.append(clarity_setup.setup_shape(folder, first, env)), daemon=True
+    )
+    thread.start()
+    thread.join(timeout=10)
+    waited = thread.is_alive()
+    if waited:  # the read waits for a writer: give it one, so the thread ends
+        with shallow.open("w", encoding="utf-8") as f:
+            f.write(f"{first}\n")
+        thread.join(timeout=10)
+    assert not waited
+    assert answers == [False]
+
+
 def unlike(folder: Path, how: str, root: Path) -> None:
     """One way a checkout differs from setup's."""
     if how == "branch":
@@ -1659,6 +1700,14 @@ def unlike(folder: Path, how: str, root: Path) -> None:
     elif how == "another-build-folder":
         (folder / "build-mine").mkdir()
         (folder / "build-mine" / "mine.txt").write_text("mine\n", encoding="utf-8")
+    elif how == "gguf-in-build":
+        (folder / "build" / "bin" / "mine.gguf").write_bytes(b"made up")
+    elif how == "ds-store-link":
+        (root / "elsewhere.txt").write_text("mine\n", encoding="utf-8")
+        (folder / "conversion" / ".DS_Store").symlink_to(root / "elsewhere.txt")
+    elif how == "ds-store-folder":
+        (folder / ".DS_Store").mkdir()
+        (folder / ".DS_Store" / "mine.txt").write_text("mine\n", encoding="utf-8")
     elif how == "build-link":
         shutil.rmtree(folder / "build")
         (root / "elsewhere").mkdir()
@@ -1675,7 +1724,8 @@ def unlike(folder: Path, how: str, root: Path) -> None:
     [
         "branch", "tag", "remote", "stash", "second-commit", "changed-file", "hidden-change",
         "untracked-file", "untracked-hidden", "ignored-gguf", "gguf-in-pycache",
-        "another-build-folder", "build-link", "git-file",
+        "gguf-in-build", "ds-store-link", "ds-store-folder", "another-build-folder",
+        "build-link", "git-file",
     ],
 )  # fmt: skip
 def test_a_checkout_unlike_setup_s_gets_today_s_refusal(root, how):
@@ -1994,11 +2044,34 @@ def gguf_of(root: Path, name: str, **changes: Any) -> dict[str, Any]:
     }
 
 
+EARLIER_SIZE = 1_500_000_000  # a fetched GGUF's size, as a sparse file: no blocks
+
+
+def grown(root: Path, name: str) -> None:
+    """`name`'s fetched GGUF made 1.5 GB, and its local record with it."""
+    path = root / "models" / name / f"{name}-bf16.gguf"
+    with path.open("r+b") as f:
+        f.truncate(EARLIER_SIZE)
+    stat = path.stat()
+    change_lock(
+        root, name, True, gguf=gguf_of(root, name, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+    )
+
+
+def cached(root: Path, name: str) -> None:
+    """`name`'s weights in a made-up Hugging Face cache, where its local entry says."""
+    folder = root / "hf" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "model.safetensors").write_bytes(b"made up")
+    change_lock(root, name, True, source_dir=f"hf/{name}")
+
+
 @pytest.fixture
 def shipped(two_models):
     """two_models, with `tiny3` (safetensors route) too, and each fetched as this release
     ships it: the local entries and the shipped lock's agree, with sizes in the shipped
-    lock (tiny's download 3 GB and GGUF 4 GB, tiny2's GGUF 2 GB, tiny3's download 1 GB)."""
+    lock (tiny's download 3 GB and GGUF 4 GB, tiny2's GGUF 2 GB, tiny3's download 1 GB).
+    tiny's and tiny2's fetched GGUFs are 1.5 GB; tiny's weights are still cached."""
     from tests.conftest import fake_fetch
 
     root, state = two_models
@@ -2016,6 +2089,9 @@ def shipped(two_models):
         "tiny3",
         {**load_models(root)["tiny3"].to_json(), "source_dir": "hf/tiny3", "source_files": files},
     )
+    grown(root, "tiny")
+    grown(root, "tiny2")
+    cached(root, "tiny")
     weights = [{"file": "model.safetensors", "size": 3 * 10**9, "sha256": "5" * 64}]
     change_lock(
         root, "tiny", False, gguf=gguf_of(root, "tiny", size=4 * 10**9), weight_files=weights
@@ -2042,12 +2118,12 @@ def test_a_release_that_changed_nothing_you_have_asks_nothing(shipped):
         (
             "tiny",
             "tiny was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
-            "fetches it again (3.0 GB) and keeps the earlier file (0.0 GB).",
+            "fetches it again (3.0 GB) and keeps the earlier file (1.5 GB).",
         ),
         (
             "tiny2",
             "tiny2 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
-            "fetches it again (2.0 GB) and keeps the earlier file (0.0 GB).",
+            "fetches it again (2.0 GB) and keeps the earlier file (1.5 GB).",
         ),
         (
             "tiny3",
@@ -2071,14 +2147,14 @@ def test_a_model_whose_pins_moved_is_listed_and_fetched_again(shipped, name, lin
         (
             {"llama_cpp": {"commit": "e" * 40, "dirty": False}},
             "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
-            "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (0.0 GB), so "
+            "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (1.5 GB), so "
             "calls made on it still replay.",
         ),
         (
             {"converter": {"requirements_sha256": "3" * 64}},
             "tiny was converted with the converter's requirements 000000000000; this release "
             "converts it with 333333333333. Setup converts it again and keeps the earlier file "
-            "(0.0 GB), so calls made on it still replay.",
+            "(1.5 GB), so calls made on it still replay.",
         ),
     ],
     ids=["llama.cpp", "requirements"],
@@ -2189,18 +2265,18 @@ def tiny_line(how: str) -> str:
     if how == "pins":
         return (
             "tiny was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
-            "fetches it again (3.0 GB) and keeps the earlier file (0.0 GB)."
+            "fetches it again (3.0 GB) and keeps the earlier file (1.5 GB)."
         )
     return (
         "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
-        "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (0.0 GB), so calls "
+        "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (1.5 GB), so calls "
         "made on it still replay."
     )
 
 
 TINY2_LINE = (
     "tiny2 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
-    "fetches it again (2.0 GB) and keeps the earlier file (0.0 GB)."
+    "fetches it again (2.0 GB) and keeps the earlier file (1.5 GB)."
 )
 TINY3_LINE = (
     "tiny3 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
@@ -2224,6 +2300,85 @@ def test_the_question_counts_a_conversion_with_the_converter(shipped):
     says, _ = again(root, state)
     download, keep = SIZES["converter"][0], 4 * 10**9 + SIZES["converter"][1]
     assert says.asked == [question(download, keep, f"~/{root.name}", move=tiny_line("converted"))]
+
+
+def test_a_conversion_whose_weights_left_the_cache_counts_their_download(shipped):
+    """The Hugging Face cache was cleared: converting again downloads tiny's weights (3 GB)
+    first, which the cache keeps beside its new GGUF (4 GB)."""
+    root, state = shipped
+    converted_again(root)
+    shutil.rmtree(root / "hf" / "tiny")
+    says, _ = again(root, state)
+    line = (
+        "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
+        "eeeeeeeeeeee. Setup downloads its weights (3.0 GB), converts it again and keeps the "
+        "earlier file (1.5 GB), so calls made on it still replay."
+    )
+    download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=line)]
+
+
+@pytest.mark.parametrize(
+    "field, shipped_entry, line",
+    [
+        (
+            ("revision",),
+            {},
+            "tiny was fetched at an earlier release's pins; this release pins revision "
+            "0123456789ab. Setup fetches it again (3.0 GB) and keeps the earlier file (1.5 GB).",
+        ),
+        (
+            ("llama_cpp", "commit"),
+            MOVED_CONVERSION,
+            "tiny was converted with an earlier release's llama.cpp; this release converts it "
+            "with llama.cpp eeeeeeeeeeee. Setup converts it again and keeps the earlier file "
+            "(1.5 GB), so calls made on it still replay.",
+        ),
+        (
+            ("converter", "requirements_sha256"),
+            {"converter": {"requirements_sha256": "3" * 64}},
+            "tiny was converted with an earlier release's converter; this release converts it "
+            "with the converter's requirements 333333333333. Setup converts it again and keeps "
+            "the earlier file (1.5 GB), so calls made on it still replay.",
+        ),
+    ],
+    ids=["pin", "llama.cpp", "requirements"],
+)
+def test_a_field_an_earlier_release_didn_t_record_is_named_as_that(
+    shipped, field, shipped_entry, line
+):
+    """An entry fetched before the lock recorded a field: the line says so, never None."""
+    import json
+
+    root, state = shipped
+    if shipped_entry:
+        gguf = gguf_of(root, "tiny", sha256="1" * 64)
+        change_lock(root, "tiny", False, gguf=gguf, **shipped_entry)
+    path = lock_path(root, True)
+    lock = json.loads(path.read_text("utf-8"))
+    *within, key = field
+    record = lock["models"]["tiny"]
+    for name in within:
+        record = record[name]
+    del record[key]
+    path.write_text(json.dumps(lock, indent=2), "utf-8")
+    says, _ = again(root, state)
+    assert len(says.asked) == 1 and f"\n{line}\n" in says.asked[0]
+    assert "None" not in says.asked[0]
+
+
+def test_a_moved_model_setup_can_t_size_says_how_to_fetch_it(shipped):
+    """tiny4's shipped entry lists no weight files and SIZES has no row for it: setup stops
+    and names the fetch that moves it by hand."""
+    root, state = shipped
+    with_tiny4(root)
+    change_lock(root, "tiny4", True, revision=OLD_REVISION)
+    says, fetch, refused = on_a_disk(root, state, free=200 * 10**9)
+    assert refused == (
+        "models.lock doesn't list tiny4's files, so setup can't size it. Run clarity fetch "
+        "tiny4, then run setup again."
+    )
+    assert fetch.names == []
 
 
 def test_the_question_counts_each_model_whose_pins_moved(shipped):
@@ -2259,12 +2414,14 @@ def test_the_question_counts_llama_cpp_s_move_and_every_model_together(shipped, 
 
 
 def with_tiny4(root: Path) -> None:
-    """A second convert-route model, tiny4, fetched as this release ships it."""
+    """A second convert-route model, tiny4, fetched as this release ships it, with its
+    weights still cached. The shipped lock doesn't list them."""
     from tests.conftest import fake_fetch
 
     with (root / "models.toml").open("a", encoding="utf-8") as f:
         f.write(TINY4)
     fake_fetch(root, "tiny4")
+    cached(root, "tiny4")
     change_lock(root, "tiny4", False)
 
 
@@ -2283,9 +2440,9 @@ def test_without_room_for_its_earlier_file_a_conversion_is_left(shipped):
     says, fetch, refused = on_a_disk(root, state, free=6 * 10**9)
     assert refused is None and says.asked == [] and fetch.names == []
     assert says.lines[0] == (
-        "There isn't room to keep the earlier file of tiny (4.0 GB), so setup leaves it as it "
-        "is. To convert it later, run: clarity fetch tiny. Or delete a model you don't use, "
-        "then run setup again."
+        "There isn't room to convert tiny again (4.0 GB) and keep its earlier file, so setup "
+        "leaves it as it is. To convert it later, run: clarity fetch tiny. Or delete a model "
+        "you don't use, then run setup again."
     )
     assert says.lines[-1].startswith("Setup is done.")
 
@@ -2298,9 +2455,10 @@ def test_without_room_two_conversions_are_left_and_named_each_with_its_line(ship
     says, fetch, refused = on_a_disk(root, state, free=6 * 10**9)
     assert refused is None and says.asked == [] and fetch.names == []
     assert says.lines[0] == (
-        "There isn't room to keep the earlier files of tiny (4.0 GB) and tiny4 (5.0 GB), so "
-        "setup leaves them as they are. To convert them later, run: clarity fetch tiny, then "
-        "clarity fetch tiny4. Or delete a model you don't use, then run setup again."
+        "There isn't room to convert tiny (4.0 GB) and tiny4 (5.0 GB) again and keep their "
+        "earlier files, so setup leaves them as they are. To convert them later, run: clarity "
+        "fetch tiny, then clarity fetch tiny4. Or delete a model you don't use, then run setup "
+        "again."
     )
 
 
@@ -2312,7 +2470,7 @@ def test_without_room_only_as_many_conversions_as_needed_are_left(shipped):
     converted_again(root, "tiny4", size=5 * 10**9)
     says, fetch, refused = on_a_disk(root, state, free=11 * 10**9)
     assert refused is None and fetch.names == ["tiny"]
-    assert says.lines[0].startswith("There isn't room to keep the earlier file of tiny4 (5.0 GB)")
+    assert says.lines[0].startswith("There isn't room to convert tiny4 again (5.0 GB)")
     assert len(says.asked) == 1 and f"\n{tiny_line('converted')}\n" in says.asked[0]
     assert "tiny4" not in says.asked[0]
 
@@ -2323,7 +2481,7 @@ def test_a_model_whose_pins_moved_is_fetched_while_a_conversion_is_left(shipped)
     change_lock(root, "tiny2", True, revision=OLD_REVISION)
     says, fetch, refused = on_a_disk(root, state, free=7_100_000_000)
     assert refused is None and fetch.names == ["tiny2"]
-    assert says.lines[0].startswith("There isn't room to keep the earlier file of tiny (4.0 GB)")
+    assert says.lines[0].startswith("There isn't room to convert tiny again (4.0 GB)")
     assert len(says.asked) == 1 and f"\n{TINY2_LINE}\n" in says.asked[0]
     assert "Setup will download about 2.0 GB and keep about 2.0 GB" in says.asked[0]
 
