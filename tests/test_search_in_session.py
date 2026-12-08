@@ -131,6 +131,23 @@ def test_regen_reuses_the_message_s_parts_and_never_searches_again(
     assert searches == []
 
 
+@pytest.mark.parametrize(
+    "line", ["set budget 1", "set search_method words", "set min_similarity 0.9"]
+)
+def test_a_search_key_changed_before_a_regenerate_changes_nothing_it_sends(
+    root, chat_tokenizer, line
+):
+    """A regenerated reply sends the message as it stands, its parts included, so a
+    search key set since changes nothing sent: /sweep leaves the search keys out for this."""
+    session, c, backend = chat(root, chat_tokenizer)
+    run(c, "say Tell me about the wren")
+    first = turns(session, "call")[-1]["prompt_ids"]
+    run(c, line)
+    run(c, "regen")
+    assert turns(session, "call")[-1]["prompt_ids"] == first
+    assert backend.calls[-1]["token_ids"] == first
+
+
 def test_a_part_already_in_the_chat_isn_t_added_again(root, chat_tokenizer):
     session, c, _ = chat(root, chat_tokenizer)
     run(c, "say Tell me about the wren")
