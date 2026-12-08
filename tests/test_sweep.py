@@ -318,6 +318,17 @@ def test_settings_counts_no_starts_on_transformers(root, tiny_tokenizer):
     assert c.run("settings", "", quiet).get("sweep", {}).get("starts") == 0
 
 
+def test_settings_has_no_sweep_until_the_chat_is_on_a_reply(root, tiny_tokenizer):
+    """Before any message, and after a call that failed, the head isn't a reply: there's
+    nothing to answer again, so no plan, and /settings still answers."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    assert c.run("settings", "", quiet)["sweep"] is None
+    backend.fail_with = "made-up failure"
+    assert isinstance(raised(lambda: c.run("say", "Hi", quiet)), BackendError)
+    assert c.run("settings", "", quiet)["sweep"] is None
+
+
 def test_settings_has_no_sweep_with_no_strength(root, tiny_tokenizer):
     assert "sweep" in COMMANDS, NO_SWEEP
     c, _ = transformers_chat(root, tiny_tokenizer, scale="0")
@@ -521,6 +532,27 @@ def test_an_ending_whose_start_and_restart_fail_ends_with_that_sentence(llama):
     assert head(c) == start
 
 
+@pytest.mark.parametrize("args", ["steering_scale 2 6", "steering_scale 2"])
+def test_a_resume_after_a_lost_chat_opens_at_its_own_strength(llama, args):
+    """×2 is made; then a start fails (×6, or the ending's ×4), and so does ×2 again. The
+    chat's log takes the strength back with no start, so a resume opens at the profile's
+    ×4, as it was before the sweep, not at ×2."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    say(c)
+    conversation = c.session.conversation
+    assert conversation is not None
+    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) >= 2 else "loads")
+    assert isinstance(raised(lambda: c.run("sweep", args, quiet)), BackendError)
+    assert c.session.conversation is None
+    seen.update(cvec="loads", during_start=None)
+    c.run("resume", conversation.conversation_id, quiet)
+    resumed = c.session.conversation
+    assert resumed is not None
+    assert resumed.settings["steering_scale"].to_json() == {"value": 4.0, "origin": "profile"}
+    assert scales(seen)[-1] == 4.0
+
+
 def test_under_json_a_chat_gone_mid_sweep_is_an_error_and_the_session_goes_on(llama):
     assert "sweep" in COMMANDS, NO_SWEEP
     c, seen = llama
@@ -555,6 +587,84 @@ def test_on_llama_cpp_each_strength_starts_the_model_and_the_count_is_said_first
     conversation = c.session.conversation
     assert conversation is not None
     assert each_call_ran_on_its_server(conversation.log.path) == 4
+
+
+def turn_logged(event: dict[str, Any]) -> bool:
+    record = event.get("record") or {}
+    return record.get("type") == "turn" and record.get("role") == "assistant"
+
+
+@pytest.mark.parametrize(
+    ("cancel_on", "values", "replies"),
+    [
+        (lambda e: e["event"] == "sweep_value" and e["k"] == 2, [2.0, 6.0], [1, 0]),
+        (turn_logged, [2.0], [1]),
+    ],
+    ids=["as-the-second-value-is-said", "as-the-first-value-s-reply-is-logged"],
+)
+def test_a_cancel_between_values_starts_no_strength_it_won_t_use(llama, cancel_on, values, replies):
+    """A cancel after ×2's reply ends the sweep before ×6 starts: the only starts are ×2
+    and the way back to ×4."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    say(c)
+
+    def emit(event: dict[str, Any]) -> None:
+        if cancel_on(event):
+            assert c.run("cancel", "", quiet)["cancelled"]
+
+    result = sweep(c, "steering_scale 2 6", emit)
+    assert scales(seen) == [4.0, 2.0, 4.0]
+    assert result["cancelled"] is True
+    assert [v["value"] for v in result["values"]] == values
+    assert [len(v["replies"]) for v in result["values"]] == replies
+
+
+def stop_the_server_during(seen, request: int) -> None:
+    """llama-server exits during the `request`th call, as a crash leaves it."""
+    import httpx
+
+    def final(chunk: dict[str, Any]) -> None:
+        if len(seen["requests"]) == request:
+            seen["procs"][-1].returncode = -9
+            raise httpx.ReadError("connection reset")
+
+    seen["final"] = final
+
+
+def test_a_server_that_stops_mid_sweep_and_is_started_again_isn_t_said_stopped(llama):
+    """The server exits during ×6's reply; the ending starts it again at ×4. "Start the
+    model again to go on." was true when the call failed and isn't by the end, so neither
+    the result nor the terminal says it."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    loop, output = terminal(c)
+    loop.handle("Hi")
+    stop_the_server_during(seen, 3)
+    output.clear()
+    loop.handle("/sweep steering_scale 2 6")
+    text = "".join(output)
+    assert scales(seen) == [4.0, 2.0, 6.0, 4.0]
+    assert (
+        "! Stopped. At steering_scale 6.0 (2 of 2): llama-server stopped during the call "
+        "(exit code -9).\n"
+    ) in text, text
+    assert "Start the model again" not in text, text
+    assert "/resume" not in text, text
+
+
+def test_a_server_still_stopped_after_a_sweep_says_so_and_how_to_start_it(llama):
+    """The server exits during the second temperature's reply; putting the temperature back
+    starts nothing, so the model is still stopped, and the terminal says how to go on."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    loop, output = terminal(c)
+    loop.handle("Hi")
+    stop_the_server_during(seen, 3)
+    output.clear()
+    loop.handle("/sweep temperature 0.9 0.3")
+    text = "".join(output)
+    assert "(exit code -9). Start the model again to go on.\n/resume " in text, text
 
 
 def test_a_chat_s_replay_of_a_reply_at_another_strength_names_it_and_clarity_replay_runs_all(
@@ -742,7 +852,9 @@ def test_the_terminal_says_the_starts_on_llama_cpp_and_a_way_back(llama):
     loop, output = terminal(c)
     loop.handle("Hi")
     loop.handle("/sweep steering_scale")
-    assert "On llama.cpp the model starts again for each strength: 4 starts." in "".join(output)
+    assert (
+        "On llama.cpp the model starts again for each new strength and once to come back: 4 starts."
+    ) in "".join(output)
     output.clear()
     seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) == 6 else "loads")
     loop.handle("/sweep steering_scale 3")
