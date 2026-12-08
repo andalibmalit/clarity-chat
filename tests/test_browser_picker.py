@@ -19,6 +19,7 @@ from tests.test_browser import (  # noqa: F401  (the fixture)
     picker_read,
     settled,
 )
+from tests.test_web_shell import OTHER_MODEL
 
 pytestmark = pytest.mark.browser
 
@@ -346,6 +347,58 @@ def test_a_picker_opened_in_a_very_short_window_starts_inside_it(clarity, page, 
     assert page.eval_on_selector("#picker-menu", TOP) >= 0  # the models
     page.click("[data-model=tiny]")
     assert page.eval_on_selector("#picker-menu", TOP) >= 0  # tiny's ten profiles
+
+
+# Whether an element shows whole: inside the window and every box around it that clips.
+SHOWN = """e => {
+  const r = e.getBoundingClientRect();
+  let top = 0, bottom = innerHeight;
+  for (let box = e.parentElement; box; box = box.parentElement) {
+    if (getComputedStyle(box).overflowY === "visible") continue;
+    const b = box.getBoundingClientRect();
+    top = Math.max(top, b.top);
+    bottom = Math.min(bottom, b.bottom);
+  }
+  const whole = r.top >= top - 1 && r.bottom <= bottom + 1;
+  return [whole, ...[r.top, r.bottom, top, bottom].map(Math.round)];
+}"""
+
+
+def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    """At 390 x 364 the memory note at the picker's foot would take most of its room and cut
+    the rows to a sliver. There it follows the last row instead, and the screen scrolls as
+    one: the first row shows whole, and the last does when the keys reach it."""
+    for n in range(5):  # seven models, more rows than the list's least height holds
+        spare = OTHER_MODEL.replace("[other]", f"[spare{n}]").replace(
+            "test/other", f"test/spare{n}"
+        )
+        with (fetched_root / "models.toml").open("a", encoding="utf-8") as f:
+            f.write(spare)
+        profile = TEXT_PROFILE.replace('model = "tiny"', f'model = "spare{n}"')
+        (fetched_root / "profiles" / f"spare{n}.toml").write_text(profile, encoding="utf-8")
+    _, redirect, _ = clarity
+    page.set_viewport_size({"width": 390, "height": 364})
+    open_clarity(page, redirect)
+    picker_read(page)
+    rows = "#pk-models .pk-model"
+    assert page.locator(rows).count() == 7, models(page)
+    first, last = f"{rows} >> nth=0", f"{rows} >> nth=-1"
+    shown = page.eval_on_selector(first, SHOWN)  # [whole, top, bottom, clip top, clip bottom]
+    assert shown[0], shown
+    last_bottom = page.eval_on_selector(last, "e => Math.round(e.getBoundingClientRect().bottom)")
+    note_top = page.eval_on_selector("#pk-models .pk-mem", TOP)
+    assert note_top >= last_bottom, (
+        f"the note at {note_top} px, the last row's foot at {last_bottom}"
+    )
+    page.focus(first)
+    page.keyboard.press("End")
+    assert page.eval_on_selector(last, "e => e === document.activeElement"), focused(page)
+    shown = page.eval_on_selector(last, SHOWN)
+    assert shown[0], shown
 
 
 def test_the_keys_work_after_a_click_on_the_pickers_text(clarity, page):  # noqa: F811
