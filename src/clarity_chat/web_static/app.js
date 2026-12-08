@@ -3291,6 +3291,7 @@ const THREAD = {
   "try-strengths": () => tryStrengths(),
   "use-strength": (element) => useStrength(element.dataset.args),
   "add-seed": (element) => addSeed(element.dataset.values),
+  "save-strength": () => {},
   "compare-back": () => closeCompare(),
   steer: () => openPairs($("clarity-button")),
   "pairs-back": () => closePairs(),
