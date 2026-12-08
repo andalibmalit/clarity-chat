@@ -15,6 +15,7 @@ has no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
 
 from __future__ import annotations
 
+import ast
 import itertools
 import re
 import subprocess
@@ -59,6 +60,22 @@ JOINED_STAGE = re.compile(STAGE)
 # is likely to have.
 NAMES = {
     "m3",  # bge-m3, the embedder Clarity's documents use
+}
+# One word of a function's or a constant's name that is an item's code ("v4", "g10", "v9b"):
+# a letter and one or two numbers, but not a release's major (v0), a quantization (q4), a float
+# width (f32), a norm (l2) or an integer type (u32), nor a name in NAMES.
+NAME_CODE = re.compile(r"(?!v0$|q[0-9]|f(16|32|64)$|l[12]$|u(8|16|32|64)$)[a-z][0-9]{1,2}[a-z]?")
+# Gemma's size, as a constant's name says it ("E4B").
+NAME_WORDS = NAMES | {"e4b"}
+# Names that use a file's own numbered terms: the embed tier's T1 to T8, which its docstring
+# defines.
+KEPT_NAMES = {
+    "tests/test_embed.py": {
+        "test_t1_vectors_repeat_back_to_back_and_after_a_restart",
+        "test_t2_vectors_dont_depend_on_what_else_the_request_holds",
+        "test_t8_the_server_s_tokenization_is_printed_not_gated",
+        "test_t8_ids_and_the_string_give_the_same_vector_where_they_agree",
+    },
 }
 SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md"}
 FOLDERS = ["src", "tests", "scripts", "tools", "docs"]
@@ -191,6 +208,98 @@ def test_no_file_is_named_for_a_plan_or_a_review():
         "These files are named for a plan or a review stage. Name each for what it holds:\n"
         + "\n".join(found)
     )
+
+
+def named_for_a_code(name: str) -> bool:
+    """Whether a function's or a constant's name holds an item's code as one of its words."""
+    return any(
+        NAME_CODE.fullmatch(word) and word not in NAME_WORDS for word in name.lower().split("_")
+    )
+
+
+def defined_names(source: str) -> list[tuple[int, str]]:
+    """Each function and class, and each name a module or a class body assigns (a test's
+    constants), with its line. A function's own variables aren't read: "r2" may be a reply."""
+    tree = ast.parse(source)
+    found = []
+    bodies = [tree.body]
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            found.append((node.lineno, node.name))
+        if isinstance(node, ast.ClassDef):
+            bodies.append(node.body)
+    for node in itertools.chain(*bodies):
+        targets = node.targets if isinstance(node, ast.Assign) else []
+        targets += [node.target] if isinstance(node, ast.AnnAssign) else []
+        found += [(node.lineno, t.id) for t in targets if isinstance(t, ast.Name)]
+    return found
+
+
+def test_no_test_function_or_constant_is_named_for_a_code():
+    found = [
+        f"{path}:{line}: {name}"
+        for folder in FOLDERS
+        for path in tracked(folder)
+        if path.endswith(".py")
+        for line, name in defined_names((REPO / path).read_text(encoding="utf-8"))
+        if named_for_a_code(name) and name not in KEPT_NAMES.get(path, ())
+    ]
+    assert not found, (
+        "These functions or constants are named for an item's code. Name each for what it "
+        "checks or holds:\n" + "\n".join(found)
+    )
+
+
+def test_every_kept_name_is_still_there():
+    gone = [
+        f"{path}: {name}"
+        for path, names in KEPT_NAMES.items()
+        for name in names
+        if name not in {n for _, n in defined_names((REPO / path).read_text(encoding="utf-8"))}
+    ]
+    assert not gone, "KEPT_NAMES lists names that changed or went; take them out:\n" + "\n".join(
+        gone
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "test_v4_the_mark_score_shows",
+        "test_v9b_html_in_an_opening",
+        "test_v12_what_inspect_view_writes",
+        "test_gate_g1_where_a_start_shows",
+        "G2_PROMPTS",
+        "X2_MESSAGES",
+        "a5_documents",
+        "test_try_in_a_text_mode_chat_says_n71",
+        "T1",
+    ],
+)
+def test_a_defined_name_with_an_item_s_code_is_caught(name):
+    assert named_for_a_code(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "test_the_v0_2_0_golden_log_holds_every_new_record_type",
+        "test_the_q4_0_file_on_llama_cpp",
+        "test_bge_m3_reads_each_part",
+        "E4B",
+        "u32",
+        "test_f32_logits",
+        "test_l2_norm",
+        "test_top_k_1",
+    ],
+)
+def test_a_defined_name_whose_words_only_look_like_a_code_passes(name):
+    assert not named_for_a_code(name)
+
+
+def test_a_function_s_own_variables_are_not_read():
+    source = "R1 = 1\nclass Kept:\n    G2 = 2\ndef test_x():\n    r2 = 3\n"
+    assert [name for _, name in defined_names(source)] == ["Kept", "test_x", "R1", "G2"]
 
 
 @pytest.mark.parametrize(
