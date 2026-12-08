@@ -1445,13 +1445,14 @@ def _settings(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 def _keep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """This chat's strength written into its profile file; `check` writes nothing."""
-    if args not in ("steering_scale", "steering_scale check"):
+    words = args.split()
+    if words not in (["steering_scale"], ["steering_scale", "check"]):
         raise ConfigError(KEEP_USAGE)
     session = c.session
     conversation = session.conversation
     assert conversation is not None
     value = session.current_values()["steering_scale"]
-    return keep(session.root, conversation.profile, session.defaults, value, write=" " not in args)
+    return keep(session.root, conversation.profile, session.defaults, value, write=len(words) == 1)
 
 
 def _replay(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -1843,8 +1844,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "keep": Command(
         "/keep steering_scale [check]",
-        "write this chat's strength into its profile in local/profiles/, after showing the "
-        "line that changes; check: show it, write nothing",
+        "write this chat's strength into its profile in local/profiles/ (the terminal shows "
+        "the line that changes and asks first); check: show it, write nothing",
         _keep,
     ),
     "edit": Command(

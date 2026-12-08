@@ -43,7 +43,7 @@ def write_bytes_atomic(
     tmp = temp_path(path)
     # O_BINARY: Windows would otherwise write each \n as \r\n.
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-    fd = os.open(tmp, flags, 0o600 if private else 0o666)
+    fd = os.open(tmp, flags, 0o600 if private else 0o666 if mode is None else mode)
     try:
         with open(fd, "wb") as f:
             f.write(data)

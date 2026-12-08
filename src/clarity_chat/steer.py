@@ -24,6 +24,7 @@ from clarity_chat.profiles import (
     NotFetched,
     Profile,
     SteeringTable,
+    differences,
     load_defaults,
     load_models,
     load_profile,
@@ -188,7 +189,9 @@ def steered_profile_text(
         raise refused(f"its copy doesn't load ({e})") from None
     expected = (one_line, SteeringTable(vector, digest, [block]), float(scale))
     found = (copy.description, copy.steering, copy.raw_settings.get("steering_scale"))
-    differ = differences(target, copy) + (["description or steering"] if found != expected else [])
+    differ = differences(target, copy, COPY_CHANGES) + (
+        ["description or steering"] if found != expected else []
+    )
     if differ:
         raise refused(f"its copy reads differently ({', '.join(differ)})")
     return text
@@ -243,20 +246,6 @@ def weights_note(maker_model: str, target_model: str) -> str | None:
         f"The vector was made on {maker_model}'s weights and is added to {target_model}; "
         "nobody has tested how alike they respond."
     )
-
-
-def differences(target: Profile, copy: Profile) -> list[str]:
-    """The fields where the copy differs from the target, but for the three changes."""
-    out = []
-    for f in dataclasses.fields(target):
-        if f.name in COPY_CHANGES:
-            continue
-        if getattr(target, f.name) != getattr(copy, f.name):
-            out.append(f.name)
-    settings = {k: v for k, v in copy.raw_settings.items() if k != "steering_scale"}
-    if settings != target.raw_settings:
-        out.append("settings")
-    return out
 
 
 # --- /steer ------------------------------------------------------------------------------

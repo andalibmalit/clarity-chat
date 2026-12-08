@@ -15,7 +15,7 @@ import stat
 import string
 import sys
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -739,6 +739,18 @@ class Profile:
     @property
     def stop(self) -> list[str]:
         return [f"\n{self.user_name}:"] if self.mode == "text" else []
+
+
+def differences(a: Profile, b: Profile, skip: set[str]) -> list[str]:
+    """The fields where two loads of a profile differ, but for those in `skip`, and
+    "settings" when their settings differ in more than steering_scale."""
+    out = [
+        f.name for f in fields(a) if f.name not in skip and getattr(a, f.name) != getattr(b, f.name)
+    ]
+    settings = [{k: v for k, v in p.raw_settings.items() if k != "steering_scale"} for p in (a, b)]
+    if settings[0] != settings[1]:
+        out.append("settings")
+    return out
 
 
 def today() -> str:
