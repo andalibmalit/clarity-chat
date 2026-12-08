@@ -688,8 +688,10 @@ def test_a_lock_check_that_can_t_tell_is_refused(bench):
         done,
         "The install couldn't tell if Clarity is running from ~/Clarity: its Python in "
         "~/Clarity/.venv stopped with status 1. ~/Clarity is still at v0.0.1. Quit Clarity "
-        "if it's running. If it isn't, delete ~/Clarity/.venv, which the install makes again, "
-        "then paste the command again.",
+        "if it's running. If it isn't, delete ~/Clarity/.venv, then paste the command again: "
+        "it makes .venv again with setup's packages, torch included. If you had added the "
+        "inspect extra, add it back after with: uv sync --directory ~/Clarity --locked "
+        "--inexact --no-dev --extra inspect.",
     )
     untouched(bench)
 

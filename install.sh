@@ -174,7 +174,7 @@ main() {
             case "$lock_status" in
                 0) ;;
                 3) refuse "Clarity is running from ~/Clarity. Quit it, then paste the command again." ;;
-                *) refuse "The install couldn't tell if Clarity is running from ~/Clarity: its Python in ~/Clarity/.venv stopped with status $lock_status. ~/Clarity is still at $moving_from. Quit Clarity if it's running. If it isn't, delete ~/Clarity/.venv, which the install makes again, then paste the command again." ;;
+                *) refuse "The install couldn't tell if Clarity is running from ~/Clarity: its Python in ~/Clarity/.venv stopped with status $lock_status. ~/Clarity is still at $moving_from. Quit Clarity if it's running. If it isn't, delete ~/Clarity/.venv, then paste the command again: it makes .venv again with setup's packages, torch included. If you had added the inspect extra, add it back after with: uv sync --directory ~/Clarity --locked --inexact --no-dev --extra inspect." ;;
             esac
             branch=$(git_in_clarity symbolic-ref --quiet --short HEAD || true)
         fi
