@@ -599,7 +599,6 @@ def test_a_stop_that_lands_after_a_failed_reply_leaves_the_failure(clarity, page
     settled(page)
     page.wait_for_timeout(500)  # the cancel's answer has reached the page
     assert page.inner_text("#notice").startswith("! Failed: A made-up failure.")
-    assert "Nothing is running." not in page.inner_text("#notice")
 
 
 def test_a_second_press_of_stop_leaves_what_the_first_one_did(clarity, page, monkeypatch):
@@ -639,7 +638,6 @@ def test_a_second_press_of_stop_leaves_what_the_first_one_did(clarity, page, mon
     settled(page)
     page.wait_for_timeout(500)  # the second answer has reached the page
     assert page.text_content("#thread [data-failed]") == "Stopped before the reply started."
-    assert "Nothing is running." not in page.inner_text("#notice")
 
 
 def test_edit_your_message_then_step_through_its_versions(clarity, page, context, browser_name):

@@ -1588,14 +1588,32 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
             seeding = {"waits": seed_waits(compared, columns, settings["settings"])}
             if not seeding["waits"]:  # what it makes from where the chat is now
                 now = settings["settings"]["steering_scale"]["value"]
-                starts = model_starts(now, [c["value"] for c in columns if c["value"] != now])
-                makes = f"Add a seed makes {len(columns)} more replies, one at each strength"
+                # Its sweep also makes each seed with no reply at a strength: a gap in the
+                # seed's first row. It tries the chat's own strength only for a gap there.
+                firsts: dict[Any, list] = {}
+                for row in rows:
+                    firsts.setdefault(row["seed"], row["cells"])
+                gaps = [
+                    sum(cells[i] is None for cells in firsts.values()) for i in range(len(columns))
+                ]
+                plan = [
+                    c["value"]
+                    for c, gap in zip(columns, gaps, strict=True)
+                    if c["value"] != now or gap
+                ]
+                starts = model_starts(now, plan)
+                filled = sum(gaps)
+                makes = f"Add a seed makes {len(columns) + filled} more replies" + (
+                    f": one at each strength, and {filled} where a seed has none yet"
+                    if filled
+                    else ", one at each strength"
+                )
                 if backend == "llama.cpp" and starts:  # its /regen at `now` starts nothing
                     makes += f"; on llama.cpp, {starts} model starts"
                 seeding["makes"] = makes + "."
                 # The line while its first reply is made, at the chat's strength.
                 at = value_words(now)
-                seeding["adding"] = f"Adding a seed: strength {at} (1 of {len(columns)})…"
+                seeding["adding"] = f"Adding a seed: strength {at} (1 of {1 + len(plan)})…"
     keeping = None
     if any(c.get("save") for c in columns):
         chat = value_words(settings["settings"]["steering_scale"]["value"])

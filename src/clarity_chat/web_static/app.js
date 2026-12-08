@@ -1140,6 +1140,8 @@ function showWriting(running) {
   $("writing-box").hidden = !on;
   $("send").hidden = on || sweeping;
   $("stop").hidden = (!on && !sweeping) || Boolean(sweeping && running.sweep?.back);
+  const seedStop = $("cmp-seeds")?.querySelector("[data-action=stop-seed]");
+  if (seedStop) seedStop.hidden = Boolean(sweeping && running.sweep?.back); // Add a seed's own
   if (!running) clarity.sweepPlace = null; // a sweep another tab ran has ended
   if (sweeping) {
     const place = running.sweep || clarity.sweepPlace;
@@ -2518,8 +2520,8 @@ async function keepSave() {
   }
   await refresh();
   await redrawCompare(compareFor);
-  const { path, after } = answer.result;
-  compareNotice(null, `Saved to ${path}: steering_scale = ${after.match(/=\s*([^\s#]+)/)[1]}.`);
+  const { path, after, already } = answer.result;
+  compareNotice(null, already || `Saved to ${path}: steering_scale = ${after.match(/=\s*([^\s#]+)/)[1]}.`);
   $("compare-back").focus();
 }
 
@@ -2560,6 +2562,7 @@ async function addSeed(values) {
     clarity.addingSeed = false;
     if (answer.handled || (await chatLost(answer, true))) return;
   }
+  const ending = answer.result?.values ? sweepEnding(answer.result, "Add a seed", 1) : []; // kept if the switch fails
   await refresh();
   const now = $("thread").querySelector("li.reply.last")?.dataset.turn;
   if (shown && now && now !== shown) {
@@ -2570,10 +2573,12 @@ async function addSeed(values) {
   }
   stop.remove();
   const call = $("thread").querySelector("li.reply.last")?.dataset.call || compareFor;
-  const ending = answer.result?.values ? sweepEnding(answer.result, "Add a seed", 1) : [];
   if ($("compare").hidden) await openCompare(call);
   else await redrawCompare(call);
-  if (answer === made && (cancelled || clarity.seedStopped)) compareSay(null, "You stopped Add a seed at its first reply.");
+  if (answer === made && (cancelled || clarity.seedStopped)) {
+    const kept = cancelled ? ", which is cut short and stays in its row" : "";
+    compareSay(null, `You stopped Add a seed at its first reply${kept}.`);
+  }
   else if (answer.error) compareSay("!", answer.error);
   for (const [strong, sentence] of ending.reverse()) compareSay(strong, sentence);
   $("compare").querySelector("[data-action=add-seed]")?.focus();
@@ -3364,6 +3369,7 @@ const THREAD = {
       if (answer.error) notice("!", answer.error.replace(/^\/set: /, ""));
       if ((answer.result?.warnings || []).some((w) => w.state === "no_embedder")) clarity.noEmbedder = true;
     }
+    if ($("keep-confirm")) $("keep-confirm").hidden = true; // its Save would write the profile's own strength
     await refresh();
   },
   "replies-close": () => closeReplies(true),

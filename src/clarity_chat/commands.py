@@ -406,8 +406,10 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             check_setting(name, value, "/sweep")
     for value in values:
         session.checked_settings({**conversation.chat_settings, name: value}, "/sweep")
-    if name == "max_tokens":
-        session.check_fit([int(v) for v in values])  # each checked as a whole number
+    # Refused before anything is set or made, as each call would be: at each max_tokens
+    # swept, or at the chat's own for any other setting.
+    fits = values if name == "max_tokens" else [conversation.settings["max_tokens"].value]
+    session.check_fit([int(v) for v in fits])  # each checked as a whole number
     planned = sweep_plan(session, name, values)
     plan = [(v["value"], v["seeds"]) for v in planned["values"] if v["seeds"]]
     had = conversation.chat_settings.get(name)  # None: the profile's value

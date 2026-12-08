@@ -981,7 +981,11 @@ def load_profile(
             raise ConfigError(
                 f"Profile {name_or_path!r} not found in profiles/ or local/profiles/ ({root})."
             )
-        toml_text = read_text(path)
+        try:
+            toml_text = read_text(path)
+        except (OSError, UnicodeDecodeError) as e:  # re-saved in another encoding, say
+            reason = "not UTF-8 text" if isinstance(e, UnicodeDecodeError) else e.strerror
+            raise ConfigError(f"{where} can't be read ({reason or e}).") from None
     try:
         data = tomllib.loads(toml_text)
     except (ValueError, RecursionError) as e:  # RecursionError: nested too deeply

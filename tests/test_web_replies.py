@@ -265,7 +265,8 @@ def test_a_change_then_a_plain_regenerate_has_the_same_divider(chat):
 
 
 def test_one_seed_again_is_the_same_seed_singular(chat):
-    """One reply, then a setting: the offer and the divider say "the same seed"."""
+    """One reply, then a setting: the offer says "the same seed", not "1 seeds", and the
+    divider says the setting."""
     client, session = chat
     result(client, "set", "temperature 0.3")
     assert result(client, "compare")["again"]["seeds"] == [42]

@@ -295,7 +295,6 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .cmp-grid { display: flex; flex-direction: column; gap: 10px; overflow-x: auto; }
 .cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; }
 .cmp-heads .colh { font-weight: 500; font-size: 13px; display: flex; flex-direction: column; }
-.cmp-heads .sub { font-weight: 400; font-size: 12px; color: var(--muted); }
 .colh .use, .colh .inchat, .cellh .use, .cellh .inchat { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; color: var(--muted); }
 .keep { max-width: 560px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 13px; }
 .keep[hidden] { display: none; }
