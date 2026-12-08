@@ -778,14 +778,14 @@ def test_gate_g1_where_a_start_shows_the_trained_maximum(session):
         "<arch>.context_length": int(kv[2]) if kv else None,
         "/v1/models meta.n_ctx_train": meta[0] if meta else None,
     }
-    print("\nG1, the trained maximum on SmolLM2's start:")
+    print("\nThe trained maximum on SmolLM2's start:")
     for source, value in found.items():
         print(f"  {source}: {value}")
     print(f"  the n_ctx_train line: {line[0] if line else None!r}")
     print(f"  the metadata line: {kv[0].strip() if kv else None!r}")
     print(f"  /v1/models: HTTP {r.status_code}, meta {meta}")
     first = next((s for s, v in found.items() if v == 8192), None)
-    print(f"  G1: the first source equal to 8,192: {first}")
+    print(f"  The first source equal to 8,192: {first}")
 
 
 G2_PROMPTS = (
@@ -830,7 +830,7 @@ def test_gate_g2_does_the_context_size_change_a_seeded_reply(session, tmp_path):
     def first_difference(a: list[int], b: list[int]) -> int | None:
         return next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), None)
 
-    print("\nG2, the same request at 4,096 and on a new 8,192 server, against the 8,192 reply:")
+    print("\nThe same request at 4,096 and on a new 8,192 server, against the 8,192 reply:")
     differs = {4096: 0, 8192: 0}
     for i, call in enumerate(calls):
         cells = []
@@ -846,8 +846,8 @@ def test_gate_g2_does_the_context_size_change_a_seeded_reply(session, tmp_path):
             cells.append(f"{n_ctx}: {'equal' if same else 'DIFFERENT'}{where}")
         (prompt, seed), n = asked[i], len(call["output_ids"])
         print(f"  seed {seed}, {n} tokens, {prompt!r}: {'; '.join(cells)}")
-    print(f"  G2: 4,096 differs in {differs[4096]} of {len(calls)}; the control in {differs[8192]}")
-    assert differs[8192] == 0, "a new server at the same size differs: G2 can't be read"
+    print(f"  4,096 differs in {differs[4096]} of {len(calls)}; the control in {differs[8192]}")
+    assert differs[8192] == 0, "a new server at the same size differs: 4,096's result means nothing"
 
 
 def test_gate_g3_the_restart_and_restore_path_today(tmp_path):

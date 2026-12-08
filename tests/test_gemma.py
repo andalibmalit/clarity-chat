@@ -657,7 +657,7 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
         said.append(
             f"  {'the vector' if r == forward else r}: {replaced:.1f}, {moved:.3f}; {same:+.3f}"
         )
-    said.append(f"X2's verdict: {result}")
+    said.append(f"The verdict: {result}")
     path = tmp_path / "x2.json"
     record = {
         "vector": {"path": str(vector.path), "sha256": vector.sha256, "block": block},

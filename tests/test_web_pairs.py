@@ -282,7 +282,7 @@ def test_g9_1024_pairs_render_in_time(hf_page):
     started = time.monotonic()
     fragment = raw_view(client, name="big", profile="hf-chat").text
     seconds = time.monotonic() - started
-    print(f"G9: 1,024 pairs drawn in {seconds:.2f} s")
+    print(f"1,024 pairs drawn in {seconds:.2f} s")
     assert "pairs-check" in fragment and 'role="alert"' not in fragment  # it passes
     assert len(rows(fragment)) == 1024 and len(shown_prompts(fragment)) == 2048
 

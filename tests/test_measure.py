@@ -341,12 +341,12 @@ def test_m5_embedder_beside_the_chat_model(tmp_path):
         chat_total = theirs["memory"][0]["total_mib"]
         counts = embedder_free < chat_free - chat_total / 2
         print(
-            f"\nDecision 14: the chat server saw {chat_free:,} MiB free and uses "
+            f"\nThe chat server saw {chat_free:,} MiB free and uses "
             f"{chat_total:,.0f}; the embedder then saw {embedder_free:,} MiB free: the figure "
             + (
-                "counts the running chat server (A4 not needed)."
+                "counts the running chat server."
                 if counts
-                else "is per process (A4 is needed)."
+                else "is per process: it leaves out the running chat server."
             )  # fmt: skip
         )
         own = mine["memory"][0]

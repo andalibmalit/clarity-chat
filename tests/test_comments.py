@@ -2,10 +2,11 @@
 
 Each test reads one folder's tracked text files and fails on a line that looks like a citation of
 the maintainer's planning records: a numbered entry ("decision 17", "State 10a"), an item code in
-brackets ("(K1)"), a review stage ("the fix review") or run ("QA 3"), "the owner", or a path into
-the private notes folder. KEPT lists the lines that match a pattern but cite nothing: real paths,
-PDF encryption versions, and strings that a test or a user matches, which change only with that
-test. This file holds the patterns themselves, so it isn't read. A file's name is held to the
+brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review stage ("the fix review") or run
+("QA 3"), "the owner", or a path into the private notes folder. KEPT lists the lines that match a
+pattern but cite nothing: real paths, PDF encryption versions, Clarity's own numbered terms (a
+search's word rule 1, the embed tier's T1 to T8), and strings that a test or a user matches,
+which change only with that test. This file holds the patterns themselves, so it isn't read. A file's name is held to the
 same patterns, with its underscores read as spaces and as hyphens, and to SHORT_CODE, since a name
 has no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
 """
@@ -22,16 +23,23 @@ import pytest
 
 from tests.conftest import REPO
 
+CODE = r"\b(?![QFLM][0-9])[A-Z][0-9]{1,2}[a-z]?"
 PATTERNS = [
     r"(?i:\b(decisions?|states?|findings?|items?|musts?|shoulds?|coulds?|mutations?|questions?|rules?|rulings?|cuts?|batch(es)?) #?[0-9]+[a-z]?\b)",
     r"\bnotes/",
     r"\bthe owner\b|(?i:\bowner('s)? (steps?|decision))",
-    r"advisor|audit|whole-branch|fix review|fix batch|close batch|the builder|main session|[Cc]heckpoint [0-9]",
+    r"\badvisors?\b|audit|whole-branch|fix review|fix batch|close batch|the builder|main session|[Cc]heckpoint [0-9]",
     r"\bv0\.[0-9]+\.[0-9]+('s)? [A-Z][0-9]+\b",
     r"\([A-Z][0-9]{1,2}[a-z]?([,;:] [^)]*)?\)",
     r"\(v0\.[0-9]+\.[0-9]+ [A-Z][0-9]*\)",
     r"\bthe plan'?s\b|\bthe records finder\b|\bthe close's\b|\bdata walk\b",
     r"\bQA [0-9]+\b|\(run[0-9]+\)",
+    # An item's code ("P2", "S1"), but not a quantization (Q8), a float width (F16), a norm (L2)
+    # or a Mac (M2): with "'s", before a colon at a line's or a string's start, or as a
+    # sentence's subject.
+    CODE + r"'s\b",
+    r"(^\s*|[\"'#(]\s*)" + CODE + r": ",
+    CODE + r" (is|isn't|are|stays|sends|can't|not|needs?|was|cut|says|said|holds)\b",
 ]
 LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
 # A plan's or a review's word and its number ("ruling43", "cut45", "qa3").
@@ -57,6 +65,10 @@ FOLDERS = ["src", "tests", "scripts", "tools", "docs"]
 THIS = "tests/test_comments.py"
 
 KEPT = {
+    "docs/reference.md": {
+        "- **The words (word rule 1):** your message, its accents composed (Unicode NFC, so a decomposed accent that has a composed form stays in its word, as FTS5 reads it; a combining mark with no composed form, such as U+0302 on `x`, splits the word, while FTS5 keeps it whole), split into runs of letters and digits (so `_` and punctuation split words), lowercased. One-character words, the common words below, and repeats are dropped; the turn records the words searched for and the words dropped.",
+        "- **The input (input rule 1):** a part's input is its title, a blank line, then its text; the text alone when it has no title. The message's input is the message as you typed it.",
+    },
     "scripts/qa_browser.py": {
         "can't launch Chrome), so the root, DIR and STEPS must be in folders below notes/qa/.",
     },
@@ -79,6 +91,12 @@ KEPT = {
     "tests/test_documents_library.py": {
         '(root / "local/documents/notes/manifest.json").write_text(\'{"schema": 1}\', encoding="utf-8")',
         'mine = root / "local/documents/notes/my-own.txt"',
+    },
+    "tests/test_embed.py": {
+        '"T1: the same text did not give the same vector every time (three times on one "',
+        '"T2: a text\'s vector changed with the other texts in the same request, or their "',
+        'assert same, "T8: llama-server tokenized no text like bge-m3\'s tokenizer (see the echo)."',
+        '"T8: for texts the server tokenizes exactly as bge-m3\'s tokenizer does, the string "',
     },
     "tests/test_embedder.py": {
         "tests/test_embed.py (`-m embed`): one input per request (T2), the token count (T2's",
@@ -125,12 +143,18 @@ def tracked(folder: str) -> list[str]:
     return [p for p in out.splitlines() if p != THIS and p[p.rfind(".") :] in SUFFIXES]
 
 
+def readable(line: str) -> str:
+    """The line with a string's escaped newline or tab read as a space, so "\\nDecision 14:"
+    starts a word."""
+    return line.replace("\\n", " ").replace("\\t", " ")
+
+
 @pytest.mark.parametrize("folder", FOLDERS)
 def test_no_line_cites_a_plan_or_a_review(folder):
     found = []
     for path in tracked(folder):
         for number, line in enumerate((REPO / path).read_text(encoding="utf-8").splitlines(), 1):
-            if LABEL.search(line) and line.strip() not in KEPT.get(path, ()):
+            if LABEL.search(readable(line)) and line.strip() not in KEPT.get(path, ()):
                 found.append(f"{path}:{number}: {line.strip()[:120]}")
     assert not found, (
         "These lines cite a plan, a review or private notes. Say what the code does and why, "
