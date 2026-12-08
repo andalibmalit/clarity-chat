@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made.
 
 ### Fixed
+- `clarity setup` no longer deletes a `.partial` folder left by an unfinished fetch when `server.toml`'s `llama_cpp_dir` names a folder outside Clarity's: it leaves it and says so.
 - Changing the context size or the strength after a chat's model file was deleted no longer ends the chat. The change is refused once, and the chat goes on at its old setting.
 - In a window too short for it, the profile picker ran above the top of the window, as it did when the window was made shorter while the picker was open. The picker and the Searching list now fit the room above the message box, and fit again when the window is resized; the picker's screen scrolls. When the room is too short for a few rows beside the title and the memory note, the screen scrolls them as one, so the note no longer holds its place and cuts the rows; there, a model's screen opens at its top, so its back button shows, and Home and End go to the screen's top and end.
 - On the Steer page, a reload while a chain on saved pairs ran its first checks showed the Draft step running, though that chain doesn't draft. It now shows Check running, as the page did before the reload.

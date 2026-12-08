@@ -503,11 +503,32 @@ class Setup:
         """Whether setup may delete the checkout at `commit` for one at the pin: reached
         without a link, inside Clarity's folder, and as setup's fetch and use leave it."""
         return (
-            not self.source.is_symlink()
-            and self.link_on_the_way() is None
-            and self.source.is_relative_to(self.root)
-            and self.source != self.root
+            self.link_on_the_way() is None
+            and self.inside(self.source)
             and setup_shape(self.source, commit, self.git_env())
+        )
+
+    def inside(self, folder: Path) -> bool:
+        """Whether setup may delete `folder`: not a link, and inside Clarity's folder once
+        resolved. server.toml can name any folder, so each delete checks."""
+        resolved = folder.resolve()
+        return (
+            not folder.is_symlink() and resolved != self.root and resolved.is_relative_to(self.root)
+        )
+
+    def delete(self, folder: Path) -> None:
+        """shutil.rmtree on a folder setup made, only where `inside` allows it."""
+        if folder.is_symlink():
+            why = f"is a link to {os.readlink(folder)}"
+        elif not self.inside(folder):
+            why = "is outside Clarity's folder"
+        else:
+            shutil.rmtree(folder)
+            return
+        named = Path(os.path.relpath(folder, self.root))
+        raise ConfigError(
+            f"{named.as_posix()} {why}, so setup leaves it alone: it may be your own work. "
+            f"Move it out of {named.parent.as_posix()}/, then run setup again."
         )
 
     def check_partial(self) -> None:
@@ -520,6 +541,8 @@ class Setup:
             why = f"is a link to {os.readlink(self.partial)}"
         elif not self.partial.exists():
             return
+        elif not self.inside(self.partial):
+            why = "is outside Clarity's folder"
         elif empty(self.partial):  # made, then stopped before `git init`
             return
         elif not (self.partial / ".git").exists():
@@ -575,7 +598,7 @@ class Setup:
         just before the rename, once its shape is read again."""
         if self.partial.exists():
             self.say(f"Deleting {self.named}.partial, left by a setup that didn't finish.")
-            shutil.rmtree(self.partial)
+            self.delete(self.partial)
         self.say(f"Fetching llama.cpp's source at {self.pin[:12]} …")
         self.partial.mkdir(parents=True)
         where = ["git", "-C", str(self.partial)]
@@ -610,7 +633,7 @@ class Setup:
                     f"{Path(self.named).parent.as_posix()}/, then run setup again."
                 )
             self.say(f"Deleting {self.named} at {self.moving[:12]}, which setup made.")
-            shutil.rmtree(self.source)
+            self.delete(self.source)
         self.partial.rename(self.source)
         self.say(f"llama.cpp's source is in {self.named}.")
 
