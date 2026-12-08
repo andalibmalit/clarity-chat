@@ -3125,6 +3125,9 @@ const THREAD = {
     write("regen", "same", null, "replies");
   },
   compare: (element, call) => openCompare(call),
+  "try-strengths": () => {},
+  "use-strength": () => {},
+  "add-seed": () => {},
   "compare-back": () => closeCompare(),
   steer: () => openPairs($("clarity-button")),
   "pairs-back": () => closePairs(),

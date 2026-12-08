@@ -1513,7 +1513,10 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
             # A strength column is "Strength 0.0", not "not steered".
             label = " · ".join(changed_words({n: v}) for n, v in groups[g]["settings"].items())
             ks = [r["k"] for r in replies if r["group"] == g]
-            columns.append({"label": label[:1].upper() + label[1:], "ks": numbers(ks)})
+            value = groups[g]["settings"].get("steering_scale")
+            columns.append(
+                {"label": label[:1].upper() + label[1:], "ks": numbers(ks), "value": value}
+            )
         for seed in dict.fromkeys(r["seed"] for r in replies):
             cells = [[r for r in replies if r["seed"] == seed and r["group"] == g] for g in order]
             for i in range(max(len(c) for c in cells)):
@@ -1564,6 +1567,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         mixed=len(groups) > 1 and not compared["pairs"],
         marked=any(cell and cell.get("parts") for row in rows for cell in row["cells"]),
         names=names,
+        strength=bool(rows) and differ == ["steering_scale"],
         label_set=label_set_in_force(settings),
         same=" · ".join(
             [f"profile {state['profile']}", f"{state['model_name']} · runs on {backend}", *same]
