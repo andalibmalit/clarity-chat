@@ -64,7 +64,11 @@ def test_a_card_s_reasoning_opens_and_stays_open_when_its_reply_is_marked(thinki
 
 def test_a_card_s_reasoning_works_by_keyboard(thinking, page):  # noqa: F811
     _, redirect, backend = thinking
-    first, _ = comparing(page, redirect, backend)
+    # The columns go by temperature, lowest first: the reply at 0.9, made second, is shown
+    # before the one at the default 1.0. A keyboard meets the first card shown.
+    _, first = comparing(page, redirect, backend)
+    shown = page.evaluate("document.querySelector('#compare .card').dataset.call")
+    assert first == f'#compare .card[data-call="{shown}"]'
     page.focus("#compare-back")
     page.keyboard.press("Tab")  # the first card's Reasoning is the next stop
     assert page.evaluate(f"document.activeElement.matches('{first} summary')")
