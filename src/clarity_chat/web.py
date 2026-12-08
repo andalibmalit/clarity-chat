@@ -1457,18 +1457,27 @@ def reply_rows(compared: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def answers_last(compared: dict[str, Any], state: dict[str, Any]) -> bool:
+    """Whether /compare's message is your last one, answered: where /regen acts."""
+    turns = state["turns"]
+    return (
+        len(turns) > 1
+        and turns[-2]["turn_id"] == compared["message"]["turn_id"]
+        and turns[-1]["role"] == "assistant"
+    )
+
+
 async def _replies(worker: Worker, params: dict[str, str | None]) -> str:
     """The replies pop-out for the message the call answers: its replies, More replies and
     the same seeds again (for your last message, where /regen acts), and Compare."""
     if not params["call"]:
         raise Refused(400, "Name a reply's call.")
     compared = await result_of(worker, "compare", params["call"])
-    turns = (await result_of(worker, "state"))["turns"]
-    last = len(turns) > 1 and turns[-2]["turn_id"] == compared["message"]["turn_id"]
+    state = await result_of(worker, "state")
     return templates.get_template("replies.html").render(
         n=len(compared["replies"]),
         rows=reply_rows(compared),
-        last=last and turns[-1]["role"] == "assistant",
+        last=answers_last(compared, state),
         again=compared["again"],
         again_words=changed_words(compared["again"]["now"]) if compared["again"] else None,
         same_seeds=same_seeds,
@@ -1553,10 +1562,18 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
             if differ == ["steering_scale"] and len(rows) > 1:  # too many numbers to read
                 sentence = "Each row reuses one seed, so its replies differ only in strength."
     strength = bool(rows) and differ == ["steering_scale"]
+    seeding = None  # Add a seed: only for your last message, where /regen and /sweep act
     if strength:
         strength_columns(
-            columns, replies, groups, settings["settings"]["steering_scale"], state["keep"]
+            columns,
+            replies,
+            groups,
+            settings["settings"]["steering_scale"],
+            state["keep"],
+            starts=backend == "llama.cpp",
         )
+        if answers_last(compared, state):
+            seeding = {"waits": seed_waits(compared, columns, settings["settings"])}
     keeping = None
     if any(c.get("save") for c in columns):
         chat = value_words(settings["settings"]["steering_scale"]["value"])
@@ -1592,7 +1609,8 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         names=names,
         strength=strength,
         keeping=keeping,
-        seeds=f"{len(rows)} seeds: {len(rows)} samples" if len(rows) > 1 else "1 seed: one sample",
+        seeds=seed_line(rows, columns) if strength else None,
+        seeding=seeding,
         waits=waits_words(state),
         label_set=label_set_in_force(settings),
         same=" · ".join(
@@ -1602,16 +1620,50 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
     )
 
 
+def seed_line(rows: list[dict[str, Any]], columns: list[dict[str, Any]]) -> str:
+    """Compare's seed line: how many seeds each strength has, as one count when they all
+    have the same; a stopped Add a seed leaves some with one fewer."""
+    counts = [sum(1 for row in rows if row["cells"][i]) for i in range(len(columns))]
+    if len(set(counts)) == 1:
+        n = counts[0]
+        if n == 1:
+            return "1 seed: one sample at each strength."
+        return f"{n} seeds: {n} samples at each strength."
+    parts = []
+    for n in sorted(set(counts), reverse=True):
+        values = joined(
+            [value_words(c["value"]) for c, k in zip(columns, counts, strict=True) if k == n]
+        )
+        parts.append(f"{n} seeds at strength {values}" if not parts else f"{n} at {values}")
+    return ", ".join(parts) + "."
+
+
+def seed_waits(
+    compared: dict[str, Any], columns: list[dict[str, Any]], chat: dict[str, Any]
+) -> str | None:
+    """Why Add a seed waits, though no command runs: its /regen makes the new seed's first
+    reply at the chat's settings, so they must be Compare's, at one of its strengths."""
+    if chat["steering_scale"]["value"] not in [c["value"] for c in columns]:
+        return "Waits until this chat is at one of these strengths."
+    moved = {n: v for n, v in compared["same"].items() if n in chat and chat[n]["value"] != v}
+    if moved:
+        return f"Waits until this chat is back at {changed_words(moved)}."
+    return None
+
+
 def strength_columns(
     columns: list[dict[str, Any]],
     replies: list[dict[str, Any]],
     groups: list[dict[str, Any]],
     setting: dict[str, Any],
     keep: dict[str, Any] | None,
+    starts: bool = False,
 ) -> None:
     """Compare's strength columns: "Use V in this chat" on each (`use`), except the chat's
     own strength, which says so (`here`), from the next reply if the reply shown was made at
     another. Use of the profile's strength goes back to it, so the chat no longer differs.
+    When a new strength `starts` the model (llama.cpp), Use carries the line the page shows
+    until it has.
 
     The chat's own column offers Save to the profile (`save`) when /keep could write the
     file (`keep`, from /state) and it says another strength, or none /keep can read: then
@@ -1637,6 +1689,9 @@ def strength_columns(
                 if value == profile
                 else f"steering_scale {setting_text(value)}",
                 "label": f"Use {value_words(value)} in this chat",
+                "starting": f"Starting the model at strength {value_words(value)}…"
+                if starts
+                else None,
             }
         column["args"] = setting_text(value)
 

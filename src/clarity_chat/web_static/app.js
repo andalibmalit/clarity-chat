@@ -37,6 +37,7 @@ const clarity = {
   sweepPlace: null, // a running sweep's last sweep_value event: its replies aren't drawn
   sweepN: null, // how many values this page's sweep set out to make, for where it ended
   addingSeed: false, // Compare's Add a seed runs: its seed line says where
+  seedStopped: false, // Stop was pressed in Add a seed's line during this click
 };
 window.clarity = clarity;
 
@@ -1338,20 +1339,8 @@ async function annotated(kind, call, text, back) {
   const answer = await command(kind, `${call} ${text}`.trim());
   await refresh();
   const comparing = !$("compare").hidden;
-  if (comparing) {
-    const html = await view("compare", { call: compareFor }).catch((error) => {
-      // Said in Compare, where you are (the notice line is under the hidden thread).
-      const lost = unanswered(error);
-      if (!lost.handled) compareProblem(lost.error);
-      return null;
-    });
-    // A card's Reasoning stays as you left it (the cards are drawn again, closed).
-    const open = [...$("compare").querySelectorAll("details.reasoning[open]")].map((d) => d.closest("[data-call]").dataset.call);
-    if (html !== null) swap($("compare"), html, (body) => {
-      for (const d of body.querySelectorAll("details.reasoning")) d.open = open.includes(d.closest("[data-call]").dataset.call);
-    });
-  }
-  if (answer.error && comparing) compareProblem(answer.error); // where you are
+  if (comparing) await redrawCompare(compareFor);
+  if (answer.error && comparing) compareSay("!", answer.error); // where you are
   else if (answer.error) notice("!", answer.error);
   const root = comparing ? $("compare") : $("thread");
   const button = root.querySelector(`[data-call="${CSS.escape(call)}"] .bm`);
@@ -2122,15 +2111,7 @@ async function setting(args, row = null, box = null) {
   const chat = clarity.state && clarity.state.conversation_id;
   const answer = await command("set", args);
   const sentence = answer.error && answer.error.replace(/^\/set: /, ""); // no command line here
-  const now = answer.error && chat && (await command("state")).result;
-  if (now && !now.conversation_id && now.model !== "starting") {
-    // A new size failed and so did the old one, so no chat runs.
-    await refresh();
-    closePanel();
-    notice("! Failed:", sentence);
-    openPicker("first");
-    return;
-  }
+  if (await chatLost(answer, chat)) return; // a new size failed and so did the old one
   if (answer.error && row && panelOf && panelOf.name === "settings" && !panelOpening) {
     // The model's restart redrew the panel meanwhile: the refusal goes under the row now.
     // (With Settings closed, as Escape on a box closes it, or another view open or on its
@@ -2335,17 +2316,6 @@ function newWithoutAChat() {
   }
 }
 
-function compareStatus(sentence) {
-  // A status at Compare's top, as compareProblem's alert: where a sweep stopped.
-  const line = document.createElement("p");
-  line.setAttribute("role", "status");
-  line.textContent = sentence;
-  const box = document.createElement("div");
-  box.className = "status";
-  box.append(line);
-  $("compare").prepend(box);
-}
-
 // --- Try strengths and Add a seed: /sweep steering_scale, from Settings' Strength row and
 // from Compare. The thread stays on the reply the sweep started from (/state draws it
 // there); its line says the strength being tried. This page hears the end from the answer.
@@ -2366,22 +2336,24 @@ function sweepMoved(event) {
   }
 }
 
-function sweepEnding(result) {
+function sweepEnding(result, name) {
   // How a sweep ended short, as [strong, sentence] pairs: stopped by you, failed, or the
-  // model not started again at the chat's strength. None when it ended as planned.
+  // model not started again at the chat's strength. None when it ended as planned. `name`
+  // is the button that ran it: Try strengths or Add a seed.
   const lines = [];
   const last = result.values[result.values.length - 1];
   const n = clarity.sweepN ?? result.values.length;
   const where = last && `strength ${strengthWords(last.value)} (${result.values.length} of ${n})`;
-  if (result.cancelled) lines.push([null, `You stopped Try strengths at ${where}.`]);
+  if (result.cancelled) lines.push([null, `You stopped ${name} at ${where}.`]);
   else if (result.stopped) lines.push(["!", `Failed: at ${where}, ${result.stopped}`]);
   const back = result.not_back;
   if (back) {
     const now = strengthWords(result.setting.value);
     const to = strengthWords(back.value);
+    const way = back.origin === "profile" ? `press Back to ${to} (profile) in Settings' Strength row` : `set steering_scale to ${to} in Settings`;
     lines.push([
       "!",
-      `The model didn't start again at strength ${to} (${back.reason.replace(/\.$/, "")}). This chat is at strength ${now} now. To go back, set steering_scale to ${to} in Settings.`,
+      `The model didn't start again at strength ${to} (${back.reason.replace(/\.$/, "")}). This chat is at strength ${now} now. To go back, ${way}.`,
     ]);
   }
   return lines;
@@ -2408,48 +2380,95 @@ async function tryStrengths() {
   const running = sweep("steering_scale"); // Stop is shown before its first wait
   $("stop").focus();
   const answer = await running;
-  if (answer.handled) return;
+  if (answer.handled || (await chatLost(answer, true))) return;
   if (answer.error) {
     notice("!", answer.error);
     return;
   }
   const result = answer.result;
-  const ending = sweepEnding(result);
+  const ending = sweepEnding(result, "Try strengths");
   const made = result.values.length === 0 || result.values.some((value) => value.replies.length);
   const call = $("thread").querySelector("li.reply.last")?.dataset.call;
   if (!made || !call) {
-    const [strong, sentence] = ending[0] || [];
-    if (sentence) notice(strong, sentence);
+    // One notice, whole: a stop and a start back that failed are both said.
+    if (ending.length) {
+      const strong = ending.some(([s]) => s) ? "!" : null;
+      notice(strong, ending.map(([, sentence]) => sentence).join(" "));
+    }
     $("message").focus();
     return;
   }
   await openCompare(call);
-  for (const [strong, sentence] of ending.reverse()) {
-    if (strong) compareProblem(sentence);
-    else compareStatus(sentence);
+  for (const [strong, sentence] of ending.reverse()) compareSay(strong, sentence);
+}
+
+async function chatLost(answer, chat) {
+  // A command that failed and left no chat (a start failed, and so did the start back):
+  // the profiles open, as at the start, with the failure above them. True when it did.
+  // `chat`: whether a chat ran before the command.
+  if (!answer.error || !chat) return false;
+  const now = (await command("state")).result;
+  if (!now || now.conversation_id || now.model === "starting") return false;
+  await refresh();
+  closePanel();
+  if (!$("compare").hidden) closeCompare();
+  notice("! Failed:", answer.error.replace(/^\/\w+: /, "")); // no command line here
+  openPicker("first");
+  return true;
+}
+
+function compareSay(strong, sentence) {
+  // A line at Compare's top, as notice() has it above the message box: an alert when
+  // something failed (strong), else a status, such as where a sweep stopped.
+  const line = document.createElement("p");
+  line.setAttribute("role", strong ? "alert" : "status");
+  if (strong) {
+    const bold = document.createElement("strong");
+    bold.textContent = strong;
+    line.append(bold, " ");
   }
+  line.append(sentence);
+  const box = document.createElement("div");
+  box.className = strong ? "problem" : "status";
+  box.append(line);
+  $("compare").prepend(box);
 }
 
 async function redrawCompare(call) {
-  // Compare drawn again for `call` (the reply now shown), where it is.
+  // Compare drawn again for `call` (the reply now shown), where it is. A card's Reasoning
+  // stays as you left it (the cards are drawn again, closed).
   const html = await view("compare", { call }).catch((error) => {
+    // Said in Compare, where you are (the notice line is under the hidden thread).
     const lost = unanswered(error);
-    if (!lost.handled) compareProblem(lost.error);
+    if (!lost.handled) compareSay("!", lost.error);
     return null;
   });
   if (html === null) return false;
-  swap($("compare"), html);
+  const open = [...$("compare").querySelectorAll("details.reasoning[open]")].map((d) => d.closest("[data-call]").dataset.call);
+  swap($("compare"), html, (body) => {
+    for (const d of body.querySelectorAll("details.reasoning")) d.open = open.includes(d.closest("[data-call]").dataset.call);
+  });
   compareFor = call;
   return true;
 }
 
-async function useStrength(args) {
-  // "Use V in this chat": /set steering_scale V, or back to the profile's strength.
-  const answer = await command("set", args).catch(unanswered);
-  if (answer.handled) return;
+function compareWaits(sentence) {
+  // While Use or Add a seed runs, the other buttons wait; the seed line says what runs.
+  for (const button of $("compare").querySelectorAll("[data-action=use-strength], [data-action=add-seed]")) {
+    button.setAttribute("aria-disabled", "true");
+  }
+  $("cmp-seeds").querySelector(".sl").textContent = sentence;
+}
+
+async function useStrength(element) {
+  // "Use V in this chat": /set steering_scale V, or back to the profile's strength. On
+  // llama.cpp the model starts again first, which the seed line says while it does.
+  if (element.dataset.starting) compareWaits(element.dataset.starting);
+  const answer = await command("set", element.dataset.args).catch(unanswered);
+  if (answer.handled || (await chatLost(answer, true))) return;
   await refresh();
   await redrawCompare(compareFor);
-  if (answer.error) compareProblem(answer.error);
+  if (answer.error) compareSay("!", answer.error);
   $("compare-back").focus();
 }
 
@@ -2457,17 +2476,17 @@ async function useStrength(args) {
 // strength. Its check fills the confirm with the file's line before and after; a refusal,
 // and the saved line, show at Compare's top.
 
-function compareNotice(say, sentence) {
+function compareNotice(strong, sentence) {
   for (const old of $("compare").querySelectorAll(":scope > .problem, :scope > .status")) old.remove();
-  say(sentence);
+  compareSay(strong, sentence);
 }
 
 async function saveStrength() {
   const answer = await command("keep", "steering_scale check").catch(unanswered);
   if (answer.handled) return;
-  if (answer.error) return compareNotice(compareProblem, answer.error);
+  if (answer.error) return compareNotice("!", answer.error);
   const kept = answer.result;
-  if (kept.already) return compareNotice(compareStatus, kept.already);
+  if (kept.already) return compareNotice(null, kept.already);
   $("keep-where").textContent = `${kept.path}, line ${kept.line}:`;
   $("keep-lines").textContent = `${kept.before}\n${kept.after}`;
   $("keep-confirm").hidden = false;
@@ -2486,58 +2505,52 @@ async function keepSave() {
   if (answer.handled) return;
   if (answer.error) {
     keepCancel();
-    return compareNotice(compareProblem, answer.error);
+    return compareNotice("!", answer.error);
   }
   await refresh();
   await redrawCompare(compareFor);
-  compareNotice(compareStatus, `Saved to ${answer.result.path}.`);
+  compareNotice(null, `Saved to ${answer.result.path}.`);
   $("compare-back").focus();
 }
 
 async function addSeed(values) {
   // A new reply at a new seed, then the same strengths again at that seed: Compare's own
   // values, not the chat's (after Use they differ). Compare stays open; its seed line says
-  // where it is, and it's drawn again at the end.
-  for (const button of $("compare").querySelectorAll("[data-action=use-strength], [data-action=add-seed]")) {
-    button.setAttribute("aria-disabled", "true");
-  }
-  const line = $("cmp-seeds").querySelector(".sl");
-  line.textContent = "Adding a seed…";
+  // where it is, and it's drawn again at the end. Stop sits in the seed line too, as the
+  // thread's is hidden behind Compare; stopped during the first reply, the click ends there,
+  // as a stopped Draft again does.
+  compareWaits("Adding a seed…");
+  const stop = document.createElement("button");
+  stop.type = "button";
+  stop.className = "btn sm";
+  stop.dataset.action = "stop-seed";
+  stop.textContent = "Stop";
+  $("cmp-seeds").append(stop);
+  stop.focus();
+  clarity.seedStopped = false;
   clarity.sending = true;
   const made = await command("regen", "")
     .catch(unanswered)
     .finally(() => (clarity.sending = false));
   if (made.handled) return;
+  const cancelled = made.result?.replies.at(-1)?.call.stop_type === "cancelled";
   let answer = made;
-  if (!made.error) {
+  if (!made.error && !cancelled && !clarity.seedStopped) {
     clarity.addingSeed = true;
     answer = await sweep(`steering_scale ${values}`);
     clarity.addingSeed = false;
+    if (answer.handled || (await chatLost(answer, true))) return;
   } else {
     await refresh();
   }
-  if (answer.handled) return;
+  stop.remove();
   const call = $("thread").querySelector("li.reply.last")?.dataset.call || compareFor;
-  const ending = answer.result ? sweepEnding(answer.result) : [];
+  const ending = answer.result?.values ? sweepEnding(answer.result, "Add a seed") : [];
   await redrawCompare(call);
-  if (answer.error) compareProblem(answer.error);
-  for (const [strong, sentence] of ending.reverse()) {
-    if (strong) compareProblem(sentence);
-    else compareStatus(sentence);
-  }
+  if (answer === made && (cancelled || clarity.seedStopped)) compareSay(null, "You stopped Add a seed at its first reply.");
+  else if (answer.error) compareSay("!", answer.error);
+  for (const [strong, sentence] of ending.reverse()) compareSay(strong, sentence);
   $("compare").querySelector("[data-action=add-seed]")?.focus();
-}
-
-function compareProblem(sentence) {
-  const line = document.createElement("p");
-  line.setAttribute("role", "alert");
-  const bold = document.createElement("strong");
-  bold.textContent = "!";
-  line.append(bold, " ", sentence);
-  const box = document.createElement("div");
-  box.className = "problem";
-  box.append(line);
-  $("compare").prepend(box);
 }
 
 function clipWhy(running) {
@@ -3334,8 +3347,12 @@ const THREAD = {
   },
   compare: (element, call) => openCompare(call),
   "try-strengths": () => tryStrengths(),
-  "use-strength": (element) => useStrength(element.dataset.args),
+  "use-strength": (element) => useStrength(element),
   "add-seed": (element) => addSeed(element.dataset.values),
+  "stop-seed": () => {
+    clarity.seedStopped = true;
+    command("cancel");
+  },
   "save-strength": () => saveStrength(),
   "keep-save": () => keepSave(),
   "keep-cancel": () => keepCancel(),
