@@ -23,6 +23,7 @@ from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 
 ONE, TWO, THREE = b"GGUF made-up one", b"GGUF made-up two", b"GGUF made-up 3rd"  # one size
+FOUR = b"GGUF made-up 4th"
 
 
 def sha(data: bytes) -> str:
@@ -248,22 +249,39 @@ def test_the_kept_line_gives_the_earlier_file_s_size(root, monkeypatch, capsys):
     assert f"Kept the earlier tiny as {kept_name(ONE)} (1.5 GB)." in capsys.readouterr().out
 
 
-def test_a_conversion_that_fails_after_the_rename_still_lists_the_earlier_file(root, monkeypatch):
-    """The disk fills as the new file takes the old one's place: the renamed file is in
-    local/models.lock already, so its calls still replay."""
+@pytest.mark.parametrize("fails", ["replace", "lock"], ids=["new file", "lock write"])
+@pytest.mark.parametrize("kept", [ONE, TWO], ids=["current file", "earlier file"])
+def test_a_conversion_that_fails_after_the_rename_still_lists_the_moved_file(
+    root, monkeypatch, kept, fails
+):
+    """The disk fills as the new file takes the old one's place, or as local/models.lock is
+    written after the rename. The file that moved aside, the current one or an earlier one
+    listed where the new one goes, is listed at its new name already, so its calls still
+    replay."""
     convert(root, monkeypatch, ONE)
-    replace = os.replace
+    if kept == TWO:
+        listed_where_the_new_one_goes(root)
+    replace, write = os.replace, models.write_lock_entry
+    renamed = []
 
     def full(src, dst):
-        if str(src).endswith(".partial"):
+        if fails == "replace" and str(src).endswith(".partial"):
             raise OSError(28, "No space left on device (made up)")
         replace(src, dst)
+        if str(src).endswith(".gguf"):
+            renamed.append(dst)
+
+    def full_lock(*args):
+        if fails == "lock" and renamed:
+            raise OSError(28, "No space left on device (made up)")
+        write(*args)
 
     monkeypatch.setattr(models.os, "replace", full)
+    monkeypatch.setattr(models, "write_lock_entry", full_lock)
     with pytest.raises(OSError):
-        convert(root, monkeypatch, TWO)
-    assert (root / kept_name(ONE)).read_bytes() == ONE
-    assert [e["gguf"]["path"] for e in local_entry(root).get("earlier", [])] == [kept_name(ONE)]
+        convert(root, monkeypatch, THREE)
+    assert (root / kept_name(kept)).read_bytes() == kept
+    assert kept_name(kept) in [e["gguf"]["path"] for e in local_entry(root).get("earlier", [])]
 
 
 def test_a_conversion_that_fails_before_its_file_is_ready_leaves_the_earlier_one(root, monkeypatch):
@@ -275,11 +293,11 @@ def test_a_conversion_that_fails_before_its_file_is_ready_leaves_the_earlier_one
     assert gguf_files(root) == ["tiny-bf16.gguf"]
 
 
-def test_a_kept_file_where_the_new_one_goes_is_moved_aside(root, monkeypatch):
-    """An earlier file listed at the path the new file takes, as after a release that named
-    its output otherwise: it moves aside as the current file would, and its record with
-    it."""
-    convert(root, monkeypatch, ONE)
+def listed_where_the_new_one_goes(root: Path, listed: bytes = TWO) -> dict:
+    """tiny's current file (ONE) moved to tiny-q8_0.gguf, as after a release that named its
+    output otherwise, and TWO at the path the next conversion takes, listed there as an
+    earlier file with `listed`'s sha256: for other bytes, at another time too, so a start's
+    check hashes it. Returns the record."""
     moved_to(root, "tiny-q8_0.gguf")
     there = root / "models/tiny/tiny-bf16.gguf"
     there.write_bytes(TWO)
@@ -288,15 +306,33 @@ def test_a_kept_file_where_the_new_one_goes_is_moved_aside(root, monkeypatch):
         "gguf": {
             "path": "models/tiny/tiny-bf16.gguf",
             "size": stat.st_size,
-            "mtime_ns": stat.st_mtime_ns,
-            "sha256": sha(TWO),
+            "mtime_ns": stat.st_mtime_ns + (0 if listed == TWO else 1),
+            "sha256": sha(listed),
         }
     }
     edit_local(root, lambda entry: entry.update(earlier=[record]))
+    return record
+
+
+def test_a_kept_file_where_the_new_one_goes_is_moved_aside(root, monkeypatch):
+    """An earlier file listed at the path the new file takes: it moves aside as the current
+    file would, and its record with it."""
+    convert(root, monkeypatch, ONE)
+    listed_where_the_new_one_goes(root)
     convert(root, monkeypatch, THREE)
     assert misfiled(root) == []
     assert (root / kept_name(TWO)).read_bytes() == TWO
-    assert there.read_bytes() == THREE
+    assert (root / "models/tiny/tiny-bf16.gguf").read_bytes() == THREE
+
+
+def test_a_record_where_the_new_one_goes_that_the_file_doesn_t_match_stays_put(root, monkeypatch):
+    """The file there holds other bytes than the earlier record there says: it isn't that
+    file, so it doesn't move aside, and the record stays listed where it is."""
+    convert(root, monkeypatch, ONE)
+    record = listed_where_the_new_one_goes(root, listed=FOUR)
+    convert(root, monkeypatch, THREE)
+    assert gguf_files(root) == ["tiny-bf16.gguf", "tiny-q8_0.gguf"]
+    assert record in local_entry(root)["earlier"]
 
 
 def test_a_kept_copy_with_the_same_bytes_at_another_path_stays_listed(root, monkeypatch):

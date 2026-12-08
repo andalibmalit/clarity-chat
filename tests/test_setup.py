@@ -2304,6 +2304,13 @@ def test_the_question_counts_a_conversion_with_the_converter(shipped):
     assert says.asked == [question(download, keep, f"~/{root.name}", move=tiny_line("converted"))]
 
 
+DOWNLOADS_TINY = (
+    "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
+    "eeeeeeeeeeee. Setup downloads its weights (3.0 GB), converts it again and keeps the "
+    "earlier file (1.5 GB), so calls made on it still replay."
+)
+
+
 def test_a_conversion_whose_weights_left_the_cache_counts_their_download(shipped):
     """The Hugging Face cache was cleared: converting again downloads tiny's weights (3 GB)
     first, which the cache keeps beside its new GGUF (4 GB)."""
@@ -2311,13 +2318,68 @@ def test_a_conversion_whose_weights_left_the_cache_counts_their_download(shipped
     converted_again(root)
     shutil.rmtree(root / "hf" / "tiny")
     says, _ = again(root, state)
-    line = (
-        "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
-        "eeeeeeeeeeee. Setup downloads its weights (3.0 GB), converts it again and keeps the "
-        "earlier file (1.5 GB), so calls made on it still replay."
-    )
     download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=DOWNLOADS_TINY)]
+
+
+def test_a_conversion_with_one_weight_file_left_in_the_cache_counts_their_download(shipped):
+    """The shipped lock lists two weight files and the cache holds one: a fetch downloads
+    them again."""
+    root, state = shipped
+    shards = [
+        {"file": f"model-0000{n}-of-00002.safetensors", "size": 15 * 10**8, "sha256": "5" * 64}
+        for n in (1, 2)
+    ]
+    converted_again(root)
+    change_lock(root, "tiny", False, weight_files=shards)
+    (root / "hf" / "tiny" / shards[0]["file"]).write_bytes(b"made up")
+    says, _ = again(root, state)
+    download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=DOWNLOADS_TINY)]
+
+
+def test_a_conversion_whose_one_named_weights_file_is_cached_downloads_nothing(shipped):
+    """tiny4's models.toml entry names its weights file (pytorch_model.bin), which the
+    cache holds; the shipped lock lists no weight files, and there is no safetensors file.
+    Converting it again downloads nothing."""
+    root, state = shipped
+    with (root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(TINY4 + f'weights = "pytorch_model.bin"\nweights_sha256 = "{"7" * 64}"\n')
+    from tests.conftest import fake_fetch
+
+    fake_fetch(root, "tiny4")
+    (root / "hf" / "tiny4").mkdir(parents=True)
+    (root / "hf" / "tiny4" / "pytorch_model.bin").write_bytes(b"made up")
+    change_lock(root, "tiny4", True, source_dir="hf/tiny4")
+    change_lock(root, "tiny4", False)
+    converted_again(root, "tiny4", size=5 * 10**9)
+    says, _ = again(root, state)
+    line = (
+        "tiny4 was converted with llama.cpp ffffffffffff; this release converts it with "
+        "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (0.0 GB), so "
+        "calls made on it still replay."
+    )
+    download, keep = SIZES["converter"][0], 5 * 10**9 + SIZES["converter"][1]
     assert says.asked == [question(download, keep, f"~/{root.name}", move=line)]
+
+
+@pytest.mark.parametrize(
+    "name, models", [("tiny", ()), ("tiny2", ("tiny2",))], ids=["converted again", "set up"]
+)
+def test_a_broken_earlier_list_is_refused_before_the_question(shipped, name, models):
+    """A fetch refuses the list, so setup says so before it asks: tiny's conversion moved,
+    and tiny2 is one of setup's own models, at the pins it was fetched at."""
+    root, state = shipped
+    converted_again(root)
+    change_lock(root, name, True, earlier="broken")
+    says, fetch = Says(), FakeFetch()
+    refused = refusal(made(root, says=says, state=state, models=models, fetch=fetch).go)
+    assert refused == (
+        f"local/models.lock's entry for {name!r} has a broken earlier list. Fix the list, or "
+        "remove its earlier key: calls made on the files it lists then replay on the current "
+        "file."
+    )
+    assert says.asked == [] and fetch.names == []
 
 
 @pytest.mark.parametrize(
