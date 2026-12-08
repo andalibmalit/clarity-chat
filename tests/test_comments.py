@@ -53,7 +53,7 @@ NAMES = {
     "m3",  # bge-m3, the embedder Clarity's documents use
 }
 SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md"}
-FOLDERS = ["src", "tests", "scripts", "tools"]
+FOLDERS = ["src", "tests", "scripts", "tools", "docs"]
 THIS = "tests/test_comments.py"
 
 KEPT = {
@@ -221,3 +221,41 @@ def test_a_name_with_a_stage_s_code_is_caught(name):
 )
 def test_a_name_whose_words_only_look_like_a_code_passes(name):
     assert not named_for_a_stage(f"tests/{name}")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "the page sends no profile to /pairs yet; P2 sends a listed name",
+        '+ ("under 15 s, so D3 is cut (5.2)." if took < 15 else "15 s or more: D3 stays.")',
+        '"counts the running chat server (A4 not needed)."',
+        'assert differs[8192] == 0, "a new server at the same size differs: G2 can\'t be read"',
+        '"""T3: the guide\'s Python lines, run on the golden log."""',
+        'print(f"  G2: 4,096 differs in {differs[4096]} of {len(calls)}")',
+        "# T3: the guide's Python lines",
+        "# Each reply's shape, as S1's labels cover them; the fake adds the end token.",
+        'said.append(f"X2\'s verdict: {result}")',
+        '"""Owner\'s decision (2026-11-11): only the one space after /say is dropped."""',
+        '"REVISION to the snapshot (an owner step)."',
+        "Ask the advisor before the close.",
+    ],
+)
+def test_a_line_citing_a_plans_code_is_caught(line):
+    assert LABEL.search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "`pypdf` has had advisories for unbounded memory use and infinite loops on crafted PDFs,",
+        'f"{PREFIX}print_info: file format = GGUF V3 (latest)\\n"',
+        '"""The dot product of two vectors, which for L2-normalized ones is their similarity,',
+        "Q8 is twice the size of Q4, and F16 is twice Q8.",
+        "M2 Max: 30 GPU cores; M2's memory is shared.",
+        "Gemma 4 E4B is the small one; E4B's context is 128K.",
+        'FOUR = (" R1.", " R2.", " R3.", " R4.")',
+        "The apostrophe is U+2019: it isn't U+0027.",
+    ],
+)
+def test_a_line_whose_words_only_look_like_a_code_passes(line):
+    assert not LABEL.search(line)
