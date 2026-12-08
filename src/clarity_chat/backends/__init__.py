@@ -123,6 +123,10 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
 }
 
 
+# How a failure ends when the model's server has stopped (`server_stopped`).
+START_AGAIN = "Start the model again to go on."
+
+
 class BackendError(Exception):
     """The backend failed. `partial` holds whatever reply arrived before the failure.
     `server_stopped`: the model's server process has exited, so it needs starting again."""

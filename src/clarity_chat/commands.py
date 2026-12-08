@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat import documents, thinking
-from clarity_chat.backends import BackendError
+from clarity_chat.backends import START_AGAIN, BackendError
 from clarity_chat.documents import (
     DocumentRefused,
     SearchRefused,
@@ -57,6 +57,7 @@ from clarity_chat.session import (
     DoesntFit,
     Session,
     label_warning,
+    log_setting,
 )
 
 Emit = Callable[[dict[str, Any]], None]
@@ -342,7 +343,7 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     before anything is made. It ends, after a cancel or a failure too, with the setting as
     it was, its origin too, and the head on the reply it started from. If a failed start
     leaves the session with no chat, it ends with that error once the chat's log has the
-    head's move back."""
+    head and the setting back."""
     name, *texts = needs(args, SWEEP_USAGE.removeprefix("Usage: ")).split()
     session, conversation = c.session, c.session.conversation
     assert conversation is not None
@@ -430,6 +431,8 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     if cancelled:
         out["cancelled"] = True
     elif stopped is not None:
+        if not session.backend.stopped:  # the ending started it: true when it failed, not now
+            stopped = stopped.removesuffix(f" {START_AGAIN}")
         out.update(stopped=stopped, server_stopped=session.backend.stopped)
     return out
 
@@ -484,31 +487,37 @@ def setting_text(value: Any) -> str:
 def sweep_back(
     c: Commands, conversation: Conversation, name: str, had: Any, start: str, emit: Emit
 ) -> dict[str, Any] | None:
-    """A sweep's ending: the setting back to `had` (None: the profile's) and the head back
-    on `start`. If the setting can't go back (a strength that won't start), what it would
-    have been and why; the head goes back all the same. If the session has no chat left
-    (a restart failed too), only the head moves, in the chat's log, so a resume opens on
-    `start`; a failure here that drops the chat is raised once the head is back."""
-    not_back = None
-    lost: BackendError | ConfigError | None = None
-    if c.session.conversation is conversation and conversation.chat_settings.get(name) != had:
-        try:
-            set_said_as_a_start(c, name, "" if had is None else setting_text(had), emit)
-        except (BackendError, ConfigError) as e:
-            if c.session.conversation is not conversation:
-                lost = e
-            else:
-                profile = conversation.profile.settings[name].value
-                not_back = {
-                    "value": profile if had is None else had,
-                    "origin": "profile" if had is None else "chat",
-                    "reason": str(e),
-                }
+    """A sweep's ending: the head back on `start` and the setting back to `had` (None: the
+    profile's). If the setting can't go back (a strength that won't start), what it would
+    have been and why. If the session has no chat left (a restart failed, here or before),
+    the chat's log takes both with no start, so a resume opens on `start` at `had`; a
+    failure here that drops the chat is raised then."""
     if conversation.head != start:
         conversation.move_head(start, "switch")
-    if lost is not None:
-        raise lost
-    return not_back
+    if conversation.chat_settings.get(name) == had:
+        return None
+
+    def in_the_log() -> None:  # the session has no chat, so no server to start
+        chat = {k: v for k, v in conversation.chat_settings.items() if k != name}
+        conversation.chat_settings = chat if had is None else {**chat, name: had}
+        log_setting(conversation, name)
+
+    if c.session.conversation is not conversation:
+        in_the_log()
+        return None
+    try:
+        set_said_as_a_start(c, name, "" if had is None else setting_text(had), emit)
+    except (BackendError, ConfigError) as e:
+        if c.session.conversation is not conversation:
+            in_the_log()
+            raise
+        profile = conversation.profile.settings[name].value
+        return {
+            "value": profile if had is None else had,
+            "origin": "profile" if had is None else "chat",
+            "reason": str(e),
+        }
+    return None
 
 
 def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:

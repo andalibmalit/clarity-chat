@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 
 from clarity_chat import steering as vectors
-from clarity_chat.backends import BackendError, Result
+from clarity_chat.backends import START_AGAIN, BackendError, Result
 from clarity_chat.logs import git_state, machine, new_id
 from clarity_chat.profiles import (
     WAY_BY_WORDS,
@@ -187,7 +187,7 @@ def exited_with(proc: Any, wait: float = 1.0) -> int | None:
 
 def stopped_during(code: int, partial: Result) -> BackendError:
     return BackendError(
-        f"llama-server stopped during the call (exit code {code}). Start the model again to go on.",
+        f"llama-server stopped during the call (exit code {code}). {START_AGAIN}",
         partial,
         server_stopped=True,
     )
@@ -1128,7 +1128,7 @@ class LlamaCppBackend:
                 else "llama-server didn't start"
             )
             raise BackendError(
-                f"{what}, so nothing was sent. Start the model again to go on.",
+                f"{what}, so nothing was sent. {START_AGAIN}",
                 server_stopped=True,
             )
         if request is None:

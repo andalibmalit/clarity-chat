@@ -420,9 +420,9 @@ class Conversation:
 
     def replies_to(self, user_turn_id: str) -> list[Turn]:
         """The model's replies to a user turn, oldest first: the first, then regenerations."""
-        return [
-            t for t in self.turns.values() if t.parent_id == user_turn_id and t.role == "assistant"
-        ]
+        # A copy: /settings reads this during a reply, while the worker thread adds turns.
+        turns = list(self.turns.values())
+        return [t for t in turns if t.parent_id == user_turn_id and t.role == "assistant"]
 
     def move_head(self, turn_id: str | None, reason: str, **extra: Any) -> Turn | None:
         """Move `head` where a new reply doesn't: `undo`, `switch` or a `failed` call. Logged
@@ -573,6 +573,21 @@ def start_key(backend: str, steer: steering.Steering | None) -> tuple | None:
     """The steering a start is made with: llama.cpp's start carries the vector and its
     strength; Transformers applies them per call, so its start has none."""
     return steering.start_key(steer) if backend == "llama.cpp" else None
+
+
+def log_setting(conversation: Conversation, name: str) -> dict[str, Any]:
+    """A /set's `settings` record: the setting's chat value now (None: the profile's) and
+    every /set value, which a resume takes."""
+    chat = conversation.chat_settings
+    return conversation.log.append(
+        {
+            "type": "settings",
+            "conversation_id": conversation.conversation_id,
+            "name": name,
+            "value": chat.get(name),
+            "chat_settings": chat,
+        }
+    )
 
 
 # The made-up chats the start renders to see whether the template writes the date: one
@@ -2001,15 +2016,7 @@ class Session:
         conversation.chat_settings = chat
         if name == "search_method":
             self._free_embedder(conversation.search_method)
-        return conversation.log.append(
-            {
-                "type": "settings",
-                "conversation_id": conversation.conversation_id,
-                "name": name,
-                "value": chat.get(name),
-                "chat_settings": chat,
-            }
-        )
+        return log_setting(conversation, name)
 
     def checked_settings(self, chat: dict[str, Any], where: str) -> dict[str, Setting]:
         """The settings this chat would run with if its /set values were `chat`, checked as

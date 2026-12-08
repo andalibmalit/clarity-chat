@@ -1168,7 +1168,7 @@ class ChatLoop:
         """Each value's replies, where the sweep stopped, and where the chat is now."""
         self.line_end()
         name = result["name"]
-        if not result["values"] and "stopped" not in result and "cancelled" not in result:
+        if not result["values"]:  # a sweep that stops has said where
             self.write(
                 "Every seed already has a reply at each of these values. /compare shows them.\n"
             )
@@ -1257,7 +1257,8 @@ class ChatLoop:
             if "starts" in event:
                 starts = event["starts"]
                 self.write(
-                    "On llama.cpp the model starts again for each strength: "
+                    "On llama.cpp the model starts again for each new strength and once to "
+                    "come back: "
                     f"{starts} start{'s' if starts != 1 else ''}.\n"
                 )
             gap = "\n" if event["k"] > 1 else ""
