@@ -883,6 +883,39 @@ def test_a_wait_cancelled_in_the_queue_doesnt_stop_the_worker(fetched_root, tiny
     assert after and "result" in after[0]
 
 
+def test_a_cancel_while_a_command_waits_behind_another_is_kept_for_it(fetched_root, tiny_tokenizer):
+    """The page shows Stop as it sends: a cancel that comes while its reply waits behind
+    another command is kept, and the reply starts stopped. Once that has ended, nothing is
+    left waiting, so a later cancel stops nothing."""
+    session = Session(
+        fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
+    )
+    worker = web.Worker(session)
+    submit(worker, "profile", "text")
+    gate, entered, real = threading.Event(), threading.Event(), session.history
+    session.history = lambda *a, **k: (entered.set(), gate.wait(5), real(*a, **k))[2]
+    blocker = threading.Thread(target=lambda: submit(worker, "history", ""), daemon=True)
+    blocker.start()
+    assert entered.wait(10)  # the worker holds "history" at the gate
+    answers: list[dict] = []
+    reply = threading.Thread(target=lambda: answers.append(submit(worker, "say", "Hi")))
+    reply.start()
+    for _ in range(100):  # until the reply is queued
+        if worker.jobs.qsize():
+            break
+        threading.Event().wait(0.02)
+    try:
+        assert submit(worker, "cancel", "") == {"result": {"cancelled": True, "command": "say"}}
+    finally:
+        gate.set()
+    reply.join(10)
+    blocker.join(5)
+    assert answers[0]["type"] == "CancelledBeforeReply"
+    assert worker.commands.waiting == []
+    nothing = {"cancelled": False, "reason": "Nothing is running."}
+    assert submit(worker, "cancel", "") == {"result": nothing}
+
+
 FONT_SUFFIXES = {".woff2", ".woff", ".ttf", ".otf"}
 
 

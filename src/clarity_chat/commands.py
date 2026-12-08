@@ -96,6 +96,10 @@ class Commands:
         self.busy = threading.Lock()  # held while a command runs: one at a time
         self.cancel_event: threading.Event | None = None  # the running command's
         self.running: str | None = None  # the running command's name
+        # The page's queued commands that a cancel can stop, in order, each with the cancel
+        # it will run with: the page shows Stop from the press, so a Stop pressed while one
+        # waits its turn is kept for it (`wait_turn`). Read and changed under `progress`.
+        self.waiting: list[tuple[str, threading.Event]] = []
         # What /state reads while a command runs on another thread, kept consistent by
         # `progress`: the command, its args, which reply of /regen N, and the reply so far.
         self.progress = threading.Lock()
@@ -132,10 +136,12 @@ class Commands:
         *,
         paths: bool = False,
         at_once: bool | None = None,
+        cancel: threading.Event | None = None,
     ) -> dict[str, Any]:
         """Run one command. `at_once`: a caller that already decided whether it runs at once
         (`at_once_now`) passes its decision, so it isn't decided twice: a reply ending in
-        between mustn't send it for the lock the queue's next command needs."""
+        between mustn't send it for the lock the queue's next command needs. `cancel`: the
+        one `wait_turn` made for it as it was queued, set if a Stop came while it waited."""
         command = COMMANDS.get(name)
         if command is None:
             raise ConfigError(f"Unknown command /{name}. /help lists them.")
@@ -151,8 +157,9 @@ class Commands:
                 "can be cancelled."
             )
         # Made before the command starts, so a cancel that arrives early isn't lost.
-        self.cancel_event = threading.Event()
-        with self.progress:
+        self.cancel_event = cancel if cancel is not None else threading.Event()
+        with self.progress:  # running, and no longer waiting, in one step for /cancel
+            self.waiting = [w for w in self.waiting if w[1] is not cancel]
             self.running, self.running_args = name, args
             self.reply_k_of_n = {"k": None, "n": None}
             self.sweep_place = None
@@ -217,6 +224,22 @@ class Commands:
                 self.sweep_place = None
             self.paths = False
             self.busy.release()
+
+    def wait_turn(self, name: str) -> threading.Event | None:
+        """`name` is queued to run when its turn comes: the cancel it will run with, listed
+        in `waiting` until it starts, or None if a cancel can't stop it."""
+        command = COMMANDS.get(name)
+        if command is None or not command.cancellable:
+            return None
+        cancel = threading.Event()
+        with self.progress:
+            self.waiting.append((name, cancel))
+        return cancel
+
+    def unqueue(self, cancel: threading.Event | None) -> None:
+        """The queued command with `cancel` has ended, or was refused before it ran."""
+        with self.progress:
+            self.waiting = [w for w in self.waiting if w[1] is not cancel]
 
     def at_once_now(self, name: str) -> bool:
         """Whether `name` runs at once, beside whatever runs, rather than waiting its turn."""
@@ -926,13 +949,18 @@ def _cancel(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         if event is not None and running == "attach" and running_args.split(" ")[0] == args:
             event.set()
         return {"cancelled": True, "upload": args}
-    event, running = c.cancel_event, c.running
+    with c.progress:  # one read: a queued command leaves `waiting` as it starts running
+        event, running = c.cancel_event, c.running
+        if event is not None and running is not None and COMMANDS[running].cancellable:
+            event.set()
+            return {"cancelled": True, "command": running}
+        if c.waiting:  # the page's command, shown with Stop, that waits its turn
+            waiting, cancel = c.waiting[0]
+            cancel.set()
+            return {"cancelled": True, "command": waiting}
     if event is None or running is None:
         return {"cancelled": False, "reason": "Nothing is running."}
-    if not COMMANDS[running].cancellable:
-        return {"cancelled": False, "reason": f"/{running} can't be cancelled."}
-    event.set()
-    return {"cancelled": True, "command": running}
+    return {"cancelled": False, "reason": f"/{running} can't be cancelled."}
 
 
 def _undo(c: Commands, args: str, emit: Emit) -> dict[str, Any]:

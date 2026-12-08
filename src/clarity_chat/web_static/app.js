@@ -2513,12 +2513,19 @@ async function keepSave() {
   $("compare-back").focus();
 }
 
-function pressStop() {
+async function pressStop() {
   // Stop, the thread's or Add a seed's line's. Its cancel can land after the reply has ended
   // whole (pressed at its last token), when it stops nothing: Add a seed notes the press too,
-  // so its click ends there either way. addSeed clears the note as it starts.
+  // so its click ends there either way. addSeed clears the note as it starts. Otherwise a
+  // cancel that stopped nothing says why, where you are: Compare, or the thread.
+  const seeding = Boolean(document.querySelector("#cmp-seeds [data-action=stop-seed]")) && !clarity.addingSeed;
   clarity.seedStopped = true;
-  command("cancel");
+  const answer = await command("cancel").catch(unanswered);
+  if (answer.handled || answer.stopped || seeding) return;
+  const why = answer.error || (answer.result.cancelled ? null : answer.result.reason);
+  if (!why) return;
+  if ($("compare").hidden) notice(answer.error ? "!" : null, why);
+  else compareSay(answer.error ? "!" : null, why);
 }
 
 async function addSeed(values) {

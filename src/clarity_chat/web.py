@@ -158,7 +158,14 @@ class Worker:
         # by the next and dropped when attached. The page's /attach takes only these IDs.
         self.uploads: dict[str, tuple[bytes, str]] = {}
         self.commands = Commands(session, uploads=self.uploads)
-        self.jobs: queue.Queue[tuple[str | Callable[[], Any], str, concurrent.futures.Future]]
+        self.jobs: queue.Queue[
+            tuple[
+                str | Callable[[], Any],
+                str,
+                concurrent.futures.Future,
+                threading.Event | None,  # a command's cancel, from `wait_turn`
+            ]
+        ]
         self.jobs = queue.Queue()
         self.listeners: list[Callable[[dict[str, Any]], None]] = []  # one per open stream
         self.lock = threading.Lock()
@@ -211,16 +218,19 @@ class Worker:
         future: concurrent.futures.Future = concurrent.futures.Future()
         if self.commands.at_once_now(name):
             return True, future
-        self.jobs.put((name, args, future))
+        self.jobs.put((name, args, future, self.commands.wait_turn(name)))
         return False, future
 
     def _loop(self) -> None:
         while True:
-            name, args, future = self.jobs.get()
+            name, args, future, cancel = self.jobs.get()
             try:
-                future.set_result(name() if callable(name) else self._run(name, args))
+                answer = name() if callable(name) else self._run(name, args, cancel=cancel)
+                future.set_result(answer)
             except BaseException as e:  # noqa: BLE001 - the thread must live to serve the next
                 future.set_exception(e)
+            finally:  # a command refused before it ran is still listed as waiting
+                self.commands.unqueue(cancel)
 
     async def ask(self, name: str, args: str) -> dict[str, Any]:
         """A command's answer, for an async route: at once on a thread if the table lets it
@@ -241,7 +251,7 @@ class Worker:
         if self.commands.reply_running():
             return await run_in_threadpool(fn)
         future: concurrent.futures.Future = concurrent.futures.Future()
-        self.jobs.put((fn, "", future))
+        self.jobs.put((fn, "", future, None))
         return await asyncio.shield(asyncio.wrap_future(future))
 
     def export_now(self) -> dict[str, Any]:
@@ -252,10 +262,16 @@ class Worker:
         log, answer = self.exported
         return answer if log == conversation.log.path.stem else {}
 
-    def _run(self, name: str, args: str, at_once: bool | None = None) -> dict[str, Any]:
+    def _run(
+        self,
+        name: str,
+        args: str,
+        at_once: bool | None = None,
+        cancel: threading.Event | None = None,
+    ) -> dict[str, Any]:
         if name == "steer":
             self.steer_step = None
-        answer = self._answer(name, args, at_once)
+        answer = self._answer(name, args, at_once, cancel)
         if name == "vector":
             self.made = (args, answer)
         if name == "steer":
@@ -264,12 +280,14 @@ class Worker:
             self.steered = (args, answer, self.steer_step, ended_on)
         return answer
 
-    def _answer(self, name: str, args: str, at_once: bool | None) -> dict[str, Any]:
+    def _answer(
+        self, name: str, args: str, at_once: bool | None, cancel: threading.Event | None
+    ) -> dict[str, Any]:
         if self.failed:
             return {"error": self.failed, "type": "Stopped", "stopped": True}
         conversation = self.commands.session.conversation
         try:
-            result = self.commands.run(name, args, self.emit, at_once=at_once)
+            result = self.commands.run(name, args, self.emit, at_once=at_once, cancel=cancel)
         except (ConfigError, ContextError, BackendError) as e:
             if name == "export" and conversation is not None:
                 self.exported = (conversation.log.path.stem, {"error": str(e)})
