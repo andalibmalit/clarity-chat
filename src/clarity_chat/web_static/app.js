@@ -37,7 +37,7 @@ const clarity = {
   sweepPlace: null, // a running sweep's last sweep_value event: its replies aren't drawn
   sweepN: null, // how many values this page's sweep set out to make, for where it ended
   addingSeed: false, // Compare's Add a seed runs: its seed line says where
-  seedStopped: false, // Stop was pressed in Add a seed's line during this click
+  seedStopped: false, // Stop (the seed line's or the thread's) was pressed during this Add a seed
 };
 window.clarity = clarity;
 
@@ -2513,6 +2513,14 @@ async function keepSave() {
   $("compare-back").focus();
 }
 
+function pressStop() {
+  // Stop, the thread's or Add a seed's line's. Its cancel can land after the reply has ended
+  // whole (pressed at its last token), when it stops nothing: Add a seed notes the press too,
+  // so its click ends there either way. addSeed clears the note as it starts.
+  clarity.seedStopped = true;
+  command("cancel");
+}
+
 async function addSeed(values) {
   // A new reply at a new seed, then the same strengths again at that seed: Compare's own
   // values, not the chat's (after Use they differ). Compare stays open; its seed line says
@@ -3350,10 +3358,7 @@ const THREAD = {
   "try-strengths": () => tryStrengths(),
   "use-strength": (element) => useStrength(element),
   "add-seed": (element) => addSeed(element.dataset.values),
-  "stop-seed": () => {
-    clarity.seedStopped = true;
-    command("cancel");
-  },
+  "stop-seed": () => pressStop(),
   "save-strength": () => saveStrength(),
   "keep-save": () => keepSave(),
   "keep-cancel": () => keepCancel(),
@@ -3541,7 +3546,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("about-close").addEventListener("click", () => $("about").close());
   $("about").addEventListener("close", () => $("clarity-button").focus());
   $("appearance").addEventListener("close", () => $("clarity-button").focus());
-  $("stop").addEventListener("click", () => command("cancel"));
+  $("stop").addEventListener("click", () => pressStop());
   // A reply's Reasoning, opened or closed, stays so through redraws (toggle doesn't bubble).
   $("thread").addEventListener("toggle", (event) => {
     if (!event.target.matches("details.reasoning")) return;
