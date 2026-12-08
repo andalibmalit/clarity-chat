@@ -35,8 +35,13 @@ mkdir -p "$HOME/.local/bin"
 cp "{stub_uv}" "$HOME/.local/bin/uv"
 """
 SH_SETS = {"PWD", "SHLVL", "_", "OLDPWD"}  # what sh itself puts in a child's environment
+# git's whole environment: none of the user's git config, never a prompt, and no
+# repository above ~/Clarity
+GIT_ENV = {"HOME", "PATH", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT",
+           "GIT_CEILING_DIRECTORIES"}  # fmt: skip
 # The variables that move the Hugging Face cache and uv's own, passed to uv
 CACHES = ("HF_HOME", "HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "XDG_CACHE_HOME")
+NEED_KB = 15_625_000  # 16 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks
 
 
 class Bench:
@@ -51,8 +56,14 @@ class Bench:
         self.bin.mkdir()
         self.log.write_text("", encoding="utf-8")
         self.facts = {"SYSTEM": "Darwin", "MACHINE": "arm64", "MEMORY": str(32 * GIB),
-                      "FREE_KB": str(500 * 10**6), "TOOLS": "1",
-                      "TAG": version()}  # fmt: skip  # the tags at ~/Clarity's HEAD, a line each
+                      "FREE_KB": str(500 * 10**6), "TOOLS": "1"}  # fmt: skip
+        # What the git stub answers in ~/Clarity, read from files so that no test's name in
+        # a path can match the stub's patterns: the tags at HEAD, a line each; `status
+        # --porcelain`'s lines; the branch HEAD is on; and the error a fetch or a checkout
+        # fails with (none: it works).
+        self.git = {"TAG": version(), "CHANGED": "", "BRANCH": "", "FETCH": "", "CHECKOUT": ""}
+        self.real_git = False  # the system's git, for the tests with a made-up GitHub
+        self.sync_fails = False  # uv sync exits 2, as on a network error
         self.uv_on_path = True
         self.stub_uv = tmp_path / "uv-stub"
         self.installer = INSTALLER.format(stub_uv=self.stub_uv, log=self.log).encode()
@@ -97,23 +108,35 @@ class Bench:
             f'[ "{int(self.curl_fails)}" = 1 ] && {{ echo "curl: (22) made up" >&2; exit 22; }}\n'
             f'cp "{installer}" "$out"\n',
         )
-        self.stub(
-            "git",
-            'echo "git $*" >> "$LOG"\n'
-            "echo \"git-env $(env | cut -d= -f1 | sort | tr '\\n' ' ')\" >> \"$LOG\"\n"
-            'echo "git-config $GIT_CONFIG_NOSYSTEM $GIT_CONFIG_GLOBAL $GIT_TERMINAL_PROMPT"'
-            ' >> "$LOG"\n'
-            "for last; do :; done\n"  # the clone's folder is its last argument
-            'case "$*" in *clone*) mkdir -p "$last"; : > "$last/defaults.toml";'
-            ' : > "$last/server.toml";'
-            ' printf \'name = "clarity-chat"\\n\' > "$last/pyproject.toml";;'
-            f' *points-at*) [ -n "{f["TAG"]}" ] && echo "{f["TAG"]}"; exit 0;; esac\n',
-        )
+        answers = self.root / "git-answers"
+        answers.mkdir(exist_ok=True)
+        for name, value in self.git.items():
+            (answers / name).write_text(value and f"{value}\n", encoding="utf-8")
+        if not self.real_git:
+            self.stub(
+                "git",
+                f"A={answers}\n"
+                'echo "git $*" >> "$LOG"\n'
+                "echo \"git-env $(env | cut -d= -f1 | sort | tr '\\n' ' ')\" >> \"$LOG\"\n"
+                'echo "git-config $GIT_CONFIG_NOSYSTEM $GIT_CONFIG_GLOBAL $GIT_TERMINAL_PROMPT'
+                ' $GIT_CEILING_DIRECTORIES" >> "$LOG"\n'
+                "for last; do :; done\n"  # the clone's folder is its last argument
+                'case " $* " in *" clone "*) mkdir -p "$last"; : > "$last/defaults.toml";'
+                ' : > "$last/server.toml";'
+                ' printf \'name = "clarity-chat"\\n\' > "$last/pyproject.toml";;'
+                ' *" tag --points-at "*) cat "$A/TAG";;'
+                ' *" status "*) cat "$A/CHANGED";;'
+                ' *" symbolic-ref "*) [ -s "$A/BRANCH" ] || exit 1; cat "$A/BRANCH";;'
+                ' *" fetch "*) [ -s "$A/FETCH" ] || exit 0; cat "$A/FETCH" >&2; exit 128;;'
+                ' *" checkout "*) [ -s "$A/CHECKOUT" ] || exit 0; cat "$A/CHECKOUT" >&2;'
+                " exit 1;; esac\n",
+            )
         uv = self.stub(
             "uv",
             'echo "uv $*" >> "$LOG"\n'
             'case "$*" in *clarity*) echo "stdin $* $(head -n 1)" >> "$LOG";; esac\n'
-            "echo \"env $(env | cut -d= -f1 | sort | tr '\\n' ' ')\" >> \"$LOG\"\n"
+            + ('[ "$1" = sync ] && { echo "error: made up" >&2; exit 2; }\n' * self.sync_fails)
+            + "echo \"env $(env | cut -d= -f1 | sort | tr '\\n' ' ')\" >> \"$LOG\"\n"
             + 'echo "caches'
             + "".join(f" {name}=[${{{name}-unset}}]" for name in CACHES)
             + '" >> "$LOG"\n',
@@ -235,12 +258,10 @@ def test_a_mac_installs_clarity_and_runs_setup_and_the_page_on_the_terminal(benc
     assert len(clones) == 1 and "clone --depth 1 --branch v" in clones[0]
     assert clones[0].endswith(str(clarity))
     (git_env,) = bench.ran("git-env ")  # nothing of the user's git, and never a prompt
-    assert set(git_env.split()[1:]) - SH_SETS == {
-        "HOME", "PATH", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"
-    }, git_env  # fmt: skip
-    # No system or global git config (a url.insteadOf there
-    # could send the clone elsewhere), and no prompt.
-    assert bench.ran("git-config ") == ["git-config 1 /dev/null 0"]
+    assert set(git_env.split()[1:]) - SH_SETS == GIT_ENV, git_env
+    # No system or global git config (a url.insteadOf there could send the clone elsewhere),
+    # no prompt, and no repository found above ~/Clarity (one in the home folder).
+    assert bench.ran("git-config ") == [f"git-config 1 /dev/null 0 {bench.home}"]
     uv = bench.ran("uv ")
     assert uv == [  # --inexact, so a hand install keeps its extras; no dev
         "uv sync --locked --inexact --no-dev --group setup",  # group, and the lock checked
@@ -407,53 +428,470 @@ def test_clarity_already_there_goes_straight_to_its_setup(bench):
     )
 
 
-# --- ~/Clarity at another version, its tags, finding uv, a bad disk figure, and uv's version range
+# --- ~/Clarity at another release: the move, its refusals, and the version compare
+
+GITHUB = "https://github.com/andalibmalit/clarity-chat"
+SET_ASIDE = "git -C ~/Clarity -c user.name=Clarity -c user.email=clarity@localhost stash"
+BRING_BACK = "git -C ~/Clarity stash pop"
 
 
-@pytest.mark.parametrize("tag", ["v0.0.1", ""], ids=["another-tag", "no-tag"])
-def test_clarity_at_another_version_is_said_and_not_updated(bench, tag):
-    """An older ~/Clarity keeps its code and pins; the install says so in one sentence."""
+def with_version(release: str) -> str:
+    """install.sh as a command for another release."""
+    return text().replace(f"\nVERSION={version()}\n", f"\nVERSION={release}\n")
+
+
+def moving(old: str, new: str, branch: str = "", url: str = GITHUB) -> str:
+    """What a move prints before uv runs; `url` is the script's REPO_URL."""
+    stays = f" Your branch {branch} stays at {old}." if branch else ""
+    return (
+        f"Moving ~/Clarity from {old} to {new} …{stays}\n"
+        f"What changed, and any step to take by hand: {url}/blob/{new}/CHANGELOG.md\n"
+    )
+
+
+def refused(done: subprocess.CompletedProcess, sentence: str) -> None:
+    assert done.returncode != 0
+    assert done.stderr.endswith(f"clarity install: {sentence}\n"), done.stderr
+
+
+def untouched(bench: Bench) -> None:
+    """Nothing fetched, checked out or installed: every refusal comes first."""
+    assert not [line for line in bench.ran("git ") if " fetch " in line or " checkout " in line]
+    assert not bench.ran("uv ") and not bench.ran("curl ")
+
+
+def test_clarity_at_this_release_goes_to_its_setup(bench):
+    """The tags at HEAD include this release's, beside others: nothing to move."""
     clarity_there(bench)
-    bench.facts["TAG"] = tag
+    bench.git["TAG"] = f"v0.0.1\n{version()}\nv9.9.9"
     done = bench.run()
     assert done.returncode == 0, done.stderr
-    at = tag or "a commit with no release tag"
-    assert done.stdout.startswith(
-        f"~/Clarity holds Clarity at {at}, not {version()}, and the install doesn't update it.\n"
-        "Clarity is already in ~/Clarity; checking its setup.\n"
-    ), done.stdout
+    assert done.stdout.startswith("Clarity is already in ~/Clarity; checking its setup.\n")
     (tags,) = bench.ran("git ")
-    assert tags == f"git -C {bench.home / 'Clarity'} tag --points-at HEAD"
-    (git_env,) = bench.ran("git-env ")
-    assert set(git_env.split()[1:]) - SH_SETS == {
-        "HOME", "PATH", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT"
-    }, git_env  # fmt: skip
+    assert tags.startswith(f"git -C {bench.home / 'Clarity'} ") and tags.endswith(
+        " tag --points-at HEAD"
+    ), tags
+    for line in bench.ran("git-env "):
+        assert set(line.split()[1:]) - SH_SETS == GIT_ENV, line
+    assert bench.ran("uv run --locked --no-dev --group setup clarity setup")
+
+
+def test_clarity_at_an_older_release_moves_to_this_one(bench):
+    """Fetched from the release's own URL, never the clone's remote, which could have
+    been edited; checked out detached at the tag; then sync, setup and the page."""
+    clarity_there(bench)
+    bench.git["TAG"] = "v0.0.1"
+    done = bench.run()
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith(moving("v0.0.1", version())), done.stdout
+    calls = [line.split(" -C ", 1)[1] for line in bench.ran("git ")]
+    clarity = str(bench.home / "Clarity")
+    (fetch,) = [call for call in calls if " fetch " in call]
+    assert fetch.startswith(clarity) and fetch.endswith(
+        f" fetch --quiet --depth 1 {GITHUB} tag {version()}"
+    ), fetch
+    (checkout,) = [call for call in calls if " checkout " in call]
+    assert checkout.endswith(f" checkout --quiet --detach refs/tags/{version()}"), checkout
+    for call in fetch, checkout:  # no hook or file monitor the folder's own config names
+        assert "-c core.hooksPath=/dev/null -c core.fsmonitor=false " in call, call
+    assert calls.index(fetch) + 1 == calls.index(checkout) == len(calls) - 1
+    for line in bench.ran("git-env "):
+        assert set(line.split()[1:]) - SH_SETS == GIT_ENV, line
+    assert bench.ran("uv ") == [
+        "uv sync --locked --inexact --no-dev --group setup",
+        "uv run --locked --no-dev --group setup clarity setup",
+        "uv run --locked --no-dev clarity ui",
+    ]
+
+
+@pytest.mark.parametrize("shell", ["sh", "/bin/dash"])
+def test_a_branch_at_the_older_release_is_said_to_stay(bench, shell):
+    """A hand clone on a branch: HEAD is detached at the new tag, and the branch is left
+    where it was. In dash too, Ubuntu's sh, where CI runs this file."""
+    clarity_there(bench)
+    bench.git["TAG"], bench.git["BRANCH"] = "v0.0.1", "main"
+    done = bench.run(shell=shell)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith(moving("v0.0.1", version(), branch="main")), done.stdout
+
+
+@pytest.mark.parametrize("free_kb", ["1000", str(NEED_KB - 1)], ids=["1-mb", "one-short"])
+@pytest.mark.parametrize("tag", ["v0.0.1", "VERSION"], ids=["a-move", "this-release"])
+def test_the_disk_floor_isn_t_asked_when_clarity_is_there(bench, free_kb, tag):
+    """Setup's own check counts what is still to keep; the floor counts all of it."""
+    clarity_there(bench)
+    bench.git["TAG"] = tag.replace("VERSION", version())
+    bench.facts["FREE_KB"] = free_kb
+    done = bench.run()
+    assert done.returncode == 0, done.stderr
     assert bench.ran("uv run --locked --no-dev --group setup clarity setup")
 
 
 @pytest.mark.parametrize(
-    ("tags", "said"),
-    [
-        (["v0.0.1", "VERSION", "v9.9.9"], None),
-        (["v0.0.1", "v0.0.2"], "v0.0.1 and v0.0.2"),
-        (["VERSION0"], "VERSION0"),  # v0.4.20 isn't v0.4.2: a whole line matches (grep -x)
-    ],
-    ids=["version-among-them", "neither", "version-with-more"],
-)
-def test_several_tags_at_clarity_s_commit_are_each_checked_against_version(bench, tags, said):
-    """With several tags at ~/Clarity's commit, `git describe`
-    names one of them; VERSION is checked against every one, and the sentence names them all."""
+    "tags", ["", "made-up", "v0.4", "v0.4.8-rc1", "release-v0.4.8", "v01.2.3"],
+    ids=["none", "a-word", "two-numbers", "a-suffix", "a-prefix", "a-leading-zero"],
+)  # fmt: skip
+def test_a_commit_with_no_release_tag_is_refused(bench, tags):
+    """A tag that isn't vN.N.N counts as none."""
     clarity_there(bench)
-    bench.facts["TAG"] = "\n".join(tag.replace("VERSION", version()) for tag in tags)
-    said = said and said.replace("VERSION", version())
+    bench.git["TAG"] = tags.replace("VERSION", version())
+    done = bench.run()
+    refused(
+        done,
+        "~/Clarity holds Clarity at a commit with no release tag, so the install leaves it "
+        'alone: it may be your own work. To move it yourself, follow "Move to a new release" '
+        f"in Getting started: {GITHUB}/blob/{version()}/docs/getting-started.md"
+        "#move-to-a-new-release",
+    )
+    untouched(bench)
+    assert (REPO / "docs" / "getting-started.md").read_text(encoding="utf-8").count(
+        "\n## Move to a new release\n"
+    ) == 1
+
+
+def test_an_install_newer_than_the_command_is_refused(bench):
+    clarity_there(bench)
+    bench.git["TAG"] = "v9.9.9"
+    done = bench.run()
+    refused(
+        done,
+        f"~/Clarity holds Clarity v9.9.9, which is newer than this command's {version()}, and "
+        "the install doesn't move it back. Paste the newest release's command.",
+    )
+    untouched(bench)
+
+
+@pytest.mark.parametrize(
+    ("release", "tags", "said"),
+    [
+        ("v0.4.10", "v0.4.9", "from v0.4.9"),
+        ("v0.4.9", "v0.4.10", "newer v0.4.10"),
+        ("v1.0.0", "v0.99.99", "from v0.99.99"),
+        ("v0.10.0", "v0.9.12", "from v0.9.12"),
+        ("v0.4.9", "v0.4.2\nv0.4.10", "newer v0.4.10"),  # the highest counts, not the first
+        ("v0.4.9", "v0.4.10\nv0.4.2", "newer v0.4.10"),
+        ("v0.4.9", "v0.4.8\nmade-up\nv0.4.7", "from v0.4.8"),
+        ("v0.4.1", "v0.4.10", "newer v0.4.10"),  # this release's tag and more isn't it
+    ],
+    ids=["10-after-9", "back-to-9", "major", "minor", "two-tags", "two-tags-other-order",
+         "with-a-word", "version-with-more"],
+)  # fmt: skip
+def test_versions_compare_as_three_numbers(bench, release, tags, said):
+    clarity_there(bench)
+    bench.git["TAG"] = tags
+    done = bench.run(with_version(release))
+    kind, at = said.split()
+    if kind == "from":
+        assert done.returncode == 0, done.stderr
+        assert done.stdout.startswith(moving(at, release)), done.stdout
+    else:
+        assert f"~/Clarity holds Clarity {at}, which is newer than this command's {release}" in (
+            done.stderr
+        ), done.stderr
+        untouched(bench)
+
+
+@pytest.mark.parametrize(
+    ("changed", "named"),
+    [
+        (" M server.toml", "server.toml"),
+        (" M server.toml\nM  defaults.toml", "server.toml and defaults.toml"),
+        (" M a.toml\n M b.toml\n D c.toml", "a.toml, b.toml and c.toml"),
+        (" M a\n M b\n M c\n M d\n M e", "a, b, c and 2 more"),
+    ],
+    ids=["one", "two", "three", "five"],
+)  # fmt: skip
+def test_changed_files_are_refused_with_the_two_commands(bench, changed, named):
+    """Up to three files named, then a count; the command that sets the changes
+    aside and the one that brings them back. The real-git test below runs both."""
+    clarity_there(bench)
+    bench.git["TAG"], bench.git["CHANGED"] = "v0.0.1", changed
+    done = bench.run()
+    refused(
+        done,
+        f"~/Clarity has changes to Clarity's own files ({named}), so the install leaves it at "
+        "v0.0.1. Your chats, documents and models are in folders it never touches. To set "
+        f"your changes aside, run: {SET_ASIDE}. Then paste this command again, and bring them "
+        f"back with: {BRING_BACK}.",
+    )
+    untouched(bench)
+    (status,) = [line for line in bench.ran("git ") if " status " in line]
+    assert status.endswith(" --no-optional-locks status --porcelain --untracked-files=no"), status
+
+
+def venv_python(clarity: Path) -> None:
+    """A .venv/bin/python in ~/Clarity: this Python, as uv's venv links to its own."""
+    folder = clarity / ".venv" / "bin"
+    folder.mkdir(parents=True)
+    (folder / "python").symlink_to(os.path.realpath(sys.executable))
+
+
+def test_a_running_clarity_is_refused_by_its_own_lock(bench):
+    """The lock held here is instance.hold's, so this also holds the script's lock
+    path equal to instance.py's: a path that differed would find no lock held."""
+    from clarity_chat import instance
+
+    clarity_there(bench)
+    venv_python(bench.home / "Clarity")
+    bench.git["TAG"] = "v0.0.1"
+    with instance.hold(bench.home / "Clarity", "chat"):
+        done = bench.run()
+    refused(done, "Clarity is running from ~/Clarity. Quit it, then paste the command again.")
+    untouched(bench)
+
+
+@pytest.mark.parametrize("left", ["a-crash-s-files", "no-lock-file", "no-venv"])
+def test_a_clarity_that_isn_t_running_is_moved(bench, left):
+    """A crash leaves clarity.json and an unheld lock file: not running. Neither a .venv nor
+    a lock file means it never ran."""
+    from clarity_chat import instance
+
+    clarity = bench.home / "Clarity"
+    clarity_there(bench)
+    if left != "no-venv":
+        venv_python(clarity)
+    if left == "a-crash-s-files":
+        with instance.hold(clarity, "chat") as held:
+            held.info["server"] = {"pid": 1}  # made up: kept, as a run that didn't stop
+        assert (clarity / "local" / "clarity.json").is_file()
+    bench.git["TAG"] = "v0.0.1"
     done = bench.run()
     assert done.returncode == 0, done.stderr
-    sentence = (
-        f"~/Clarity holds Clarity at {said}, not {version()}, and the install doesn't update it.\n"
+    assert done.stdout.startswith(moving("v0.0.1", version())), done.stdout
+
+
+def test_a_fetch_that_fails_is_refused_with_git_s_last_line(bench):
+    """Nothing checked out, nothing installed: the folder stays at its tag."""
+    clarity_there(bench)
+    bench.git["TAG"] = "v0.0.1"
+    bench.git["FETCH"] = "fatal: unable to access the made-up remote\nfatal: made up"
+    done = bench.run()
+    refused(
+        done,
+        f"The install couldn't fetch {version()} (fatal: made up). ~/Clarity is still at "
+        "v0.0.1. Paste the command again when the network is back.",
     )
-    assert done.stdout.startswith(
-        (sentence if said else "") + "Clarity is already in ~/Clarity; checking its setup.\n"
-    ), done.stdout
+    assert not [line for line in bench.ran("git ") if " checkout " in line]
+    assert not bench.ran("uv ")
+
+
+def test_a_checkout_that_fails_is_refused_after_git_s_message(bench):
+    """A file in the way: git's message is several lines, its last "Aborting", so it
+    is shown whole above the sentence."""
+    clarity_there(bench)
+    bench.git["TAG"] = "v0.0.1"
+    bench.git["CHECKOUT"] = "error: made-up.txt would be overwritten\nAborting"
+    done = bench.run()
+    assert done.stderr.startswith("error: made-up.txt would be overwritten\nAborting\n")
+    refused(
+        done,
+        f"The install couldn't check out {version()} in ~/Clarity (git's message is above). "
+        "~/Clarity is still at v0.0.1. Fix what git names, then paste the command again.",
+    )
+    assert not bench.ran("uv ")
+
+
+def test_a_sync_that_fails_after_a_move_says_where_the_folder_is(bench):
+    """The checkout moved, so the next paste starts from this release."""
+    clarity_there(bench)
+    bench.git["TAG"], bench.sync_fails = "v0.0.1", True
+    done = bench.run()
+    refused(
+        done,
+        f"~/Clarity is at {version()} now, but its packages didn't install (uv's message is "
+        "above). Fix that, then paste the command again: it goes on from there.",
+    )
+    assert "error: made up\n" in done.stderr
+    assert bench.ran("uv ") == ["uv sync --locked --inexact --no-dev --group setup"]
+
+
+def test_a_sync_that_fails_without_a_move_exits_as_uv_did(bench):
+    clarity_there(bench)
+    bench.sync_fails = True
+    done = bench.run()
+    assert done.returncode == 2 and done.stderr == "error: made up\n", done.stderr
+
+
+# --- the move with real git, offline: a temporary repository stands in for GitHub
+
+GIT = {"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+IDENT = ["-c", "user.name=made-up", "-c", "user.email=m@example.com"]
+PIN = re.compile(r'llama_cpp_commit = "[0-9a-f]+"')
+
+
+def git(folder: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(folder), *args], capture_output=True, text=True, env=GIT, check=True
+    )
+    return done.stdout.strip()
+
+
+@pytest.fixture
+def github(tmp_path) -> Path:
+    """Two made-up releases, v0.0.1 and v0.0.2: the second moves server.toml's pin line, as a
+    release does. server.toml is this checkout's, so an edit in [flags] sits as near the pin
+    as it does in a real install."""
+    origin = tmp_path / "github"
+    origin.mkdir()
+    server = (REPO / "server.toml").read_text(encoding="utf-8")
+    assert PIN.search(server)
+    (origin / "server.toml").write_text(server, encoding="utf-8")
+    (origin / "defaults.toml").write_text("", encoding="utf-8")
+    (origin / "pyproject.toml").write_text('name = "clarity-chat"\n', encoding="utf-8")
+    git(origin, "init", "-q")
+    git(origin, "add", ".")
+    git(origin, *IDENT, "commit", "-q", "-m", "made up")
+    git(origin, "tag", "v0.0.1")
+    moved = PIN.sub(f'llama_cpp_commit = "{"0123456789ab" * 3}0123"', server)
+    (origin / "server.toml").write_text(moved, encoding="utf-8")
+    git(origin, *IDENT, "commit", "-q", "-a", "-m", "made up too")
+    git(origin, "tag", "v0.0.2")
+    return origin
+
+
+def from_github(bench: Bench, github: Path, release: str = "v0.0.2") -> str:
+    """The command for `release`, fetching from the made-up GitHub, with the system's git.
+    The user's own git config is in ~/.gitconfig: no identity, and a url.insteadOf that would
+    send every fetch from the made-up GitHub elsewhere."""
+    bench.real_git = True
+    (bench.home / ".gitconfig").write_text(
+        "[user]\n\tuseConfigOnly = true\n"
+        f'[url "file://{bench.root / "nowhere"}"]\n\tinsteadOf = file://{github}\n',
+        encoding="utf-8",
+    )
+    return with_version(release).replace(f"\nREPO_URL={GITHUB}\n", f"\nREPO_URL=file://{github}\n")
+
+
+def clone(bench: Bench, github: Path, release: str) -> Path:
+    """As a fresh install clones: shallow, detached at the tag."""
+    clarity = bench.home / "Clarity"
+    git(
+        bench.root,
+        "clone",
+        "-q",
+        "--depth",
+        "1",
+        "--branch",
+        release,
+        f"file://{github}",
+        str(clarity),
+    )
+    return clarity
+
+
+def user_runs(bench: Bench, command: str) -> None:
+    """A command from a sentence, as the user's shell runs it: their HOME, their git config."""
+    subprocess.run(
+        ["sh", "-c", command], env={"HOME": str(bench.home), "PATH": "/usr/bin:/bin",
+        "GIT_CONFIG_NOSYSTEM": "1"}, capture_output=True, check=True,
+    )  # fmt: skip
+
+
+def test_a_shallow_clone_at_the_older_release_moves_with_real_git(bench, github):
+    clarity = clone(bench, github, "v0.0.1")
+    done = bench.run(from_github(bench, github))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith(moving("v0.0.1", "v0.0.2", url=f"file://{github}"))
+    assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.2"
+    assert git(clarity, "status", "--porcelain") == ""
+    assert (
+        subprocess.run(  # detached
+            ["git", "-C", str(clarity), "symbolic-ref", "-q", "HEAD"], env=GIT, check=False
+        ).returncode
+        == 1
+    )
+    assert bench.ran("uv run --locked --no-dev --group setup clarity setup")
+
+
+def test_a_branch_at_the_older_release_stays_there_with_real_git(bench, github):
+    clarity = clone(bench, github, "v0.0.1")
+    git(clarity, "switch", "-q", "-c", "mine")
+    old = git(clarity, "rev-parse", "HEAD")
+    done = bench.run(from_github(bench, github))
+    assert done.returncode == 0, done.stderr
+    said = moving("v0.0.1", "v0.0.2", branch="mine", url=f"file://{github}")
+    assert done.stdout.startswith(said), done.stdout
+    assert git(clarity, "rev-parse", "mine") == old
+    assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.2"
+
+
+def test_the_two_commands_carry_an_edited_server_toml_across_the_move(bench, github):
+    """The sentence's commands, run as written in the user's shell, with no git identity:
+    an edit in [flags] comes back after the move beside the release's new pin."""
+    clarity = clone(bench, github, "v0.0.1")
+    server = clarity / "server.toml"
+    edited = server.read_text(encoding="utf-8").replace(
+        "\nctx-size = 8192\n", "\nctx-size = 4096\n"
+    )
+    assert edited != server.read_text(encoding="utf-8")
+    server.write_text(edited, encoding="utf-8")
+    script = from_github(bench, github)
+    done = bench.run(script)
+    assert done.returncode != 0 and f"run: {SET_ASIDE}." in done.stderr, done.stderr
+    user_runs(bench, SET_ASIDE)
+    done = bench.run(script)
+    assert done.returncode == 0, done.stderr
+    user_runs(bench, BRING_BACK)
+    after = server.read_text(encoding="utf-8")
+    assert "\nctx-size = 4096\n" in after
+    assert PIN.findall(after) == PIN.findall((github / "server.toml").read_text(encoding="utf-8"))
+    assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.2"
+
+
+@pytest.mark.parametrize("case", ["no-tag", "backwards"])
+def test_what_it_can_t_move_is_left_as_it_was_with_real_git(bench, github, case):
+    clarity = clone(bench, github, "v0.0.2" if case == "backwards" else "v0.0.1")
+    if case == "no-tag":
+        (clarity / "mine.txt").write_text("made up", encoding="utf-8")
+        git(clarity, "add", "mine.txt")
+        git(clarity, *IDENT, "commit", "-q", "-m", "made up")
+    head = git(clarity, "rev-parse", "HEAD")
+    done = bench.run(from_github(bench, github, "v0.0.1" if case == "backwards" else "v0.0.2"))
+    said = "no release tag" if case == "no-tag" else "which is newer than this command's v0.0.1"
+    assert done.returncode != 0 and said in done.stderr, done.stderr
+    assert git(clarity, "rev-parse", "HEAD") == head
+    assert git(clarity, "status", "--porcelain") == ""
+    assert git(clarity, "tag") == ("v0.0.1" if case == "no-tag" else "v0.0.2")  # nothing fetched
+
+
+def test_a_repository_in_the_home_folder_isn_t_read_as_clarity_s(bench, github):
+    """A Clarity folder without .git (copied, or a download) inside a home folder that is
+    itself a repository, as some keep their dotfiles: git must not read the home folder's
+    tags as Clarity's, nor fetch into it."""
+    home = bench.home
+    git(home, "init", "-q")
+    (home / "made-up.txt").write_text("made up", encoding="utf-8")
+    git(home, "add", "made-up.txt")
+    git(home, *IDENT, "commit", "-q", "-m", "made up")
+    git(home, "tag", "v0.0.1")
+    clarity_there(bench)
+    done = bench.run(from_github(bench, github))
+    assert done.returncode != 0 and "no release tag" in done.stderr, done.stderr
+    assert git(home, "tag") == "v0.0.1" and not (home / "Clarity" / ".git").exists()
+
+
+@pytest.mark.setup
+def test_a_clone_of_the_last_public_release_moves_to_the_newest(bench):
+    """Against GitHub's real tags: this branch's script, as the command for the newest public
+    release, moves a shallow clone of the release before it. uv is stubbed. Seconds."""
+    listed = subprocess.run(
+        ["git", "ls-remote", "--tags", "--refs", GITHUB], capture_output=True, text=True,
+        env=GIT, check=True, timeout=60,
+    ).stdout  # fmt: skip
+    releases = [
+        line.rsplit("/", 1)[1] for line in listed.splitlines()
+        if re.fullmatch(r"v\d+\.\d+\.\d+", line.rsplit("/", 1)[1])
+    ]  # fmt: skip
+    releases.sort(key=lambda tag: tuple(int(part) for part in tag[1:].split(".")))
+    before, newest = releases[-2:]
+    bench.real_git = True
+    clarity = bench.home / "Clarity"
+    git(bench.root, "clone", "-q", "--depth", "1", "--branch", before, GITHUB, str(clarity))
+    done = bench.run(with_version(newest))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.startswith(moving(before, newest)), done.stdout
+    assert git(clarity, "tag", "--points-at", "HEAD") == newest
+    assert git(clarity, "status", "--porcelain") == ""
 
 
 def test_uv_from_an_earlier_run_is_found_without_the_shell_profile(bench):
@@ -507,8 +945,6 @@ def test_uv_s_range_reaches_to_1_0():
 
 
 # --- the disk floor, memory, and the system folders on uv's installer's PATH
-
-NEED_KB = 15_625_000  # 16 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks
 
 
 @pytest.mark.parametrize(
