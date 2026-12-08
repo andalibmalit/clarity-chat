@@ -304,8 +304,15 @@ def keep_earlier(
     ):
         return []
     earlier = earlier_records(old) or []  # fetch refuses a hand-broken list first
-    if out is not None:
-        aside(root, model.name, old, earlier, out)
+    if out is not None:  # a kept file listed where the new one goes moves aside first
+        for kept in earlier:
+            try:
+                there = _in_root(root, kept["gguf"]["path"]) == out
+            except ConfigError:  # a home folder this computer lacks: not there
+                continue
+            if there and file_matches(out, kept["gguf"]):
+                move_aside(root, model.name, old, earlier, kept, out)
+                break
     done = "converted" if model.route == "convert" else "fetched"
     gguf = old["gguf"]
     if gguf.get("sha256") == digest:
@@ -361,7 +368,8 @@ def move_aside(
     """Rename the file at `out` with the first 12 characters of its sha256 before `.gguf`.
     Its record, one of `earlier`, takes the new name, and a record already listed there (the
     same file) goes. local/models.lock lists it so before the rename, with the size and
-    time the rename keeps: a failure at either step leaves the file listed."""
+    time the rename keeps, and as it was if the rename fails: either way the file is listed."""
+    before = read_lock_file(root / LOCAL_LOCK)["models"][name]
     gguf = record["gguf"]
     path = out.with_name(f"{out.stem}.{gguf['sha256'][:12]}{out.suffix}")
     stat = out.stat()
@@ -370,23 +378,11 @@ def move_aside(
     )
     earlier[:] = [e for e in earlier if e is record or e["gguf"]["path"] != gguf["path"]]
     write_lock_entry(root, name, {**old, "earlier": earlier})
-    os.replace(out, path)
-
-
-def aside(
-    root: Path, name: str, old: dict[str, Any], earlier: list[dict[str, Any]], out: Path
-) -> None:
-    """Move aside an earlier file listed at `out` that matches its record: the new file
-    would overwrite it. `earlier` is updated in place."""
-    for record in earlier:
-        gguf = record["gguf"]
-        try:
-            if _in_root(root, gguf["path"]) != out or not file_matches(out, gguf):
-                continue
-        except ConfigError:
-            continue
-        move_aside(root, name, old, earlier, record, out)
-        return
+    try:
+        os.replace(out, path)
+    except OSError:
+        write_lock_entry(root, name, before)
+        raise
 
 
 PROFILES_NOT_CHECKED = (
