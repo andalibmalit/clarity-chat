@@ -7,6 +7,8 @@ its markers (tests/conftest.py).
 
 from __future__ import annotations
 
+import re
+
 from tests.test_web_reasoning import HARMONY, ICONS, chat_with, result, served
 from tests.test_web_shell import get_view
 
@@ -135,6 +137,30 @@ def test_a_pair_whose_reasoning_differs_says_so_by_whether_the_answers_match(
         assert pair["reasoning_differs"] is True and pair["first_different_char"] is None
         assert f'<span class="note">{note}</span>' in card(fragment, pair["b"])
         assert "split" not in card(fragment, pair["b"])  # nothing is cut
+
+
+def test_a_pair_sorted_against_its_made_order_keeps_its_note_and_cut(
+    fetched_root, harmony_tokenizer
+):
+    """At a lower temperature the later reply heads the first column; the earlier one, in the
+    second, carries the pair's note, or its answer is cut where the answers part."""
+    one = HARMONY.format(reasoning="One way.", answer="Made-up answer.")
+    for second, shown in (
+        (HARMONY.format(reasoning="Two ways.", answer="Made-up answer."), "the reasoning differs"),
+        (HARMONY.format(reasoning="One way.", answer="Made-up answers."), "split"),
+    ):
+        with served(fetched_root, harmony_tokenizer, [one, second]) as client:
+            chat_with(client)
+            result(client, "say", "Hello")
+            result(client, "set", "temperature 0.1")
+            result(client, "regen", "same")
+            found = result(client, "compare")
+            fragment = get_view(client, f"compare?call={found['replies'][0]['call_id']}")
+        (pair,) = found["pairs"]
+        heads = re.findall(r'<span class="colh" role="columnheader">([^<]*)<', fragment)
+        made_first = found["groups"][0]["settings"]["temperature"]
+        assert heads == ["Temperature 0.1", f"Temperature {made_first!r}"]
+        assert shown in card(fragment, pair["a"]) and shown not in card(fragment, pair["b"])
 
 
 def test_a_card_with_reasoning_and_no_answer_says_why(fetched_root, harmony_tokenizer):
