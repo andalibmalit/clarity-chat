@@ -128,6 +128,9 @@ NOT_RULES = {
     "and that the draft chat resumes and replays Identical",
     "export": "writes a copy of the log for Inspect; no guarantee here speaks of the copy",
     "help": "lists the commands; it reads and changes no chat",
+    "sweep": "a /set and a /regen same at each value, then the setting and the head go "
+    "back; tests/test_sweep.py checks the ending after a cancel or a failure, a resume and "
+    "a replay of each reply",
     "quit": "ends the terminal's loop; the session has nothing to check after it",
 }
 

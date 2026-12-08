@@ -18,7 +18,7 @@ import os
 import re
 import secrets
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,10 +38,12 @@ from clarity_chat.logs import LOG_NAME, list_chats, unreadable
 from clarity_chat.profiles import (
     CALL_ID,
     CHAT_KEYS,
+    SETTING_NAMES,
     ConfigError,
     Setting,
     label_sets,
     labels_file_present,
+    parse_setting,
     profile_path,
     shown,
 )
@@ -56,7 +58,8 @@ from clarity_chat.session import (
 Emit = Callable[[dict[str, Any]], None]
 MESSAGE_COMMANDS = {"say", "edit"}  # their args are message text, sent exactly
 EXACT_ARGS = MESSAGE_COMMANDS | {"pairs"}  # /pairs save's text is saved exactly
-REPLY_COMMANDS = {"say", "regen", "edit", "replay"}  # commands that write or replay a reply
+# Commands that write or replay a reply.
+REPLY_COMMANDS = {"say", "regen", "edit", "replay", "sweep"}
 # Commands that only read the conversation's records: one waiting its turn doesn't change
 # the chat, and one that meets a record another program wrote without a field it needs is
 # refused, as resume and export refuse such a log, not an unexpected error.
@@ -96,6 +99,7 @@ class Commands:
         self.streamed_parts: dict[str, str] | None = None  # the same by part, once one has one
         self.running_args = ""
         self.reply_k_of_n: dict[str, int | None] = {"k": None, "n": None}
+        self.sweep_place: dict[str, Any] | None = None  # /sweep's value and its place
         self.starting = False  # a model start is under way (from the status events)
         self.step: str | None = None  # /steer's step: draft, check, save, make, profile, open
         self.written: str | None = None  # the reply whose turn record is logged
@@ -146,6 +150,7 @@ class Commands:
         with self.progress:
             self.running, self.running_args = name, args
             self.reply_k_of_n = {"k": None, "n": None}
+            self.sweep_place = None
             self.streamed, self.streamed_end, self.written = [], 0, None
             self.streamed_parts = None
         self.paths = paths
@@ -166,6 +171,9 @@ class Commands:
                     self.streamed, self.streamed_end, self.written = [], 0, None
                     self.streamed_parts = None
                     self.reply_k_of_n = {"k": event["k"], "n": event["n"]}
+            elif event["event"] == "sweep_value":
+                with self.progress:
+                    self.sweep_place = {k: event[k] for k in ("name", "value", "k", "n")}
             elif event["event"] == "status":
                 with self.progress:
                     self.starting = event["status"] == "starting"
@@ -200,6 +208,7 @@ class Commands:
                 self.written, self.streamed_parts = None, None
                 self.starting = False
                 self.step = None
+                self.sweep_place = None
             self.paths = False
             self.busy.release()
 
@@ -291,7 +300,7 @@ def _regen(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     return regen_replies(c, emit, [None] * n)
 
 
-def regen_replies(c: Commands, emit: Emit, seeds: list[int | None]) -> dict[str, Any]:
+def regen_replies(c: Commands, emit: Emit, seeds: Sequence[int | None]) -> dict[str, Any]:
     """One reply per entry of `seeds`, each with that seed or, for None, the next one."""
     n = len(seeds)
     replies: list[dict[str, Any]] = []
@@ -317,6 +326,142 @@ def regen_replies(c: Commands, emit: Emit, seeds: list[int | None]) -> dict[str,
         if replies[-1]["call"]["stop_type"] == "cancelled":
             break
     return {"replies": replies}
+
+
+SWEEP_USAGE = "Usage: /sweep NAME [VALUE …]"
+
+
+def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """Your last message answered again at each value of one setting: for each, /set
+    then what /regen same makes, the same seeds at every value. Every value is checked
+    before anything is made. It ends, after a cancel or a failure too, with the setting as
+    it was, its origin too, and the head on the reply it started from."""
+    name, *texts = needs(args, SWEEP_USAGE.removeprefix("Usage: ")).split()
+    session, conversation = c.session, c.session.conversation
+    assert conversation is not None
+    if name == "seed":
+        raise ConfigError("/sweep doesn't take seed: /regen N makes replies at new seeds.")
+    if name == "ctx_size":  # it can change where a reply stops, but no reply is matched by it
+        raise ConfigError(
+            "/sweep doesn't take ctx_size: /regen same doesn't compare it, so no reply "
+            "would be made."
+        )
+    if name in (*CHAT_KEYS, "label_set"):
+        raise ConfigError(
+            f"/sweep doesn't take {name}: a regenerated reply sends your message as it "
+            f"stands, so {name} wouldn't change it."
+        )
+    if name not in SETTING_NAMES:
+        known = [n for n in SETTING_NAMES if n != "seed"]
+        raise ConfigError(f"/sweep: unknown setting {name!r}. Known: {known}.")
+    start = conversation.current_reply("regenerate")
+    message = start.parent_id or ""
+    replies = conversation.replies_to(message)
+    if not any(t.seed is not None and t.call_id in conversation.calls for t in replies):
+        raise ConfigError("No reply to this message has a seed to start from.")
+    values = [parse_setting(name, text, "/sweep") for text in texts]
+    for k, value in enumerate(values):
+        if value in values[:k]:
+            raise ConfigError(f"{name} {texts[k]} is given twice. Give each value once.")
+    if not values:
+        values = strengths(conversation) if name == "steering_scale" else []
+        if not values:
+            raise ConfigError(SWEEP_USAGE)
+    for value in values:
+        session.checked_settings({**conversation.chat_settings, name: value}, "/sweep")
+    plan = [(v, seeds) for v in values if (seeds := session.seeds_to_make(message, {name: v}))]
+    had = conversation.chat_settings.get(name)  # None: the profile's value
+    out: dict[str, Any] = {"name": name, "values": [], "from_reply": start.turn_id}
+    if not plan:
+        return {**out, "setting": conversation.settings[name].to_json()}
+    starts = 0  # on llama.cpp, a start for each new strength, and one to come back
+    if name == "steering_scale" and conversation.profile.backend == "llama.cpp":
+        now = conversation.settings[name].value
+        path = [now, *(v for v, _ in plan), now]
+        starts = sum(a != b for a, b in zip(path, path[1:], strict=False))
+    stopped = None
+    try:
+        for k, (value, seeds) in enumerate(plan, 1):
+            where = f"{name} {setting_text(value)} ({k} of {len(plan)})"
+            if c.cancel_event is not None and c.cancel_event.is_set():
+                stopped = f"Cancelled at {where}."
+                break
+            entry: dict[str, Any] = {"value": value, "seeds": seeds, "replies": []}
+            out["values"].append(entry)
+            place = {"name": name, "value": value, "k": k, "n": len(plan)}
+            emit(
+                {
+                    "event": "sweep_value",
+                    **place,
+                    **({"starts": starts} if k == 1 and starts else {}),
+                }
+            )
+            try:
+                set_said_as_a_start(c, name, setting_text(value), emit)
+                made = regen_replies(c, emit, seeds)
+            except CancelledBeforeReply:
+                stopped = f"Cancelled at {where}."
+                break
+            except (BackendError, ConfigError) as e:
+                stopped = f"At {where}: {e}"
+                break
+            entry["replies"] = made["replies"]
+            if "stopped" in made:
+                stopped = f"At {where}: {made['stopped']}"
+                break
+            cancelled = c.cancel_event is not None and c.cancel_event.is_set()
+            if cancelled or made["replies"][-1]["call"]["stop_type"] == "cancelled":
+                stopped = f"Cancelled at {where}."
+                break
+    finally:
+        not_back = sweep_back(c, name, had, start.turn_id, emit)
+    out["setting"] = conversation.settings[name].to_json()
+    if not_back is not None:
+        out["not_back"] = not_back
+    if stopped is not None:
+        out.update(stopped=stopped, server_stopped=session.backend.stopped)
+    return out
+
+
+def strengths(conversation: Any) -> list[float]:
+    """/sweep steering_scale's values: 0, half, the chat's strength and 1.5 times it; from
+    the profile's when the chat's is 0. None when both are 0."""
+    base = conversation.settings["steering_scale"].value
+    if not base:
+        profile = conversation.profile.settings.get("steering_scale")
+        base = profile.value if profile is not None else 0.0
+    if not base:
+        return []
+    return [0.0, *(float(f"{base * m:.6g}") for m in (0.5, 1, 1.5))]
+
+
+def setting_text(value: Any) -> str:
+    """A setting's value as /set takes it: a list of names joined by commas, else as Python
+    writes it, so 2.0 stays a float."""
+    return ",".join(value) if isinstance(value, list) else repr(value)
+
+
+def sweep_back(c: Commands, name: str, had: Any, start: str, emit: Emit) -> dict[str, Any] | None:
+    """A sweep's ending: the setting back to `had` (None: the profile's) and the head back
+    on `start`. If the setting can't go back (a strength that won't start), what it would
+    have been and why; the head goes back all the same."""
+    conversation = c.session.conversation
+    assert conversation is not None
+    not_back = None
+    if conversation.chat_settings.get(name) != had:
+        try:
+            set_said_as_a_start(c, name, "" if had is None else setting_text(had), emit)
+        except (BackendError, ConfigError) as e:
+            profile = conversation.profile.settings[name].value
+            origin = "profile" if had is None else "chat"
+            not_back = {
+                "value": profile if had is None else had,
+                "origin": origin,
+                "reason": str(e),
+            }
+    if conversation.head != start:
+        conversation.move_head(start, "switch")
+    return not_back
 
 
 def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -1366,6 +1511,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
                 "args": c.running_args,
                 **c.reply_k_of_n,
                 **({"step": c.step} if c.running == "steer" else {}),
+                **({"sweep": dict(c.sweep_place)} if c.sweep_place is not None else {}),
             }
         )
         reply_so_far, reply_end = "".join(c.streamed), c.streamed_end
@@ -1616,6 +1762,14 @@ COMMANDS: dict[str, Command] = {
         "N more replies to your last message (default 1; next seeds up), each a new branch; "
         "same: again with its seeds, under the current settings",
         _regen,
+        cancellable=True,
+    ),
+    "sweep": Command(
+        "/sweep NAME [VALUE …]",
+        "your last message again at each value of one setting, with the same seeds, then "
+        "back where you were; with no values, steering_scale tries 0, half, the current "
+        "strength and 1.5 times it",
+        _sweep,
         cancellable=True,
     ),
     "edit": Command(

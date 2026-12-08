@@ -1652,11 +1652,12 @@ class Session:
         conversation = self._require_conversation()
         return {k: s.value for k, s in conversation.settings.items() if k != "seed"}
 
-    def seeds_to_make(self, message_id: str) -> list[int]:
+    def seeds_to_make(self, message_id: str, values: dict[str, Any] | None = None) -> list[int]:
         """The seeds used for a message's replies that have no reply under the current
-        settings, in the order they were first used: what /regen same makes."""
+        settings, in the order they were first used: what /regen same makes. `values`
+        stands in for some of the current values: what it would make at those."""
         conversation = self._require_conversation()
-        now = self.current_values()
+        now = {**self.current_values(), **(values or {})}
         seeds: dict[int, bool] = {}  # seed -> it has a reply under the current settings
         for turn in conversation.replies_to(message_id):
             call = conversation.calls.get(turn.call_id or "")
@@ -1984,11 +1985,7 @@ class Session:
             raise ConfigError(f"{name} isn't set in this chat. Usage: /set NAME VALUE")
         if name == "label_set":
             return self._set_label_set(conversation, chat)
-        trial = {**conversation.profile.settings}
-        trial.update({k: Setting(v, "chat") for k, v in chat.items() if k in SETTING_NAMES})
-        check_samplers(trial, "/set")
-        steered = conversation.profile.steering is not None
-        check_backend_settings(trial, conversation.profile.backend, "/set", steered)
+        trial = self.checked_settings(chat, "/set")
         if name == "ctx_size":
             # llama.cpp calls `on_start` inside the start; Transformers reloads nothing, but
             # shows the model-start state.
@@ -2011,6 +2008,18 @@ class Session:
                 "chat_settings": chat,
             }
         )
+
+    def checked_settings(self, chat: dict[str, Any], where: str) -> dict[str, Setting]:
+        """The settings this chat would run with if its /set values were `chat`, checked as
+        a profile's are: the samplers together, and what the backend and the profile's
+        steering take."""
+        conversation = self._require_conversation()
+        trial = {**conversation.profile.settings}
+        trial.update({k: Setting(v, "chat") for k, v in chat.items() if k in SETTING_NAMES})
+        check_samplers(trial, where)
+        steered = conversation.profile.steering is not None
+        check_backend_settings(trial, conversation.profile.backend, where, steered)
+        return trial
 
     def _set_label_set(self, conversation: Conversation, chat: dict[str, Any]) -> dict[str, Any]:
         """`/set label_set NAME`: the set as the file has it now. With no name, back to the

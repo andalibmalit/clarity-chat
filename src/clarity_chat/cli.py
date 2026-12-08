@@ -26,6 +26,7 @@ from clarity_chat.commands import (
     how_words,
     problem_words,
     read_files,
+    setting_text,
     shown_score,
     split_drops,
     summaries,
@@ -989,6 +990,8 @@ class ChatLoop:
                 self.resume_hint(result.get("server_stopped", False))
             if len(replies) > 1:
                 self.write("/branches lists them.\n")
+        elif name == "sweep":
+            self.show_sweep(result)
         elif name == "quit":
             if result.get("dropped"):
                 self.write(not_kept(result["dropped"]) + "\n")
@@ -1101,6 +1104,38 @@ class ChatLoop:
             self.write("Cancelled.\n" if result["cancelled"] else "Nothing to cancel.\n")
         return True
 
+    def show_sweep(self, result: dict[str, Any]) -> None:
+        """Each value's replies, where the sweep stopped, and where the chat is now."""
+        self.line_end()
+        name = result["name"]
+        if not result["values"] and "stopped" not in result:
+            self.write(
+                "Every seed already has a reply at each of these values. /compare shows them.\n"
+            )
+            return
+        self.write("\n")
+        for value in result["values"]:
+            for reply in value["replies"]:  # its status line says the seed
+                self.write(f"{name} {setting_text(value['value'])}: ")
+                self.show_call(reply)
+        if result.get("stopped"):
+            self.write(f"! Stopped. {result['stopped']}\n")
+            self.resume_hint(result.get("server_stopped", False))
+        now = setting_text(result["setting"]["value"])
+        if (back := result.get("not_back")) is not None:
+            to = setting_text(back["value"]) if back["origin"] == "chat" else ""
+            self.write(
+                f"! The model didn't start again at strength {setting_text(back['value'])} "
+                f"({back['reason'].rstrip('.')}). This chat is at strength {now} now. "
+                f"To go back: /set steering_scale {to}".rstrip()
+                + "\n"
+            )
+            return
+        self.write(
+            f"Back at {name} {now}, on the reply you started from. "
+            "/compare shows the replies side by side.\n"
+        )
+
     def show_call(self, result: dict[str, Any]) -> None:
         """A finished call's warnings, flags and status line."""
         for warning in result["warnings"]:
@@ -1150,6 +1185,18 @@ class ChatLoop:
                 self.mid_line = not event["text"].endswith("\n")
         elif event["event"] == "steer":  # the draft's reply ends mid-line, as a reply does
             self.line_end()
+        elif event["event"] == "sweep_value":
+            self.line_end()
+            self.part = None
+            if "starts" in event:
+                starts = event["starts"]
+                self.write(
+                    "On llama.cpp the model starts again for each strength: "
+                    f"{starts} start{'s' if starts != 1 else ''}.\n"
+                )
+            gap = "\n" if event["k"] > 1 else ""
+            value = setting_text(event["value"])
+            self.write(f"{gap}— {event['name']} {value} ({event['k']} of {event['n']}) —\n")
         elif event["event"] == "reply_start" and event["n"] > 1:
             self.mid_line, self.part = False, None  # the heading below ends its line
             gap = "\n\n" if event["k"] > 1 else ""

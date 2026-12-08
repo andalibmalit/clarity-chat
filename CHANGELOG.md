@@ -9,6 +9,7 @@ Two headings are Clarity's own, used when they apply:
 ## [Unreleased]
 
 ### Added
+- `/sweep NAME [VALUE …]` answers your last message again at several values of one setting, with the same seeds, and leaves the chat where it was. With no values, `/sweep steering_scale` tries 0, half, the current strength and 1.5 times it.
 - The install command also moves an install to a new release. Paste the new release's command: your chats, documents and models stay.
 - `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made.
 - A chat model fetched or converted again keeps its earlier file, and `clarity replay` runs a call on the file it was made with.

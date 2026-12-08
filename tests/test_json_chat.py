@@ -150,6 +150,7 @@ EVERY_COMMAND = [
     ("probs", lambda s: ""),
     ("set", lambda s: "temperature 0.9"),
     ("regen", lambda s: ""),
+    ("sweep", lambda s: "temperature 0.5"),
     ("edit", lambda s: "Hi again"),
     ("attach", lambda s: ""),  # alone: what's waiting; in text mode, refused (REFUSED)
     ("detach", lambda s: ""),

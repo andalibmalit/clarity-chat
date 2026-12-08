@@ -466,6 +466,17 @@ TERMINAL_ONLY = {
         "the page sends a number it checked, or none"
     ),
     "Usage: /branches [all]": "the page sends none, or all",
+    **dict.fromkeys(
+        (
+            "/sweep doesn't take seed: /regen N makes replies at new seeds.",
+            "/sweep doesn't take ctx_size: /regen same doesn't compare it, so no reply would "
+            "be made.",
+            "/sweep doesn't take : a regenerated reply sends your message as it stands, so  "
+            "wouldn't change it.",
+            "/sweep: unknown setting . Known: .",
+        ),
+        "the page sends /sweep with no setting but steering_scale",
+    ),
     "Usage: /edit [--drop N]... TEXT": "the page's Edit sends no empty text",
     "--drop : this message has no attachments.": "the page's × is drawn only on attachments",
     "--drop : this message has . Use a number from 1 to .attachment": (
