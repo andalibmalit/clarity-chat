@@ -2513,7 +2513,11 @@ async def steer_top(
     if running is not None and running["command"] == "steer":
         first, _, description = running["args"].strip().partition("\n")
         name, *_, target = first.split() or ["", ""]
-        at = [s for s, _ in STEER_STEPS].index(running["step"]) if running.get("step") else 0
+        # Before its first step, as the page drew it at the click: a two-word chain has no draft.
+        drafts = len(first.split()) == 3
+        at = [s for s, _ in STEER_STEPS].index(
+            running.get("step") or ("draft" if drafts else "check")
+        )
         return {  # no choices: they can't change while the chain runs
             "running": True,
             "name": name,
