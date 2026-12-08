@@ -1883,3 +1883,67 @@ def test_a_partial_setup_didn_t_make_is_refused_before_the_move(root, monkeypatc
     with pytest.raises(ConfigError) as refused:
         made(root, state=move_states(root)).go()
     assert "vendor/llama.cpp.partial isn't a fetch setup started" in str(refused.value)
+
+
+# --- setup deletes only inside Clarity's folder, never through a link
+
+
+def test_a_stale_partial_outside_clarity_s_folder_is_left(root):
+    """server.toml can name a folder outside Clarity's; a .partial beside it is left, before
+    the question, though it looks like one setup started."""
+    outside = root.parent / f"{root.name}-outside"
+    (outside / "llama.cpp.partial" / ".git").mkdir(parents=True)
+    toml = root / "server.toml"
+    text = toml.read_text(encoding="utf-8")
+    toml.write_text(
+        text.replace('"vendor/llama.cpp"', f'"../{outside.name}/llama.cpp"'), encoding="utf-8"
+    )
+    run, says = FakeRunner(), Says()
+    assert refusal(made(root, run=run, says=says, state=states(root)).go) == (
+        f"../{outside.name}/llama.cpp.partial is outside Clarity's folder, so setup leaves it "
+        f"alone: it may be your own work. Move it out of ../{outside.name}/, then run setup "
+        "again."
+    )
+    assert run.calls == [] and says.asked == []
+    assert (outside / "llama.cpp.partial" / ".git").is_dir()
+
+
+def test_a_partial_that_became_a_link_after_the_check_is_left(root):
+    """The delete itself checks its folder: a .partial made a link since setup's question
+    is left, with a refusal, not an error."""
+    elsewhere = root.parent / f"{root.name}-elsewhere"
+    (elsewhere / ".git").mkdir(parents=True)
+    (elsewhere / "mine.txt").write_text("mine", encoding="utf-8")
+    partial = partial_of(root)
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    partial.symlink_to(elsewhere, target_is_directory=True)
+    try:
+        made(root).fetch_source()
+        caught: Exception | None = None
+    except Exception as e:  # today's rmtree raises OSError on a link
+        caught = e
+    assert str(caught) == (
+        f"vendor/llama.cpp.partial is a link to {elsewhere}, so setup leaves it alone: it may "
+        "be your own work. Move it out of vendor/, then run setup again."
+    )
+    assert (elsewhere / "mine.txt").is_file()
+
+
+def test_a_checkout_with_setup_s_shape_reached_through_a_linked_folder_isn_t_moved(
+    root, monkeypatch
+):
+    """vendor/ itself a link out of Clarity's folder: the checkout through it, with setup's
+    shape, gets today's refusal and keeps its files."""
+    shaped(monkeypatch)
+    elsewhere = root.parent / f"{root.name}-elsewhere"
+    vendor = root / "vendor"
+    (elsewhere / "llama.cpp" / ".git").mkdir(parents=True)
+    (elsewhere / "llama.cpp" / "mark").write_text("mine", encoding="utf-8")
+    if vendor.exists():
+        shutil.rmtree(vendor)
+    vendor.symlink_to(elsewhere, target_is_directory=True)
+    run, says = FakeRunner(), Says()
+    with pytest.raises(ConfigError) as refused:
+        made(root, run=run, says=says, state=move_states(root)).go()
+    assert str(refused.value).startswith(f"vendor/llama.cpp is at commit {OLD[:12]}, not the")
+    assert run.calls == [] and says.asked == [] and (elsewhere / "llama.cpp" / "mark").is_file()
