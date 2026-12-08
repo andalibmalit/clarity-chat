@@ -27,7 +27,7 @@ import sys
 import threading
 import tomllib
 import webbrowser
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -244,6 +244,13 @@ class Worker:
         # server shutting down) mustn't cancel the queued future, which the worker would then
         # fail to answer, ending its thread. The command runs anyway, as a dropped POST's does.
         return await asyncio.shield(asyncio.wrap_future(future))
+
+    async def ask_now(self, name: str, args: str) -> dict[str, Any] | None:
+        """A command's answer if the table lets it run at once now, else None: it isn't
+        queued."""
+        if not self.commands.at_once_now(name):
+            return None
+        return await run_in_threadpool(self._run, name, args, True)
 
     async def read(self, fn: Callable[[], Any]) -> Any:
         """`fn()`, run on the worker's thread between commands, as a queued read is; during a
@@ -761,6 +768,20 @@ async def result_of(worker: Worker, name: str, args: str = "") -> dict[str, Any]
     return answer["result"]
 
 
+async def result_now(worker: Worker, name: str, args: str = "") -> dict[str, Any] | None:
+    """As result_of, for what a view can be drawn without: None when the command would wait
+    its turn."""
+    answer = await worker.ask_now(name, args)
+    if answer is None:
+        return None
+    if "error" in answer:
+        raise Refused(503, page_words(answer["error"]))
+    return answer["result"]
+
+
+Read = Callable[..., Awaitable[dict[str, Any] | None]]  # result_of or result_now
+
+
 # Commands that only read (commands.READS). Queued, one of them sets /state's `running` while
 # it runs (another view's /branches, say), but the chat isn't changing: a view mustn't wait
 # for it. app.js keeps the same list (test_web_thread). /chats and /profiles answer at once,
@@ -1024,17 +1045,22 @@ def steering_words(settings: dict[str, Any]) -> str | None:
     return setting_words("steering_scale", settings["settings"]["steering_scale"]["value"])
 
 
-async def context_figure(worker: Worker, state: dict[str, Any]) -> dict[str, Any] | None:
+async def context_figure(
+    worker: Worker, state: dict[str, Any], read: Read = result_of
+) -> dict[str, Any] | None:
     """The last prompt's share of the context. A message refused for its size or by search
-    isn't counted (nothing was sent); the reply at the head is."""
-    call = (await result_of(worker, "prompt"))["call"]
+    isn't counted (nothing was sent); the reply at the head is. None, too, when `read`
+    (result_now) leaves /prompt out."""
+    last = await read(worker, "prompt")
+    call = last["call"] if last is not None else None
     if call and (call.get("error") or "").startswith(("ContextError", "SearchRefused")):
         replies = [
             t["call_id"]
             for t in state["turns"]
             if t["role"] == "assistant" and CALL_ID.fullmatch(t["call_id"] or "")
         ]
-        call = (await result_of(worker, "prompt", replies[-1]))["call"] if replies else None
+        head = await read(worker, "prompt", replies[-1]) if replies else None
+        call = head["call"] if head is not None else None
     if not call or "n_prompt_client" not in call:
         return None
     n, ctx = call["n_prompt_client"], call["n_ctx"]
@@ -1298,10 +1324,15 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
     # /settings waits behind one click's chain, which keeps a chat open from its draft: a page
     # drawn mid-chain (a reload) would wait for the whole chain. The view covers the
     # row meanwhile, so it's drawn without Settings until the chain ends.
-    if in_chat and running != "steer":
-        changed = len(changed_names(await result_of(worker, "settings")))
+    # While a command runs, these reads are made only if they run at once: a reply's command
+    # can start a model after /state was read (a sweep's next strength), and the row would
+    # then wait for the whole start, holding one of the browser's connections to the server.
+    # Left out, they're drawn on the redraw the start's end brings.
+    read: Read = result_of if running is None else result_now
+    if in_chat and running != "steer" and (settings := await read(worker, "settings")):
+        changed = len(changed_names(settings))
         if running is None or running in REPLY_COMMANDS:  # /prompt runs at once then too
-            context = await context_figure(worker, state)
+            context = await context_figure(worker, state, read)
     button = starting or (
         {"name": state["profile"], "model_name": state["model_name"]} if in_chat else None
     )
