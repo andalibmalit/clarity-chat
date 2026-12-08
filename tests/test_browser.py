@@ -621,6 +621,46 @@ def test_a_stop_that_lands_after_a_failed_reply_leaves_the_failure(clarity, page
     assert "Nothing is running." not in page.inner_text("#notice")
 
 
+def test_a_second_press_of_stop_leaves_what_the_first_one_did(clarity, page, monkeypatch):
+    """Stop pressed twice: the first press stops the reply before it starts, and the second
+    lands after the end, stopping nothing. The page says what the first press did."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    said, ended = [], threading.Event()
+    real = commands.COMMANDS["cancel"]
+
+    def cancel(c, args, emit):
+        if said:  # the second press: it reaches the server once the reply has ended
+            ended.wait(30)
+        answer = real.run(c, args, emit)
+        said.append(answer)
+        return answer
+
+    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=cancel))
+    gate, waits = waiting_its_turn(monkeypatch, "say")
+    try:
+        say(page, "Hi")
+        until(page, waits.is_set, what="the reply waiting its turn")
+        page.click("#stop")
+        until(page, lambda: said, what="the first press's cancel")
+        page.click("#stop")
+    finally:
+        gate.set()
+    try:
+        page.wait_for_selector("#thread [data-failed][role=status]", timeout=20_000)
+    finally:
+        ended.set()
+    until(page, lambda: len(said) == 2, timeout=20, what="the second press's cancel")
+    assert said == [
+        {"cancelled": True, "command": "say"},
+        {"cancelled": False, "reason": "Nothing is running."},
+    ]
+    settled(page)
+    page.wait_for_timeout(500)  # the second answer has reached the page
+    assert page.text_content("#thread [data-failed]") == "Stopped before the reply started."
+    assert "Nothing is running." not in page.inner_text("#notice")
+
+
 def test_edit_your_message_then_step_through_its_versions(clarity, page, context, browser_name):
     _, redirect, _ = clarity
     if browser_name == "chromium":
@@ -1274,6 +1314,7 @@ def test_replay_s_stop_that_lands_after_the_replay_says_so_in_details(clarity, p
     settled(page)
     page.wait_for_selector("#panel .refused:not([hidden])", timeout=5_000)
     assert page.text_content("#panel .refused") == "Nothing is running."
+    assert page.get_attribute("#panel .refused", "role") == "status", "nothing failed"
 
 
 def test_details_on_a_failed_call(clarity, page):

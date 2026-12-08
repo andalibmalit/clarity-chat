@@ -1064,6 +1064,40 @@ def test_a_stop_while_a_message_waits_behind_a_file_read_stops_the_message(
     assert message[0].get("type") == "CancelledBeforeReply", "the message ran"
 
 
+def test_a_stop_during_a_file_read_with_nothing_waiting_stops_the_read(
+    fetched_root, tiny_tokenizer, monkeypatch
+):
+    """With nothing waiting behind it, /cancel stops a running read, as Ctrl-C does in the
+    terminal."""
+    from clarity_chat import commands
+    from clarity_chat.profiles import ConfigError
+
+    session = Session(
+        fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
+    )
+    worker = web.Worker(session)
+    submit(worker, "profile", "text")
+    gate, entered, read_stopped = threading.Event(), threading.Event(), []
+
+    def slow_read(c, source, emit):
+        entered.set()
+        gate.wait(5)
+        read_stopped.append(c.cancel_event.is_set())
+        raise ConfigError("A made-up file that can't be read.")
+
+    monkeypatch.setattr(commands, "read_document", slow_read)
+    read = []
+    sent = queue(worker, "attach", "upload-0123456789ab check", read)
+    assert entered.wait(10)
+    try:
+        answer = submit(worker, "cancel", "")
+    finally:
+        gate.set()
+    sent.join(10)
+    assert answer == {"result": {"cancelled": True, "command": "attach"}}
+    assert read_stopped == [True], "the read never saw its cancel"
+
+
 def test_a_kept_cancel_stops_a_replay_before_it_sends_anything(fetched_root, tiny_tokenizer):
     """Replay's Stop, pressed while the replay waits its turn: the replay starts stopped,
     and nothing is sent."""

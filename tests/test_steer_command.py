@@ -680,9 +680,17 @@ def test_stop_as_the_draft_ends_still_stops_while_drafting(steering, chat_tokeni
     assert nothing_made(steering)
 
 
-def test_a_stop_kept_while_the_click_waited_its_turn_starts_no_model(steering, chat_tokenizer):
+@pytest.mark.parametrize(
+    "args",
+    [f"brief drafter chat\n{DESCRIPTION}", "none-such chat"],
+    ids=["with-a-drafter", "two-word-chain-that-would-be-refused"],
+)
+def test_a_stop_kept_while_the_click_waited_its_turn_starts_no_model(
+    steering, chat_tokenizer, args
+):
     """Stop pressed while the click waited behind another command: the click starts
-    stopped, before the drafter loads, and makes nothing."""
+    stopped, before any check or model, and makes nothing. You asked it to stop, so that's
+    what it says, even where a check would have refused."""
     import threading
 
     c, server = chain(steering, chat_tokenizer, DRAFT)
@@ -690,9 +698,9 @@ def test_a_stop_kept_while_the_click_waited_its_turn_starts_no_model(steering, c
     kept.set()
     try:
         with pytest.raises(ConfigError) as e:
-            c.run("steer", f"brief drafter chat\n{DESCRIPTION}", quiet, cancel=kept)
-        assert (server.started, server.calls) == ([], []), "the stopped click loaded the drafter"
-        assert str(e.value) == "Stopped before drafting: nothing was made."
+            c.run("steer", args, quiet, cancel=kept)
+        assert (server.started, server.calls) == ([], []), "the stopped click loaded a model"
+        assert str(e.value) == "Stopped before it started: nothing was made."
         assert c.session.conversation is None
     finally:
         c.session.close()

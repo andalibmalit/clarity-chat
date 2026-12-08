@@ -480,6 +480,29 @@ def test_a_stop_that_lands_after_the_make_says_nothing_was_running(make_clarity,
     assert page.text_content("#pairs-make .stop-said") == "Nothing is running."
 
 
+def test_a_stop_that_lands_after_a_make_the_page_didn_t_send_says_so(
+    make_clarity, page, monkeypatch
+):
+    """Reloaded during a make, so the page didn't send it: its Stop, pressed as the make
+    ends, stops nothing, and the make's part says so."""
+    redirect, root, _ = make_clarity
+    stub = StubMake(root, hold="read")
+    monkeypatch.setattr(maker, "make_vector", stub)
+    open_clarity(page, redirect)
+    ready_to_make(page)
+    page.click("#pairs-make-button")
+    until(page, stub.waiting.is_set, what="the make held")
+    page.reload()
+    page.wait_for_selector("#pairs:not([hidden]) #pairs-making:not([hidden])")
+    said = lands_once_ended(monkeypatch, before=stub.go.set)
+    page.click("#pairs-stop")
+    until(page, lambda: said, timeout=20, what="the Stop's cancel")
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    page.wait_for_selector("#pairs-made", timeout=20_000)
+    page.wait_for_selector("#pairs-make .stop-said", timeout=5_000)
+    assert page.text_content("#pairs-make .stop-said") == "Nothing is running."
+
+
 def test_a_reload_during_a_make_opens_on_it(make_clarity, page, monkeypatch):
     redirect, root, _ = make_clarity
     stub = StubMake(root, hold="read")

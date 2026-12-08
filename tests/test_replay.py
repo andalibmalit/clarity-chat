@@ -126,6 +126,41 @@ def test_replay_from_a_log_file_in_a_new_session(make_session, tmp_path):
     assert kinds[-2:] == ["server_start", "replay"]  # the replaying server is logged first
 
 
+def test_a_kept_stop_stops_a_replay_with_no_chat_open_before_its_model_starts(
+    make_session, tmp_path
+):
+    """Replay's Stop, kept while the replay waited its turn, stops it before anything: with
+    no chat open, the call's model isn't started, and nothing is sent or logged."""
+    import threading
+
+    first, _ = make_session([" Hello!"], logs_dir=tmp_path)
+    conversation = first.new_conversation("text")
+    call_id = first.say("Hi").record["call_id"]
+    before = list(read_records(conversation.log.path))
+    second, backend = make_session([" Hello!"])
+    kept = threading.Event()
+    kept.set()
+    with pytest.raises(ConfigError) as e:
+        second.replay(conversation.log.path, call_id, cancel=kept)
+    assert str(e.value) == "Replay stopped: nothing was compared or logged."
+    assert (backend.started, backend.calls) == ([], []), "the stopped replay started its model"
+    assert list(read_records(conversation.log.path)) == before, "the stopped replay logged"
+
+
+def test_a_kept_stop_comes_before_replay_s_refusals(make_session, tmp_path):
+    """You asked it to stop: a kept Stop says so, not why the replay couldn't run."""
+    import threading
+
+    session, backend = make_session([" Hello!"], logs_dir=tmp_path)
+    conversation = session.new_conversation("text")
+    session.say("Hi")
+    kept = threading.Event()
+    kept.set()
+    with pytest.raises(ConfigError) as e:
+        session.replay(conversation.log.path, "call-nope", cancel=kept)
+    assert str(e.value) == "Replay stopped: nothing was compared or logged."
+
+
 def test_replay_errors(make_session):
     session, backend = make_session()
     session.new_conversation("text")

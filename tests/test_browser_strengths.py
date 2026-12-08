@@ -482,6 +482,10 @@ def test_a_stop_that_lands_after_add_a_seed_s_sweep_says_it_in_compare(
     compare_open(page, redirect)
     gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
     said = lands_once_ended(monkeypatch, before=gate.set)
+    # Compare's redraw waits until the cancel has answered, so a line drawn as the answer
+    # came would be wiped by it, every run.
+    held = []
+    page.route("**/view/compare?*", lambda route: route.continue_() if said else held.append(route))
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
         page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (2 of 3)')")
@@ -489,6 +493,8 @@ def test_a_stop_that_lands_after_add_a_seed_s_sweep_says_it_in_compare(
         until(page, lambda: said, timeout=30, what="the Stop's cancel")
     finally:
         gate.set()
+        for route in held:
+            route.continue_()
     assert said == [{"cancelled": False, "reason": "Nothing is running."}]
     settled(page)
     until(
