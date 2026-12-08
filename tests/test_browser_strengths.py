@@ -306,8 +306,8 @@ def test_while_a_strength_starts_try_strengths_waits_and_says_no_plan(steered_ch
 
 def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
     """Each Try strengths from a new strength adds columns. At nine in a 1280 px window each
-    column keeps 180 px, the grid scrolls sideways with its heads, and each card's Show this
-    reply stays inside it."""
+    column keeps 180 px, Compare scrolls sideways with its heads, each card's Show this
+    reply stays inside it, and the seed labels stay where they were."""
     redirect, seen = steered_chat
     page.set_viewport_size({"width": 1280, "height": 900})
     chat_on(page, redirect, "steered")
@@ -334,10 +334,18 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
         assert go and go["x"] + go["width"] <= card["x"] + card["width"] + 0.5, (
             f"column {i + 1}'s Show this reply runs out of its card"
         )
-    grid = page.locator("#compare .cmp-grid")
-    assert grid.evaluate("g => g.scrollWidth > g.clientWidth"), "the grid doesn't scroll"
+    compare = page.locator("#compare")
+    assert compare.evaluate("c => c.scrollWidth > c.clientWidth"), "Compare doesn't scroll"
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
-        "the page, not the grid, scrolls sideways"
+        "the page, not Compare, scrolls sideways"
+    )
+    seed = page.locator("#compare .cmp-row:not(.cmp-heads) .seed").first
+    before = seed.bounding_box()
+    compare.evaluate("c => { c.scrollLeft = c.scrollWidth; }")
+    page.wait_for_function("document.querySelector('#compare').scrollLeft > 0")
+    after = seed.bounding_box()
+    assert before and after and abs(after["x"] - before["x"]) < 1, (
+        f"the seed label moved from {before} to {after} as Compare scrolled"
     )
 
 
