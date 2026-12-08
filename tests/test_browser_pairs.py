@@ -274,6 +274,20 @@ def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
     assert wide == []
 
 
+def test_a_chosen_profile_pressed_again_is_unchosen(hf_clarity, page):  # noqa: F811
+    """The profile chips are toggles (aria-pressed): pressing the chosen one again chooses
+    none, so What the model reads shows no pairs, and the focus stays on the chip."""
+    _, redirect = hf_clarity
+    open_brief(page, redirect)
+    choose(page, "hf-chat")
+    assert page.locator(".pairs-row").count() == 8
+    chip = "[data-action=pairs-profile][data-reads=hf-chat]"
+    page.click(chip)
+    until(page, lambda: page.get_attribute(chip, "aria-pressed") == "false", what="unchosen")
+    assert page.locator(".pairs-row").count() == 0
+    assert page.evaluate("document.activeElement.dataset.reads") == "hf-chat"
+
+
 def test_the_pairs_at_1440_wide_dont_scroll_in_a_box_of_their_own(hf_clarity, page):  # noqa: F811
     _, redirect = hf_clarity
     page.set_viewport_size({"width": 1440, "height": 900})
