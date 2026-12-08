@@ -2108,6 +2108,25 @@ def test_a_details_read_answered_after_a_new_chat_says_nothing(clarity, page):
     assert (page.is_hidden("#panel"), page.text_content("#notice").strip()) == (True, "")
 
 
+def test_a_refused_redraw_on_the_chat_on_screen_is_said(clarity, page):
+    """A redraw's refused read is dropped only when /state names another chat. While /state
+    still names the chat on screen, the refusal is said: it's an error that lasts."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    settled(page)
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel:not([hidden]) [data-call]")
+    settled(page)
+    page.route(
+        "**/view/details*", lambda route: route.fulfill(status=400, body="A made-up refusal.")
+    )
+    settled(page)  # its redraw reads Details, refused, and then /state
+    page.unroute("**/view/details*")
+    assert page.text_content("#notice").strip() == "! A made-up refusal."
+
+
 def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, page):
     """After Enter on a profile, focus stayed on the picker button, which
     waits while the model starts, so the next keys went elsewhere. The box takes text
