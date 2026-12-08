@@ -33,7 +33,8 @@ never the redirect file Clarity writes, which the agent could overwrite first.
                             DIR/NN-NAME.aria.yml
     reload                  load the page again
     width PIXELS            resize the window to that width, keeping its height
-    height PIXELS           resize the window to that height, keeping its width
+    height PIXELS           resize the window to that height, keeping its width;
+                            each side is 100 to 4000 pixels
 
 Lines starting with `#` are skipped. Everything happens through the page, as a user's
 clicks and keys: no script runs in it, and the web interface takes no file paths. The
@@ -109,6 +110,7 @@ VERBS = {
     *("click", "fill", "upload", "type", "press", "wait", "gone"),
     *("sleep", "shot", "reload", "width", "height"),
 }
+WINDOW_MIN, WINDOW_MAX = 100, 4000  # a window side, in pixels
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"(Shift\+)?[A-Za-z0-9]+")
 LINK_S = 90  # `clarity ui` prints its link once it listens, in seconds on SmolLM2
@@ -236,8 +238,12 @@ def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | No
         re.fullmatch(r"[0-9]+(\.[0-9]+)?", arg) and float(arg) <= SLEEP_MAX_S
     ):
         raise Refused(f"{where}: sleep takes a number of seconds, up to {SLEEP_MAX_S}")
-    if verb in ("width", "height") and not re.fullmatch(r"[0-9]+", arg):
-        raise Refused(f"{where}: {verb} takes a whole number of pixels")
+    if verb in ("width", "height") and not (
+        re.fullmatch(r"[0-9]{1,4}", arg) and WINDOW_MIN <= int(arg) <= WINDOW_MAX
+    ):
+        raise Refused(
+            f"{where}: {verb} takes a whole number of pixels, {WINDOW_MIN} to {WINDOW_MAX}"
+        )
     if verb == "reload" and arg:
         raise Refused(f"{where}: reload takes nothing")
     return verb, arg
