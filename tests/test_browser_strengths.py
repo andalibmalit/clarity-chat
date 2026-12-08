@@ -20,7 +20,8 @@ import threading
 import pytest
 
 from clarity_chat.backends import llama_cpp
-from tests.test_browser import chat_on, settled
+from tests import fake_llama
+from tests.test_browser import chat_on, settled, until
 from tests.test_browser_steering import ROW, open_settings, reply, steered_chat  # noqa: F401 (a fixture)
 from tests.test_steering_chat import scales
 
@@ -236,3 +237,194 @@ def test_add_a_seed_adds_a_row_at_the_same_strengths(steered_chat, page, monkeyp
     assert page.text_content("#cmp-seeds .sl") == "2 seeds: 2 samples at each strength."
     assert heads(page) == ["Strength 0.0", "Strength 2.0", "Strength 4.0", "Strength 6.0"]
     assert scales(seen) == [*ALL, 0.0, 2.0, 6.0, 4.0]
+
+
+def compare_open(page, redirect) -> None:
+    """A chat on `steered` with one reply, Try strengths done and Compare open."""
+    chat_on(page, redirect, "steered")
+    reply(page)
+    try_strengths(page)
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+
+
+SEED_STOP = "#cmp-seeds [data-action=stop-seed]"
+
+
+def test_a_stop_whose_start_back_fails_says_both_in_the_thread(steered_chat, page, monkeypatch):  # noqa: F811
+    """Nothing was made, and the model didn't start again at the profile's 4.0: the thread
+    says both, and the way back is the Strength row's own button."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    gate = hold_from(monkeypatch, 1)
+    try:
+        try_strengths(page)
+        page.wait_for_selector(f"{LINE}:has-text('(1 of 3)')")
+        seen["cvec"] = "fails"  # the start back at 4.0 shows no vector ...
+        seen["during_start"] = lambda: seen.update(cvec="loads", during_start=None)  # ... once
+        page.click("#stop")
+    finally:
+        gate.set()
+    page.wait_for_selector("#notice [role]", timeout=20_000)
+    settled(page)
+    said = page.text_content("#notice [role]") or ""
+    assert said.startswith(
+        "! You stopped Try strengths at strength 0.0 (1 of 3). The model didn't start again "
+        "at strength 4.0 (llama-server started without the vector"
+    ), said
+    assert said.endswith(
+        "This chat is at strength 0.0 now. To go back, press Back to 4.0 (profile) in "
+        "Settings' Strength row."
+    ), said
+    assert page.is_hidden("#compare")
+    assert scales(seen) == [4.0, 0.0, 4.0, 0.0]
+    open_settings(page)
+    assert page.text_content(f"{ROW} [data-set='steering_scale']") == "Back to 4.0 (profile)"
+
+
+def hold_after_first_token(monkeypatch) -> tuple[threading.Event, threading.Event]:
+    """Hold the next reply after its first chunk (its text and tokens) until the returned
+    gate is set; the other event is set once that chunk is out. A cancel then ends the
+    reply as `cancelled`, with its tokens, as a Stop in the middle of a reply does."""
+    gate, reached = threading.Event(), threading.Event()
+    iter_bytes = fake_llama.Stream.iter_bytes
+
+    def held(self):
+        lines = iter_bytes(self)
+        yield next(lines)
+        if not reached.is_set():
+            reached.set()
+            gate.wait(30)
+        yield from lines
+
+    monkeypatch.setattr(fake_llama.Stream, "iter_bytes", held)
+    return gate, reached
+
+
+def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page, monkeypatch):  # noqa: F811
+    """Stop during Add a seed's first reply ends the click there, as a stopped reply in
+    Draft again does: no sweep, so no start."""
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    gate, reached = hold_after_first_token(monkeypatch)  # the new seed's reply at 4.0
+    try:
+        page.click("#cmp-seeds [data-action=add-seed]")
+        until(page, reached.is_set, what="the new seed's first token")
+        assert page.locator(SEED_STOP).count() == 1, "no Stop in the seed line"
+        assert page.text_content(SEED_STOP) == "Stop"
+        page.click(SEED_STOP)
+    finally:
+        gate.set()
+    until(page, lambda: page.locator("#compare .status").count(), what="the stop's line")
+    settled(page)
+    assert page.text_content("#compare .status") == "You stopped Add a seed at its first reply."
+    assert scales(seen) == ALL, "the sweep went on after the Stop"
+    assert page.locator(SEED_STOP).count() == 0
+    assert page.get_attribute("#cmp-seeds [data-action=add-seed]", "aria-disabled") is None
+
+
+def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, monkeypatch):  # noqa: F811
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
+    try:
+        page.click("#cmp-seeds [data-action=add-seed]")
+        page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (2 of 3)')")
+        assert page.locator(SEED_STOP).count() == 1, "no Stop in the seed line"
+        page.click(SEED_STOP)
+    finally:
+        gate.set()
+    until(page, lambda: page.locator("#compare .status").count(), what="the stop's line")
+    settled(page)
+    assert page.text_content("#compare .status") == (
+        "You stopped Add a seed at strength 2.0 (2 of 3)."
+    )
+    assert scales(seen)[-1] == 4.0
+
+
+def test_on_llama_cpp_use_says_the_model_is_starting_and_waits(steered_chat, page):  # noqa: F811
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    gate = threading.Event()
+    seen["during_start"] = lambda: gate.wait(30)  # the start at 2.0 waits
+    try:
+        page.click("#compare .colh [data-action=use-strength]:has-text('Use 2.0')")
+        until(
+            page,
+            lambda: page.text_content("#cmp-seeds .sl") == "Starting the model at strength 2.0…",
+            what="the start in the seed line",
+        )
+        buttons = page.locator(
+            "#compare [data-action=use-strength], #compare [data-action=add-seed]"
+        )
+        assert all(
+            buttons.nth(i).get_attribute("aria-disabled") == "true" for i in range(buttons.count())
+        ), "a button stayed live while the model starts"
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 2.0')")
+    settled(page)
+    assert scales(seen) == [*ALL, 2.0]
+    assert page.text_content("#cmp-seeds .sl") == "1 seed: one sample at each strength."
+
+
+def test_use_that_ends_the_chat_opens_the_profiles(steered_chat, page):  # noqa: F811
+    """Use 6.0: the start at 6.0 fails and so does 4.0 again, so no chat runs. As in
+    Settings, Compare closes, the sentence shows above the box and the profiles open."""
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    seen["cvec"] = "fails"  # every start from here shows no vector
+    page.click("#compare .colh [data-action=use-strength]:has-text('Use 6.0')")
+    until(page, lambda: page.is_hidden("#compare"), what="Compare closes")
+    page.wait_for_selector("#notice [role=alert]:has-text('failed too')")
+    said = page.text_content("#notice [role=alert]") or ""
+    assert said.startswith("! Failed: ") and "/set:" not in said, said
+    page.wait_for_selector("#picker-menu:not([hidden])")
+    assert scales(seen) == [*ALL, 6.0, 4.0]
+
+
+def test_a_sweep_that_ends_the_chat_opens_the_profiles(steered_chat, page):  # noqa: F811
+    """2.0 is made; 6.0 can't start, nor can 2.0 again."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) >= 3 else "loads")
+    try_strengths(page)
+    page.wait_for_selector("#notice [role=alert]:has-text('failed too')", timeout=20_000)
+    said = page.text_content("#notice [role=alert]") or ""
+    assert said.startswith("! Failed: ") and "/sweep:" not in said, said
+    until(page, lambda: page.is_visible("#picker-menu"), what="the profiles open")
+    assert page.is_hidden("#compare")
+    assert scales(seen) == [4.0, 0.0, 2.0, 6.0, 2.0]
+
+
+def test_add_a_seed_after_use_tries_compare_s_strengths(steered_chat, page):  # noqa: F811
+    """After Use 2.0 a bare sweep would try 0, 1.0 and 3.0: Add a seed sends the columns'."""
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    page.click("#compare .colh [data-action=use-strength]:has-text('Use 2.0')")
+    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 2.0')")
+    settled(page)
+    page.click("#cmp-seeds [data-action=add-seed]")
+    page.wait_for_selector("#compare .seed >> nth=1", timeout=20_000)
+    settled(page)
+    assert heads(page) == ["Strength 0.0", "Strength 2.0", "Strength 4.0", "Strength 6.0"]
+    assert page.text_content("#cmp-seeds .sl") == "2 seeds: 2 samples at each strength."
+    assert scales(seen) == [*ALL, 2.0, 0.0, 4.0, 6.0, 2.0]
+
+
+def test_at_the_last_strength_stop_is_just_stop(steered_chat, page, monkeypatch):  # noqa: F811
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    gate = hold_from(monkeypatch, 3)
+    try:
+        try_strengths(page)
+        page.wait_for_selector(f"{LINE}:has-text('(3 of 3)')")
+        assert page.text_content("#stop-label") == "Stop"
+    finally:
+        gate.set()
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)

@@ -252,8 +252,9 @@ def run(client, name: str, args: str = "") -> dict[str, Any]:
     return answer["result"]
 
 
-def compare(client) -> str:
-    call = run(client, "state")["turns"][-1]["call_id"]
+def compare(client, call: str | None = None) -> str:
+    """Compare for `call`, or for the thread's last reply."""
+    call = call or run(client, "state")["turns"][-1]["call_id"]
     response = client.get("/view/compare", params={"call": call}, headers=GET)
     assert response.status_code == 200, response.text
     return html.unescape(response.text)
@@ -327,7 +328,9 @@ def test_the_seed_line_counts_the_seeds_and_add_a_seed_sends_the_columns_values(
     fragment = swept(steered_web)
     seeds = re.search(r'<div class="cmp-seeds" id="cmp-seeds">(.*?)</div>', fragment, re.S)
     assert seeds, "no seed line"
-    assert '<span class="sl">1 seed: one sample at each strength.</span>' in seeds.group(1)
+    assert '<span class="sl" role="status">1 seed: one sample at each strength.</span>' in (
+        seeds.group(1)
+    )
     assert 'data-action="add-seed" data-values="0.0 2.0 4.0 6.0"' in seeds.group(1)
 
 
@@ -342,6 +345,9 @@ def test_two_seeds_make_two_rows_and_one_lead_sentence(steered_web):
         '<p class="cmp-lead">Each row reuses one seed, so its replies differ only in '
         "strength.</p>" in fragment
     )
+    cards = re.findall(r'<p class="cellh">(.*?)</p>', fragment, re.S)
+    assert len(cards) == 8
+    assert [len(uses(c)) for c in cards] == [1, 1, 0, 1] + [0] * 4, "Use past the first row"
 
 
 def test_one_seed_keeps_the_sentence_that_names_the_replies(steered_web):
@@ -378,3 +384,124 @@ def test_while_a_command_runs_use_and_add_a_seed_wait(steered_web, monkeypatch):
     fragment = compare(steered_web)
     buttons = re.findall(r'<button [^>]*data-action="(?:use-strength|add-seed)"[^>]*>', fragment)
     assert buttons and all('aria-disabled="true"' in b for b in buttons)
+
+
+def test_add_a_seed_is_only_on_your_last_message_s_compare(steered_web):
+    """/regen and /sweep answer your last message: an earlier message's Compare keeps its
+    seed line and Use, but has no Add a seed."""
+    swept(steered_web)
+    run(steered_web, "say", "Again")
+    earlier = run(steered_web, "state")["turns"][1]["call_id"]
+    fragment = compare(steered_web, earlier)
+    assert "1 seed: one sample at each strength." in fragment
+    assert uses(fragment), "no Use on an earlier message's strengths"
+    assert 'data-action="add-seed"' not in fragment
+
+
+def test_a_seed_some_strengths_lack_is_counted_by_strength(steered_web):
+    """Add a seed stopped after 0.0: the new seed has a reply at 4.0 (its /regen) and at 0.0
+    only, so the line says how many seeds each strength has."""
+    swept(steered_web)
+    run(steered_web, "regen")
+    run(steered_web, "sweep", "steering_scale 0.0")
+    fragment = compare(steered_web)
+    assert fragment.count('<span class="seed" role="rowheader">') == 2
+    assert '<span class="sl" role="status">2 seeds at strength 0.0 and 4.0, 1 at 2.0 and 6.0.' in (
+        fragment
+    )
+
+
+def test_two_strengths_at_different_seeds_are_cards_with_no_use_or_seed_line(steered_web):
+    """Only strength differs between the groups, but no seed is in both: no rows, so no
+    columns to use or to add a seed to."""
+    run(steered_web, "say", "Hi")
+    run(steered_web, "set", "steering_scale 2.0")
+    run(steered_web, "regen")
+    fragment = compare(steered_web)
+    assert 'class="cmp-cards"' in fragment
+    assert uses(fragment) == []
+    assert "cmp-seeds" not in fragment
+
+
+def add_seed(fragment: str) -> str:
+    found = re.search(r'<button [^>]*data-action="add-seed"[^>]*>', fragment)
+    assert found, "no Add a seed"
+    return found.group(0)
+
+
+def test_add_a_seed_waits_while_the_chat_is_at_a_strength_compare_has_no_column(steered_web):
+    """Its /regen makes the new seed's first reply at the chat's strength: at 3.0 that would
+    be a fifth column with one reply. Use still works, and puts it right."""
+    swept(steered_web)
+    run(steered_web, "set", "steering_scale 3.0")
+    fragment = compare(steered_web)
+    assert 'aria-describedby="seed-waits"' in add_seed(fragment)
+    assert (
+        '<span class="waits vh" id="seed-waits">Waits until this chat is at one of these '
+        "strengths.</span>" in fragment
+    )
+    assert 'aria-disabled="true"' not in "".join(
+        re.findall(r'<button [^>]*data-action="use-strength"[^>]*>', fragment)
+    )
+
+
+def test_add_a_seed_waits_while_another_setting_differs_from_compare_s(steered_web):
+    """At another temperature the new seed's replies would differ in more than strength."""
+    swept(steered_web)
+    run(steered_web, "set", "temperature 0.3")
+    fragment = compare(steered_web)
+    assert 'aria-describedby="seed-waits"' in add_seed(fragment)
+    assert (
+        '<span class="waits vh" id="seed-waits">Waits until this chat is back at '
+        "temperature 0.6.</span>" in fragment
+    )
+
+
+def test_on_llama_cpp_use_says_the_model_starts(steered_web, monkeypatch):
+    """A new strength starts llama-server again, so Use carries the line the page shows
+    while it does; on Transformers nothing starts."""
+    assert "data-starting" not in swept(steered_web)
+    real = web.result_of
+
+    async def on_llama_cpp(worker, name, args=""):
+        out = await real(worker, name, args)
+        return {**out, "backend": "llama.cpp"} if name == "settings" else out
+
+    monkeypatch.setattr(web, "result_of", on_llama_cpp)
+    columns = heads(compare(steered_web))
+    starting = [re.findall(r'data-starting="([^"]*)"', h) for h in columns]
+    assert starting == [
+        ["Starting the model at strength 0.0…"],
+        ["Starting the model at strength 2.0…"],
+        [],
+        ["Starting the model at strength 6.0…"],
+    ]
+
+
+def test_while_a_sweep_runs_views_wait_until_try_strengths_is_done():
+    running = {"command": "sweep", "args": "steering_scale", "k": 2, "n": 3}
+    assert web.waits_words({"model": "ready", "running": running}) == (
+        "Waits until Try strengths is done."
+    )
+
+
+def test_a_start_during_a_sweep_is_for_the_chat_s_own_profile():
+    """The thread's start line names the profile while a sweep starts the model."""
+    state = {
+        "model": "starting",
+        "running": {"command": "sweep", "args": "steering_scale", "k": 2, "n": 3},
+        "profile": "steered",
+        "log_id": "20261208-000000-000000",
+    }
+    row = {"name": "steered", "model_name": "tiny", "backend": "llama.cpp"}
+    assert web.starting_profile(state, [row]) is row
+
+
+def test_one_seed_at_four_strengths_is_still_the_same_seed():
+    """After Use, the chat's strength can be one the defaults don't hold: four replies, one
+    seed."""
+    values = [(0.0, [7]), (0.75, [7]), (1.5, [7]), (2.25, [7])]
+    assert line(panel(with_sweep(values))) == (
+        "Answers your last message again at strength 0.0, 0.75, 1.5 and 2.25 with the same "
+        "seed, then opens Compare."
+    )
