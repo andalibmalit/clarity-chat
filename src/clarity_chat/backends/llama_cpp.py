@@ -32,6 +32,8 @@ from clarity_chat.profiles import (
     ModelEntry,
     NotFetched,
     ServerConfig,
+    run_line,
+    run_where,
 )
 
 NAME = "llama.cpp"
@@ -778,7 +780,8 @@ class LlamaServer:
         if checkout.get("commit") != self.config.llama_cpp_commit:
             raise ConfigError(
                 f"{self.config.llama_cpp_dir} is at {checkout.get('commit')}, but server.toml "
-                f"pins {self.config.llama_cpp_commit}. Check out that commit and rebuild."
+                f"pins {self.config.llama_cpp_commit}. Setup fetches and builds that commit: quit "
+                f"Clarity, then, {run_where()}, run: {run_line('setup', group='setup')}."
             )
         binary = server_binary(self.config.llama_cpp_dir)
         env, removed, kept = server_env()

@@ -23,7 +23,7 @@ import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from clarity_chat import steer
 from clarity_chat.backends.llama_cpp import server_binary
@@ -185,32 +185,50 @@ class Setup:
         entries = load_models(self.root)
         models = [entries[name] for name in self.models]
         maker = [entries[self.steering]] if self.steering else []
-        again = self.again(entries)
-        to_fetch = [m for m in [*models, *maker] if m.name in again or not self.fetched(m)]
-        missing += [m.name for m in to_fetch if m.name not in again]
-        own = {m.name for m in [*models, *maker]}
-        others = [entries[name] for name in again if name not in own]
-        if any(m.route == "convert" for m in [*to_fetch, *others]):  # the converter runs for these
-            missing.append("converter")
         torch = not steer.torch_installed()
-        missing += ["torch"] if torch else []
         if not torch:  # the check needs torch; with it, no question counts refused weights
             for model in maker:
                 self.refuse_if_too_large(model)
         sizes = {**SIZES, **{m.name: self.weights_size(m.name) for m in maker}}
-        download = sum(sizes[piece][0] for piece in missing) + sum(a[1] for a in again.values())
-        keep = sum(sizes[piece][1] for piece in missing) + sum(a[2] for a in again.values())
+        own = [*models, *maker]
+        fetched, own_names = {m.name for m in own if self.fetched(m)}, {m.name for m in own}
+        base = missing
+
+        def count(again: dict[str, Again]) -> tuple[list[ModelEntry], list[str], int, int]:
+            """What setup fetches, the pieces missing, and what they download and keep."""
+            to_fetch = [m for m in own if m.name in again or m.name not in fetched]
+            pieces = [*base, *(m.name for m in to_fetch if m.name not in again)]
+            if "convert" in {m.route for m in to_fetch} | {entries[n].route for n in again}:
+                pieces.append("converter")  # the converter runs for these
+            pieces += ["torch"] if torch else []
+            download = sum(sizes[p][0] for p in pieces) + sum(a.download for a in again.values())
+            keep = sum(sizes[p][1] for p in pieces) + sum(a.keep for a in again.values())
+            return to_fetch, pieces, download, keep
+
+        found = again = self.again(entries)
+        to_fetch, missing, download, keep = count(again)
+        # Without room for the earlier files, conversions are left, the largest first. A
+        # model whose pins moved wouldn't start, so it is never left.
+        leavable = sorted((n for n in found if found[n].leavable), key=lambda n: -found[n].keep)
+        while (missing or again) and keep + SPARE > self.mac.free and leavable:
+            again = {n: a for n, a in again.items() if n != leavable[0]}
+            del leavable[0]
+            to_fetch, missing, download, keep = count(again)
         if (missing or again) and keep + SPARE > self.mac.free:  # nothing missing keeps nothing
+            need = count(found)[3] + SPARE
             raise ConfigError(
-                f"Setup needs {gb(keep + SPARE)} GB free for what it still has to keep, with "
+                f"Setup needs {gb(need)} GB free for what it still has to keep, with "
                 f"5 GB to spare; this disk has {gb(self.mac.free)} GB free."
             )
+        if left := [name for name in found if name not in again]:
+            self.say(no_room(left, found))
+        others = [entries[name] for name in again if name not in own_names]
         move = self.moving and (
             f"llama.cpp moves from {self.moving[:12]} to {self.pin[:12]}: setup fetches its "
             "source again, builds llama-server again, and deletes the old source and build "
             f"({gb(folder_size(self.source))} GB)."
         )
-        lines = [*([move] if move else []), *(a[0] for a in again.values())]
+        lines = [*([move] if move else []), *(a.line for a in again.values())]
         if (missing or again) and not self.agreed(download, keep, lines):
             self.say("Setup stopped. Nothing was downloaded.")
             return
@@ -306,7 +324,7 @@ class Setup:
         except ConfigError:
             return False
 
-    def again(self, entries: dict[str, ModelEntry]) -> dict[str, tuple[str, int, int]]:
+    def again(self, entries: dict[str, ModelEntry]) -> dict[str, Again]:
         """Each shipped model you have whose pins or conversion this release changed:
         its line for the question, and what fetching or converting it again downloads and
         keeps. A model whose file you deleted, and your own (local/models.toml), are left
@@ -319,7 +337,7 @@ class Setup:
         )
         local = read_lock_file(self.root / LOCAL_LOCK)["models"]
         shipped = read_lock_file(self.root / LOCK_FILE)["models"]
-        found: dict[str, tuple[str, int, int]] = {}
+        found: dict[str, Again] = {}
         for name, model in entries.items():
             entry, new = local.get(name), shipped.get(name)
             if name in yours or not isinstance(entry, dict) or not self.on_disk(entry):
@@ -336,12 +354,13 @@ class Setup:
             if key is not None:
                 old = gguf.get("sha256") if key == "sha256" else entry.get(key)
                 download, keep = self.again_size(name, new)
-                found[name] = (
+                found[name] = Again(
                     f"{name} was fetched at {key.replace('_', ' ')} {short(old)}; this release "
                     f"pins {short(getattr(model, key))}. Setup fetches it again ({gb(download)} "
                     f"GB){'' if model.route == SAFETENSORS_ROUTE else earlier}.",
                     download,
                     keep,
+                    leavable=False,
                 )
                 continue
             if model.route != "convert" or not isinstance(new, dict):
@@ -369,11 +388,12 @@ class Setup:
                 earlier = " and replaces its earlier file: no call replays on it"
             else:
                 earlier += ", so calls made on it still replay"
-            found[name] = (
+            found[name] = Again(
                 f"{name} was converted with {what} {short(old)}; this release converts it with "
                 f"{short(now)}. Setup converts it again{earlier}.",
                 0,
                 size,
+                leavable=not is_search_model(name),  # the search model keeps no earlier file
             )
         return found
 
@@ -751,6 +771,32 @@ class Setup:
             self.delete(self.source)
         self.partial.rename(self.source)
         self.say(f"llama.cpp's source is in {self.named}.")
+
+
+class Again(NamedTuple):
+    """A model setup fetches or converts again: its line in the question, what that
+    downloads and keeps, and whether a disk without room may leave it as it is (a
+    conversion whose earlier file is kept)."""
+
+    line: str
+    download: int
+    keep: int
+    leavable: bool
+
+
+def no_room(left: list[str], found: dict[str, Again]) -> str:
+    """What setup says of the conversions it leaves for want of room."""
+    sized = [f"{name} ({gb(found[name].keep)} GB)" for name in left]
+    named = sized[0] if len(sized) == 1 else f"{', '.join(sized[:-1])} and {sized[-1]}"
+    if len(left) == 1:
+        how = f"file of {named}, so setup leaves it as it is. To convert it later, run"
+    else:
+        how = f"files of {named}, so setup leaves them as they are. To convert them later, run"
+    lines = ", then ".join(f"clarity fetch {name}" for name in left)
+    return (
+        f"There isn't room to keep the earlier {how}: {lines}. Or delete a model you don't "
+        "use, then run setup again."
+    )
 
 
 def short(value: Any) -> str:

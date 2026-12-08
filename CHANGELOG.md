@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made.
 - A chat model fetched or converted again keeps its earlier file, and `clarity replay` runs a call on the file it was made with.
 - `clarity setup` fetches or converts again each shipped model you have that a release changed.
+- When the disk has no room for a model's earlier file, `clarity setup` leaves that conversion as it is and says how to run it later. A llama.cpp start at another commit now says to run `clarity setup`.
 
 ### Fixed
 - `clarity setup` no longer deletes a `.partial` folder left by an unfinished fetch when `server.toml`'s `llama_cpp_dir` names a folder outside Clarity's: it leaves it and says so.

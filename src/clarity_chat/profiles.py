@@ -68,12 +68,14 @@ def run_where() -> str:
     return "in a new terminal window, in Clarity's folder"
 
 
-def run_line(command: str) -> str:
-    """The line run_hint gives for a `clarity` command: `uv run clarity COMMAND`, after
-    `cd FOLDER && ` when the run knows the folder."""
+def run_line(command: str, group: str | None = None) -> str:
+    """The line run_hint gives for a `clarity` command: `uv run clarity COMMAND`, with
+    `--group GROUP` for a command that needs one, after `cd FOLDER && ` when the run knows
+    the folder."""
+    line = f"uv run {f'--group {group} ' if group else ''}clarity {command}"
     if HINT_FOLDER is None or sys.platform == "win32":  # "cd … && …" is a POSIX shell's
-        return f"uv run clarity {command}"
-    return f"cd {shell_folder(HINT_FOLDER)} && uv run clarity {command}"
+        return line
+    return f"cd {shell_folder(HINT_FOLDER)} && {line}"
 
 
 def fetch_hint(name: str) -> str:
