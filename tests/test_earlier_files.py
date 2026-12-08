@@ -119,9 +119,9 @@ def test_two_moves_keep_two_earlier_files(root, monkeypatch):
 
 
 def test_the_search_model_s_file_is_replaced_and_not_kept(root, monkeypatch, capsys):
-    from clarity_chat.documents import embedder
+    from clarity_chat import models
 
-    monkeypatch.setattr(embedder, "MODEL", "tiny")
+    monkeypatch.setattr(models, "SEARCH_MODEL", "tiny")
     convert(root, monkeypatch, ONE)
     capsys.readouterr()
     convert(root, monkeypatch, TWO)
@@ -280,7 +280,8 @@ def test_verify_fails_an_earlier_file_whose_bytes_changed(root, monkeypatch, cap
 def test_a_call_s_file_found_in_an_earlier_record_picks_that_entry():
     pins = {"route": "convert", "repo": "test/tiny", "revision": "0" * 40}
     call = {"name": "tiny", **pins, "gguf_sha256": sha(ONE)}
-    moved = {**pins, "gguf": {"sha256": sha(TWO)}, "earlier": [{"gguf": {"sha256": sha(ONE)}}]}
+    kept = {"path": kept_name(ONE), "size": len(ONE), "mtime_ns": 1, "sha256": sha(ONE)}
+    moved = {**pins, "gguf": {"sha256": sha(TWO)}, "earlier": [{"gguf": kept}]}
     plain = {**pins, "gguf": {"sha256": sha(THREE)}}
     assert model_for_call(call, "llama.cpp", {"tiny": plain, "zed": moved}) == "zed"
     current = {**pins, "gguf": {"sha256": sha(ONE)}}  # a current file beats an earlier one

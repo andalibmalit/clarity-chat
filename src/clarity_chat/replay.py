@@ -279,8 +279,9 @@ def model_for_call(
     """The models.toml entry `clarity replay` runs a call on: the call's
     own name if its lock entry has the call's file; else the first name, in sorted order,
     whose entry has it (equal pins mean the same bytes, so the choice can't change the
-    output); else the call's name if it's still there (replay then lists the file as a
-    difference); else None. The file is the GGUF's sha256 on llama.cpp, and the official
+    output); else the same for an entry's earlier files; else the call's name if it's still
+    there (replay then lists the file as a difference); else None. The file is the GGUF's
+    sha256 on llama.cpp, and the official
     weights' repo and revision on Transformers, which loads those: a convert-route and a
     safetensors-route entry download the same folder for them. Tokenizer pins
     aren't compared: replay loads the call's own. `lock`: each models.toml name's lock entry,
@@ -294,8 +295,15 @@ def model_for_call(
             and (e.get("repo"), e.get("revision")) == wanted
         ]
     else:
+        from clarity_chat.models import earlier_records
+
         sha = call_model.get("gguf_sha256")  # another program's log may lack it: by name
         found = [n for n, e in lock.items() if sha and e.get("gguf", {}).get("sha256") == sha]
+        found = found or [  # an earlier file a fetch kept, which replay checks before it loads
+            n
+            for n, e in lock.items()
+            if sha and any(r["gguf"]["sha256"] == sha for r in earlier_records(e) or [])
+        ]
     name = call_model["name"]
     if name in found or not found:
         return name if name in lock else None

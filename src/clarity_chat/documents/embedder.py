@@ -24,10 +24,10 @@ import httpx
 from clarity_chat.backends import BackendError
 from clarity_chat.backends.llama_cpp import LlamaServer
 from clarity_chat.logs import machine
-from clarity_chat.models import lock_entry, recheck_weights, weights_path
+from clarity_chat.models import SEARCH_MODEL, lock_entry, recheck_weights, weights_path
 from clarity_chat.profiles import ConfigError, ModelEntry, ServerConfig, load_models
 
-MODEL = "bge-m3"
+MODEL = SEARCH_MODEL
 DIMENSIONS = 1024
 MAX_TOKENS = 8192  # what bge-m3 reads; attention that isn't causal needs it in one ubatch
 INPUT_RULE = 1  # a part's input: its title, a blank line, then its text

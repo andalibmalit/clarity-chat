@@ -516,15 +516,30 @@ def test_a_message_holding_unicode_line_separators_completes_and_replays(session
 
 def test_converting_twice_gives_the_same_file(tmp_path, capsys):
     """fetch's convert step, run twice on SmolLM2 into scratch folders, writes the same bytes.
-    Whether they also equal models.lock's hash is printed, not asserted: the converter's
-    environment may have changed since the model was fetched. The sha256 and the converter's
-    Python are printed too, to compare a Python uv installed with conda-forge's."""
+    The second folder holds the first's file and entry, as a fetch again finds them: the same
+    bytes keep no earlier file. Whether they also equal models.lock's hash is printed, not
+    asserted: the converter's environment may have changed since the model was fetched. The
+    sha256 and the converter's Python are printed too, to compare a Python uv installed with
+    conda-forge's."""
+    import shutil
+
     from clarity_chat.files import sha256_file
-    from clarity_chat.models import CONVERTER_REQUIREMENTS, fetch_convert
+    from clarity_chat.models import CONVERTER_REQUIREMENTS, fetch_convert, write_lock_entry
 
     model = load_models(REPO)[MODEL]
     config = load_server_config(REPO)
-    entries = [fetch_convert(tmp_path / run, model, config) for run in ("a", "b")]
+    entries = [fetch_convert(tmp_path / "a", model, config)]
+    path = entries[0]["gguf"]["path"]
+    (tmp_path / "b" / path).parent.mkdir(parents=True)
+    shutil.copy2(tmp_path / "a" / path, tmp_path / "b" / path)
+    write_lock_entry(tmp_path / "b", MODEL, entries[0])
+    capsys.readouterr()
+    entries.append(fetch_convert(tmp_path / "b", model, config))
+    assert f"{MODEL} converted to the same file as before." in capsys.readouterr().out
+    assert "earlier" not in entries[1]
+    assert sorted(p.name for p in (tmp_path / "b" / path).parent.glob("*.gguf")) == [
+        Path(path).name
+    ]
     first, second = (entry["gguf"]["sha256"] for entry in entries)
     assert first == second
     # The entry names the requirements file the converter's environment came from
@@ -534,6 +549,61 @@ def test_converting_twice_gives_the_same_file(tmp_path, capsys):
         same = first == lock_entry(REPO, model)["gguf"]["sha256"]
         print(f"\nconverted file equals models.lock's: {same}")
         print(f"sha256 {first}, converter Python {entries[0]['converter']['python']}")
+
+
+def test_a_call_made_on_an_earlier_file_replays_on_it(tmp_path):
+    """SmolLM2's real file, kept as an earlier file beside made-up bytes standing as the
+    current one, in a scratch project folder: `clarity replay` of a call made on the real
+    file loads the kept copy and comes back identical."""
+    import shutil
+
+    from clarity_chat.files import sha256_file
+    from clarity_chat.models import write_lock_entry
+
+    chat = Session(REPO, logs_dir=tmp_path / "logs")
+    try:
+        chat.new_conversation("smol-text")
+        call = chat.say("Name a river.").record
+        log = chat.conversation.log.path if chat.conversation else None
+    finally:
+        chat.close()
+    assert log is not None
+    entry = lock_entry(REPO, load_models(REPO)[MODEL])
+    root = tmp_path / "project"
+    (root / "models" / MODEL).mkdir(parents=True)
+    for name in ("defaults.toml", "server.toml", "models.toml"):
+        shutil.copy(REPO / name, root / name)
+    (root / "vendor").symlink_to(REPO / "vendor", target_is_directory=True)
+    sha = entry["gguf"]["sha256"]
+    current = root / entry["gguf"]["path"]
+    kept = current.with_name(f"{current.stem}.{sha[:12]}.gguf")
+    shutil.copyfile(check_weights_quick(REPO, entry), kept)
+    current.write_bytes(b"GGUF made-up bytes standing as the current file")
+
+    def record(path: Path, digest: str) -> dict:
+        stat = path.stat()
+        relative = path.relative_to(root).as_posix()
+        return {
+            "path": relative,
+            "size": stat.st_size,
+            "mtime_ns": stat.st_mtime_ns,
+            "sha256": digest,
+        }
+
+    earlier = {"gguf": record(kept, sha), "llama_cpp": entry["llama_cpp"]}
+    earlier |= {"converter": entry["converter"]} if "converter" in entry else {}
+    moved = {**entry, "gguf": record(current, sha256_file(current)), "earlier": [earlier]}
+    write_lock_entry(root, MODEL, moved)
+    replayer = Session(root, logs_dir=tmp_path / "replays")
+    try:
+        replayed = replayer.replay(log, call["call_id"])
+        started = (replayer.backend.server_record or {}).get("argv", [])
+    finally:
+        replayer.close()
+    assert replayed["identical"], replayed
+    assert replayed["earlier_gguf"] == {"path": earlier["gguf"]["path"], "sha256": sha}
+    assert [arg for arg in started if arg.endswith(f"/{kept.name}")], started
+    assert "gguf_sha256" not in replayed["differences"], replayed["differences"]
 
 
 def test_the_backend_contract_on_llama_cpp(tmp_path):

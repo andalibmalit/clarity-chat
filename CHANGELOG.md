@@ -11,6 +11,8 @@ Two headings are Clarity's own, used when they apply:
 ### Added
 - The install command also moves an install to a new release. Paste the new release's command: your chats, documents and models stay.
 - `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made.
+- A chat model fetched or converted again keeps its earlier file, and `clarity replay` runs a call on the file it was made with.
+- `clarity setup` fetches or converts again each shipped model you have that a release changed.
 
 ### Fixed
 - `clarity setup` no longer deletes a `.partial` folder left by an unfinished fetch when `server.toml`'s `llama_cpp_dir` names a folder outside Clarity's: it leaves it and says so.

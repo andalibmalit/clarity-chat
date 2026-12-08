@@ -70,7 +70,10 @@ def main(argv: list[str]) -> int:
                 )
                 return 1
     lock = read_lock_file(args.root / LOCK_FILE)
-    lock["models"] |= {name: local[name] for name in args.names}
+    # An earlier file is this computer's own, kept from an earlier fetch: never shipped.
+    lock["models"] |= {
+        name: {k: v for k, v in local[name].items() if k != "earlier"} for name in args.names
+    }
     write_lock_file(args.root / LOCK_FILE, lock)
     for name in args.names:
         print(f"models.lock: {name} copied from local/models.lock")

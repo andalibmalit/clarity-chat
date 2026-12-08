@@ -52,6 +52,9 @@ GENERATION_CONFIG_SETTINGS = {
     "repetition_penalty": "repeat_penalty",
 }
 LOCK_FILE = "models.lock"
+# Meaning search's embedder (documents.embedder.MODEL): a fetch replaces its file, since no
+# call replays on it.
+SEARCH_MODEL = "bge-m3"
 LOCK_SCHEMA_VERSION = 1
 # What a conversion needs from the source repo: config, tokenizer and weights. No pickle
 # (`.bin`, `.pt`): an entry's `weights` key adds the one file it names.
@@ -157,21 +160,26 @@ def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
     write_lock_file(path, lock)
 
 
+def moved_pin(entry: dict[str, Any], model: ModelEntry) -> str | None:
+    """The first pin in which a lock entry differs from the model's entry in models.toml
+    (or local/models.toml), or None when they agree."""
+    keys = ["route", "repo", "revision", "tokenizer_repo", "tokenizer_revision", "weights_sha256"]
+    if model.route == "gguf":
+        keys.append("file")
+    return next((key for key in keys if entry.get(key) != getattr(model, key)), None)
+
+
 def lock_entry(root: Path, model: ModelEntry) -> dict[str, Any]:
     """The lock entry for `model`; an error if it's missing or was fetched from other settings."""
     entry = read_lock(root)["models"].get(model.name)
     if entry is None:
         raise NotFetched(model.name)
-    keys = ["route", "repo", "revision", "tokenizer_repo", "tokenizer_revision", "weights_sha256"]
-    if model.route == "gguf":
-        keys.append("file")
     toml, lock = model_files(root, model.name)
-    for key in keys:
-        if entry.get(key) != getattr(model, key):
-            raise ConfigError(
-                f"{lock} has {model.name!r} with {key} = {entry.get(key)!r}, but {toml} "
-                f"says {getattr(model, key)!r}. {fetch_hint(model.name)}"
-            )
+    if key := moved_pin(entry, model):
+        raise ConfigError(
+            f"{lock} has {model.name!r} with {key} = {entry.get(key)!r}, but {toml} "
+            f"says {getattr(model, key)!r}. {fetch_hint(model.name)}"
+        )
     recommended = entry.get("recommended")
     if recommended is not None and not (
         isinstance(recommended, dict) and isinstance(recommended.get("values"), dict)
@@ -184,12 +192,138 @@ def lock_entry(root: Path, model: ModelEntry) -> dict[str, Any]:
         raise ConfigError(
             f"{lock}'s entry for {model.name!r} has a broken gguf. {fetch_hint(model.name)}"
         )
+    if earlier_records(entry) is None:
+        raise ConfigError(
+            f"{lock}'s entry for {model.name!r} has a broken earlier list. {fetch_hint(model.name)}"
+        )
     if model.route == "gguf" and entry.get("gguf", {}).get("sha256") != model.sha256:
         raise ConfigError(
             f"{lock} has {model.name!r} with a different sha256 than {toml}. "
             f"{fetch_hint(model.name)}"
         )
     return entry
+
+
+def earlier_records(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """An entry's earlier files, each the `gguf`, `llama_cpp` and `converter` records of a
+    file a fetch replaced and kept: [] when it has none, None when the list isn't one a
+    fetch writes (a hand edit)."""
+    earlier = entry.get("earlier", [])
+    if not isinstance(earlier, list):
+        return None
+    for record in earlier:
+        gguf = record.get("gguf") if isinstance(record, dict) else None
+        if not (
+            isinstance(gguf, dict)
+            and isinstance(gguf.get("path"), str)
+            and type(gguf.get("size")) is int  # not a bool
+            and type(gguf.get("mtime_ns")) is int
+            and SHA256_RE.match(str(gguf.get("sha256")))
+            and all(isinstance(record.get(k, {}), dict) for k in ("llama_cpp", "converter"))
+        ):
+            return None
+    return earlier
+
+
+def file_matches(path: Path, gguf: dict[str, Any]) -> bool:
+    """A start's check of a file against its gguf record: there, at its size, and at its
+    time or else, hashed, at its sha256."""
+    if not path.is_file():
+        return False
+    stat = path.stat()
+    if stat.st_size != gguf["size"]:
+        return False
+    return stat.st_mtime_ns == gguf["mtime_ns"] or sha256_file(path) == gguf["sha256"]
+
+
+def on_earlier_file(
+    root: Path, entry: dict[str, Any], sha256: str | None
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """For `clarity replay` of a call made on the file with `sha256`: when that is one of
+    the entry's earlier files and it passes a start's check, the entry with that file's
+    records in place of the current file's, and its gguf record. A changed time whose bytes
+    match is recorded in local/models.lock. Otherwise the entry as it is, and None."""
+    if not sha256 or entry.get("gguf", {}).get("sha256") == sha256:
+        return entry, None
+    for record in earlier_records(entry) or []:
+        gguf = record["gguf"]
+        if gguf["sha256"] != sha256:
+            continue
+        try:
+            path = _in_root(root, gguf["path"])
+        except ConfigError:
+            return entry, None
+        if not file_matches(path, gguf):
+            return entry, None
+        if (mtime := path.stat().st_mtime_ns) != gguf["mtime_ns"]:  # hashed, and it matched
+            gguf["mtime_ns"] = mtime
+            write_lock_entry(root, entry["name"], entry)
+        current = {k: v for k, v in entry.items() if k not in ("gguf", "llama_cpp", "converter")}
+        return current | record, gguf
+    return entry, None
+
+
+def is_search_model(name: str) -> bool:
+    return name == SEARCH_MODEL
+
+
+def keep_earlier(
+    root: Path, model: ModelEntry, digest: str, out: Path | None
+) -> list[dict[str, Any]]:
+    """The `earlier` list for a fetch of `model` whose new GGUF has sha256 `digest`, called
+    before the new file takes the old one's place. When the old file (the one
+    local/models.lock names) is on disk, matches its record and differs from the new one,
+    its records join the list. On the convert route, where the new file goes at `out`, the
+    old one is first renamed with the first 12 characters of its sha256 before `.gguf`; a
+    ready-made GGUF (`out` None) stays at its own path in the Hugging Face cache. The search
+    model's file isn't kept: no call replays on it."""
+    old = read_lock_file(root / LOCAL_LOCK)["models"].get(model.name)
+    if not (
+        isinstance(old, dict)
+        and isinstance(old.get("gguf"), dict)
+        and isinstance(old["gguf"].get("path"), str)
+    ):
+        return []
+    earlier = earlier_records(old) or []  # a hand-broken list goes with the old entry
+    done = "converted" if model.route == "convert" else "fetched"
+    gguf = old["gguf"]
+    if gguf.get("sha256") == digest:
+        print(f"{model.name} {done} to the same file as before.")
+        return earlier
+    try:
+        path = weights_path(root, old)
+    except ConfigError:  # a home folder this computer lacks: nothing on disk to keep
+        return earlier
+    if not path.is_file():
+        return earlier
+    if is_search_model(model.name):
+        print(
+            f"{model.name}, the search model, was {done} again. Its earlier file isn't kept: "
+            "no call replays on it."
+        )
+        return []
+    if not (
+        SHA256_RE.match(str(gguf.get("sha256")))
+        and type(gguf.get("size")) is int
+        and file_matches(path, gguf)
+    ):
+        print(
+            f"{gguf['path']} differs from its record in {LOCAL_LOCK.as_posix()}, so it isn't kept."
+        )
+        return earlier
+    shown = gguf["path"]
+    if out is not None and path == out:  # the new file goes here: the old one moves aside
+        path = out.with_name(f"{out.stem}.{gguf['sha256'][:12]}{out.suffix}")
+        os.replace(out, path)
+        shown = path.relative_to(root).as_posix()
+    stat = path.stat()
+    record = {"gguf": {**gguf, "path": shown, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}}
+    record |= {k: old[k] for k in ("llama_cpp", "converter") if isinstance(old.get(k), dict)}
+    print(
+        f"Kept the earlier {model.name} as {shown} ({gb(stat.st_size)} GB). Delete it when you "
+        "no longer need to replay its calls."
+    )
+    return [e for e in earlier if e["gguf"]["sha256"] != gguf["sha256"]] + [record]
 
 
 PROFILES_NOT_CHECKED = (
@@ -787,6 +921,44 @@ def verify(root: Path, name: str) -> tuple[bool, str]:
     return True, f"{said}, and for its {len(files)} weight files in {folder}"
 
 
+def verify_earlier(root: Path, name: str) -> list[tuple[bool, str]]:
+    """`verify` of a model's earlier files: each one on disk hashed against its record, and
+    a new size and time recorded when its bytes match. A line each."""
+    entry = read_lock(root)["models"].get(name)
+    if entry is None:
+        return []
+    lock = model_files(root, name)[1]
+    earlier = earlier_records(entry)
+    if earlier is None:
+        return [(False, f"{name}: {lock}'s entry has a broken earlier list. {fetch_hint(name)}")]
+    lines, changed = [], False
+    for record in earlier:
+        gguf = record["gguf"]
+        try:
+            path = _in_root(root, gguf["path"])
+        except ConfigError as e:
+            lines.append((False, f"{name}: earlier file {gguf['path']}: {e}"))
+            continue
+        if not path.is_file():  # deleted: nothing to hash
+            continue
+        if (digest := sha256_file(path)) != gguf["sha256"]:
+            lines.append(
+                (
+                    False,
+                    f"{name}: earlier file {path.name} sha256 {digest} != {lock} {gguf['sha256']}",
+                )
+            )
+            continue
+        stat = path.stat()
+        if (stat.st_size, stat.st_mtime_ns) != (gguf["size"], gguf["mtime_ns"]):
+            gguf.update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            changed = True
+        lines.append((True, f"{name}: earlier file {path.name} matches its sha256."))
+    if changed:
+        write_lock_entry(root, name, entry)
+    return lines
+
+
 def verify_gguf(root: Path, entry: dict[str, Any], lock: str) -> tuple[bool, str]:
     """`verify` of an entry's GGUF: re-hashed, and a new size and time recorded when its
     bytes match. A llama.cpp start's recheck too, which reads no other file."""
@@ -889,6 +1061,7 @@ def fetch_gguf(root: Path, model: ModelEntry) -> dict[str, Any]:
         model.tokenizer_revision,
         [*TOKENIZER_FILES, "generation_config.json"],
     )
+    earlier = keep_earlier(root, model, digest, None)
     stat = path.stat()
     entry = {
         "name": model.name,
@@ -909,6 +1082,7 @@ def fetch_gguf(root: Path, model: ModelEntry) -> dict[str, Any]:
         "recommended": recommended_settings(
             tokenizer, model.tokenizer_repo, model.tokenizer_revision
         ),
+        **({"earlier": earlier} if earlier else {}),
         "fetched_at": now_utc(),
     }
     write_lock_entry(root, model.name, entry)
@@ -1180,8 +1354,10 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         # waiting in convert.log.
         if _logged(command, log, env={**os.environ, "HF_HUB_OFFLINE": "1"}) != 0:
             raise ConfigError(f"The converter failed; see {out_dir / 'convert.log'}.")
-    os.replace(partial, out)
     print(f"Hashing {out.name} …", flush=True)
+    digest = sha256_file(partial)
+    earlier = keep_earlier(root, model, digest, out)
+    os.replace(partial, out)
     stat = out.stat()
     converter_env = json.loads(read_text(versions))
     packages = converter_env["packages"]
@@ -1200,7 +1376,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             "path": out.relative_to(root).as_posix(),
             "size": stat.st_size,
             "mtime_ns": stat.st_mtime_ns,
-            "sha256": sha256_file(out),
+            "sha256": digest,
             **held,
         },
         "recommended": recommended_settings(source, model.repo, model.revision),
@@ -1217,6 +1393,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             else f"gguf-py at llama.cpp {checkout['commit'][:12]}",
             "packages": packages,
         },
+        **({"earlier": earlier} if earlier else {}),
         "fetched_at": now_utc(),
     }
     write_lock_entry(root, model.name, entry)

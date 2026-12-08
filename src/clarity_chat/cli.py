@@ -1405,6 +1405,13 @@ def cmd_replay(
     finally:
         session.close()
     print(visible_controls(format_replay(record)))
+    if earlier := record.get("earlier_gguf"):
+        print(
+            visible_controls(
+                f"Replayed on {record['model_used']}'s earlier file, {earlier['path']}, the one "
+                "this call was made with."
+            )
+        )
     if record["model_used"] != found[0]["model"]["name"]:  # the call's name is the log's
         print(
             visible_controls(
@@ -1458,7 +1465,7 @@ def cmd_fetch(root: Path, name: str) -> int:
 
 
 def cmd_verify(root: Path, names: list[str]) -> int:
-    from clarity_chat.models import read_lock, verify
+    from clarity_chat.models import read_lock, verify, verify_earlier
 
     names = names or sorted(read_lock(root)["models"])
     ok_all = True
@@ -1467,8 +1474,9 @@ def cmd_verify(root: Path, names: list[str]) -> int:
             ok, message = verify(root, name)
         except ConfigError as e:  # a hand-edited entry fails alone; the next is still checked
             ok, message = False, f"{name}: {e}"
-        ok_all &= ok
-        print(("ok    " if ok else "FAIL  ") + message)
+        for each_ok, each in [(ok, message), *verify_earlier(root, name)]:
+            ok_all &= each_ok
+            print(("ok    " if each_ok else "FAIL  ") + each)
     return 0 if ok_all else 1
 
 

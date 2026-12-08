@@ -2092,9 +2092,9 @@ def test_a_model_whose_conversion_moved_is_listed_and_converted_again(shipped, s
 
 
 def test_the_search_model_converted_again_replaces_its_file(shipped, monkeypatch):
-    from clarity_chat.documents import embedder
+    from clarity_chat import models
 
-    monkeypatch.setattr(embedder, "MODEL", "tiny")
+    monkeypatch.setattr(models, "SEARCH_MODEL", "tiny")
     root, state = shipped
     change_lock(
         root,

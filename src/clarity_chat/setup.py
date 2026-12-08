@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,9 +28,22 @@ from typing import Any
 from clarity_chat import steer
 from clarity_chat.backends.llama_cpp import server_binary
 from clarity_chat.logs import NOT_OWN_CHECKOUT, git_state
+from clarity_chat.models import (
+    LOCK_FILE,
+    _in_root,
+    fetched_size,
+    gb,
+    is_search_model,
+    lock_entry,
+    moved_pin,
+    read_lock_file,
+    source_weights,
+    weight_files,
+)
 from clarity_chat.models import fetch as fetch_model
-from clarity_chat.models import fetched_size, gb, lock_entry, source_weights
 from clarity_chat.profiles import (
+    LOCAL_LOCK,
+    LOCAL_MODELS,
     SAFETENSORS_ROUTE,
     ConfigError,
     ModelEntry,
@@ -38,6 +51,7 @@ from clarity_chat.profiles import (
     check_required_llama_cpp_dir,
     load_models,
     load_server_config,
+    read_toml,
     shell_folder,
 )
 
@@ -171,9 +185,12 @@ class Setup:
         entries = load_models(self.root)
         models = [entries[name] for name in self.models]
         maker = [entries[self.steering]] if self.steering else []
-        to_fetch = [m for m in [*models, *maker] if not self.fetched(m)]
-        missing += [m.name for m in to_fetch]
-        if any(m.route == "convert" for m in to_fetch):  # the converter runs only for these
+        again = self.again(entries)
+        to_fetch = [m for m in [*models, *maker] if m.name in again or not self.fetched(m)]
+        missing += [m.name for m in to_fetch if m.name not in again]
+        own = {m.name for m in [*models, *maker]}
+        others = [entries[name] for name in again if name not in own]
+        if any(m.route == "convert" for m in [*to_fetch, *others]):  # the converter runs for these
             missing.append("converter")
         torch = not steer.torch_installed()
         missing += ["torch"] if torch else []
@@ -181,9 +198,9 @@ class Setup:
             for model in maker:
                 self.refuse_if_too_large(model)
         sizes = {**SIZES, **{m.name: self.weights_size(m.name) for m in maker}}
-        download = sum(sizes[piece][0] for piece in missing)
-        keep = sum(sizes[piece][1] for piece in missing)
-        if missing and keep + SPARE > self.mac.free:  # nothing missing keeps nothing
+        download = sum(sizes[piece][0] for piece in missing) + sum(a[1] for a in again.values())
+        keep = sum(sizes[piece][1] for piece in missing) + sum(a[2] for a in again.values())
+        if (missing or again) and keep + SPARE > self.mac.free:  # nothing missing keeps nothing
             raise ConfigError(
                 f"Setup needs {gb(keep + SPARE)} GB free for what it still has to keep, with "
                 f"5 GB to spare; this disk has {gb(self.mac.free)} GB free."
@@ -193,7 +210,8 @@ class Setup:
             "source again, builds llama-server again, and deletes the old source and build "
             f"({gb(folder_size(self.source))} GB)."
         )
-        if missing and not self.agreed(download, keep, move or None):
+        lines = [*([move] if move else []), *(a[0] for a in again.values())]
+        if (missing or again) and not self.agreed(download, keep, lines):
             self.say("Setup stopped. Nothing was downloaded.")
             return
         if source_done:
@@ -209,6 +227,8 @@ class Setup:
         for model in models:
             self.fetch_or_done(model, to_fetch)
         launcher = self.launcher()
+        for model in others:  # a model you have that this release changed
+            self.fetch(self.root, model, self.config)
         self.install_torch(torch)
         for model in maker:
             if torch:  # checked before the question when torch was there already
@@ -285,6 +305,101 @@ class Setup:
             return fetched_size(self.root, entry)
         except ConfigError:
             return False
+
+    def again(self, entries: dict[str, ModelEntry]) -> dict[str, tuple[str, int, int]]:
+        """Each shipped model you have whose pins or conversion this release changed:
+        its line for the question, and what fetching or converting it again downloads and
+        keeps. A model whose file you deleted, and your own (local/models.toml), are left
+        alone, as is a conversion that gives the same bytes or comes from the same llama.cpp
+        commit and converter requirements."""
+        yours = (
+            set(read_toml(self.root / LOCAL_MODELS))
+            if (self.root / LOCAL_MODELS).is_file()
+            else set()
+        )
+        local = read_lock_file(self.root / LOCAL_LOCK)["models"]
+        shipped = read_lock_file(self.root / LOCK_FILE)["models"]
+        found: dict[str, tuple[str, int, int]] = {}
+        for name, model in entries.items():
+            entry, new = local.get(name), shipped.get(name)
+            if name in yours or not isinstance(entry, dict) or not self.on_disk(entry):
+                continue
+            gguf = entry.get("gguf") or {}
+            key = moved_pin(entry, model)
+            if key is None and model.route == "gguf" and gguf.get("sha256") != model.sha256:
+                key = "sha256"
+            earlier = (
+                " and replaces its earlier file: no call replays on it"
+                if is_search_model(name)
+                else f" and keeps the earlier file ({gb(gguf.get('size', 0))} GB)"
+            )
+            if key is not None:
+                old = gguf.get("sha256") if key == "sha256" else entry.get(key)
+                download, keep = self.again_size(name, new)
+                found[name] = (
+                    f"{name} was fetched at {key.replace('_', ' ')} {short(old)}; this release "
+                    f"pins {short(getattr(model, key))}. Setup fetches it again ({gb(download)} "
+                    f"GB){'' if model.route == SAFETENSORS_ROUTE else earlier}.",
+                    download,
+                    keep,
+                )
+                continue
+            if model.route != "convert" or not isinstance(new, dict):
+                continue
+            if (new.get("gguf") or {}).get("sha256") == gguf.get("sha256"):
+                continue
+            changed = [
+                (what, (old or {}).get(field), (now or {}).get(field))
+                for what, old, now, field in (
+                    ("llama.cpp", entry.get("llama_cpp"), new.get("llama_cpp"), "commit"),
+                    (
+                        "the converter's requirements",
+                        entry.get("converter"),
+                        new.get("converter"),
+                        "requirements_sha256",
+                    ),
+                )
+            ]
+            moved = [(what, old, now) for what, old, now in changed if old != now]
+            if not moved:
+                continue
+            what, old, now = moved[0]
+            size = (new.get("gguf") or {}).get("size", 0)
+            if is_search_model(name):
+                earlier = " and replaces its earlier file: no call replays on it"
+            else:
+                earlier += ", so calls made on it still replay"
+            found[name] = (
+                f"{name} was converted with {what} {short(old)}; this release converts it with "
+                f"{short(now)}. Setup converts it again{earlier}.",
+                0,
+                size,
+            )
+        return found
+
+    def on_disk(self, entry: dict[str, Any]) -> bool:
+        """A fetched model's file is still there: its GGUF at its fetched size, or its
+        official weights' folder, which a fetch checks file by file."""
+        try:
+            if entry.get("route") == SAFETENSORS_ROUTE:
+                return _in_root(self.root, entry["source_dir"]).is_dir()
+            return fetched_size(self.root, entry)
+        except (ConfigError, KeyError, TypeError):
+            return False
+
+    def again_size(self, name: str, new: Any) -> tuple[int, int]:
+        """What fetching a model again at this release's pins downloads and keeps: its
+        weight files and GGUF in the shipped lock, else SIZES."""
+        files = weight_files(new, LOCK_FILE, name) if isinstance(new, dict) else None
+        gguf = (new.get("gguf") or {}).get("size") if isinstance(new, dict) else None
+        if files is not None:
+            download = sum(item["size"] for item in files)
+            return download, download + (gguf or 0)
+        if gguf is not None and new.get("route") == "gguf":  # the download is the GGUF
+            return gguf, gguf
+        if name in SIZES:
+            return SIZES[name]
+        raise ConfigError(f"models.lock doesn't list {name}'s files, so setup can't size it.")
 
     def weights_size(self, name: str) -> tuple[int, int]:
         """Official weights' download, which the Hugging Face cache keeps: the shipped lock's."""
@@ -563,16 +678,16 @@ class Setup:
             f"of {Path(self.named).parent.as_posix()}/, then run setup again."
         )
 
-    def agreed(self, download: int, keep: int, move: str | None = None) -> bool:
+    def agreed(self, download: int, keep: int, lines: Sequence[str] = ()) -> bool:
         """The one question, before anything is downloaded, with what the first model and
         the search model used (docs/design.md, "Setup recommends memory"), on every Mac, and
-        llama.cpp's move when there is one."""
+        a line for llama.cpp's move and for each model fetched or converted again."""
         answer = self.ask(
             f"This Mac has {self.mac.memory // GIB} GB of memory. The first model and the "
             "search model together used about 4.4 GB of GPU memory and about 3.2 GB of other "
             "memory. That was measured on a 32 GB Mac, the only size Clarity has been tested "
             "on.\n"
-            f"{move + chr(10) if move else ''}"
+            f"{''.join(line + chr(10) for line in lines)}"
             f"Setup will download about {gb(download)} GB and keep about {gb(keep)} GB in "
             f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches. Free: "
             f"{gb(self.mac.free)} GB. Continue? [Y/n] "
@@ -636,6 +751,12 @@ class Setup:
             self.delete(self.source)
         self.partial.rename(self.source)
         self.say(f"llama.cpp's source is in {self.named}.")
+
+
+def short(value: Any) -> str:
+    """A commit or sha256 as a sentence gives it, 12 characters; anything else as it is."""
+    text = str(value)
+    return text[:12] if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text) else text
 
 
 def setup_shape(folder: Path, commit: str, env: dict[str, str]) -> bool:

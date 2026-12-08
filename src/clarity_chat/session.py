@@ -75,6 +75,7 @@ from clarity_chat.models import (
     lock_entry,
     no_bf16_weights,
     no_llama_cpp,
+    on_earlier_file,
     read_lock,
     recheck_weights,
     source_weights,
@@ -2575,7 +2576,9 @@ class Session:
                 "local/models.toml."
             )
         model = self.models[name]
-        entry = lock_entry(self.root, model)
+        entry, earlier = lock_entry(self.root, model), None
+        if self.conversation is None and backend_name != "transformers":  # the call's GGUF
+            entry, earlier = on_earlier_file(self.root, entry, call["model"].get("gguf_sha256"))
         if self.conversation is not None and self.model is not None and self.model.name != name:
             raise ConfigError(
                 f"Call {call_id} used {name}, but this conversation uses {self.model.name}. "
@@ -2633,6 +2636,7 @@ class Session:
             "replay_id": new_id("replay"),
             "call_id": call_id,
             "model_used": model.name,  # the models.toml entry it ran on
+            **({"earlier_gguf": {k: earlier[k] for k in ("path", "sha256")}} if earlier else {}),
             "server_id": (now_server or {}).get("server_id"),
             "flags_from": flags_from or "server.toml",
             "n_ctx_from": "the call's log",

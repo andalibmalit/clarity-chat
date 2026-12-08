@@ -145,6 +145,20 @@ def test_the_refresh_script_copies_named_entries_to_the_shipped_lock(fetched_roo
     assert "models.lock: tiny copied from local/models.lock" in capsys.readouterr().out
 
 
+def test_the_refresh_script_leaves_out_the_earlier_files_this_computer_kept(fetched_root):
+    """An earlier file is one this computer kept from an earlier fetch: the shipped lock,
+    which describes the file a fetch gets now, never lists one."""
+    root = fetched_root
+    entry = local_tiny(root)
+    earlier = [{"gguf": {**entry["gguf"], "sha256": "3" * 64}}]
+    write_lock_entry(root, "tiny", {**entry, "earlier": earlier})
+    (root / "models.lock").write_text(
+        json.dumps({"schema_version": 1, "models": {}}), encoding="utf-8"
+    )
+    assert refresh().main(["--root", str(root), "tiny"]) == 0
+    assert shipped(root)["models"]["tiny"] == entry
+
+
 def test_the_refresh_script_refuses_a_name_it_can_t_copy(fetched_root, capsys):
     """Not in local/models.lock (not fetched here), or not a shipped model (yours go in
     local/models.toml and never in the shipped lock): refused, and nothing written."""
