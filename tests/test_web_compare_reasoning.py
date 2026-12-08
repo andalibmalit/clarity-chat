@@ -18,7 +18,7 @@ def compared(client, regen: str = "same") -> tuple[dict, str]:
     (or, with `regen=""`, another seed and the same settings): Compare's result and view."""
     result(client, "say", "Hello")
     if regen:
-        result(client, "set", "temperature 0.9")
+        result(client, "set", "temperature 1.2")  # above the default 1.0: the made order
     result(client, "regen", regen)
     found = result(client, "compare")
     return found, get_view(client, f"compare?call={found['replies'][-1]['call_id']}")

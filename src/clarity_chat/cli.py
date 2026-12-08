@@ -407,22 +407,40 @@ def format_branch_ends(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def compare_order(result: dict[str, Any]) -> list[int]:
+    """Compare's groups in the order they're shown: by value, ascending (so strength 0
+    comes first), when they differ in one setting and every value is a number; otherwise
+    in the order they were made."""
+    groups = result["groups"]
+    values = [
+        next(iter(g["settings"].values())) if len(g["settings"]) == 1 else None for g in groups
+    ]
+    made = list(range(len(groups)))
+    if all(isinstance(v, int | float) and not isinstance(v, bool) for v in values):
+        return sorted(made, key=lambda g: values[g])
+    return made
+
+
 def format_compare(result: dict[str, Any]) -> str:
     """The replies to one message, by group, what's the same in all, and where they part."""
     groups = result["groups"]
+    order = compare_order(result)
+    shown = {g: i for i, g in enumerate(order, 1)}  # a group's number is its place
     n = len(result["replies"])
     lines = [f"{n} repl{'y' if n == 1 else 'ies'} to {short(result['message']['text'], 50)}:"]
     for r in result["replies"]:
         star = "*" if r["current"] else " "
-        group = f", group {r['group'] + 1}" if len(groups) > 1 else ""
+        group = f", group {shown[r['group']]}" if len(groups) > 1 else ""
         labels = ", ".join(as_listed(m["label"]) for m in r["marks"])
+        count = r["output_tokens"]
         lines.append(
-            f" {star} {r['k']}. {r['call_id']}  seed {r['seed']}{group}, stop {r['stop_type']}"
+            f" {star} {r['k']}. {r['call_id']}  seed {r['seed']}{group}, stop {r['stop_type']}, "
+            f"{count} token{'' if count == 1 else 's'}"
             f"{f', marked {labels}' if labels else ''}: {short(r['text'], 50)}"
         )
-    for i, group in enumerate(groups, 1):
+    for i, g in enumerate(order, 1):
         if len(groups) > 1:
-            values = ", ".join(f"{k} {v!r}" for k, v in group["settings"].items())
+            values = ", ".join(f"{k} {v!r}" for k, v in groups[g]["settings"].items())
             lines.append(f"Group {i}: {values}")
     lines.append(
         f"The same in all: {len(result['same'])} settings, "

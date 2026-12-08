@@ -167,14 +167,14 @@ def test_compare_lines_up_matched_seeds_and_marks_where_they_part(chat):
     assert REUSED in fragment
     assert 'class="cmp-grid"' in fragment
     assert "Temperature 0.6" in fragment and "compared against" not in fragment
+    # 0.3 sorts first, so the replies at 0.6, made first, carry the markers.
     assert (
         '<span class="split" aria-hidden="true"></span> marks where a reply first differs '
-        "from the Temperature 0.6 one." in fragment
+        "from the Temperature 0.3 one." in fragment
     )
-    assert "Temperature 0.3" in fragment
     by_call = {r["call_id"]: r for r in compared["replies"]}
     for pair in compared["pairs"]:
-        later = by_call[pair["b"]]
+        later = by_call[pair["a"]]
         if pair["first_different_char"] is None:
             assert "the same text" in fragment
         elif pair["prefix"]:

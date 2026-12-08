@@ -19,6 +19,7 @@ Two headings are Clarity's own, used when they apply:
 ### Changed
 - The pasted install command now moves an existing `~/Clarity` to its release, or refuses and says why, where it used to leave it as it was. When `~/Clarity` already holds Clarity, it skips the 16 GB disk check: setup's own check counts what is still to keep.
 - `clarity setup` leaves a checkout it made movable when Finder has left `.DS_Store` files in it, and refuses one whose `build/` holds a GGUF, which the move would delete.
+- Compare sorts its columns when they differ in one number, heads strength columns "Strength V", and gives each reply's token count.
 
 ### Fixed
 - `clarity setup` could stop at a moved gpt-oss-20b or SmolLM2 conversion, which it couldn't size, and its refusal named no way out. It sizes both now, and the refusal for a model it can't size says to run `clarity fetch NAME`.

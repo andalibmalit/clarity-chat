@@ -54,6 +54,7 @@ from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import (
     FLAG_DETAILS,
     FLAG_WARNINGS,
+    compare_order,
     made_elsewhere,
     memory_line,
     profile_tags,
@@ -1481,13 +1482,16 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
     backend = settings["backend"]
     replies, groups = compared["replies"], compared["groups"]
     differ = [n for n in (groups[0]["settings"] if len(groups) > 1 else {})]
-    names = " and ".join("steering" if n == "steering_scale" else n for n in differ)
+    names = " and ".join("strength" if n == "steering_scale" else n for n in differ)
+    order = compare_order(compared)  # by value when one number differs
     for reply in replies:
         words = [f"seed {reply['seed']}"]
         if len(groups) > 1:
             words += [setting_words(n, v) for n, v in groups[reply["group"]]["settings"].items()]
         reply["head"] = f"reply {reply['k']} of {len(replies)} · " + " · ".join(words)
         reply["stop"] = STOPS.get(reply["stop_type"])
+        count = reply["output_tokens"]
+        reply["count"] = f"{count} token{'' if count == 1 else 's'}"
         reply["no_answer"] = no_answer(reply)
         # The thread's bookmark on each card, named for its reply ("reply K of N"); none
         # while a command changes the chat, or without a call ID (a log another program wrote).
@@ -1500,16 +1504,18 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         )
     rows, columns, sentence = [], [], None
     if compared["pairs"]:
-        pairs = {(p["a"], p["b"]): p for p in compared["pairs"]}
-        for g, group in enumerate(groups):
-            label = " · ".join(setting_words(n, v) for n, v in group["settings"].items())
+        # Either reply of a pair may be the first column's, when the columns are sorted: the
+        # cut holds for both, since their tokens agree before it.
+        pairs = {}
+        for p in compared["pairs"]:
+            pairs[p["a"], p["b"]] = pairs[p["b"], p["a"]] = p
+        for g in order:
+            # A strength column is "Strength 0.0", not "not steered".
+            label = " · ".join(changed_words({n: v}) for n, v in groups[g]["settings"].items())
             ks = [r["k"] for r in replies if r["group"] == g]
             columns.append({"label": label[:1].upper() + label[1:], "ks": numbers(ks)})
         for seed in dict.fromkeys(r["seed"] for r in replies):
-            cells = [
-                [r for r in replies if r["seed"] == seed and r["group"] == g]
-                for g in range(len(groups))
-            ]
+            cells = [[r for r in replies if r["seed"] == seed and r["group"] == g] for g in order]
             for i in range(max(len(c) for c in cells)):
                 row = [c[i] if i < len(c) else None for c in cells]
                 first = row[0]
@@ -1522,15 +1528,16 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
                             cell["parts"] = (cell["text"][:cut], cell["text"][cut:])
                 rows.append({"seed": seed, "cells": row})
         # "differs only in" holds only when every reply had the same prompt.
-        complete = (
-            len(groups) == 2 and all(all(row["cells"]) for row in rows) and compared["same_prompt"]
-        )
-        if complete:
-            first_ks = [r["k"] for r in replies if r["group"] == 0]
-            later_ks = [r["k"] for r in replies if r["group"] == 1]
+        # The first group made is the one whose seeds the others reused, wherever it's shown.
+        if all(all(row["cells"]) for row in rows) and compared["same_prompt"]:
+            made_first = [r for r in replies if r["group"] == 0]
+            later_ks = [r["k"] for r in replies if r["group"] != 0]
+            noun = "seed" if len({r["seed"] for r in made_first}) == 1 else "seeds"
+            whose = "reply" if len(made_first) == 1 else "replies"
             sentence = (
-                f"Replies {numbers(later_ks)} reused the seeds of replies {numbers(first_ks)}, "
-                f"so each row differs only in {names}."
+                f"{'Reply' if len(later_ks) == 1 else 'Replies'} {numbers(later_ks)} reused the "
+                f"{noun} of {whose} {numbers([r['k'] for r in made_first])}, so each row differs "
+                f"only in {names}."
             )
     # Only what tells the replies apart from a default run: not a sampler at its neutral
     # value, an off setting, the sampler list, "not steered" on a profile with no vector, or
