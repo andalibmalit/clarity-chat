@@ -1178,7 +1178,7 @@ class ChatLoop:
             for reply in value["replies"]:  # its status line says the seed
                 self.write(f"{name} {setting_text(value['value'])}: ")
                 self.show_call(reply)
-        if result.get("values") and ("stopped" in result or "cancelled" in result):
+        if "stopped" in result or "cancelled" in result:
             last = result["values"][-1]  # where it stopped
             k = len(result["values"])  # each value listed was announced by its event
             where = f"{name} {setting_text(last['value'])} ({k} of {self.sweep_n})"
@@ -1259,7 +1259,7 @@ class ChatLoop:
                 self.write(
                     "On llama.cpp the model starts again for each new strength and once to "
                     "come back: "
-                    f"{starts} start{'s' if starts != 1 else ''}.\n"
+                    f"{starts} starts.\n"
                 )
             gap = "\n" if event["k"] > 1 else ""
             value = setting_text(event["value"])

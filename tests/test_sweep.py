@@ -319,14 +319,26 @@ def test_settings_counts_no_starts_on_transformers(root, tiny_tokenizer):
 
 
 def test_settings_has_no_sweep_until_the_chat_is_on_a_reply(root, tiny_tokenizer):
-    """Before any message, and after a call that failed, the head isn't a reply: there's
-    nothing to answer again, so no plan, and /settings still answers."""
+    """Before any message, after a call that failed, and while a message's reply is
+    written, the head isn't a reply: there's nothing to answer again, so no plan, and
+    /settings still answers. The page asks /settings on each draw while a reply runs."""
     assert "sweep" in COMMANDS, NO_SWEEP
     c, backend = transformers_chat(root, tiny_tokenizer)
     assert c.run("settings", "", quiet)["sweep"] is None
     backend.fail_with = "made-up failure"
     assert isinstance(raised(lambda: c.run("say", "Hi", quiet)), BackendError)
     assert c.run("settings", "", quiet)["sweep"] is None
+    backend.fail_with = None
+    during: list[Any] = []  # /settings' error, or its sweep, from the first text event
+
+    def emit(event: dict[str, Any]) -> None:
+        if event["event"] == "text" and not during:
+            out: dict[str, Any] = {}
+            during.append(raised(lambda: out.update(c.run("settings", "", quiet))))
+            during.append(out.get("sweep"))
+
+    c.run("say", "Hi again", emit)
+    assert during == [None, None]
 
 
 def test_settings_has_no_sweep_with_no_strength(root, tiny_tokenizer):
@@ -532,25 +544,38 @@ def test_an_ending_whose_start_and_restart_fail_ends_with_that_sentence(llama):
     assert head(c) == start
 
 
-@pytest.mark.parametrize("args", ["steering_scale 2 6", "steering_scale 2"])
-def test_a_resume_after_a_lost_chat_opens_at_its_own_strength(llama, args):
-    """×2 is made; then a start fails (×6, or the ending's ×4), and so does ×2 again. The
-    chat's log takes the strength back with no start, so a resume opens at the profile's
-    ×4, as it was before the sweep, not at ×2."""
+@pytest.mark.parametrize(
+    ("chat", "args", "strength"),
+    [
+        (None, "steering_scale 2 6", {"value": 4.0, "origin": "profile"}),
+        (None, "steering_scale 2", {"value": 4.0, "origin": "profile"}),
+        ("3", "steering_scale 2 6", {"value": 3.0, "origin": "chat"}),
+    ],
+    ids=["a-value-fails", "the-ending-fails", "at-a-chat-value"],
+)
+def test_a_resume_after_a_lost_chat_opens_at_its_own_strength(llama, chat, args, strength):
+    """×2 is made; then a start fails (×6, or the ending's), and so does ×2 again. The
+    chat's log takes the strength back with no start, so a resume opens at the strength
+    the chat had before the sweep, with its origin: the profile's ×4, or a /set ×3."""
     assert "sweep" in COMMANDS, NO_SWEEP
     c, seen = llama
     say(c)
+    if chat is not None:
+        c.run("set", f"steering_scale {chat}", quiet)
     conversation = c.session.conversation
     assert conversation is not None
-    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) >= 2 else "loads")
+    loaded = len(seen["argv"]) + 1  # the sweep's first start loads; each after it fails
+    seen["during_start"] = lambda: seen.update(
+        cvec="fails" if len(seen["argv"]) >= loaded else "loads"
+    )
     assert isinstance(raised(lambda: c.run("sweep", args, quiet)), BackendError)
     assert c.session.conversation is None
     seen.update(cvec="loads", during_start=None)
     c.run("resume", conversation.conversation_id, quiet)
     resumed = c.session.conversation
     assert resumed is not None
-    assert resumed.settings["steering_scale"].to_json() == {"value": 4.0, "origin": "profile"}
-    assert scales(seen)[-1] == 4.0
+    assert resumed.settings["steering_scale"].to_json() == strength
+    assert scales(seen)[-1] == strength["value"]
 
 
 def test_under_json_a_chat_gone_mid_sweep_is_an_error_and_the_session_goes_on(llama):
@@ -595,16 +620,29 @@ def turn_logged(event: dict[str, Any]) -> bool:
 
 
 @pytest.mark.parametrize(
-    ("cancel_on", "values", "replies"),
+    ("cancel_on", "values", "replies", "starts"),
     [
-        (lambda e: e["event"] == "sweep_value" and e["k"] == 2, [2.0, 6.0], [1, 0]),
-        (turn_logged, [2.0], [1]),
+        (lambda e: e["event"] == "sweep_value" and e["k"] == 1, [2.0], [0], [4.0]),
+        (
+            lambda e: e["event"] == "sweep_value" and e["k"] == 2,
+            [2.0, 6.0],
+            [1, 0],
+            [4.0, 2.0, 4.0],
+        ),
+        (turn_logged, [2.0], [1], [4.0, 2.0, 4.0]),
     ],
-    ids=["as-the-second-value-is-said", "as-the-first-value-s-reply-is-logged"],
+    ids=[
+        "as-the-first-value-is-said",
+        "as-the-second-value-is-said",
+        "as-the-first-value-s-reply-is-logged",
+    ],
 )
-def test_a_cancel_between_values_starts_no_strength_it_won_t_use(llama, cancel_on, values, replies):
-    """A cancel after ×2's reply ends the sweep before ×6 starts: the only starts are ×2
-    and the way back to ×4."""
+def test_a_cancel_between_values_starts_no_strength_it_won_t_use(
+    llama, cancel_on, values, replies, starts
+):
+    """A cancel as ×2 is said starts nothing, so nothing needs to go back. A cancel after
+    ×2's reply ends the sweep before ×6 starts: the only starts are ×2 and the way back to
+    ×4. Either way the setting is back, with no way back to offer."""
     assert "sweep" in COMMANDS, NO_SWEEP
     c, seen = llama
     say(c)
@@ -614,7 +652,8 @@ def test_a_cancel_between_values_starts_no_strength_it_won_t_use(llama, cancel_o
             assert c.run("cancel", "", quiet)["cancelled"]
 
     result = sweep(c, "steering_scale 2 6", emit)
-    assert scales(seen) == [4.0, 2.0, 4.0]
+    assert scales(seen) == starts
+    assert "not_back" not in result, result["not_back"]
     assert result["cancelled"] is True
     assert [v["value"] for v in result["values"]] == values
     assert [len(v["replies"]) for v in result["values"]] == replies
