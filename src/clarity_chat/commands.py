@@ -34,6 +34,8 @@ from clarity_chat.documents import (
     shown_score,  # noqa: F401 (the same)
     summaries,
 )
+from clarity_chat.keep import USAGE as KEEP_USAGE
+from clarity_chat.keep import keep, kept
 from clarity_chat.logs import LOG_NAME, list_chats, unreadable
 from clarity_chat.profiles import (
     CALL_ID,
@@ -1432,6 +1434,17 @@ def _settings(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     return {**settings_view(c.session), "sweep": strength_sweep(c.session)}
 
 
+def _keep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """This chat's strength written into its profile file; `check` writes nothing."""
+    if args not in ("steering_scale", "steering_scale check"):
+        raise ConfigError(KEEP_USAGE)
+    session = c.session
+    conversation = session.conversation
+    assert conversation is not None
+    value = session.current_values()["steering_scale"]
+    return keep(session.root, conversation.profile, session.defaults, value, write=" " not in args)
+
+
 def _replay(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     call, rest = target(c, args)
     if rest:
@@ -1591,6 +1604,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "search_method": None,
         "budget": None,
         "min_similarity": None,
+        "keep": None,
     }
     if conversation is None:
         return out
@@ -1622,6 +1636,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         ],
         "resume_differ": conversation.resume_differ,
         "pending": summaries(conversation.pending),
+        "keep": kept(session.root, conversation.profile, session.defaults),  # for Save
     }
 
 
@@ -1816,6 +1831,12 @@ COMMANDS: dict[str, Command] = {
         "strength and 1.5 times it",
         _sweep,
         cancellable=True,
+    ),
+    "keep": Command(
+        "/keep steering_scale [check]",
+        "write this chat's strength into its profile in local/profiles/, after showing the "
+        "line that changes; check: show it, write nothing",
+        _keep,
     ),
     "edit": Command(
         "/edit [TEXT]",

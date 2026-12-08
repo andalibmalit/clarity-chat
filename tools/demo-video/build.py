@@ -280,6 +280,7 @@ COVERAGE: dict[str, str] = {
     "chat: /set": "settings/change",
     "chat: /regen": "replies/regenerate",
     "chat: /sweep": pending("v0.5.2"),
+    "chat: /keep": pending("v0.5.2"),
     "chat: /edit": "thread/edit",
     "chat: /attach": "documents/attach",
     "chat: /detach": "documents/attach",

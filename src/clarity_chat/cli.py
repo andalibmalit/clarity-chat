@@ -68,6 +68,23 @@ HELP_TAIL = """\
 Ctrl-C while the model works cancels the call; any partial reply is kept and logged."""
 
 
+def kept_line(result: dict[str, Any]) -> str:
+    """/keep's result: what the file already says, what it wrote, or the line that would
+    change."""
+    from clarity_chat.keep import number_in
+
+    if "already" in result:
+        return result["already"]
+    before, after, path = result["before"], result["after"], result["path"]
+    if result["wrote"]:
+        return (
+            f"Wrote {path}: steering_scale = {number_in(after)} (it was {number_in(before)}). "
+            f"New chats on {Path(path).stem} start there. Chats already logged keep the "
+            "profile they started with."
+        )
+    return f"{path}, line {result['line']}: {before} becomes {after}."
+
+
 def steered_line(result: dict[str, Any]) -> str:
     """/steer's done line. It says Read for a pairs file that was there before the run."""
     pairs = result["pairs"]
@@ -925,6 +942,8 @@ class ChatLoop:
             name = {"exit": "quit", "q": "quit"}.get(name, name)
             if name == "edit":
                 return self.edit(raw)  # the new message exactly as typed
+            if name == "keep" and raw.strip() == "steering_scale":
+                return self.keep()
             # A message goes as typed, like a plain line, and so does /pairs save's text;
             # other commands parse their args.
             return self.command(name, raw if name in ("say", "pairs") else raw.strip())
@@ -1121,7 +1140,29 @@ class ChatLoop:
             self.write(f"{format_export(result)}\n")
         elif name == "cancel":  # in the terminal, Ctrl-C cancels; between calls, nothing runs
             self.write("Cancelled.\n" if result["cancelled"] else "Nothing to cancel.\n")
+        elif name == "keep":
+            self.write(kept_line(result) + "\n")
         return True
+
+    def keep(self) -> bool:
+        """/keep steering_scale shows the line that changes and asks before it writes."""
+        try:
+            look = self.commands.run("keep", "steering_scale check", lambda e: None)
+        except ConfigError as e:
+            self.write(f"! {e}\n")
+            return True
+        self.write(kept_line(look) + "\n")
+        if "already" in look:
+            return True
+        self.write("Write it? [y/N]\n")
+        try:
+            answer = self.read("")
+        except (KeyboardInterrupt, EOFError):
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            self.write("Nothing was written.\n")
+            return True
+        return self.command("keep", "steering_scale")
 
     def show_sweep(self, result: dict[str, Any]) -> None:
         """Each value's replies, where the sweep stopped, and where the chat is now."""

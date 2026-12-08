@@ -131,6 +131,8 @@ NOT_RULES = {
     "sweep": "a /set and a /regen same at each value, then the setting and the head go "
     "back; tests/test_sweep.py checks the ending after a cancel or a failure, a resume and "
     "a replay of each reply",
+    "keep": "writes one line of the profile file, not the chat; tests/test_keep.py checks "
+    "that the chat and its resume keep the profile they started with",
     "quit": "ends the terminal's loop; the session has nothing to check after it",
 }
 
