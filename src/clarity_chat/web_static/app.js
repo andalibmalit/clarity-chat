@@ -3063,6 +3063,10 @@ document.addEventListener("keydown", (event) => {
   const to = { [keys[0]]: Math.max(at - 1, 0), [keys[1]]: Math.min(at + 1, items.length - 1), Home: 0, End: items.length - 1 }[key];
   items[to].focus();
   if (radios) act(items[to]); // the radio pattern: the arrows choose as they move
+  // A short picker scrolls its screen as one: Home and End go to its ends, so the back
+  // button and the memory note show whole, not only the row.
+  const screen = group.closest("#picker-menu.short .pk-screen");
+  if (screen && (key === "Home" || key === "End")) screen.scrollTop = key === "Home" ? 0 : screen.scrollHeight;
 });
 
 const THREAD = {
