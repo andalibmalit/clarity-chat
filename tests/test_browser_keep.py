@@ -1,7 +1,8 @@
 """Save V to the profile in a real browser, on llama.cpp: after Try strengths and Use 2.0,
 Compare's 2.0 column offers Save. It asks first, with the file's path, the line before and
-after and what the save changes; Cancel and Escape write nothing; Save writes that one line
-and says where at Compare's top; a refusal shows there too, and nothing is written.
+after and what the save changes; Cancel, Escape and a Use in another column close it and
+write nothing; Save writes that one line and says where and what at Compare's top; a refusal
+shows there too, and nothing is written.
 
 The real llama.cpp backend on the fake llama-server, as tests/test_browser_strengths.py runs
 it, on local/profiles/mine.toml: a copy of the profile `steered`, at ×4.0. The words drawn
@@ -89,7 +90,9 @@ def test_save_writes_the_line_and_says_where_at_compare_s_top(steered_chat, root
     page.click("#keep-save")
     until(page, lambda: page.locator("#compare .status").count(), what="the saved line")
     settled(page)
-    assert page.text_content("#compare .status") == "Saved to local/profiles/mine.toml."
+    assert page.text_content("#compare .status") == (
+        "Saved to local/profiles/mine.toml: steering_scale = 2.0."
+    )
     assert path.read_text(encoding="utf-8") == before.replace(
         "steering_scale = 4.0", "steering_scale = 2.0"
     )
@@ -136,7 +139,9 @@ def test_at_390_px_save_is_in_the_card_and_asks_first(steered_chat, root, page):
     asks(page, save)
     assert page.is_visible("#keep-save") and page.is_visible("#keep-cancel")
     page.click("#keep-save")
-    page.wait_for_selector("#compare .status:has-text('Saved to local/profiles/mine.toml.')")
+    page.wait_for_selector(
+        "#compare .status:has-text('Saved to local/profiles/mine.toml: steering_scale = 2.0.')"
+    )
     assert "steering_scale = 2.0" in path.read_text(encoding="utf-8")
 
 
@@ -161,3 +166,30 @@ def test_save_waits_while_use_starts_the_model(steered_chat, root, page):  # noq
         gate.set()
     page.wait_for_selector("#compare .colh:has-text('This chat uses strength 6.0')")
     settled(page)
+
+
+def test_use_in_another_column_closes_the_confirm(steered_chat, root, page):  # noqa: F811
+    """The confirm shows 2.0; Use 6.0 moves the chat while the model starts again, so the
+    confirm's Save would write 6.0. Any Compare command closes it, and nothing is written."""
+    redirect, seen = steered_chat
+    path = mine(root)
+    before = path.read_bytes()
+    compare_at_2(page, redirect)
+    asks(page)
+    gate = threading.Event()
+    seen["during_start"] = lambda: gate.wait(30)  # the start at 6.0 waits
+    try:
+        page.click("#compare .colh [data-action=use-strength]:has-text('Use 6.0')")
+        until(
+            page,
+            lambda: page.text_content("#cmp-seeds .sl") == "Starting the model at strength 6.0…",
+            what="the start in the seed line",
+        )
+        assert page.is_hidden(CONFIRM), "the confirm stayed open while Use ran"
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 6.0')")
+    settled(page)
+    assert page.is_hidden(CONFIRM)
+    assert path.read_bytes() == before

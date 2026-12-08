@@ -190,6 +190,11 @@ def test_two_seeds_are_made_again_at_each_value(root, tiny_tokenizer):
         ("temperature abc", "/sweep: temperature must be a number >= 0, got 'abc'."),
         ("temperature 0.9 -1", "/sweep: temperature must be a number >= 0, got -1."),
         ("temperature 0.5 0.50", "temperature 0.50 is given twice. Give each value once."),
+        ("temperature 0.0 -0.0", "temperature -0.0 is given twice. Give each value once."),
+        (
+            "samplers top_k,temperature top_k,temperature",
+            "samplers top_k,temperature is given twice. Give each value once.",
+        ),
         ("seed 1 2", "/regen N"),
         ("ctx_size 512 1024", "ctx_size"),
         ("label_set made-up", "label_set"),

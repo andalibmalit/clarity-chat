@@ -490,6 +490,26 @@ def test_on_llama_cpp_use_says_the_model_starts(steered_web, monkeypatch):
     ]
 
 
+def test_on_llama_cpp_the_seed_line_says_add_a_seed_s_starts(steered_web, monkeypatch):
+    """Add a seed's /regen is at the chat's strength, 4.0; its sweep starts the model at each
+    other column's, 0.0, 2.0 and 6.0, and once to come back: 4 starts. On Transformers
+    nothing starts, and the line is the count alone."""
+    swept(steered_web)
+    real = web.result_of
+
+    async def on_llama_cpp(worker, name, args=""):
+        out = await real(worker, name, args)
+        return {**out, "backend": "llama.cpp"} if name == "settings" else out
+
+    monkeypatch.setattr(web, "result_of", on_llama_cpp)
+    fragment = compare(steered_web)
+    assert (
+        '<span class="sl" role="status">1 seed: one sample at each strength. On llama.cpp, Add '
+        "a seed starts the model again for each other strength and once to come back: 4 "
+        "starts.</span>"
+    ) in fragment
+
+
 def test_while_a_sweep_runs_views_wait_until_the_strengths_are_tried():
     """The same words for Try strengths, Add a seed and a /sweep typed in the terminal: the
     running args can't tell the last two apart."""
