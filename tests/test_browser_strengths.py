@@ -795,7 +795,8 @@ def test_replies_after_try_strengths_say_which_is_being_written(steered_chat, pa
             lambda: page.text_content("#writing-status") == "Writing reply 2 of 3",
             what="Writing reply 2 of 3",
         )
-        assert page.is_visible("#writing-box")
+        # Shown, but empty until the held reply's first token, so not "visible" to Playwright.
+        assert page.get_attribute("#writing-box", "hidden") is None
         assert page.text_content("#stop-label") == "Stop the rest"
     finally:
         gate.set()
