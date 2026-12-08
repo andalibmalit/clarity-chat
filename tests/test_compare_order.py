@@ -247,3 +247,44 @@ def test_each_reply_gives_its_output_token_count(chat):
             foot = f"reply {reply['k']} of {n} · {count} tokens" if numbered else f"{count} tokens"
             assert f"<span>{foot}" in card(fragment, reply["call_id"])
             assert f", {count} tokens" in lines[reply["k"]]
+
+
+def test_the_sentence_names_the_reply_that_used_each_seed_first(chat):
+    """Seeds 42, 43, 43, 42 at 0.6, 0.9, 0.6, 0.9: reply 3 reused reply 2's seed, not reply
+    1's, so the sentence names replies 1 and 2 as the ones whose seeds were reused."""
+    client, session = chat
+    session.backend.replies = [" Two.", " Three.", " Four."]
+    result(client, "set", "temperature 0.9")
+    result(client, "regen")
+    result(client, "set", "temperature 0.6")
+    result(client, "regen", "same")
+    result(client, "sweep", "temperature 0.9")
+    compared = result(client, "compare")
+    assert [(r["seed"], r["k"]) for r in compared["replies"]] == [
+        (42, 1),
+        (43, 2),
+        (43, 3),
+        (42, 4),
+    ]
+    assert lead(page(client, compared)) == (
+        "Replies 3, 4 reused the seeds of replies 1, 2, so each row differs only in temperature."
+    )
+
+
+def test_a_reply_whose_record_has_no_output_ids_can_t_be_counted(chat):
+    """Two seeds at one temperature: no pair reads the output IDs, so only the count does.
+    It says the record can't be read, as a pair does, rather than "0 tokens"."""
+    client, session = chat
+    session.backend.replies = [" Two."]
+    second = result(client, "regen")["replies"][0]["call"]["call_id"]
+    conversation = session.conversation
+    assert conversation is not None
+    conversation.calls[second].pop("output_ids")
+    refused = (
+        "Can't read this chat's records (KeyError: 'output_ids'). A log another program "
+        "wrote or edited can cause this; if not, it's a bug in Clarity."
+    )
+    answer = command(client, "compare").json()
+    assert answer.get("error") == f"/compare: {refused}", answer
+    shown = client.get(f"/view/compare?call={second}", headers={**AUTH, **SAME})
+    assert (shown.status_code, shown.text) == (503, refused)

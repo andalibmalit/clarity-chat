@@ -12,13 +12,17 @@ tests/test_hf.py).
 
 from __future__ import annotations
 
+import io
+import json
 import shutil
 from typing import Any
 
 import pytest
 
+from clarity_chat.backends import BackendError
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import COMMANDS, Commands
+from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from tests.fake_llama import fake_llama, startup
@@ -39,6 +43,7 @@ from tests.test_steering_llama_cpp import model_like
 NO_SWEEP = "no /sweep command"
 RESULT = {"name", "values", "from_reply", "setting"}
 STOPPED = RESULT | {"stopped", "server_stopped"}
+CANCELLED = RESULT | {"cancelled"}
 
 
 def transformers_chat(root, tiny_tokenizer, scale: str | None = "4.0"):
@@ -127,9 +132,16 @@ def test_a_strength_sweep_makes_a_reply_at_each_default_and_comes_back(root, tin
     assert len(conversation.replies_to(message)) == 4
     announced = [e for e in events if e["event"] == "sweep_value"]
     assert announced == [
-        {"event": "sweep_value", "name": "steering_scale", "value": v, "k": k, "n": 3}
+        {
+            "event": "sweep_value",
+            "name": "steering_scale",
+            "value": v,
+            "k": k,
+            "n": 3,
+            "from_reply": start,
+        }
         for k, v in enumerate([0.0, 2.0, 6.0], 1)
-    ], "each value is announced with its place, and Transformers starts nothing"
+    ], "each value is announced with its place and the reply it started from"
     order = [e["event"] for e in events if e["event"] in ("sweep_value", "reply_start")]
     assert order == ["sweep_value", "reply_start"] * 3
     assert statuses(events) == []
@@ -273,6 +285,85 @@ def test_every_value_already_made_is_said_and_makes_nothing(root, tiny_tokenizer
     assert (len(backend.calls), log_bytes(c), head(c)) == (calls, logged, start)
 
 
+def test_settings_says_what_a_strength_sweep_would_make(llama):
+    """At ×4 with one reply at seed 42: the defaults, the seeds each would make (none at the
+    chat's own ×4) and the starts on llama.cpp. After the sweep, nothing is left to make."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, _ = llama
+    say(c)
+    plan = c.run("settings", "", quiet).get("sweep")
+    assert plan == {
+        "name": "steering_scale",
+        "values": [
+            {"value": 0.0, "seeds": [42]},
+            {"value": 2.0, "seeds": [42]},
+            {"value": 4.0, "seeds": []},
+            {"value": 6.0, "seeds": [42]},
+        ],
+        "starts": 4,
+    }
+    result = sweep(c, "steering_scale")
+    assert [(v["value"], v["seeds"]) for v in result["values"]] == [
+        (v["value"], v["seeds"]) for v in plan["values"] if v["seeds"]
+    ]
+    after = c.run("settings", "", quiet)["sweep"]
+    assert [v["seeds"] for v in after["values"]] == [[], [], [], []]
+    assert after["starts"] == 0
+
+
+def test_settings_has_no_sweep_with_no_strength_and_no_starts_on_transformers(root, tiny_tokenizer):
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, _ = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    assert c.run("settings", "", quiet).get("sweep", {}).get("starts") == 0
+    c, _ = transformers_chat(root, tiny_tokenizer, scale="0")
+    say(c)
+    settings = c.run("settings", "", quiet)
+    assert "sweep" in settings and settings["sweep"] is None
+
+
+def test_a_reply_without_a_seed_has_none_to_start_from(root, tiny_tokenizer):
+    """A log whose reply lost its call record (as an edited log can): resumed, the reply
+    has no seed, so the sweep is refused before it makes anything."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    call = say(c)
+    conversation = c.session.conversation
+    assert conversation is not None
+    path = conversation.log.path
+    lines = path.read_bytes().splitlines(keepends=True)
+    kept = [x for x in lines if not (b'"type": "call"' in x and call["call_id"].encode() in x)]
+    assert len(kept) == len(lines) - 1
+    path.write_bytes(b"".join(kept))
+    c.run("resume", conversation.conversation_id, quiet)
+    calls = len(backend.calls)
+    refused = raised(lambda: c.run("sweep", "temperature 0.9", quiet))
+    assert str(refused) == "No reply to this message has a seed to start from."
+    assert len(backend.calls) == calls
+
+
+def test_a_default_strength_out_of_range_is_refused_before_anything_is_made(root, tiny_tokenizer):
+    """At ×3e38, 1.5 times is 4.5e38, past float32: refused first, as a typed value is."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer, scale="3e38")
+    say(c)
+    calls = len(backend.calls)
+    refused = raised(lambda: c.run("sweep", "steering_scale", quiet))
+    assert refused is not None and "4.5e+38" in str(refused), repr(refused)
+    assert str(refused).startswith("/sweep: steering_scale must be"), str(refused)
+    assert len(backend.calls) == calls
+
+
+def test_the_chat_s_own_strength_is_swept_exactly(root, tiny_tokenizer):
+    """At ×1.23456789 the chat's own value is the reply it starts from, so no reply is made
+    at a rounded 1.23457."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, _ = transformers_chat(root, tiny_tokenizer, scale="1.23456789")
+    say(c)
+    result = sweep(c, "steering_scale")
+    assert [v["value"] for v in result["values"]] == [0.0, 0.617284, 1.85185]
+
+
 # --- stopping part way: the same ending -----------------------------------------------------
 
 
@@ -294,10 +385,9 @@ def test_a_cancel_stops_the_rest_and_the_chat_comes_back(
 
     backend.on_call = during
     result = sweep(c, "temperature 0.9 0.3 0.1")
-    assert set(result) == STOPPED
-    assert result["stopped"] == "Cancelled at temperature 0.3 (2 of 3)."
-    assert result["server_stopped"] is False
-    assert [v["value"] for v in result["values"]] == [0.9, 0.3]
+    assert set(result) == CANCELLED, "a cancel is said as one, not as a stop"
+    assert result["cancelled"] is True
+    assert [v["value"] for v in result["values"]] == [0.9, 0.3], "the last is where it stopped"
     assert len(result["values"][1]["replies"]) == partial
     assert len(backend.calls) == 3
     assert result["setting"] == {"value": 0.6, "origin": "profile"}
@@ -312,7 +402,7 @@ def test_a_reply_that_fails_part_way_stops_the_rest_and_the_chat_comes_back(root
     backend.on_call = lambda: setattr(backend, "fail_with", "made-up failure")
     result = sweep(c, "temperature 0.9 0.3 0.1")
     assert set(result) == STOPPED
-    assert result["stopped"] == "At temperature 0.3 (2 of 3): made-up failure"
+    assert result["stopped"] == "made-up failure", "the failure's own sentence; values says where"
     assert result["server_stopped"] is False
     assert [len(v["replies"]) for v in result["values"]] == [1, 0]
     assert result["setting"] == {"value": 0.6, "origin": "profile"}
@@ -331,7 +421,7 @@ def test_a_strength_that_cant_start_stops_the_sweep_and_the_chat_comes_back(llam
     result = sweep(c, "steering_scale 2 6", events.append)
     assert scales(seen) == [4.0, 2.0, 6.0, 2.0, 4.0]
     assert set(result) == STOPPED
-    assert result["stopped"].startswith("At steering_scale 6.0 (2 of 2): "), result["stopped"]
+    assert not result["stopped"].startswith("At "), result["stopped"]
     assert [len(v["replies"]) for v in result["values"]] == [1, 0]
     assert result["setting"] == {"value": 4.0, "origin": "profile"}
     assert head(c) == start
@@ -356,6 +446,89 @@ def test_when_the_ending_cant_start_the_chat_says_where_it_is_and_the_way_back(l
     conversation = c.session.conversation
     assert conversation is not None
     assert conversation.chat_settings["steering_scale"] == 2.0
+
+
+def test_when_the_ending_cant_start_a_chat_value_is_the_way_back(llama):
+    """At a chat value of ×3, the ending's ×3 can't start and ×2 starts again: not_back is
+    the chat's 3.0, and the terminal gives it in the way back."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    loop, output = terminal(c)
+    loop.handle("Hi")
+    loop.handle("/set steering_scale 3")
+    output.clear()
+    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) == 3 else "loads")
+    events: list[dict] = []
+    result = sweep(c, "steering_scale 2", events.append)
+    assert scales(seen) == [4.0, 3.0, 2.0, 3.0, 2.0]
+    assert result["not_back"]["value"] == 3.0
+    assert result["not_back"]["origin"] == "chat"
+    loop.show_sweep(result)
+    assert (
+        "".join(output)
+        .rstrip()
+        .endswith("This chat is at strength 2.0 now. To go back: /set steering_scale 3.0")
+    ), "".join(output)
+
+
+# --- a start that fails, and the restart after it too: the chat is gone ----------------------
+
+
+def test_a_value_whose_start_and_restart_fail_ends_with_the_restart_s_sentence(llama):
+    """×2 is made; ×6 can't start, nor can ×2 again, so the session has no chat. The sweep
+    ends with that sentence, as /set does, not an internal error. The chat's log took the
+    head's move back, so a resume opens on the reply it started from."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    say(c)
+    start = head(c)
+    conversation = c.session.conversation
+    assert conversation is not None
+    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) >= 2 else "loads")
+    events: list[dict] = []
+    e = raised(lambda: c.run("sweep", "steering_scale 2 6", events.append))
+    assert scales(seen) == [4.0, 2.0, 6.0, 2.0]
+    assert isinstance(e, BackendError), f"not the restart's failure: {e!r}"
+    assert "Restarting tiny for the current conversation failed too" in str(e), str(e)
+    assert c.session.conversation is None
+    seen.update(cvec="loads", during_start=None)
+    c.run("resume", conversation.conversation_id, quiet)
+    assert head(c) == start
+
+
+def test_an_ending_whose_start_and_restart_fail_ends_with_that_sentence(llama):
+    """×2 is made; the ending's ×4 can't start, nor can ×2 again: the restart's sentence,
+    not a way back to a chat that's gone."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    say(c)
+    start = head(c)
+    conversation = c.session.conversation
+    assert conversation is not None
+    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) >= 2 else "loads")
+    out: dict[str, Any] = {}
+    e = raised(lambda: out.update(c.run("sweep", "steering_scale 2", quiet)))
+    assert scales(seen) == [4.0, 2.0, 4.0, 2.0]
+    assert "not_back" not in out, "a way back offered to a chat that's gone"
+    assert isinstance(e, BackendError), f"not the restart's failure: {e!r}"
+    assert "Restarting tiny for the current conversation failed too" in str(e), str(e)
+    seen.update(cvec="loads", during_start=None)
+    c.run("resume", conversation.conversation_id, quiet)
+    assert head(c) == start
+
+
+def test_under_json_a_chat_gone_mid_sweep_is_an_error_and_the_session_goes_on(llama):
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, seen = llama
+    say(c)
+    seen["during_start"] = lambda: seen.update(cvec="fails" if len(seen["argv"]) >= 2 else "loads")
+    stdout = io.StringIO()
+    chat = JsonChat(c.session, io.BytesIO(), stdout)
+    chat.commands = c
+    goes_on = chat.execute({"command": "sweep", "args": "steering_scale 2 6", "id": 1})
+    (error,) = [e for e in map(json.loads, stdout.getvalue().splitlines()) if e["event"] == "error"]
+    assert (error["type"], goes_on) == ("BackendError", True), error
+    assert "failed too" in error["message"]
 
 
 # --- llama.cpp: a start for each strength ---------------------------------------------------
@@ -498,6 +671,7 @@ def test_state_during_a_sweep_says_its_place_and_a_reply_is_running(root, tiny_t
     assert "sweep" in COMMANDS, NO_SWEEP
     c, backend = transformers_chat(root, tiny_tokenizer)
     say(c)
+    start = head(c)
     seen: list[Any] = []
 
     def during() -> None:
@@ -508,9 +682,9 @@ def test_state_during_a_sweep_says_its_place_and_a_reply_is_running(root, tiny_t
     sweep(c, "temperature 0.9 0.3")
     places = [running.get("sweep") for running, _ in seen]
     assert places == [
-        {"name": "temperature", "value": 0.9, "k": 1, "n": 2},
-        {"name": "temperature", "value": 0.3, "k": 2, "n": 2},
-    ]
+        {"name": "temperature", "value": 0.9, "k": 1, "n": 2, "from_reply": start},
+        {"name": "temperature", "value": 0.3, "k": 2, "n": 2, "from_reply": start},
+    ], "a reload keeps the thread on the reply the sweep started from"
     assert all(running["command"] == "sweep" for running, _ in seen)
     assert all(writing for _, writing in seen)
     assert c.run("state", "", quiet)["running"] is None
@@ -589,6 +763,24 @@ def test_the_terminal_says_where_a_sweep_stopped(root, tiny_tokenizer):
     assert text.rstrip().endswith("/compare shows the replies side by side."), text
 
 
+def test_the_terminal_says_where_a_sweep_was_cancelled(root, tiny_tokenizer):
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    loop, output = terminal(c)
+    loop.handle("Hi")
+
+    def during() -> None:
+        if len(backend.calls) == 3:
+            assert c.run("cancel", "", quiet)["cancelled"]
+
+    backend.on_call = during
+    output.clear()
+    loop.handle("/sweep temperature 0.9 0.3 0.1")
+    text = "".join(output)
+    assert "Cancelled at temperature 0.3 (2 of 3).\n" in text, text
+    assert "! Stopped." not in text, "a cancel you asked for isn't a stop"
+
+
 def test_a_backend_error_in_a_sweep_is_a_stop_not_a_raise(root, tiny_tokenizer):
     """A failure the first reply of the first value meets is a stop too: the chat comes
     back, and the result says where."""
@@ -598,6 +790,6 @@ def test_a_backend_error_in_a_sweep_is_a_stop_not_a_raise(root, tiny_tokenizer):
     start = head(c)
     backend.fail_with = "made-up failure"
     result = sweep(c, "temperature 0.9")
-    assert result["stopped"] == "At temperature 0.9 (1 of 1): made-up failure"
+    assert result["stopped"] == "made-up failure"
     assert result["values"][0]["replies"] == []
     assert head(c) == start
