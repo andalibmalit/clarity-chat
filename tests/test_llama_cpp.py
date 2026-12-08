@@ -907,3 +907,22 @@ def test_the_start_refuses_a_llama_cpp_folder_whose_git_can_t_be_read_inside_a_r
     assert repo_around[:12] not in str(refused.value)
     assert "not a git checkout of its own" in str(refused.value)
     assert server.proc is None
+
+
+def test_a_start_at_another_commit_says_to_run_clarity_setup(root, monkeypatch):
+    """llama.cpp's checkout isn't at the pin, as after a move to a new release whose
+    setup wasn't run: the refusal names `clarity setup`, which fetches and builds the pin."""
+    from clarity_chat.backends import llama_cpp
+    from clarity_chat.profiles import ConfigError, load_server_config
+
+    config = load_server_config(root)
+    monkeypatch.setattr(llama_cpp, "llama_config_files", lambda: [])
+    monkeypatch.setattr(llama_cpp, "git_state", lambda d: {"commit": "0" * 40})
+    server = llama_cpp.LlamaServer(config, root / "model.gguf", root / "logs")
+    with pytest.raises(ConfigError) as refused:
+        server.start()
+    assert str(refused.value) == (
+        f"{config.llama_cpp_dir} is at {'0' * 40}, but server.toml pins "
+        f"{config.llama_cpp_commit}. Run clarity setup to fetch and build that commit."
+    )
+    assert server.proc is None

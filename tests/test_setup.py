@@ -2164,3 +2164,177 @@ def test_setup_s_own_model_whose_conversion_moved_is_converted_again(shipped):
     says, fetch = again(root, state, models=("tiny", "tiny2"))
     assert len(says.asked) == 1 and "\ntiny was converted with llama.cpp" in says.asked[0]
     assert fetch.names == ["tiny"] and "tiny2: already done." in says.lines
+
+
+# --- the question's sums for what moves, and a disk without room for the earlier files
+
+TINY4 = (
+    TINY3.replace("[tiny3]", "[tiny4]")
+    .replace("tiny3", "tiny4")
+    .replace('"safetensors"', '"convert"')
+)
+MOVED_CONVERSION = {"llama_cpp": {"commit": "e" * 40, "dirty": False}}
+
+
+def converted_again(root: Path, name: str = "tiny", size: int = 4 * 10**9) -> None:
+    """`name`'s conversion moved: the shipped lock's GGUF, of `size`, is from another
+    llama.cpp commit."""
+    change_lock(
+        root, name, False, gguf=gguf_of(root, name, sha256="1" * 64, size=size), **MOVED_CONVERSION
+    )
+
+
+def tiny_line(how: str) -> str:
+    """tiny's line in the question, `pins` moved or `converted` again."""
+    if how == "pins":
+        return (
+            "tiny was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
+            "fetches it again (3.0 GB) and keeps the earlier file (0.0 GB)."
+        )
+    return (
+        "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
+        "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (0.0 GB), so calls "
+        "made on it still replay."
+    )
+
+
+TINY2_LINE = (
+    "tiny2 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
+    "fetches it again (2.0 GB) and keeps the earlier file (0.0 GB)."
+)
+TINY3_LINE = (
+    "tiny3 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
+    "fetches it again (1.0 GB)."
+)
+
+
+def test_the_question_counts_a_moved_pin_with_the_converter(shipped):
+    """tiny's weights (3 GB) and GGUF (4 GB), and the converter's environment."""
+    root, state = shipped
+    change_lock(root, "tiny", True, revision=OLD_REVISION)
+    says, _ = again(root, state)
+    download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=tiny_line("pins"))]
+
+
+def test_the_question_counts_a_conversion_with_the_converter(shipped):
+    """Nothing downloaded for tiny itself; its new GGUF (4 GB) and the converter kept."""
+    root, state = shipped
+    converted_again(root)
+    says, _ = again(root, state)
+    download, keep = SIZES["converter"][0], 4 * 10**9 + SIZES["converter"][1]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=tiny_line("converted"))]
+
+
+def test_the_question_counts_each_model_whose_pins_moved(shipped):
+    root, state = shipped
+    for name in ("tiny", "tiny2", "tiny3"):
+        change_lock(root, name, True, revision=OLD_REVISION)
+    says, fetch = again(root, state)
+    download = (3 + 2 + 1) * 10**9 + SIZES["converter"][0]
+    keep = (7 + 2 + 1) * 10**9 + SIZES["converter"][1]
+    lines = "\n".join([tiny_line("pins"), TINY2_LINE, TINY3_LINE])
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=lines)]
+    assert fetch.names == ["tiny", "tiny2", "tiny3"]
+
+
+def test_the_question_counts_llama_cpp_s_move_and_every_model_together(shipped, monkeypatch):
+    root, state = shipped
+    shaped(monkeypatch)
+    (source(root) / "build" / "clarity-build.log").write_text("made up", encoding="utf-8")
+    converted_again(root)
+    for name in ("tiny2", "tiny3"):
+        change_lock(root, name, True, revision=OLD_REVISION)
+    says = Says(answers=["n"])
+    assert refusal(made(root, says=says, state=move_states(root)).go) is None
+    move = (
+        f"llama.cpp moves from 0123456789ab to {pin(root)[:12]}: setup fetches its source "
+        "again, builds llama-server again, and deletes the old source and build (0.0 GB)."
+    )
+    lines = "\n".join([move, tiny_line("converted"), TINY2_LINE, TINY3_LINE])
+    pieces = missing_bytes("source", "build", "converter")
+    download, keep = pieces[0] + 3 * 10**9, pieces[1] + (4 + 2 + 1) * 10**9
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=lines)]
+    assert says.lines[-1] == "Setup stopped. Nothing was downloaded."
+
+
+def with_tiny4(root: Path) -> None:
+    """A second convert-route model, tiny4, fetched as this release ships it."""
+    from tests.conftest import fake_fetch
+
+    with (root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(TINY4)
+    fake_fetch(root, "tiny4")
+    change_lock(root, "tiny4", False)
+
+
+def on_a_disk(root: Path, state: Any, free: int) -> tuple[Says, FakeFetch, str | None]:
+    says, fetch = Says(), FakeFetch()
+    mac = Mac("Darwin", "arm64", 32 * GIB, free)
+    refused = refusal(made(root, mac, says=says, state=state, fetch=fetch).go)
+    return says, fetch, refused
+
+
+def test_without_room_for_its_earlier_file_a_conversion_is_left(shipped):
+    """tiny's new GGUF (4 GB) and the converter don't fit beside the 5 GB to spare;
+    without them nothing is left to keep, so setup asks nothing and goes on."""
+    root, state = shipped
+    converted_again(root)
+    says, fetch, refused = on_a_disk(root, state, free=6 * 10**9)
+    assert refused is None and says.asked == [] and fetch.names == []
+    assert says.lines[0] == (
+        "There isn't room to keep the earlier file of tiny (4.0 GB), so setup leaves it as it "
+        "is. To convert it later, run: clarity fetch tiny. Or delete a model you don't use, "
+        "then run setup again."
+    )
+    assert says.lines[-1].startswith("Setup is done.")
+
+
+def test_without_room_two_conversions_are_left_and_named_each_with_its_line(shipped):
+    root, state = shipped
+    with_tiny4(root)
+    converted_again(root)
+    converted_again(root, "tiny4", size=5 * 10**9)
+    says, fetch, refused = on_a_disk(root, state, free=6 * 10**9)
+    assert refused is None and says.asked == [] and fetch.names == []
+    assert says.lines[0] == (
+        "There isn't room to keep the earlier files of tiny (4.0 GB) and tiny4 (5.0 GB), so "
+        "setup leaves them as they are. To convert them later, run: clarity fetch tiny, then "
+        "clarity fetch tiny4. Or delete a model you don't use, then run setup again."
+    )
+
+
+def test_without_room_only_as_many_conversions_as_needed_are_left(shipped):
+    """Leaving tiny4 (5 GB) makes room for tiny (4 GB): the larger is left first."""
+    root, state = shipped
+    with_tiny4(root)
+    converted_again(root)
+    converted_again(root, "tiny4", size=5 * 10**9)
+    says, fetch, refused = on_a_disk(root, state, free=11 * 10**9)
+    assert refused is None and fetch.names == ["tiny"]
+    assert says.lines[0].startswith("There isn't room to keep the earlier file of tiny4 (5.0 GB)")
+    assert len(says.asked) == 1 and f"\n{tiny_line('converted')}\n" in says.asked[0]
+    assert "tiny4" not in says.asked[0]
+
+
+def test_a_model_whose_pins_moved_is_fetched_while_a_conversion_is_left(shipped):
+    root, state = shipped
+    converted_again(root)
+    change_lock(root, "tiny2", True, revision=OLD_REVISION)
+    says, fetch, refused = on_a_disk(root, state, free=7_100_000_000)
+    assert refused is None and fetch.names == ["tiny2"]
+    assert says.lines[0].startswith("There isn't room to keep the earlier file of tiny (4.0 GB)")
+    assert len(says.asked) == 1 and f"\n{TINY2_LINE}\n" in says.asked[0]
+    assert "Setup will download about 2.0 GB and keep about 2.0 GB" in says.asked[0]
+
+
+def test_a_model_whose_pins_moved_is_never_left(shipped):
+    """It wouldn't start at its old pins, so a disk without room for it refuses setup."""
+    root, state = shipped
+    change_lock(root, "tiny", True, revision=OLD_REVISION)
+    says, fetch, refused = on_a_disk(root, state, free=6 * 10**9)
+    assert refused == (
+        "Setup needs 13.2 GB free for what it still has to keep, with 5 GB to spare; this disk "
+        "has 6.0 GB free."
+    )
+    assert says.lines == [] and says.asked == [] and fetch.names == []
