@@ -689,6 +689,16 @@ function showScreen(menu, id) {
   const list = $(id).querySelector(".pk-list");
   list.style.minHeight = ""; // measured without the last minimum
   list.style.minHeight = `${Math.min(list.scrollHeight, PICKER_LIST_MIN)}px`;
+  fitShort(menu);
+}
+
+function fitShort(menu) {
+  // When even the list's least height doesn't fit beside the title and the memory note, the
+  // note follows the last row and the screen scrolls the three as one, so the note doesn't
+  // hold its place and cut the rows to a sliver.
+  menu.classList.remove("short");
+  const screen = menu.querySelector(".pk-screen:not([hidden])");
+  if (screen && screen.scrollHeight > screen.clientHeight + 1) menu.classList.add("short");
 }
 
 function openScreen(menu, id) {
@@ -808,6 +818,7 @@ function fitAbove(menu) {
   if (!menu.matches(".pickmenu, .searchmenu")) return;
   const room = menu.offsetParent.getBoundingClientRect().top - 8;
   menu.style.maxHeight = `${Math.max(room, 0)}px`;
+  if (menu.id === "picker-menu") fitShort(menu);
 }
 window.addEventListener("resize", () => openMenu && fitAbove(openMenu.menu));
 

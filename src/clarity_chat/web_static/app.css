@@ -89,6 +89,7 @@ ol.thread:empty { display: none; }
 .note3 { font-size: 12.5px; color: var(--muted); padding: 8px 10px 2px; }
 .pk-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .pk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+#picker-menu.short .pk-list { flex: none; overflow-y: visible; }
 .pk-grp { display: flex; flex-direction: column; gap: 1px; }
 /* Its rows while it reads them again: said, and dimmed, only when the read is slow. */
 .pk-reading { font-size: 12.5px; color: var(--muted); padding: 8px 10px 4px; }
