@@ -2090,10 +2090,12 @@ class Session:
         started = self.start_model(running, size, settings, on_start)
         conversation.started_server = started or conversation.started_server
 
-    def history(self, conversation: Conversation | None = None) -> list[dict[str, Any]]:
-        """The conversation from its start to `head`: each turn with its current marks and
-        notes. What a front end needs to draw the chat, without reading the log. /state
-        passes the conversation it holds: another thread can be switching it."""
+    def history(
+        self, conversation: Conversation | None = None, at: str | None = None
+    ) -> list[dict[str, Any]]:
+        """The conversation from its start to `head` (or to the turn `at`): each turn with
+        its current marks and notes. What a front end needs to draw the chat, without reading
+        the log. /state passes the conversation it holds: another thread can be switching it."""
         conversation = conversation or self._require_conversation()
         notes = marks_and_notes(read_records(conversation.log.path, annotation_line))
         return [
@@ -2117,7 +2119,7 @@ class Session:
                     for n in notes.get(t.turn_id, {}).get("notes", [])
                 ],
             }
-            for t in conversation.path_to(conversation.head)
+            for t in conversation.path_to(at or conversation.head)
         ]
 
     def marks_and_notes(self) -> dict[str, dict[str, list[dict[str, Any]]]]:

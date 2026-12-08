@@ -188,6 +188,7 @@ TRANSFORMERS = {
         "sha256": "a3f09c21be47" + "0" * 52,
         "layers": [10, 11, 12, 13, 14],
     },
+    "sweep": None,  # /settings has it since /sweep: no reply yet
 }
 
 

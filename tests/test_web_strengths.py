@@ -201,7 +201,7 @@ def test_during_a_sweep_state_s_thread_ends_on_the_reply_it_started_from(root, t
     """The head moves to each new reply as it's made; the thread /state draws stays put."""
     c, _ = transformers_chat(root, tiny_tokenizer)
     say(c)
-    start = c.session.conversation and c.session.conversation.head
+    start = c.run("state", "", quiet)["head"]
     seen: list[tuple[str | None, str]] = []
 
     def look(event: dict[str, Any]) -> None:

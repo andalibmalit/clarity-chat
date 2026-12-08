@@ -70,6 +70,7 @@ from clarity_chat.commands import (
     earlier_reasoning_line,
     is_profile_name,
     joined,
+    setting_text,
 )
 from clarity_chat.documents import (
     CONSIDERED,
@@ -761,6 +762,8 @@ def waits_words(state: dict[str, Any]) -> str | None:
         return None
     if state["model"] == "starting":
         return "Waits until the model has started."
+    if running["command"] == "sweep":
+        return "Waits until Try strengths is done."
     if running["command"] in REPLY_COMMANDS:
         return "Waits until the reply is done."
     return "Waits until the command is done."
@@ -778,6 +781,7 @@ def starting_profile(state: dict[str, Any], profiles: list[dict[str, Any]]) -> d
         "new": state["profile"],
         "resume": state["profile"] if same_chat else None,
         "set": state["profile"],  # a new ctx_size starts the chat's own model again
+        "sweep": state["profile"],  # a new strength, on llama.cpp
     }.get(running["command"])
     row = next((p for p in profiles if p["name"] == name), None)
     return row or {"name": name, "model_name": None, "backend": None}
@@ -1238,6 +1242,7 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         idle=idle,
         last_user=users[-1] if users else None,
         starting=starting,
+        sweeping=sweep_status(state["running"]),
         has_chats=has_chats,
         intro=intro,
         facts=facts,
@@ -1545,6 +1550,11 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
                 f"{noun} of {whose} {numbers([r['k'] for r in made_first])}, so each row differs "
                 f"only in {names}."
             )
+            if differ == ["steering_scale"] and len(rows) > 1:  # too many numbers to read
+                sentence = "Each row reuses one seed, so its replies differ only in strength."
+    strength = bool(rows) and differ == ["steering_scale"]
+    if strength:
+        strength_columns(columns, replies, groups, settings["settings"]["steering_scale"])
     # Only what tells the replies apart from a default run: not a sampler at its neutral
     # value, an off setting, the sampler list, "not steered" on a profile with no vector, or
     # repeat_last_n when every penalty is neutral (it changes nothing then).
@@ -1567,13 +1577,47 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         mixed=len(groups) > 1 and not compared["pairs"],
         marked=any(cell and cell.get("parts") for row in rows for cell in row["cells"]),
         names=names,
-        strength=bool(rows) and differ == ["steering_scale"],
+        strength=strength,
+        seeds=f"{len(rows)} seeds: {len(rows)} samples" if len(rows) > 1 else "1 seed: one sample",
+        waits=waits_words(state),
         label_set=label_set_in_force(settings),
         same=" · ".join(
             [f"profile {state['profile']}", f"{state['model_name']} · runs on {backend}", *same]
             + (["the prompt"] if compared["same_prompt"] else [])
         ),
     )
+
+
+def strength_columns(
+    columns: list[dict[str, Any]],
+    replies: list[dict[str, Any]],
+    groups: list[dict[str, Any]],
+    setting: dict[str, Any],
+) -> None:
+    """Compare's strength columns: "Use V in this chat" on each (`use`), except the chat's
+    own strength, which says so (`here`), from the next reply if the reply shown was made at
+    another. Use of the profile's strength goes back to it, so the chat no longer differs."""
+    chat = setting["value"]
+    profile = (setting.get("profile") or {}).get("value") if setting["origin"] == "chat" else None
+    shown = next(
+        (groups[r["group"]]["settings"]["steering_scale"] for r in replies if r["current"]), None
+    )
+    for column in columns:
+        value = column["value"]
+        if value == chat:
+            column["here"] = (
+                "In this chat"
+                if shown == chat
+                else f"This chat uses strength {value_words(value)} from the next reply."
+            )
+        else:
+            column["use"] = {
+                "args": "steering_scale"
+                if value == profile
+                else f"steering_scale {setting_text(value)}",
+                "label": f"Use {value_words(value)} in this chat",
+            }
+        column["args"] = setting_text(value)
 
 
 # --- Settings, from /settings
@@ -1682,22 +1726,77 @@ def choice_row(
     return row
 
 
-def try_strengths(
-    settings: dict[str, Any], running: dict[str, Any] | None
-) -> dict[str, Any] | None:
-    """The Strength row's Try strengths: its line and whether it waits."""
-    return None
+def try_strengths(settings: dict[str, Any], running: dict[str, Any] | None) -> dict[str, Any]:
+    """The Strength row's Try strengths: the line under it (`line`, or None), and whether
+    the button waits for the reason in its line (`blocked`); while a command runs it waits
+    with the panel's other controls.
+    The strengths are the ones /settings' `sweep` would make a reply at, never worked out
+    here; while a sweep runs, `sweep` is planned from the strength being tried, so the line
+    gives the sweep's place from /state instead."""
+    place = (running or {}).get("sweep") if (running or {}).get("command") == "sweep" else None
+    if place is not None:
+        line = (
+            f"Try strengths is at strength {value_words(place['value'])} ({place['k']} of "
+            f"{place['n']}). The strength goes back when it's done."
+        )
+        return {"line": line, "blocked": False}
+    if running is not None and running["command"] not in READS:
+        return {"line": None, "blocked": False}  # the panel's waits line says why
+    sweep = settings["sweep"]
+    if sweep is None:
+        setting = settings["settings"]["steering_scale"]
+        profile = (setting.get("profile") or {}).get("value", setting["value"])
+        if not setting["value"] and not (setting["origin"] == "chat" and profile):
+            line = (
+                "This chat's strength is 0, in the chat and in its profile. Set a strength first."
+            )
+        else:
+            line = "Try strengths waits until your last message has a reply."
+        return {"line": line, "blocked": True}
+    to_make = [v for v in sweep["values"] if v["seeds"]]
+    if not to_make:
+        listed = joined([value_words(v["value"]) for v in sweep["values"]])
+        line = (
+            f"This message already has a reply at strength {listed}. Try strengths opens "
+            "Compare. To try others, change the strength first."
+        )
+        return {"line": line, "blocked": False}
+    replies = sum(len(v["seeds"]) for v in to_make)
+    seeds = {s for v in to_make for s in v["seeds"]}
+    same = f"the same seeds ({replies} replies)" if len(seeds) > 1 else "the same seed"
+    line = (
+        "Answers your last message again at strength "
+        f"{joined([value_words(v['value']) for v in to_make])} with {same}, then opens Compare."
+    )
+    if sweep["starts"]:
+        line += (
+            " On llama.cpp the model starts again for each new strength and once to come "
+            f"back: {sweep['starts']} starts."
+        )
+    return {"line": line, "blocked": False}
 
 
 def sweep_status(running: dict[str, Any] | None) -> str | None:
-    """The thread's line while Try strengths runs."""
-    return None
+    """The thread's line while Try strengths runs: the strength being tried, or the start
+    that comes back to the chat's own. None before the first strength, or for another
+    command."""
+    place = (running or {}).get("sweep") if (running or {}).get("command") == "sweep" else None
+    if place is None:
+        return None
+    if place.get("back"):
+        return "Going back to this chat's strength…"
+    return (
+        f"Trying strength {value_words(place['value'])} ({place['k']} of {place['n']})… "
+        "Compare opens when it's done."
+    )
 
 
 def panel_waits(command: str | None) -> str | None:
     """Why Settings' controls wait, from the command that runs."""
     return (
-        "Changes wait until this reply is done."
+        "Changes wait until Try strengths is done."
+        if command == "sweep"
+        else "Changes wait until this reply is done."
         if command in REPLY_COMMANDS
         else "Changes wait until the file is read."
         if command == "attach"
@@ -1747,6 +1846,7 @@ def settings_panel(
         "strength": setting_row("steering_scale", values["steering_scale"], model)
         if settings["steering"]
         else None,
+        "try_strengths": try_strengths(settings, running) if settings["steering"] else None,
         "logprobs": setting_row("logprobs", values["logprobs"], model) if transformers else None,
         "more": [setting_row(n, values[n], model) for n in more],
         "labels": labels_row(settings["label_set"]),

@@ -424,6 +424,9 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
                 cancelled = True
                 break
     finally:
+        with c.progress:  # /state's place says it's going back: that start has no value
+            if c.sweep_place is not None:
+                c.sweep_place = {**c.sweep_place, "back": True}
         not_back = sweep_back(c, conversation, name, had, start.turn_id, emit)
     out["setting"] = conversation.settings[name].to_json()
     if not_back is not None:
@@ -1585,6 +1588,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         reply_so_far, reply_end = "".join(c.streamed), c.streamed_end
         reply_parts = dict(c.streamed_parts) if c.streamed_parts is not None else None
         written = c.written  # the reply's turn, once logged (it joins the turns soon after)
+        from_reply = c.sweep_place["from_reply"] if c.sweep_place is not None else None
         model = model_state(c)
         reading = {"name": c.reading} if c.reading is not None else None
     out: dict[str, Any] = {
@@ -1618,7 +1622,9 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     }
     if conversation is None:
         return out
-    turns = session.history(conversation)
+    # While /sweep runs, the head moves to each reply it makes; the thread stays on the
+    # reply it started from, as the chat will be when it ends.
+    turns = session.history(conversation, at=from_reply)
     if written is not None and turns and turns[-1]["turn_id"] == written:
         # The reply is in the turns now (read after the snapshot, so it can't be in neither):
         # not also as the reply being written.

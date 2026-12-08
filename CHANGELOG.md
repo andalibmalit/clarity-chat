@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Added
 - `/sweep NAME [VALUE …]` answers your last message again at several values of one setting, with the same seeds, and leaves the chat where it was. With no values, `/sweep steering_scale` tries 0, half, the current strength and 1.5 times it; `--json`'s `settings` result says the seeds it would make at each, and the model starts it would take.
+- In the web interface, Settings' Strength row has Try strengths, which answers your last message again at several strengths and opens Compare. Compare's strength columns have "Use V in this chat", and Add a seed tries each strength with one more seed.
 - `/keep steering_scale` writes this chat's strength into its profile in `local/profiles/`, after showing the one line that changes. A read-only file is refused. Chats already logged keep the profile they started with.
 - The install command also moves an install to a new release. Paste the new release's command: your chats, documents and models stay.
 - `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made; `.DS_Store` files Finder left in it don't count. It refuses a checkout whose `build/` holds a GGUF, which the move would delete.

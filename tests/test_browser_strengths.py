@@ -62,6 +62,7 @@ def test_try_strengths_keeps_the_thread_put_then_opens_compare(steered_chat, pag
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     assert reply(page) == "steered ×4.0"
+    start = page.get_attribute(".reply.last", "data-turn")
     open_settings(page)
     assert page.text_content("#try-line") == (
         "Answers your last message again at strength 0.0, 2.0 and 6.0 with the same seed, "
@@ -77,7 +78,7 @@ def test_try_strengths_keeps_the_thread_put_then_opens_compare(steered_chat, pag
             "Trying strength 2.0 (2 of 3)… Compare opens when it's done."
         )
         assert page.locator(".reply").count() == 1, "a reply the sweep made joined the thread"
-        assert (page.text_content(".reply.last .facts p") or "").startswith("steered ×4.0")
+        assert page.get_attribute(".reply.last", "data-turn") == start
         assert page.is_visible("#stop") and page.text_content("#stop-label") == "Stop the rest"
         assert page.is_hidden("#writing-box")
         assert "1 changed" in (page.text_content("#composer-row .ch") or "")
@@ -186,6 +187,7 @@ def test_a_reload_mid_way_shows_the_place_and_settings_waits(steered_chat, page,
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     reply(page)
+    start = page.get_attribute(".reply.last", "data-turn")
     gate = hold_from(monkeypatch, 2)
     try:
         try_strengths(page)
@@ -193,7 +195,7 @@ def test_a_reload_mid_way_shows_the_place_and_settings_waits(steered_chat, page,
         page.reload()
         page.wait_for_selector(f"{LINE}:has-text('(2 of 3)')")
         assert page.is_visible("#stop") and page.is_hidden("#writing-box")
-        assert (page.text_content(".reply.last .facts p") or "").startswith("steered ×4.0")
+        assert page.get_attribute(".reply.last", "data-turn") == start
         open_settings(page)
         assert page.text_content("#panel .waits") == "Changes wait until Try strengths is done."
         assert page.text_content("#try-line") == (

@@ -34,6 +34,9 @@ const clarity = {
   noEmbedder: false, // the last /set chose meaning without bge-m3
   following: false, // the thread follows the reply being written
   panelDrawn: null, // the open panel's last redraw, not awaited by the page's (tests await it)
+  sweepPlace: null, // a running sweep's last sweep_value event: its replies aren't drawn
+  sweepN: null, // how many values this page's sweep set out to make, for where it ended
+  addingSeed: false, // Compare's Add a seed runs: its seed line says where
 };
 window.clarity = clarity;
 
@@ -433,7 +436,7 @@ async function draw(number) {
   const starting = state.model === "starting";
   const chat = Boolean(state.conversation_id) && !starting;
   // The same chat's model starting again: Start the model again, or a new ctx_size.
-  const again = starting && state.running && ["resume", "set"].includes(state.running.command);
+  const again = starting && state.running && ["resume", "set", "sweep"].includes(state.running.command);
   // Nothing to rename or export before the first message.
   const said = state.turns.some((turn) => turn.role === "user");
   $("title").hidden = (!chat && !again) || !said || clarity.renaming;
@@ -1117,11 +1120,18 @@ const WRITES = new Set(["say", "regen", "edit"]);
 
 function showWriting(running) {
   // "Writing…" or "Writing reply 2 of 3" in a status region (text only), the reply so far
-  // beside it, and Stop where Send was. The reply's text itself is not announced.
+  // beside it, and Stop where Send was. The reply's text itself is not announced. A sweep
+  // (Try strengths) has Stop only: the thread's line says where it is.
   const on = Boolean(running) && WRITES.has(running.command);
+  const sweeping = Boolean(running) && running.command === "sweep";
   $("writing-box").hidden = !on;
-  $("send").hidden = on;
-  $("stop").hidden = !on;
+  $("send").hidden = on || sweeping;
+  $("stop").hidden = !on && !sweeping;
+  if (!running) clarity.sweepPlace = null; // a sweep another tab ran has ended
+  if (sweeping) {
+    const place = running.sweep || clarity.sweepPlace;
+    $("stop-label").textContent = place && place.k < place.n ? "Stop the rest" : "Stop";
+  }
   // The paperclip waits while anything that changes the chat runs, and says why when
   // pressed (clipWhy).
   const why = clipWhy(running);
@@ -2321,6 +2331,158 @@ function newWithoutAChat() {
   }
 }
 
+function compareStatus(sentence) {
+  // A status at Compare's top, as compareProblem's alert: where a sweep stopped.
+  const line = document.createElement("p");
+  line.setAttribute("role", "status");
+  line.textContent = sentence;
+  const box = document.createElement("div");
+  box.className = "status";
+  box.append(line);
+  $("compare").prepend(box);
+}
+
+// --- Try strengths and Add a seed: /sweep steering_scale, from Settings' Strength row and
+// from Compare. The thread stays on the reply the sweep started from (/state draws it
+// there); its line says the strength being tried. This page hears the end from the answer.
+
+function strengthWords(value) {
+  // A strength as Python writes it, so the page's words match the log and /set: 2.0, 0.375.
+  return Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
+
+function sweepMoved(event) {
+  // The sweep's place, for Stop's label and Add a seed's line; its "of n" for the ending.
+  clarity.sweepPlace = event;
+  clarity.sweepN = event.n;
+  if (event.k > 1) $("stop-label").textContent = event.k < event.n ? "Stop the rest" : "Stop";
+  const line = $("cmp-seeds")?.querySelector(".sl");
+  if (clarity.addingSeed && line) {
+    line.textContent = `Adding a seed: strength ${strengthWords(event.value)} (${event.k} of ${event.n})…`;
+  }
+}
+
+function sweepEnding(result) {
+  // How a sweep ended short, as [strong, sentence] pairs: stopped by you, failed, or the
+  // model not started again at the chat's strength. None when it ended as planned.
+  const lines = [];
+  const last = result.values[result.values.length - 1];
+  const n = clarity.sweepN ?? result.values.length;
+  const where = last && `strength ${strengthWords(last.value)} (${result.values.length} of ${n})`;
+  if (result.cancelled) lines.push([null, `You stopped Try strengths at ${where}.`]);
+  else if (result.stopped) lines.push(["!", `Failed: at ${where}, ${result.stopped}`]);
+  const back = result.not_back;
+  if (back) {
+    const now = strengthWords(result.setting.value);
+    const to = strengthWords(back.value);
+    lines.push([
+      "!",
+      `The model didn't start again at strength ${to} (${back.reason.replace(/\.$/, "")}). This chat is at strength ${now} now. To go back, set steering_scale to ${to} in Settings.`,
+    ]);
+  }
+  return lines;
+}
+
+async function sweep(args) {
+  // /sweep, with Stop shown and the thread put; the answer, once the page has drawn its end.
+  clarity.sending = true;
+  clarity.sweepPlace = clarity.sweepN = null;
+  showWriting({ command: "sweep" });
+  const answer = await command("sweep", args)
+    .catch(unanswered)
+    .finally(() => (clarity.sending = false));
+  await refresh();
+  return answer;
+}
+
+async function tryStrengths() {
+  // Settings' Try strengths: the chat's own strengths, then Compare. A sweep that made
+  // nothing (stopped before its first reply) says so in the thread: Compare would show one
+  // reply.
+  closePanel();
+  notice(null, null);
+  const running = sweep("steering_scale"); // Stop is shown before its first wait
+  $("stop").focus();
+  const answer = await running;
+  if (answer.handled) return;
+  if (answer.error) {
+    notice("!", answer.error);
+    return;
+  }
+  const result = answer.result;
+  const ending = sweepEnding(result);
+  const made = result.values.length === 0 || result.values.some((value) => value.replies.length);
+  const call = $("thread").querySelector("li.reply.last")?.dataset.call;
+  if (!made || !call) {
+    const [strong, sentence] = ending[0] || [];
+    if (sentence) notice(strong, sentence);
+    $("message").focus();
+    return;
+  }
+  await openCompare(call);
+  for (const [strong, sentence] of ending.reverse()) {
+    if (strong) compareProblem(sentence);
+    else compareStatus(sentence);
+  }
+}
+
+async function redrawCompare(call) {
+  // Compare drawn again for `call` (the reply now shown), where it is.
+  const html = await view("compare", { call }).catch((error) => {
+    const lost = unanswered(error);
+    if (!lost.handled) compareProblem(lost.error);
+    return null;
+  });
+  if (html === null) return false;
+  swap($("compare"), html);
+  compareFor = call;
+  return true;
+}
+
+async function useStrength(args) {
+  // "Use V in this chat": /set steering_scale V, or back to the profile's strength.
+  const answer = await command("set", args).catch(unanswered);
+  if (answer.handled) return;
+  await refresh();
+  await redrawCompare(compareFor);
+  if (answer.error) compareProblem(answer.error);
+  $("compare-back").focus();
+}
+
+async function addSeed(values) {
+  // A new reply at a new seed, then the same strengths again at that seed: Compare's own
+  // values, not the chat's (after Use they differ). Compare stays open; its seed line says
+  // where it is, and it's drawn again at the end.
+  for (const button of $("compare").querySelectorAll("[data-action=use-strength], [data-action=add-seed]")) {
+    button.setAttribute("aria-disabled", "true");
+  }
+  const line = $("cmp-seeds").querySelector(".sl");
+  line.textContent = "Adding a seed…";
+  clarity.sending = true;
+  const made = await command("regen", "")
+    .catch(unanswered)
+    .finally(() => (clarity.sending = false));
+  if (made.handled) return;
+  let answer = made;
+  if (!made.error) {
+    clarity.addingSeed = true;
+    answer = await sweep(`steering_scale ${values}`);
+    clarity.addingSeed = false;
+  } else {
+    await refresh();
+  }
+  if (answer.handled) return;
+  const call = $("thread").querySelector("li.reply.last")?.dataset.call || compareFor;
+  const ending = answer.result ? sweepEnding(answer.result) : [];
+  await redrawCompare(call);
+  if (answer.error) compareProblem(answer.error);
+  for (const [strong, sentence] of ending.reverse()) {
+    if (strong) compareProblem(sentence);
+    else compareStatus(sentence);
+  }
+  $("compare").querySelector("[data-action=add-seed]")?.focus();
+}
+
 function compareProblem(sentence) {
   const line = document.createElement("p");
   line.setAttribute("role", "alert");
@@ -2342,6 +2504,7 @@ function clipWhy(running) {
 }
 
 function waitsFor(running) {
+  if (running && running.command === "sweep") return "Waits until Try strengths is done.";
   return running && WRITES.has(running.command) ? "Waits until the reply is done." : "Waits until the command is done.";
 }
 
@@ -3125,9 +3288,9 @@ const THREAD = {
     write("regen", "same", null, "replies");
   },
   compare: (element, call) => openCompare(call),
-  "try-strengths": () => {},
-  "use-strength": () => {},
-  "add-seed": () => {},
+  "try-strengths": () => tryStrengths(),
+  "use-strength": (element) => useStrength(element.dataset.args),
+  "add-seed": (element) => addSeed(element.dataset.values),
   "compare-back": () => closeCompare(),
   steer: () => openPairs($("clarity-button")),
   "pairs-back": () => closePairs(),
@@ -3287,10 +3450,14 @@ clarity.listeners.push((event) => {
   if (event.event === "record" && event.record.type === "call" && event.record.error) {
     clarity.failedCall = event.record.call_id;
   }
-  if (event.event === "reply_start") showWriting({ command: "regen", k: event.k, n: event.n });
-  // A model starting or ready, a reply starting, your message written: redraw from reads.
+  if (event.event === "sweep_value") sweepMoved(event);
+  // A sweep's replies aren't written in the thread: it stays on the reply it started from.
+  const sweeping = clarity.sweepPlace !== null || clarity.state?.running?.command === "sweep";
+  if (event.event === "reply_start" && !sweeping) showWriting({ command: "regen", k: event.k, n: event.n });
+  // A model starting or ready, a reply starting, your message written, a sweep at its next
+  // value: redraw from reads.
   const yours = event.event === "record" && event.record.type === "turn" && event.record.role === "user";
-  if (event.event === "status" || event.event === "reply_start" || yours) refresh();
+  if (event.event === "status" || event.event === "reply_start" || event.event === "sweep_value" || yours) refresh();
 });
 
 clarity.command = command;
