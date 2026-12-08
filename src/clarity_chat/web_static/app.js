@@ -706,7 +706,8 @@ function openScreen(menu, id) {
   // computer, else the first; a screen with nothing to press (profiles that don't load)
   // focuses its way back. A short screen opens at its top, so its way back shows, even when
   // the focused row then shows only in part: there the head and a row can be taller than the
-  // screen, and the arrows scroll to the rest.
+  // screen, and the arrows scroll to the rest. Only a focused row wholly out of sight (the
+  // chat's profile further down) is brought into view.
   showScreen(menu, id);
   const rows = itemsOf(menu);
   const target =
@@ -717,7 +718,10 @@ function openScreen(menu, id) {
   if (!target) return;
   if (!menu.classList.contains("short")) return target.focus();
   target.focus({ preventScroll: true });
-  $(id).scrollTop = 0;
+  const screen = $(id);
+  screen.scrollTop = 0;
+  const foot = screen.getBoundingClientRect().bottom;
+  if (target.getBoundingClientRect().top >= foot) target.scrollIntoView({ block: "nearest" });
 }
 
 function backToModels(menu) {
