@@ -949,9 +949,15 @@ def _cancel(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         if event is not None and running == "attach" and running_args.split(" ")[0] == args:
             event.set()
         return {"cancelled": True, "upload": args}
+    # A cancel stops a place in the queue, not a named command: the running command, else
+    # the first one waiting. So a Stop from a second tab, or one that lands as a command
+    # ends (its cancel cleared, its name not yet), stops the next command waiting.
     with c.progress:  # one read: a queued command leaves `waiting` as it starts running
         event, running = c.cancel_event, c.running
-        if event is not None and running is not None and COMMANDS[running].cancellable:
+        # A file's read has its own Cancel, by its upload: with a message waiting behind it,
+        # the Stop on screen is the message's.
+        read = running == "attach" and bool(c.waiting)
+        if event is not None and running is not None and COMMANDS[running].cancellable and not read:
             event.set()
             return {"cancelled": True, "command": running}
         if c.waiting:  # the page's command, shown with Stop, that waits its turn

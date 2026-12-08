@@ -26,6 +26,8 @@ MAX_DIFFS = 50  # per fact; a /props diff can be long
 PROPS_NOT_COMPARED = {"media_marker", "endpoint_slots", "ui"}
 
 
+REPLAY_STOPPED = "Replay stopped: nothing was compared or logged."
+
 # What a replay reads from the call record: what to send, and what to compare with.
 REPLAY_NEEDS = (
     "model",

@@ -522,13 +522,9 @@ function alertOnce(body) {
   }
 }
 
-function notice(strong, text, action = null, label = "", call = null) {
-  // A refusal's sentence, whole, above the message box, with the one thing
-  // to do next, if any. A status, not an alert, when nothing failed (strong null).
-  if (text === null) {
-    $("notice").replaceChildren();
-    return;
-  }
+function sayBox(strong, text) {
+  // One line in a box: an alert when something failed (strong, said first in bold), else a
+  // status.
   const line = document.createElement("p");
   line.setAttribute("role", strong ? "alert" : "status");
   if (strong) {
@@ -540,6 +536,47 @@ function notice(strong, text, action = null, label = "", call = null) {
   const box = document.createElement("div");
   box.className = strong ? "problem" : "status";
   box.append(line);
+  return box;
+}
+
+let stopping = null; // the last Stop's cancel: the click it was for says its answer at its end
+
+function sendStop() {
+  stopping = command("cancel").catch(unanswered);
+  return stopping;
+}
+
+function nothingStopped(answer) {
+  // A Stop's answer when its cancel stopped nothing, as [strong, why]: pressed as its
+  // command ended, it lands after. Null when it stopped something.
+  if (!answer || answer.handled || answer.stopped) return null;
+  if (answer.error) return ["!", answer.error];
+  return answer.result.cancelled ? null : [null, answer.result.reason];
+}
+
+async function stopNote() {
+  // The click's end: what its Stop found, if it stopped nothing. Awaited, so the line is
+  // drawn after the click's own redraw, which would wipe it.
+  const answer = await stopping;
+  stopping = null;
+  return nothingStopped(answer);
+}
+
+function stopSaid(late) {
+  // That line, for the view or notice the Stop's click ended in.
+  const line = sayBox(...late).firstChild;
+  line.className = "stop-said";
+  return line;
+}
+
+function notice(strong, text, action = null, label = "", call = null) {
+  // A refusal's sentence, whole, above the message box, with the one thing
+  // to do next, if any. A status, not an alert, when nothing failed (strong null).
+  if (text === null) {
+    $("notice").replaceChildren();
+    return;
+  }
+  const box = sayBox(strong, text);
   if (call) {
     box.dataset.call = call;
     const details = document.createElement("button");
@@ -1174,6 +1211,7 @@ async function write(name, args, keep = null, from = null) {
   notice(null, null);
   closeReplies(false); // it lists the replies this changes
   const before = failedShown();
+  stopping = null;
   clarity.sending = true;
   clarity.failedCall = null;
   startWriting(null);
@@ -1193,6 +1231,8 @@ async function write(name, args, keep = null, from = null) {
   if (answer.stopped) return;
   const failure = answer.error ? [answer.type, answer.error] : answer.result && answer.result.stopped ? ["", answer.result.stopped] : null;
   if (failure && failedShown() === before) refused(name, ...failure);
+  const late = await stopNote(); // a failure says why it ended: it stays
+  if (late && !$("notice").querySelector(".problem")) notice(...late);
   if (answer.error && name === "edit") reopenEdit(keep);
   else if (answer.error && keep !== null && !$("message").value) $("message").value = keep;
   // Focus still on Stop (now hidden, so on the page) goes to the new reply's toolbar; focus
@@ -1656,6 +1696,7 @@ function makingHere() {
 async function makeVector(button) {
   makingHere();
   $("pairs-stop").focus();
+  stopping = null;
   clarity.sending = true; // this page hears the end from the answer, not by asking /state
   try {
     await command("vector", button.dataset.args);
@@ -1664,6 +1705,8 @@ async function makeVector(button) {
   }
   await refresh(); // the chat it ended, if any; and the view, with the make's result
   await madeHere();
+  const late = await stopNote();
+  if (late) $("pairs-make")?.append(stopSaid(late));
 }
 
 async function madeHere() {
@@ -1681,7 +1724,7 @@ function stopMake() {
   // Stop stays pressable while the model loads, and says it acts once the
   // model has started (the count's first step).
   if (!$("pairs-making-count").textContent) $("pairs-stop-note").classList.remove("vh");
-  command("cancel");
+  sendStop();
 }
 
 clarity.listeners.push((event) => {
@@ -1808,6 +1851,7 @@ function steerStep(at, count = "") {
 
 async function runSteer(args, drafter = null, regen = false) {
   steerHere(drafter, regen);
+  stopping = null;
   $("steer-stop").focus();
   clarity.sending = true; // this page hears the end from the answer, not by asking /state
   let failed = null;
@@ -1817,7 +1861,10 @@ async function runSteer(args, drafter = null, regen = false) {
     const first = regen ? await command("regen").catch(unanswered) : null;
     if (first && first.handled) return;
     const cancelled = first?.result?.replies.at(-1).call.stop_type === "cancelled";
-    if (first && (steerStopped || cancelled)) failed = $("steer-stop").dataset.stopped;
+    if (first && (steerStopped || cancelled)) {
+      failed = $("steer-stop").dataset.stopped; // the page acted on the press: no late line
+      stopping = null;
+    }
     else if (first && first.error) failed = first.error;
     else if ((await command("steer", args).catch(unanswered)).handled) return;
   } finally {
@@ -1840,20 +1887,25 @@ async function steered(failed = null) {
     clarity.steering = false;
   }
   if (!(await drawPairs(null))) return;
+  const late = await stopNote();
   const said = $("steer-said");
   if (said && failed) said.textContent = `! ${failed}`;
   const done = $("steer-done");
   if (!done && said && $("pairs").hidden) {
     // Where the draft is, without the controls the closed view would name.
     const where = $("steer-where") ? ` ${$("steer-where").textContent.split(":")[0]}.` : "";
-    return void notice("!", `${said.textContent.replace(/^! /, "")}${where}`);
+    const box = notice("!", `${said.textContent.replace(/^! /, "")}${where}`);
+    if (late) box.append(stopSaid(late));
+    return;
   }
+  if (!done && late) $("steer-end").append(stopSaid(late));
   if (!done) return void (said || $("steer-text")).focus();
   closePairs(false);
   const [first, ...rest] = done.querySelectorAll("p");
   const box = notice(null, first.textContent, "steer-read", "Read the pairs");
   box.dataset.name = done.dataset.name;
   box.querySelector("p").after(...rest);
+  if (late) box.querySelector("button").before(stopSaid(late));
   box.querySelector("button").focus();
   $("steer-text").value = ""; // fresh, when opened again
   steerNamed = false;
@@ -1872,7 +1924,7 @@ function stopSteer() {
   if (at === "open") note.textContent = note.dataset.opening;
   if (at === "open" || (["draft", "make"].includes(at) && !steerStarted)) note.classList.remove("vh");
   steerStopped = true;
-  command("cancel");
+  sendStop();
 }
 
 clarity.listeners.push((event) => {
@@ -2230,6 +2282,7 @@ async function replay(call, button) {
   button.replaceWith(status, stop);
   stop.focus();
   clarity.sending = true;
+  stopping = null;
   if (panelOf) panelOf.refusal = null;
   const answer = await command("replay", call)
     .catch((error) => {
@@ -2239,7 +2292,8 @@ async function replay(call, button) {
     })
     .finally(() => (clarity.sending = false));
   if (answer.handled) return;
-  if (panelOf && answer.error) panelOf.refusal = answer.error;
+  const late = await stopNote();
+  if (panelOf && (answer.error || late)) panelOf.refusal = answer.error || late[1];
   await showPanel("details", { call });
   await refresh();
   const again = $("panel").querySelector('[data-action="replay"]');
@@ -2377,6 +2431,7 @@ async function tryStrengths() {
   // reply.
   closePanel();
   notice(null, null);
+  stopping = null;
   const running = sweep("steering_scale"); // Stop is shown before its first wait
   $("stop").focus();
   const answer = await running;
@@ -2387,6 +2442,8 @@ async function tryStrengths() {
   }
   const result = answer.result;
   const ending = sweepEnding(result, "Try strengths");
+  const late = await stopNote();
+  if (late) ending.push(late);
   const made = result.values.length === 0 || result.values.some((value) => value.replies.length);
   const call = $("thread").querySelector("li.reply.last")?.dataset.call;
   if (!made || !call) {
@@ -2420,18 +2477,7 @@ async function chatLost(answer, chat) {
 function compareSay(strong, sentence) {
   // A line at Compare's top, as notice() has it above the message box: an alert when
   // something failed (strong), else a status, such as where a sweep stopped.
-  const line = document.createElement("p");
-  line.setAttribute("role", strong ? "alert" : "status");
-  if (strong) {
-    const bold = document.createElement("strong");
-    bold.textContent = strong;
-    line.append(bold, " ");
-  }
-  line.append(sentence);
-  const box = document.createElement("div");
-  box.className = strong ? "problem" : "status";
-  box.append(line);
-  $("compare").prepend(box);
+  $("compare").prepend(sayBox(strong, sentence));
 }
 
 async function redrawCompare(call) {
@@ -2514,18 +2560,17 @@ async function keepSave() {
 }
 
 async function pressStop() {
-  // Stop, the thread's or Add a seed's line's. Its cancel can land after the reply has ended
-  // whole (pressed at its last token), when it stops nothing: Add a seed notes the press too,
-  // so its click ends there either way. addSeed clears the note as it starts. Otherwise a
-  // cancel that stopped nothing says why, where you are: Compare, or the thread.
-  const seeding = Boolean(document.querySelector("#cmp-seeds [data-action=stop-seed]")) && !clarity.addingSeed;
+  // Stop, the thread's or Add a seed's line's. Its cancel can land after the command has
+  // ended (pressed at its last token), when it stops nothing: Add a seed notes the press,
+  // so its click ends there either way, and a click this page sent says the answer at its
+  // end. A command it didn't send (a reload) has no end here: its answer is said now,
+  // where you are: Compare, or above the message box.
+  const ours = clarity.sending;
   clarity.seedStopped = true;
-  const answer = await command("cancel").catch(unanswered);
-  if (answer.handled || answer.stopped || seeding) return;
-  const why = answer.error || (answer.result.cancelled ? null : answer.result.reason);
-  if (!why) return;
-  if ($("compare").hidden) notice(answer.error ? "!" : null, why);
-  else compareSay(answer.error ? "!" : null, why);
+  const late = nothingStopped(await sendStop());
+  if (ours || !late) return;
+  if (!$("compare").hidden) compareSay(...late);
+  else if (!$("notice").querySelector(".problem")) notice(...late);
 }
 
 async function addSeed(values) {
@@ -2543,6 +2588,7 @@ async function addSeed(values) {
   $("cmp-seeds").append(stop);
   stop.focus();
   clarity.seedStopped = false;
+  stopping = null;
   clarity.sending = true;
   const made = await command("regen", "")
     .catch(unanswered)
@@ -2561,6 +2607,8 @@ async function addSeed(values) {
   stop.remove();
   const call = $("thread").querySelector("li.reply.last")?.dataset.call || compareFor;
   const ending = answer.result?.values ? sweepEnding(answer.result, "Add a seed") : [];
+  const late = await stopNote(); // a Stop in the first reply ends the click there, said so
+  if (late && answer !== made) ending.push(late);
   if ($("compare").hidden) await openCompare(call);
   else await redrawCompare(call);
   if (answer === made && (cancelled || clarity.seedStopped)) compareSay(null, "You stopped Add a seed at its first reply.");
@@ -3346,7 +3394,7 @@ const THREAD = {
   branches: (element) => showPanel("branches", {}, element),
   "marked-only": () => markedOnly(!clarity.markedOnly),
   replay: (element, call) => replay(call, element),
-  "replay-stop": () => command("cancel"),
+  "replay-stop": () => sendStop(),
   "reset-all": async (element) => {
     clarity.noEmbedder = false;
     for (const name of element.dataset.names.split(" ")) {

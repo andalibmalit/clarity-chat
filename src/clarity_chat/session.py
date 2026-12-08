@@ -134,6 +134,7 @@ from clarity_chat.render import (
 )
 from clarity_chat.replay import (
     REPLAY_NEEDS,
+    REPLAY_STOPPED,
     compare_output,
     deep_diff,
     environment_diff,
@@ -2615,6 +2616,8 @@ class Session:
         steer = self.logged_steering(call, backend_name, weights)
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
+        if cancel is not None and cancel.is_set():  # a Stop kept while it waited its turn
+            raise ConfigError(REPLAY_STOPPED)
         # the call's own size and steering, as logged
         self._start((backend_name, device), model, weights, call["n_ctx"], steer)
         self.model, self.model_lock, self.weights = model, entry, weights
@@ -2631,7 +2634,7 @@ class Session:
             steering=steer,
         )
         if result.stop_type == "cancelled":
-            raise ConfigError("Replay stopped: nothing was compared or logged.")
+            raise ConfigError(REPLAY_STOPPED)
         fields, server_prompt = result_fields(result)
         chat = bos.get("mode") == "chat"
         self._check_output(call["prompt_ids"], result, server_prompt, fields, chat, tokenizer, call)
