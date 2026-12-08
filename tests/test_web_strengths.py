@@ -167,13 +167,13 @@ def test_while_a_sweep_runs_the_line_gives_its_place_not_a_plan():
     settings = with_sweep([(0.0, [7]), (0.375, [7]), (0.75, []), (1.125, [7])])
     fragment = panel(settings, web.panel_waits("sweep"), SWEEPING)
     assert line(fragment) == (
-        "Try strengths is at strength 0.75 (2 of 3). The strength goes back when it's done."
+        "Trying strength 0.75 (2 of 3)… The strength goes back when it's done."
     )
     assert 'aria-disabled="true"' in button(fragment)
 
 
 def test_while_a_sweep_runs_the_panel_says_until_when_its_changes_wait():
-    assert web.panel_waits("sweep") == "Changes wait until Try strengths is done."
+    assert web.panel_waits("sweep") == "Changes wait until the strengths are tried."
     assert web.panel_waits("regen") == "Changes wait until this reply is done."
 
 
@@ -411,6 +411,18 @@ def test_a_seed_some_strengths_lack_is_counted_by_strength(steered_web):
     )
 
 
+def test_rows_that_each_lack_a_strength_aren_t_called_one_seed_at_each(steered_web):
+    """Use 3.0, then Regenerate: seed 42 has replies at 0.0, 2.0, 4.0 and 6.0, the new seed
+    one at 3.0 only. Each strength has one seed, but there are two in all."""
+    swept(steered_web)
+    run(steered_web, "set", "steering_scale 3.0")
+    run(steered_web, "regen")
+    fragment = compare(steered_web)
+    assert fragment.count('<span class="seed" role="rowheader">') == 2
+    line = '<span class="sl" role="status">1 seed at each strength, 2 in all.</span>'
+    assert line in fragment
+
+
 def test_two_strengths_at_different_seeds_are_cards_with_no_use_or_seed_line(steered_web):
     """Only strength differs between the groups, but no seed is in both: no rows, so no
     columns to use or to add a seed to."""
@@ -478,11 +490,14 @@ def test_on_llama_cpp_use_says_the_model_starts(steered_web, monkeypatch):
     ]
 
 
-def test_while_a_sweep_runs_views_wait_until_try_strengths_is_done():
-    running = {"command": "sweep", "args": "steering_scale", "k": 2, "n": 3}
-    assert web.waits_words({"model": "ready", "running": running}) == (
-        "Waits until Try strengths is done."
-    )
+def test_while_a_sweep_runs_views_wait_until_the_strengths_are_tried():
+    """The same words for Try strengths, Add a seed and a /sweep typed in the terminal: the
+    running args can't tell the last two apart."""
+    for args in ("steering_scale", "steering_scale 0.0 2.0 6.0"):
+        running = {"command": "sweep", "args": args, "k": 2, "n": 3}
+        assert web.waits_words({"model": "ready", "running": running}) == (
+            "Waits until the strengths are tried."
+        )
 
 
 def test_a_start_during_a_sweep_is_for_the_chat_s_own_profile():

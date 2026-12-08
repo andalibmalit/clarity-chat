@@ -198,9 +198,9 @@ def test_a_reload_mid_way_shows_the_place_and_settings_waits(steered_chat, page,
         assert page.is_visible("#stop") and page.is_hidden("#writing-box")
         assert page.get_attribute(".reply.last", "data-turn") == start
         open_settings(page)
-        assert page.text_content("#panel .waits") == "Changes wait until Try strengths is done."
+        assert page.text_content("#panel .waits") == "Changes wait until the strengths are tried."
         assert page.text_content("#try-line") == (
-            "Try strengths is at strength 2.0 (2 of 3). The strength goes back when it's done."
+            "Trying strength 2.0 (2 of 3)… The strength goes back when it's done."
         )
         assert page.get_attribute(TRY, "aria-disabled") == "true"
         page.keyboard.press("Escape")
@@ -322,6 +322,33 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
     assert scales(seen) == ALL, "the sweep went on after the Stop"
     assert page.locator(SEED_STOP).count() == 0
     assert page.get_attribute("#cmp-seeds [data-action=add-seed]", "aria-disabled") is None
+
+
+def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monkeypatch):  # noqa: F811
+    """Back to the chat while Add a seed's first reply is written, then the thread's Stop:
+    the click ends as the seed line's Stop does, and Compare opens to say so, as the
+    thread's line promised. No sweep, so no start."""
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    gate, reached = hold_after_first_token(monkeypatch)  # the new seed's reply at 4.0
+    try:
+        page.click("#cmp-seeds [data-action=add-seed]")
+        until(page, reached.is_set, what="the new seed's first token")
+        page.click("#compare-back")
+        assert page.is_hidden("#compare")
+        page.wait_for_selector("#stop", state="visible")
+        page.click("#stop")
+    finally:
+        gate.set()
+    until(
+        page,
+        lambda: page.is_visible("#compare") and page.locator("#compare .status").count(),
+        timeout=20,
+        what="Compare open with the stop's line",
+    )
+    settled(page)
+    assert page.text_content("#compare .status") == "You stopped Add a seed at its first reply."
+    assert scales(seen) == ALL, "the sweep went on after the Stop"
 
 
 def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, monkeypatch):  # noqa: F811

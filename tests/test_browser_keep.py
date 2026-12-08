@@ -14,6 +14,7 @@ Run with `uv run pytest -m browser`.
 from __future__ import annotations
 
 import shutil
+import threading
 from pathlib import Path
 
 import pytest
@@ -137,3 +138,26 @@ def test_at_390_px_save_is_in_the_card_and_asks_first(steered_chat, root, page):
     page.click("#keep-save")
     page.wait_for_selector("#compare .status:has-text('Saved to local/profiles/mine.toml.')")
     assert "steering_scale = 2.0" in path.read_text(encoding="utf-8")
+
+
+def test_save_waits_while_use_starts_the_model(steered_chat, root, page):  # noqa: F811
+    """On llama.cpp, Use 6.0 starts the model again first; Save, for 2.0, waits with the
+    other buttons until the redraw, so its confirm can't open for a strength being left."""
+    redirect, seen = steered_chat
+    mine(root)
+    compare_at_2(page, redirect)
+    gate = threading.Event()
+    seen["during_start"] = lambda: gate.wait(30)  # the start at 6.0 waits
+    try:
+        page.click("#compare .colh [data-action=use-strength]:has-text('Use 6.0')")
+        until(
+            page,
+            lambda: page.text_content("#cmp-seeds .sl") == "Starting the model at strength 6.0…",
+            what="the start in the seed line",
+        )
+        assert page.get_attribute(SAVE, "aria-disabled") == "true", "Save stayed live"
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 6.0')")
+    settled(page)
