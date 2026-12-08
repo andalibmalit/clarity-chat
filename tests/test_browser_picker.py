@@ -373,7 +373,8 @@ def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
     the rows to a sliver. There it follows the last row instead, and the screen scrolls as
     one: the first row shows whole, and the last does when the keys reach it. End scrolls
     to the screen's end, so the note shows whole too, and Home to its top, so a model's
-    screen shows its back button whole."""
+    screen shows its back button whole. A model's screen opens at its top, by click or by
+    Enter."""
     for n in range(7):  # ten profiles on tiny, so its screen is short too
         (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
     for n in range(5):  # seven models, more rows than the list's least height holds
@@ -408,6 +409,8 @@ def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
     page.click("[data-model=tiny]")
     screen = f"#{tiny_screen(page)}"
     assert "short" in (page.get_attribute("#picker-menu", "class") or "").split()
+    back = page.eval_on_selector(f"{screen} .pk-back", SHOWN)
+    assert back[0], f"opened by a click, tiny's back button isn't whole: {back}"
     first, last = f"{screen} .pk-p >> nth=0", f"{screen} .pk-p >> nth=-1"
     page.focus(first)
     page.keyboard.press("End")
@@ -418,6 +421,13 @@ def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
     assert page.eval_on_selector(first, "e => e === document.activeElement"), focused(page)
     back = page.eval_on_selector(f"{screen} .pk-back", SHOWN)
     assert back[0], f"after Home the back button isn't whole: {back}"
+    page.keyboard.press("Escape")  # back to the models
+    assert shown_screen(page) == "pk-models"
+    page.focus("[data-model=tiny]")
+    page.keyboard.press("Enter")
+    assert shown_screen(page) == screen[1:]
+    back = page.eval_on_selector(f"{screen} .pk-back", SHOWN)
+    assert back[0], f"opened by Enter, tiny's back button isn't whole: {back}"
 
 
 def test_the_keys_work_after_a_click_on_the_pickers_text(clarity, page):  # noqa: F811
