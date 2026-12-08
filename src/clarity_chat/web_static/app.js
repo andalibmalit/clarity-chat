@@ -2454,7 +2454,7 @@ async function redrawCompare(call) {
 
 function compareWaits(sentence) {
   // While Use or Add a seed runs, the other buttons wait; the seed line says what runs.
-  for (const button of $("compare").querySelectorAll("[data-action=use-strength], [data-action=add-seed]")) {
+  for (const button of $("compare").querySelectorAll("[data-action=use-strength], [data-action=add-seed], [data-action=save-strength]")) {
     button.setAttribute("aria-disabled", "true");
   }
   $("cmp-seeds").querySelector(".sl").textContent = sentence;
@@ -2516,7 +2516,7 @@ async function keepSave() {
 async function addSeed(values) {
   // A new reply at a new seed, then the same strengths again at that seed: Compare's own
   // values, not the chat's (after Use they differ). Compare stays open; its seed line says
-  // where it is, and it's drawn again at the end. Stop sits in the seed line too, as the
+  // where it is, and it's drawn again at the end, or opened if you went back to the chat. Stop sits in the seed line too, as the
   // thread's is hidden behind Compare; stopped during the first reply, the click ends there,
   // as a stopped Draft again does.
   compareWaits("Adding a seed…");
@@ -2546,7 +2546,8 @@ async function addSeed(values) {
   stop.remove();
   const call = $("thread").querySelector("li.reply.last")?.dataset.call || compareFor;
   const ending = answer.result?.values ? sweepEnding(answer.result, "Add a seed") : [];
-  await redrawCompare(call);
+  if ($("compare").hidden) await openCompare(call);
+  else await redrawCompare(call);
   if (answer === made && (cancelled || clarity.seedStopped)) compareSay(null, "You stopped Add a seed at its first reply.");
   else if (answer.error) compareSay("!", answer.error);
   for (const [strong, sentence] of ending.reverse()) compareSay(strong, sentence);
@@ -2562,7 +2563,7 @@ function clipWhy(running) {
 }
 
 function waitsFor(running) {
-  if (running && running.command === "sweep") return "Waits until Try strengths is done.";
+  if (running && running.command === "sweep") return "Waits until the strengths are tried.";
   return running && WRITES.has(running.command) ? "Waits until the reply is done." : "Waits until the command is done.";
 }
 

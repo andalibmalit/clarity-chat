@@ -763,7 +763,7 @@ def waits_words(state: dict[str, Any]) -> str | None:
     if state["model"] == "starting":
         return "Waits until the model has started."
     if running["command"] == "sweep":
-        return "Waits until Try strengths is done."
+        return "Waits until the strengths are tried."
     if running["command"] in REPLY_COMMANDS:
         return "Waits until the reply is done."
     return "Waits until the command is done."
@@ -1621,9 +1621,13 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
 
 
 def seed_line(rows: list[dict[str, Any]], columns: list[dict[str, Any]]) -> str:
-    """Compare's seed line: how many seeds each strength has, as one count when they all
-    have the same; a stopped Add a seed leaves some with one fewer."""
+    """Compare's seed line: how many seeds each strength has, as one count when every row
+    has a reply at each; a stopped Add a seed leaves some with one fewer, and a reply at a
+    strength the others lack makes a row of its own."""
     counts = [sum(1 for row in rows if row["cells"][i]) for i in range(len(columns))]
+    if len(set(counts)) == 1 and not all(all(row["cells"]) for row in rows):
+        n = counts[0]
+        return f"{n} seed{'s' if n != 1 else ''} at each strength, {len(rows)} in all."
     if len(set(counts)) == 1:
         n = counts[0]
         if n == 1:
@@ -1812,8 +1816,8 @@ def try_strengths(settings: dict[str, Any], running: dict[str, Any] | None) -> d
     place = (running or {}).get("sweep") if (running or {}).get("command") == "sweep" else None
     if place is not None:
         line = (
-            f"Try strengths is at strength {value_words(place['value'])} ({place['k']} of "
-            f"{place['n']}). The strength goes back when it's done."
+            f"Trying strength {value_words(place['value'])} ({place['k']} of {place['n']})… "
+            "The strength goes back when it's done."
         )
         return {"line": line, "blocked": False}
     if running is not None and running["command"] not in READS:
@@ -1870,7 +1874,7 @@ def sweep_status(running: dict[str, Any] | None) -> str | None:
 def panel_waits(command: str | None) -> str | None:
     """Why Settings' controls wait, from the command that runs."""
     return (
-        "Changes wait until Try strengths is done."
+        "Changes wait until the strengths are tried."
         if command == "sweep"
         else "Changes wait until this reply is done."
         if command in REPLY_COMMANDS
