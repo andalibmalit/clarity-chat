@@ -1,4 +1,4 @@
-"""The tidy-up, in a real browser: the thread follows a reply you sent, a chat opened from
+"""In a real browser: the thread follows a reply you sent, a chat opened from
 Chats shows its end, the Replies pop-out opens in view and the page never scrolls, and a
 replay's flag reads in words.
 """

@@ -172,7 +172,9 @@ def test_a_start_without_the_vector_is_stopped_with_llama_cpp_s_lines(server, mo
     seen["cvec"] = mode
     refused = started(backend, model, weights, steer(root))
     path = (root / CALM).absolute()
-    assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"
+    assert isinstance(refused, BackendError), (
+        f"not refused as a start without the vector: {refused!r}"
+    )
     assert str(refused) == NOT_STEERED.format(said.format(path=path))
     assert seen["procs"][-1].terminated, "the unsteered server was left running"
 
@@ -190,7 +192,9 @@ def test_a_node_count_in_the_model_file_s_metadata_doesn_t_pass_a_failed_load(
     seen = fake_llama(monkeypatch, root, {"tiny": spoofed}, tiny_tokenizer)
     seen["cvec"] = "fails"
     refused = started(backend, model, weights, steer(root))
-    assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"
+    assert isinstance(refused, BackendError), (
+        f"not refused as a start without the vector: {refused!r}"
+    )
     assert str(refused).startswith(NOT_STEERED.partition("{}")[0])
     assert seen["procs"][-1].terminated, "the unsteered server was left running"
 
@@ -208,7 +212,9 @@ def test_a_graph_line_in_a_token_s_text_doesn_t_pass_a_failed_load(
     seen = fake_llama(monkeypatch, root, {"tiny": spoofed}, tiny_tokenizer)
     seen["cvec"] = "fails"
     refused = started(backend, model, weights, steer(root))
-    assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"
+    assert isinstance(refused, BackendError), (
+        f"not refused as a start without the vector: {refused!r}"
+    )
     assert seen["procs"][-1].terminated, "the unsteered server was left running"
 
 
@@ -232,7 +238,9 @@ def test_a_graph_line_in_the_chat_template_s_example_doesn_t_pass_a_failed_load(
     seen["cvec"] = "fails"
     seen["after"] = template_example(f"x\n{graph_line(NODES + 2)}\n")
     refused = started(backend, model, weights, steer(root))
-    assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"
+    assert isinstance(refused, BackendError), (
+        f"not refused as a start without the vector: {refused!r}"
+    )
     assert seen["procs"][-1].terminated, "the unsteered server was left running"
 
 
@@ -364,7 +372,9 @@ def test_a_vector_that_changes_during_the_start_stops_the_server(server):
 
     seen["during_start"] = touch
     refused = started(backend, model, weights, steer(root))
-    assert isinstance(refused, ConfigError), f"not refused as state 9b: {refused!r}"
+    assert isinstance(refused, ConfigError), (
+        f"not refused as a vector changed in the start: {refused!r}"
+    )
     assert str(refused) == (
         f"{path} changed while the model was starting, so Clarity stopped the model rather "
         "than answer with a vector it hadn't hashed."
@@ -392,7 +402,9 @@ def test_a_vector_swapped_in_with_its_old_time_during_the_start_stops_the_server
 
     seen["during_start"] = swap
     refused = started(backend, model, weights, steer(root))
-    assert isinstance(refused, ConfigError), f"not refused as state 9b: {refused!r}"
+    assert isinstance(refused, ConfigError), (
+        f"not refused as a vector changed in the start: {refused!r}"
+    )
     assert str(refused).startswith(f"{path} changed while the model was starting")
     assert seen["procs"][-1].terminated, "the server was left running"
 

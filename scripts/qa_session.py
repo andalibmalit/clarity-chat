@@ -662,8 +662,8 @@ def left_server(root: Folder | Path) -> None:
     if left:
         raise Refused(
             f"{path} records {'an embedder' if left == ['embedder'] else 'a server'} from an "
-            "earlier run. Ask the owner to check that no llama-server is still running and to "
-            "delete the file."
+            "earlier run. Check that no llama-server is still running, then delete the "
+            "file."
         )
 
 

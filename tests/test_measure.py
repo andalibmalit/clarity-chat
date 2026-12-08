@@ -353,11 +353,11 @@ def test_m5_embedder_beside_the_chat_model(tmp_path):
         splits = (mine["graph_splits"] or {}).get("prompt")
         stop = own["model_mib"] + own["compute_mib"] > 2.5 * 1024 or splits != 1
         print(
-            f"Decision 5: the embedder's weights {own['model_mib']:,.0f} MiB + compute "
+            f"The embedder's weights {own['model_mib']:,.0f} MiB + compute "
             f"{own['compute_mib']:,.0f} MiB, total {own['total_mib']:,.0f} MiB, graph splits "
             f"{splits}: "
             + (
-                "STOP for the owner (over 2.5 GB, or flash attention off the GPU)."
+                "too much (over 2.5 GB, or flash attention off the GPU)."
                 if stop
                 else "within the plan."
             )  # fmt: skip
@@ -380,7 +380,7 @@ def test_m5_embedder_beside_the_chat_model(tmp_path):
         print(
             f"\nA 600-part build ({len(doc.parts)} parts) took {took:.1f} s, "
             f"{len(doc.parts) / took:.0f} parts a second: "
-            + ("under 15 s, so D3 is cut (5.2)." if took < 15 else "15 s or more: D3 stays.")
+            + ("under 15 s." if took < 15 else "15 s or more.")
         )
         print(f"The embedder's log after it: {size:,} bytes ({embedder.server.log_path.name})")
     finally:

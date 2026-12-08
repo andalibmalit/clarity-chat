@@ -459,7 +459,7 @@ ERRORS = {"ConfigError", "ContextError", "DocumentRefused", "DoesntFit", "Refuse
 # command, or never sends it in that form. Each is said here, with why.
 TERMINAL_ONLY = {
     "clarity document try searches by words only; /try in a chat searches by meaning.": (
-        "only `clarity document try` raises it (decision 17); the page has no such command"
+        "only `clarity document try` raises it; the page has no such command"
     ),
     "llama-server's /props failed after startup: ": "a llama-server endpoint, not a command",
     "Usage: /regen [N], where N is a whole number of replies, 1 or more; or /regen same.": (
@@ -493,7 +493,7 @@ TERMINAL_ONLY = {
         "the page sends a name from /profiles"
     ),
     "/pairs takes a profile name from profiles/ or local/profiles/, not a path.": (
-        "the page sends no profile to /pairs yet; P2 sends a listed name"
+        "the view sends a profile name it checked, never a path"
     ),
     "Usage: /pairs [NAME [PROFILE]]": "the page sends /pairs, or one name the view checked",
     "Usage: /pairs save NAME, then the text on the next lines": (
@@ -533,7 +533,7 @@ TERMINAL_ONLY = {
     "Export for Inspect needs the inspect extra: run uv sync --extra inspect (add --extra hf "
     "if you use the Transformers backend), then try again.": (
         "a setup step outside Clarity, as the torch sentence is; the page has no Inspect "
-        "control (v0.4.3 D4) and reaches it only through a scripted POST /command"
+        "control and reaches it only through a scripted POST /command"
     ),
     "Export for Inspect is pinned to inspect_ai , and  is installed. Run uv sync --extra "
     "inspect to install the pinned version.": ("a setup step outside Clarity, as above (v0.4.3)"),

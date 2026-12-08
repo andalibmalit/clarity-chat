@@ -52,7 +52,7 @@ def ready(revision: str, cache: Path, find_spec: Callable[[str], Any]) -> dict[s
     if not revision:
         raise SystemExit(
             f"tts: REVISION is unset. Fetch {REPO_ID}'s {', '.join(FILES)} and set tts.py's "
-            "REVISION to the snapshot (an owner step)."
+            "REVISION to the snapshot."
         )
     where = cache / f"models--{REPO_ID.replace('/', '--')}" / "snapshots" / revision
     found = {name: where / name for name in FILES}
@@ -62,7 +62,7 @@ def ready(revision: str, cache: Path, find_spec: Callable[[str], Any]) -> dict[s
     if find_spec("en_core_web_sm") is None:
         steps.append("spaCy's en_core_web_sm isn't installed, and misaki may download it")
     if steps:
-        raise SystemExit("tts: owner steps first:\n  " + "\n  ".join(steps))
+        raise SystemExit("tts: these steps first:\n  " + "\n  ".join(steps))
     return found
 
 

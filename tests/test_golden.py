@@ -492,7 +492,7 @@ def test_the_v0_4_8_golden_log_holds_its_label_sets():
 def test_the_guide_s_lines_print_the_set_each_mark_in_the_v0_4_8_log_was_made_under(
     capsys,
 ):
-    """T3: the guide's Python lines, run on v0.4.8's golden log."""
+    """The guide's Python lines, run on v0.4.8's golden log."""
     guide = (Path(__file__).parents[1] / "docs" / "guides.md").read_text(encoding="utf-8")
     section = guide.split("## Label replies with your own labels\n", 1)[1].split("\n## ", 1)[0]
     code = section.split("```python\n", 1)[1].split("```", 1)[0]

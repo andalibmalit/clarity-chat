@@ -413,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
             found = subprocess.run(["/usr/bin/pgrep", "-f", pattern], capture_output=True)
             if found.returncode == 0:
                 print(
-                    f"demo: a {name} is still running; stopping it is the owner's step",
+                    f"demo: a {name} is still running; stop it by hand",
                     file=sys.stderr,
                 )
 

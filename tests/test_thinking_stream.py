@@ -23,7 +23,7 @@ from tests.fakes import FakeBackend
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, chat, chunked, records
 from tests.test_thinking_labels import GEMMA, HARMONY, made_up
 
-# Each reply's shape, as S1's labels cover them; the fake adds the end token.
+# Each reply's shape that the thinking labels cover; the fake adds the end token.
 HARMONY_SHAPES = {
     "reasoning then the answer": HARMONY_REPLY,
     "two reasoning messages": (

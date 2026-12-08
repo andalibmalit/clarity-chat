@@ -89,7 +89,7 @@ def test_the_tests_of_shipped_files_never_read_your_local_models(monkeypatch, tm
     read_toml = profiles.read_toml
 
     def read(path):
-        assert Path(path) != planted, f"read the owner's {planted}"
+        assert Path(path) != planted, f"read your own {planted}"
         return read_toml(path)
 
     monkeypatch.setattr(profiles, "read_toml", read)

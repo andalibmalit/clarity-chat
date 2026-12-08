@@ -25,7 +25,7 @@ from tests.conftest import REPO
 PATTERNS = [
     r"(?i:\b(decisions?|states?|findings?|items?|musts?|shoulds?|coulds?|mutations?|questions?|rules?|rulings?|cuts?|batch(es)?) #?[0-9]+[a-z]?\b)",
     r"\bnotes/",
-    r"\bthe owner\b",
+    r"\bthe owner\b|(?i:\bowner('s)? (steps?|decision))",
     r"advisor|audit|whole-branch|fix review|fix batch|close batch|the builder|main session|[Cc]heckpoint [0-9]",
     r"\bv0\.[0-9]+\.[0-9]+('s)? [A-Z][0-9]+\b",
     r"\([A-Z][0-9]{1,2}[a-z]?([,;:] [^)]*)?\)",
@@ -38,9 +38,12 @@ LABEL = re.compile("|".join(f"(?:{p})" for p in PATTERNS))
 STAGE = r"(decision|state|finding|item|must|should|could|mutation|question|rule|ruling|cut|batch|fix|check|checkpoint|part|round|stage|qa|run|line|deletion)s?[0-9]+[a-z]?"
 # One word of a file name, between underscores: a stage; a letter and a number ("b2"), but not a
 # release ("v045"), a quantization ("q8"), a float width ("f32") or a norm ("l2"), and not
-# Gemma's size ("e4b"); a review; or what a mutation run left ("survivors").
+# Gemma's size ("e4b"); a review, its findings by severity ("coulds") or its tidy-up; or what a
+# mutation run left ("survivors").
 SHORT_CODE = re.compile(
-    STAGE + r"|(?!v[0-9]|q[0-9]|f(16|32|64)$|l[12]$)[a-z][0-9]+|reviews?|survivors"
+    STAGE
+    + r"|(?!v[0-9]|q[0-9]|f(16|32|64)$|l[12]$)[a-z][0-9]+"
+    + r"|reviews?|musts|shoulds|coulds|nits|tidy|survivors"
 )
 # Two words joined ("fix_42") count only as a stage: "top_k_1" names a sampler's value.
 JOINED_STAGE = re.compile(STAGE)
@@ -54,22 +57,14 @@ FOLDERS = ["src", "tests", "scripts", "tools"]
 THIS = "tests/test_comments.py"
 
 KEPT = {
-    "scripts/demo_record.py": {
-        'f"demo: a {name} is still running; stopping it is the owner\'s step",',
-    },
     "scripts/qa_browser.py": {
         "can't launch Chrome), so the root, DIR and STEPS must be in folders below notes/qa/.",
     },
     "scripts/qa_session.py": {
-        '"earlier run. Ask the owner to check that no llama-server is still running and to "',
         "from notes/ the same way, and the file is read without following a link, and refused if it",
     },
     "src/clarity_chat/documents/embedder.py": {
         '"""A part\'s input, rule 1: its title, a blank line, then its text; the text',
-    },
-    "tests/test_class.py": {
-        '"control (v0.4.3 D4) and reaches it only through a scripted POST /command"',
-        '"only `clarity document try` raises it (decision 17); the page has no such command"',
     },
     "tests/test_search_refusals_page.py": {
         '(root / "local/documents/notes/manifest.json").write_text("{garbage", encoding="utf-8")',
@@ -94,10 +89,6 @@ KEPT = {
     "tests/test_meaning_terminal.py": {
         'said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/.\\n"',
     },
-    "tests/test_measure.py": {
-        '"STOP for the owner (over 2.5 GB, or flash attention off the GPU)."',
-        "f\"Decision 5: the embedder's weights {own['model_mib']:,.0f} MiB + compute \"",
-    },
     "tests/test_qa_browser_session.py": {
         'self.elsewhere = qa_dir.parent / "elsewhere"  # outside notes/qa, and the sandbox\'s limits',
     },
@@ -116,13 +107,6 @@ KEPT = {
     },
     "tests/test_session_attach.py": {
         'assert "Made-up line." in prompt.text and "Question 399?" in prompt.text',
-    },
-    "tests/test_shipped.py": {
-        'assert Path(path) != planted, f"read the owner\'s {planted}"',
-    },
-    "tests/test_steering_start.py": {
-        'assert isinstance(refused, BackendError), f"not refused as state 11: {refused!r}"',
-        'assert isinstance(refused, ConfigError), f"not refused as state 9b: {refused!r}"',
     },
     "tests/test_web_found.py": {
         'assert re.search(r"Search words, titles weighted double \\(word rule 1 · common words 1 · "',
