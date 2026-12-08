@@ -775,9 +775,24 @@ def test_no_writing_box_shows_while_strengths_are_tried(steered_chat, page):  # 
     assert page.evaluate("window.writingShown") is False, "the writing box showed in the sweep"
 
 
+def held_states(monkeypatch) -> threading.Event:
+    """Each /state waits until the returned gate is set: the page then redraws nothing, so
+    what it shows comes from the events alone."""
+    gate = threading.Event()
+    real = commands.COMMANDS["state"]
+
+    def held(c, args, emit):
+        gate.wait(30)
+        return real.run(c, args, emit)
+
+    monkeypatch.setitem(commands.COMMANDS, "state", dataclasses.replace(real, run=held))
+    return gate
+
+
 def test_replies_after_try_strengths_say_which_is_being_written(steered_chat, page, monkeypatch):  # noqa: F811
     """The sweep's place is forgotten once it ends: three replies made after it say which
-    is being written, as they do in a chat that never tried strengths."""
+    is being written as each starts, from its reply_start event, as they do in a chat that
+    never tried strengths. The redraws wait meanwhile, so the words can't come from one."""
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     reply(page)
@@ -788,17 +803,19 @@ def test_replies_after_try_strengths_say_which_is_being_written(steered_chat, pa
     open_replies(page)
     page.fill("#more-n", "3")
     gate = hold_from(monkeypatch, 2)  # the first is made; the second waits, started
+    states = held_states(monkeypatch)
     try:
         page.click(".listpop button[type=submit]")
         until(
             page,
             lambda: page.text_content("#writing-status") == "Writing reply 2 of 3",
-            what="Writing reply 2 of 3",
+            what="Writing reply 2 of 3, with no redraw",
         )
         # Shown, but empty until the held reply's first token, so not "visible" to Playwright.
         assert page.get_attribute("#writing-box", "hidden") is None
         assert page.text_content("#stop-label") == "Stop the rest"
     finally:
+        states.set()
         gate.set()
     settled(page)
     assert scales(seen) == ALL, "replies at the chat's own strength started the model"
