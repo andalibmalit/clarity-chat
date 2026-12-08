@@ -530,6 +530,8 @@ TERMINAL_ONLY = {
     " Run clarity setup without --steering to set up the chat.": (
         "only `clarity setup --steering` raises it, and setup has no page"
     ),
+    "models.lock doesn't list 's files, so setup can't size it. Run clarity fetch , then run "
+    "setup again.": "only `clarity setup` raises it, and setup has no page",
     "Export for Inspect needs the inspect extra: run uv sync --extra inspect (add --extra hf "
     "if you use the Transformers backend), then try again.": (
         "a setup step outside Clarity, as the torch sentence is; the page has no Inspect "

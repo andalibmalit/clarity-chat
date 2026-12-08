@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import platform
 import re
 import secrets
 import socket
@@ -778,10 +779,17 @@ class LlamaServer:
                 "and rebuild."
             )
         if checkout.get("commit") != self.config.llama_cpp_commit:
+            # Setup runs on Apple silicon Macs only, and moves only a checkout it made.
+            then = (
+                f"Setup fetches and builds that commit: quit Clarity, then, {run_where()}, run: "
+                f"{run_line('setup', group='setup')}. If you built llama.cpp yourself, check out "
+                "that commit and build it again."
+                if platform.system() == "Darwin" and platform.machine() == "arm64"
+                else "Check out that commit and rebuild."
+            )
             raise ConfigError(
                 f"{self.config.llama_cpp_dir} is at {checkout.get('commit')}, but server.toml "
-                f"pins {self.config.llama_cpp_commit}. Setup fetches and builds that commit: quit "
-                f"Clarity, then, {run_where()}, run: {run_line('setup', group='setup')}."
+                f"pins {self.config.llama_cpp_commit}. {then}"
             )
         binary = server_binary(self.config.llama_cpp_dir)
         env, removed, kept = server_env()

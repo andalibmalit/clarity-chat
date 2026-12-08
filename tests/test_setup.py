@@ -1712,6 +1712,8 @@ def unlike(folder: Path, how: str, root: Path) -> None:
         shutil.rmtree(folder / "build")
         (root / "elsewhere").mkdir()
         (folder / "build").symlink_to(root / "elsewhere", target_is_directory=True)
+    elif how == "not-shallow":  # a clone with its history, as `git clone` without --depth
+        (folder / ".git" / "shallow").unlink()
     elif how == "git-file":
         shutil.move(folder / ".git", root / "the-git")
         (folder / ".git").write_text(f"gitdir: {root / 'the-git'}\n", encoding="utf-8")
@@ -1725,7 +1727,7 @@ def unlike(folder: Path, how: str, root: Path) -> None:
         "branch", "tag", "remote", "stash", "second-commit", "changed-file", "hidden-change",
         "untracked-file", "untracked-hidden", "ignored-gguf", "gguf-in-pycache",
         "gguf-in-build", "ds-store-link", "ds-store-folder", "another-build-folder",
-        "build-link", "git-file",
+        "build-link", "git-file", "not-shallow",
     ],
 )  # fmt: skip
 def test_a_checkout_unlike_setup_s_gets_today_s_refusal(root, how):

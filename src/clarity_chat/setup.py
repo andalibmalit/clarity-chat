@@ -17,6 +17,7 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tomllib
@@ -32,6 +33,7 @@ from clarity_chat.models import (
     LOCK_FILE,
     _in_root,
     fetched_size,
+    folder_weight_size,
     gb,
     is_search_model,
     lock_entry,
@@ -75,6 +77,13 @@ SIZES: dict[str, tuple[int, int]] = {
     # The Q4_0 file is 4,590,807,392 bytes and its tokenizer.json 32,156,428 (Hugging Face);
     # the gguf route keeps both in the Hugging Face cache, nothing more.
     "gemma-4-e4b": (4_630 * 10**6, 4_630 * 10**6),
+    # The convert route's two models whose lock entries list no weight files: each
+    # downloads the files a fetch takes (its JSON, .safetensors, .txt, .jinja and .model
+    # files) and keeps them beside its GGUF (models.lock). Hugging Face's file listing at
+    # the pinned revision (2026-12-08): gpt-oss-20b's come to 13,789,244,452 bytes and its
+    # GGUF is 13,792,638,880; SmolLM2-135M-Instruct's 272,496,399 and 270,885,920.
+    "gpt-oss-20b": (13_790 * 10**6, 27_590 * 10**6),
+    "smollm2-135m-instruct": (273 * 10**6, 545 * 10**6),
     # The hf extra: torch and its packages, as installed (2026-12-03: torch 596 MB,
     # sympy, networkx and the rest about 60 MB), rounded up.
     "torch": (round(steer.TORCH_GB * 1e9), 700 * 10**6),
@@ -353,11 +362,18 @@ class Setup:
             )
             if key is not None:
                 old = gguf.get("sha256") if key == "sha256" else entry.get(key)
+                words = key.replace("_", " ")
+                was = (
+                    f"{name} was fetched at {words} {short(old)}; this release pins "
+                    f"{short(getattr(model, key))}."
+                    if old is not None
+                    else f"{name} was fetched at an earlier release's pins; this release pins "
+                    f"{words} {short(getattr(model, key))}."
+                )
                 download, keep = self.again_size(name, new)
                 found[name] = Again(
-                    f"{name} was fetched at {key.replace('_', ' ')} {short(old)}; this release "
-                    f"pins {short(getattr(model, key))}. Setup fetches it again ({gb(download)} "
-                    f"GB){'' if model.route == SAFETENSORS_ROUTE else earlier}.",
+                    f"{was} Setup fetches it again ({gb(download)} GB)"
+                    f"{'' if model.route == SAFETENSORS_ROUTE else earlier}.",
                     download,
                     keep,
                     leavable=False,
@@ -368,31 +384,47 @@ class Setup:
             if (new.get("gguf") or {}).get("sha256") == gguf.get("sha256"):
                 continue
             changed = [
-                (what, (old or {}).get(field), (now or {}).get(field))
-                for what, old, now, field in (
-                    ("llama.cpp", entry.get("llama_cpp"), new.get("llama_cpp"), "commit"),
+                (what, label, (old or {}).get(field), (now or {}).get(field))
+                for what, label, old, now, field in (
+                    (
+                        "llama.cpp",
+                        "llama.cpp",
+                        entry.get("llama_cpp"),
+                        new.get("llama_cpp"),
+                        "commit",
+                    ),
                     (
                         "the converter's requirements",
+                        "converter",
                         entry.get("converter"),
                         new.get("converter"),
                         "requirements_sha256",
                     ),
                 )
             ]
-            moved = [(what, old, now) for what, old, now in changed if old != now]
+            moved = [(what, label, old, now) for what, label, old, now in changed if old != now]
             if not moved:
                 continue
-            what, old, now = moved[0]
-            size = (new.get("gguf") or {}).get("size", 0)
-            if is_search_model(name):
-                earlier = " and replaces its earlier file: no call replays on it"
-            else:
+            what, label, old, now = moved[0]
+            if not is_search_model(name):
                 earlier += ", so calls made on it still replay"
-            found[name] = Again(
+            was = (
                 f"{name} was converted with {what} {short(old)}; this release converts it with "
-                f"{short(now)}. Setup converts it again{earlier}.",
-                0,
-                size,
+                f"{short(now)}."
+                if old is not None
+                else f"{name} was converted with an earlier release's {label}; this release "
+                f"converts it with {what} {short(now)}."
+            )
+            size = (new.get("gguf") or {}).get("size", 0)
+            if self.cached(entry, model, new):
+                download, keep, fetching = 0, size, ""
+            else:  # the Hugging Face cache no longer holds its weights: a fetch downloads them
+                download, keep = self.again_size(name, new)
+                fetching = f"downloads its weights ({gb(download)} GB), "
+            found[name] = Again(
+                f"{was} Setup {fetching}converts it again{earlier}.",
+                download,
+                keep,
                 leavable=not is_search_model(name),  # the search model keeps no earlier file
             )
         return found
@@ -407,6 +439,21 @@ class Setup:
         except (ConfigError, KeyError, TypeError):
             return False
 
+    def cached(self, entry: dict[str, Any], model: ModelEntry, new: dict[str, Any]) -> bool:
+        """A conversion's weights are still where its fetch left them: each weight file the
+        shipped lock lists, else the files a Transformers start would load, else the one
+        file its models.toml names."""
+        try:
+            folder = _in_root(self.root, entry["source_dir"])
+            files = weight_files(new, LOCK_FILE, model.name)
+        except (ConfigError, KeyError, TypeError):
+            return False
+        if files:
+            return all((folder / item["file"]).is_file() for item in files)
+        if folder_weight_size(folder) is not None:
+            return True
+        return model.weights is not None and (folder / model.weights).is_file()
+
     def again_size(self, name: str, new: Any) -> tuple[int, int]:
         """What fetching a model again at this release's pins downloads and keeps: its
         weight files and GGUF in the shipped lock, else SIZES."""
@@ -419,7 +466,10 @@ class Setup:
             return gguf, gguf
         if name in SIZES:
             return SIZES[name]
-        raise ConfigError(f"models.lock doesn't list {name}'s files, so setup can't size it.")
+        raise ConfigError(
+            f"models.lock doesn't list {name}'s files, so setup can't size it. Run clarity "
+            f"fetch {name}, then run setup again."
+        )
 
     def weights_size(self, name: str) -> tuple[int, int]:
         """Official weights' download, which the Hugging Face cache keeps: the shipped lock's."""
@@ -789,13 +839,19 @@ def no_room(left: list[str], found: dict[str, Again]) -> str:
     sized = [f"{name} ({gb(found[name].keep)} GB)" for name in left]
     named = sized[0] if len(sized) == 1 else f"{', '.join(sized[:-1])} and {sized[-1]}"
     if len(left) == 1:
-        how = f"file of {named}, so setup leaves it as it is. To convert it later, run"
+        how = (
+            f"{sized[0].replace(' (', ' again (', 1)} and keep its earlier file, so setup "
+            "leaves it as it is. To convert it later"
+        )
     else:
-        how = f"files of {named}, so setup leaves them as they are. To convert them later, run"
+        how = (
+            f"{named} again and keep their earlier files, so setup leaves them as they are. "
+            "To convert them later"
+        )
     lines = ", then ".join(f"clarity fetch {name}" for name in left)
     return (
-        f"There isn't room to keep the earlier {how}: {lines}. Or delete a model you don't "
-        "use, then run setup again."
+        f"There isn't room to convert {how}, run: {lines}. Or delete a model you don't use, "
+        "then run setup again."
     )
 
 
@@ -809,13 +865,15 @@ def setup_shape(folder: Path, commit: str, env: dict[str, str]) -> bool:
     """Whether a llama.cpp checkout is as setup's fetch and its use leave it: its own .git
     folder, HEAD detached at `commit`, that one commit in .git/shallow, no ref (a branch, tag
     or stash) and no remote, no tracked file changed or marked to hide a change, and nothing
-    untracked or ignored but build/ and __pycache__/ folders of .pyc files, which a build and
-    the converter leave. Every install since setup was added has this shape, so it needs no
-    marker file."""
+    untracked or ignored but build/ without a GGUF, __pycache__/ folders of .pyc files, which
+    a build and the converter leave, and Finder's .DS_Store files. Every install since setup
+    was added has this shape, so it needs no marker file."""
     dot = folder / ".git"
     if dot.is_symlink() or not dot.is_dir():
         return False
     try:
+        if not stat.S_ISREG(os.lstat(dot / "shallow").st_mode):  # a pipe would hold the read
+            return False
         shallow = (dot / "shallow").read_text(encoding="utf-8").split()
     except OSError:
         return False
@@ -824,11 +882,11 @@ def setup_shape(folder: Path, commit: str, env: dict[str, str]) -> bool:
         argv = ["git", "-C", str(folder), "-c", "core.fsmonitor=false", *args]
         return subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
 
-    head, detached = git("rev-parse", "HEAD"), git("symbolic-ref", "-q", "HEAD")
+    head = git("rev-parse", "HEAD")
     refs, remotes, files = git("for-each-ref"), git("remote"), git("ls-files", "-v", "-z")
     # The folder's own config can't hide what's untracked: both modes are given.
     status = git("status", "--porcelain", "-z", "--ignored=traditional", "--untracked-files=normal")
-    if shallow != [commit] or head.stdout.strip() != commit or detached.returncode != 1:
+    if shallow != [commit] or head.stdout.strip() != commit:  # a branch shows as a ref
         return False
     if any(r.returncode for r in (head, refs, remotes, files, status)):
         return False
@@ -840,20 +898,36 @@ def setup_shape(folder: Path, commit: str, env: dict[str, str]) -> bool:
 
 
 def kept(folder: Path, entry: str) -> bool:
-    """An entry of `git status --ignored` that setup's shape allows: build/ at the top, or a
-    __pycache__/ folder at any depth that holds only .pyc files."""
+    """An entry of `git status --ignored` that setup's shape allows: build/ at the top
+    without a GGUF in it (the move deletes it whole), a __pycache__/ folder at any depth
+    that holds only .pyc files, or a Finder .DS_Store file at any depth."""
     if not entry.startswith("!! "):
         return False
     path = entry.removeprefix("!! ")
-    if path == "build/":
+    if finder_file(folder / path):
         return True
+    if path == "build/":
+        return not any(
+            name.endswith(".gguf")
+            for _, _, names in os.walk(folder / path)  # links aren't followed
+            for name in names
+        )
     if path != "__pycache__/" and not path.endswith("/__pycache__/"):
         return False
     cache = folder / path
     return not cache.is_symlink() and all(
-        file.suffix == ".pyc" and file.is_file() and not file.is_symlink()
+        (file.suffix == ".pyc" and file.is_file() and not file.is_symlink()) or finder_file(file)
         for file in cache.iterdir()
     )
+
+
+def finder_file(path: Path) -> bool:
+    """A .DS_Store file, which Finder writes in a folder it shows: a regular file, not a
+    link or a folder."""
+    try:
+        return path.name == ".DS_Store" and stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
 
 
 def folder_size(folder: Path) -> int:

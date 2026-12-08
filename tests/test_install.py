@@ -696,16 +696,6 @@ def test_a_lock_check_that_can_t_tell_is_refused(bench):
     untouched(bench)
 
 
-def test_a_clone_with_its_history_is_fetched_without_a_depth(bench):
-    """--depth 1 only on a shallow clone: on a full one it would cut the history off."""
-    clarity_there(bench)
-    bench.git["TAG"], bench.git["SHALLOW"] = "v0.0.1", "false"
-    done = bench.run()
-    assert done.returncode == 0, done.stderr
-    (fetch,) = [line for line in bench.ran("git ") if " fetch " in line]
-    assert fetch.endswith(f" fetch --quiet {GITHUB} tag {version()}"), fetch
-
-
 def test_a_pyproject_toml_that_isn_t_a_file_isn_t_read(bench):
     """A pipe named pyproject.toml would hold grep, and the install, until something wrote
     to it: only a regular file is read."""

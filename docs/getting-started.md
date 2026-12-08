@@ -63,7 +63,7 @@ uv run --group setup clarity setup
 
 The last line sets up what the release adds and says "already done" for the rest. From 0.5.1, setup installs torch, so the Transformers profiles work; an install from an earlier release gets it from this line.
 
-The release's entry in `CHANGELOG.md` says if it moves llama.cpp's pinned commit or a model's conversion. Such a release needs more than either way: llama.cpp built again at the new commit, or the model converted again.
+The release's entry in `CHANGELOG.md` says if it moves llama.cpp's pinned commit or a model's conversion. Setup moves llama.cpp and converts a shipped model again when the release needs it, if setup made the checkout. A llama.cpp you built yourself, you check out and build again.
 
 ## Install by hand
 

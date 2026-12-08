@@ -342,8 +342,32 @@ def test_read_lock_and_a_start_s_check_still_read_an_entry_with_earlier(root, mo
         [{"gguf": {"path": 1, "size": 1, "mtime_ns": 1, "sha256": "0" * 64}}],
         [{"gguf": {"path": "x.gguf", "size": "1", "mtime_ns": 1, "sha256": "0" * 64}}],
         [{"gguf": {"path": "x.gguf", "size": 1, "mtime_ns": 1, "sha256": "../../x"}}],
+        [{"gguf": {"path": "x.gguf", "size": 1, "mtime_ns": "1", "sha256": "0" * 64}}],
+        [
+            {
+                "gguf": {"path": "x.gguf", "size": 1, "mtime_ns": 1, "sha256": "0" * 64},
+                "llama_cpp": "made up",
+            }
+        ],
+        [
+            {
+                "gguf": {"path": "x.gguf", "size": 1, "mtime_ns": 1, "sha256": "0" * 64},
+                "converter": ["made up"],
+            }
+        ],
     ],
-    ids=["table", "text", "number", "no-gguf", "path", "size", "sha256"],
+    ids=[
+        "table",
+        "text",
+        "number",
+        "no-gguf",
+        "path",
+        "size",
+        "sha256",
+        "mtime_ns",
+        "llama_cpp",
+        "converter",
+    ],  # fmt: skip
 )
 def test_a_hand_broken_earlier_is_refused_by_name(root, monkeypatch, broken):
     convert(root, monkeypatch, ONE)
