@@ -14,11 +14,13 @@ Run with `uv run pytest -m browser`.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import threading
 
 import pytest
 
+from clarity_chat import commands
 from clarity_chat.backends import llama_cpp
 from tests import fake_llama
 from tests.test_browser import chat_on, settled, until
@@ -283,20 +285,28 @@ def test_a_stop_whose_start_back_fails_says_both_in_the_thread(steered_chat, pag
     assert page.text_content(f"{ROW} [data-set='steering_scale']") == "Back to 4.0 (profile)"
 
 
-def hold_after_first_token(monkeypatch) -> tuple[threading.Event, threading.Event]:
+def hold_after_first_token(monkeypatch, at_end=None) -> tuple[threading.Event, threading.Event]:
     """Hold the next reply after its first chunk (its text and tokens) until the returned
     gate is set; the other event is set once that chunk is out. A cancel then ends the
-    reply as `cancelled`, with its tokens, as a Stop in the middle of a reply does."""
+    reply as `cancelled`, with its tokens, as a Stop in the middle of a reply does.
+    `at_end`, if given, runs in the reply's thread as its stream closes: after the reply's
+    last look for a cancel, before the reply is written."""
     gate, reached = threading.Event(), threading.Event()
     iter_bytes = fake_llama.Stream.iter_bytes
 
     def held(self):
         lines = iter_bytes(self)
         yield next(lines)
-        if not reached.is_set():
-            reached.set()
-            gate.wait(30)
-        yield from lines
+        if reached.is_set():
+            yield from lines
+            return
+        reached.set()
+        gate.wait(30)
+        try:
+            yield from lines
+        finally:  # the backend leaves the stream at its last chunk, or at a cancel
+            if at_end:
+                at_end()
 
     monkeypatch.setattr(fake_llama.Stream, "iter_bytes", held)
     return gate, reached
@@ -324,13 +334,44 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
     assert page.get_attribute("#cmp-seeds [data-action=add-seed]", "aria-disabled") is None
 
 
-def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monkeypatch):  # noqa: F811
+def stop_lands(monkeypatch, late: bool) -> tuple[threading.Event, threading.Event, threading.Event]:
+    """hold_after_first_token's hold, released by the Stop's cancel itself, so where the
+    cancel lands is fixed: before the reply reads its next chunk, or (`late`) once the reply
+    has ended whole, as when Stop is pressed at its last token. Returns the hold's gate, the
+    event set at its first chunk, and one set once the cancel has run."""
+    ended, landed = threading.Event(), threading.Event()
+
+    def at_end():
+        ended.set()
+        landed.wait(10)
+
+    gate, reached = hold_after_first_token(monkeypatch, at_end)
+    real = commands.COMMANDS["cancel"]
+
+    def landing(c, args, emit):
+        if landed.is_set():  # only the Stop's
+            return real.run(c, args, emit)
+        if late:
+            gate.set()
+            ended.wait(10)
+        said = real.run(c, args, emit)
+        landed.set()
+        gate.set()
+        return said
+
+    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=landing))
+    return gate, reached, landed
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["mid-reply", "at-its-last-token"])
+def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monkeypatch, late):  # noqa: F811
     """Back to the chat while Add a seed's first reply is written, then the thread's Stop:
     the click ends as the seed line's Stop does, and Compare opens to say so, as the
-    thread's line promised. No sweep, so no start."""
+    thread's line promised. No sweep, so no start. A cancel that lands once the reply has
+    ended whole stops nothing on the server, but the click still ends there."""
     redirect, seen = steered_chat
     compare_open(page, redirect)
-    gate, reached = hold_after_first_token(monkeypatch)  # the new seed's reply at 4.0
+    gate, reached, landed = stop_lands(monkeypatch, late)  # the new seed's reply at 4.0
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
         until(page, reached.is_set, what="the new seed's first token")
@@ -338,6 +379,7 @@ def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monke
         assert page.is_hidden("#compare")
         page.wait_for_selector("#stop", state="visible")
         page.click("#stop")
+        until(page, landed.is_set, what="the Stop's cancel")
     finally:
         gate.set()
     until(
