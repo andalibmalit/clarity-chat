@@ -342,6 +342,10 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
     )
     seed = page.locator("#compare .cmp-row:not(.cmp-heads) .seed").first
     before = seed.bounding_box()
+    first = cards.first.bounding_box()
+    assert before and first and before["x"] + before["width"] <= first["x"], (
+        f"the seed label {before} runs over the first card {first}"
+    )
     compare.evaluate("c => { c.scrollLeft = c.scrollWidth; }")
     page.wait_for_function("document.querySelector('#compare').scrollLeft > 0")
     after = seed.bounding_box()
