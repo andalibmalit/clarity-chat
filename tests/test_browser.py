@@ -1089,7 +1089,7 @@ def test_again_with_the_same_seeds_after_a_change_then_compare(clarity, page):
     page.click(".listpop [data-action=again]")
     wait_for(page, ".reply.last [data-action=replies]:has-text('Replies 6')")
     open_replies(page)
-    assert "You set temperature to 0.3" in page.text_content(".listpop .divider")
+    assert page.text_content(".listpop .divider") == "At temperature 0.3"
     assert page.locator(".listpop [data-action=again]").count() == 0
     page.click(".listpop [data-action=compare]")
     page.wait_for_selector("#compare:not([hidden]) .cmp-grid")

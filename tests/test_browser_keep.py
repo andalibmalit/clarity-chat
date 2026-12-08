@@ -22,7 +22,7 @@ import pytest
 
 from tests.test_browser import chat_on, focused, settled, until
 from tests.test_browser_steering import reply, steered_chat  # noqa: F401 (a fixture)
-from tests.test_browser_strengths import try_strengths
+from tests.test_browser_strengths import chat_at, try_strengths
 
 pytestmark = pytest.mark.browser
 
@@ -51,7 +51,7 @@ def compare_at_2(page, redirect, where: str = "colh") -> None:
     page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
     settled(page)
     page.click(f"#compare .{where} [data-action=use-strength]:has-text('Use 2.0')")
-    page.wait_for_selector(f"#compare .{where}:has-text('This chat uses strength 2.0')")
+    page.wait_for_selector(chat_at("2.0", where))
     settled(page)
 
 
@@ -69,11 +69,16 @@ def test_save_asks_first_and_cancel_writes_nothing(steered_chat, root, page):  #
     assert page.text_content(SAVE) == "Save 2.0 to the profile…"
     asks(page)
     assert page.text_content(f"{CONFIRM} .kt") == "Save strength 2.0 to the profile?"
-    assert (
-        page.text_content(f"{CONFIRM} .kw")
-        == f"local/profiles/mine.toml, line {line_number(path)}:"
-    )
-    assert page.text_content(f"{CONFIRM} .kl") == "steering_scale = 4.0\nsteering_scale = 2.0"
+    # The file's line before and after, with the words between, as the terminal draft has them.
+    assert page.locator(f"{CONFIRM} > :not(.kb)").all_inner_texts() == [
+        "Save strength 2.0 to the profile?",
+        f"local/profiles/mine.toml, line {line_number(path)} changes from",
+        "steering_scale = 4.0",
+        "to",
+        "steering_scale = 2.0",
+        "Nothing else in the file changes. New chats on mine start at 2.0. This chat and "
+        "other logged chats keep the profile they started with.",
+    ]
     assert focused(page) == "keep-cancel"  # the choice that changes nothing
     page.click("#keep-cancel")
     assert page.is_hidden(CONFIRM)
@@ -97,7 +102,7 @@ def test_save_writes_the_line_and_says_where_at_compare_s_top(steered_chat, root
         "steering_scale = 4.0", "steering_scale = 2.0"
     )
     assert page.locator("#compare [data-action=save-strength]").count() == 0  # it says 2.0 now
-    assert page.is_visible("#compare .colh:has-text('This chat uses strength 2.0')")
+    assert page.is_visible(chat_at("2.0"))
 
 
 def test_a_refusal_shows_at_compare_s_top_and_writes_nothing(steered_chat, root, page):  # noqa: F811
@@ -164,7 +169,7 @@ def test_save_waits_while_use_starts_the_model(steered_chat, root, page):  # noq
     finally:
         seen["during_start"] = None
         gate.set()
-    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 6.0')")
+    page.wait_for_selector(chat_at("6.0"))
     settled(page)
 
 
@@ -189,7 +194,7 @@ def test_use_in_another_column_closes_the_confirm(steered_chat, root, page):  # 
     finally:
         seen["during_start"] = None
         gate.set()
-    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 6.0')")
+    page.wait_for_selector(chat_at("6.0"))
     settled(page)
     assert page.is_hidden(CONFIRM)
     assert path.read_bytes() == before

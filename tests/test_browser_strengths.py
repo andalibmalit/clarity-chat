@@ -62,6 +62,16 @@ def try_strengths(page) -> None:
     page.click(TRY)
 
 
+def chat_at(value: str, where: str = "colh") -> str:
+    """The head (or, under 700 px, the first row's card) of the column at strength `value`,
+    when the chat uses it from the next reply."""
+    inchat = ".inchat:text-is('In this chat, from the next reply')"
+    return f"#compare .{where}:has-text('Strength {value}'):has({inchat})"
+
+
+MAKES = "Add a seed makes 4 more replies, one at each strength; on llama.cpp, 4 model starts."
+
+
 def heads(page) -> list[str]:
     """Compare's column labels, left to right."""
     texts = page.locator("#compare .colh").all_text_contents()
@@ -84,9 +94,7 @@ def test_try_strengths_keeps_the_thread_put_then_opens_compare(steered_chat, pag
         page.click(TRY)
         page.wait_for_selector("#panel", state="hidden")
         page.wait_for_selector(f"{LINE}:has-text('(2 of 3)')")
-        assert page.text_content(LINE) == (
-            "Trying strength 2.0 (2 of 3)… Compare opens when it's done."
-        )
+        assert page.text_content(LINE) == "Trying strength 2.0 (2 of 3)…"
         assert page.locator(".reply").count() == 1, "a reply the sweep made joined the thread"
         assert page.get_attribute(".reply.last", "data-turn") == start
         assert page.is_visible("#stop") and page.text_content("#stop-label") == "Stop the rest"
@@ -129,10 +137,10 @@ def test_at_390_px_use_v_sets_the_strength_from_the_cards(steered_chat, page):  
     ]
     assert page.is_visible(f"{use}:has-text('Use 2.0')")
     page.click(f"{use}:has-text('Use 2.0')")
-    page.wait_for_selector("#compare .cellh:has-text('This chat uses strength 2.0')")
+    page.wait_for_selector(chat_at("2.0", "cellh"))
     settled(page)
     assert scales(seen) == [*ALL, 2.0]
-    assert page.is_visible("#compare .cellh:has-text('This chat uses strength 2.0')")
+    assert page.is_visible(chat_at("2.0", "cellh"))
     page.click("#compare-back")
     assert reply(page, "Again") == "steered ×2.0"
 
@@ -180,6 +188,8 @@ def test_stop_before_any_reply_says_so_in_the_thread(steered_chat, page, monkeyp
         "You stopped Try strengths at strength 0.0 (1 of 3)."
     )
     assert page.is_hidden("#compare")
+    assert page.locator(LINE).count() == 0, "the sweep's line stayed"
+    assert page.is_hidden("#stop")
     assert scales(seen) == [4.0, 0.0, 4.0]
 
 
@@ -206,7 +216,128 @@ def test_a_stop_while_the_sweep_waits_its_turn_tries_no_strength(steered_chat, p
         "You stopped Try strengths at strength 0.0 (1 of 3)."
     )
     assert page.is_hidden("#compare")
+    assert page.locator(LINE).count() == 0, "the sweep's line stayed"
+    assert page.is_hidden("#stop")
     assert scales(seen) == [4.0]
+
+
+def test_a_stop_mid_reply_says_the_reply_is_cut_short(steered_chat, page, monkeypatch):  # noqa: F811
+    """Stop while the reply at 0.0 is written: the reply stays, cut, in its row, and the
+    notice says so beside where the sweep stopped."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    said = cancels(monkeypatch)
+    gate, reached = hold_after_first_token(monkeypatch)  # the reply at 0.0
+    try:
+        try_strengths(page)
+        until(page, reached.is_set, what="the first token at 0.0")
+        page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+    finally:
+        gate.set()
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    assert page.text_content("#compare .status") == (
+        "You stopped Try strengths at strength 0.0 (1 of 3). The reply at strength 0.0 is cut "
+        "short and stays in its row."
+    )
+    assert heads(page) == ["Strength 0.0", "Strength 4.0"]
+
+
+def test_stop_hides_while_the_sweep_goes_back(steered_chat, page):  # noqa: F811
+    """The start back at the chat's strength can't be stopped: the line says what runs, and
+    Stop isn't offered."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    gate, back = threading.Event(), threading.Event()
+
+    def during_start():
+        if len(seen["argv"]) == 5:  # the chat's, then 0.0, 2.0 and 6.0: this one goes back
+            back.set()
+            gate.wait(30)
+
+    seen["during_start"] = during_start
+    try:
+        try_strengths(page)
+        until(page, back.is_set, what="the start back at 4.0")
+        page.wait_for_selector(f"{LINE}:has-text('Going back')")
+        assert page.text_content(LINE) == "Going back to this chat's strength…"
+        until(page, lambda: page.is_hidden("#stop"), what="Stop hidden while going back")
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    assert scales(seen) == ALL
+
+
+def test_while_a_strength_starts_try_strengths_waits_and_says_no_plan(steered_chat, page):  # noqa: F811
+    """A strength typed in the row starts the model: until it has, Try strengths waits with
+    the rest of the panel, and its line, a plan for the old strength, is gone."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    open_settings(page)
+    assert page.text_content("#try-line")
+    gate, starting = threading.Event(), threading.Event()
+
+    def during_start():
+        starting.set()
+        gate.wait(30)
+
+    seen["during_start"] = during_start
+    try:
+        page.fill(f"{ROW} #set-steering_scale", "2.0")
+        page.press(f"{ROW} #set-steering_scale", "Enter")
+        until(page, starting.is_set, what="the start at 2.0")
+        page.wait_for_selector("#settings-waits")
+        assert page.get_attribute(TRY, "aria-disabled") == "true"
+        assert page.text_content("#try-line") == ""
+    finally:
+        seen["during_start"] = None
+        gate.set()
+    page.wait_for_selector(f"{ROW} .tag:has-text('chat')")
+    settled(page)
+    assert scales(seen) == [4.0, 2.0]
+
+
+def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
+    """Each Try strengths from a new strength adds columns. At nine in a 1280 px window each
+    column keeps 180 px, the grid scrolls sideways with its heads, and each card's Show this
+    reply stays inside it."""
+    redirect, seen = steered_chat
+    page.set_viewport_size({"width": 1280, "height": 900})
+    chat_on(page, redirect, "steered")
+    reply(page)
+    swept = page.evaluate(
+        "clarity.command('sweep', 'steering_scale 0.0 1.0 2.0 3.0 5.0 6.0 7.0 8.0')"
+    )
+    assert "result" in swept, swept
+    page.evaluate("clarity.refresh()")
+    settled(page)
+    try_strengths(page)  # every default strength has its reply: it opens Compare
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    assert len(heads(page)) == 9
+    cards = page.locator("#compare .cmp-row:not(.cmp-heads) .card")
+    tops = page.locator("#compare .cmp-heads .colh")
+    assert cards.count() == 9
+    for i in range(9):
+        card, top = cards.nth(i).bounding_box(), tops.nth(i).bounding_box()
+        assert card and top
+        assert card["width"] >= 180, f"column {i + 1} is {card['width']:.0f} px"
+        assert abs(card["x"] - top["x"]) < 1, f"column {i + 1}'s head isn't over its card"
+        go = cards.nth(i).locator(".go, .here").bounding_box()
+        assert go and go["x"] + go["width"] <= card["x"] + card["width"] + 0.5, (
+            f"column {i + 1}'s Show this reply runs out of its card"
+        )
+    grid = page.locator("#compare .cmp-grid")
+    assert grid.evaluate("g => g.scrollWidth > g.clientWidth"), "the grid doesn't scroll"
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
+        "the page, not the grid, scrolls sideways"
+    )
 
 
 def test_a_start_that_fails_ends_with_compare_and_the_failure(steered_chat, page):  # noqa: F811
@@ -261,11 +392,12 @@ def test_add_a_seed_adds_a_row_at_the_same_strengths(steered_chat, page, monkeyp
     try_strengths(page)
     page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
     settled(page)
-    assert page.text_content("#cmp-seeds .sl") == "1 seed: one sample at each strength."
+    assert page.text_content("#cmp-seeds .sl") == f"1 seed: one sample at each strength. {MAKES}"
+    here = page.get_attribute("#compare .card:has(.here)", "data-call")
     gate = hold_from(monkeypatch, 2)  # the new seed's reply at 4.0; then 0.0 waits
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
-        page.wait_for_selector("#cmp-seeds .sl:has-text('Adding a seed: strength 0.0 (1 of 3)…')")
+        page.wait_for_selector("#cmp-seeds .sl:has-text('Adding a seed: strength 0.0 (2 of 4)…')")
         uses = page.locator("#compare [data-action=use-strength]")
         assert uses.count() and all(
             uses.nth(i).get_attribute("aria-disabled") == "true" for i in range(uses.count())
@@ -275,9 +407,13 @@ def test_add_a_seed_adds_a_row_at_the_same_strengths(steered_chat, page, monkeyp
     page.wait_for_selector("#compare .seed >> nth=1", timeout=20_000)
     settled(page)
     assert page.locator("#compare .seed").count() == 2
-    assert page.text_content("#cmp-seeds .sl") == "2 seeds: 2 samples at each strength."
+    assert page.text_content("#cmp-seeds .sl") == f"2 seeds at each strength. {MAKES}"
     assert heads(page) == ["Strength 0.0", "Strength 2.0", "Strength 4.0", "Strength 6.0"]
     assert scales(seen) == [*ALL, 0.0, 2.0, 6.0, 4.0]
+    # The thread is back on the reply it showed: Add a seed's /regen moved it to the new one.
+    assert page.get_attribute("#compare .card:has(.here)", "data-call") == here
+    page.click("#compare-back")
+    assert page.get_attribute(".reply.last", "data-call") == here
 
 
 def compare_open(page, redirect) -> None:
@@ -363,6 +499,7 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
         until(page, reached.is_set, what="the new seed's first token")
+        assert page.text_content("#cmp-seeds .sl") == "Adding a seed: strength 4.0 (1 of 4)…"
         assert page.locator(SEED_STOP).count() == 1, "no Stop in the seed line"
         assert page.text_content(SEED_STOP) == "Stop"
         page.click(SEED_STOP)
@@ -373,6 +510,9 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
     assert page.text_content("#compare .status") == "You stopped Add a seed at its first reply."
     assert scales(seen) == ALL, "the sweep went on after the Stop"
     assert page.locator(SEED_STOP).count() == 0
+    assert page.locator("#compare .card:has(.here) .cfoot").inner_text().startswith("reply 1 of"), (
+        "the thread moved to the stopped reply"
+    )
     assert page.get_attribute("#cmp-seeds [data-action=add-seed]", "aria-disabled") is None
 
 
@@ -447,11 +587,12 @@ def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monke
 def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, monkeypatch):  # noqa: F811
     redirect, seen = steered_chat
     compare_open(page, redirect)
+    here = page.get_attribute("#compare .card:has(.here)", "data-call")
     said = cancels(monkeypatch)
     gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
-        page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (2 of 3)')")
+        page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (3 of 4)')")
         assert page.locator(SEED_STOP).count() == 1, "no Stop in the seed line"
         page.click(SEED_STOP)
         until(page, lambda: said, what="the Stop's cancel")
@@ -466,9 +607,10 @@ def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, mon
     )
     settled(page)
     assert page.text_content("#compare .status") == (
-        "You stopped Add a seed at strength 2.0 (2 of 3)."
+        "You stopped Add a seed at strength 2.0 (3 of 4)."
     )
     assert scales(seen)[-1] == 4.0
+    assert page.get_attribute("#compare .card:has(.here)", "data-call") == here
 
 
 def test_a_stop_that_lands_after_add_a_seed_s_sweep_says_it_in_compare(
@@ -527,10 +669,10 @@ def test_on_llama_cpp_use_says_the_model_is_starting_and_waits(steered_chat, pag
     finally:
         seen["during_start"] = None
         gate.set()
-    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 2.0')")
+    page.wait_for_selector(chat_at("2.0"))
     settled(page)
     assert scales(seen) == [*ALL, 2.0]
-    assert page.text_content("#cmp-seeds .sl") == "1 seed: one sample at each strength."
+    assert page.text_content("#cmp-seeds .sl") == f"1 seed: one sample at each strength. {MAKES}"
 
 
 def test_use_that_ends_the_chat_opens_the_profiles(steered_chat, page):  # noqa: F811
@@ -568,13 +710,13 @@ def test_add_a_seed_after_use_tries_compare_s_strengths(steered_chat, page):  # 
     redirect, seen = steered_chat
     compare_open(page, redirect)
     page.click("#compare .colh [data-action=use-strength]:has-text('Use 2.0')")
-    page.wait_for_selector("#compare .colh:has-text('This chat uses strength 2.0')")
+    page.wait_for_selector(chat_at("2.0"))
     settled(page)
     page.click("#cmp-seeds [data-action=add-seed]")
     page.wait_for_selector("#compare .seed >> nth=1", timeout=20_000)
     settled(page)
     assert heads(page) == ["Strength 0.0", "Strength 2.0", "Strength 4.0", "Strength 6.0"]
-    assert page.text_content("#cmp-seeds .sl") == "2 seeds: 2 samples at each strength."
+    assert page.text_content("#cmp-seeds .sl") == f"2 seeds at each strength. {MAKES}"
     assert scales(seen) == [*ALL, 2.0, 0.0, 4.0, 6.0, 2.0]
 
 

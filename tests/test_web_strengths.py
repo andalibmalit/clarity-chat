@@ -180,10 +180,9 @@ def test_while_a_sweep_runs_the_panel_says_until_when_its_changes_wait():
 # --- the thread while a sweep runs ------------------------------------------------------------
 
 
-def test_the_thread_s_line_says_the_strength_being_tried_and_where_the_replies_go():
-    assert web.sweep_status(SWEEPING) == (
-        "Trying strength 0.75 (2 of 3)… Compare opens when it's done."
-    )
+def test_the_thread_s_line_says_the_strength_being_tried():
+    """Only the tab that started the sweep opens Compare, so the line doesn't promise it."""
+    assert web.sweep_status(SWEEPING) == "Trying strength 0.75 (2 of 3)…"
 
 
 def test_after_the_last_strength_the_line_says_it_is_going_back():
@@ -317,11 +316,11 @@ def test_after_use_the_chat_s_column_says_it_from_the_next_reply(steered_web):
     swept(steered_web)
     run(steered_web, "set", "steering_scale 2.0")
     columns = heads(compare(steered_web))
-    assert "This chat uses strength 2.0 from the next reply." in columns[1]
+    assert '<span class="inchat">In this chat, from the next reply</span>' in columns[1]
     assert uses(columns[1]) == []
-    assert sum("This chat uses strength" in h for h in columns) == 1
+    assert sum('<span class="inchat">' in h for h in columns) == 1
     assert uses(columns[2]) == [("steering_scale", "Use 4.0 in this chat")]
-    assert all("In this chat" not in h for h in columns)
+    assert all('<span class="inchat">In this chat</span>' not in h for h in columns)
 
 
 def test_the_seed_line_counts_the_seeds_and_add_a_seed_sends_the_columns_values(steered_web):
@@ -334,13 +333,30 @@ def test_the_seed_line_counts_the_seeds_and_add_a_seed_sends_the_columns_values(
     assert 'data-action="add-seed" data-values="0.0 2.0 4.0 6.0"' in seeds.group(1)
 
 
+def test_the_replies_pop_out_heads_each_strength_s_group_by_its_strength(steered_web):
+    """A sweep's groups, in the order made: the dividers state each group, with no history
+    of how it was made."""
+    swept(steered_web)
+    call = run(steered_web, "state")["turns"][-1]["call_id"]
+    response = steered_web.get("/view/replies", params={"call": call}, headers=GET)
+    assert response.status_code == 200, response.text
+    dividers = re.findall(r'<p class="divider">(.*?)</p>', html.unescape(response.text))
+    assert dividers == ["At strength 0.0", "At strength 2.0", "At strength 6.0"]
+
+
+def test_no_head_lists_its_reply_numbers(steered_web):
+    """Each card's foot says "reply k of n", so the heads don't list them too."""
+    columns = heads(swept(steered_web))
+    assert all('class="sub"' not in h for h in columns), columns[0]
+
+
 def test_two_seeds_make_two_rows_and_one_lead_sentence(steered_web):
     swept(steered_web)
     run(steered_web, "regen")
     run(steered_web, "sweep", "steering_scale 0.0 2.0 4.0 6.0")
     fragment = compare(steered_web)
     assert fragment.count('<span class="seed" role="rowheader">') == 2
-    assert "2 seeds: 2 samples at each strength." in fragment
+    assert '<span class="sl" role="status">2 seeds at each strength.' in fragment
     assert (
         '<p class="cmp-lead">Each row reuses one seed, so its replies differ only in '
         "strength.</p>" in fragment
@@ -449,8 +465,8 @@ def test_add_a_seed_waits_while_the_chat_is_at_a_strength_compare_has_no_column(
     fragment = compare(steered_web)
     assert 'aria-describedby="seed-waits"' in add_seed(fragment)
     assert (
-        '<span class="waits vh" id="seed-waits">Waits until this chat is at one of these '
-        "strengths.</span>" in fragment
+        '<span class="waits" id="seed-waits">This chat is at strength 3.0, which has no reply '
+        "here. Add a seed waits until the chat is at one of these strengths.</span>" in fragment
     )
     assert 'aria-disabled="true"' not in "".join(
         re.findall(r'<button [^>]*data-action="use-strength"[^>]*>', fragment)
@@ -464,7 +480,7 @@ def test_add_a_seed_waits_while_another_setting_differs_from_compare_s(steered_w
     fragment = compare(steered_web)
     assert 'aria-describedby="seed-waits"' in add_seed(fragment)
     assert (
-        '<span class="waits vh" id="seed-waits">Waits until this chat is back at '
+        '<span class="waits" id="seed-waits">Waits until this chat is back at '
         "temperature 0.6.</span>" in fragment
     )
 
@@ -490,10 +506,26 @@ def test_on_llama_cpp_use_says_the_model_starts(steered_web, monkeypatch):
     ]
 
 
+def test_the_seed_line_says_what_add_a_seed_makes(steered_web):
+    """Its /regen at the chat's strength, 4.0, and its sweep at 0.0, 2.0 and 6.0: one more
+    reply at each strength. On Transformers nothing starts."""
+    fragment = swept(steered_web)
+    assert (
+        '<span class="sl" role="status">1 seed: one sample at each strength. Add a seed makes 4 '
+        "more replies, one at each strength.</span>"
+    ) in fragment
+
+
+def test_with_add_a_seed_waiting_the_seed_line_says_nothing_it_would_make(steered_web):
+    swept(steered_web)
+    run(steered_web, "set", "steering_scale 3.0")
+    fragment = compare(steered_web)
+    assert "more replies" not in fragment
+
+
 def test_on_llama_cpp_the_seed_line_says_add_a_seed_s_starts(steered_web, monkeypatch):
     """Add a seed's /regen is at the chat's strength, 4.0; its sweep starts the model at each
-    other column's, 0.0, 2.0 and 6.0, and once to come back: 4 starts. On Transformers
-    nothing starts, and the line is the count alone."""
+    other column's, 0.0, 2.0 and 6.0, and once to come back: 4 starts."""
     swept(steered_web)
     real = web.result_of
 
@@ -504,9 +536,8 @@ def test_on_llama_cpp_the_seed_line_says_add_a_seed_s_starts(steered_web, monkey
     monkeypatch.setattr(web, "result_of", on_llama_cpp)
     fragment = compare(steered_web)
     assert (
-        '<span class="sl" role="status">1 seed: one sample at each strength. On llama.cpp, Add '
-        "a seed starts the model again for each other strength and once to come back: 4 "
-        "starts.</span>"
+        '<span class="sl" role="status">1 seed: one sample at each strength. Add a seed makes 4 '
+        "more replies, one at each strength; on llama.cpp, 4 model starts.</span>"
     ) in fragment
 
 

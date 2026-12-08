@@ -24,7 +24,9 @@ LEAD = "The message box sends messages, and this one starts with a command's nam
 TAIL = "To send it as a message, add one more / in front."
 MARKS = "Marks and notes are on the bookmark beside each reply."
 SETTINGS = "Settings are under the Settings button below the message box."
-PLACES = {"mark": MARKS, "unmark": MARKS, "note": MARKS, "set": SETTINGS, "settings": SETTINGS}
+PLACES = {"mark": MARKS, "unmark": MARKS, "note": MARKS} | {
+    "set": SETTINGS, "settings": SETTINGS, "sweep": SETTINGS  # Try strengths is in Settings
+}  # fmt: skip
 
 # Sent as typed: no command's name as the first word, or not first.
 AS_TYPED = [
@@ -82,7 +84,7 @@ def test_a_command_s_name_first_in_the_box_is_refused_and_nothing_is_sent(page, 
 
 
 def test_each_place_is_said_for_its_commands_only():
-    """The bookmark is for marks and notes, Settings for set and settings; no
+    """The bookmark is for marks and notes, Settings for set, settings and sweep; no
     other command gets a place, and the sentence never quotes the command."""
     assert sentence("mark") == f"{LEAD} {MARKS} {TAIL}"
     assert sentence("settings") == f"{LEAD} {SETTINGS} {TAIL}"

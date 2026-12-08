@@ -124,7 +124,8 @@ def test_after_a_change_again_makes_the_same_seeds_and_the_rows_name_the_setting
     assert 'data-action="again"' not in fragment  # the settings match the newest replies now
     assert '<span class="df">seed 42 · temperature 0.6</span>' in fragment
     assert '<span class="df">seed 42 · temperature 0.3</span>' in fragment
-    divider = "You set temperature to 0.3, then chose “Again with the same 3 seeds”"
+    divider = "At temperature 0.3"
+    assert f'<p class="divider">{divider}</p>' in fragment
     assert fragment.index("reply 3 of 6") < fragment.index(divider) < fragment.index("reply 4 of 6")
 
 
@@ -250,9 +251,9 @@ def test_values_are_shown_as_python_writes_them():
     assert web.changed_words({"steering_scale": 0.5}) == "strength 0.5"
 
 
-def test_a_change_then_a_plain_regenerate_doesn_t_claim_the_same_seeds(chat):
-    """The divider adds "then chose Again with the same N
-    seeds" only when the new group's seeds are the group before's."""
+def test_a_change_then_a_plain_regenerate_has_the_same_divider(chat):
+    """The divider states the group, not how it was made: the page can't know whether
+    Again with the same seeds, a Regenerate or a sweep made it."""
     client, session = chat
     result(client, "set", "temperature 0.3")
     session.backend.replies = [" Other."]
@@ -260,7 +261,7 @@ def test_a_change_then_a_plain_regenerate_doesn_t_claim_the_same_seeds(chat):
     compared = result(client, "compare")
     assert [r["seed"] for r in compared["replies"]] == [42, 43]
     fragment = view(client, "replies", last_call(client))
-    assert re.findall(r'<p class="divider">(.*?)</p>', fragment) == ["You set temperature to 0.3"]
+    assert re.findall(r'<p class="divider">(.*?)</p>', fragment) == ["At temperature 0.3"]
 
 
 def test_one_seed_again_is_the_same_seed_singular(chat):
@@ -274,9 +275,7 @@ def test_one_seed_again_is_the_same_seed_singular(chat):
     session.backend.replies = [" Other."]
     result(client, "regen", "same")
     fragment = view(client, "replies", last_call(client))
-    assert re.findall(r'<p class="divider">(.*?)</p>', fragment) == [
-        "You set temperature to 0.3, then chose “Again with the same seed”"
-    ]
+    assert re.findall(r'<p class="divider">(.*?)</p>', fragment) == ["At temperature 0.3"]
 
 
 # --- The thread's bookmark on each Compare card

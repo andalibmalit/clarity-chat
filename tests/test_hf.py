@@ -502,6 +502,48 @@ def test_steering_smollm2_with_repengs_vector(tmp_path, device):
     check_steering(root, tmp_path, zero, real, "Tell me about rivers.")
 
 
+def test_a_sweep_s_reply_is_the_one_regenerate_makes_at_its_strength_and_seed(tmp_path):
+    """/sweep at strength 4.0 and /regen with the same seed at 4.0 give the same reply:
+    a sweep applies the strength as a set does, with nothing left over from the strengths
+    before it."""
+    import shutil
+
+    from clarity_chat.commands import Commands
+
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    real = steered(folder, "smol-chat", "local/vectors/repeng.gguf", REPENG_SHA256, "0.0")
+    session = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        c = Commands(session)
+
+        def chat() -> dict:
+            session.new_conversation(real)
+            session.set_setting("max_tokens", "48")
+            return session.say("Tell me about rivers.").record
+
+        first = chat()  # seed 42 at 0.0, then 42 at 2.0 and 4.0 by the sweep
+        swept = c.run("sweep", "steering_scale 2.0 4.0", lambda event: None)
+        assert "stopped" not in swept and "cancelled" not in swept, swept
+        at_4 = [r["call"] for v in swept["values"] if v["value"] == 4.0 for r in v["replies"]]
+        chat()  # the same message, seed 42 at 0.0, in a new chat
+        session.set_setting("steering_scale", "4.0")
+        made = c.run("regen", "same", lambda event: None)
+    finally:
+        session.close()
+    seed = first["settings"]["seed"]["value"]
+    assert [call["settings"]["seed"]["value"] for call in at_4] == [seed]
+    regenerated = made["replies"][0]["call"]
+    assert regenerated["settings"]["seed"]["value"] == seed
+    checks_ok(at_4[0])
+    checks_ok(regenerated)
+    assert at_4[0]["request"]["steering"] == regenerated["request"]["steering"]
+    assert at_4[0]["output_ids"] != first["output_ids"], "strength 4.0 changed nothing"
+    assert at_4[0]["output_ids"] == regenerated["output_ids"]
+
+
 # --- making a vector -------------------------------------------------------------------------
 
 

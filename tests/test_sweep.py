@@ -25,6 +25,7 @@ from clarity_chat.commands import COMMANDS, Commands
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
+from clarity_chat.session import ContextError
 from tests.fake_llama import fake_llama, startup
 from tests.fakes import FakeBackend
 from tests.test_meaning import raised
@@ -214,6 +215,47 @@ def test_a_bad_value_or_a_setting_it_leaves_out_makes_nothing(root, tiny_tokeniz
     assert words in str(refused), str(refused)
     assert len(backend.calls) == calls, "a reply was made"
     assert log_bytes(c) == logged, "something was logged"
+    assert head(c) == start
+
+
+@pytest.mark.parametrize("args", ["max_tokens 8 8192", "max_tokens 8192 8"])
+def test_a_max_tokens_that_doesn_t_fit_is_refused_before_anything_is_made(
+    root, tiny_tokenizer, args
+):
+    """The context is 8,192 tokens: with max_tokens 8192 no reply fits, so the sweep is
+    refused with the call's own sentence, whichever value comes first."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    start, logged, calls = head(c), log_bytes(c), len(backend.calls)
+    refused = raised(lambda: c.run("sweep", args, quiet))
+    assert isinstance(refused, ContextError), f"not refused as the call is: {refused!r}"
+    assert str(refused).startswith("The prompt is "), str(refused)
+    assert (
+        "with max_tokens 8192 it doesn't fit in the context of 8,192 tokens. Nothing was sent. "
+        in str(refused)
+    ), str(refused)
+    assert str(refused).endswith(
+        "Shorten your message, start a new chat, lower max_tokens, or raise ctx_size."
+    ), str(refused)
+    assert len(backend.calls) == calls, "a reply was made"
+    assert log_bytes(c) == logged, "something was logged"
+    assert head(c) == start
+
+
+def test_a_reply_that_no_longer_fits_stops_the_sweep_and_the_chat_comes_back(root, tiny_tokenizer):
+    """A context that shrinks after the first reply: the second value's call is refused,
+    which ends the sweep as a failure does, with the reply made and the chat back."""
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    start = head(c)
+    backend.on_call = lambda: setattr(backend, "_n_ctx", 8)
+    result = sweep(c, "temperature 0.9 0.3")
+    assert set(result) == STOPPED
+    assert result["stopped"].startswith("The prompt is "), result["stopped"]
+    assert [len(v["replies"]) for v in result["values"]] == [1, 0]
+    assert result["setting"] == {"value": 0.6, "origin": "profile"}
     assert head(c) == start
 
 
