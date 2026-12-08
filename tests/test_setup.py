@@ -1947,3 +1947,220 @@ def test_a_checkout_with_setup_s_shape_reached_through_a_linked_folder_isn_t_mov
         made(root, run=run, says=says, state=move_states(root)).go()
     assert str(refused.value).startswith(f"vendor/llama.cpp is at commit {OLD[:12]}, not the")
     assert run.calls == [] and says.asked == [] and (elsewhere / "llama.cpp" / "mark").is_file()
+
+
+# --- a shipped model you have that this release changed
+
+
+TINY3 = """
+[tiny3]
+route = "safetensors"
+repo = "test/tiny3"
+revision = "0123456789abcdef0123456789abcdef01234567"
+tokenizer_repo = "test/tiny3"
+tokenizer_revision = "0123456789abcdef0123456789abcdef01234567"
+"""
+OLD_REVISION = "a" * 40
+
+
+def lock_path(root: Path, local: bool) -> Path:
+    from clarity_chat.profiles import LOCAL_LOCK
+
+    return root / LOCAL_LOCK if local else root / "models.lock"
+
+
+def change_lock(root: Path, name: str, local: bool, **changes: Any) -> None:
+    """Put `changes` over `name`'s entry: in local/models.lock (as an earlier release
+    fetched it), or in the shipped models.lock, where the entry starts as the local one."""
+    import json
+
+    from clarity_chat.models import LOCK_SCHEMA_VERSION
+
+    mine = json.loads(lock_path(root, True).read_text("utf-8"))["models"][name]
+    path = lock_path(root, local)
+    empty = {"schema_version": LOCK_SCHEMA_VERSION, "models": {}}
+    lock: dict[str, Any] = json.loads(path.read_text("utf-8")) if path.is_file() else empty
+    lock["models"][name] = {**(lock["models"].get(name) or mine), **changes}
+    path.write_text(json.dumps(lock, indent=2), "utf-8")
+
+
+def gguf_of(root: Path, name: str, **changes: Any) -> dict[str, Any]:
+    """`name`'s local gguf record with `changes` over it."""
+    import json
+
+    return {
+        **json.loads(lock_path(root, True).read_text("utf-8"))["models"][name]["gguf"],
+        **changes,
+    }
+
+
+@pytest.fixture
+def shipped(two_models):
+    """two_models, with `tiny3` (safetensors route) too, and each fetched as this release
+    ships it: the local entries and the shipped lock's agree, with sizes in the shipped
+    lock (tiny's download 3 GB and GGUF 4 GB, tiny2's GGUF 2 GB, tiny3's download 1 GB)."""
+    from tests.conftest import fake_fetch
+
+    root, state = two_models
+    with (root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(TINY3)
+    fake_fetch(root, "tiny")
+    fake_fetch(root, "tiny2")
+    from clarity_chat.models import write_lock_entry
+    from clarity_chat.profiles import load_models
+
+    (root / "hf" / "tiny3").mkdir(parents=True)
+    files = [{"file": "model.safetensors", "size": 10**9, "sha256": "6" * 64}]
+    write_lock_entry(
+        root,
+        "tiny3",
+        {**load_models(root)["tiny3"].to_json(), "source_dir": "hf/tiny3", "source_files": files},
+    )
+    weights = [{"file": "model.safetensors", "size": 3 * 10**9, "sha256": "5" * 64}]
+    change_lock(
+        root, "tiny", False, gguf=gguf_of(root, "tiny", size=4 * 10**9), weight_files=weights
+    )
+    change_lock(root, "tiny2", False, gguf=gguf_of(root, "tiny2", size=2 * 10**9))
+    change_lock(root, "tiny3", False)
+    return root, state
+
+
+def again(root: Path, state: Any, models: tuple[str, ...] = ()) -> tuple[Says, FakeFetch]:
+    says, fetch = Says(), FakeFetch()
+    made(root, says=says, state=state, models=models, fetch=fetch).go()
+    return says, fetch
+
+
+def test_a_release_that_changed_nothing_you_have_asks_nothing(shipped):
+    says, fetch = again(*shipped)
+    assert says.asked == [] and fetch.names == []
+
+
+@pytest.mark.parametrize(
+    "name, line",
+    [
+        (
+            "tiny",
+            "tiny was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
+            "fetches it again (3.0 GB) and keeps the earlier file (0.0 GB).",
+        ),
+        (
+            "tiny2",
+            "tiny2 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
+            "fetches it again (2.0 GB) and keeps the earlier file (0.0 GB).",
+        ),
+        (
+            "tiny3",
+            "tiny3 was fetched at revision aaaaaaaaaaaa; this release pins 0123456789ab. Setup "
+            "fetches it again (1.0 GB).",
+        ),
+    ],
+    ids=["convert", "gguf", "safetensors"],
+)
+def test_a_model_whose_pins_moved_is_listed_and_fetched_again(shipped, name, line):
+    root, state = shipped
+    change_lock(root, name, True, revision=OLD_REVISION)
+    says, fetch = again(root, state)
+    assert len(says.asked) == 1 and f"\n{line}\n" in says.asked[0]
+    assert fetch.names == [name]
+
+
+@pytest.mark.parametrize(
+    "shipped_entry, line",
+    [
+        (
+            {"llama_cpp": {"commit": "e" * 40, "dirty": False}},
+            "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
+            "eeeeeeeeeeee. Setup converts it again and keeps the earlier file (0.0 GB), so "
+            "calls made on it still replay.",
+        ),
+        (
+            {"converter": {"requirements_sha256": "3" * 64}},
+            "tiny was converted with the converter's requirements 000000000000; this release "
+            "converts it with 333333333333. Setup converts it again and keeps the earlier file "
+            "(0.0 GB), so calls made on it still replay.",
+        ),
+    ],
+    ids=["llama.cpp", "requirements"],
+)
+def test_a_model_whose_conversion_moved_is_listed_and_converted_again(shipped, shipped_entry, line):
+    root, state = shipped
+    change_lock(root, "tiny", False, gguf=gguf_of(root, "tiny", sha256="1" * 64), **shipped_entry)
+    says, fetch = again(root, state)
+    assert len(says.asked) == 1 and f"\n{line}\n" in says.asked[0]
+    assert fetch.names == ["tiny"]
+
+
+def test_the_search_model_converted_again_replaces_its_file(shipped, monkeypatch):
+    from clarity_chat.documents import embedder
+
+    monkeypatch.setattr(embedder, "MODEL", "tiny")
+    root, state = shipped
+    change_lock(
+        root,
+        "tiny",
+        False,
+        gguf=gguf_of(root, "tiny", sha256="1" * 64),
+        llama_cpp={"commit": "e" * 40, "dirty": False},
+    )
+    says, fetch = again(root, state)
+    line = (
+        "tiny was converted with llama.cpp ffffffffffff; this release converts it with "
+        "eeeeeeeeeeee. Setup converts it again and replaces its earlier file: no call replays "
+        "on it."
+    )
+    assert len(says.asked) == 1 and f"\n{line}\n" in says.asked[0]
+    assert fetch.names == ["tiny"]
+
+
+@pytest.mark.parametrize(
+    "shipped_entry",
+    [
+        {"llama_cpp": {"commit": "e" * 40, "dirty": False}},  # the same bytes
+        {"sha256": "1" * 64},  # other bytes, from the same commit and requirements
+    ],
+    ids=["same-bytes", "same-commit"],
+)
+def test_a_conversion_that_didn_t_move_needs_nothing(shipped, shipped_entry):
+    root, state = shipped
+    sha = shipped_entry.pop("sha256", "0" * 64)
+    change_lock(root, "tiny", False, gguf=gguf_of(root, "tiny", sha256=sha), **shipped_entry)
+    says, fetch = again(root, state)
+    assert says.asked == [] and fetch.names == []
+
+
+def test_a_model_whose_file_you_deleted_is_left_alone(shipped):
+    root, state = shipped
+    change_lock(root, "tiny", True, revision=OLD_REVISION)
+    (root / "models" / "tiny" / "tiny-bf16.gguf").unlink()
+    shutil.rmtree(root / "hf" / "tiny3")
+    change_lock(root, "tiny3", True, revision=OLD_REVISION)
+    says, fetch = again(root, state)
+    assert says.asked == [] and fetch.names == []
+
+
+def test_a_model_of_your_own_is_left_alone(shipped):
+    from tests.conftest import fake_fetch
+
+    root, state = shipped
+    (root / "local" / "models.toml").write_text(
+        TINY2.replace("[tiny2]", "[mine]").replace("tiny2", "mine"), "utf-8"
+    )
+    fake_fetch(root, "mine")
+    change_lock(root, "mine", True, revision=OLD_REVISION)
+    says, fetch = again(root, state)
+    assert says.asked == [] and fetch.names == []
+
+
+def test_setup_s_own_model_whose_conversion_moved_is_converted_again(shipped):
+    root, state = shipped
+    change_lock(
+        root,
+        "tiny",
+        False,
+        gguf=gguf_of(root, "tiny", sha256="1" * 64),
+        llama_cpp={"commit": "e" * 40, "dirty": False},
+    )
+    says, fetch = again(root, state, models=("tiny", "tiny2"))
+    assert len(says.asked) == 1 and "\ntiny was converted with llama.cpp" in says.asked[0]
+    assert fetch.names == ["tiny"] and "tiny2: already done." in says.lines
