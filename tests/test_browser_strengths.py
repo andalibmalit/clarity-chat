@@ -23,7 +23,7 @@ import pytest
 from clarity_chat import commands
 from clarity_chat.backends import llama_cpp
 from tests import fake_llama
-from tests.test_browser import chat_on, settled, until
+from tests.test_browser import cancels, chat_on, settled, until, waiting_its_turn
 from tests.test_browser_steering import ROW, open_settings, reply, steered_chat  # noqa: F401 (a fixture)
 from tests.test_steering_chat import scales
 
@@ -48,23 +48,6 @@ def hold_from(monkeypatch, n: int) -> threading.Event:
 
     monkeypatch.setattr(llama_cpp.httpx, "stream", held)
     return gate
-
-
-def cancels(monkeypatch) -> list[dict]:
-    """What each /cancel answered, in order. Stop sends its cancel without waiting for it,
-    so a test that holds a reply waits for this before letting the reply go: else, on a slow
-    runner, the cancel can reach the server after the held reply has ended, which is a later
-    Stop than the test means."""
-    said: list[dict] = []
-    real = commands.COMMANDS["cancel"]
-
-    def heard(c, args, emit):
-        answer = real.run(c, args, emit)
-        said.append(answer)
-        return answer
-
-    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=heard))
-    return said
 
 
 def try_strengths(page) -> None:
@@ -191,6 +174,32 @@ def test_stop_before_any_reply_says_so_in_the_thread(steered_chat, page, monkeyp
     )
     assert page.is_hidden("#compare")
     assert scales(seen) == [4.0, 0.0, 4.0]
+
+
+def test_a_stop_while_the_sweep_waits_its_turn_tries_no_strength(steered_chat, page, monkeypatch):  # noqa: F811
+    """Stop shows as Try strengths is pressed, before the server starts the sweep: the
+    sweep waits its turn behind any command running. A Stop pressed then is kept: the sweep
+    starts stopped, so no strength is tried and the model doesn't start again."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    said = cancels(monkeypatch)
+    gate, waits = waiting_its_turn(monkeypatch, "sweep")
+    try:
+        try_strengths(page)
+        until(page, waits.is_set, what="the sweep waiting its turn")
+        page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+        assert said == [{"cancelled": True, "command": "sweep"}]
+    finally:
+        gate.set()
+    page.wait_for_selector("#notice .status", timeout=20_000)
+    settled(page)
+    assert page.text_content("#notice .status") == (
+        "You stopped Try strengths at strength 0.0 (1 of 3)."
+    )
+    assert page.is_hidden("#compare")
+    assert scales(seen) == [4.0]
 
 
 def test_a_start_that_fails_ends_with_compare_and_the_failure(steered_chat, page):  # noqa: F811

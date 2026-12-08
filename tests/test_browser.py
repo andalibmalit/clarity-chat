@@ -8,6 +8,7 @@ the fake backend; nothing reaches a model.
 
 from __future__ import annotations
 
+import dataclasses
 import html
 import http.server
 import re
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from clarity_chat import profiles, web
+from clarity_chat import commands, profiles, web
 from clarity_chat.session import Session
 from tests.conftest import TEXT_PROFILE
 from tests.fakes import FakeBackend
@@ -546,6 +547,56 @@ def test_stopped_before_any_text_says_so(clarity, page):
     assert page.input_value("#message") == "Hi"
 
 
+def test_a_stop_while_the_reply_waits_its_turn_stops_it(clarity, page, monkeypatch):
+    """Stop shows as Send is pressed, before the server starts the reply: the reply waits
+    its turn behind any command running. A Stop pressed then is kept, and the reply starts
+    stopped."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    said = cancels(monkeypatch)
+    gate, waits = waiting_its_turn(monkeypatch, "say")
+    try:
+        say(page, "Hi")
+        until(page, waits.is_set, what="the reply waiting its turn")
+        page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+        assert said == [{"cancelled": True, "command": "say"}]
+    finally:
+        gate.set()
+    page.wait_for_selector("#thread [data-failed][role=status]")
+    assert page.text_content("#thread [data-failed]") == "Stopped before the reply started."
+    assert page.input_value("#message") == "Hi"
+
+
+def test_a_stop_that_lands_after_the_reply_says_nothing_was_running(clarity, page, monkeypatch):
+    """Stop pressed as the reply ends: its cancel reaches the server once the reply is
+    written whole, and stops nothing. The page says so, where Stop was."""
+    _, redirect, backend = clarity
+    chat_on(page, redirect, "long")
+    backend.replies = [" One two three four five six seven eight nine ten."]
+    backend.piece_delay = 0.2
+    real = commands.COMMANDS["cancel"]
+
+    def late(c, args, emit):
+        for _ in range(400):  # until the reply has ended
+            if c.running is None:
+                break
+            time.sleep(0.05)
+        return real.run(c, args, emit)
+
+    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=late))
+    said = cancels(monkeypatch)
+    say(page, "Hi")
+    page.wait_for_selector("#writing:has-text('two')")
+    page.click("#stop")
+    until(page, lambda: said, timeout=20, what="the Stop's cancel")
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    settled(page)
+    state = page.evaluate("clarity.command('state')")["result"]
+    assert state["turns"][-1]["text"].endswith("nine ten."), "the reply didn't end whole"
+    assert page.inner_text("#notice") == "Nothing is running."
+
+
 def test_edit_your_message_then_step_through_its_versions(clarity, page, context, browser_name):
     _, redirect, _ = clarity
     if browser_name == "chromium":
@@ -736,6 +787,41 @@ def until(page, check, timeout: float = 10.0, what: str = "") -> None:
             return
         page.wait_for_timeout(50)
     raise AssertionError(f"not true after {timeout} s: {what or check}")
+
+
+def cancels(monkeypatch) -> list[dict]:
+    """What each /cancel answered, in order. Stop sends its cancel without waiting for it,
+    so a test that holds a reply waits for this before letting the reply go: else, on a slow
+    runner, the cancel can reach the server after the held reply has ended, which is a later
+    Stop than the test means."""
+    said: list[dict] = []
+    real = commands.COMMANDS["cancel"]
+
+    def heard(c, args, emit):
+        answer = real.run(c, args, emit)
+        said.append(answer)
+        return answer
+
+    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=heard))
+    return said
+
+
+def waiting_its_turn(monkeypatch, name: str) -> tuple[threading.Event, threading.Event]:
+    """Hold the next /NAME the page sends after the server has taken it and before it
+    starts running, until the returned gate is set; the other event is set once it waits
+    there. The page shows Stop from the press, so this is the gap a command spends waiting
+    its turn behind another."""
+    gate, waits = threading.Event(), threading.Event()
+    run = commands.Commands.run
+
+    def held(self, command, args, emit, **kwargs):
+        if command == name and not waits.is_set():
+            waits.set()
+            gate.wait(30)
+        return run(self, command, args, emit, **kwargs)
+
+    monkeypatch.setattr(commands.Commands, "run", held)
+    return gate, waits
 
 
 def settled(page) -> None:
