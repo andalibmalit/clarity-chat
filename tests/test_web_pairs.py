@@ -973,6 +973,39 @@ def test_a_view_drawn_mid_chain_shows_its_steps_then_make_again(steer_page, monk
     )
 
 
+@pytest.mark.parametrize(
+    ("args", "first"), [("brief chat", "check"), (f"brief drafter chat\n{DESCRIPTION}", "draft")]
+)
+def test_a_view_drawn_during_the_first_checks_shows_the_chain_s_first_step(
+    steer_page, monkeypatch, args, first
+):
+    """Before its first step, a chain is drawn as the page drew it at the click: a two-word
+    chain has no draft, so Check runs and Draft is done; with a drafter, Draft runs."""
+    from clarity_chat import steer
+
+    client, _, _ = steer_page
+    held, go = threading.Event(), threading.Event()
+    checks = steer.first_checks
+
+    def holding(c, words):
+        held.set()
+        assert go.wait(20), "never released"
+        return checks(c, words)
+
+    monkeypatch.setattr(steer, "first_checks", holding)
+    clicking = threading.Thread(target=lambda: post(client, "steer", args))
+    clicking.start()
+    try:
+        assert held.wait(20), "the chain never reached its first checks"
+        part = steer_part(raw_view(client).text)
+        states = dict(re.findall(r'data-step="(\w+)" data-state="(\w+)"', part))
+        assert [s for s, state in states.items() if state == "running"] == [first]
+        assert states["draft"] == ("running" if first == "draft" else "done")
+    finally:
+        go.set()
+        clicking.join(20)
+
+
 def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     client, _, _ = steer_page
     answer = post(client, "steer", f"brief drafter chat\n{DESCRIPTION}").json()
