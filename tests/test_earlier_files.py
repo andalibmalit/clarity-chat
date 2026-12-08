@@ -149,6 +149,18 @@ def test_two_moves_keep_two_earlier_files(root, monkeypatch):
     assert len(gguf_files(root)) == 3
 
 
+def test_a_touched_file_is_kept_with_the_time_it_has(root, monkeypatch):
+    """Same bytes, a new time: it matches by hash, and its record takes the file's time, so a
+    start's check doesn't hash the whole file again."""
+    convert(root, monkeypatch, ONE)
+    current = root / "models/tiny/tiny-bf16.gguf"
+    stat = current.stat()
+    os.utime(current, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    convert(root, monkeypatch, TWO)
+    (record,) = local_entry(root)["earlier"]
+    assert record["gguf"]["mtime_ns"] == (root / kept_name(ONE)).stat().st_mtime_ns
+
+
 def test_the_search_model_s_file_is_replaced_and_not_kept(root, monkeypatch, capsys):
     from clarity_chat import models
 
@@ -335,6 +347,32 @@ def test_a_record_where_the_new_one_goes_that_the_file_doesn_t_match_stays_put(r
     assert record in local_entry(root)["earlier"]
 
 
+@pytest.mark.parametrize("kept", [ONE, TWO], ids=["current file", "earlier file"])
+def test_a_rename_that_fails_leaves_the_file_listed_where_it_is(root, monkeypatch, kept):
+    """The file that moves aside, the current one or an earlier one listed where the new one
+    goes, can't be renamed (another program holds it). The fetch stops with the file still
+    listed at its path, so the next one moves it aside instead of writing over it."""
+    convert(root, monkeypatch, ONE)
+    if kept == TWO:
+        listed_where_the_new_one_goes(root)
+    replace = os.replace
+    failed = []
+
+    def held(src, dst):
+        if str(src).endswith(".gguf") and not failed:
+            failed.append(src)
+            raise PermissionError(1, "Operation not permitted (made up)")
+        replace(src, dst)
+
+    monkeypatch.setattr(models.os, "replace", held)
+    with pytest.raises(PermissionError):
+        convert(root, monkeypatch, THREE)
+    assert misfiled(root) == []
+    convert(root, monkeypatch, THREE)
+    listed = [e["gguf"]["path"] for e in local_entry(root)["earlier"]]
+    assert [p for p in listed if (root / p).is_file() and (root / p).read_bytes() == kept]
+
+
 def test_a_kept_copy_with_the_same_bytes_at_another_path_stays_listed(root, monkeypatch):
     """ONE, TWO, then ONE again, from a file named otherwise: ONE's first copy stays
     listed beside its second."""
@@ -346,6 +384,26 @@ def test_a_kept_copy_with_the_same_bytes_at_another_path_stays_listed(root, monk
     assert misfiled(root) == []
     paths = [e["gguf"]["path"] for e in local_entry(root)["earlier"]]
     assert sorted(paths) == sorted([kept_name(ONE), kept_name(TWO), path])
+
+
+def test_a_kept_file_moved_to_where_it_was_kept_before_is_listed_once(root, monkeypatch):
+    """ONE, TWO, ONE, TWO: ONE moves aside to the name its first copy was kept at, and that
+    copy's record goes."""
+    for data in (ONE, TWO, ONE, TWO):
+        convert(root, monkeypatch, data)
+    paths = [e["gguf"]["path"] for e in local_entry(root)["earlier"]]
+    assert sorted(paths) == sorted([kept_name(ONE), kept_name(TWO)])
+    assert misfiled(root) == []
+
+
+def test_a_ready_made_gguf_kept_again_at_its_own_path_is_listed_once(root, monkeypatch):
+    """Revisions a, b, a, b: the file at a's path is kept twice, and listed once."""
+    first = fetch_ready(root, monkeypatch, ONE, "a" * 40)
+    second = fetch_ready(root, monkeypatch, TWO, "b" * 40)
+    fetch_ready(root, monkeypatch, ONE, "a" * 40)
+    fetch_ready(root, monkeypatch, TWO, "b" * 40)
+    paths = [e["gguf"]["path"] for e in local_entry(root, "ready")["earlier"]]
+    assert sorted(paths) == sorted([first["gguf"]["path"], second["gguf"]["path"]])
 
 
 def test_replay_takes_the_kept_copy_still_there_when_one_has_gone(root, monkeypatch):
