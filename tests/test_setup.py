@@ -210,12 +210,16 @@ def test_too_little_disk_is_refused_before_the_question(root):
     assert run.calls == [] and says.asked == []
 
 
-def question(download: int, keep: int, folder: str = "~/Clarity", memory: int = 32) -> str:
-    """Setup's one question, on a Mac with `memory` GB (MAC's by default)."""
+def question(
+    download: int, keep: int, folder: str = "~/Clarity", memory: int = 32, move: str = ""
+) -> str:
+    """Setup's one question, on a Mac with `memory` GB (MAC's by default), with the line
+    that says llama.cpp's move, if it moves."""
     return (
         f"This Mac has {memory} GB of memory. The first model and the search model together "
         "used about 4.4 GB of GPU memory and about 3.2 GB of other memory. That was measured "
         "on a 32 GB Mac, the only size Clarity has been tested on.\n"
+        f"{move + chr(10) if move else ''}"
         f"Setup will download about {download / 1e9:.1f} GB and keep about {keep / 1e9:.1f} GB "
         f"in {folder} and your Hugging Face and uv caches. Free: 212.0 GB. Continue? [Y/n] "
     )
@@ -1546,3 +1550,334 @@ def test_server_toml_rewritten_after_its_check_is_held_to_the_required_folder(ro
     except ConfigError as e:
         got = e
     assert got is not None and "CLARITY_REQUIRE_LLAMA_CPP_DIR" in str(got), got
+
+
+# --- moving llama.cpp to a new pin
+
+
+def git_out(folder: Path, *args: str) -> str:
+    import subprocess
+
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(
+        ["git", "-C", str(folder), "-c", "user.name=made-up", "-c", "user.email=m@example.com",
+         *args], check=True, capture_output=True, env=env, text=True,
+    ).stdout.strip()  # fmt: skip
+
+
+def refusal(step: Any) -> str | None:
+    """What a setup step refused, or None when it ran to its end."""
+    try:
+        step()
+    except ConfigError as e:
+        return str(e)
+    return None
+
+
+def setup_s_checkout(root: Path) -> tuple[Path, str]:
+    """A made-up llama.cpp upstream with two commits, ignoring what llama.cpp's .gitignore
+    does; vendor/llama.cpp fetched at the first as setup's fetch does it, and server.toml
+    pinned at the second. Returns the checkout and the first commit."""
+    upstream = root.parent / f"{root.name}-upstream"
+    (upstream / "conversion").mkdir(parents=True)
+    (upstream / ".gitignore").write_text("/build*\n__pycache__/\n*.gguf\n", encoding="utf-8")
+    (upstream / "conversion" / "convert.py").write_text("made up\n", encoding="utf-8")
+    (upstream / "README.md").write_text("made up\n", encoding="utf-8")
+    git_out(upstream, "init", "-q")
+    git_out(upstream, "add", ".")
+    git_out(upstream, "commit", "-q", "-m", "one")
+    first = git_out(upstream, "rev-parse", "HEAD")
+    (upstream / "README.md").write_text("made up, again\n", encoding="utf-8")
+    git_out(upstream, "commit", "-q", "-a", "-m", "two")
+    second = git_out(upstream, "rev-parse", "HEAD")
+    git_out(upstream, "config", "uploadpack.allowAnySHA1InWant", "true")
+    folder = source(root, checkout=False)
+    git_out(folder, "init", "-q")
+    git_out(folder, "fetch", "--depth", "1", "-q", upstream.as_uri(), first)
+    git_out(folder, "checkout", "--detach", "-q", first)
+    toml = root / "server.toml"
+    text = toml.read_text(encoding="utf-8")
+    toml.write_text(text.replace(pin(root), second), encoding="utf-8")
+    return folder, first
+
+
+def used(folder: Path, *where: str) -> None:
+    """What a build and a conversion leave: build/ and __pycache__/ folders."""
+    (folder / "build" / "bin").mkdir(parents=True)
+    (folder / "build" / "clarity-build.log").write_text("made up", encoding="utf-8")
+    for place in where:
+        (folder / place / "__pycache__").mkdir(parents=True)
+        (folder / place / "__pycache__" / "convert.cpython-312.pyc").write_bytes(b"made up")
+
+
+@pytest.mark.parametrize(
+    "where",
+    [None, (), (".",), ("conversion",), (".", "conversion")],
+    ids=["fresh", "built", "pycache-at-the-top", "pycache-below", "pycache-both"],
+)
+def test_a_checkout_setup_made_at_another_commit_is_to_move(root, where):
+    """Real git: the shape setup's fetch and use leave, fresh or with build/ and
+    __pycache__/ folders at any depth, is moved, not refused."""
+    from clarity_chat.logs import git_state
+
+    folder, first = setup_s_checkout(root)
+    if where is not None:
+        used(folder, *where)
+    says = Says(answers=["n"])
+    assert refusal(made(root, says=says, state=git_state).go) is None
+    assert f"\nllama.cpp moves from {first[:12]} to {pin(root)[:12]}: " in says.asked[0]
+
+
+def unlike(folder: Path, how: str, root: Path) -> None:
+    """One way a checkout differs from setup's."""
+    if how == "branch":
+        git_out(folder, "branch", "mine")
+    elif how == "tag":
+        git_out(folder, "tag", "mine")
+    elif how == "remote":
+        git_out(folder, "remote", "add", "origin", "https://example.com/made-up.git")
+    elif how == "stash":
+        (folder / "README.md").write_text("mine\n", encoding="utf-8")
+        git_out(folder, "stash", "-q")
+    elif how == "second-commit":
+        (folder / "README.md").write_text("mine\n", encoding="utf-8")
+        git_out(folder, "commit", "-q", "-a", "-m", "mine")
+    elif how == "changed-file":
+        (folder / "README.md").write_text("mine\n", encoding="utf-8")
+    elif how == "hidden-change":
+        (folder / "README.md").write_text("mine\n", encoding="utf-8")
+        git_out(folder, "update-index", "--assume-unchanged", "README.md")
+    elif how == "untracked-file":
+        (folder / "mine.txt").write_text("mine\n", encoding="utf-8")
+    elif how == "untracked-hidden":
+        (folder / "mine.txt").write_text("mine\n", encoding="utf-8")
+        git_out(folder, "config", "status.showUntrackedFiles", "no")
+    elif how == "ignored-gguf":
+        (folder / "mine.gguf").write_bytes(b"made up")
+    elif how == "another-build-folder":
+        (folder / "build-mine").mkdir()
+        (folder / "build-mine" / "mine.txt").write_text("mine\n", encoding="utf-8")
+    elif how == "build-link":
+        shutil.rmtree(folder / "build")
+        (root / "elsewhere").mkdir()
+        (folder / "build").symlink_to(root / "elsewhere", target_is_directory=True)
+    elif how == "git-file":
+        shutil.move(folder / ".git", root / "the-git")
+        (folder / ".git").write_text(f"gitdir: {root / 'the-git'}\n", encoding="utf-8")
+    else:
+        raise AssertionError(how)
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        "branch", "tag", "remote", "stash", "second-commit", "changed-file", "hidden-change",
+        "untracked-file", "untracked-hidden", "ignored-gguf", "another-build-folder",
+        "build-link", "git-file",
+    ],
+)  # fmt: skip
+def test_a_checkout_unlike_setup_s_gets_today_s_refusal(root, how):
+    """Real git: each way a checkout differs from what setup's fetch and use leave, one at
+    a time, is refused as any checkout at another commit is, and left as it was."""
+    from clarity_chat.logs import git_state
+
+    folder, first = setup_s_checkout(root)
+    used(folder, ".", "conversion")
+    unlike(folder, how, root)
+    head = git_out(folder, "rev-parse", "HEAD")  # a second commit moves it
+    before = sorted(p.relative_to(folder) for p in folder.rglob("*"))
+    with pytest.raises(ConfigError) as refused:
+        made(root, state=git_state).check_source()
+    assert str(refused.value) == (
+        f"vendor/llama.cpp is at commit {head[:12]}, not the pinned {pin(root)[:12]}, so "
+        "setup leaves it alone: it may be your own work. Move it out of vendor/, then run "
+        "setup again."
+    )
+    assert sorted(p.relative_to(folder) for p in folder.rglob("*")) == before
+
+
+def test_a_checkout_setup_made_through_a_link_gets_today_s_refusal(root):
+    """The folder setup would delete is reached through a link: refused, untouched."""
+    from clarity_chat.logs import git_state
+
+    folder, first = setup_s_checkout(root)
+    elsewhere = root.parent / f"{root.name}-elsewhere"
+    shutil.move(folder, elsewhere)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(ConfigError) as refused:
+        made(root, state=git_state).check_source()
+    assert str(refused.value) == (
+        f"vendor/llama.cpp (a link to {elsewhere.resolve()}) is at commit {first[:12]}, not "
+        f"the pinned {pin(root)[:12]}, so setup leaves it alone: it may be your own work. Move "
+        "it out of vendor/, then run setup again."
+    )
+    assert (elsewhere / ".git").is_dir()
+
+
+def test_a_checkout_setup_made_outside_clarity_s_folder_gets_today_s_refusal(root):
+    """server.toml's folder outside Clarity's: setup deletes nothing there."""
+    from clarity_chat.logs import git_state
+
+    folder, first = setup_s_checkout(root)
+    outside = root.parent / f"{root.name}-outside"
+    outside.mkdir()
+    shutil.move(folder, outside / "llama.cpp")
+    toml = root / "server.toml"
+    text = toml.read_text(encoding="utf-8")
+    toml.write_text(
+        text.replace('"vendor/llama.cpp"', f'"../{outside.name}/llama.cpp"'), encoding="utf-8"
+    )
+    with pytest.raises(ConfigError) as refused:
+        made(root, state=git_state).check_source()
+    assert f"is at commit {first[:12]}, not the pinned {pin(root)[:12]}" in str(refused.value)
+    assert (outside / "llama.cpp" / ".git").is_dir()
+
+
+OLD = "0123456789ab" + "0" * 28  # the commit the checkout setup made is at
+
+
+def moving(root: Path) -> Path:
+    """vendor/llama.cpp, a checkout setup made at OLD, built there, with a 0.42 GB file (a
+    sparse one: its size, not its blocks) and a mark to see it go."""
+    folder = source(root)
+    (folder / "build").mkdir()
+    (folder / "build" / "clarity-build.log").write_text("made up", encoding="utf-8")
+    with (folder / "build" / "big").open("wb") as f:
+        f.truncate(420_000_000)
+    (folder / "mark").write_text("the old checkout", encoding="utf-8")
+    return folder
+
+
+def shaped(monkeypatch, answer=lambda folder, commit, env: True) -> None:
+    """setup's read of a checkout's shape, made up: one setup made, or `answer`'s word."""
+    monkeypatch.setattr(clarity_setup, "setup_shape", answer, raising=False)
+
+
+def move_states(root: Path, **partial: Any):
+    return states(
+        root,
+        source={"commit": OLD, "dirty": False},
+        partial=partial or {"commit": pin(root), "dirty": False},
+    )
+
+
+def test_the_move_is_in_the_question_with_what_it_deletes(root, monkeypatch):
+    shaped(monkeypatch)
+    moving(root)
+    says = Says(answers=["n"])
+    assert refusal(made(root, says=says, state=move_states(root)).go) is None
+    move = (
+        f"llama.cpp moves from 0123456789ab to {pin(root)[:12]}: setup fetches its source "
+        "again, builds llama-server again, and deletes the old source and build (0.4 GB)."
+    )
+    folder = f"~/{root.name}"
+    assert says.asked == [question(*missing_bytes("source", "build"), folder, move=move)]
+
+
+def test_the_old_checkout_is_deleted_after_the_new_one_is_fetched_and_checked(root, monkeypatch):
+    folder = moving(root)
+    run, says = FakeRunner(), Says()
+    shapes: list[tuple[Path, str]] = []
+
+    def shape(at: Path, commit: str, env: dict[str, str]) -> bool:
+        shapes.append((at, commit))
+        return True
+
+    shaped(monkeypatch, shape)
+    assert refusal(made(root, run=run, says=says, state=move_states(root)).go) is None
+    assert run.of("git") == git_argvs(root)
+    assert shapes == [(folder, OLD), (folder, OLD)]  # checked, then again before the delete
+    fetching = f"Fetching llama.cpp's source at {pin(root)[:12]} …"
+    deleting = "Deleting vendor/llama.cpp at 0123456789ab, which setup made."
+    there = "llama.cpp's source is in vendor/llama.cpp."
+    assert [line for line in says.lines if line in (fetching, deleting, there)] == [
+        fetching, deleting, there,
+    ]  # fmt: skip
+    assert not (folder / "mark").exists() and not (folder / "build" / "big").exists()
+    assert not partial_of(root).exists()
+    assert run.of("cmake") == cmake_argvs(root)
+
+
+def test_a_failed_fetch_leaves_the_old_checkout(root, monkeypatch):
+    shaped(monkeypatch)
+    folder = moving(root)
+    run = FakeRunner([(0, ""), (128, "fatal: unable to access 'made up'")])
+    with pytest.raises(ConfigError) as refused:
+        made(root, run=run, state=move_states(root)).go()
+    assert str(refused.value).startswith("Fetching llama.cpp's source failed:")
+    assert (folder / "mark").is_file() and (folder / "build" / "big").is_file()
+
+
+def test_a_fetch_that_doesn_t_check_out_cleanly_leaves_the_old_checkout(root, monkeypatch):
+    shaped(monkeypatch)
+    folder = moving(root)
+    state = move_states(root, commit=pin(root), dirty=True)
+    with pytest.raises(ConfigError) as refused:
+        made(root, state=state).go()
+    assert "didn't check out" in str(refused.value)
+    assert (folder / "mark").is_file()
+
+
+def test_a_checkout_changed_while_setup_fetched_is_left(root, monkeypatch):
+    """The shape is read again before the delete: a checkout that has lost it since the
+    question is refused, and both folders stay."""
+    folder = moving(root)
+    answers = iter([True, False])
+    shaped(monkeypatch, lambda *a: next(answers))
+    says = Says()
+    with pytest.raises(ConfigError) as refused:
+        made(root, says=says, state=move_states(root)).go()
+    assert str(refused.value) == (
+        "vendor/llama.cpp changed while setup fetched llama.cpp's new source, so setup leaves "
+        "it alone: it may be your own work. Move it out of vendor/, then run setup again."
+    )
+    assert (folder / "mark").is_file() and (partial_of(root) / ".git").is_dir()
+    assert not any(line.startswith("Deleting vendor/llama.cpp at") for line in says.lines)
+
+
+def test_a_run_stopped_after_the_delete_goes_on(root, monkeypatch):
+    """Stopped between the delete and the rename: the next run finds no checkout and the
+    fetch at the pin in .partial, and starts the fetch over."""
+    shaped(monkeypatch)
+    folder = moving(root)
+    rmtree = shutil.rmtree
+
+    def stopped(path):
+        rmtree(path)
+        if Path(path) == folder:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(shutil, "rmtree", stopped)
+    try:
+        stopped_by = refusal(made(root, state=move_states(root)).go)
+    except KeyboardInterrupt:
+        stopped_by = "the stop"
+    assert stopped_by == "the stop"
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    assert not folder.exists() and (partial_of(root) / ".git").is_dir()
+    run, says = FakeRunner(), Says()
+    assert refusal(made(root, run=run, says=says, state=move_states(root)).go) is None
+    assert "Deleting vendor/llama.cpp.partial, left by a setup that didn't finish." in says.lines
+    assert run.of("git") == git_argvs(root)
+    assert folder.is_dir() and not (folder / "mark").exists()
+
+
+def test_a_build_folder_setup_didn_t_make_is_refused_before_the_move_s_question(root, monkeypatch):
+    shaped(monkeypatch)
+    folder = moving(root)
+    (folder / "build" / "clarity-build.log").unlink()
+    run, says = FakeRunner(), Says()
+    with pytest.raises(ConfigError) as refused:
+        made(root, run=run, says=says, state=move_states(root)).go()
+    assert "vendor/llama.cpp/build holds a build setup didn't make" in str(refused.value)
+    assert run.calls == [] and says.asked == [] and (folder / "mark").is_file()
+
+
+def test_a_partial_setup_didn_t_make_is_refused_before_the_move(root, monkeypatch):
+    shaped(monkeypatch)
+    moving(root)
+    (partial_of(root) / "mine.txt").parent.mkdir(parents=True)
+    (partial_of(root) / "mine.txt").write_text("mine", encoding="utf-8")
+    with pytest.raises(ConfigError) as refused:
+        made(root, state=move_states(root)).go()
+    assert "vendor/llama.cpp.partial isn't a fetch setup started" in str(refused.value)
