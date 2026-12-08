@@ -2357,7 +2357,10 @@ def test_a_long_picker_opens_inside_a_short_window(clarity, page):
     page.click("#picker-button")
     picker_read(page)
     page.click("#picker-menu [data-model=tiny]")
-    fits_above(page, "#picker-menu", ".pk-screen:not([hidden]) .pk-list")
+    # At 420 px the list's least height doesn't fit beside the title and the memory note, so the
+    # picker is short: the screen scrolls its title, filter box, rows and note as one.
+    assert "short" in (page.get_attribute("#picker-menu", "class") or "").split()
+    fits_above(page, "#picker-menu", ".pk-screen:not([hidden])")
 
 
 PICKER_PARTS = """menu => {

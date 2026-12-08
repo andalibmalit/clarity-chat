@@ -10,7 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Fixed
 - Changing the context size or the strength after a chat's model file was deleted no longer ends the chat. The change is refused once, and the chat goes on at its old setting.
-- In a window too short for it, the profile picker ran above the top of the window, as it did when the window was made shorter while the picker was open. The picker and the Searching list now fit the room above the message box, and fit again when the window is resized; the picker's screen scrolls. In a short, narrow window the memory note follows the last row, so it no longer takes most of the room and cuts the rows.
+- In a window too short for it, the profile picker ran above the top of the window, as it did when the window was made shorter while the picker was open. The picker and the Searching list now fit the room above the message box, and fit again when the window is resized; the picker's screen scrolls. When the room is too short for a few rows beside the title and the memory note, the screen scrolls them as one, so the note no longer holds its place and cuts the rows.
 
 ## [0.5.1] - 2026-12-07
 
