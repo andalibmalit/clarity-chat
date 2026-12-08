@@ -383,8 +383,8 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
 def test_tabbing_into_scrolled_columns_stops_clear_of_the_seed_labels(steered_chat, page):  # noqa: F811
     """Scrolled right until the first column's Use sits under the seed labels, Tab from Add
     a seed goes to that Use, and Compare scrolls it out to the right of the labels. The
-    browser counts a control under them as in view, as it's inside Compare's box: without
-    Compare's scroll padding, nothing scrolls and the focus can't be seen."""
+    browser counts a control under them as in view, as it's inside Compare's box, so on its
+    own it scrolls nothing and the focus can't be seen."""
     nine_columns(steered_chat, page)
     page.focus("#compare [data-action=add-seed]")
     compare = page.locator("#compare")

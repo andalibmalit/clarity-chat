@@ -1467,6 +1467,16 @@ function closeReplies(returnFocus) {
   if (returnFocus) button.focus();
 }
 
+document.addEventListener("focusin", (event) => {
+  // Compare scrolled sideways: a control under the sticky seed labels is inside Compare's
+  // box, so the browser counts it as in view and doesn't scroll. Scroll it out to their right.
+  const row = event.target.closest?.("#compare .cmp-row");
+  if (!row || row.firstElementChild.contains(event.target)) return;
+  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+  const under = row.firstElementChild.getBoundingClientRect().right + gap - event.target.getBoundingClientRect().left;
+  if (under > 0) $("compare").scrollLeft -= under;
+});
+
 async function openCompare(call) {
   // Compare takes the thread's place; Back to the chat (or Escape) returns to the thread,
   // to the replies button that led here.
