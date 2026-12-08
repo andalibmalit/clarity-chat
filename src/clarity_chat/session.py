@@ -89,6 +89,7 @@ from clarity_chat.profiles import (
     SETTING_NAMES,
     ConfigError,
     ModelEntry,
+    NotFetched,
     Profile,
     ServerConfig,
     Setting,
@@ -1028,9 +1029,14 @@ class Session:
         again", a Replay or /new on the same profile after a crash make, the same start
         would fail the same way: the conversation stays, its model stopped, to be tried
         again. A new strength that fails is another start on llama.cpp: the old one runs
-        again. On Transformers the strength isn't part of the start."""
+        again. On Transformers the strength isn't part of the start. If the chat's own file
+        is gone, its start would fail the same way; the file is checked before the old
+        server stops, so that server runs on, unchanged."""
         conversation = self.conversation
         if conversation is None or self.model is None or self.weights is None:
+            return
+        gone = isinstance(error, NotFetched) and error.missing == self.weights
+        if gone and self.backend is previous:
             return
         steer = self.start_steering(conversation.profile, conversation.settings)
         size = conversation.ctx_size.value

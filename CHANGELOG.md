@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- Changing the context size or the strength after a chat's model file was deleted no longer ends the chat. The change is refused once, and the chat goes on at its old setting.
+
 ## [0.5.1] - 2026-12-07
 
 Live tests on an M2 Max (macOS), 2026-12-07, every tier at commit `fc5ac35` (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 44 passed, `-m gemma` 4 passed, `-m gptoss` 7 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (a first model's gate), `-m setup` 1 passed (setup fetching llama.cpp at the pin and building `llama-server` in a new folder), `-m browser` 338 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit), `-m hf` 40 passed, `-m olmo` 20 passed, `-m llama` 7 passed and `-m qwen` 9 passed. The llama.cpp pin is unchanged. OLMo 3 7B and Llama 3.1 8B were fetched again to record their weight files' hashes; their GGUFs are byte-identical to 0.5.0's. Qwen3 8B, Qwen3 8B Base and OLMo 3 7B Think are new: `clarity fetch` downloads and converts each.
