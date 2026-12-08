@@ -704,7 +704,8 @@ function fitShort(menu) {
 function openScreen(menu, id) {
   // A model's profiles: focus on the chat's profile, else the first that's on this
   // computer, else the first; a screen with nothing to press (profiles that don't load)
-  // focuses its way back.
+  // focuses its way back. A short screen opens at its top, so its way back shows, and
+  // scrolls only as far as the focused row needs.
   showScreen(menu, id);
   const rows = itemsOf(menu);
   const target =
@@ -712,7 +713,10 @@ function openScreen(menu, id) {
     rows.find((row) => !row.classList.contains("nf")) ||
     rows[0] ||
     $(id).querySelector(".pk-back");
-  if (target) target.focus();
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  $(id).scrollTop = 0;
+  target.scrollIntoView({ block: "nearest" });
 }
 
 function backToModels(menu) {
