@@ -17,8 +17,10 @@ and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bg
 (meaning search's embedder), plus Gemma 4 E4B and gpt-oss-20b if this checkout has fetched
 them, as the run starts. Every run rewrites the root's models.toml, models.lock,
 shortlist.toml and profiles from this checkout, listing those models only (Clarity loads
-models by name through models.lock), plus `smol-steer-hf`, steered by the repeng test
-vector that `--init` copies into the root's local/vectors/. The root keeps its own copy
+models by name through models.lock), plus `smol-steer-hf` and, on llama.cpp,
+`smol-steer`, steered by the repeng test vector that `--init` copies into the root's
+local/vectors/. `--init` also copies `smol-steer` to local/profiles/smol-steer-mine.toml,
+for `/keep` to write to; later runs leave it as QA left it. The root keeps its own copy
 of SmolLM2's and bge-m3's weights; it reads Gemma's, 5 GB, at the one Hugging Face cache
 path models.toml gives it, and gpt-oss's, 14 GB, at the one path in this checkout its
 conversion writes (see check_cached for the tradeoff). It checks that server.toml
@@ -363,32 +365,44 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
                         f"{repo / weights} doesn't match models.lock; run clarity verify."
                     )
                 folder.write(weights.name, repo / weights, keep_time=True)
-    # The same, steered by the repeng test vector. --init alone copies the vector into the
-    # root: QA renames it to test a replay whose vector is gone, which a copy made on every
-    # run would undo.
+    # Each chat profile again, steered by the repeng test vector: smol-steer-hf, and
+    # smol-steer on llama.cpp. --init alone copies the vector into the root, and a copy of
+    # smol-steer to local/profiles/smol-steer-mine.toml: QA renames the vector to test a
+    # replay whose vector is gone, and /keep writes a strength into the copy, which a copy
+    # made on every run would undo. smol-steer, rewritten each run, stands for a shipped
+    # profile, which /keep refuses.
     vector = repo / QA_VECTOR
-    if init:
-        target = top.path / "local" / "vectors" / vector.name
-        if (target.parent.exists() and not target.parent.is_dir()) or (
-            target.exists() and not target.is_file()
-        ):
-            raise Refused(f"{target} must be the steering vector file, or not exist yet.")
-        with top.sub(Path("local", "vectors")) as vectors:
-            vectors.write(vector.name, vector)
     chat = (repo / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
     hf = chat.replace('backend = "llama.cpp"', 'backend = "transformers"\ndevice = "cpu"', 1)
     header = re.compile(r"^\[settings\]$", re.MULTILINE)  # the table, not a mention of it
     if not header.search(hf):
         raise Refused("profiles/smol-chat.toml has no [settings] table for steering_scale.")
-    steer = header.sub("[settings]\nsteering_scale = 4.0", hf, count=1) + (
+    steering = (
         f'\n[steering]\nfile = "local/vectors/{vector.name}"\nsha256 = "{sha256_file(vector)}"\n'
     )
+    steer, steer_hf = (
+        (header.sub("[settings]\nsteering_scale = 4.0", text, count=1) + steering).encode()
+        for text in (chat, hf)
+    )
+    if init:
+        for folder, name, data in (
+            (Path("local", "vectors"), vector.name, vector),
+            (Path("local", "profiles"), "smol-steer-mine.toml", steer),
+        ):
+            target = top.path / folder / name
+            if (target.parent.exists() and not target.parent.is_dir()) or (
+                target.exists() and not target.is_file()
+            ):
+                raise Refused(f"{target} must be a file, or not exist yet.")
+            with top.sub(folder) as sub:
+                sub.write(name, data)
     top.remove("profiles")
     with top.sub("profiles") as profiles:
         for name in (*QA_PROFILES, *(p for model in cached for p in QA_CACHED[model])):
             profiles.write(f"{name}.toml", repo / "profiles" / f"{name}.toml")
         profiles.write("smol-chat-hf.toml", hf.encode())
-        profiles.write("smol-steer-hf.toml", steer.encode())
+        profiles.write("smol-steer-hf.toml", steer_hf)
+        profiles.write("smol-steer.toml", steer)
     check_server_toml(top, repo, init)
 
 

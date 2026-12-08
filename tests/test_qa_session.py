@@ -108,6 +108,7 @@ def test_the_root_holds_only_smollm2_bge_m3_and_the_profiles(root, repo):
         "smol-chat-hf.toml",
         "smol-chat.toml",
         "smol-steer-hf.toml",
+        "smol-steer.toml",
         "smol-text.toml",
     ]
     hf = tomllib.loads((root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8"))
@@ -138,7 +139,9 @@ def test_the_root_lists_its_profiles_with_smollm2_as_the_test_model(root):
     assert families(root) == [
         ("smol-chat", "smollm2-135m"),
         ("smol-chat-hf", "smollm2-135m"),
+        ("smol-steer", "smollm2-135m"),
         ("smol-steer-hf", "smollm2-135m"),
+        ("smol-steer-mine", "smollm2-135m"),
         ("smol-text", "smollm2-135m"),
     ]
 
@@ -162,7 +165,7 @@ def test_a_profile_qa_adds_to_local_profiles_survives_a_run(root, repo):
     """A QA step writes a profile to steer with the vector it made; the driver rewrites the
     root's profiles/ each run, and must leave local/profiles/ alone."""
     added = root / "local" / "profiles" / "made-up-steered.toml"
-    added.parent.mkdir(parents=True)
+    added.parent.mkdir(parents=True, exist_ok=True)  # --init makes it
     added.write_text('model = "smollm2-135m-instruct"\n', encoding="utf-8")
     qa.prepare_root(root, repo, init=False)
     assert added.read_text(encoding="utf-8") == 'model = "smollm2-135m-instruct"\n'
@@ -931,6 +934,49 @@ def test_the_steered_profile_names_the_roots_copy_of_the_vector(root, repo):
     vector = root / profile.steering.file
     expected = hashlib.sha256((REPO / qa.QA_VECTOR).read_bytes()).hexdigest()
     assert hashlib.sha256(vector.read_bytes()).hexdigest() == profile.steering.sha256 == expected
+
+
+@pytest.mark.parametrize(
+    "path", ["profiles/smol-steer.toml", "local/profiles/smol-steer-mine.toml"]
+)
+def test_the_steered_llama_cpp_profiles_are_smol_chat_with_the_hf_one_s_steering(root, path):
+    """A steered chat on llama.cpp, in profiles/ (to stand for a shipped one) and in
+    local/profiles/ (one /keep may write to): each is smol-chat with the hf profile's
+    strength and vector."""
+    from clarity_chat.profiles import load_defaults, load_profile
+
+    assert (root / path).is_file(), f"no {path}"
+    defaults = load_defaults(root)
+    profile = load_profile(root, Path(path).stem, defaults)
+    hf = load_profile(root, "smol-steer-hf", defaults)
+    assert (profile.backend, profile.model) == ("llama.cpp", SMOL)
+    assert profile.settings["steering_scale"].value == 4.0
+    assert profile.steering is not None and hf.steering is not None
+    assert (profile.steering.file, profile.steering.sha256) == (
+        hf.steering.file,
+        hf.steering.sha256,
+    )
+    chat = load_profile(root, "smol-chat", defaults).settings.keys()
+    assert profile.settings.keys() == chat | {"steering_scale"}
+
+
+def test_only_init_puts_the_local_steered_profile_back(root, repo):
+    """QA's /keep writes a strength into it, and a later run mustn't undo that; each run
+    puts back the copy in profiles/, which Clarity doesn't write to."""
+    mine = root / "local" / "profiles" / "smol-steer-mine.toml"
+    shipped = root / "profiles" / "smol-steer.toml"
+    assert mine.is_file() and shipped.is_file(), "no steered llama.cpp profiles"
+    first = mine.read_text(encoding="utf-8")
+    assert first == shipped.read_text(encoding="utf-8")
+    kept = first.replace("steering_scale = 4.0", "steering_scale = 2.0")
+    assert kept != first
+    mine.write_text(kept, encoding="utf-8")
+    shipped.write_text(kept, encoding="utf-8")
+    qa.prepare_root(root, repo, init=False)
+    assert mine.read_text(encoding="utf-8") == kept
+    assert shipped.read_text(encoding="utf-8") == first
+    qa.prepare_root(root, repo, init=True)
+    assert mine.read_text(encoding="utf-8") == first
 
 
 def test_only_init_puts_the_vector_back(root, repo):
