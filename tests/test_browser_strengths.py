@@ -26,6 +26,7 @@ from tests import fake_llama
 from tests.test_browser import (
     cancels,
     chat_on,
+    open_replies,
     settled,
     until,
     waiting_its_turn,
@@ -697,3 +698,106 @@ def test_at_the_last_strength_stop_is_just_stop(steered_chat, page, monkeypatch)
         gate.set()
     page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
     settled(page)
+
+
+def answered_late(monkeypatch) -> tuple[threading.Event, threading.Event]:
+    """The sweep's answer waits, once all its events are sent, until the returned gate is
+    set: (the event set when it is ready, the gate). The page's redraws from events then
+    land while the sweep still runs, so only a redraw on its answer can draw its end."""
+    ready, gate = threading.Event(), threading.Event()
+    real = commands.COMMANDS["sweep"]
+
+    def late(c, args, emit):
+        try:
+            return real.run(c, args, emit)
+        finally:
+            ready.set()
+            gate.wait(30)
+
+    monkeypatch.setitem(commands.COMMANDS, "sweep", dataclasses.replace(real, run=late))
+    return ready, gate
+
+
+def test_the_sweep_s_end_is_drawn_from_its_answer(steered_chat, page, monkeypatch):  # noqa: F811
+    """No event follows a sweep's last: its start back says the model is ready while the
+    sweep still runs. Stopped before any reply, it opens no Compare, so the page's redraw
+    on the answer is what takes the thread's line away and brings Send back."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    said = cancels(monkeypatch)
+    ready, answer = answered_late(monkeypatch)
+    gate = hold_from(monkeypatch, 1)
+    try:
+        try_strengths(page)
+        page.wait_for_selector(f"{LINE}:has-text('(1 of 3)')")
+        page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+        gate.set()
+        until(page, ready.is_set, what="the sweep's last event")
+        page.evaluate("async () => { await clarity.refresh(); }")  # newest: drawn mid-sweep
+        assert page.text_content(LINE) == "Going back to this chat's strength…"
+        assert page.is_hidden("#send")
+    finally:
+        gate.set()
+        answer.set()
+    page.wait_for_selector("#notice .status", timeout=20_000)
+    assert page.text_content("#notice .status") == (
+        "You stopped Try strengths at strength 0.0 (1 of 3)."
+    )
+    assert page.locator(LINE).count() == 0, "the sweep's line stayed after its answer"
+    assert page.is_visible("#send") and page.is_hidden("#stop")
+    assert scales(seen) == [4.0, 0.0, 4.0]
+
+
+WATCH_WRITING = """() => {
+  window.writingShown = false;
+  const box = document.getElementById("writing-box");
+  new MutationObserver((changes) => {
+    // A change from no hidden attribute: the box showed, however briefly.
+    const shown = changes.some((change) => change.oldValue === null);
+    if (shown || !box.hidden) window.writingShown = true;
+  }).observe(box, { attributes: true, attributeFilter: ["hidden"], attributeOldValue: true });
+}"""
+
+
+def test_no_writing_box_shows_while_strengths_are_tried(steered_chat, page):  # noqa: F811
+    """Each strength's reply starts with a reply_start event, as Again's do; the sweep's
+    are written nowhere, so "Writing…" never shows, not even until the next redraw."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    page.evaluate(WATCH_WRITING)
+    try_strengths(page)
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    assert scales(seen) == ALL
+    assert page.evaluate("window.writingShown") is False, "the writing box showed in the sweep"
+
+
+def test_replies_after_try_strengths_say_which_is_being_written(steered_chat, page, monkeypatch):  # noqa: F811
+    """The sweep's place is forgotten once it ends: three replies made after it say which
+    is being written, as they do in a chat that never tried strengths."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    try_strengths(page)
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    page.click("#compare-back")
+    open_replies(page)
+    page.fill("#more-n", "3")
+    gate = hold_from(monkeypatch, 2)  # the first is made; the second waits, started
+    try:
+        page.click(".listpop button[type=submit]")
+        until(
+            page,
+            lambda: page.text_content("#writing-status") == "Writing reply 2 of 3",
+            what="Writing reply 2 of 3",
+        )
+        assert page.is_visible("#writing-box")
+        assert page.text_content("#stop-label") == "Stop the rest"
+    finally:
+        gate.set()
+    settled(page)
+    assert scales(seen) == ALL, "replies at the chat's own strength started the model"
