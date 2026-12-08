@@ -191,7 +191,8 @@ def test_older_calls_get_derived_spans_or_a_reason(make, golden, tmp_path):
     header, rows = read_export(Path(export_log(session, log)["path"]))
     assert rows
     steered = {g["conditions"]["steering"] != "none" for g in header["conditions"]}
-    both = golden.stem in {"v0.2.2", "v0.4.5"}  # v0.4.7's and v0.4.9's calls are all steered
+    both = golden.stem in {"v0.2.2", "v0.4.5", "v0.5.2"}  # v0.5.2's sweep went to 0
+    # v0.4.7's and v0.4.9's calls are all steered.
     all_steered = golden.stem in {"v0.4.7", "v0.4.9"}
     assert steered == ({True, False} if both else {True} if all_steered else {False})
     for row in rows:

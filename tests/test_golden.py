@@ -137,10 +137,10 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
     assert record["render"] is None or record["render"]["identical"], record["render"]
     turn = session.say("One more made-up message.").turn
     assert turn is not None and turn.text == " More."
-    # Resume keeps the chat's last strength: v0.2.2's log ends at 0, v0.4.7's at 2.0, and
-    # v0.4.9's at its profile's 1.0.
+    # Resume keeps the chat's last strength: v0.2.2's log ends at 0, v0.4.7's at 2.0,
+    # v0.4.9's at its profile's 1.0, and v0.5.2's at the 0.5 it used after its sweeps.
     sent = backend.calls[-1]["steering"]
-    assert (sent and sent.scale) == {"v0.4.7": 2.0, "v0.4.9": 1.0}.get(golden.stem)
+    assert (sent and sent.scale) == {"v0.4.7": 2.0, "v0.4.9": 1.0, "v0.5.2": 0.5}.get(golden.stem)
 
 
 def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
@@ -637,3 +637,59 @@ def test_the_v0_5_1_open_golden_log_holds_plain_tags_and_a_tag_sharing_tokens():
     replay = next(r for r in rows if r["type"] == "replay")
     assert replay["identical"] and replay["call_id"] == plain["call_id"]
     assert replay.get("output_spans") == plain["output_spans"]
+
+
+def test_the_v0_5_2_golden_log_holds_a_sweep_a_cancelled_sweep_and_a_use():
+    """On llama.cpp at the profile's 1.0: /sweep steering_scale makes a reply at 0, 0.5 and
+    1.5, each on a start at its strength, then puts the head and the setting back. A second
+    sweep, at 2 and 3, is cancelled after the reply at 2. Then /set steering_scale 0.5, as
+    "Use 0.5 in this chat" sends, and a mark, a note and an identical replay of the reply
+    at 0.5. A sweep adds no record kind."""
+    path = GOLDEN / "v0.5.2.jsonl"
+    assert path.is_file(), f"no {path.name}"
+    rows = list(read_records(path))
+    assert {r["type"] for r in rows} == {
+        "conversation", "server_start", "turn", "call", "settings", "head", "mark", "note",
+        "replay",
+    }  # fmt: skip
+    steering = {
+        "file": "local/vectors/brief-hf-chat.gguf",
+        "sha256": hashlib.sha256(MADE.read_bytes()).hexdigest(),
+        "scale": 1.0,
+        "layers": [15],
+    }
+    # A log records each server its calls use: the starts back at 1.0 made no call, and the
+    # last is /set's start at 0.5, which the replay ran on.
+    starts = [r for r in rows if r["type"] == "server_start"]
+    assert [s["steering"] and s["steering"]["scale"] for s in starts] == [
+        1.0, None, 0.5, 1.5, 2.0, 0.5,
+    ]  # fmt: skip
+    steered = [s["steering"] for s in starts if s["steering"]]
+    assert steered == [{**steering, "scale": s["scale"]} for s in steered]
+    calls = [r for r in rows if r["type"] == "call"]
+    assert [c["settings"]["steering_scale"] for c in calls] == [
+        {"value": 1.0, "origin": "profile"},
+        {"value": 0.0, "origin": "chat"},
+        {"value": 0.5, "origin": "chat"},
+        {"value": 1.5, "origin": "chat"},
+        {"value": 2.0, "origin": "chat"},
+    ]
+    assert [(c["request"].get("steering") or {}).get("scale") for c in calls] == [
+        1.0, None, 0.5, 1.5, 2.0,
+    ]  # fmt: skip
+    assert all(c["stop_type"] == "eos" for c in calls)  # under max_tokens, so replay is exact
+    assert len({c["prompt_text"] for c in calls}) == 1  # each answers the same message
+    first = next(r for r in rows if r["type"] == "turn" and r["turn_id"] == calls[0]["turn_id"])
+    # Each sweep ends with the head back on the first reply and the setting back.
+    heads = [r["turn_id"] for r in rows if r["type"] == "head"]
+    assert heads == [first["turn_id"]] * 2
+    settings = [r["value"] for r in rows if r["type"] == "settings"]
+    assert settings == [0.0, 0.5, 1.5, None, 2.0, None, 0.5]
+    used = calls[2]
+    assert [(r["type"], r["call_id"]) for r in rows if r["type"] in ("mark", "note")] == [
+        ("mark", used["call_id"]),
+        ("note", used["call_id"]),
+    ]
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["identical"] and replay["call_id"] == used["call_id"]
+    assert replay["server_id"] == starts[-1]["server_id"]
