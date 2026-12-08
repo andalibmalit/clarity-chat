@@ -381,13 +381,24 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
 
 
 def test_tabbing_into_scrolled_columns_stops_clear_of_the_seed_labels(steered_chat, page):  # noqa: F811
-    """Scrolled right, Tab from Add a seed goes to the first column's Use, and Compare
-    scrolls it into view to the right of the seed labels, not under them or the gutter."""
+    """Scrolled right until the first column's Use sits under the seed labels, Tab from Add
+    a seed goes to that Use, and Compare scrolls it out to the right of the labels. The
+    browser counts a control under them as in view, as it's inside Compare's box: without
+    Compare's scroll padding, nothing scrolls and the focus can't be seen."""
     nine_columns(steered_chat, page)
     page.focus("#compare [data-action=add-seed]")
     compare = page.locator("#compare")
-    compare.evaluate("c => { c.scrollLeft = c.scrollWidth; }")
-    page.wait_for_function("document.querySelector('#compare').scrollLeft > 0")
+    # The heads' first column 60 px from Compare's left edge: under the gutter's cover and
+    # the seed column, which end 142 px in.
+    under = compare.evaluate(
+        """c => {
+          c.scrollLeft = 0;
+          const head = c.querySelector('.cmp-heads .colh').getBoundingClientRect();
+          c.scrollLeft = head.left - c.getBoundingClientRect().left - 60;
+          return c.scrollLeft;
+        }"""
+    )
+    assert under > 0, "Compare didn't scroll"
     page.keyboard.press("Tab")
     first = page.locator("#compare .cmp-heads .colh").first
     assert first.evaluate("head => head.contains(document.activeElement)"), (
@@ -465,8 +476,6 @@ def test_settings_keeps_what_it_drew_when_its_redraw_would_wait(steered_chat, pa
         "request",
         lambda request: asked.append(request.url) if "/view/settings" in request.url else None,
     )
-    open_settings(page)
-    assert asked and "redraw" not in asked[0], f"the click asked {asked[0]}"
     redraw = """async () => {
       await clarity.refresh();
       try { await clarity.panelDrawn; return null; } catch (error) { return String(error); }
@@ -479,8 +488,11 @@ def test_settings_keeps_what_it_drew_when_its_redraw_would_wait(steered_chat, pa
 
     gate = hold_from(monkeypatch, 2)
     try:
-        try_strengths(page)
+        try_strengths(page)  # opens Settings, then Try strengths closes it
         page.wait_for_selector(f"{LINE}:has-text('(2 of 3)')")
+        clicked = len(asked)
+        open_settings(page)  # during the sweep's reply: it opens at once
+        assert "redraw" not in asked[clicked], f"the click asked {asked[clicked]}"
         assert page.evaluate(redraw) is None
         page.route(lambda url: "/view/settings?" in url and "redraw=1" in url, wait)
         drawn = page.inner_html("#panel")
@@ -489,6 +501,7 @@ def test_settings_keeps_what_it_drew_when_its_redraw_would_wait(steered_chat, pa
         assert page.inner_html("#panel") == drawn, "a 204 changed the panel"
         assert page.is_visible("#panel [data-setting=steering_scale]")
         assert page.query_selector("#notice [role=alert]") is None
+        page.keyboard.press("Escape")
     finally:
         page.unroute_all()
         gate.set()
