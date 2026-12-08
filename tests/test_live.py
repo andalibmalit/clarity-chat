@@ -1265,3 +1265,73 @@ def test_a_new_strength_starts_smollm2_again_and_both_calls_replay_outside_the_c
             assert replay["identical"], call["call_id"]
     finally:
         outside.close()
+
+
+# --- a sweep of strengths
+# uv run pytest -m live -v -s -k sweep
+
+
+def test_a_sweep_starts_smollm2_at_each_strength_and_every_reply_replays_outside(tmp_path):
+    """/sweep steering_scale on a chat at ×4: 0, 2 and 6, each on a server started at its
+    strength, then ×4 again, so four starts, said before the first. Each reply has the
+    first reply's prompt and seed, and differs from it from some token on (printed, as
+    Compare's split marker shows it); the unsteered one differs. Every reply replays
+    Identical outside the chat, on a server started at its own strength."""
+    import shutil
+
+    from clarity_chat.commands import COMMANDS, Commands
+    from clarity_chat.steering import load
+
+    assert "sweep" in COMMANDS, "no /sweep command"
+    root = steering_project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    repeng = load(REPENG, REPENG_SHA256)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    profile = Path(
+        steered_profile(folder, "local/vectors/repeng.gguf", repeng.sha256, "4.0", "0.8")
+    )
+    (root / "local" / "profiles").mkdir()  # /profile takes a name, never a path
+    shutil.copy(profile, root / "local" / "profiles" / profile.name)
+    events: list[dict] = []
+    session = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        c = Commands(session)
+        c.run("profile", profile.stem, lambda e: None)
+        first = c.run("say", "Tell me about rivers.", lambda e: None)["call"]
+        result = c.run("sweep", "steering_scale", events.append)
+        assert session.conversation is not None
+        path = session.conversation.log.path
+        servers = [session.backend.server_record]
+    finally:
+        session.close()
+    assert "stopped" not in result, result["stopped"]
+    assert [v["value"] for v in result["values"]] == [0.0, 2.0, 6.0]
+    assert result["setting"] == {"value": 4.0, "origin": "profile"}
+    assert [e.get("starts") for e in events if e["event"] == "sweep_value"] == [4, None, None]
+    assert [e["status"] for e in events if e["event"] == "status"] == ["starting", "ready"] * 4
+    assert servers[0] is not None and servers[0]["steering"]["scale"] == 4.0
+
+    def first_difference(a: list[int], b: list[int]) -> int | None:
+        return next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), None)
+
+    calls = []
+    for value in result["values"]:
+        (reply,) = value["replies"]
+        call = reply["call"]
+        all_checks_ok(call)
+        assert call["prompt_ids"] == first["prompt_ids"]
+        assert call["settings"]["seed"]["value"] == first["settings"]["seed"]["value"]
+        steering = call["request"]["steering"]
+        assert (steering["scale"] if steering else 0.0) == value["value"]
+        at = first_difference(call["output_ids"], first["output_ids"])
+        print(f"\n×{value['value']} against ×4.0: first different token at {at}")
+        calls.append(call)
+    assert calls[0]["output_ids"] != first["output_ids"], "the vector changed nothing"
+    outside = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        for call in calls:
+            replay = outside.replay(path, call["call_id"])
+            assert replay["identical"], call["call_id"]
+    finally:
+        outside.close()

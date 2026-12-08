@@ -918,3 +918,52 @@ def test_a_searched_message_gives_the_same_prompt_ids_on_both_backends(
     llama, hf = records["llama.cpp"], records["transformers"]
     assert '<part document="trail" title="Ridge">' in hf["prompt_text"]
     assert llama["prompt_ids"] == hf["prompt_ids"]
+
+
+def test_a_sweep_of_strengths_on_transformers_needs_no_start_and_every_reply_replays(tmp_path):
+    """/sweep steering_scale on Transformers: the hooks change with each strength, so no
+    server starts and nothing is said about starts. Each reply has the first reply's prompt
+    and seed and its own strength on its record, the unsteered one differs, and every reply
+    replays Identical after a reload."""
+    import shutil
+
+    from clarity_chat.commands import COMMANDS, Commands
+
+    assert "sweep" in COMMANDS, "no /sweep command"
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    name = steered(
+        folder, "smol-chat", "local/vectors/repeng.gguf", REPENG_SHA256, "4.0", device='"cpu"'
+    )
+    events: list[dict] = []
+    session = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation(name)
+        c = Commands(session)
+        first = c.run("say", "Tell me about rivers.", lambda e: None)["call"]
+        result = c.run("sweep", "steering_scale", events.append)
+        assert session.conversation is not None
+        log = session.conversation.log.path
+    finally:
+        session.close()
+    assert "stopped" not in result, result["stopped"]
+    assert [v["value"] for v in result["values"]] == [0.0, 2.0, 6.0]
+    assert [e for e in events if e["event"] == "status"] == []
+    assert [e.get("starts") for e in events if e["event"] == "sweep_value"] == [None] * 3
+    calls = [reply["call"] for value in result["values"] for reply in value["replies"]]
+    for value, call in zip(result["values"], calls, strict=True):
+        checks_ok(call)
+        assert call["prompt_ids"] == first["prompt_ids"]
+        assert call["settings"]["seed"]["value"] == first["settings"]["seed"]["value"]
+        steering = call["request"]["steering"]
+        assert (steering["scale"] if steering else 0.0) == value["value"]
+    assert calls[0]["output_ids"] != first["output_ids"], "the vector changed nothing"
+    other = Session(root, logs_dir=tmp_path / "replay")
+    try:
+        for call in calls:
+            replayed = other.replay(log, call["call_id"])
+            assert replayed["identical"], call["call_id"]
+    finally:
+        other.close()
