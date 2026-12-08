@@ -311,11 +311,15 @@ def test_settings_says_what_a_strength_sweep_would_make(llama):
     assert after["starts"] == 0
 
 
-def test_settings_has_no_sweep_with_no_strength_and_no_starts_on_transformers(root, tiny_tokenizer):
+def test_settings_counts_no_starts_on_transformers(root, tiny_tokenizer):
     assert "sweep" in COMMANDS, NO_SWEEP
     c, _ = transformers_chat(root, tiny_tokenizer)
     say(c)
     assert c.run("settings", "", quiet).get("sweep", {}).get("starts") == 0
+
+
+def test_settings_has_no_sweep_with_no_strength(root, tiny_tokenizer):
+    assert "sweep" in COMMANDS, NO_SWEEP
     c, _ = transformers_chat(root, tiny_tokenizer, scale="0")
     say(c)
     settings = c.run("settings", "", quiet)

@@ -875,6 +875,7 @@ class ChatLoop:
         self.listed = False  # the waiting line was just printed: not again before the prompt
         self.mid_line = False  # streamed text ended without a newline (/steer's draft)
         self.part: str | None = None  # the part of the reply streaming, once one has one
+        self.sweep_n = 0  # the values a running /sweep makes replies at, from its events
         self.commands = Commands(session)
         self.attach = attach or {}  # --attach's files, read before the start
 
@@ -1126,7 +1127,7 @@ class ChatLoop:
         """Each value's replies, where the sweep stopped, and where the chat is now."""
         self.line_end()
         name = result["name"]
-        if not result["values"] and "stopped" not in result:
+        if not result["values"] and "stopped" not in result and "cancelled" not in result:
             self.write(
                 "Every seed already has a reply at each of these values. /compare shows them.\n"
             )
@@ -1136,9 +1137,15 @@ class ChatLoop:
             for reply in value["replies"]:  # its status line says the seed
                 self.write(f"{name} {setting_text(value['value'])}: ")
                 self.show_call(reply)
-        if result.get("stopped"):
-            self.write(f"! Stopped. {result['stopped']}\n")
-            self.resume_hint(result.get("server_stopped", False))
+        if result.get("values") and ("stopped" in result or "cancelled" in result):
+            last = result["values"][-1]  # where it stopped
+            k = len(result["values"])  # each value listed was announced by its event
+            where = f"{name} {setting_text(last['value'])} ({k} of {self.sweep_n})"
+            if result.get("cancelled"):
+                self.write(f"Cancelled at {where}.\n")
+            else:
+                self.write(f"! Stopped. At {where}: {result['stopped']}\n")
+                self.resume_hint(result.get("server_stopped", False))
         now = setting_text(result["setting"]["value"])
         if (back := result.get("not_back")) is not None:
             to = setting_text(back["value"]) if back["origin"] == "chat" else ""
@@ -1205,7 +1212,7 @@ class ChatLoop:
             self.line_end()
         elif event["event"] == "sweep_value":
             self.line_end()
-            self.part = None
+            self.part, self.sweep_n = None, event["n"]
             if "starts" in event:
                 starts = event["starts"]
                 self.write(

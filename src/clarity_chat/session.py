@@ -1704,7 +1704,7 @@ class Session:
                     "steering_scale": call["settings"].get("steering_scale", {}).get("value"),
                     "stop_type": call.get("stop_type"),
                     # What the status line counts: the output IDs, the end token included.
-                    "output_tokens": len(call.get("output_ids") or []),
+                    "output_tokens": len(call["output_ids"]),
                     "group": group_of[k - 1],
                     "marks": [
                         {"mark_id": m.get("mark_id"), "label": m["label"]}

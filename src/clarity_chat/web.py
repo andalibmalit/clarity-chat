@@ -1528,10 +1528,13 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
                             cell["parts"] = (cell["text"][:cut], cell["text"][cut:])
                 rows.append({"seed": seed, "cells": row})
         # "differs only in" holds only when every reply had the same prompt.
-        # The first group made is the one whose seeds the others reused, wherever it's shown.
+        # In each row, the reply made first is the one whose seed the others reused.
         if all(all(row["cells"]) for row in rows) and compared["same_prompt"]:
-            made_first = [r for r in replies if r["group"] == 0]
-            later_ks = [r["k"] for r in replies if r["group"] != 0]
+            made_first = sorted(
+                (min(row["cells"], key=lambda r: r["k"]) for row in rows), key=lambda r: r["k"]
+            )
+            firsts = {r["k"] for r in made_first}
+            later_ks = [r["k"] for r in replies if r["k"] not in firsts]
             noun = "seed" if len({r["seed"] for r in made_first}) == 1 else "seeds"
             whose = "reply" if len(made_first) == 1 else "replies"
             sentence = (
