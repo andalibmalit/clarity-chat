@@ -623,10 +623,13 @@ def test_one_seed_at_four_strengths_is_still_the_same_seed():
     )
 
 
-def view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path: str, read_first: str) -> Any:
+def view_as_the_sweep_starts(
+    monkeypatch, root, tiny_tokenizer, path: str, read_first: str, waits: bool = False
+) -> Any:
     """`path`'s answer when the view reads `read_first` during a sweep's last reply, and the
     sweep's start back at 4.0 begins before its next read. A read queued then would wait until
-    the sweep ends, so a view that waits fails here. `path` may name `{call}`, the chat's
+    the sweep ends, so a view that waits fails here; with `waits`, a view that doesn't wait
+    fails, and its answer comes once the sweep ends. `path` may name `{call}`, the chat's
     reply."""
     steer_root(root)
     model_like(root)
@@ -681,12 +684,16 @@ def view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path: str, read_
             assert read.wait(10), f"the view never read /{read_first}"
             reply_gate.set()
             assert back.wait(10), "the sweep never started back at 4.0"
-            view.join(5)
-            assert "view" in answers, f"{path} waited behind the sweep's start"
+            view.join(1 if waits else 5)
+            if waits:
+                assert "view" not in answers, f"{path} answered during the sweep's start"
+            else:
+                assert "view" in answers, f"{path} waited behind the sweep's start"
         finally:
             reply_gate.set()
             start_gate.set()
             swept.join(20)
+        view.join(20)
         assert "result" in answers["sweep"].json()
         return answers["view"]
 
@@ -711,12 +718,37 @@ def test_the_picker_row_leaves_the_context_figure_out_if_it_would_wait(
     assert 'class="ctx' not in row.text
 
 
-@pytest.mark.parametrize("path", ["/view/settings?redraw=1", "/view/details?call={call}&redraw=1"])
+@pytest.mark.parametrize(
+    ("path", "read_first"),
+    [
+        ("/view/settings?redraw=1", "state"),
+        ("/view/details?call={call}&redraw=1", "state"),
+        ("/view/details?call={call}&redraw=1", "prompt"),
+    ],
+)
 def test_a_panel_s_redraw_never_waits_behind_a_sweep_s_start(
-    monkeypatch, root, tiny_tokenizer, path
+    monkeypatch, root, tiny_tokenizer, path, read_first
 ):
     """Settings, open beside Compare, or Details is drawn again on every redraw. Its reads
     after /state would wait until the sweep ends: the redraw answers 204 instead, and the
-    page keeps the panel as drawn until the next."""
-    panel = view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path, "state")
+    page keeps the panel as drawn until the next. Details reads /prompt, then /settings: a
+    start between them answers 204 too."""
+    panel = view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path, read_first)
     assert panel.status_code == 204
+
+
+@pytest.mark.parametrize(
+    ("path", "drawn"),
+    [
+        ("/view/settings", 'data-setting="steering_scale"'),
+        ("/view/details?call={call}", "Details · this reply"),
+    ],
+)
+def test_a_panel_you_open_during_a_sweep_s_start_waits_and_opens(
+    monkeypatch, root, tiny_tokenizer, path, drawn
+):
+    """A panel you open asks without `redraw`: a 204 would draw nothing for the click. It
+    waits until the sweep ends, then opens."""
+    panel = view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path, "state", waits=True)
+    assert panel.status_code == 200
+    assert drawn in html.unescape(panel.text)

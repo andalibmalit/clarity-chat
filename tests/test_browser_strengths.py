@@ -304,12 +304,10 @@ def test_while_a_strength_starts_try_strengths_waits_and_says_no_plan(steered_ch
     assert scales(seen) == [4.0, 2.0]
 
 
-def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
-    """Each Try strengths from a new strength adds columns. At nine in a 1280 px window each
-    column keeps 180 px, Compare scrolls sideways with its heads, each card's Show this
-    reply stays inside it, and the seed labels stay where they were, with nothing showing
-    to their left."""
-    redirect, seen = steered_chat
+def nine_columns(steered_chat, page) -> None:  # noqa: F811
+    """Compare open in a 1280 px window with nine strengths, one reply each: each Try
+    strengths from a new strength adds columns."""
+    redirect, _ = steered_chat
     page.set_viewport_size({"width": 1280, "height": 900})
     chat_on(page, redirect, "steered")
     reply(page)
@@ -323,6 +321,13 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
     page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
     settled(page)
     assert len(heads(page)) == 9
+
+
+def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
+    """At nine columns each keeps 180 px, Compare scrolls sideways with its heads, each
+    card's Show this reply stays inside it, and the seed labels stay where they were, with
+    nothing showing to their left."""
+    nine_columns(steered_chat, page)
     cards = page.locator("#compare .cmp-row:not(.cmp-heads) .card")
     tops = page.locator("#compare .cmp-heads .colh")
     assert cards.count() == 9
@@ -375,6 +380,33 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
     assert not shown, f"left of the seed labels' right edge, Compare shows {shown[:3]}"
 
 
+def test_tabbing_into_scrolled_columns_stops_clear_of_the_seed_labels(steered_chat, page):  # noqa: F811
+    """Scrolled right, Tab from Add a seed goes to the first column's Use, and Compare
+    scrolls it into view to the right of the seed labels, not under them or the gutter."""
+    nine_columns(steered_chat, page)
+    page.focus("#compare [data-action=add-seed]")
+    compare = page.locator("#compare")
+    compare.evaluate("c => { c.scrollLeft = c.scrollWidth; }")
+    page.wait_for_function("document.querySelector('#compare').scrollLeft > 0")
+    page.keyboard.press("Tab")
+    first = page.locator("#compare .cmp-heads .colh").first
+    assert first.evaluate("head => head.contains(document.activeElement)"), (
+        "Tab from Add a seed went elsewhere than the first column's head"
+    )
+    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => done()))")
+    seed = page.locator("#compare .cmp-row:not(.cmp-heads) .seed").first.bounding_box()
+    focused = page.evaluate(
+        "() => { const box = document.activeElement.getBoundingClientRect(); return box.left; }"
+    )
+    card = page.locator("#compare .cmp-row:not(.cmp-heads) .card").first.bounding_box()
+    assert seed and card
+    edge = seed["x"] + seed["width"]
+    assert focused >= edge and card["x"] >= edge, (
+        f"the focused Use starts at {focused:.0f} px and its card at {card['x']:.0f} px, "
+        f"under the seed labels, which end at {edge:.0f} px"
+    )
+
+
 def test_a_start_that_fails_ends_with_compare_and_the_failure(steered_chat, page):  # noqa: F811
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
@@ -418,6 +450,51 @@ def test_a_reload_mid_way_shows_the_place_and_settings_waits(steered_chat, page,
     assert scales(seen) == ALL
     assert page.locator(".reply").count() == 1
     assert page.is_hidden("#compare"), "a tab that didn't start the sweep opened Compare"
+
+
+def test_settings_keeps_what_it_drew_when_its_redraw_would_wait(steered_chat, page, monkeypatch):  # noqa: F811
+    """While a command runs, a redraw asks Settings with `redraw=1` and is answered 204 when
+    its read would wait. The panel then stays as drawn: no blank, no error. Settings opened
+    by a click asks without it, so it waits and opens. The 204 comes from a race the page
+    can't time (a start between the view's reads), so the test answers it."""
+    redirect, seen = steered_chat
+    chat_on(page, redirect, "steered")
+    reply(page)
+    asked: list[str] = []
+    page.on(
+        "request",
+        lambda request: asked.append(request.url) if "/view/settings" in request.url else None,
+    )
+    open_settings(page)
+    assert asked and "redraw" not in asked[0], f"the click asked {asked[0]}"
+    redraw = """async () => {
+      await clarity.refresh();
+      try { await clarity.panelDrawn; return null; } catch (error) { return String(error); }
+    }"""
+    answered: list[str] = []
+
+    def wait(route) -> None:
+        answered.append(route.request.url)
+        route.fulfill(status=204)
+
+    gate = hold_from(monkeypatch, 2)
+    try:
+        try_strengths(page)
+        page.wait_for_selector(f"{LINE}:has-text('(2 of 3)')")
+        assert page.evaluate(redraw) is None
+        page.route(lambda url: "/view/settings?" in url and "redraw=1" in url, wait)
+        drawn = page.inner_html("#panel")
+        assert page.evaluate(redraw) is None
+        assert answered, "no redraw asked Settings"
+        assert page.inner_html("#panel") == drawn, "a 204 changed the panel"
+        assert page.is_visible("#panel [data-setting=steering_scale]")
+        assert page.query_selector("#notice [role=alert]") is None
+    finally:
+        page.unroute_all()
+        gate.set()
+    page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
+    settled(page)
+    assert scales(seen) == ALL
 
 
 def test_add_a_seed_adds_a_row_at_the_same_strengths(steered_chat, page, monkeypatch):  # noqa: F811
