@@ -23,6 +23,8 @@ import pytest
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import COMMANDS, Commands
 from clarity_chat.json_chat import JsonChat
+from clarity_chat.profiles import load_defaults, load_profile
+from clarity_chat.steer import steered_profile_text
 from tests.fakes import FakeBackend
 from tests.test_meaning import raised
 from tests.test_steering import directions, sha, steer_root, write
@@ -181,6 +183,28 @@ def test_another_setting_gets_the_usage_line(root, tiny_tokenizer):
     assert path.read_bytes() == before
 
 
+def test_check_after_two_spaces_is_still_check(root, tiny_tokenizer):
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    before = path.read_bytes()
+    assert keep(c, "steering_scale  check")["wrote"] is False
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("written", ["1", "1e0", "10e-1"])
+def test_a_number_written_another_way_is_read_as_its_value(root, tiny_tokenizer, written):
+    """/keep compares the line's value, not its text, with the chat's strength."""
+    steer_root(root)
+    settings = (
+        f"[settings]\nsteering_scale = {written}\ntemperature = 0.6\nmax_tokens = 16\nseed = 42"
+    )
+    c, path = local_chat(root, tiny_tokenizer, text_profile(root, settings))
+    before = path.read_bytes()
+    result = keep(c)
+    assert result.get("already") == f"{WHERE} already says steering_scale = {written}.", result
+    assert path.read_bytes() == before
+
+
 # --- refused: no one steering_scale line ------------------------------------------------------
 
 NO_LINE = (
@@ -196,18 +220,37 @@ def chat_profile(root: Path) -> str:
     )
 
 
-@pytest.mark.parametrize("case", ["two-lines", "only-in-a-string", "inline-table", "another-table"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "two-lines",
+        "only-in-a-string",
+        "only-in-a-string-at-0",
+        "a-string-and-the-setting-at-0",
+        "inline-table",
+        "another-table",
+    ],
+)
 def test_a_file_without_one_steering_scale_line_of_its_own_is_refused(
     root, tiny_tokenizer, chat_tokenizer, case
 ):
     """A line inside a multi-line string or another table looks like the setting but isn't
     it: changing it would change something else, so the new text doesn't load as the same
-    profile with only steering_scale changed."""
+    profile with only steering_scale changed. At 0 in a string, another number there leaves
+    the setting as it was; at the setting's own number, the same number would change
+    nothing."""
     steer_root(root)
     string = '"""A conversation.\nsteering_scale = 1.0\n"""'
+    at_0 = '"""A conversation.\nsteering_scale = 0\n"""'
+    both_0 = '"""A conversation.\nsteering_scale = 0.0\n"""'
     text, tokenizer = {
         "two-lines": (text_profile(root, header=string), tiny_tokenizer),
         "only-in-a-string": (text_profile(root, INLINE, header=string), tiny_tokenizer),
+        "only-in-a-string-at-0": (text_profile(root, INLINE, header=at_0), tiny_tokenizer),
+        "a-string-and-the-setting-at-0": (
+            text_profile(root, INLINE.replace("= 1.0", "= 0.0"), header=both_0),
+            tiny_tokenizer,
+        ),
         "inline-table": (text_profile(root, INLINE), tiny_tokenizer),
         "another-table": (chat_profile(root), chat_tokenizer),
     }[case]
@@ -227,7 +270,9 @@ CHANGED = (
 )
 
 
-@pytest.mark.parametrize("change", ["vector", "other-line", "a-comment", "the-line-and-another"])
+@pytest.mark.parametrize(
+    "change", ["vector", "other-line", "a-comment", "a-line-added", "the-line-and-another", "utf-8"]
+)
 def test_a_file_changed_since_the_chat_started_is_refused(root, tiny_tokenizer, change):
     c, path = local_chat(root, tiny_tokenizer)
     c.run("set", "steering_scale 0.5", quiet)
@@ -239,10 +284,14 @@ def test_a_file_changed_since_the_chat_started_is_refused(root, tiny_tokenizer, 
         text = text.replace("temperature = 0.6", "temperature = 0.9")
     elif change == "a-comment":
         text = text.replace("[settings]", "[settings]  # changed")
-    else:
+    elif change == "a-line-added":
+        text = text.replace("[settings]", "# by hand\n[settings]")
+    elif change == "the-line-and-another":
         text = text.replace("steering_scale = 1.0", "steering_scale = 2.0")
         text = text.replace("max_tokens = 16", "max_tokens = 32")
     path.write_text(text, encoding="utf-8", newline="")
+    if change == "utf-8":  # a byte that isn't UTF-8, in a comment
+        path.write_bytes(path.read_bytes().replace(b"[settings]", b"[settings]  # \xff"))
     before = path.read_bytes()
     assert refusal(c) == CHANGED
     assert refusal(c, "steering_scale check") == CHANGED
@@ -260,6 +309,67 @@ def test_a_file_whose_line_alone_changed_since_is_written(root, tiny_tokenizer):
     result = keep(c)
     assert (result["before"], result["after"]) == ("steering_scale = 0.5", "steering_scale = 2.0")
     assert "steering_scale = 2.0\n" in path.read_text(encoding="utf-8")
+
+
+def test_a_second_keep_reads_a_line_the_first_made_longer(root, tiny_tokenizer):
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 1.2345678901234567", quiet)
+    keep(c)
+    c.run("set", "steering_scale 2", quiet)
+    assert keep(c)["after"] == "steering_scale = 2.0"
+    assert "steering_scale = 2.0\n" in path.read_text(encoding="utf-8")
+
+
+def test_a_hand_edit_that_doesn_t_load_is_said_as_the_file_now(root, tiny_tokenizer):
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("steering_scale = 1.0", "steering_scale = 1e39"),
+        encoding="utf-8",
+        newline="",
+    )
+    before = path.read_bytes()
+    said = refusal(c)
+    assert said.startswith(f"{WHERE} doesn't load now ("), said
+    assert said.endswith("), so Clarity wrote nothing."), said
+    assert "as logged" not in said and str(root) not in said, said
+    assert path.read_bytes() == before
+
+
+def test_the_line_number_counts_lines_as_an_editor_does(root, tiny_tokenizer):
+    """A line separator (U+2028) in a comment isn't a line end: only \\n is."""
+    steer_root(root)
+    settings = (
+        "# mine\u2028still the same line\n[settings]\nsteering_scale = 1.0\ntemperature = 0.6\n"
+        "max_tokens = 16\nseed = 42"
+    )
+    c, path = local_chat(root, tiny_tokenizer, text_profile(root, settings))
+    c.run("set", "steering_scale 0.5", quiet)
+    result = keep(c)
+    text = path.read_text(encoding="utf-8")
+    assert result["line"] == text.split("\n").index("steering_scale = 0.5") + 1
+    assert "# mine\u2028still the same line\n[settings]\nsteering_scale = 0.5\n" in text
+
+
+def test_keep_writes_what_steer_wrote_keeping_its_line_ends(root, tiny_tokenizer):
+    """/steer's copy of a CRLF profile adds its steering_scale line with a bare \\n: /keep
+    changes that number and keeps every byte around it."""
+    digest = steer_root(root)
+    settings = "[settings]\ntemperature = 0.6\nmax_tokens = 16\nseed = 42"
+    base = text_profile(root, settings).replace(vector_lines(root), "").rstrip("\n") + "\n"
+    target_path = root / "local" / "profiles" / "plain.toml"
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text(base, encoding="utf-8", newline="\r\n")
+    target = load_profile(root, "plain", load_defaults(root))
+    text = steered_profile_text(
+        root, target, "local/vectors/calm.gguf", digest, 1, 1.0, "Steered: made up."
+    )
+    assert "\r\nsteering_scale = 1.0\n" in text  # the line /steer adds ends in \\n alone
+    c, path = local_chat(root, tiny_tokenizer, text, newline="")
+    c.run("set", "steering_scale 0.5", quiet)
+    keep(c)
+    expected = text.replace("steering_scale = 1.0\n", "steering_scale = 0.5\n")
+    assert path.read_bytes() == expected.encode("utf-8")
 
 
 def test_a_file_gone_is_refused(root, tiny_tokenizer):
@@ -324,17 +434,97 @@ def test_a_link_is_refused_and_what_it_leads_to_is_untouched(root, tiny_tokenize
     assert (real / "mine.toml").read_bytes() == before
 
 
+# --- refused: what the file or the chat allows -------------------------------------------------
+
+
+def unsteered(root: Path, line: str) -> str:
+    """A text profile with no [steering] table; `line` sets steering_scale, or is empty."""
+    settings = f"[settings]\n{line}\ntemperature = 0.6\nmax_tokens = 16\nseed = 42"
+    return text_profile(root, settings).replace(vector_lines(root), "")
+
+
+@pytest.mark.parametrize("line", ["steering_scale = 0", ""], ids=["at-0", "no-line"])
+def test_an_unsteered_profile_is_refused_first(root, tiny_tokenizer, line):
+    steer_root(root)
+    c, path = local_chat(root, tiny_tokenizer, unsteered(root, line))
+    before = path.read_bytes()
+    for args in ("steering_scale", "steering_scale check"):
+        assert refusal(c, args) == "mine has no [steering] vector, so it has no strength to keep."
+    assert path.read_bytes() == before
+
+
+def test_a_read_only_file_is_refused(root, tiny_tokenizer):
+    """Its mode says to leave it as it is: Clarity's replace would go round that."""
+    c, path = local_chat(root, tiny_tokenizer)
+    os.chmod(path, 0o444)
+    c.run("set", "steering_scale 0.5", quiet)
+    before = path.read_bytes()
+    for args in ("steering_scale", "steering_scale check"):
+        assert refusal(c, args) == f"{WHERE} is read-only, so Clarity wrote nothing."
+    assert path.read_bytes() == before
+    assert stat.S_IMODE(path.stat().st_mode) == 0o444
+
+
+def test_a_file_that_can_t_be_read_is_refused_and_state_goes_on(root, tiny_tokenizer):
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    os.chmod(path, 0)
+    try:
+        said = refusal(c)
+        state: dict[str, Any] = {}
+        failed = raised(lambda: state.update(c.run("state", "", quiet)))
+    finally:
+        os.chmod(path, 0o644)
+    assert said == f"{WHERE} can't be read (Permission denied), so Clarity wrote nothing."
+    assert failed is None, f"/state failed: {failed!r}"
+    assert state["keep"] == {"path": WHERE, "value": None}
+
+
+def test_a_write_that_fails_leaves_the_file_as_it_was(root, tiny_tokenizer):
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    before = path.read_bytes()
+    os.chmod(path.parent, 0o555)  # the temp file can't be made beside it
+    try:
+        said = refusal(c)
+        left = sorted(p.name for p in path.parent.iterdir())
+    finally:
+        os.chmod(path.parent, 0o755)
+    assert said == (f"Clarity couldn't write {WHERE} (Permission denied); the file is as it was.")
+    assert path.read_bytes() == before
+    assert left == ["mine.toml"]
+
+
+def test_a_0600_file_s_temp_copy_is_never_wider(root, tiny_tokenizer, monkeypatch):
+    """The temp file opens with the file's mode; the chmod after only undoes the umask."""
+    c, path = local_chat(root, tiny_tokenizer)
+    os.chmod(path, 0o600)
+    c.run("set", "steering_scale 0.5", quiet)
+    seen: list[int] = []
+    chmod = os.chmod
+
+    def watched(target, mode, *args, **kwargs):
+        seen.append(stat.S_IMODE(os.stat(target).st_mode))
+        chmod(target, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", watched)
+    keep(c)
+    assert seen == [0o600]
+
+
 # --- the terminal and --json -------------------------------------------------------------------
 
 
-def terminal(c: Commands, answer: str) -> tuple[ChatLoop, list[str], list[str]]:
-    """The terminal's chat loop over `c`, answering `answer` when asked: (loop, what it
-    wrote, each prompt's prefill, one per ask)."""
+def terminal(c: Commands, answer: str | BaseException) -> tuple[ChatLoop, list[str], list[str]]:
+    """The terminal's chat loop over `c`, answering `answer` when asked, or raising it:
+    (loop, what it wrote, each prompt's prefill, one per ask)."""
     output: list[str] = []
     asked: list[str] = []
 
     def read(default: str) -> str:
         asked.append(default)
+        if isinstance(answer, BaseException):
+            raise answer
         return answer
 
     loop = ChatLoop(c.session, "mine", read=read, write=output.append)
@@ -357,11 +547,29 @@ def test_the_terminal_shows_the_line_and_asks_and_no_writes_nothing(root, tiny_t
     assert "Wrote" not in text
 
 
-def test_the_terminal_s_yes_writes_and_says_what_new_chats_get(root, tiny_tokenizer):
+@pytest.mark.parametrize(
+    "answer", [KeyboardInterrupt(), EOFError(), ""], ids=["ctrl-c", "end-of-input", "enter"]
+)
+def test_the_terminal_s_ctrl_c_or_end_of_input_at_the_ask_writes_nothing(
+    root, tiny_tokenizer, answer
+):
+    c, path = local_chat(root, tiny_tokenizer)
+    c.run("set", "steering_scale 0.5", quiet)
+    before = path.read_bytes()
+    loop, output, asked = terminal(c, answer)
+    loop.handle("/keep steering_scale")
+    text = "".join(output)
+    assert len(asked) == 1
+    assert text.endswith("Write it? [y/N]\nNothing was written.\n"), text
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("answer", ["y", "yes", " YES "])
+def test_the_terminal_s_yes_writes_and_says_what_new_chats_get(root, tiny_tokenizer, answer):
     assert "keep" in COMMANDS, NO_KEEP
     c, path = local_chat(root, tiny_tokenizer)
     c.run("set", "steering_scale 0.5", quiet)
-    loop, output, asked = terminal(c, "y")
+    loop, output, asked = terminal(c, answer)
     loop.handle("/keep steering_scale")
     text = "".join(output)
     assert len(asked) == 1
@@ -449,3 +657,24 @@ def test_state_says_which_file_keep_writes_and_what_it_says_now(root, tiny_token
     shipped.write_text(text_profile(root), encoding="utf-8", newline="\n")
     c.run("profile", "steered", quiet)
     assert c.run("state", "", quiet)["keep"] is None
+
+
+@pytest.mark.parametrize("case", ["changed", "elsewhere", "unsteered"])
+def test_state_is_null_where_keep_would_refuse(root, tiny_tokenizer, tmp_path_factory, case):
+    """A file /keep would refuse has no strength the page can offer Save against; a chat
+    whose profile /keep can't write, or that isn't steered, has no `keep` at all."""
+    steer_root(root)
+    if case == "elsewhere":
+        path = tmp_path_factory.mktemp("elsewhere") / "mine.toml"
+        path.write_text(text_profile(root), encoding="utf-8", newline="\n")
+        c = chat_on(root, tiny_tokenizer, str(path))
+    else:
+        text = unsteered(root, "steering_scale = 0") if case == "unsteered" else None
+        c, path = local_chat(root, tiny_tokenizer, text)
+    if case == "changed":
+        path.write_text(path.read_text(encoding="utf-8").replace("0.6", "0.0"), encoding="utf-8")
+    state: dict[str, Any] = {}
+    failed = raised(lambda: state.update(c.run("state", "", quiet)))
+    assert failed is None, f"/state failed: {failed!r}"
+    expected = {"path": WHERE, "value": None} if case == "changed" else None
+    assert state["keep"] == expected
