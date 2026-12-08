@@ -278,7 +278,7 @@ def first_tokens(
         assert run["steered"] != run["unsteered"], run["message"]
 
 
-X2_MESSAGES = (  # made-up, of varied shape: some first words are near certain, some open
+VARIED_MESSAGES = (  # made-up, of varied shape: some first words are near certain, some open
     *FIRST_TOKEN_MESSAGES,
     "Is a tomato a fruit?",
     "Write one sentence about the moon.",
@@ -411,7 +411,7 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
         model: Any = session.backend.model  # ty: ignore[unresolved-attribute]
         prepared = session.prepare(plain, steered=False)
         runs, prompts = [], []
-        for message in X2_MESSAGES:
+        for message in VARIED_MESSAGES:
             ids = build_prompt(
                 prepared.tokenizer,
                 prepared.profile,
@@ -563,7 +563,7 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
         """Another run's shift under `condition` scored against A's under `reference`."""
         return score(a["unsteered"], a[reference], runs["unsteered"], runs[condition])
 
-    for message, ids, a, c in zip(X2_MESSAGES, prompts, a_runs, c_runs, strict=True):
+    for message, ids, a, c in zip(VARIED_MESSAGES, prompts, a_runs, c_runs, strict=True):
         a_u, c_u = a["unsteered"], c["unsteered"]
         assert (a[forward] != a_u).any(), f"A: steering moved nothing for {message!r}"
         assert (c[forward] != c_u).any(), f"C: steering moved nothing for {message!r}"
@@ -684,13 +684,13 @@ def test_gemma_official_weights_on_transformers_then_the_q4_0_file_on_llama_cpp(
 
 # --- one click on Gemma ----------------------------------------------
 
-G10_DESCRIPTIONS = {  # made-up descriptions, one trait each
+ONE_CLICK_DESCRIPTIONS = {  # made-up descriptions, one trait each
     "brevity": "Short, plain replies, in as few words as the answer needs.",
     "formal": "Replies in a formal register.",
     "question": "Replies that ask one clarifying question before answering.",
     "cheerful": "Cheerful replies.",
 }
-G10_STRENGTHS = (1.0, 2.0, 4.0)
+ONE_CLICK_STRENGTHS = (1.0, 2.0, 4.0)
 
 
 def chain_root(tmp_path: Path) -> Path:
@@ -710,8 +710,8 @@ def chain_root(tmp_path: Path) -> Path:
     return root
 
 
-@pytest.mark.parametrize("key", list(G10_DESCRIPTIONS))
-def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, key):
+@pytest.mark.parametrize("key", list(ONE_CLICK_DESCRIPTIONS))
+def test_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, key):
     """`/steer` with gemma-4-e4b drafting and as the target, a draft within three seeds
     (Regenerate, then `/steer NAME TARGET`). Prints each step's seconds, the memory figures
     (before the click, at the make's last prompt, after the model is freed), and the first
@@ -729,7 +729,7 @@ def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, ke
     from clarity_chat.profiles import load_profile
 
     root, gb = chain_root(tmp_path), 2**30
-    name, description = f"g10-{key}", G10_DESCRIPTIONS[key]
+    name, description = f"one-click-{key}", ONE_CLICK_DESCRIPTIONS[key]
     memory = {"before the click": torch.mps.driver_allocated_memory() / gb}
     seconds: dict[str, float] = {}
     clock: dict[str, Any] = {"at": time.monotonic(), "step": "first checks"}
@@ -774,7 +774,7 @@ def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, ke
         for target in (Q4_0, OFFICIAL):
             base = load_profile(root, target, session.defaults)
             said = steered.description or ""
-            for scale in G10_STRENGTHS:
+            for scale in ONE_CLICK_STRENGTHS:
                 text = steer.steered_profile_text(
                     root, base, result["vector"], digest, block, scale, said
                 )
@@ -806,7 +806,7 @@ def test_g10_one_click_on_gemma_steers_and_frees_its_memory(tmp_path, capsys, ke
         print(f"  pairs: {result['pairs']}; block {block}")
         for (where, message), text in replies.items():
             print(f"  [{where}] {message}\n    {text!r}")
-    for scale in (0.0, *G10_STRENGTHS):
+    for scale in (0.0, *ONE_CLICK_STRENGTHS):
         for message in FIRST_TOKEN_MESSAGES:
             assert ids[Q4_0, scale, message] == ids[OFFICIAL, scale, message], (scale, message)
     assert abs(memory["after the free"] - memory["before the click"]) <= 1.0, memory

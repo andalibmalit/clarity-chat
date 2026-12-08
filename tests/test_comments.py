@@ -63,10 +63,11 @@ NAMES = {
 }
 # One word of a function's or a constant's name that is an item's code ("v4", "g10", "v9b"):
 # a letter and one or two numbers, but not a release's major (v0), a quantization (q4), a float
-# width (f32), a norm (l2) or an integer type (u32), nor a name in NAMES.
+# width (f32), a norm (l2) or an integer type (u32). The embedder's name (bge_m3) is read as one
+# word, so a bare "m3" is still a code.
 NAME_CODE = re.compile(r"(?!v0$|q[0-9]|f(16|32|64)$|l[12]$|u(8|16|32|64)$)[a-z][0-9]{1,2}[a-z]?")
 # Gemma's size, as a constant's name says it ("E4B").
-NAME_WORDS = NAMES | {"e4b"}
+NAME_WORDS = {"e4b"}
 # Names that use a file's own numbered terms: the embed tier's T1 to T8, which its docstring
 # defines.
 KEPT_NAMES = {
@@ -213,7 +214,8 @@ def test_no_file_is_named_for_a_plan_or_a_review():
 def named_for_a_code(name: str) -> bool:
     """Whether a function's or a constant's name holds an item's code as one of its words."""
     return any(
-        NAME_CODE.fullmatch(word) and word not in NAME_WORDS for word in name.lower().split("_")
+        NAME_CODE.fullmatch(word) and word not in NAME_WORDS
+        for word in name.lower().replace("bge_m3", "bge-m3").split("_")
     )
 
 
@@ -269,6 +271,7 @@ def test_every_kept_name_is_still_there():
         "test_v9b_html_in_an_opening",
         "test_v12_what_inspect_view_writes",
         "test_gate_g1_where_a_start_shows",
+        "test_m3_backend_speed",
         "G2_PROMPTS",
         "X2_MESSAGES",
         "a5_documents",

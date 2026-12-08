@@ -130,7 +130,7 @@ def test_a_missing_spaced_path_is_named_whole(root, chat_tokenizer, tmp_path):  
     assert "nope file.md" in said, said
 
 
-def test_try_in_a_text_mode_chat_says_n71(root, chat_tokenizer):  # noqa: F811
+def test_try_in_a_text_mode_chat_says_searching_needs_chat_mode(root, chat_tokenizer):  # noqa: F811
     backend = FakeBackend([" R."], tokenizer=chat_tokenizer)
     session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     c = Commands(session)

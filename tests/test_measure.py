@@ -101,7 +101,7 @@ def short_call_s(s: LlamaServer) -> float:
     return round(time.monotonic() - start, 3)
 
 
-def test_m1_cancel_during_prompt_processing(tmp_path):
+def test_cancel_during_prompt_processing(tmp_path):
     s = server(tmp_path)
     try:
         idle = short_call_s(s)
@@ -164,7 +164,7 @@ MEMORY_LINE = re.compile(
 
 @pytest.mark.parametrize("flash_attn", ["on", "off"])
 @pytest.mark.parametrize("ctx_size", [8192, 32768])
-def test_m2_memory(tmp_path, ctx_size, flash_attn):
+def test_server_memory_by_context_size_and_flash_attention(tmp_path, ctx_size, flash_attn):
     s = server(tmp_path, **{"ctx-size": ctx_size, "flash-attn": flash_attn})
     try:
         startup = s.output_text()
@@ -196,7 +196,7 @@ def per_second(n: int, ms: float) -> str:
 
 
 @pytest.mark.parametrize("backend", ["llama.cpp", "transformers"])
-def test_m3_backend_speed(tmp_path, backend):
+def test_backend_speed(tmp_path, backend):
     """Each turn re-reads the whole prompt on both backends (Clarity keeps no prompt cache),
     so prompt speed counts on every turn. Turn 1 includes any warm-up; turn 2 is the steadier
     figure. On Transformers, the prompt time runs to the first generated token."""
@@ -232,7 +232,7 @@ def test_m3_backend_speed(tmp_path, backend):
 
 
 @pytest.mark.parametrize("quant", ["bf16", "Q8_0", "Q4_K_M"])
-def test_m4_quantized_speed(tmp_path, quant):
+def test_quantized_speed(tmp_path, quant):
     """The backend speed test compared the backends on the same unquantized weights. This is
     llama.cpp alone, on the fetched bf16 file and on copies llama-quantize makes of it. Every
     reply is 128 tokens (the end token is ignored), and the copies are deleted afterwards."""
@@ -305,7 +305,7 @@ def hashes(embedder, ids: list[list[int]]) -> list[str]:
 
 
 @pytest.mark.skipif(not embedder_fetched(), reason="bge-m3 isn't fetched")
-def test_m5_embedder_beside_the_chat_model(tmp_path):
+def test_embedder_beside_the_chat_model(tmp_path):
     """With OLMo 3 7B's chat server at 8,192, the embedder's "MiB free" (does Metal's figure
     count the chat server?), its model and compute buffers and graph splits (over 2.5 GB, or
     more than one split, is a stop: ask before going on), a 600-part build's time (under about

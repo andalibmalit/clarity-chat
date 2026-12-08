@@ -761,7 +761,7 @@ N_CTX_TRAIN_LINE = re.compile(r"print_info: n_ctx_train\s+=\s+(\d+)")
 CONTEXT_LENGTH_KV = re.compile(r"\b([\w-]+)\.context_length\b.*?=\s*(\d+)")
 
 
-def test_gate_g1_where_a_start_shows_the_trained_maximum(session):
+def test_gate_where_a_start_shows_the_trained_maximum(session):
     """Where a real SmolLM2 start says the size it was trained on: the print_info line, the GGUF
     metadata dump, /v1/models' meta. It prints what it finds and asserts nothing."""
     import httpx
@@ -788,20 +788,20 @@ def test_gate_g1_where_a_start_shows_the_trained_maximum(session):
     print(f"  The first source equal to 8,192: {first}")
 
 
-G2_PROMPTS = (
+CONTEXT_SIZE_PROMPTS = (
     "Tell me a short story about a lighthouse keeper.",
     "List three uses for a paper clip.",
     "Describe a quiet morning in a made-up mountain town.",
 )
-G2_SEEDS = (42, 7)
+CONTEXT_SIZE_SEEDS = (42, 7)
 
 
-def test_gate_g2_does_the_context_size_change_a_seeded_reply(session, tmp_path):
+def test_gate_does_the_context_size_change_a_seeded_reply(session, tmp_path):
     """The same logged request (prompt, settings, seed) sent to a new server at 4,096 and to
     a new server at 8,192, against the reply made at 8,192. Records whether 4,096 changes
     output_ids. The new 8,192 server is the control, and the only assertion: if it differs,
     a difference at 4,096 says nothing about the size."""
-    asked = [(prompt, seed) for prompt in G2_PROMPTS for seed in G2_SEEDS]
+    asked = [(prompt, seed) for prompt in CONTEXT_SIZE_PROMPTS for seed in CONTEXT_SIZE_SEEDS]
     calls = []
     for prompt, seed in asked:
         session.new_conversation("smol-chat")  # temperature 0.6: the seed decides
@@ -850,7 +850,7 @@ def test_gate_g2_does_the_context_size_change_a_seeded_reply(session, tmp_path):
     assert differs[8192] == 0, "a new server at the same size differs: 4,096's result means nothing"
 
 
-def test_gate_g3_the_restart_and_restore_path_today(tmp_path):
+def test_gate_the_restart_and_restore_path_today(tmp_path):
     """start_model at another size in a live chat, as a restart for a new size uses it:
     4,096, then 16,384 (above SmolLM2's 8,192, so refused). Two forms: (a) where nothing
     changes the conversation's ctx_size; (b) the conversation's ctx_size set to 4,096 after

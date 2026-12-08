@@ -1223,8 +1223,8 @@ def test_shading_leaves_a_message_being_edited_hidden(clarity, page):
 @pytest.mark.parametrize(
     ("backend_name", "heading", "name"),
     [
-        ("llama.cpp", "not on llama.cpp, for now", "H3-llama-cpp"),
-        ("transformers", "not recorded", "H2-not-recorded"),
+        ("llama.cpp", "not on llama.cpp, for now", "llama-cpp"),
+        ("transformers", "not recorded", "not-recorded"),
     ],
 )
 def test_probabilities_say_why_there_are_none(clarity, page, backend_name, heading, name):

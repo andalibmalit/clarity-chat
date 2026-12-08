@@ -96,7 +96,7 @@ def by_key(log) -> dict:
 
 
 @pytest.mark.parametrize("which", ["chat-mode", "chat"])  # even epochs, then uneven
-def test_s1_the_docs_scoring_command_keeps_mark_and_adds_the_new_score(logs, tmp_path, which):
+def test_the_docs_scoring_command_keeps_mark_and_adds_the_new_score(logs, tmp_path, which):
     from inspect_ai.log import read_eval_log
 
     flags = ("--model", "none", "--action", "append")
@@ -118,7 +118,7 @@ def test_s1_the_docs_scoring_command_keeps_mark_and_adds_the_new_score(logs, tmp
     assert read_eval_log(str(out)).eval.model == read_eval_log(str(logs[which])).eval.model
 
 
-def test_s1_without_model_none_scoring_fails_naming_the_model(logs, tmp_path):
+def test_without_model_none_scoring_fails_naming_the_model(logs, tmp_path):
     """Inspect tries to resolve the log's model, and clarity/PROFILE names no provider: it
     fails loudly, and writes nothing (pre-check 3)."""
     result, out = scored(logs["chat-mode"], tmp_path, "--action", "append")
@@ -127,7 +127,7 @@ def test_s1_without_model_none_scoring_fails_naming_the_model(logs, tmp_path):
     assert not out.exists()
 
 
-def test_s1_without_action_append_scoring_drops_mark(logs, tmp_path):
+def test_without_action_append_scoring_drops_mark(logs, tmp_path):
     """Run non-interactively without --action, `inspect score` overwrites the scores: the
     `mark` score is gone. So the docs give --action append."""
     from inspect_ai.log import read_eval_log
@@ -140,7 +140,7 @@ def test_s1_without_action_append_scoring_drops_mark(logs, tmp_path):
 # --- the round trip
 
 
-def test_s2_every_value_reads_back_as_written(logs):
+def test_every_value_reads_back_as_written(logs):
     from inspect_ai.log import read_eval_log
 
     for which, (profile, mode) in {
@@ -175,7 +175,7 @@ def test_s2_every_value_reads_back_as_written(logs):
         assert log.eval.model_generate_config.model_dump(exclude_none=True) == {}
 
 
-def test_s2_what_the_writer_leaves_as_it_was(logs):
+def test_what_the_writer_leaves_as_it_was(logs):
     """The fields these logs leave empty (task_file, solver, revision, scorers) read back empty,
     and `packages` as {}; no sample has events."""
     from inspect_ai.log import read_eval_log
@@ -186,7 +186,7 @@ def test_s2_what_the_writer_leaves_as_it_was(logs):
     assert all(not s.events for s in samples_of(read_eval_log(str(logs["chat-mode"]))))
 
 
-def test_s2_summaries_keep_small_values_and_drop_or_shorten_large_ones(logs):
+def test_summaries_keep_small_values_and_drop_or_shorten_large_ones(logs):
     """Sample summaries, which the viewer's lists and the samples grid read, keep a
     metadata value of up to 1 KB as it is. A larger value that isn't a
     string is replaced by a notice. A string is shortened to 1,024 characters with its
@@ -247,7 +247,7 @@ for name, after in (("import", imported), ("write", written)):
 """
 
 
-def test_s3_importing_and_writing_change_nothing_a_chat_depends_on(tmp_path):
+def test_importing_and_writing_change_nothing_a_chat_depends_on(tmp_path):
     """In a fresh interpreter: importing inspect_ai's log, model and scorer modules, then
     writing and reading a log, leave the environment, the SIGINT and SIGTERM handlers, the
     logging setup, the exception hooks and the warning filters as they were, and write
@@ -271,7 +271,7 @@ def test_s3_importing_and_writing_change_nothing_a_chat_depends_on(tmp_path):
     assert [p.name for p in folder.iterdir()] == ["1-smol-chat.eval"]
 
 
-def test_s3_the_writers_temporary_file_is_made_only_inside_a_private_folder(tmp_path, monkeypatch):
+def test_the_writers_temporary_file_is_made_only_inside_a_private_folder(tmp_path, monkeypatch):
     """Inspect's writer makes its temporary file in the target's folder at 0666 less the
     umask. Given a target inside a 0700 folder made by mkdtemp, that's where the temporary
     file is made; the file is then set to 0600 and moved out, and the folder removed,
@@ -311,7 +311,7 @@ def test_s3_the_writers_temporary_file_is_made_only_inside_a_private_folder(tmp_
 TRACE_DIR = "from inspect_ai._util.trace import inspect_trace_dir; print(inspect_trace_dir())"
 
 
-def test_s4_inspect_score_leaves_trace_files_without_sample_text(logs, tmp_path):
+def test_inspect_score_leaves_trace_files_without_sample_text(logs, tmp_path):
     """`inspect score` writes trace files in Inspect's data folder under HOME (on macOS,
     ~/Library/Application Support/inspect_ai/traces/), an empty `logs` folder in its working
     folder, and the scorer's bytecode beside it. The trace files name the log files it

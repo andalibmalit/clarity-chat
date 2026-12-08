@@ -70,7 +70,7 @@ def search_option(sheet: str) -> str:
     return found.group(0)
 
 
-N2 = (
+HOW_SEARCH_WORKS = (
     "For each message you send, Clarity adds the parts of this document that share a word "
     'with your message, best match first; common words such as "the" don\'t count. A message '
     "gets at most 8 parts and 1,500 tokens (Clarity's default budget), shared by every document "
@@ -87,7 +87,7 @@ def test_search_it_is_the_sheet_s_third_choice_and_says_where_the_copy_goes(root
     sheet = get(client, "attach", upload=upload_id)
     assert 'data-choice="search"' in sheet
     said = text_of(search_option(sheet))
-    assert said.startswith("Search it " + N2)
+    assert said.startswith("Search it " + HOW_SEARCH_WORKS)
     assert (
         "Clarity keeps a copy in local/documents/, under the name in the box. A document that "
         "already has that name is replaced." in said

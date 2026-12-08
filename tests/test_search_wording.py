@@ -15,12 +15,14 @@ from tests.fakes import FakeBackend
 from tests.test_search_try import quiet
 from tests.test_web_search_it import get, make, root, text_of  # noqa: F401
 
-T1 = "A change applies from your next message. Regenerate keeps the parts a message already has."
+APPLIES_FROM_THE_NEXT_MESSAGE = (
+    "A change applies from your next message. Regenerate keeps the parts a message already has."
+)
 
 
 def test_the_chooser_says_a_change_applies_from_the_next_message(root, make):  # noqa: F811
     client, _ = make('search = ["glossary"]')  # a static line under the heading
-    assert T1 in text_of(get(client, "picker", library="1"))
+    assert APPLIES_FROM_THE_NEXT_MESSAGE in text_of(get(client, "picker", library="1"))
 
 
 def started_with_an_unreadable_document(root, chat_tokenizer) -> SearchRefused:  # noqa: F811

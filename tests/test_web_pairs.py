@@ -269,7 +269,7 @@ def test_the_line_over_the_prompts_waits_for_an_edit(hf_page):
     assert f'id="pairs-reads-saved" hidden>{SAVED_FILE}<' in fragment  # app.js shows it (37)
 
 
-def test_g9_1024_pairs_render_in_time(hf_page):
+def test_1024_pairs_render_in_time(hf_page):
     client, root = hf_page
     systems = "".join(
         f"[[systems]]\npositive = 'Reply plainly {i}.'\nnegative = 'Reply ornately {i}.'\n"

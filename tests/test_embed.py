@@ -569,7 +569,7 @@ def filler(n: int) -> str:
 
 
 # Each document: (name, text, messages); a message is (kind, text, the part it's about or None).
-def a5_documents() -> list[tuple[str, str, list[tuple[str, str, str | None]]]]:
+def made_up_documents() -> list[tuple[str, str, list[tuple[str, str, str | None]]]]:
     glossary_targets = [
         (
             "Thermocline",
@@ -635,7 +635,7 @@ def a5_documents() -> list[tuple[str, str, list[tuple[str, str, str | None]]]]:
     ]  # fmt: skip
 
 
-def test_a5_the_minimum_s_measurement(tmp_path):
+def test_the_lowest_minimum_that_drops_small_talk(tmp_path):
     """Each message's similarities on three made-up documents of 200
     parts (a paraphrase shares none of its part's words, title included), what a minimum of
     0.3 to 0.8 would admit, and the lowest minimum (to 0.01) that drops "ok, thanks" and
@@ -652,7 +652,7 @@ def test_a5_the_minimum_s_measurement(tmp_path):
     minimums = [round(0.3 + 0.05 * i, 2) for i in range(11)]
     small_talk_best: list[float] = []
     with running(tmp_path) as embedder:
-        for name, text, messages in a5_documents():
+        for name, text, messages in made_up_documents():
             reading._last = None
             library_add(root, text.encode(), f"{name}.md")
             doc = load_document(root, name)

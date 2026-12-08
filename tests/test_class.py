@@ -158,7 +158,7 @@ def chat_mode_session(fetched_root, chat_tokenizer):
 
 
 @pytest.mark.parametrize(("kind", "path"), ROWS, ids=lambda v: str(v))
-def test_t1_a_log_missing_a_field_is_refused_by_resume_and_export(
+def test_a_log_missing_a_field_is_refused_by_resume_and_export(
     chat_mode_session, tmp_path, kind, path
 ):
     session = chat_mode_session
@@ -197,7 +197,7 @@ def page_chat(fetched_root, chat_tokenizer):
 
 
 @pytest.mark.parametrize(("kind", "path"), TURN_ROWS, ids=lambda v: str(v))
-def test_t1_every_read_and_view_answers_when_a_field_is_missing(page_chat, kind, path):
+def test_every_read_and_view_answers_when_a_field_is_missing(page_chat, kind, path):
     """Taken out in memory, as a log resume would refuse: each read answers with a result or
     a refusal, and each view with a page or a refusal; none stops the session."""
     client, session = page_chat
@@ -229,7 +229,7 @@ def test_t1_every_read_and_view_answers_when_a_field_is_missing(page_chat, kind,
 
 
 @pytest.mark.parametrize(("kind", "path"), FOUND_ROWS, ids=lambda v: str(v))
-def test_t1_every_read_and_view_answers_when_a_found_field_is_missing(page_chat, kind, path):
+def test_every_read_and_view_answers_when_a_found_field_is_missing(page_chat, kind, path):
     """The same sweep over a searched turn's `found`: with a field taken out in memory, each read
     and view answers or refuses."""
     client, session = page_chat
@@ -330,7 +330,7 @@ def meaning_session(fetched_root, chat_tokenizer):
 
 
 @pytest.mark.parametrize("path", MEANING_ROWS, ids=lambda v: str(v))
-def test_t1_a_meaning_log_missing_a_field_is_refused_by_resume_and_export(meaning_session, path):
+def test_a_meaning_log_missing_a_field_is_refused_by_resume_and_export(meaning_session, path):
     log = meaning_log(meaning_session)
     refused_by_resume_and_export(
         meaning_session, log, lambda row: holds(row, path) and drop(row, path) is None
@@ -359,12 +359,12 @@ def holding_words(row: dict) -> bool:
 
 
 @pytest.mark.parametrize("change", [changed_leaf, missing_leaf, holding_words])
-def test_t1_a_meaning_found_s_engine_is_one_value_and_holds_no_words(meaning_session, change):
+def test_a_meaning_found_s_engine_is_one_value_and_holds_no_words(meaning_session, change):
     log = meaning_log(meaning_session)
     refused_by_resume_and_export(meaning_session, log, change)
 
 
-def test_t1_a_words_found_holding_a_query_is_refused(chat_mode_session, tmp_path):
+def test_a_words_found_holding_a_query_is_refused(chat_mode_session, tmp_path):
     session = chat_mode_session
     scripted_chat(session, tmp_path)
     assert session.conversation is not None
@@ -602,13 +602,13 @@ MEANING_PROBLEMS = [
 ]  # fmt: skip
 
 
-def test_t2_the_scan_sees_meaning_search_s_page_words():
+def test_the_scan_sees_meaning_search_s_page_words():
     seen = [text for where, text in page_sentences() if where.startswith("problem_words[")]
     assert any(text.startswith("Meaning search needs bge-m3") for text in seen)
     assert any(text.startswith("Your message is too long for meaning search") for text in seen)
 
 
-def test_t2_the_scan_sees_the_page_s_sentences():
+def test_the_scan_sees_the_page_s_sentences():
     """The scanner reads each source: an empty one would pass every check below."""
     seen = {where.split(":")[0].split("[")[0] for where, _ in page_sentences()}
     assert {"index.html", "thread.html", "attach.html", "app.js", "SENTENCES"} <= seen
@@ -616,7 +616,7 @@ def test_t2_the_scan_sees_the_page_s_sentences():
     assert any("No attachment" in text for _, text in page_sentences())
 
 
-def test_t2_no_page_sentence_names_a_terminal_command():
+def test_no_page_sentence_names_a_terminal_command():
     named = [
         (where, COMMAND.findall(text), text.strip()[:100])
         for where, text in page_sentences()
@@ -625,7 +625,7 @@ def test_t2_no_page_sentence_names_a_terminal_command():
     assert named == []
 
 
-def test_t2_each_terminal_only_refusal_is_still_raised():
+def test_each_terminal_only_refusal_is_still_raised():
     """An entry whose sentence has changed would hide nothing and should go."""
     raised = {text for _, _, text in refusals()}
     assert sorted(set(TERMINAL_ONLY) - raised) == []
@@ -725,7 +725,7 @@ WRITERS = [
 
 
 @pytest.mark.parametrize("name", WRITERS)
-def test_t3_a_chat_that_uses_it_resumes_exports_and_replays(
+def test_a_chat_that_uses_it_resumes_exports_and_replays(
     fetched_root, chat_tokenizer, gemma_tokenizer, think_tokenizer, tmp_path, name
 ):
     replies = [f" R{i}." for i in range(20)]

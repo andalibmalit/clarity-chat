@@ -154,12 +154,12 @@ def fake(monkeypatch) -> Fake:
 
 
 @pytest.fixture
-def m3_root(root) -> Path:
+def bge_m3_root(root) -> Path:
     """A root whose models.toml has bge-m3, fetched (a made-up GGUF and lock entry)."""
-    return m3_fetched(root)
+    return bge_m3_fetched(root)
 
 
-def m3_fetched(root: Path) -> Path:
+def bge_m3_fetched(root: Path) -> Path:
     with (root / "models.toml").open("a", encoding="utf-8") as f:
         f.write(BGE_M3)
     fake_fetch(root, "bge-m3")
@@ -186,10 +186,10 @@ def as_flags(argv: list[str]) -> dict[str, Any]:
 # --- the launch --------------------------------------------------------------------------
 
 
-def test_the_flags_are_the_plan_s_table_and_nothing_else(m3_root, fake):
+def test_the_flags_are_the_plan_s_table_and_nothing_else(bge_m3_root, fake):
     assert embedder_module.FLAGS == TABLE
     # server.toml's own values, and a profile's ctx_size, never reach it.
-    made(m3_root, {"ctx-size": 2048, "threads": 8, "ubatch-size": 512}).vector([0, 5, 2])
+    made(bge_m3_root, {"ctx-size": 2048, "threads": 8, "ubatch-size": 512}).vector([0, 5, 2])
     expected = {k: True if v is True else str(v) for k, v in TABLE.items()}
     assert as_flags(fake.argv[0]) == expected
     assert fake.argv[0][-6:] == [
@@ -218,22 +218,22 @@ def test_bge_m3_not_fetched_is_refused_before_any_process(root, fake):
         ({"startup": loading(buffers=CPU_BUFFERS) + LOADED}, "put the model on the CPU"),
     ],
 )
-def test_a_start_that_fails_a_check_is_refused_and_stopped(m3_root, fake, change, reason):
+def test_a_start_that_fails_a_check_is_refused_and_stopped(bge_m3_root, fake, change, reason):
     for name, value in change.items():
         setattr(fake, name, value)
     with pytest.raises(EmbedderFailed, match=reason):
-        made(m3_root).vector([0, 5, 2])
+        made(bge_m3_root).vector([0, 5, 2])
     assert fake.procs[-1].terminated
     assert fake.requests == []
 
 
-def test_an_inherited_ggml_variable_refuses_the_start(m3_root, fake, monkeypatch):
+def test_an_inherited_ggml_variable_refuses_the_start(bge_m3_root, fake, monkeypatch):
     """llama-server keeps GGML_* and LLAMA_* variables, and some change how
     it computes (GGML_METAL_BF16_DISABLE, and bge-m3 is a bf16 GGUF), which the setup doesn't
     record. The start is refused with the chat server's existing warning, naming it."""
     monkeypatch.setenv("GGML_METAL_BF16_DISABLE", "1")
     with pytest.raises(EmbedderFailed) as refused:
-        made(m3_root).vector([0, 5, 2])
+        made(bge_m3_root).vector([0, 5, 2])
     # The embedder's own words: the chat server's warning says the
     # values are logged and may be kept, which isn't so for the embedder.
     assert str(refused.value) == (
@@ -243,11 +243,11 @@ def test_an_inherited_ggml_variable_refuses_the_start(m3_root, fake, monkeypatch
     assert fake.procs[-1].terminated
 
 
-def test_a_dirty_llama_cpp_checkout_refuses_the_start(m3_root, fake, monkeypatch):
-    pinned = load_server_config(m3_root).llama_cpp_commit
+def test_a_dirty_llama_cpp_checkout_refuses_the_start(bge_m3_root, fake, monkeypatch):
+    pinned = load_server_config(bge_m3_root).llama_cpp_commit
     monkeypatch.setattr(llama_cpp, "git_state", lambda d: {"commit": pinned, "dirty": True})
     with pytest.raises(EmbedderFailed) as refused:
-        made(m3_root).vector([0, 5, 2])
+        made(bge_m3_root).vector([0, 5, 2])
     assert str(refused.value) == (
         "The embedder didn't start: The llama.cpp checkout has uncommitted changes. Commit or "
         "discard them and rebuild llama-server."
@@ -255,18 +255,18 @@ def test_a_dirty_llama_cpp_checkout_refuses_the_start(m3_root, fake, monkeypatch
     assert fake.procs[-1].terminated
 
 
-def test_a_start_warning_of_another_kind_refuses_the_start_too(m3_root, fake, monkeypatch):
+def test_a_start_warning_of_another_kind_refuses_the_start_too(bge_m3_root, fake, monkeypatch):
     """The embedder words the two warnings it knows, and
     any other that start_warnings gains later still refuses the start, as itself."""
     monkeypatch.setattr(llama_cpp, "start_warnings", lambda checkout, kept: ["A made-up one."])
     with pytest.raises(EmbedderFailed) as refused:
-        made(m3_root).vector([0, 5, 2])
+        made(bge_m3_root).vector([0, 5, 2])
     assert str(refused.value) == "The embedder didn't start: A made-up one."
     assert fake.procs[-1].terminated
 
 
 @pytest.mark.parametrize("backend", ["transformers", "llama.cpp"])
-def test_a_profile_can_t_chat_with_the_embedder(m3_root, backend):
+def test_a_profile_can_t_chat_with_the_embedder(bge_m3_root, backend):
     """A chat on bge-m3 would load its pickle on Transformers without the hash check, and chat
     with an embedding model on llama.cpp. Refused before any weights are read, on either backend."""
     from clarity_chat.session import Session
@@ -274,20 +274,20 @@ def test_a_profile_can_t_chat_with_the_embedder(m3_root, backend):
 
     text = CHAT_PROFILE.replace('model = "tiny"', 'model = "bge-m3"')
     text = text.replace('backend = "llama.cpp"', f'backend = "{backend}"')
-    (m3_root / "profiles" / "on-bge.toml").write_text(text, encoding="utf-8")
+    (bge_m3_root / "profiles" / "on-bge.toml").write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match="bge-m3 is meaning search's model"):
-        Session(m3_root).profile_for("on-bge")
+        Session(bge_m3_root).profile_for("on-bge")
 
 
-def test_fetched_is_false_only_without_an_entry_or_its_file(m3_root):
+def test_fetched_is_false_only_without_an_entry_or_its_file(bge_m3_root):
     """A changed file is fetched (its remedy is `clarity verify`, which the start's refusal
     names); not fetched means no entry, or no file."""
-    gguf = m3_root / "models" / "bge-m3" / "bge-m3-bf16.gguf"
-    assert made(m3_root).fetched()
+    gguf = bge_m3_root / "models" / "bge-m3" / "bge-m3-bf16.gguf"
+    assert made(bge_m3_root).fetched()
     os.utime(gguf, ns=(1, 1))  # size or time changed since the fetch
-    assert made(m3_root).fetched()
+    assert made(bge_m3_root).fetched()
     gguf.unlink()
-    assert not made(m3_root).fetched()
+    assert not made(bge_m3_root).fetched()
 
 
 def test_no_bge_m3_entry_is_not_fetched(root):
@@ -322,13 +322,13 @@ def test_a_changed_gguf_at_send_says_the_lock_s_sentence_not_state_5(fetched_roo
     assert "isn't fetched" not in refused.terminal
 
 
-def test_a_touched_gguf_is_checked_again_at_its_start_and_said(m3_root, fake):
+def test_a_touched_gguf_is_checked_again_at_its_start_and_said(bge_m3_root, fake):
     """The same bytes with a new time start it, and one line says so."""
     from tests.test_weights_recheck import TOUCHED_NS, hashed, locked_gguf, raised, touched
 
-    touched(hashed(m3_root, "bge-m3"))
+    touched(hashed(bge_m3_root, "bge-m3"))
     said: list[str] = []
-    embedder = made(m3_root)
+    embedder = made(bge_m3_root)
     embedder.on_notice = said.append
     refused = raised(embedder.start)
     assert refused is None, refused
@@ -336,14 +336,14 @@ def test_a_touched_gguf_is_checked_again_at_its_start_and_said(m3_root, fake):
         "The embedding model's file's modified time changed since it was fetched; its bytes "
         "still match, so the new time is recorded in local/models.lock."
     ]
-    assert locked_gguf(m3_root, "bge-m3")["mtime_ns"] == TOUCHED_NS
+    assert locked_gguf(bge_m3_root, "bge-m3")["mtime_ns"] == TOUCHED_NS
 
 
 # --- each vector -----------------------------------------------------------------------
 
 
-def test_one_input_per_request_as_ids_and_the_vector_comes_back(m3_root, fake):
-    embedder = made(m3_root)
+def test_one_input_per_request_as_ids_and_the_vector_comes_back(bge_m3_root, fake):
+    embedder = made(bge_m3_root)
     assert embedder.vector([0, 5, 5, 2]) == UNIT
     [request] = fake.requests
     assert request["url"].endswith("/v1/embeddings")
@@ -374,9 +374,9 @@ def body(values: list[float] | bytes, tokens: int = 3, vectors: int = 1) -> dict
     ],
 )
 def test_a_vector_that_fails_a_check_is_refused_and_the_next_need_starts_again(
-    m3_root, fake, reply, reason
+    bge_m3_root, fake, reply, reason
 ):
-    embedder = made(m3_root)
+    embedder = made(bge_m3_root)
     fake.reply = reply
     with pytest.raises(EmbedderFailed, match=reason):
         embedder.vector([0, 5, 2])
@@ -386,8 +386,8 @@ def test_a_vector_that_fails_a_check_is_refused_and_the_next_need_starts_again(
     assert len(fake.procs) == 2
 
 
-def test_a_dead_process_fails_that_search_and_the_next_need_starts_it_again(m3_root, fake):
-    embedder = made(m3_root)
+def test_a_dead_process_fails_that_search_and_the_next_need_starts_it_again(bge_m3_root, fake):
+    embedder = made(bge_m3_root)
     assert embedder.vector([0, 5, 2]) == UNIT
     fake.procs[-1].returncode = -9  # killed between two vectors of one search
     with pytest.raises(EmbedderFailed) as refused:
@@ -401,8 +401,8 @@ def test_a_dead_process_fails_that_search_and_the_next_need_starts_it_again(m3_r
     assert len(fake.procs) == 2
 
 
-def test_a_text_past_8192_tokens_is_refused_never_cut(m3_root):
-    embedder = made(m3_root)
+def test_a_text_past_8192_tokens_is_refused_never_cut(bge_m3_root):
+    embedder = made(bge_m3_root)
     assert len(embedder.ids("word " * 8190)) == 8192  # with <s> and </s>: accepted
     with pytest.raises(TooLong) as refused:
         embedder.ids("word " * 8191)
@@ -412,8 +412,8 @@ def test_a_text_past_8192_tokens_is_refused_never_cut(m3_root):
 # --- the setup --------------------------------------------------------------
 
 
-def test_the_engine_holds_the_setup_s_facts_and_their_hash(m3_root, fake):
-    engine = made(m3_root).start()
+def test_the_engine_holds_the_setup_s_facts_and_their_hash(bge_m3_root, fake):
+    engine = made(bge_m3_root).start()
     assert list(engine) == [
         "name",
         "model",
@@ -446,18 +446,18 @@ def test_the_engine_holds_the_setup_s_facts_and_their_hash(m3_root, fake):
 # --- the session ------------------------------------------------------------
 
 
-def test_the_session_makes_it_on_first_need_and_stops_it_at_close(m3_root, fake):
+def test_the_session_makes_it_on_first_need_and_stops_it_at_close(bge_m3_root, fake):
     from clarity_chat.session import Session
     from tests.fakes import FakeBackend
 
-    session = Session(m3_root, backend=FakeBackend([]), tokenizer_loader=lambda r, v: Words)
+    session = Session(bge_m3_root, backend=FakeBackend([]), tokenizer_loader=lambda r, v: Words)
     assert fake.procs == []  # a session alone starts nothing
     assert session.embedder().vector([0, 5, 2]) == UNIT
     session.close()
     assert fake.procs[-1].terminated
 
 
-def test_the_session_records_the_embedder_s_process_for_crash_recovery(m3_root, fake):
+def test_the_session_records_the_embedder_s_process_for_crash_recovery(bge_m3_root, fake):
     """The embedder's port, PID, key and model go where the chat server's
     do, under "embedder", when it starts, and None when it stops."""
     from clarity_chat.session import Session
@@ -465,7 +465,7 @@ def test_the_session_records_the_embedder_s_process_for_crash_recovery(m3_root, 
 
     recorded: list[tuple[dict[str, Any] | None, str]] = []
     session = Session(
-        m3_root,
+        bge_m3_root,
         backend=FakeBackend([]),
         tokenizer_loader=lambda r, v: Words,
         on_server=lambda info, kind="server": recorded.append((info, kind)),
@@ -525,7 +525,7 @@ def test_a_words_chat_resume_replay_and_export_never_use_it(
 # --- the start's tokenizer and device, a vector's index, a reread entry, and stopping the embedder
 
 
-def test_ids_use_the_tokenizer_the_start_logged(m3_root, fake):
+def test_ids_use_the_tokenizer_the_start_logged(bge_m3_root, fake):
     """The entry start() read tokenizes every part, so a models.toml changed during a
     long session (a git pull) can't tokenize with another revision than `engine` logged."""
     asked: list[tuple[str, str]] = []
@@ -534,10 +534,10 @@ def test_ids_use_the_tokenizer_the_start_logged(m3_root, fake):
         asked.append((repo, revision))
         return Words
 
-    config = load_server_config(m3_root)
-    embedder = Embedder(m3_root, config, m3_root / "logs", load)
+    config = load_server_config(bge_m3_root)
+    embedder = Embedder(bge_m3_root, config, bge_m3_root / "logs", load)
     engine = embedder.start()
-    models = m3_root / "models.toml"
+    models = bge_m3_root / "models.toml"
     models.write_text(
         models.read_text(encoding="utf-8").replace(engine["tokenizer_revision"], "f" * 40),
         encoding="utf-8",
@@ -546,28 +546,28 @@ def test_ids_use_the_tokenizer_the_start_logged(m3_root, fake):
     assert asked == [(engine["tokenizer_repo"], engine["tokenizer_revision"])]
 
 
-def test_the_logged_device_is_the_one_the_start_used(m3_root, fake):
+def test_the_logged_device_is_the_one_the_start_used(bge_m3_root, fake):
     """Not a constant."""
     fake.startup = fake.startup.replace("MTL0", "MTL1")
-    assert made(m3_root).start()["device"] == "MTL1"
+    assert made(bge_m3_root).start()["device"] == "MTL1"
 
 
-def test_a_reply_whose_one_vector_has_another_index_is_refused(m3_root, fake):
+def test_a_reply_whose_one_vector_has_another_index_is_refused(bge_m3_root, fake):
     """One vector, but at index 1."""
     reply = body(UNIT)
     reply["data"][0]["index"] = 1
     fake.reply = reply
     with pytest.raises(EmbedderFailed, match="1 vectors for one input"):
-        made(m3_root).vector([0, 5, 2])
+        made(bge_m3_root).vector([0, 5, 2])
 
 
-def test_close_drops_the_entry_so_the_next_start_reads_models_toml_again(m3_root, fake):
+def test_close_drops_the_entry_so_the_next_start_reads_models_toml_again(bge_m3_root, fake):
     """The next start reads the changed entry, which the lock then
     refuses (a cached entry would start with the old revision)."""
-    embedder = made(m3_root)
+    embedder = made(bge_m3_root)
     first = embedder.start()["tokenizer_revision"]
     embedder.close()
-    models = m3_root / "models.toml"
+    models = bge_m3_root / "models.toml"
     line = f'tokenizer_revision = "{first}"'  # the tokenizer's line only: the lock pins the rest
     models.write_text(
         models.read_text(encoding="utf-8").replace(line, f'tokenizer_revision = "{"f" * 40}"'),
@@ -587,15 +587,15 @@ def test_a_chat_that_doesn_t_search_by_meaning_stops_the_embedder(
     from tests.fakes import FakeBackend
     from tests.test_llama_cpp import CHAT_9000, startup_using
 
-    m3_root = m3_fetched(fetched_root)  # the chat model fetched too
+    bge_m3_root = bge_m3_fetched(fetched_root)  # the chat model fetched too
     fake.startup = startup_using(10700, 1100, 0, 700)  # the embedder: 1,800 MiB
     backend = FakeBackend([" R."] * 4, tokenizer=chat_tokenizer)
-    session = Session(m3_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    session = Session(bge_m3_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     session.embedder().vector([0, 5, 2])
     embedder = fake.procs[-1]
     conversation = session.new_conversation("chat")  # conftest's chat profile: words
     assert embedder.terminated, "the embedder still runs"
-    chat = running_server(monkeypatch, m3_root, CHAT_9000)
+    chat = running_server(monkeypatch, bge_m3_root, CHAT_9000)
     assert not isinstance(chat, Exception), chat
     chat.stop()  # a smaller chat model next, say: the embedder fits beside it again
     session.embedder().vector([0, 5, 2])  # the next need starts it again

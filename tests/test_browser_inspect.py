@@ -139,7 +139,7 @@ def only_local(viewer: Viewer) -> None:
 # --- the mark score, epochs, and both profiles' replies in Inspect's viewer
 
 
-def test_v4_the_mark_score_shows_in_the_grid_the_logs_list_and_the_sample(viewer, page):
+def test_the_mark_score_shows_in_the_grid_the_logs_list_and_the_sample(viewer, page):
     """The samples grid names the score's column after it (MARK); the log's own list has
     Answer and Score columns; the sample's header shows both; a filter on `mark` works."""
     text = show(page, viewer, "/samples/run", "landed, too long")
@@ -162,7 +162,7 @@ def test_v4_the_mark_score_shows_in_the_grid_the_logs_list_and_the_sample(viewer
     only_local(viewer)
 
 
-def test_v5_epochs_even_and_uneven(viewer, page):
+def test_epochs_even_and_uneven(viewer, page):
     """Even epochs show as they are. Uneven ones list every reply, but the header and the
     count read as if two replies were missing: 2 samples x 3 epochs = 6, and 4 are there."""
     text = show(page, viewer, "/logs/run/1-smol-chat.eval", "Name three colours")
@@ -178,7 +178,7 @@ def test_v5_epochs_even_and_uneven(viewer, page):
     only_local(viewer)
 
 
-def test_v6_the_samples_grid_lists_both_profiles_replies(viewer, page):
+def test_the_samples_grid_lists_both_profiles_replies(viewer, page):
     """The cross-log grid lists all 8 replies with Task, Model, Log File, Id, Epoch, Input
     and the MARK score. It has no Answer column and no Tags column, and its Columns
     picker offers neither: the grid builds Answer only for a single log's
@@ -208,7 +208,7 @@ def test_v6_the_samples_grid_lists_both_profiles_replies(viewer, page):
 # --- The rest decide the docs
 
 
-def test_v1_the_tags_and_the_note(viewer, page):
+def test_the_tags_and_the_note(viewer, page):
     """The tags show beside the task's name at the top of a log; the log's metadata, with
     `inspect_note`, shows on its Info tab."""
     text = show(page, viewer, "/logs/run/1-smol-chat.eval", "not-run-by-inspect")
@@ -220,7 +220,7 @@ def test_v1_the_tags_and_the_note(viewer, page):
     only_local(viewer)
 
 
-def test_v2_a_samples_metadata_with_a_long_prompt_ids(viewer, page):
+def test_a_samples_metadata_with_a_long_prompt_ids(viewer, page):
     text = show(page, viewer, sample_route("run/1-smol-chat.eval", 2, 2, "info"), "prompt_ids")
     for key in ("call_id", "prompt_text", "message_spans", "output_text", "settings"):
         assert key in text, key
@@ -228,7 +228,7 @@ def test_v2_a_samples_metadata_with_a_long_prompt_ids(viewer, page):
     only_local(viewer)
 
 
-def test_v3_a_messages_metadata(viewer, page):
+def test_a_messages_metadata(viewer, page):
     """A user message's metadata shows under it, folded: `clarity:` with Object(3) for a
     span (Object(1) for a whole text-mode prompt). The system message's doesn't show."""
     route = sample_route("run/1-smol-chat.eval", 1, 2, "messages")
@@ -245,7 +245,7 @@ def test_v3_a_messages_metadata(viewer, page):
     only_local(viewer)
 
 
-def test_v7_an_empty_generate_config_and_no_times(viewer, page):
+def test_an_empty_generate_config_and_no_times(viewer, page):
     """The empty generate config shows nothing: the Task tab's Config lists only `epochs`.
     The log has no start or end time, which shows as 1970's epoch (in local time) and a
     duration of NaN, at the top of every log and on the Task tab."""
@@ -257,13 +257,13 @@ def test_v7_an_empty_generate_config_and_no_times(viewer, page):
     only_local(viewer)
 
 
-def test_v8_the_model_shows_with_no_error(viewer, page):
+def test_the_model_shows_with_no_error(viewer, page):
     text = show(page, viewer, "/logs/run/1-smol-chat.eval", "clarity/smol-chat")
     assert "error" not in text.lower()
     only_local(viewer)
 
 
-def test_v9_html_in_a_reply_shows_as_text_and_nothing_runs(viewer, page):
+def test_html_in_a_reply_shows_as_text_and_nothing_runs(viewer, page):
     route = sample_route("run/2-smol-text.eval", 2, 2, "messages")
     show(page, viewer, route, "plain after")
     assert page.evaluate("window.gateRan") is None
@@ -271,15 +271,15 @@ def test_v9_html_in_a_reply_shows_as_text_and_nothing_runs(viewer, page):
     only_local(viewer)
 
 
-def test_v9b_html_in_an_opening_and_a_note_shows_as_text_and_nothing_runs(viewer, page):
+def test_html_in_an_opening_and_a_note_shows_as_text_and_nothing_runs(viewer, page):
     """HTML in the other text a person writes shows as text and runs nothing: an opening (the
     sample's input, in the log's list and in the sample) and a note (the mark score's
     explanation, on the sample's Scoring tab, beside the note "reads well")."""
     scoring = sample_route("run/1-smol-chat.eval", 2, 1, "scoring")
     for route, waits_for, name in (
-        ("/logs/run/1-smol-chat.eval", "plain after", "V9b-html-opening-list"),
-        (sample_route("run/1-smol-chat.eval", 2, 1, "messages"), "plain after", "V9b-html-opening"),
-        (scoring, "reads well", "V9b-html-note"),
+        ("/logs/run/1-smol-chat.eval", "plain after", "html-opening-list"),
+        (sample_route("run/1-smol-chat.eval", 2, 1, "messages"), "plain after", "html-opening"),
+        (scoring, "reads well", "html-note"),
     ):
         show(page, viewer, route, waits_for)
         assert page.evaluate("window.gateRan") is None, name
@@ -287,7 +287,7 @@ def test_v9b_html_in_an_opening_and_a_note_shows_as_text_and_nothing_runs(viewer
     only_local(viewer)
 
 
-def test_v10_no_request_leaves_the_viewers_address(viewer, page):
+def test_no_request_leaves_the_viewers_address(viewer, page):
     routes = {
         "/samples/run": "landed",
         "/logs/run/2-smol-text.eval/info": "clarity-run",
@@ -300,7 +300,7 @@ def test_v10_no_request_leaves_the_viewers_address(viewer, page):
     only_local(viewer)
 
 
-def test_v11_markdown_in_a_reply(viewer, page):
+def test_markdown_in_a_reply(viewer, page):
     """The reply is rendered as Markdown: its leading spaces are dropped and `* ` starts a
     bulleted line, so the star is gone; the `<think>` tag shows as text. The header's
     Answer shows the text on one line, its whitespace collapsed."""
@@ -314,7 +314,7 @@ def test_v11_markdown_in_a_reply(viewer, page):
     only_local(viewer)
 
 
-def test_v12_what_inspect_view_writes_under_home(viewer, page):
+def test_what_inspect_view_writes_under_home(viewer, page):
     """`inspect view` writes a trace file and its port's pid file in Inspect's data folder
     under HOME, and neither holds sample text."""
     show(page, viewer, sample_route("run/1-smol-chat.eval", 1, 2, "messages"), "Blue, green")
