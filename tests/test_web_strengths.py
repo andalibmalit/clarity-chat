@@ -623,11 +623,11 @@ def test_one_seed_at_four_strengths_is_still_the_same_seed():
     )
 
 
-def test_the_picker_row_never_waits_behind_a_sweep_s_start(monkeypatch, root, tiny_tokenizer):
-    """The row is drawn on every redraw. Its Settings count reads /settings, which runs at
-    once during a reply but not once the sweep starts the model: a row whose read of /state
-    came first would wait for the whole start, holding one of the browser's few connections
-    to the server. Drawn then, it leaves the count out."""
+def view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path: str, read_first: str) -> Any:
+    """`path`'s answer when the view reads `read_first` during a sweep's last reply, and the
+    sweep's start back at 4.0 begins before its next read. A read queued then would wait until
+    the sweep ends, so a view that waits fails here. `path` may name `{call}`, the chat's
+    reply."""
     steer_root(root)
     model_like(root)
     seen = fake_llama(monkeypatch, root, {"tiny": startup()}, tiny_tokenizer)
@@ -635,7 +635,7 @@ def test_the_picker_row_never_waits_behind_a_sweep_s_start(monkeypatch, root, ti
     steered(root, backend="llama.cpp")
     in_reply, reply_gate = threading.Event(), threading.Event()
     back, start_gate = threading.Event(), threading.Event()
-    at_profiles = threading.Event()
+    read = threading.Event()
     finals: list[Any] = []
 
     def final(chunk: dict[str, Any]) -> None:
@@ -650,44 +650,73 @@ def test_the_picker_row_never_waits_behind_a_sweep_s_start(monkeypatch, root, ti
         back.set()
         start_gate.wait(30)
 
-    real_ask = web.Worker.ask
+    def held(real):
+        async def ask(self, name: str, args: str) -> Any:
+            answer = await real(self, name, args)
+            if name == read_first and in_reply.is_set() and not read.is_set():
+                read.set()  # read mid-reply; the start begins before the view's next read
+                await asyncio.to_thread(back.wait, 30)
+            return answer
 
-    async def ask(self, name: str, args: str) -> dict[str, Any]:
-        answer = await real_ask(self, name, args)
-        if name == "profiles" and in_reply.is_set() and not at_profiles.is_set():
-            at_profiles.set()  # the row has read /state mid-reply; the start begins now
-            await asyncio.to_thread(back.wait, 30)
-        return answer
+        return ask
 
-    monkeypatch.setattr(web.Worker, "ask", ask)
+    monkeypatch.setattr(web.Worker, "ask", held(web.Worker.ask))
+    monkeypatch.setattr(web.Worker, "ask_now", held(web.Worker.ask_now))
     with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
         run(client, "profile", "steered")
         run(client, "say", "Hi")
+        path = path.format(call=run(client, "state")["turns"][-1]["call_id"])
         seen["final"], seen["during_start"] = final, during_start
         answers: dict[str, Any] = {}
 
-        def ask_for(what: str, path: str, *body: str) -> threading.Thread:
-            send = (
-                (lambda: command(client, *body))
-                if body
-                else (lambda: client.get(path, headers=GET))
-            )
+        def ask_for(what: str, send) -> threading.Thread:
             thread = threading.Thread(target=lambda: answers.update({what: send()}), daemon=True)
             thread.start()
             return thread
 
-        swept = ask_for("sweep", "", "sweep", "steering_scale 0.0 2.0 6.0")
+        swept = ask_for("sweep", lambda: command(client, "sweep", "steering_scale 0.0 2.0 6.0"))
         try:
             assert in_reply.wait(20), "the sweep's last reply never came"
-            row = ask_for("row", "/view/picker")
-            assert at_profiles.wait(10), "the row never read /profiles"
+            view = ask_for("view", lambda: client.get(path, headers=GET))
+            assert read.wait(10), f"the view never read /{read_first}"
             reply_gate.set()
             assert back.wait(10), "the sweep never started back at 4.0"
-            row.join(5)
-            assert "row" in answers, "the row waited behind the sweep's start"
-            assert answers["row"].status_code == 200
+            view.join(5)
+            assert "view" in answers, f"{path} waited behind the sweep's start"
         finally:
             reply_gate.set()
             start_gate.set()
             swept.join(20)
         assert "result" in answers["sweep"].json()
+        return answers["view"]
+
+
+def test_the_picker_row_never_waits_behind_a_sweep_s_start(monkeypatch, root, tiny_tokenizer):
+    """The row is drawn on every redraw. Its Settings count reads /settings, which runs at
+    once during a reply but waits its turn once the sweep starts the model, until the sweep
+    ends. Drawn then, the row leaves Settings out."""
+    row = view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, "/view/picker", "state")
+    assert row.status_code == 200
+    assert 'data-action="settings"' not in row.text
+
+
+def test_the_picker_row_leaves_the_context_figure_out_if_it_would_wait(
+    monkeypatch, root, tiny_tokenizer
+):
+    """Likewise when the start begins between the row's /settings and /prompt reads: Settings
+    is drawn, the context figure isn't."""
+    row = view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, "/view/picker", "settings")
+    assert row.status_code == 200
+    assert 'data-action="settings"' in row.text
+    assert 'class="ctx' not in row.text
+
+
+@pytest.mark.parametrize("path", ["/view/settings?redraw=1", "/view/details?call={call}&redraw=1"])
+def test_a_panel_s_redraw_never_waits_behind_a_sweep_s_start(
+    monkeypatch, root, tiny_tokenizer, path
+):
+    """Settings, open beside Compare, or Details is drawn again on every redraw. Its reads
+    after /state would wait until the sweep ends: the redraw answers 204 instead, and the
+    page keeps the panel as drawn until the next."""
+    panel = view_as_the_sweep_starts(monkeypatch, root, tiny_tokenizer, path, "state")
+    assert panel.status_code == 204

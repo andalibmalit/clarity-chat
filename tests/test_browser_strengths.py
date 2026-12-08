@@ -307,7 +307,8 @@ def test_while_a_strength_starts_try_strengths_waits_and_says_no_plan(steered_ch
 def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
     """Each Try strengths from a new strength adds columns. At nine in a 1280 px window each
     column keeps 180 px, Compare scrolls sideways with its heads, each card's Show this
-    reply stays inside it, and the seed labels stay where they were."""
+    reply stays inside it, and the seed labels stay where they were, with nothing showing
+    to their left."""
     redirect, seen = steered_chat
     page.set_viewport_size({"width": 1280, "height": 900})
     chat_on(page, redirect, "steered")
@@ -347,6 +348,27 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
     assert before and after and abs(after["x"] - before["x"]) < 1, (
         f"the seed label moved from {before} to {after} as Compare scrolled"
     )
+    # Scrolled right, the columns pass under the seed labels and the gutter to their left;
+    # neither a card nor a head shows there.
+    shown = page.evaluate(
+        """() => {
+          const compare = document.querySelector('#compare');
+          const view = compare.getBoundingClientRect();
+          const shown = [];
+          for (const row of compare.querySelectorAll('.cmp-row')) {
+            const box = row.getBoundingClientRect();
+            const y = box.top + Math.min(box.height / 2, 20);
+            if (y < view.top || y > view.bottom) continue;
+            const edge = row.firstElementChild.getBoundingClientRect().right;
+            for (let x = view.left + 1; x < edge - 1; x += 4) {
+              const hit = document.elementFromPoint(x, y)?.closest('.card, .colh');
+              if (hit) shown.push(`${hit.className} at ${Math.round(x - view.left)} px`);
+            }
+          }
+          return shown;
+        }"""
+    )
+    assert not shown, f"left of the seed labels' right edge, Compare shows {shown[:3]}"
 
 
 def test_a_start_that_fails_ends_with_compare_and_the_failure(steered_chat, page):  # noqa: F811
