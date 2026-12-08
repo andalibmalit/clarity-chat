@@ -1398,9 +1398,10 @@ function repliesButton(call) {
   return [...buttons].find((button) => button.closest("[data-call]").dataset.call === call) || null;
 }
 
-function keepReplies(box, focus) {
+async function keepReplies(box, focus) {
   // After a redraw that changed the thread (a mark from another tab, say), the pop-out goes
-  // back under its reply's toolbar, with the focus it had.
+  // back under its reply's toolbar, with the focus it had, then is drawn again, since its
+  // list may have changed too. A count typed in More replies stays.
   // A reply no longer drawn (another one picked, or a command running) leaves it closed.
   const button = repliesButton(box.dataset.call);
   if (!button) return;
@@ -1408,6 +1409,25 @@ function keepReplies(box, focus) {
   button.setAttribute("aria-expanded", "true");
   openList = { button, box };
   if (focus) focus.focus();
+  let html;
+  try {
+    html = await view("replies", { call: box.dataset.call });
+  } catch (error) {
+    notice("!", error.message);
+    return;
+  }
+  if (openList?.box !== box) return; // closed, or another one opened, meanwhile
+  const at = box.contains(document.activeElement) ? document.activeElement : null;
+  const typed = box.querySelector("#more-n");
+  swap(box, html, null, typed);
+  if (typed?.isConnected) $("more-make").textContent = `Make ${typed.value}`;
+  rove(box);
+  if (!at || at.isConnected) return;
+  // The same control in the new list, or the first, as when the pop-out opened.
+  const same = [...box.querySelectorAll("button")].find(
+    (b) => (at.dataset.switch && b.dataset.switch === at.dataset.switch) || (at.dataset.action && b.dataset.action === at.dataset.action),
+  );
+  (same || box.querySelector(".go") || box.querySelector("#more-n") || box.querySelector("button")).focus();
 }
 
 function closeReplies(returnFocus) {

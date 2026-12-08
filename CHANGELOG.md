@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - In a window too short for it, the profile picker ran above the top of the window, as it did when the window was made shorter while the picker was open. The picker and the Searching list now fit the room above the message box, and fit again when the window is resized; the picker's screen scrolls. When the room is too short for a few rows beside the title and the memory note, the screen scrolls them as one, so the note no longer holds its place and cuts the rows.
 - On the Steer page, a reload while a chain on saved pairs ran its first checks showed the Draft step running, though that chain doesn't draft. It now shows Check running, as the page did before the reload.
 - On the pairs page, the chosen profile under What the model reads couldn't be unchosen, though its button says it toggles. Pressing it again now chooses none.
+- An open Replies pop-out kept the list it opened with when the chat changed under it, as a mark made in another tab does. It is now drawn again, and a count typed in More replies stays.
 
 ## [0.5.1] - 2026-12-07
 
