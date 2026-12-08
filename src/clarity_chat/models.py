@@ -211,6 +211,14 @@ def broken_earlier(lock: str, name: str) -> str:
     )
 
 
+def refuse_broken_earlier(root: Path, name: str) -> None:
+    """A fetch's first check, which setup makes before its question: `name`'s entry in
+    local/models.lock has an `earlier` list a fetch can keep."""
+    local = read_lock_file(root / LOCAL_LOCK)["models"].get(name)
+    if isinstance(local, dict) and earlier_records(local) is None:
+        raise ConfigError(broken_earlier(LOCAL_LOCK.as_posix(), name))
+
+
 def earlier_records(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
     """An entry's earlier files, each the `gguf`, `llama_cpp` and `converter` records of a
     file a fetch replaced and kept: [] when it has none, None when the list isn't one a
@@ -285,9 +293,9 @@ def keep_earlier(
     old one is first renamed with the first 12 characters of its sha256 before `.gguf`; a
     ready-made GGUF (`out` None) stays at its own path in the Hugging Face cache. A kept
     file listed at `out`, as after a release that named its output otherwise, moves aside
-    the same way. Each rename is written to local/models.lock at once, so a step that fails
-    after it leaves the renamed file listed. The search model's file isn't kept: no call
-    replays on it."""
+    the same way. Each file is listed at its new name in local/models.lock before it is
+    renamed, so a failure at the rename or after it leaves the file listed. The search
+    model's file isn't kept: no call replays on it."""
     old = read_lock_file(root / LOCAL_LOCK)["models"].get(model.name)
     if not (
         isinstance(old, dict)
@@ -296,8 +304,8 @@ def keep_earlier(
     ):
         return []
     earlier = earlier_records(old) or []  # fetch refuses a hand-broken list first
-    if out is not None and aside(root, old, earlier, out):
-        write_lock_entry(root, model.name, {**old, "earlier": earlier})
+    if out is not None:
+        aside(root, model.name, old, earlier, out)
     done = "converted" if model.route == "convert" else "fetched"
     gguf = old["gguf"]
     if gguf.get("sha256") == digest:
@@ -326,18 +334,15 @@ def keep_earlier(
         return earlier
     record = {"gguf": dict(gguf)}
     record |= {k: old[k] for k in ("llama_cpp", "converter") if isinstance(old.get(k), dict)}
-    renamed = out is not None and path == out  # the new file goes here: the old one moves aside
-    if renamed:
-        assert out is not None
-        path = move_aside(root, out, record["gguf"])
+    if out is not None and path == out:  # the new file goes here: the old one moves aside
+        earlier.append(record)
+        move_aside(root, model.name, old, earlier, record, out)
     else:
         stat = path.stat()
         record["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
-    # A copy listed at the same path is this file: its record goes; one elsewhere stays.
+        # A copy listed at the same path is this file: its record goes; one elsewhere stays.
+        earlier = [e for e in earlier if e["gguf"]["path"] != gguf["path"]] + [record]
     shown = record["gguf"]["path"]
-    earlier = [e for e in earlier if e["gguf"]["path"] != shown] + [record]
-    if renamed:
-        write_lock_entry(root, model.name, {**old, "earlier": earlier})
     print(
         f"Kept the earlier {model.name} as {shown} ({gb(record['gguf']['size'])} GB). Delete it "
         "when you no longer need to replay its calls."
@@ -345,27 +350,34 @@ def keep_earlier(
     return earlier
 
 
-def move_aside(root: Path, out: Path, gguf: dict[str, Any]) -> Path:
-    """The file at `out` renamed with the first 12 characters of its sha256 before `.gguf`,
-    and its record (`gguf`) updated to say where it went."""
+def move_aside(
+    root: Path,
+    name: str,
+    old: dict[str, Any],
+    earlier: list[dict[str, Any]],
+    record: dict[str, Any],
+    out: Path,
+) -> None:
+    """Rename the file at `out` with the first 12 characters of its sha256 before `.gguf`.
+    Its record, one of `earlier`, takes the new name, and a record already listed there (the
+    same file) goes. local/models.lock lists it so before the rename, with the size and
+    time the rename keeps: a failure at either step leaves the file listed."""
+    gguf = record["gguf"]
     path = out.with_name(f"{out.stem}.{gguf['sha256'][:12]}{out.suffix}")
-    os.replace(out, path)
-    stat = path.stat()
+    stat = out.stat()
     gguf.update(
         path=path.relative_to(root).as_posix(), size=stat.st_size, mtime_ns=stat.st_mtime_ns
     )
-    return path
+    earlier[:] = [e for e in earlier if e is record or e["gguf"]["path"] != gguf["path"]]
+    write_lock_entry(root, name, {**old, "earlier": earlier})
+    os.replace(out, path)
 
 
-def aside(root: Path, old: dict[str, Any], earlier: list[dict[str, Any]], out: Path) -> bool:
-    """Move aside an earlier file listed at `out` that matches its record, unless the current
-    file is listed there: the new file would overwrite it. `earlier` is updated in place,
-    without a second record at the new path. Whether a file moved."""
-    try:
-        if weights_path(root, old) == out:
-            return False  # the current file moves aside, in keep_earlier
-    except ConfigError:
-        pass
+def aside(
+    root: Path, name: str, old: dict[str, Any], earlier: list[dict[str, Any]], out: Path
+) -> None:
+    """Move aside an earlier file listed at `out` that matches its record: the new file
+    would overwrite it. `earlier` is updated in place."""
     for record in earlier:
         gguf = record["gguf"]
         try:
@@ -373,10 +385,8 @@ def aside(root: Path, old: dict[str, Any], earlier: list[dict[str, Any]], out: P
                 continue
         except ConfigError:
             continue
-        move_aside(root, out, gguf)
-        earlier[:] = [e for e in earlier if e is record or e["gguf"]["path"] != gguf["path"]]
-        return True
-    return False
+        move_aside(root, name, old, earlier, record, out)
+        return
 
 
 PROFILES_NOT_CHECKED = (
@@ -1075,9 +1085,7 @@ def _download(repo: str, revision: str, patterns: list[str], skip: list[str] | N
 
 
 def fetch(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
-    local = read_lock_file(root / LOCAL_LOCK)["models"].get(model.name)
-    if isinstance(local, dict) and earlier_records(local) is None:  # before any download
-        raise ConfigError(broken_earlier(LOCAL_LOCK.as_posix(), model.name))
+    refuse_broken_earlier(root, model.name)  # before any download
     if model.route == "convert":
         return fetch_convert(root, model, server)
     if model.route == SAFETENSORS_ROUTE:

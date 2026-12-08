@@ -39,6 +39,7 @@ from clarity_chat.models import (
     lock_entry,
     moved_pin,
     read_lock_file,
+    refuse_broken_earlier,
     source_weights,
     weight_files,
 )
@@ -79,9 +80,10 @@ SIZES: dict[str, tuple[int, int]] = {
     "gemma-4-e4b": (4_630 * 10**6, 4_630 * 10**6),
     # The convert route's two models whose lock entries list no weight files: each
     # downloads the files a fetch takes (its JSON, .safetensors, .txt, .jinja and .model
-    # files) and keeps them beside its GGUF (models.lock). Hugging Face's file listing at
-    # the pinned revision (2026-12-08): gpt-oss-20b's come to 13,789,244,452 bytes and its
-    # GGUF is 13,792,638,880; SmolLM2-135M-Instruct's 272,496,399 and 270,885,920.
+    # files), which stay in the Hugging Face cache, and keeps its GGUF too. The files at the
+    # pinned revision, from Hugging Face's listing (2026-12-08), and the GGUF (models.lock):
+    # gpt-oss-20b's come to 13,789,244,452 bytes and its GGUF is 13,792,638,880;
+    # SmolLM2-135M-Instruct's 272,496,399 and 270,885,920.
     "gpt-oss-20b": (13_790 * 10**6, 27_590 * 10**6),
     "smollm2-135m-instruct": (273 * 10**6, 545 * 10**6),
     # The hf extra: torch and its packages, as installed (2026-12-03: torch 596 MB,
@@ -324,7 +326,9 @@ class Setup:
 
     def fetched(self, model: ModelEntry) -> bool:
         """Its lock entry, and its weights' size against it: never hashed here; a
-        changed time is checked again at the start. Official weights as one click checks them."""
+        changed time is checked again at the start. Official weights as one click checks them.
+        A broken earlier list is refused, as a fetch would refuse it after the question."""
+        refuse_broken_earlier(self.root, model.name)
         try:
             entry = lock_entry(self.root, model)
             if model.route == SAFETENSORS_ROUTE:
@@ -338,7 +342,8 @@ class Setup:
         its line for the question, and what fetching or converting it again downloads and
         keeps. A model whose file you deleted, and your own (local/models.toml), are left
         alone, as is a conversion that gives the same bytes or comes from the same llama.cpp
-        commit and converter requirements."""
+        commit and converter requirements. A broken earlier list is refused, as in
+        `fetched`."""
         yours = (
             set(read_toml(self.root / LOCAL_MODELS))
             if (self.root / LOCAL_MODELS).is_file()
@@ -427,6 +432,8 @@ class Setup:
                 keep,
                 leavable=not is_search_model(name),  # the search model keeps no earlier file
             )
+        for name in found:
+            refuse_broken_earlier(self.root, name)
         return found
 
     def on_disk(self, entry: dict[str, Any]) -> bool:

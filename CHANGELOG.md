@@ -12,21 +12,17 @@ Two headings are Clarity's own, used when they apply:
 - `/sweep NAME [VALUE …]` answers your last message again at several values of one setting, with the same seeds, and leaves the chat where it was. With no values, `/sweep steering_scale` tries 0, half, the current strength and 1.5 times it; `--json`'s `settings` result says the seeds it would make at each, and the model starts it would take.
 - `/keep steering_scale` writes this chat's strength into its profile in `local/profiles/`, after showing the one line that changes. Chats already logged keep the profile they started with.
 - The install command also moves an install to a new release. Paste the new release's command: your chats, documents and models stay.
-- `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made.
-- A chat model fetched or converted again keeps its earlier file, and `clarity replay` runs a call on the file it was made with.
+- `clarity setup` moves llama.cpp to a release's new commit and builds it again, when the checkout is one it made; `.DS_Store` files Finder left in it don't count. It refuses a checkout whose `build/` holds a GGUF, which the move would delete.
+- A chat model fetched or converted again keeps its earlier file, and `clarity replay` runs a call on the file it was made with. A fetch refuses a hand-broken `earlier` list in `local/models.lock`, and `clarity setup` refuses it before its question.
 - `clarity setup` fetches or converts again each shipped model you have that a release changed.
 - When the disk has no room for a model's earlier file, `clarity setup` leaves that conversion as it is and says how to run it later. A llama.cpp start at another commit now says to run `clarity setup` on a Mac with Apple silicon, and how to move a llama.cpp you built yourself.
 
 ### Changed
 - The pasted install command now moves an existing `~/Clarity` to its release, or refuses and says why, where it used to leave it as it was. When `~/Clarity` already holds Clarity, it skips the 16 GB disk check: setup's own check counts what is still to keep.
-- `clarity setup` leaves a checkout it made movable when Finder has left `.DS_Store` files in it, and refuses one whose `build/` holds a GGUF, which the move would delete.
 - filelock, which huggingface-hub and torch use, is now 4.3.3, for four security advisories: its ReadWriteLock could remove unrelated empty folders, and in some cases two processes could both hold a FileLock or SoftFileLock. Clarity's own lock doesn't use filelock.
 - Compare sorts its columns when they differ in one number, heads strength columns "Strength V", and gives each reply's token count.
 
 ### Fixed
-- `clarity setup` could stop at a moved gpt-oss-20b or SmolLM2 conversion, which it couldn't size, and its refusal named no way out. It sizes both now, and the refusal for a model it can't size says to run `clarity fetch NAME`.
-- `clarity setup`'s question now counts the weights a conversion downloads again when the Hugging Face cache no longer holds them, names an entry from a release that didn't record a pin as "an earlier release's" rather than "None", and says the new file's size when the disk has no room to convert again.
-- A fetch that kept an earlier file and then failed could leave that file listed nowhere. The kept file is now in `local/models.lock` before the new file takes its place, a kept file where the new file goes moves aside, and a second kept copy of the same bytes stays listed. A fetch refuses a hand-broken `earlier` list before it downloads, rather than writing the entry again without it.
 - `clarity setup` no longer deletes a `.partial` folder left by an unfinished fetch when `server.toml`'s `llama_cpp_dir` names a folder outside Clarity's: it leaves it and says so.
 - Changing the context size or the strength after a chat's model file was deleted no longer ends the chat. The change is refused once, and the chat goes on at its old setting.
 - In a window too short for it, the profile picker ran above the top of the window, as it did when the window was made shorter while the picker was open. The picker and the Searching list now fit the room above the message box, and fit again when the window is resized; the picker's screen scrolls. When the room is too short for a few rows beside the title and the memory note, the screen scrolls them as one, so the note no longer holds its place and cuts the rows; there, a model's screen opens at its top, so its back button shows, and Home and End go to the screen's top and end.
