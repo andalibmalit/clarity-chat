@@ -61,6 +61,8 @@ def test_ordinary_steps_parse_as_verb_and_argument(tmp_path):
         "width wide",
         "height tall",
         "height",
+        "width 0",  # Chrome would keep its own size without saying so
+        "height 4001",
         "reload now",
     ],
 )
