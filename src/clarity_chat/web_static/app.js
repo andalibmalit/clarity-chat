@@ -1478,8 +1478,9 @@ async function drawPairs(name = null) {
   return true;
 }
 
-async function drawReads(profile) {
+async function drawReads(profile, chip = profile) {
   // What the model reads, for `profile`, from the saved file: the box keeps unsaved text.
+  // `profile` null chooses none; the focus goes back to the chip pressed (`chip`).
   pairsProfile = profile;
   const drawn = document.createElement("div");
   try {
@@ -1492,7 +1493,7 @@ async function drawReads(profile) {
   if (!reads) return void (await drawPairs($("pairs-name").defaultValue || null));
   $("pairs-reads").replaceWith(reads);
   pairsChanged();
-  reads.querySelector("[aria-pressed=true]")?.focus();
+  [...reads.querySelectorAll("[data-action=pairs-profile]")].find((b) => b.dataset.reads === chip)?.focus();
 }
 
 function pairsBack() {
@@ -3099,7 +3100,9 @@ const THREAD = {
     if (await drawPairs($("pairs-name").defaultValue || null)) $("pairs-text").focus();
   },
   "pairs-save": () => savePairs(),
-  "pairs-profile": (element) => drawReads(element.dataset.reads), // not data-profile, which act() starts
+  // Not data-profile, which act() starts. The chosen chip pressed again chooses none.
+  "pairs-profile": (element) =>
+    drawReads(element.getAttribute("aria-pressed") === "true" ? null : element.dataset.reads, element.dataset.reads),
   "pairs-make": (element) => makeVector(element),
   "pairs-stop": () => stopMake(),
   "steer-go": () => runSteer(`${$("steer-name").value} ${steerPick("steer-drafter")} ${steerPick("steer-target")}\n${$("steer-text").value.trim()}`, steerPick("steer-drafter")),
