@@ -50,6 +50,23 @@ def hold_from(monkeypatch, n: int) -> threading.Event:
     return gate
 
 
+def cancels(monkeypatch) -> list[dict]:
+    """What each /cancel answered, in order. Stop sends its cancel without waiting for it,
+    so a test that holds a reply waits for this before letting the reply go: else, on a slow
+    runner, the cancel can reach the server after the held reply has ended, which is a later
+    Stop than the test means."""
+    said: list[dict] = []
+    real = commands.COMMANDS["cancel"]
+
+    def heard(c, args, emit):
+        answer = real.run(c, args, emit)
+        said.append(answer)
+        return answer
+
+    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=heard))
+    return said
+
+
 def try_strengths(page) -> None:
     open_settings(page)
     page.click(TRY)
@@ -134,11 +151,14 @@ def test_stop_after_a_strength_ends_with_compare_and_says_where(steered_chat, pa
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     reply(page)
+    said = cancels(monkeypatch)
     gate = hold_from(monkeypatch, 2)
     try:
         try_strengths(page)
         page.wait_for_selector(f"{LINE}:has-text('(2 of 3)')")
         page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+        assert said == [{"cancelled": True, "command": "sweep"}]
     finally:
         gate.set()
     page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
@@ -154,11 +174,14 @@ def test_stop_before_any_reply_says_so_in_the_thread(steered_chat, page, monkeyp
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     reply(page)
+    said = cancels(monkeypatch)
     gate = hold_from(monkeypatch, 1)
     try:
         try_strengths(page)
         page.wait_for_selector(f"{LINE}:has-text('(1 of 3)')")
         page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+        assert said == [{"cancelled": True, "command": "sweep"}]
     finally:
         gate.set()
     page.wait_for_selector("#notice .status", timeout=20_000)
@@ -259,6 +282,7 @@ def test_a_stop_whose_start_back_fails_says_both_in_the_thread(steered_chat, pag
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     reply(page)
+    said = cancels(monkeypatch)
     gate = hold_from(monkeypatch, 1)
     try:
         try_strengths(page)
@@ -266,6 +290,8 @@ def test_a_stop_whose_start_back_fails_says_both_in_the_thread(steered_chat, pag
         seen["cvec"] = "fails"  # the start back at 4.0 shows no vector ...
         seen["during_start"] = lambda: seen.update(cvec="loads", during_start=None)  # ... once
         page.click("#stop")
+        until(page, lambda: said, what="the Stop's cancel")
+        assert said == [{"cancelled": True, "command": "sweep"}]
     finally:
         gate.set()
     page.wait_for_selector("#notice [role]", timeout=20_000)
@@ -396,15 +422,23 @@ def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monke
 def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, monkeypatch):  # noqa: F811
     redirect, seen = steered_chat
     compare_open(page, redirect)
+    said = cancels(monkeypatch)
     gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
         page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (2 of 3)')")
         assert page.locator(SEED_STOP).count() == 1, "no Stop in the seed line"
         page.click(SEED_STOP)
+        until(page, lambda: said, what="the Stop's cancel")
+        assert said == [{"cancelled": True, "command": "sweep"}]
     finally:
         gate.set()
-    until(page, lambda: page.locator("#compare .status").count(), what="the stop's line")
+    until(  # after the start back at 4.0, as Try strengths' ending is waited for
+        page,
+        lambda: page.locator("#compare .status").count(),
+        timeout=20,
+        what="the stop's line",
+    )
     settled(page)
     assert page.text_content("#compare .status") == (
         "You stopped Add a seed at strength 2.0 (2 of 3)."
