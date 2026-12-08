@@ -371,7 +371,11 @@ def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
 ):
     """At 390 x 364 the memory note at the picker's foot would take most of its room and cut
     the rows to a sliver. There it follows the last row instead, and the screen scrolls as
-    one: the first row shows whole, and the last does when the keys reach it."""
+    one: the first row shows whole, and the last does when the keys reach it. End scrolls
+    to the screen's end, so the note shows whole too, and Home to its top, so a model's
+    screen shows its back button whole."""
+    for n in range(7):  # ten profiles on tiny, so its screen is short too
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
     for n in range(5):  # seven models, more rows than the list's least height holds
         spare = OTHER_MODEL.replace("[other]", f"[spare{n}]").replace(
             "test/other", f"test/spare{n}"
@@ -399,6 +403,21 @@ def test_in_a_short_narrow_window_the_pickers_note_scrolls_with_its_rows(
     assert page.eval_on_selector(last, "e => e === document.activeElement"), focused(page)
     shown = page.eval_on_selector(last, SHOWN)
     assert shown[0], shown
+    note = page.eval_on_selector("#pk-models .pk-mem", SHOWN)
+    assert note[0], f"after End the note isn't whole: {note}"
+    page.click("[data-model=tiny]")
+    screen = f"#{tiny_screen(page)}"
+    assert "short" in (page.get_attribute("#picker-menu", "class") or "").split()
+    first, last = f"{screen} .pk-p >> nth=0", f"{screen} .pk-p >> nth=-1"
+    page.focus(first)
+    page.keyboard.press("End")
+    assert page.eval_on_selector(last, "e => e === document.activeElement"), focused(page)
+    note = page.eval_on_selector(f"{screen} .pk-mem", SHOWN)
+    assert note[0], f"after End tiny's note isn't whole: {note}"
+    page.keyboard.press("Home")
+    assert page.eval_on_selector(first, "e => e === document.activeElement"), focused(page)
+    back = page.eval_on_selector(f"{screen} .pk-back", SHOWN)
+    assert back[0], f"after Home the back button isn't whole: {back}"
 
 
 def test_the_keys_work_after_a_click_on_the_pickers_text(clarity, page):  # noqa: F811
