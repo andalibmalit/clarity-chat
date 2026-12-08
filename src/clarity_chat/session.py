@@ -1027,11 +1027,11 @@ class Session:
         If the start that failed was the current conversation's own (`tried`: model,
         weights, context size and steering, on the same backend), as "Start the model
         again", a Replay or /new on the same profile after a crash make, the same start
-        would fail the same way: the conversation stays, its model stopped, to be tried
-        again. A new strength that fails is another start on llama.cpp: the old one runs
-        again. On Transformers the strength isn't part of the start. If the chat's own file
-        is gone, its start would fail the same way; the file is checked before the old
-        server stops, so that server runs on, unchanged."""
+        would fail the same way: the conversation stays, to be tried again (on llama.cpp its
+        server stopped). A new strength that fails is another start on llama.cpp: the old
+        one runs again. On Transformers the strength isn't part of the start. If the chat's
+        own file is gone, its start would fail the same way; the file is checked before the
+        old server stops, so that server runs on, unchanged."""
         conversation = self.conversation
         if conversation is None or self.model is None or self.weights is None:
             return

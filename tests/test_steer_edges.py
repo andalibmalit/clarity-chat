@@ -206,6 +206,7 @@ def test_an_unexpected_start_error_in_a_replay_keeps_the_chat_and_isnt_tried_aga
         assert str(error) == f"tiny didn't start (RuntimeError: {OUT_OF_MEMORY})."
         assert c.session.conversation is chat
         assert len(starts) == 1
+        assert c.run("state", "", quiet)["model"] == "ready"
     finally:
         c.session.close()
 
