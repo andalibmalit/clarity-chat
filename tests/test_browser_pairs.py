@@ -21,6 +21,7 @@ from tests.fakes import FakeBackend
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
     chat_on,
     clarity,
+    lands_once_ended,
     open_clarity,
     open_drawer,
     say,
@@ -458,6 +459,25 @@ def test_stop_during_a_make_writes_nothing(make_clarity, page, monkeypatch, wher
     page.wait_for_selector("#pairs-make-said:has-text('Stopped: no vector was written.')")
     assert page.is_visible("#pairs-make-button") and page.is_hidden("#pairs-making")
     assert not (root / "local" / "vectors" / "brief-hf-chat.gguf").exists()
+
+
+def test_a_stop_that_lands_after_the_make_says_nothing_was_running(make_clarity, page, monkeypatch):
+    """Stop pressed as the make ends: its cancel stops nothing, the vector is made, and the
+    make's part says the Stop found nothing running."""
+    redirect, root, _ = make_clarity
+    stub = StubMake(root, hold="read")
+    monkeypatch.setattr(maker, "make_vector", stub)
+    said = lands_once_ended(monkeypatch, before=stub.go.set)
+    open_clarity(page, redirect)
+    ready_to_make(page)
+    page.click("#pairs-make-button")
+    until(page, stub.waiting.is_set, what="the make held")
+    page.click("#pairs-stop")
+    until(page, lambda: said, timeout=20, what="the Stop's cancel")
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    page.wait_for_selector("#pairs-made")
+    page.wait_for_selector("#pairs-make .stop-said", timeout=5_000)
+    assert page.text_content("#pairs-make .stop-said") == "Nothing is running."
 
 
 def test_a_reload_during_a_make_opens_on_it(make_clarity, page, monkeypatch):
@@ -974,6 +994,26 @@ def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, 
     page.click("[data-action=steer-remake]")
     page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
     assert click.args[1] == f"{NAMED} chat"
+
+
+def test_a_stop_that_lands_after_the_click_says_nothing_was_running(
+    steer_clarity, page, monkeypatch
+):  # noqa: F811
+    """Stop pressed as the click ends: its cancel stops nothing, the steered chat opens,
+    and its notice says the Stop found nothing running."""
+    redirect, _, _, stub = steer_clarity
+    click = stub(hold="make")
+    said = lands_once_ended(monkeypatch, before=click.go.set)
+    open_clarity(page, redirect)
+    steer(page)
+    described(page)
+    page.click("#steer-go")
+    until(page, click.waiting.is_set, what="the make held")
+    page.click("#steer-stop")
+    until(page, lambda: said, timeout=20, what="the Stop's cancel")
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
+    until(page, lambda: "Nothing is running." in page.inner_text("#notice"), what="the Stop's line")
 
 
 def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  # noqa: F811

@@ -948,9 +948,140 @@ def test_a_kept_cancel_never_stops_a_later_command(fetched_root, tiny_tokenizer)
     assert answers[0]["type"] == "ConfigError"
     submit(worker, "profile", "text")
     for said in ("Hello", "Again"):
-        call = submit(worker, "say", said)["result"]["call"]
+        answer = submit(worker, "say", said)
+        assert "result" in answer, f"a kept cancel stopped {said} before it started: {answer}"
+        call = answer["result"]["call"]
         assert call["stop_type"] != "cancelled", f"a kept cancel stopped the reply to {said}"
     assert submit(worker, "cancel", "") == nothing
+
+
+def hold(worker) -> threading.Event:
+    """The worker held on a job that isn't a command (as a read for Steer a model's checks
+    is), until the returned gate is set: commands sent meanwhile wait their turn."""
+    gate, entered, future = threading.Event(), threading.Event(), concurrent.futures.Future()
+    worker.jobs.put((lambda: (entered.set(), gate.wait(5)), "", future, None))
+    assert entered.wait(10)
+    return gate
+
+
+def queue(worker, name: str, args: str, answers: list) -> threading.Thread:
+    """`name` sent on its own thread, its answer appended to `answers`, returned once it
+    waits its turn."""
+    ahead = worker.jobs.qsize()
+    sent = threading.Thread(target=lambda: answers.append(submit(worker, name, args)))
+    sent.start()
+    for _ in range(100):
+        if worker.jobs.qsize() > ahead:
+            break
+        threading.Event().wait(0.02)
+    return sent
+
+
+def test_a_kept_cancel_goes_to_the_first_command_waiting_that_it_can_stop(
+    fetched_root, tiny_tokenizer
+):
+    """/history can't be cancelled, so a Stop pressed while it waits ahead of two messages
+    is kept for the first message: that one starts stopped and the second comes out whole."""
+    session = Session(
+        fetched_root,
+        backend=FakeBackend([" Two whole."]),
+        tokenizer_loader=lambda r, v: tiny_tokenizer,
+    )
+    worker = web.Worker(session)
+    submit(worker, "profile", "text")
+    gate = hold(worker)
+    history, first, second = [], [], []
+    sent = [queue(worker, "history", "", history), queue(worker, "say", "One", first)]
+    sent.append(queue(worker, "say", "Two", second))
+    try:
+        assert submit(worker, "cancel", "") == {"result": {"cancelled": True, "command": "say"}}
+    finally:
+        gate.set()
+    for thread in sent:
+        thread.join(10)
+    assert "result" in history[0]
+    assert first[0].get("type") == "CancelledBeforeReply", "the first message ran"
+    assert second[0]["result"]["call"]["stop_type"] != "cancelled", "the Stop went to Two"
+
+
+def test_a_command_that_ends_ahead_leaves_the_waiting_ones_listed(fetched_root, tiny_tokenizer):
+    """A job ending ahead of a waiting message doesn't drop the message's place: a Stop
+    pressed after it, while /history runs, is still kept for the message."""
+    session = Session(
+        fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
+    )
+    worker = web.Worker(session)
+    submit(worker, "profile", "text")
+    ahead = hold(worker)
+    gate, entered, real = threading.Event(), threading.Event(), session.history
+    session.history = lambda *a, **k: (entered.set(), gate.wait(5), real(*a, **k))[2]
+    history, message = [], []
+    sent = [queue(worker, "history", "", history), queue(worker, "say", "Hi", message)]
+    ahead.set()
+    assert entered.wait(10)  # the job ahead has ended; /history holds the worker
+    try:
+        assert submit(worker, "cancel", "") == {"result": {"cancelled": True, "command": "say"}}
+    finally:
+        gate.set()
+    for thread in sent:
+        thread.join(10)
+    assert message[0].get("type") == "CancelledBeforeReply", "the message ran"
+
+
+def test_a_stop_while_a_message_waits_behind_a_file_read_stops_the_message(
+    fetched_root, tiny_tokenizer, monkeypatch
+):
+    """A file's read has its own Cancel, by its upload. The thread's Stop, pressed while a
+    message waits behind the read, is the message's: it's kept for it, and the read goes on."""
+    from clarity_chat import commands
+    from clarity_chat.profiles import ConfigError
+
+    session = Session(
+        fetched_root, backend=FakeBackend(), tokenizer_loader=lambda r, v: tiny_tokenizer
+    )
+    worker = web.Worker(session)
+    submit(worker, "profile", "text")
+    gate, entered, read_stopped = threading.Event(), threading.Event(), []
+
+    def slow_read(c, source, emit):
+        entered.set()
+        gate.wait(5)
+        read_stopped.append(c.cancel_event.is_set())
+        raise ConfigError("A made-up file that can't be read.")
+
+    monkeypatch.setattr(commands, "read_document", slow_read)
+    read, message = [], []
+    sent = [queue(worker, "attach", "upload-0123456789ab check", read)]
+    assert entered.wait(10)
+    sent.append(queue(worker, "say", "Hi", message))
+    try:
+        assert submit(worker, "cancel", "") == {"result": {"cancelled": True, "command": "say"}}
+    finally:
+        gate.set()
+    for thread in sent:
+        thread.join(10)
+    assert read_stopped == [False], "the thread's Stop stopped the file's read"
+    assert message[0].get("type") == "CancelledBeforeReply", "the message ran"
+
+
+def test_a_kept_cancel_stops_a_replay_before_it_sends_anything(fetched_root, tiny_tokenizer):
+    """Replay's Stop, pressed while the replay waits its turn: the replay starts stopped,
+    and nothing is sent."""
+    backend = FakeBackend([" Hi."])
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    worker = web.Worker(session)
+    submit(worker, "profile", "text")
+    submit(worker, "say", "Hello")
+    sent = len(backend.calls)
+    gate, replay = hold(worker), []
+    thread = queue(worker, "replay", "", replay)
+    try:
+        assert submit(worker, "cancel", "") == {"result": {"cancelled": True, "command": "replay"}}
+    finally:
+        gate.set()
+    thread.join(10)
+    assert len(backend.calls) == sent, "the stopped replay sent its prompt"
+    assert replay[0].get("error") == "Replay stopped: nothing was compared or logged."
 
 
 FONT_SUFFIXES = {".woff2", ".woff", ".ttf", ".otf"}

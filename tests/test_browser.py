@@ -575,17 +575,7 @@ def test_a_stop_that_lands_after_the_reply_says_nothing_was_running(clarity, pag
     chat_on(page, redirect, "long")
     backend.replies = [" One two three four five six seven eight nine ten."]
     backend.piece_delay = 0.2
-    real = commands.COMMANDS["cancel"]
-
-    def late(c, args, emit):
-        for _ in range(400):  # until the reply has ended
-            if c.running is None:
-                break
-            time.sleep(0.05)
-        return real.run(c, args, emit)
-
-    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=late))
-    said = cancels(monkeypatch)
+    said = lands_once_ended(monkeypatch)
     say(page, "Hi")
     page.wait_for_selector("#writing:has-text('two')")
     page.click("#stop")
@@ -595,6 +585,40 @@ def test_a_stop_that_lands_after_the_reply_says_nothing_was_running(clarity, pag
     state = page.evaluate("clarity.command('state')")["result"]
     assert state["turns"][-1]["text"].endswith("nine ten."), "the reply didn't end whole"
     assert page.inner_text("#notice") == "Nothing is running."
+
+
+def test_a_stop_that_lands_after_a_failed_reply_leaves_the_failure(clarity, page, monkeypatch):
+    """The reply failed, and the Stop's cancel lands after: the failure stays above the
+    message box, not replaced by a cancel that stopped nothing."""
+    _, redirect, backend = clarity
+    chat_on(page, redirect)
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last [data-action=regen]")
+    gate, entered, shown = threading.Event(), threading.Event(), threading.Event()
+    real = backend.complete
+
+    def held(*args, **kwargs):
+        entered.set()
+        gate.wait(30)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(backend, "complete", held)
+    backend.fail_with = "A made-up failure."
+    said = lands_once_ended(monkeypatch, before=gate.set, hold=shown)
+    try:
+        page.click(".reply.last [data-action=regen]")
+        until(page, entered.is_set, what="the reply held")
+        page.click("#stop")
+        page.wait_for_selector("#notice [role=alert]", timeout=20_000)
+    finally:
+        gate.set()
+        shown.set()  # the failure is drawn: the cancel answers now
+    until(page, lambda: said, timeout=20, what="the Stop's cancel")
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    settled(page)
+    page.wait_for_timeout(500)  # the cancel's answer has reached the page
+    assert page.inner_text("#notice").startswith("! Failed: A made-up failure.")
+    assert "Nothing is running." not in page.inner_text("#notice")
 
 
 def test_edit_your_message_then_step_through_its_versions(clarity, page, context, browser_name):
@@ -803,6 +827,31 @@ def cancels(monkeypatch) -> list[dict]:
         return answer
 
     monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=heard))
+    return said
+
+
+def lands_once_ended(monkeypatch, before=None, hold=None) -> list[dict]:
+    """A Stop whose cancel reaches the server only once the command it meant has ended, as
+    when Stop is pressed at its last token: it stops nothing. `before` runs first (to let a
+    held command go); `hold`, if given, is waited on after the end, so the page has drawn
+    the command's end before the cancel answers. Returns what each /cancel answered."""
+    said: list[dict] = []
+    real = commands.COMMANDS["cancel"]
+
+    def late(c, args, emit):
+        if before is not None:
+            before()
+        for _ in range(400):  # until the command has ended
+            if c.running is None:
+                break
+            time.sleep(0.05)
+        if hold is not None:
+            hold.wait(30)
+        answer = real.run(c, args, emit)
+        said.append(answer)
+        return answer
+
+    monkeypatch.setitem(commands.COMMANDS, "cancel", dataclasses.replace(real, run=late))
     return said
 
 
@@ -1204,6 +1253,27 @@ def test_details_on_a_reply_and_its_replay(clarity, page):
     until(page, lambda: focused(page) == "replay", what="focus back on Replay")
     page.keyboard.press("Escape")
     assert page.is_hidden("#panel")
+
+
+def test_replay_s_stop_that_lands_after_the_replay_says_so_in_details(clarity, page, monkeypatch):
+    """Replay's Stop pressed as the replay ends: its cancel stops nothing, and Details says
+    so under the replay's result."""
+    _, redirect, backend = clarity
+    chat_on(page, redirect, "long")
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel:not([hidden]) .sec")
+    said = lands_once_ended(monkeypatch)
+    backend.replies, backend.piece_delay = [" Slowly," * 4], 0.2
+    page.click("#panel [data-action=replay]")
+    page.click("#panel [data-action=replay-stop]")
+    until(page, lambda: said, timeout=20, what="the Stop's cancel")
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    page.wait_for_selector("#panel .result", timeout=20_000)
+    settled(page)
+    page.wait_for_selector("#panel .refused:not([hidden])", timeout=5_000)
+    assert page.text_content("#panel .refused") == "Nothing is running."
 
 
 def test_details_on_a_failed_call(clarity, page):

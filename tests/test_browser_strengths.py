@@ -23,7 +23,14 @@ import pytest
 from clarity_chat import commands
 from clarity_chat.backends import llama_cpp
 from tests import fake_llama
-from tests.test_browser import cancels, chat_on, settled, until, waiting_its_turn
+from tests.test_browser import (
+    cancels,
+    chat_on,
+    lands_once_ended,
+    settled,
+    until,
+    waiting_its_turn,
+)
 from tests.test_browser_steering import ROW, open_settings, reply, steered_chat  # noqa: F401 (a fixture)
 from tests.test_steering_chat import scales
 
@@ -369,16 +376,18 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
     assert page.get_attribute("#cmp-seeds [data-action=add-seed]", "aria-disabled") is None
 
 
-def stop_lands(monkeypatch, late: bool) -> tuple[threading.Event, threading.Event, threading.Event]:
+def stop_lands(monkeypatch, at: str) -> tuple[threading.Event, threading.Event, threading.Event]:
     """hold_after_first_token's hold, released by the Stop's cancel itself, so where the
-    cancel lands is fixed: before the reply reads its next chunk, or (`late`) once the reply
-    has ended whole, as when Stop is pressed at its last token. Returns the hold's gate, the
+    cancel lands is fixed (`at`): before the reply reads its next chunk ("mid-reply"); after
+    its last chunk, before it is written ("at-its-last-token"); or once the reply has ended
+    whole ("after-it-ended"), when the cancel stops nothing. Returns the hold's gate, the
     event set at its first chunk, and one set once the cancel has run."""
     ended, landed = threading.Event(), threading.Event()
 
     def at_end():
         ended.set()
-        landed.wait(10)
+        if at == "at-its-last-token":
+            landed.wait(10)
 
     gate, reached = hold_after_first_token(monkeypatch, at_end)
     real = commands.COMMANDS["cancel"]
@@ -386,9 +395,13 @@ def stop_lands(monkeypatch, late: bool) -> tuple[threading.Event, threading.Even
     def landing(c, args, emit):
         if landed.is_set():  # only the Stop's
             return real.run(c, args, emit)
-        if late:
+        if at != "mid-reply":
             gate.set()
             ended.wait(10)
+        for _ in range(400 if at == "after-it-ended" else 0):
+            if c.running is None:
+                break
+            threading.Event().wait(0.05)
         said = real.run(c, args, emit)
         landed.set()
         gate.set()
@@ -398,15 +411,16 @@ def stop_lands(monkeypatch, late: bool) -> tuple[threading.Event, threading.Even
     return gate, reached, landed
 
 
-@pytest.mark.parametrize("late", [False, True], ids=["mid-reply", "at-its-last-token"])
-def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monkeypatch, late):  # noqa: F811
+@pytest.mark.parametrize("at", ["mid-reply", "at-its-last-token", "after-it-ended"])
+def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monkeypatch, at):  # noqa: F811
     """Back to the chat while Add a seed's first reply is written, then the thread's Stop:
     the click ends as the seed line's Stop does, and Compare opens to say so, as the
     thread's line promised. No sweep, so no start. A cancel that lands once the reply has
-    ended whole stops nothing on the server, but the click still ends there."""
+    ended whole stops nothing on the server, but the click still ends there, and nothing
+    says the Stop found nothing running."""
     redirect, seen = steered_chat
     compare_open(page, redirect)
-    gate, reached, landed = stop_lands(monkeypatch, late)  # the new seed's reply at 4.0
+    gate, reached, landed = stop_lands(monkeypatch, at)  # the new seed's reply at 4.0
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
         until(page, reached.is_set, what="the new seed's first token")
@@ -425,6 +439,8 @@ def test_the_thread_s_stop_in_add_a_seed_opens_compare(steered_chat, page, monke
     )
     settled(page)
     assert page.text_content("#compare .status") == "You stopped Add a seed at its first reply."
+    assert page.locator("#compare .status").count() == 1, page.inner_text("#compare")
+    assert page.inner_text("#notice") == ""
     assert scales(seen) == ALL, "the sweep went on after the Stop"
 
 
@@ -452,6 +468,35 @@ def test_add_a_seed_stopped_in_its_sweep_says_add_a_seed(steered_chat, page, mon
     assert page.text_content("#compare .status") == (
         "You stopped Add a seed at strength 2.0 (2 of 3)."
     )
+    assert scales(seen)[-1] == 4.0
+
+
+def test_a_stop_that_lands_after_add_a_seed_s_sweep_says_it_in_compare(
+    steered_chat,  # noqa: F811
+    page,
+    monkeypatch,
+):
+    """The seed line's Stop pressed as the sweep ends: its cancel stops nothing, and Compare,
+    drawn again with the new seed, says so."""
+    redirect, seen = steered_chat
+    compare_open(page, redirect)
+    gate = hold_from(monkeypatch, 3)  # the new seed at 4.0 and 0.0; 2.0 waits
+    said = lands_once_ended(monkeypatch, before=gate.set)
+    try:
+        page.click("#cmp-seeds [data-action=add-seed]")
+        page.wait_for_selector("#cmp-seeds .sl:has-text('strength 2.0 (2 of 3)')")
+        page.click(SEED_STOP)
+        until(page, lambda: said, timeout=30, what="the Stop's cancel")
+    finally:
+        gate.set()
+    assert said == [{"cancelled": False, "reason": "Nothing is running."}]
+    settled(page)
+    until(
+        page,
+        lambda: "Nothing is running." in page.inner_text("#compare"),
+        what="the Stop's line in Compare",
+    )
+    assert page.inner_text("#notice") == ""
     assert scales(seen)[-1] == 4.0
 
 
