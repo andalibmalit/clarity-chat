@@ -1953,7 +1953,8 @@ async function showPanel(name, params, opener) {
   let html;
   try {
     // A redraw while a command runs is answered at once or not at all (null): a read queued
-    // then waits until the command ends. The panel stays as drawn; the next event redraws it.
+    // then waits until the command ends. The panel stays as drawn until a redraw whose reads
+    // run at once: in a sweep, the one when a start ends; at the latest, the command's end.
     html = await view(name, opener ? params : { ...params, redraw: "1" });
   } catch (error) {
     if (asked !== panelAsked) return;

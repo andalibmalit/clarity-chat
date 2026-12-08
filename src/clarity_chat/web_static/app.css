@@ -310,6 +310,9 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
    where they start. */
 .cmp-row > :first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); align-self: stretch; }
 .cmp-row > :first-child::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: var(--cmp-left); background: var(--paper); }
+/* A control focused while Compare is scrolled sideways comes into view right of them: past
+   the gutter, the 70 px seed column and the gap. */
+.compare { scroll-padding-left: calc(var(--cmp-left) + 82px); }
 .cmp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .card { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cmp-row > .card:empty { background: none; border-style: dashed; }

@@ -1330,7 +1330,8 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
     # While a command runs, these reads are made only if they run at once: a reply's command
     # can start a model after /state was read (a sweep's next strength), and a read queued
     # then waits until the command ends (in a sweep, the rest of the sweep). Left out, they're
-    # drawn on the redraw the start's end brings.
+    # drawn by a later redraw whose reads run at once: in a sweep, the one when the start
+    # ends; at the latest, the one when the command ends.
     read: Read = result_of if running is None else result_now
     if in_chat and running != "steer" and (settings := await read(worker, "settings")):
         changed = len(changed_names(settings))
@@ -2020,7 +2021,8 @@ def redraw_read(params: dict[str, str | None], state: dict[str, Any]) -> Read:
 async def _settings(worker: Worker, params: dict[str, str | None]) -> str | None:
     """The Settings panel. /settings answers during a reply or a file's read; its controls
     then wait, and say until when. None (204) for a redraw that would wait: the page keeps
-    the panel as drawn, and the command's next event redraws it."""
+    the panel as drawn until a redraw whose reads run at once, such as the one when a
+    sweep's start ends, or the one when the command ends."""
     state = await result_of(worker, "state")
     settings = await redraw_read(params, state)(worker, "settings")
     if settings is None:
