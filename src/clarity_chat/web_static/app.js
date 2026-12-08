@@ -1077,6 +1077,10 @@ document.addEventListener("keydown", (event) => {
     renaming(false, true);
     return;
   }
+  if (event.key === "Escape" && $("keep-confirm")?.contains(event.target)) {
+    keepCancel();
+    return;
+  }
   if (event.key === "Escape" && $("compare").contains(event.target)) {
     closeCompare();
     return;
@@ -2449,6 +2453,47 @@ async function useStrength(args) {
   $("compare-back").focus();
 }
 
+// --- Save V to the profile: /keep steering_scale, from Compare's column for the chat's own
+// strength. Its check fills the confirm with the file's line before and after; a refusal,
+// and the saved line, show at Compare's top.
+
+function compareNotice(say, sentence) {
+  for (const old of $("compare").querySelectorAll(":scope > .problem, :scope > .status")) old.remove();
+  say(sentence);
+}
+
+async function saveStrength() {
+  const answer = await command("keep", "steering_scale check").catch(unanswered);
+  if (answer.handled) return;
+  if (answer.error) return compareNotice(compareProblem, answer.error);
+  const kept = answer.result;
+  if (kept.already) return compareNotice(compareStatus, kept.already);
+  $("keep-where").textContent = `${kept.path}, line ${kept.line}:`;
+  $("keep-lines").textContent = `${kept.before}\n${kept.after}`;
+  $("keep-confirm").hidden = false;
+  $("keep-cancel").focus();
+}
+
+function keepCancel() {
+  // Back to the Save that opened it: the column head's, or under 700 px the card's.
+  $("keep-confirm").hidden = true;
+  const saves = [...$("compare").querySelectorAll("[data-action=save-strength]")];
+  saves.find((button) => button.offsetParent)?.focus();
+}
+
+async function keepSave() {
+  const answer = await command("keep", "steering_scale").catch(unanswered);
+  if (answer.handled) return;
+  if (answer.error) {
+    keepCancel();
+    return compareNotice(compareProblem, answer.error);
+  }
+  await refresh();
+  await redrawCompare(compareFor);
+  compareNotice(compareStatus, `Saved to ${answer.result.path}.`);
+  $("compare-back").focus();
+}
+
 async function addSeed(values) {
   // A new reply at a new seed, then the same strengths again at that seed: Compare's own
   // values, not the chat's (after Use they differ). Compare stays open; its seed line says
@@ -3291,7 +3336,9 @@ const THREAD = {
   "try-strengths": () => tryStrengths(),
   "use-strength": (element) => useStrength(element.dataset.args),
   "add-seed": (element) => addSeed(element.dataset.values),
-  "save-strength": () => {},
+  "save-strength": () => saveStrength(),
+  "keep-save": () => keepSave(),
+  "keep-cancel": () => keepCancel(),
   "compare-back": () => closeCompare(),
   steer: () => openPairs($("clarity-button")),
   "pairs-back": () => closePairs(),

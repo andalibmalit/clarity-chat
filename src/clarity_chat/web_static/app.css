@@ -296,6 +296,12 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .cmp-heads .colh { font-weight: 500; font-size: 13px; display: flex; flex-direction: column; }
 .cmp-heads .sub { font-weight: 400; font-size: 12px; color: var(--muted); }
 .colh .use, .colh .inchat, .cellh .use, .cellh .inchat { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; color: var(--muted); }
+.keep { max-width: 560px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 13px; }
+.keep[hidden] { display: none; }
+.keep .kt { font-weight: 600; font-size: 14px; }
+.keep .kl { margin: 4px 0 8px; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.keep .kw, .keep .kc { overflow-wrap: anywhere; }
+.keep .kb { display: flex; gap: 8px; margin-top: 10px; }
 .cmp-seeds { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); }
 .cmp-row .seed { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding-top: 12px; }
 .cmp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }

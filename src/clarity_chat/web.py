@@ -29,7 +29,7 @@ import tomllib
 import webbrowser
 from collections.abc import AsyncIterator, Callable
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -1554,7 +1554,20 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
                 sentence = "Each row reuses one seed, so its replies differ only in strength."
     strength = bool(rows) and differ == ["steering_scale"]
     if strength:
-        strength_columns(columns, replies, groups, settings["settings"]["steering_scale"])
+        strength_columns(
+            columns, replies, groups, settings["settings"]["steering_scale"], state["keep"]
+        )
+    keeping = None
+    if any(c.get("save") for c in columns):
+        chat = value_words(settings["settings"]["steering_scale"]["value"])
+        keeping = {
+            "title": f"Save strength {chat} to the profile?",
+            "consequence": (
+                f"Nothing else in the file changes. New chats on "
+                f"{PurePosixPath(state['keep']['path']).stem} start at {chat}. This chat and "
+                "other logged chats keep the profile they started with."
+            ),
+        }
     # Only what tells the replies apart from a default run: not a sampler at its neutral
     # value, an off setting, the sampler list, "not steered" on a profile with no vector, or
     # repeat_last_n when every penalty is neutral (it changes nothing then).
@@ -1578,6 +1591,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         marked=any(cell and cell.get("parts") for row in rows for cell in row["cells"]),
         names=names,
         strength=strength,
+        keeping=keeping,
         seeds=f"{len(rows)} seeds: {len(rows)} samples" if len(rows) > 1 else "1 seed: one sample",
         waits=waits_words(state),
         label_set=label_set_in_force(settings),
@@ -1593,10 +1607,15 @@ def strength_columns(
     replies: list[dict[str, Any]],
     groups: list[dict[str, Any]],
     setting: dict[str, Any],
+    keep: dict[str, Any] | None,
 ) -> None:
     """Compare's strength columns: "Use V in this chat" on each (`use`), except the chat's
     own strength, which says so (`here`), from the next reply if the reply shown was made at
-    another. Use of the profile's strength goes back to it, so the chat no longer differs."""
+    another. Use of the profile's strength goes back to it, so the chat no longer differs.
+
+    The chat's own column offers Save to the profile (`save`) when /keep could write the
+    file (`keep`, from /state) and it says another strength, or none /keep can read: then
+    Save's check says why it won't write."""
     chat = setting["value"]
     profile = (setting.get("profile") or {}).get("value") if setting["origin"] == "chat" else None
     shown = next(
@@ -1610,6 +1629,8 @@ def strength_columns(
                 if shown == chat
                 else f"This chat uses strength {value_words(value)} from the next reply."
             )
+            if keep is not None and keep["value"] != chat:
+                column["save"] = f"Save {value_words(value)} to the profile…"
         else:
             column["use"] = {
                 "args": "steering_scale"
