@@ -379,7 +379,7 @@ def test_a_clarity_ui_left_running_is_named_at_the_end(started, monkeypatch, cap
     assert demo.main(["dry", "quick-start"]) == 0
     assert f"clarity --root {demo.ROOT} ui" in seen
     err = capsys.readouterr().err
-    assert "demo: a clarity ui is still running; stopping it is the owner's step" in err
+    assert "demo: a clarity ui is still running; stop it by hand" in err
     assert "llama-server" not in err
 
 
@@ -410,7 +410,7 @@ def test_the_running_processes_are_named_even_when_a_leaked_folder_can_t_be_dele
     err = capsys.readouterr().err
     out = started.base / "dry" / "quick-start"
     assert f"demo: {out} showed a denied term and couldn't be deleted" in err
-    assert "demo: a llama-server is still running; stopping it is the owner's step" in err
+    assert "demo: a llama-server is still running; stop it by hand" in err
 
 
 def test_a_take_is_refused_while_its_dry_pass_fails_the_end_check(started, monkeypatch, capsys):

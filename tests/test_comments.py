@@ -74,10 +74,6 @@ KEPT = {
     "tests/test_search_refusals_page.py": {
         '(root / "local/documents/notes/manifest.json").write_text("{garbage", encoding="utf-8")',
     },
-    "tests/test_demo_record.py": {
-        'assert "demo: a clarity ui is still running; stopping it is the owner\'s step" in err',
-        'assert "demo: a llama-server is still running; stopping it is the owner\'s step" in err',
-    },
     "tests/test_documents_edge_cases.py": {
         'data = (root / "local/documents/notes/parts.jsonl").read_bytes()',
         'path = root / "local/documents/notes/manifest.json"',
@@ -212,6 +208,11 @@ def test_no_file_is_named_for_a_plan_or_a_review():
         "test_run_7.py",
         "test_line18.py",
         "test_deletion1.py",
+        "test_search_coulds.py",
+        "test_attach_shoulds.py",
+        "test_steer_musts.py",
+        "test_page_nits.py",
+        "test_browser_tidy.py",
     ],
 )
 def test_a_name_with_a_stage_s_code_is_caught(name):
@@ -231,6 +232,7 @@ def test_a_name_with_a_stage_s_code_is_caught(name):
         "test_bge_m3.py",
         "test_top_k_1.py",
         "test_min_p_0.py",
+        "test_a_reply_must_stop.py",
     ],
 )
 def test_a_name_whose_words_only_look_like_a_code_passes(name):
