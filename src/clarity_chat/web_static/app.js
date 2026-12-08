@@ -542,8 +542,11 @@ function sayBox(strong, text) {
 let stopping = null; // the last Stop's cancel: the click it was for says its answer at its end
 
 function sendStop() {
-  stopping = command("cancel").catch(unanswered);
-  return stopping;
+  // A second press lands after the first has stopped the command: the first's answer is
+  // the one its click says.
+  const sent = command("cancel").catch(unanswered);
+  stopping ??= sent;
+  return sent;
 }
 
 function nothingStopped(answer) {
@@ -556,8 +559,11 @@ function nothingStopped(answer) {
 
 async function stopNote() {
   // The click's end: what its Stop found, if it stopped nothing. Awaited, so the line is
-  // drawn after the click's own redraw, which would wipe it.
-  const answer = await stopping;
+  // drawn after the click's own redraw, which would wipe it. A Stop pressed meanwhile for
+  // the next click is that click's to say.
+  const pending = stopping;
+  const answer = await pending;
+  if (stopping !== pending) return null;
   stopping = null;
   return nothingStopped(answer);
 }
@@ -1705,8 +1711,6 @@ async function makeVector(button) {
   }
   await refresh(); // the chat it ended, if any; and the view, with the make's result
   await madeHere();
-  const late = await stopNote();
-  if (late) $("pairs-make")?.append(stopSaid(late));
 }
 
 async function madeHere() {
@@ -1717,6 +1721,8 @@ async function madeHere() {
   const [, name, profile] = part.dataset.args.split(" ");
   pairsProfile = profile;
   if (!(await drawPairs(name))) return;
+  const late = await stopNote(); // its own make's end, or a reload's
+  if (late) $("pairs-make")?.append(stopSaid(late));
   ($("pairs-make-said") || $("pairs-made") || $("pairs-back")).focus();
 }
 
@@ -2075,7 +2081,8 @@ async function showPanel(name, params, opener) {
   if (name === "settings" && row) showRefusal(row, clarity.rowRefused.sentence); // kept on redraws
   const refused = $("panel").querySelector(".refused");
   if (panelOf.refusal && refused) {
-    refused.textContent = panelOf.refusal;
+    refused.textContent = panelOf.refusal.text;
+    refused.setAttribute("role", panelOf.refusal.failed ? "alert" : "status");
     refused.hidden = false;
   }
   $("panel").hidden = false;
@@ -2293,7 +2300,8 @@ async function replay(call, button) {
     .finally(() => (clarity.sending = false));
   if (answer.handled) return;
   const late = await stopNote();
-  if (panelOf && (answer.error || late)) panelOf.refusal = answer.error || late[1];
+  if (panelOf && answer.error) panelOf.refusal = { text: answer.error, failed: true };
+  else if (panelOf && late) panelOf.refusal = { text: late.filter(Boolean).join(" "), failed: Boolean(late[0]) };
   await showPanel("details", { call });
   await refresh();
   const again = $("panel").querySelector('[data-action="replay"]');
@@ -2564,10 +2572,15 @@ async function pressStop() {
   // ended (pressed at its last token), when it stops nothing: Add a seed notes the press,
   // so its click ends there either way, and a click this page sent says the answer at its
   // end. A command it didn't send (a reload) has no end here: its answer is said now,
-  // where you are: Compare, or above the message box.
+  // where you are: Compare, or above the message box. Known limits: a press while the page
+  // sends a command that doesn't say a Stop's answer (a /resume behind a reloaded reply)
+  // says nothing; one after a click's command answered but before Stop hides is said now
+  // and again at the click's end.
   const ours = clarity.sending;
   clarity.seedStopped = true;
-  const late = nothingStopped(await sendStop());
+  const sent = sendStop();
+  if (!ours && stopping === sent) stopping = null; // said here, not at a click's end
+  const late = nothingStopped(await sent);
   if (ours || !late) return;
   if (!$("compare").hidden) compareSay(...late);
   else if (!$("notice").querySelector(".problem")) notice(...late);

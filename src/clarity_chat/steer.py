@@ -270,7 +270,7 @@ def torch_wont_import(e: BaseException, then: str) -> str:
 
 
 STOPPED_DRAFTING = "Stopped while drafting: nothing was saved. The draft chat is in Chats."
-STOPPED_FIRST = "Stopped before drafting: nothing was made."
+STOPPED_FIRST = "Stopped before it started: nothing was made."
 
 
 def stopped_drafting() -> NoReturn:
@@ -387,6 +387,8 @@ class Checked:
 def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """`/steer NAME DRAFTER TARGET` and a description, or `/steer NAME TARGET`:
     the first checks, then draft, check, save, make, profile and open."""
+    if c.cancel_event is not None and c.cancel_event.is_set():  # kept while it waited
+        raise ConfigError(STOPPED_FIRST)
     first, _, rest = args.strip().partition("\n")  # names from the first line only
     words, description = first.split(), rest.strip()
     if not (len(words) == 3 and description) and not (len(words) == 2 and not description):
@@ -405,8 +407,6 @@ def click(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
     reply, draft = ok.reply, None
     if ok.drafter is not None:
-        if c.cancel_event is not None and c.cancel_event.is_set():  # kept while it waited
-            raise ConfigError(STOPPED_FIRST)
         reply = drafted(c, ok.drafter, description, emit)
     if reply is not None:
         chat = session.conversation

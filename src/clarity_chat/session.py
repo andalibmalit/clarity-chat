@@ -2556,6 +2556,8 @@ class Session:
         differs from the logged facts, and append a `replay` record to the same log.
         `found`: the call and server records, if the caller already read them. A cancelled
         replay compares and logs nothing."""
+        if cancel is not None and cancel.is_set():  # a Stop kept while it waited its turn
+            raise ConfigError(REPLAY_STOPPED)
         call, server = found or find_call(log_path, call_id)
         # Checked before anything starts: a log another program wrote can leave one out.
         missing = [field for field in REPLAY_NEEDS if field not in call]
@@ -2616,8 +2618,6 @@ class Session:
         steer = self.logged_steering(call, backend_name, weights)
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
-        if cancel is not None and cancel.is_set():  # a Stop kept while it waited its turn
-            raise ConfigError(REPLAY_STOPPED)
         # the call's own size and steering, as logged
         self._start((backend_name, device), model, weights, call["n_ctx"], steer)
         self.model, self.model_lock, self.weights = model, entry, weights
