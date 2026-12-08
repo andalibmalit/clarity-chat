@@ -369,3 +369,11 @@ def browser_type_launch_args(browser_type_launch_args, browser_name):
     mac_chrome = sys.platform == "darwin" and browser_name == "chromium"
     channel = {"channel": "chrome"} if mac_chrome else {}
     return {**browser_type_launch_args, **channel}
+
+
+@pytest.fixture(scope="session")
+def base_url():
+    """In place of pytest-playwright's, a session-scoped fixture written as an instance
+    method, which pytest 9 warns that pytest 10 removes. The browser tests open whole URLs,
+    so there's no base URL."""
+    return None

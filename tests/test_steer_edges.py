@@ -151,13 +151,12 @@ def test_a_transformers_that_won_t_import_refuses_the_start_and_keeps_the_chat(
         c.session.close()
 
 
-@pytest.mark.parametrize("command", ["vector make brief hf-chat", "profile hf-chat", "replay"])
+@pytest.mark.parametrize("command", ["vector make brief hf-chat", "profile hf-chat"])
 def test_an_unexpected_start_error_brings_the_chats_model_back(
     scratch, chat_tokenizer, monkeypatch, command
 ):
     """MPS running out of memory while the weights load is a RuntimeError, not a
-    BackendError: it's wrapped as one, and the chat's model starts again. A replay in a chat
-    on Transformers starts the chat's own model, so the chat stays, its model stopped."""
+    BackendError: it's wrapped as one, and the chat's model starts again."""
     from clarity_chat.backends import transformers_hf
 
     def fails(self, *args, **kwargs):
@@ -165,8 +164,7 @@ def test_an_unexpected_start_error_brings_the_chats_model_back(
 
     c, server = mixed(scratch, chat_tokenizer)
     try:
-        replay = command == "replay"
-        c.run("profile", "hf-chat" if replay else "chat", quiet)
+        c.run("profile", "chat", quiet)
         c.run("say", "Hi.", quiet)
         chat = c.session.conversation
         monkeypatch.setattr(transformers_hf.TransformersBackend, "start", fails)
@@ -175,14 +173,41 @@ def test_an_unexpected_start_error_brings_the_chats_model_back(
         assert isinstance(error, BackendError), repr(error)
         assert str(error) == f"tiny didn't start (RuntimeError: {OUT_OF_MEMORY})."
         assert c.session.conversation is chat
-        if replay:  # the start that failed was the chat's own: it isn't tried again
-            return
         assert c.session.backend is server and server.started == ["tiny", "tiny"]
         assert c.run("state", "", quiet)["model"] == "ready"
         assert c.run("say", "Why?", quiet)["call"]["output_text"] == "Hello again."
     finally:
         c.session.close()
     assert no_vector(scratch)
+
+
+def test_an_unexpected_start_error_in_a_replay_keeps_the_chat_and_isnt_tried_again(
+    scratch, chat_tokenizer, monkeypatch
+):
+    """A replay in a chat on Transformers starts the chat's own model. When that start fails
+    unexpectedly, the error is wrapped as for any start, and the chat stays. The start that
+    failed was the chat's own, so it isn't tried again."""
+    from clarity_chat.backends import transformers_hf
+
+    starts = []
+
+    def fails(self, *args, **kwargs):
+        starts.append(args)
+        raise RuntimeError(OUT_OF_MEMORY)
+
+    c, _ = mixed(scratch, chat_tokenizer)
+    try:
+        c.run("profile", "hf-chat", quiet)
+        c.run("say", "Hi.", quiet)
+        chat = c.session.conversation
+        monkeypatch.setattr(transformers_hf.TransformersBackend, "start", fails)
+        error = failed(c, "replay", "")
+        assert isinstance(error, BackendError), repr(error)
+        assert str(error) == f"tiny didn't start (RuntimeError: {OUT_OF_MEMORY})."
+        assert c.session.conversation is chat
+        assert len(starts) == 1
+    finally:
+        c.session.close()
 
 
 def test_an_unexpected_read_error_is_said_and_frees_the_model(scratch, chat_tokenizer, monkeypatch):

@@ -6,6 +6,8 @@ import re
 import sys
 import tomllib
 
+import pytest
+
 from tests.conftest import MODEL_TIERS, REPO
 
 
@@ -28,3 +30,11 @@ def test_an_offline_test_reads_no_metal_limit(monkeypatch):
     except ImportError as e:
         limit = repr(e)
     assert limit is None
+
+
+@pytest.mark.filterwarnings("error::pytest.PytestRemovedIn10Warning")
+def test_the_browser_tests_base_url_brings_no_pytest_10_warning(base_url):
+    """Playwright's page asks for `base_url`. pytest-playwright's own is a session-scoped
+    fixture written as an instance method, a form pytest 9 warns that pytest 10 removes, so
+    the suite has its own. The browser tests open whole URLs: there's no base URL."""
+    assert base_url is None
