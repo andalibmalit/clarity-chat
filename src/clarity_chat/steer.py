@@ -596,10 +596,11 @@ def gathered(c: Commands, maker: Profile, drafter: str | None, target: Profile) 
             profile, _, entry = session.profile_for(name)
             return session.weights_for(backend or profile.backend, entry)
         except ConfigError as e:
-            # The setup's fetch brings this model, unless a refusal replaces the setup.
-            fetched_by_setup = isinstance(e, NotFetched) and e.model == fetch and not refusal
+            # The setup's fetch brings this model.
+            fetched_by_setup = isinstance(e, NotFetched) and e.model == fetch
+            # The maker's refusal is said first, so it isn't added again here.
             if not fetched_by_setup and str(e) not in (*problems, refusal):
-                problems.append(str(e))  # the maker's refusal is said first
+                problems.append(str(e))
             return None
 
     # Before a fetch too, from the lock's sizes, so nobody downloads weights to be refused.

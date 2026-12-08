@@ -308,25 +308,32 @@ def test_everything_missing_is_refused_at_once_with_the_roots_commands(
     assert listing(steering) == before and server.calls == []
 
 
-def test_a_maker_whose_model_has_no_lock_entry_lists_its_fetch_in_the_setup(
-    steering, chat_tokenizer
+@pytest.mark.parametrize("gone", ["lock entry", "files"])
+def test_a_maker_whose_model_isnt_fetched_lists_its_fetch_in_the_setup_once(
+    steering, chat_tokenizer, gone
 ):
-    """A maker on a model never fetched here, such as one of your own: the click lists the
-    setup with that model's fetch line, as for a maker whose weights are gone. The target on
-    the same model isn't said again: the setup's fetch brings it."""
+    """A maker on a model never fetched here, such as one of your own, or whose GGUF and
+    official weights were both deleted: the click lists the setup with that model's fetch
+    line. The drafter and the target on the same model aren't said again: the setup's fetch
+    brings them."""
     c, server = chain(steering, chat_tokenizer, "Hello.")
     try:
         c.run("profile", "chat", quiet)
-        lock = steering / "local" / "models.lock"
-        written = json.loads(lock.read_text(encoding="utf-8"))
-        del written["models"]["tiny"]
-        lock.write_text(json.dumps(written), encoding="utf-8")
+        if gone == "lock entry":
+            lock = steering / "local" / "models.lock"
+            written = json.loads(lock.read_text(encoding="utf-8"))
+            del written["models"]["tiny"]
+            lock.write_text(json.dumps(written), encoding="utf-8")
+        else:
+            (steering / "models" / "tiny" / "tiny-bf16.gguf").unlink()
+            (steering / "models" / "tiny-hf" / "config.json").unlink()
         said = refused(c, "brief drafter chat\nPlain.")
     finally:
         c.session.close()
+    size = "" if gone == "lock entry" else " (0.0 GB to download)"  # the made-up weights
     assert said.splitlines() == [
-        "Before the first click, this needs a one-time setup. Quit Clarity, then run in a "
-        "terminal:",
+        f"Before the first click, this needs a one-time setup{size}. Quit Clarity, then run "
+        "in a terminal:",
         f"cd {shlex.quote(str(steering))}",
         "uv run --locked --no-dev clarity fetch tiny",
         "Start Clarity again.",
