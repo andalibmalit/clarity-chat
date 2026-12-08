@@ -391,9 +391,12 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     if not any(t.seed is not None and t.call_id in conversation.calls for t in replies):
         raise ConfigError("No reply to this message has a seed to start from.")
     values = [parse_setting(name, text, "/sweep") for text in texts]
-    for k, value in enumerate(values):
-        if value in values[:k]:
-            raise ConfigError(f"{name} {texts[k]} is given twice. Give each value once.")
+    seen: set[Any] = set()
+    for text, value in zip(texts, values, strict=True):
+        key = tuple(value) if isinstance(value, list) else value  # samplers: a list
+        if key in seen:
+            raise ConfigError(f"{name} {text} is given twice. Give each value once.")
+        seen.add(key)
     if not values:
         values = strengths(conversation) if name == "steering_scale" else []
         if not values:
@@ -474,9 +477,15 @@ def sweep_plan(session: Session, name: str, values: list[Any]) -> dict[str, Any]
     starts = 0
     if name == "steering_scale" and conversation.profile.backend == "llama.cpp":
         now = conversation.settings[name].value
-        path = [now, *(v["value"] for v in listed if v["seeds"]), now]
-        starts = sum(a != b for a, b in zip(path, path[1:], strict=False))
+        starts = model_starts(now, [v["value"] for v in listed if v["seeds"]])
     return {"name": name, "values": listed, "starts": starts}
+
+
+def model_starts(now: Any, values: list[Any]) -> int:
+    """The model starts on llama.cpp for a sweep from strength `now` through `values`, in
+    order: one for each new strength and one to come back."""
+    path = [now, *values, now]
+    return sum(a != b for a, b in zip(path, path[1:], strict=False))
 
 
 def strength_sweep(session: Session) -> dict[str, Any] | None:

@@ -170,7 +170,7 @@ def read_named(root: Path, name: str) -> tuple[Path, bytes]:
         raise ConfigError(NAME_RULE)
     path = Path(f"local/pairs/{name}.toml")
     try:
-        return path, read_local(root, "pairs", f"{name}.toml", limit=MAX_BYTES)
+        return path, read_local(root, "pairs", f"{name}.toml", limit=MAX_BYTES)[0]
     except NotPlain as e:
         raise ConfigError(e.sentence("read it")) from None
     except FileNotFoundError:

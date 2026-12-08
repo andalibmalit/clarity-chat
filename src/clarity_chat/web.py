@@ -70,6 +70,7 @@ from clarity_chat.commands import (
     earlier_reasoning_line,
     is_profile_name,
     joined,
+    model_starts,
     setting_text,
 )
 from clarity_chat.documents import (
@@ -1592,6 +1593,13 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
         )
         if answers_last(compared, state):
             seeding = {"waits": seed_waits(compared, columns, settings["settings"])}
+            now = settings["settings"]["steering_scale"]["value"]
+            starts = model_starts(now, [c["value"] for c in columns if c["value"] != now])
+            if backend == "llama.cpp" and starts:  # its /regen is at `now`, which starts nothing
+                seeding["starts"] = (
+                    "On llama.cpp, Add a seed starts the model again for each other strength "
+                    f"and once to come back: {starts} starts."
+                )
     keeping = None
     if any(c.get("save") for c in columns):
         chat = value_words(settings["settings"]["steering_scale"]["value"])

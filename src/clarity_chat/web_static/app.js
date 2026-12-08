@@ -2507,7 +2507,9 @@ async function redrawCompare(call) {
 }
 
 function compareWaits(sentence) {
-  // While Use or Add a seed runs, the other buttons wait; the seed line says what runs.
+  // While Use or Add a seed runs, the other buttons wait; the seed line says what runs. An
+  // open Save confirm closes: its Save would write the strength the command leaves.
+  if ($("keep-confirm")) $("keep-confirm").hidden = true;
   for (const button of $("compare").querySelectorAll("[data-action=use-strength], [data-action=add-seed], [data-action=save-strength]")) {
     button.setAttribute("aria-disabled", "true");
   }
@@ -2563,7 +2565,8 @@ async function keepSave() {
   }
   await refresh();
   await redrawCompare(compareFor);
-  compareNotice(null, `Saved to ${answer.result.path}.`);
+  const { path, after } = answer.result;
+  compareNotice(null, `Saved to ${path}: steering_scale = ${after.match(/=\s*([^\s#]+)/)[1]}.`);
   $("compare-back").focus();
 }
 

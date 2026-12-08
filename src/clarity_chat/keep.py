@@ -3,7 +3,8 @@ profile in local/profiles/.
 
 This is Clarity's one edit of a file it didn't write whole, so it changes the least it can:
 the number on one line, every other byte kept. Two checks come first. The file must be the
-profile this chat logged but for that line, so nothing changed since is overwritten. And the
+profile this chat logged but for that line, with the files it reads as they were, so nothing
+changed since is overwritten. And the
 line must be the setting: the text with another number there must load as the same profile
 with only steering_scale changed, which a line inside a multi-line string, an inline table
 or another table doesn't.
@@ -76,9 +77,13 @@ def find(root: Path, profile: Profile, defaults: dict[str, Any]) -> Found:
     )
     path = root / "local" / "profiles" / file
     logged = split_lines(profile.toml_text)
+    # Only the number changes, and a float's repr is at most 24 characters: a file longer
+    # than this has changed, and what was read of it is cut short.
+    limit = len(profile.toml_text.encode()) + 1024
     try:
-        data = read_local(root, "profiles", file, limit=len(profile.toml_text.encode()) + 1024)
-        mode = os.lstat(path).st_mode & 0o777
+        data, mode = read_local(root, "profiles", file, limit=limit)
+        if len(data) > limit:
+            raise changed
         text = data.decode("utf-8")
     except FileNotFoundError:
         raise ConfigError(f"{shown} is gone, so Clarity wrote nothing.") from None
@@ -115,6 +120,12 @@ def find(root: Path, profile: Profile, defaults: dict[str, Any]) -> Found:
         raise ConfigError(
             f"{shown} doesn't load now ({reason}), so Clarity wrote nothing."
         ) from None
+    try:  # the files it reads, such as `header = { file = "head.txt" }`, as they are now
+        now = load_profile(root, file, defaults, {"path": str(path), "toml": text, "files": None})
+    except ConfigError:
+        raise changed from None
+    if now.files != profile.files:
+        raise changed
     after = load(root, profile, defaults, edited(lines, index, probe))
     if differences(before, after, NOT_COMPARED) or after.raw_settings.get(NAME) != float(probe):
         raise no_line

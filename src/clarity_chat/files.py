@@ -41,8 +41,11 @@ def write_bytes_atomic(
     `mode`: as write_text_atomic's."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = temp_path(path)
-    # O_BINARY: Windows would otherwise write each \n as \r\n.
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+    # A new file, never what's at the name: a link left there isn't followed and a FIFO
+    # doesn't hold the open. O_BINARY: Windows would otherwise write each \n as \r\n.
+    tmp.unlink(missing_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(tmp, flags, 0o600 if private else 0o666 if mode is None else mode)
     try:
         with open(fd, "wb") as f:
@@ -108,9 +111,10 @@ def local_path(root: Path, *parts: str, folder: bool = False) -> Path:
     return root.joinpath(*names)
 
 
-def read_local(root: Path, *parts: str, limit: int) -> bytes:
+def read_local(root: Path, *parts: str, limit: int) -> tuple[bytes, int]:
     """A plain file under `local/`, by local_path's checks, opened without following a link
-    or blocking on a FIFO, and checked on its descriptor: at most `limit` + 1 bytes."""
+    or blocking on a FIFO, and checked on its descriptor: at most `limit` + 1 bytes, and
+    the permissions of the file read."""
     path = local_path(root, *parts)
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
     flags |= getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -121,10 +125,11 @@ def read_local(root: Path, *parts: str, limit: int) -> bytes:
             raise NotPlain("/".join(("local", *parts)), False) from None
         raise
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        mode = os.fstat(fd).st_mode
+        if not stat.S_ISREG(mode):
             raise NotPlain("/".join(("local", *parts)), False)
         with os.fdopen(fd, "rb", closefd=False) as f:
-            return f.read(limit + 1)
+            return f.read(limit + 1), mode & 0o777
     finally:
         os.close(fd)
 
