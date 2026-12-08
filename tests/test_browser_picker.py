@@ -12,7 +12,13 @@ import datetime
 import pytest
 
 from tests.conftest import TEXT_PROFILE
-from tests.test_browser import clarity, open_clarity, picker_read, settled  # noqa: F401  (the fixture)
+from tests.test_browser import (  # noqa: F401  (the fixture)
+    chat_on,
+    clarity,
+    open_clarity,
+    picker_read,
+    settled,
+)
 
 pytestmark = pytest.mark.browser
 
@@ -291,6 +297,55 @@ def test_the_picker_is_wide_on_a_desktop_and_wraps_in_a_narrow_window(clarity, p
     assert row["tags"] > row["name"]  # the tags wrap under the name
     if row["size"] is not None:
         assert row["size"] <= row["right"]
+
+
+TOP = "e => Math.round(e.getBoundingClientRect().top)"
+# Whether an element is inside the window, top and bottom, and where it is.
+INSIDE = (
+    "e => { const r = e.getBoundingClientRect();"
+    " return [r.top >= 0 && r.bottom <= innerHeight, Math.round(r.top), Math.round(r.bottom)]; }"
+)
+
+
+def test_a_window_made_shorter_with_the_picker_open_keeps_its_head_inside(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    """The picker opens up from the message box, so a window made shorter while it's open
+    moves the box up under it. The picker fits the room above the box again, so its back
+    button and filter box stay inside the window."""
+    for n in range(7):  # ten profiles on tiny, so its screen has a filter box
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    page.set_viewport_size({"width": 1280, "height": 773})
+    chat_on(page, redirect)
+    page.click("#picker-button")
+    picker_read(page)
+    page.click("[data-model=tiny]")
+    screen = f"#{tiny_screen(page)}"
+    tall = page.eval_on_selector("#picker-menu", "m => m.offsetHeight")
+    assert tall > 364, f"the picker is {tall} px tall, so the short window holds it anyway"
+    page.set_viewport_size({"width": 1280, "height": 364})
+    parts = (f"{screen} .pk-back", f"{screen}-filter")
+    until(page, lambda: all(page.eval_on_selector(p, INSIDE)[0] for p in parts))
+    seen = {p: page.eval_on_selector(p, INSIDE) for p in parts}  # [inside, top, bottom]
+    assert all(inside for inside, _, _ in seen.values()), seen
+
+
+def test_a_picker_opened_in_a_very_short_window_starts_inside_it(clarity, page, fetched_root):  # noqa: F811
+    """Too short a window for the list's 160 px: the picker is cut to the room above the
+    message box, and its screen scrolls, instead of running above the window."""
+    for n in range(7):  # ten profiles on tiny
+        (fetched_root / "profiles" / f"plain{n}.toml").write_text(TEXT_PROFILE, encoding="utf-8")
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    page.set_viewport_size({"width": 1280, "height": 257})
+    page.click("#picker-button")
+    picker_read(page)
+    assert page.eval_on_selector("#picker-menu", TOP) >= 0  # the models
+    page.click("[data-model=tiny]")
+    assert page.eval_on_selector("#picker-menu", TOP) >= 0  # tiny's ten profiles
 
 
 def test_the_keys_work_after_a_click_on_the_pickers_text(clarity, page):  # noqa: F811
