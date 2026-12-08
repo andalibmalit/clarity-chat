@@ -6,6 +6,7 @@ process; nothing listens on a port.
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import re
 import sys
@@ -914,6 +915,42 @@ def test_a_cancel_while_a_command_waits_behind_another_is_kept_for_it(fetched_ro
     assert worker.commands.waiting == []
     nothing = {"cancelled": False, "reason": "Nothing is running."}
     assert submit(worker, "cancel", "") == {"result": nothing}
+
+
+def test_a_kept_cancel_never_stops_a_later_command(fetched_root, tiny_tokenizer):
+    """A cancel is kept only for the command waiting when it came. A Stop with nothing
+    running or waiting keeps nothing, and one kept for a command refused before it ran goes
+    with it: the next message's reply comes out whole either way."""
+    session = Session(
+        fetched_root,
+        backend=FakeBackend([" One whole.", " Two whole."]),
+        tokenizer_loader=lambda r, v: tiny_tokenizer,
+    )
+    worker = web.Worker(session)
+    nothing = {"result": {"cancelled": False, "reason": "Nothing is running."}}
+    assert submit(worker, "cancel", "") == nothing
+    # Refused before it runs: no chat is open yet. The worker holds it in the queue.
+    gate, entered, future = threading.Event(), threading.Event(), concurrent.futures.Future()
+    worker.jobs.put((lambda: (entered.set(), gate.wait(5)), "", future, None))
+    assert entered.wait(10)
+    answers: list[dict] = []
+    refused = threading.Thread(target=lambda: answers.append(submit(worker, "say", "Hi")))
+    refused.start()
+    for _ in range(100):  # until it's queued
+        if worker.jobs.qsize():
+            break
+        threading.Event().wait(0.02)
+    try:
+        assert submit(worker, "cancel", "") == {"result": {"cancelled": True, "command": "say"}}
+    finally:
+        gate.set()
+    refused.join(10)
+    assert answers[0]["type"] == "ConfigError"
+    submit(worker, "profile", "text")
+    for said in ("Hello", "Again"):
+        call = submit(worker, "say", said)["result"]["call"]
+        assert call["stop_type"] != "cancelled", f"a kept cancel stopped the reply to {said}"
+    assert submit(worker, "cancel", "") == nothing
 
 
 FONT_SUFFIXES = {".woff2", ".woff", ".ttf", ".otf"}
