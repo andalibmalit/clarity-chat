@@ -40,11 +40,12 @@ def test_ordinary_steps_parse_as_verb_and_argument(tmp_path):
             "shot after-reply",
             "reload",
             "width 720",
+            "height 364",
         )
     )
     assert parsed[0] == ("click", "[data-profile=smol-chat]")
     assert ("fill", "#message :: Hello :: there") in parsed and ("reload", "") in parsed
-    assert len(parsed) == 10
+    assert parsed[-1] == ("height", "364") and len(parsed) == 11
 
 
 @pytest.mark.parametrize(
@@ -58,6 +59,8 @@ def test_ordinary_steps_parse_as_verb_and_argument(tmp_path):
         "shot ../../elsewhere",
         "sleep forever",
         "width wide",
+        "height tall",
+        "height",
         "reload now",
     ],
 )
@@ -87,6 +90,10 @@ class FakePage:
 
     def __init__(self):
         self.fills = []
+        self.viewport_size = {"width": 1280, "height": 900}
+
+    def set_viewport_size(self, size):
+        self.viewport_size = dict(size)
 
     def fill(self, selector, text):
         self.fills.append((selector, text))
@@ -392,3 +399,13 @@ def test_a_file_planted_during_a_run_refuses_the_next_step(tmp_path, monkeypatch
     with pytest.raises(qa.Refused):
         qa.run_step(page, "fill", "#m :: two", tmp_path, 2, root=root)
     assert page.fills == [("#m", "one")]
+
+
+def test_width_and_height_each_keep_the_other(tmp_path):
+    """A short window at a narrow width takes two steps, in either order."""
+    page = FakePage()
+    sizes = []
+    for verb, arg in (("height", "364"), ("width", "390"), ("height", "257")):
+        qa.run_step(page, verb, arg, tmp_path, 1)
+        sizes.append((page.viewport_size["width"], page.viewport_size["height"]))
+    assert sizes == [(1280, 364), (390, 364), (390, 257)]

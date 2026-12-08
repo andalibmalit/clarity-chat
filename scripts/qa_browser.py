@@ -32,7 +32,8 @@ never the redirect file Clarity writes, which the agent could overwrite first.
                             accessibility tree (roles, names, values, states) as
                             DIR/NN-NAME.aria.yml
     reload                  load the page again
-    width PIXELS            resize the window to that width
+    width PIXELS            resize the window to that width, keeping its height
+    height PIXELS           resize the window to that height, keeping its width
 
 Lines starting with `#` are skipped. Everything happens through the page, as a user's
 clicks and keys: no script runs in it, and the web interface takes no file paths. The
@@ -106,7 +107,7 @@ QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and what they
 CLARITY = "http://127.0.0.1:8765/"  # web.PORT
 VERBS = {
     *("click", "fill", "upload", "type", "press", "wait", "gone"),
-    *("sleep", "shot", "reload", "width"),
+    *("sleep", "shot", "reload", "width", "height"),
 }
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 KEY = re.compile(r"(Shift\+)?[A-Za-z0-9]+")
@@ -235,8 +236,8 @@ def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | No
         re.fullmatch(r"[0-9]+(\.[0-9]+)?", arg) and float(arg) <= SLEEP_MAX_S
     ):
         raise Refused(f"{where}: sleep takes a number of seconds, up to {SLEEP_MAX_S}")
-    if verb == "width" and not re.fullmatch(r"[0-9]+", arg):
-        raise Refused(f"{where}: width takes a whole number of pixels")
+    if verb in ("width", "height") and not re.fullmatch(r"[0-9]+", arg):
+        raise Refused(f"{where}: {verb} takes a whole number of pixels")
     if verb == "reload" and arg:
         raise Refused(f"{where}: reload takes nothing")
     return verb, arg
@@ -349,8 +350,12 @@ def run_step(page: Page, verb: str, arg: str, out: Path, n: int, root: Path | No
     elif verb == "reload":
         page.reload()
         page.wait_for_selector("body[data-page]", state="attached", timeout=WAIT_MS)
-    elif verb == "width":
-        page.set_viewport_size({"width": int(arg), "height": 900})
+    elif verb in ("width", "height"):
+        # Each keeps the other side, so a short, narrow window takes two steps in either order.
+        size = page.viewport_size or {"width": 1280, "height": 900}
+        width = int(arg) if verb == "width" else size["width"]
+        height = int(arg) if verb == "height" else size["height"]
+        page.set_viewport_size({"width": width, "height": height})
 
 
 def cut(line: str) -> str:
