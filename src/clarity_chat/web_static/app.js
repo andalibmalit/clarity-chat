@@ -146,7 +146,7 @@ async function view(name, params = {}) {
   const query = new URLSearchParams(params).toString();
   const response = await request(`/view/${name}${query ? `?${query}` : ""}`);
   if (!response.ok) throw new Error(await response.text());
-  return response.text();
+  return response.status === 204 ? null : response.text(); // null: a redraw that would wait
 }
 
 // The page's one Trusted Types policy: the CSP lets nothing else make HTML from a string.
@@ -1952,7 +1952,9 @@ async function showPanel(name, params, opener) {
   if (opener) panelOpening = asked;
   let html;
   try {
-    html = await view(name, params);
+    // A redraw while a command runs is answered at once or not at all (null): a read queued
+    // then waits until the command ends. The panel stays as drawn; the next event redraws it.
+    html = await view(name, opener ? params : { ...params, redraw: "1" });
   } catch (error) {
     if (asked !== panelAsked) return;
     if (!opener) {
@@ -1968,7 +1970,7 @@ async function showPanel(name, params, opener) {
   } finally {
     if (panelOpening === asked) panelOpening = 0;
   }
-  if (asked !== panelAsked || (!opener && (!panelOf || panelOf.name !== name))) return;
+  if (html === null || asked !== panelAsked || (!opener && (!panelOf || panelOf.name !== name))) return;
   // Read what's focused and open when the new panel lands, not when it was asked for.
   const focused = document.activeElement && $("panel").contains(document.activeElement)
     ? document.activeElement.id

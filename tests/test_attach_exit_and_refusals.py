@@ -190,6 +190,7 @@ def test_settings_wait_with_a_reason_during_a_file_read(make):
     client, _, _ = make()
     held = HeldWorker(client, {"command": "attach", "args": "u-1 check"})
     page = asyncio.run(web._settings(cast(web.Worker, held), {}))
+    assert page is not None
     assert 'aria-disabled="true"' in page
     assert "Changes wait until the file is read." in text_of(page)
 
@@ -197,9 +198,9 @@ def test_settings_wait_with_a_reason_during_a_file_read(make):
 def test_settings_during_a_reply_still_say_the_reply(make):
     client, _, _ = make()
     held = HeldWorker(client, {"command": "say", "args": "Hi"})
-    assert "Changes wait until this reply is done." in text_of(
-        asyncio.run(web._settings(cast(web.Worker, held), {}))
-    )
+    page = asyncio.run(web._settings(cast(web.Worker, held), {}))
+    assert page is not None
+    assert "Changes wait until this reply is done." in text_of(page)
 
 
 # --- reference.md

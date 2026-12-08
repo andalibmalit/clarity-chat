@@ -601,8 +601,11 @@ def make_app(
                 params.update(pairs_params(request.query_params))
             if request.path_params["name"] == "picker":
                 params["library"] = request.query_params.get("library")
+            if request.path_params["name"] in {"settings", "details"}:
+                params["redraw"] = request.query_params.get("redraw")
             try:
-                return HTMLResponse(await renderer(worker, params))
+                html = await renderer(worker, params)
+                return Response(status_code=204) if html is None else HTMLResponse(html)
             except (KeyError, TypeError, AttributeError, ValueError) as e:  # as a read refuses
                 raise Refused(503, unreadable(e)) from e
         except Refused as e:
@@ -1325,9 +1328,9 @@ async def _picker(worker: Worker, params: dict[str, str | None]) -> str:
     # drawn mid-chain (a reload) would wait for the whole chain. The view covers the
     # row meanwhile, so it's drawn without Settings until the chain ends.
     # While a command runs, these reads are made only if they run at once: a reply's command
-    # can start a model after /state was read (a sweep's next strength), and the row would
-    # then wait for the whole start, holding one of the browser's connections to the server.
-    # Left out, they're drawn on the redraw the start's end brings.
+    # can start a model after /state was read (a sweep's next strength), and a read queued
+    # then waits until the command ends (in a sweep, the rest of the sweep). Left out, they're
+    # drawn on the redraw the start's end brings.
     read: Read = result_of if running is None else result_now
     if in_chat and running != "steer" and (settings := await read(worker, "settings")):
         changed = len(changed_names(settings))
@@ -2007,11 +2010,21 @@ def settings_panel(
     }
 
 
-async def _settings(worker: Worker, params: dict[str, str | None]) -> str:
+def redraw_read(params: dict[str, str | None], state: dict[str, Any]) -> Read:
+    """How a panel reads after /state. A redraw while a command runs reads only what answers
+    at once: a sweep can start a model after /state was read, and a read queued then waits
+    until the sweep ends. A panel you open waits for it."""
+    return result_now if params.get("redraw") == "1" and changing(state) else result_of
+
+
+async def _settings(worker: Worker, params: dict[str, str | None]) -> str | None:
     """The Settings panel. /settings answers during a reply or a file's read; its controls
-    then wait, and say until when."""
+    then wait, and say until when. None (204) for a redraw that would wait: the page keeps
+    the panel as drawn, and the command's next event redraws it."""
     state = await result_of(worker, "state")
-    settings = await result_of(worker, "settings")
+    settings = await redraw_read(params, state)(worker, "settings")
+    if settings is None:
+        return None
     waits = panel_waits((state["running"] or {}).get("command"))
     panel = settings_panel(settings, waits, state["running"])
     return templates.get_template("settings.html").render(**panel)
@@ -2244,17 +2257,21 @@ async def read_or_refusal(worker: Worker, name: str, args: str) -> dict[str, Any
     return answer
 
 
-async def _details(worker: Worker, params: dict[str, str | None]) -> str:
+async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
     """Details for one call: what the model got, the summary, Replay, the settings as logged
     and the whole record. /state comes first, so the queued reads after it (/compare,
     /probs) are asked only when nothing changes the chat; /prompt and /settings answer
-    during a reply (a replay included)."""
+    during a reply (a replay included). None (204) for a redraw that would wait, as in
+    Settings."""
     if not params["call"]:
         raise Refused(400, "Name a call.")
     state = await result_of(worker, "state")
-    read = await result_of(worker, "prompt", params["call"])
+    ask = redraw_read(params, state)
+    read = await ask(worker, "prompt", params["call"])
+    settings = None if read is None else await ask(worker, "settings")
+    if read is None or settings is None:
+        return None
     call, replays = read["call"], read["replays"]
-    settings = await result_of(worker, "settings")
     turns = state["turns"]
     head = turns[-1]["call_id"] if turns and turns[-1]["role"] == "assistant" else None
     running = changing(state)

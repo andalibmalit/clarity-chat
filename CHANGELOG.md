@@ -33,7 +33,7 @@ Two headings are Clarity's own, used when they apply:
 - An open Replies pop-out kept the list it opened with when the chat changed under it, as a mark made in another tab does. It is now drawn again, and a count typed in More replies stays.
 - A profile file, or a `{ file = … }` text it reads, that isn't UTF-8 or can't be read is refused with a sentence. It stopped with an error instead, which in the web interface ended the session.
 - A Stop pressed before its command's turn had come (Send, Regenerate, Edit, Try strengths, Add a seed, Replay, Make or Steer) was dropped, and the command ran whole. It's now kept, and the command starts stopped. A replay or a one-click steer stopped that way stops before any check or model.
-- During a sweep on llama.cpp (Try strengths or Add a seed), a redraw could wait for a whole model start: the row under the message box read Settings' count once the start had begun. Several such redraws used up the browser's connections to Clarity, and the page stopped updating until the sweep ended. While a command runs, the row now leaves the count and the context figure out when they would wait.
+- During a sweep on llama.cpp, a redraw could wait until the sweep ended: the row under the message box, and Settings or Details open beside Compare, read their data after a model start had begun. While a command runs, the row now leaves out Settings and the context figure when their reads would wait, and an open panel stays as drawn until the next redraw.
 
 ## [0.5.1] - 2026-12-07
 
