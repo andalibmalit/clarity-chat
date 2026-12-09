@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- In the web interface, Save's confirm in Compare, and a line at Compare's top, now show whole when Compare is scrolled sideways beside Settings. Before, they could open with their first words cut off, at window widths from about 1,100 to 1,260 px.
+
 ## [0.5.2] - 2026-12-09
 
 Live tests on an M2 Max (macOS), 2026-12-09, every tier at commit `607b5d74`, whose source is the release commit's (built in the sprint to 1.0, so these were run by the build, not yet by the maintainer): `-m live` 47 passed, `-m gemma` 4 passed, `-m gptoss` 7 passed, `-m embed` 12 passed (bge-m3 on Metal), `-m gate` 1 passed (the first model's gate), `-m setup` 2 passed (setup fetching llama.cpp at an earlier pin, moving it to the pin and building `llama-server` in a new folder; and a clone of the release before the newest public one moving to the newest), `-m browser` 392 passed (the web interface in Chrome, at `7c741900`; CI also runs it in Firefox and WebKit), `-m hf` 43 passed, `-m olmo` 20 passed, `-m llama` 7 passed and `-m qwen` 9 passed. The llama.cpp pin and every model are unchanged. An update was also rehearsed by hand: a fresh install of this release, and an install of v0.4.8 moved to it with the pasted command, each with a first chat.
