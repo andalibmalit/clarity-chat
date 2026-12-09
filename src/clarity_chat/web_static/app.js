@@ -2151,6 +2151,7 @@ async function setting(args, row = null, box = null) {
   // row each time the panel is drawn, until the next change.
   clarity.noEmbedder = (answer.result?.warnings || []).some((w) => w.state === "no_embedder");
   await refresh();
+  if (!$("compare").hidden) await redrawCompare(compareFor); // its heads name the chat's strength
 }
 
 // Branches: the top bar's count of branch ends, shown from the second one, and the
@@ -3384,6 +3385,7 @@ const THREAD = {
     }
     if ($("keep-confirm")) $("keep-confirm").hidden = true; // its Save would write the profile's own strength
     await refresh();
+    if (!$("compare").hidden) await redrawCompare(compareFor);
   },
   "replies-close": () => closeReplies(true),
   again() {
