@@ -2517,7 +2517,7 @@ async function saveStrength() {
   $("keep-before").textContent = kept.before;
   $("keep-after").textContent = kept.after;
   $("keep-confirm").hidden = false;
-  $("compare").scrollTo(0, 0); // the confirm is at Compare's top left; focus shows only Cancel
+  $("compare").scrollTo(0, 0); // the confirm is at Compare's top left; Cancel's focus can cut it
   $("keep-cancel").focus();
 }
 
