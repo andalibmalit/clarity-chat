@@ -69,7 +69,7 @@ def test_a_run_refuses_a_control_token_part_before_any_call(root, chat_tokenizer
     try:
         run_batch(session, "r", root / "runs" / "r", root / "openings.txt", ["chat"], 1, print)
         refused = None
-    except Exception as e:  # noqa: BLE001 - the test looks at what stopped it
+    except Exception as e:  # the test looks at what stopped it
         refused = e
     assert backend.calls == []  # refused before any model call
     assert isinstance(refused, SearchRefused), refused

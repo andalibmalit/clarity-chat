@@ -42,12 +42,12 @@ import pytest
 # The repo root, so `tests` imports when this runs as a script from scripts/.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clarity_chat import session as session_module  # noqa: E402
-from clarity_chat.backends import llama_cpp  # noqa: E402
-from clarity_chat.backends.llama_cpp import LlamaCppBackend  # noqa: E402
-from clarity_chat.commands import Commands  # noqa: E402
-from clarity_chat.profiles import load_server_config  # noqa: E402
-from tests.conftest import (  # noqa: E402
+from clarity_chat import session as session_module
+from clarity_chat.backends import llama_cpp
+from clarity_chat.backends.llama_cpp import LlamaCppBackend
+from clarity_chat.commands import Commands
+from clarity_chat.profiles import load_server_config
+from tests.conftest import (
     CHAT_PROFILE,
     MODELS,
     REPO,
@@ -55,9 +55,9 @@ from tests.conftest import (  # noqa: E402
     build_tokenizer,
     fake_fetch,
 )
-from tests.fake_llama import fake_llama, startup  # noqa: E402
-from tests.test_steering import sha  # noqa: E402
-from tests.test_steering_llama_cpp import model_like  # noqa: E402
+from tests.fake_llama import fake_llama, startup
+from tests.test_steering import sha
+from tests.test_steering_llama_cpp import model_like
 
 # The made-up machine and client of every golden log.
 MACHINE = {

@@ -13,7 +13,7 @@ from clarity_chat.documents import library_add, reading
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend, FakeEmbedder
 from tests.test_browser import open_clarity, pick, served, settled
-from tests.test_browser_attach import choose  # noqa: F401
+from tests.test_browser_attach import choose
 from tests.test_meaning import ASKED, GLOSSARY, MEANING, profile
 
 pytestmark = pytest.mark.browser

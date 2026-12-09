@@ -347,7 +347,7 @@ class Chat(Machine):
         def meanwhile() -> None:
             try:
                 answers.append(self.c.run(name, "", quiet))
-            except Exception as e:  # noqa: BLE001 - checked below, on its own assertion
+            except Exception as e:  # checked below, on its own assertion
                 answers.append(e)
 
         self.backend.on_call = meanwhile

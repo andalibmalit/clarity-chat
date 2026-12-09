@@ -64,7 +64,7 @@ def test_reading_turns_from_another_thread_during_calls_is_safe(commands):
         while not done.is_set():
             try:
                 state(c)
-            except BaseException as e:  # noqa: BLE001 - any error here is the finding
+            except BaseException as e:  # any error here is the finding
                 errors.append(e)
                 return
 
@@ -430,7 +430,7 @@ def test_state_and_settings_from_another_thread_across_the_commands(commands):
                 except ConfigError as e:
                     if "still running" not in str(e):
                         errors.append(e)
-                except BaseException as e:  # noqa: BLE001 - any error here is the finding
+                except BaseException as e:  # any error here is the finding
                     errors.append(e)
 
     thread = threading.Thread(target=reader)

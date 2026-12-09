@@ -804,7 +804,7 @@ def test_starting_again_right_after_quitting_isnt_refused(fetched_root, tiny_tok
                 write=lambda text: None,
                 read_lines=False,
             )
-        except BaseException as e:  # noqa: BLE001 - the refusal is the finding
+        except BaseException as e:  # the refusal is the finding
             errors.append(e)
 
     second = threading.Thread(target=again, daemon=True)

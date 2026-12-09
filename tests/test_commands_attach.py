@@ -262,7 +262,7 @@ def test_attach_queues_behind_a_command_and_cancel_stops_its_reading(chat, notes
     def attach():
         try:
             run(c, "attach", str(notes))
-        except BaseException as e:  # noqa: BLE001 - the test reads it
+        except BaseException as e:  # the test reads it
             errors.append(e)
 
     thread = threading.Thread(target=attach)

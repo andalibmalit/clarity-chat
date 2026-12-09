@@ -268,7 +268,7 @@ def test_a_null_from_the_server_fails_its_check_and_keeps_the_reply(llama, key, 
     try:
         record = session.say("Hello there").record
         flags, text = record["flags"], record["output_text"]
-    except Exception as e:  # noqa: BLE001 - shown in the assertion: the reply was lost
+    except Exception as e:  # shown in the assertion: the reply was lost
         flags, text = [f"raised {type(e).__name__}: {e}"], None
     assert f"check_failed:{check}" in flags
     assert text == " ok"

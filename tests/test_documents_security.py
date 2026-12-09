@@ -51,7 +51,7 @@ def finishes(act, seconds: float = 10.0) -> tuple[bool, object]:
     def run():
         try:
             out.append(act())
-        except Exception as e:  # noqa: BLE001 - the test looks at what it raised
+        except Exception as e:  # the test looks at what it raised
             out.append(e)
 
     thread = threading.Thread(target=run, daemon=True)
@@ -65,7 +65,7 @@ def outcome(act) -> object:
     on its assertion rather than on the error the bug raises."""
     try:
         return act()
-    except Exception as e:  # noqa: BLE001 - the test compares it
+    except Exception as e:  # the test compares it
         return f"{type(e).__name__}: {e}"
 
 

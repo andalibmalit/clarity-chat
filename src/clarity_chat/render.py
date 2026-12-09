@@ -298,7 +298,7 @@ def earlier_reasoning(template: Tokenizer, profile: Profile) -> str | dict[str, 
     clock = TemplateClock(replace(profile, date="2000-01-01"))  # an undated profile renders
     try:
         text = render_template(template, profile, messages, True, clock)
-    except Exception as e:  # raise_exception() in the template, Jinja errors
+    except Exception as e:  # noqa: BLE001 - raise_exception() in the template, Jinja errors
         return {"unknown": f"{type(e).__name__}: {e}"}
     return "kept" if mark in text else "dropped"
 
@@ -512,7 +512,7 @@ def message_spans(
             else:
                 merged.append((info, text))
         return _token_ranges(tokenizer, merged, prompt)
-    except Exception as e:  # a template that fails on placeholders, an odd tokenizer
+    except Exception as e:  # noqa: BLE001 - a template failing on placeholders, an odd tokenizer
         if str(e) == undated(profile.name):  # its advice can't help a call already logged
             return {"unavailable": UNDATED_CALL}
         return {"unavailable": f"{type(e).__name__}: {e}"}

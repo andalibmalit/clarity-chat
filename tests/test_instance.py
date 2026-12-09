@@ -54,13 +54,13 @@ class FakeOrphan:
         answer = json.dumps({"model_path": model_path}).encode()
 
         class Props(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802 (http.server's name)
+            def do_GET(self):  # http.server's name
                 ok = self.headers.get("Authorization") == f"Bearer {key}"
                 self.send_response(200 if ok else 401)
                 self.end_headers()
                 self.wfile.write(answer if ok else b"{}")
 
-            def log_message(self, format, *args):  # noqa: A002 (the base class's name)
+            def log_message(self, format, *args):  # format: the base class's name
                 pass
 
         self.http = http.server.HTTPServer(("127.0.0.1", 0), Props)

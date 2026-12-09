@@ -258,7 +258,7 @@ def test_a_control_token_in_a_reply_with_no_format_is_said(fetched_root, tmp_pat
         (
             [{"kind": "answer", "tokens": [0, 1], "text": " "}],
             ["empty reply (nothing, or only blank space)"],
-        ),  # noqa: E501
+        ),
         ([], ["empty reply (nothing, or only blank space)"]),
     ],
 )

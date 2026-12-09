@@ -296,7 +296,7 @@ def test_cancel_during_the_upload_stops_it_and_says_so(clarity, page):
     until(page, lambda: any("/upload?" in url for url in failed), what="the upload aborted")
     try:
         held[0].continue_()
-    except Exception:  # the page aborted it: nothing to continue
+    except Exception:  # noqa: S110 - the page aborted it: nothing to continue
         pass
     page.wait_for_timeout(500)  # nothing to wait for: a read that went on shows now, if ever
     assert page.query_selector("#attach-sheet [role=radiogroup]") is None

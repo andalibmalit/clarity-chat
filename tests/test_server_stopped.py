@@ -302,7 +302,7 @@ def test_a_model_file_gone_at_start_says_so_plainly(root):
     caught: Exception | None = None
     try:
         backend.start(load_models(root)["tiny"], missing, 512)
-    except Exception as e:  # noqa: BLE001 - which error is the point
+    except Exception as e:  # which error is the point
         caught = e
     assert isinstance(caught, ConfigError), repr(caught)
     # The lead's adjustment (a): it points to the fix, fetching the file again, through the

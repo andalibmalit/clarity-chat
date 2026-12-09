@@ -1309,7 +1309,7 @@ def test_a_command_that_can_t_start_names_the_environment_as_safe_to_delete(
         converting(tmp_path, monkeypatch)
     try:
         converting(tmp_path, monkeypatch, seen=cannot_start)
-    except Exception as error:  # noqa: BLE001 - the red is the type, asserted below
+    except Exception as error:  # the red is the type, asserted below
         caught = error
     else:
         pytest.fail("no error")

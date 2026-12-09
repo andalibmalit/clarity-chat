@@ -148,7 +148,7 @@ class JsonChat:
                 self.failed = True
                 return False
             return True
-        except Exception as e:  # a bug or a full disk: tell the client, then quit
+        except Exception as e:  # noqa: BLE001 - a bug or a full disk: tell the client, then quit
             traceback.print_exc()
             self.emit({"event": "error", **tag, "type": type(e).__name__, "message": str(e)})
             self.failed = True

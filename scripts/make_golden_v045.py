@@ -38,12 +38,12 @@ import transformers
 # The repo root, so `tests` imports when this runs as a script from scripts/.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clarity_chat import session as session_module  # noqa: E402
-from clarity_chat.commands import Commands  # noqa: E402
-from clarity_chat.maker import make  # noqa: E402
-from clarity_chat.models import read_lock, write_lock_entry  # noqa: E402
-from tests.conftest import MODELS, REPO, TOY_TEMPLATE, build_tokenizer, fake_fetch  # noqa: E402
-from tests.fakes import FakeBackend  # noqa: E402
+from clarity_chat import session as session_module
+from clarity_chat.commands import Commands
+from clarity_chat.maker import make
+from clarity_chat.models import read_lock, write_lock_entry
+from tests.conftest import MODELS, REPO, TOY_TEMPLATE, build_tokenizer, fake_fetch
+from tests.fakes import FakeBackend
 
 # The made-up machine and client of every golden log.
 MACHINE = {

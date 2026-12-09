@@ -38,7 +38,7 @@ def test_the_page_s_start_says_only_the_profile_s_key(root, make):  # noqa: F811
     assert missing == f"Profile chat searches glossary, which isn't in your documents. {KEY}"
 
 
-def test_clarity_chat_s_start_names_the_command_line_s_way(  # noqa: F811
+def test_clarity_chat_s_start_names_the_command_line_s_way(
     root,  # noqa: F811
     chat_tokenizer,
     monkeypatch,

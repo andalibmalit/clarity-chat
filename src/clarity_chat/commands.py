@@ -818,7 +818,7 @@ def extracted(
         return documents.extract(data, name, cancel, on_read)
     except ConfigError:
         raise
-    except Exception as e:  # noqa: BLE001 - a bug or a file nobody foresaw: say which
+    except Exception as e:  # a bug or a file nobody foresaw: say which
         raise DocumentRefused(f"Clarity couldn't read {name} ({type(e).__name__}: {e}).") from e
 
 

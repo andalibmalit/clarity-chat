@@ -49,7 +49,7 @@ def answer(act) -> str:
         return "no refusal"
     except DocumentRefused as e:
         return str(e)
-    except Exception as e:  # noqa: BLE001 - the bug's own exception, as the answer
+    except Exception as e:  # the bug's own exception, as the answer
         return f"{type(e).__name__}"
 
 

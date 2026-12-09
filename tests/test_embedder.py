@@ -132,7 +132,7 @@ def fake(monkeypatch) -> Fake:
             **seen.props,
         }
 
-    def post(url, headers, json, **kwargs):  # noqa: A002 (httpx's own name)
+    def post(url, headers, json, **kwargs):  # json: httpx's own name
         seen.requests.append({"url": url, "headers": headers, "json": json})
         if seen.procs[-1].poll() is not None:
             raise httpx.ConnectError("[Errno 61] Connection refused")

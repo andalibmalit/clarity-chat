@@ -58,7 +58,7 @@ def parsed(text: str):
         return maker.parse_pairs(text, SHOWN)
     except ConfigError as e:
         return str(e)
-    except Exception as e:  # noqa: BLE001 (bytes only: the text isn't read)
+    except Exception as e:  # bytes only: the text isn't read
         pytest.fail(f"parse_pairs doesn't take text: {e!r}")
 
 

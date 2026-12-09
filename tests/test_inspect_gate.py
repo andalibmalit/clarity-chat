@@ -25,7 +25,7 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from tests import inspect_gate_logs as gate  # noqa: E402
+from tests import inspect_gate_logs as gate
 
 REPO = Path(__file__).resolve().parent.parent
 

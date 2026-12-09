@@ -483,7 +483,7 @@ def test_a_hand_broken_gguf_in_the_lock_gives_no_size(tmp_path, gguf):
     write_local_lock(root, {"qwen3-8b": broken, "wren-7b-chat": wren})
     try:
         rows = {row["name"]: row for row in list_profiles(root)}
-    except Exception as e:  # noqa: BLE001 - the red names what escaped
+    except Exception as e:  # the red names what escaped
         raise AssertionError(f"/profiles stopped on {type(e).__name__}: {e}") from e
     assert rows["qwen3-8b-llamacpp"]["size_bytes"] == gguf_size("qwen3-8b")  # the shipped lock's
     assert rows["wren-chat"]["size_bytes"] is None
@@ -533,7 +533,7 @@ def refused(root: Path) -> str:
     """profiles_result's error, which must be a ConfigError: any other ends a page session."""
     try:
         profiles_result(root)
-    except Exception as e:  # noqa: BLE001 - which error it is is the point
+    except Exception as e:  # which error it is is the point
         error = e
     else:
         pytest.fail("not refused")

@@ -59,7 +59,7 @@ def test_the_chat_s_empty_library_names_the_chat_s_add(root, chat_tokenizer):  #
     assert "No documents yet. `/documents add PATH` adds one." in "".join(output)
 
 
-def test_a_chat_start_with_a_profile_s_missing_document_names_the_chat_s_add(  # noqa: F811
+def test_a_chat_start_with_a_profile_s_missing_document_names_the_chat_s_add(
     root,  # noqa: F811
     chat_tokenizer,
 ):
@@ -70,7 +70,7 @@ def test_a_chat_start_with_a_profile_s_missing_document_names_the_chat_s_add(  #
     assert "`/documents add PATH glossary`" in said and "clarity document" not in said, said
 
 
-def test_document_try_with_a_profile_s_missing_document_names_the_cli_s_add(  # noqa: F811
+def test_document_try_with_a_profile_s_missing_document_names_the_cli_s_add(
     root,  # noqa: F811
     chat_tokenizer,
 ):

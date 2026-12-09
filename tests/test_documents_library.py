@@ -359,7 +359,7 @@ def test_a_linked_document_folder_is_refused_and_nothing_outside_changes(root, t
             answers.append("no refusal")
         except DocumentRefused as e:
             answers.append(str(e))
-        except Exception as e:  # noqa: BLE001 - what the bug raised, as the test's answer
+        except Exception as e:  # what the bug raised, as the test's answer
             answers.append(type(e).__name__)
     assert sorted((p.name, p.read_bytes()) for p in elsewhere.iterdir()) == before
     assert [a.startswith(says) for a in answers] == [True] * 2, answers

@@ -386,7 +386,7 @@ def sample(
                 mine = own(call, before, opening["role"]) if opening else slice(0)
             except Unavailable as e:
                 own_failed = {"unavailable": str(e)}
-            except Exception as e:  # a tokenizer not in the cache: no box, and why
+            except Exception as e:  # noqa: BLE001 - a tokenizer not in the cache: no box, and why
                 own_failed = {"unavailable": f"{type(e).__name__}: {e}"}
             else:
                 if before[mine]:

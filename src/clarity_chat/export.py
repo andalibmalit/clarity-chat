@@ -344,7 +344,7 @@ def derive_spans(
             template,
             [added_ranges(t["text"], t) for t in turns],
         )
-    except Exception as e:  # a tokenizer not in the cache, a record Clarity didn't write
+    except Exception as e:  # noqa: BLE001 - a missing tokenizer, a record Clarity didn't write
         return {"unavailable": f"{type(e).__name__}: {e}"}
 
 

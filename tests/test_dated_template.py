@@ -71,7 +71,7 @@ def clock(monkeypatch) -> list[str]:
 
     class Clock(datetime):
         @classmethod
-        def now(cls, tz=None):  # noqa: ANN206
+        def now(cls, tz=None):
             reads.append("now")
             return cls(2031, 5, 17, 9, 30)
 
@@ -439,7 +439,7 @@ def test_the_terminal_says_so_and_goes_on(broken):
     loop.start()
     try:
         handled = loop.handle("/profile broken")
-    except Exception as e:  # noqa: BLE001 (the failure is the escape itself)
+    except Exception as e:  # the failure is the escape itself
         pytest.fail(f"/profile raised {e!r}")
     assert handled and FAILED in "".join(output)
     assert loop.handle("still here") and broken.conversation is not None

@@ -243,7 +243,7 @@ def sides(page, row: int) -> list[dict]:
     )
 
 
-def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
+def test_choose_a_profile_and_read_each_pair(hf_clarity, page):
     _, redirect = hf_clarity
     page.set_viewport_size({"width": 1440, "height": 900})
     open_brief(page, redirect)
@@ -274,7 +274,7 @@ def test_choose_a_profile_and_read_each_pair(hf_clarity, page):  # noqa: F811
     assert wide == []
 
 
-def test_a_chosen_profile_pressed_again_is_unchosen(hf_clarity, page):  # noqa: F811
+def test_a_chosen_profile_pressed_again_is_unchosen(hf_clarity, page):
     """The profile chips are toggles (aria-pressed): pressing the chosen one again chooses
     none, so What the model reads shows no pairs, and the focus stays on the chip."""
     _, redirect = hf_clarity
@@ -288,7 +288,7 @@ def test_a_chosen_profile_pressed_again_is_unchosen(hf_clarity, page):  # noqa: 
     assert page.evaluate("document.activeElement.dataset.reads") == "hf-chat"
 
 
-def test_the_pairs_at_1440_wide_dont_scroll_in_a_box_of_their_own(hf_clarity, page):  # noqa: F811
+def test_the_pairs_at_1440_wide_dont_scroll_in_a_box_of_their_own(hf_clarity, page):
     _, redirect = hf_clarity
     page.set_viewport_size({"width": 1440, "height": 900})
     open_brief(page, redirect)
@@ -302,7 +302,7 @@ def test_the_pairs_at_1440_wide_dont_scroll_in_a_box_of_their_own(hf_clarity, pa
     assert inner <= shown, f"the pairs scroll inside a box: {inner} px tall, {shown} px shown"
 
 
-def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_clarity, page):  # noqa: F811
+def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_clarity, page):
     _, redirect = hf_clarity
     open_brief(page, redirect)
     choose(page, "hf-chat")
@@ -323,7 +323,7 @@ def test_an_edit_says_the_prompts_show_the_saved_file_and_save_changes_them(hf_c
     assert page.get_attribute(chip, "aria-pressed") == "true"  # still chosen
 
 
-def test_save_under_a_new_name_writes_that_file_and_the_reads_wait_for_it(hf_clarity, page, root):  # noqa: F811
+def test_save_under_a_new_name_writes_that_file_and_the_reads_wait_for_it(hf_clarity, page, root):
     """What the model reads shows the saved file, under its saved name, until Save; Save
     writes the box's name and lists it."""
     _, redirect = hf_clarity
@@ -404,7 +404,7 @@ ENDED = "Your chat “Name a fruit.” was ended to load tiny. It's in Chats."
 
 def test_make_with_a_chat_open_ends_it_and_draws_the_readout(
     make_clarity, page, browser_name, monkeypatch
-):  # noqa: E501
+):
     redirect, root, _ = make_clarity
     stub = StubMake(root)
     monkeypatch.setattr(maker, "make_vector", stub)
@@ -507,7 +507,7 @@ def click_waiting(page, selector: str) -> None:
     page.click(selector, force=True)
 
 
-def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity, page, monkeypatch):  # noqa: E501
+def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity, page, monkeypatch):
     redirect, root, backend = make_clarity
     stub = StubMake(root)
     monkeypatch.setattr(maker, "make_vector", stub)
@@ -643,7 +643,7 @@ def step_states(page) -> list[str]:
     return page.eval_on_selector_all("#steer-steps li", "a => a.map(e => e.dataset.state)")
 
 
-def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page):  # noqa: F811
+def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page):
     redirect, root, _, stub = steer_clarity
     click = stub(hold="make")
     chatted(page, redirect)
@@ -678,7 +678,7 @@ def test_one_click_runs_its_steps_and_opens_the_steered_chat(steer_clarity, page
     assert page.is_visible("#drawer .crow:has-text('Name a fruit.')")  # the ended chats
 
 
-def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
+def test_name_fills_with_a_name_not_taken(steer_clarity, page):
     redirect, _, _, _ = steer_clarity  # make_clarity saved brief
     open_clarity(page, redirect)
     steer(page)
@@ -687,7 +687,7 @@ def test_name_fills_with_a_name_not_taken(steer_clarity, page):  # noqa: F811
     assert page.text_content("#steer-as") == "Steers chat as brief-2."
 
 
-def test_the_choices_stay_when_a_file_is_opened(steer_clarity, page):  # noqa: F811
+def test_the_choices_stay_when_a_file_is_opened(steer_clarity, page):
     redirect, _, _, _ = steer_clarity
     open_clarity(page, redirect)
     steer(page)
@@ -702,7 +702,7 @@ def test_the_choices_stay_when_a_file_is_opened(steer_clarity, page):  # noqa: F
     assert page.input_value("#steer-text") == DESCRIBED
 
 
-def test_the_draft_streams_into_its_box(steer_clarity, page):  # noqa: F811
+def test_the_draft_streams_into_its_box(steer_clarity, page):
     redirect, _, backend, stub = steer_clarity
     click = stub(hold="check")
     # Within the profile's max_tokens = 16 (the fake's tokens are characters), so the draft is
@@ -804,7 +804,7 @@ def held_draft(page, redirect, click, drafter: str | None = None) -> str:
     return shown
 
 
-def test_the_draft_box_shows_control_characters(steer_clarity, page):  # noqa: F811
+def test_the_draft_box_shows_control_characters(steer_clarity, page):
     redirect, _, backend, stub = steer_clarity
     click = stub(hold="check")
     backend.replies = [CONTROLLED]
@@ -823,7 +823,7 @@ def test_a_thinking_drafter_s_box_shows_its_answer_s_control_characters(
     assert held_draft(page, redirect, click, "thinker") == SHOWN
 
 
-def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # noqa: F811
+def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):
     redirect, _, backend, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
     click = stub(fail=("check", sentence))
@@ -842,7 +842,7 @@ def test_a_draft_that_fails_the_check_is_drafted_again(steer_clarity, page):  # 
     assert click.args[1] == f"{NAMED} chat"  # the second form, from the reply
 
 
-def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clarity, page):  # noqa: F811, E501
+def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
     stub(fail=("check", sentence))
@@ -866,7 +866,7 @@ def test_a_typed_name_stays_after_a_failure_and_any_change_clears_it(steer_clari
     until(page, lambda: page.locator("#steer-end > *").count() == 0, what="a choice cleared it")
 
 
-def test_an_emptied_name_stays_empty_until_you_leave_it(steer_clarity, page):  # noqa: F811
+def test_an_emptied_name_stays_empty_until_you_leave_it(steer_clarity, page):
     """Emptying Name to type another doesn't bring the description's name back under your
     typing; it comes back once you leave the field empty. Steer waits while it's empty."""
     redirect, _, _, _ = steer_clarity
@@ -886,7 +886,7 @@ def test_an_emptied_name_stays_empty_until_you_leave_it(steer_clarity, page):  #
     until(page, lambda: page.input_value("#steer-name") == NAMED, what="Name, filled on leaving")
 
 
-def test_a_typed_name_stays_after_a_reload_while_the_failure_shows(steer_clarity, page):  # noqa: F811, E501
+def test_a_typed_name_stays_after_a_reload_while_the_failure_shows(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
     stub(fail=("check", sentence))
@@ -905,7 +905,7 @@ def test_a_typed_name_stays_after_a_reload_while_the_failure_shows(steer_clarity
     assert page.text_content("#steer-as") == "Steers chat as mine."
 
 
-def test_an_automatic_name_stays_beside_its_failure_then_follows_a_change(steer_clarity, page):  # noqa: F811, E501
+def test_an_automatic_name_stays_beside_its_failure_then_follows_a_change(steer_clarity, page):
     """A make that fails leaves local/pairs/NAME.toml, which takes NAME; Make the vector and
     open the chat makes NAME, so Name shows NAME until a change clears the failure."""
     redirect, _, _, stub = steer_clarity
@@ -922,7 +922,7 @@ def test_an_automatic_name_stays_beside_its_failure_then_follows_a_change(steer_
     until(page, lambda: page.input_value("#steer-name") == f"{NAMED}-2", what="Name, past it")
 
 
-def test_a_change_after_a_failure_survives_the_next_redraw(steer_clarity, page):  # noqa: F811
+def test_a_change_after_a_failure_survives_the_next_redraw(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
     stub(fail=("check", sentence))
@@ -947,7 +947,7 @@ def failed_again(page, sentence: str) -> None:
     page.wait_for_selector(f'#steer-said:has-text("{sentence}")')
 
 
-def test_a_name_that_breaks_the_rule_opens_change(steer_clarity, page):  # noqa: F811
+def test_a_name_that_breaks_the_rule_opens_change(steer_clarity, page):
     redirect, _, _, _ = steer_clarity
     open_clarity(page, redirect)
     steer(page)
@@ -958,7 +958,7 @@ def test_a_name_that_breaks_the_rule_opens_change(steer_clarity, page):  # noqa:
     assert page.is_visible("#steer-name")
 
 
-def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, page):  # noqa: F811
+def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     click = stub(hold="make")
     open_clarity(page, redirect)
@@ -976,7 +976,7 @@ def test_stop_in_the_make_then_make_the_vector_and_open_the_chat(steer_clarity, 
     assert click.args[1] == f"{NAMED} chat"
 
 
-def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  # noqa: F811
+def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     click = stub(hold="load")
     open_clarity(page, redirect)
@@ -990,7 +990,7 @@ def test_stop_while_the_drafter_loads_says_when_it_acts(steer_clarity, page):  #
     page.wait_for_selector("#steer-said:has-text('Stopped while drafting')")
 
 
-def test_stop_while_the_maker_loads_says_when_it_acts(steer_clarity, page):  # noqa: F811
+def test_stop_while_the_maker_loads_says_when_it_acts(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     click = stub(hold="maker")
     open_clarity(page, redirect)
@@ -1005,7 +1005,7 @@ def test_stop_while_the_maker_loads_says_when_it_acts(steer_clarity, page):  # n
     page.wait_for_selector("#steer-said:has-text('Stopped: no vector was written.')")
 
 
-def test_stop_during_draft_again_says_it_stopped_drafting(steer_clarity, page):  # noqa: F811
+def test_stop_during_draft_again_says_it_stopped_drafting(steer_clarity, page):
     redirect, _, backend, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
     click = stub(fail=("check", sentence))
@@ -1029,7 +1029,7 @@ def test_stop_during_draft_again_says_it_stopped_drafting(steer_clarity, page): 
     assert len(click.args) == 1, "a /steer was sent after the Stop"
 
 
-def test_draft_again_cancelled_from_elsewhere_ends_as_a_stop(steer_clarity, page):  # noqa: F811
+def test_draft_again_cancelled_from_elsewhere_ends_as_a_stop(steer_clarity, page):
     """A cancel the page didn't send (another tab, or the terminal) ends Draft again's reply
     as Stop would: the chain isn't run on a draft that was cut short."""
     redirect, _, backend, stub = steer_clarity
@@ -1054,7 +1054,7 @@ def test_draft_again_cancelled_from_elsewhere_ends_as_a_stop(steer_clarity, page
     assert len(click.args) == 1, "a /steer was sent after the cancel"
 
 
-def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: F811
+def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     click = stub(hold="make")
     open_clarity(page, redirect)
@@ -1085,7 +1085,7 @@ def test_escape_during_a_chain_says_how_it_ended(steer_clarity, page):  # noqa: 
     assert page.locator("#notice [role=alert]").count() == 1
 
 
-def test_a_failed_draft_with_the_view_closed_says_where_the_draft_is(steer_clarity, page):  # noqa: F811, E501
+def test_a_failed_draft_with_the_view_closed_says_where_the_draft_is(steer_clarity, page):
     """The notice says the draft is in the open chat, and nothing of the view's buttons,
     which aren't on screen."""
     redirect, _, _, stub = steer_clarity
@@ -1105,7 +1105,7 @@ def test_a_failed_draft_with_the_view_closed_says_where_the_draft_is(steer_clari
     )
 
 
-def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F811
+def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):
     redirect, _, _, stub = steer_clarity
     click = stub(hold="make")
     open_clarity(page, redirect)
@@ -1122,7 +1122,7 @@ def test_a_reload_mid_chain_opens_on_its_steps(steer_clarity, page):  # noqa: F8
     page.wait_for_selector(f"#notice .status:has-text('{NOTICE}')")
 
 
-def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, monkeypatch):  # noqa: F811
+def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, monkeypatch):
     from clarity_chat import steer as steering
 
     redirect, _, _, _ = steer_clarity
@@ -1145,7 +1145,7 @@ def test_everything_missing_wraps_at_390_and_steer_waits(steer_clarity, page, mo
     assert page.evaluate("document.scrollingElement.scrollWidth <= innerWidth")
 
 
-def test_a_waits_line_describes_its_control_only_while_it_waits(steer_clarity, page):  # noqa: F811
+def test_a_waits_line_describes_its_control_only_while_it_waits(steer_clarity, page):
     redirect, _, _, _ = steer_clarity
     open_clarity(page, redirect)
     steer(page)
@@ -1181,7 +1181,7 @@ def test_a_waits_line_describes_its_control_only_while_it_waits(steer_clarity, p
     assert page.text_content("#pairs-save-waits") == "Waits until the pairs have a name and a text."
 
 
-def test_steer_a_model_opens_during_a_reply_and_its_buttons_wait(steer_clarity, page):  # noqa: F811
+def test_steer_a_model_opens_during_a_reply_and_its_buttons_wait(steer_clarity, page):
     redirect, _, backend, _ = steer_clarity
     chatted(page, redirect)
     backend.replies = ["a b c d e f g h"]
@@ -1221,7 +1221,7 @@ def during_a_reply(page) -> None:
     assert running == "say", f"the reply ended before the checks did (running: {running})"
 
 
-def test_steer_waits_when_name_names_a_saved_pairs_file(steer_clarity, page):  # noqa: F811
+def test_steer_waits_when_name_names_a_saved_pairs_file(steer_clarity, page):
     redirect, _, _, _ = steer_clarity  # make_clarity saved brief
     open_clarity(page, redirect)
     steer(page)
@@ -1243,7 +1243,7 @@ WHERE = (
 )
 
 
-def test_a_failed_draft_says_where_it_is_and_back_shows_it(steer_clarity, page):  # noqa: F811
+def test_a_failed_draft_says_where_it_is_and_back_shows_it(steer_clarity, page):
     redirect, _, backend, stub = steer_clarity
     sentence = "The draft didn't pass the check, so nothing was made: made up."
     stub(fail=("check", sentence))

@@ -13,7 +13,7 @@ import pytest
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # unit tests must never reach the network
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 
-from clarity_chat.render import Tokenizer  # noqa: E402
+from clarity_chat.render import Tokenizer
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"

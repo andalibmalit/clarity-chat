@@ -1784,7 +1784,7 @@ def test_appearance_applies_at_once_is_kept_and_returns_focus(clarity, page):
     page.click("#appearance .card:has(input[value=hc])")
     width = page.evaluate(
         "getComputedStyle(document.documentElement).getPropertyValue('--focus-width')"
-    )  # noqa: E501
+    )
     assert width.strip() == "3px" and page.is_hidden("#motion-row")
 
 

@@ -288,7 +288,7 @@ def fake_llama(
         }
         return seen["props"](found) if seen.get("props") else found
 
-    def stream(method, url, headers, json, **kwargs):  # noqa: A002 (httpx's own name)
+    def stream(method, url, headers, json, **kwargs):  # json: httpx's own name
         seen["requests"].append(json)
         seen["reads"].append("/completion")
         text = queue.pop(0) if queue else " ok"

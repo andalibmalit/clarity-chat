@@ -68,15 +68,20 @@ line-length = 100
 extend-exclude = ["vendor", "models", "logs", "runs"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "ANN", "PLW1514"]
+select = ["E", "F", "I", "UP", "B", "ANN", "PLW1514", "BLE001", "S110", "S112", "RUF100"]
 # ANN: every function in src/ has type hints (ty checks them). Any is allowed for JSON data.
+# BLE001, S110, S112: an error is never swallowed by accident. A catch of every exception, or
+# one that only passes or continues, carries `# noqa` with the reason on its line.
+# RUF100: a `# noqa` that suppresses nothing fails, so the reasons left are all live.
 ignore = ["ANN401"]
 # PLW1514 (open() without an explicit encoding) is a preview rule: enable just that one.
 preview = true
 explicit-preview-rules = true
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN"]
+# BLE001 in tests: a test catches every exception to hand it to an assertion, so a red test
+# fails on its own assertion rather than on whatever escaped. S110 and S112 still apply.
+"tests/**" = ["ANN", "BLE001"]
 
 [tool.ty.src]
 include = ["src", "tests"]
