@@ -618,10 +618,11 @@ def hold_after_first_token(monkeypatch, at_end=None) -> tuple[threading.Event, t
 
 def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page, monkeypatch):  # noqa: F811
     """Stop during Add a seed's first reply ends the click there, as a stopped reply in
-    Draft again does: no sweep, so no start."""
+    Draft again does: no sweep, so no start. The cancel lands mid-reply, so the reply is
+    cut short."""
     redirect, seen = steered_chat
     compare_open(page, redirect)
-    gate, reached = hold_after_first_token(monkeypatch)  # the new seed's reply at 4.0
+    gate, reached, landed = stop_lands(monkeypatch, "mid-reply")  # the new seed's at 4.0
     try:
         page.click("#cmp-seeds [data-action=add-seed]")
         until(page, reached.is_set, what="the new seed's first token")
@@ -629,6 +630,7 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
         assert page.locator(SEED_STOP).count() == 1, "no Stop in the seed line"
         assert page.text_content(SEED_STOP) == "Stop"
         page.click(SEED_STOP)
+        until(page, landed.is_set, what="the Stop's cancel")
     finally:
         gate.set()
     until(page, lambda: page.locator("#compare .status").count(), what="the stop's line")
