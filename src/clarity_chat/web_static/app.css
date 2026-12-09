@@ -286,17 +286,16 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .listpop .foot { display: flex; justify-content: flex-end; padding: 8px 4px 2px; border-top: 1px solid var(--rule); margin-top: 6px; }
 
 /* Compare: the thread's place, matched seeds in rows, else cards */
-.compare { --cmp-left: 72px; flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 1100px; margin: 0 auto; padding: 10px 32px 32px var(--cmp-left); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+.compare { flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 1100px; margin: 0 auto; padding: 10px 32px 32px 72px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
 .cmp-h { margin: 6px 0 0; font-size: 15px; font-weight: 500; }
 .cmp-msg { font-family: var(--read); font-size: 17px; }
 .cmp-lead, .cmp-same, .cmp-legend { font-size: 13px; color: var(--muted); }
 .cmp-lead { color: var(--ink); }
-/* Columns keep 180 px; more than fit scroll Compare sideways, the seed labels (each row's
-   first cell, which names its seed) staying in view. The grid itself doesn't scroll: a scroller would clip a last-row card's popover. */
+/* Columns keep 180 px; more than fit scroll Compare sideways, seed labels and all, so each
+   card's foot names its seed too. The grid itself doesn't scroll: a scroller would clip a
+   last-row card's popover. */
 .cmp-grid { display: flex; flex-direction: column; gap: 10px; }
-/* --cmp-tail, set by app.js, is room past the last column, so a scroll that shows it whole
-   can stop with a column's left edge at the seed labels. */
-.cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; padding-right: var(--cmp-tail, 0px); }
+.cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; }
 .cmp-heads .colh { font-weight: 500; font-size: 13px; display: flex; flex-direction: column; }
 .colh .use, .colh .inchat, .cellh .use, .cellh .inchat { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; color: var(--muted); }
 .keep { max-width: 560px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 13px; }
@@ -307,11 +306,6 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .keep .kb { display: flex; gap: 8px; margin-top: 10px; }
 .cmp-seeds { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); }
 .cmp-row .seed { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding-top: 12px; }
-/* The seed labels and the heads' first cell stay put, covering the gutter (Compare's left padding) to their left.
-   A sticky offset counts from Compare's content edge, inside its padding, so left: 0 is
-   where they start. */
-.cmp-row > :first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); align-self: stretch; }
-.cmp-row > :first-child::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: var(--cmp-left); background: var(--paper); }
 .cmp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .card { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cmp-row > .card:empty { background: none; border-style: dashed; }
@@ -386,7 +380,7 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .pairs-snippet { flex: 1; min-width: 0; margin: 0; padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); font: 12.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .pairs-two { grid-template-columns: 1fr; } }
 @media (max-width: 700px) {
-  .compare { --cmp-left: 30px; padding: 10px 16px 24px var(--cmp-left); }
+  .compare { padding: 10px 16px 24px 30px; }
   .cmp-heads { display: none; }
   .cmp-row { grid-template-columns: 1fr; grid-auto-flow: row; }
   .cellh { display: block; }

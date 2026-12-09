@@ -244,7 +244,8 @@ def test_each_reply_gives_its_output_token_count(chat):
         for reply in compared["replies"]:
             count = len(conversation.calls[reply["call_id"]]["output_ids"])
             assert reply.get("output_tokens") == count
-            foot = f"reply {reply['k']} of {n} · {count} tokens" if numbered else f"{count} tokens"
+            place = f"reply {reply['k']} of {n} · seed {reply['seed']} · " if numbered else ""
+            foot = f"{place}{count} tokens"
             assert f"<span>{foot}" in card(fragment, reply["call_id"])
             assert f", {count} tokens" in lines[reply["k"]]
 
