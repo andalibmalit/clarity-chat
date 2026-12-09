@@ -202,7 +202,8 @@ def test_use_in_another_column_closes_the_confirm(steered_chat, root, page):  # 
 
 def test_a_strength_set_in_settings_closes_the_confirm(steered_chat, root, page):  # noqa: F811
     """Settings, open beside Compare, sets 6.0 while the confirm shows 2.0: its Save would
-    write 6.0, so the confirm closes, and nothing is written."""
+    write 6.0, so the confirm closes, and nothing is written. Compare is drawn again: its
+    6.0 column says the chat is there now."""
     redirect, seen = steered_chat
     path = mine(root)
     before = path.read_bytes()
@@ -224,7 +225,12 @@ def test_a_strength_set_in_settings_closes_the_confirm(steered_chat, root, page)
     finally:
         seen["during_start"] = None
         gate.set()
-    page.wait_for_selector(chat_at("6.0"))
+    until(
+        page,
+        lambda: page.locator(chat_at("6.0")).count() == 1,
+        timeout=20,
+        what="Compare's 6.0 column says the chat is there from the next reply",
+    )
     settled(page)
     assert page.is_hidden(CONFIRM)
     assert path.read_bytes() == before
@@ -232,7 +238,8 @@ def test_a_strength_set_in_settings_closes_the_confirm(steered_chat, root, page)
 
 def test_reset_all_in_settings_closes_the_confirm(steered_chat, root, page):  # noqa: F811
     """Settings, open beside Compare, resets every setting while the confirm shows 2.0: the
-    chat is back at the profile's 4.0, so the confirm closes, and nothing is written."""
+    chat is back at the profile's 4.0, so the confirm closes, and nothing is written. Compare
+    is drawn again: its 4.0 column says the chat is there."""
     redirect, _ = steered_chat
     path = mine(root)
     before = path.read_bytes()
@@ -249,6 +256,9 @@ def test_reset_all_in_settings_closes_the_confirm(steered_chat, root, page):  # 
     settled(page)
     assert page.is_hidden(CONFIRM), "the confirm stayed open after Reset all"
     assert path.read_bytes() == before
+    here = page.locator("#compare .colh .inchat").all_inner_texts()
+    assert here == ["In this chat"], f"after Reset all, Compare's heads say {here}"
+    assert page.locator("#compare .colh:has-text('Strength 4.0') .inchat").count() == 1
 
 
 def test_save_when_the_file_already_says_the_chat_s_strength_says_so(steered_chat, root, page):  # noqa: F811
