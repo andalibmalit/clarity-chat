@@ -43,15 +43,15 @@ def line_number(path: Path) -> int:
     return next(i for i, line in enumerate(lines, 1) if line.startswith("steering_scale"))
 
 
-def compare_at_2(page, redirect, where: str = "colh") -> None:
-    """A chat on mine, Try strengths, then Use 2.0 from Compare."""
+def compare_after_use(page, redirect, where: str = "colh", value: str = "2.0") -> None:
+    """A chat on mine, Try strengths, then Use `value` from Compare."""
     chat_on(page, redirect, "mine")
     reply(page)
     try_strengths(page)
     page.wait_for_selector("#compare:not([hidden])", timeout=20_000)
     settled(page)
-    page.click(f"#compare .{where} [data-action=use-strength]:has-text('Use 2.0')")
-    page.wait_for_selector(chat_at("2.0", where))
+    page.click(f"#compare .{where} [data-action=use-strength]:has-text('Use {value}')")
+    page.wait_for_selector(chat_at(value, where))
     settled(page)
 
 
@@ -65,7 +65,7 @@ def test_save_asks_first_and_cancel_writes_nothing(steered_chat, root, page):  #
     redirect, _ = steered_chat
     path = mine(root)
     before = path.read_bytes()
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     assert page.text_content(SAVE) == "Save 2.0 to the profile…"
     asks(page)
     assert page.text_content(f"{CONFIRM} .kt") == "Save strength 2.0 to the profile?"
@@ -90,7 +90,7 @@ def test_save_writes_the_line_and_says_where_at_compare_s_top(steered_chat, root
     redirect, _ = steered_chat
     path = mine(root)
     before = path.read_text(encoding="utf-8")
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     asks(page)
     page.click("#keep-save")
     until(page, lambda: page.locator("#compare .status").count(), what="the saved line")
@@ -108,7 +108,7 @@ def test_save_writes_the_line_and_says_where_at_compare_s_top(steered_chat, root
 def test_a_refusal_shows_at_compare_s_top_and_writes_nothing(steered_chat, root, page):  # noqa: F811
     redirect, _ = steered_chat
     path = mine(root)
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     with path.open("a", encoding="utf-8") as file:
         file.write("# changed by hand\n")
     before = path.read_bytes()
@@ -126,7 +126,7 @@ def test_escape_in_the_confirm_closes_it_and_compare_stays(steered_chat, root, p
     redirect, _ = steered_chat
     path = mine(root)
     before = path.read_bytes()
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     asks(page)
     page.keyboard.press("Escape")
     assert page.is_hidden(CONFIRM)
@@ -138,7 +138,7 @@ def test_at_390_px_save_is_in_the_card_and_asks_first(steered_chat, root, page):
     redirect, _ = steered_chat
     path = mine(root)
     page.set_viewport_size({"width": 390, "height": 800})
-    compare_at_2(page, redirect, where="cellh")
+    compare_after_use(page, redirect, where="cellh")
     save = "#compare .cellh [data-action=save-strength]"
     assert page.is_visible(save)
     asks(page, save)
@@ -155,7 +155,7 @@ def test_save_waits_while_use_starts_the_model(steered_chat, root, page):  # noq
     other buttons until the redraw, so its confirm can't open for a strength being left."""
     redirect, seen = steered_chat
     mine(root)
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     gate = threading.Event()
     seen["during_start"] = lambda: gate.wait(30)  # the start at 6.0 waits
     try:
@@ -179,7 +179,7 @@ def test_use_in_another_column_closes_the_confirm(steered_chat, root, page):  # 
     redirect, seen = steered_chat
     path = mine(root)
     before = path.read_bytes()
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     asks(page)
     gate = threading.Event()
     seen["during_start"] = lambda: gate.wait(30)  # the start at 6.0 waits
@@ -207,7 +207,7 @@ def test_a_strength_set_in_settings_closes_the_confirm(steered_chat, root, page)
     redirect, seen = steered_chat
     path = mine(root)
     before = path.read_bytes()
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     page.click("#compare-back")
     settled(page)
     open_settings(page)
@@ -243,7 +243,7 @@ def test_reset_all_in_settings_closes_the_confirm(steered_chat, root, page):  # 
     redirect, _ = steered_chat
     path = mine(root)
     before = path.read_bytes()
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     page.click("#compare-back")
     settled(page)
     open_settings(page)
@@ -261,13 +261,91 @@ def test_reset_all_in_settings_closes_the_confirm(steered_chat, root, page):  # 
     assert page.locator("#compare .colh:has-text('Strength 4.0') .inchat").count() == 1
 
 
+HALF_UNDER = """() => {
+  const heads = document.querySelector('#compare .cmp-heads');
+  const edge = heads.firstElementChild.getBoundingClientRect().right;
+  return [...heads.querySelectorAll('.colh')].filter((head) => {
+    const box = head.getBoundingClientRect();
+    return box.left < edge - 0.5 && box.right > edge + 0.5;
+  }).map((head) => head.textContent.match(/Strength [\\d.]+/)[0]);
+}"""
+
+
+def test_beside_settings_compare_scrolls_its_columns_and_save_leaves_the_heads_whole(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+):
+    """At 1280 px with Settings open beside it, Compare ends at the panel's left edge and
+    scrolls sideways far enough to show its last column whole. Save is in that column,
+    partly out of view, and pressing it scrolls Compare. No column's head is then left half
+    under the seed labels: not while the confirm shows, not when Cancel puts the focus back
+    on Save, and not after the save."""
+    redirect, _ = steered_chat
+    mine(root)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    compare_after_use(page, redirect, value="6.0")
+    page.click("#compare-back")
+    settled(page)
+    open_settings(page)
+    open_replies(page)
+    page.click(".listpop [data-action=compare]")
+    page.wait_for_selector("#compare:not([hidden]) .cmp-grid")
+    assert page.is_visible("#panel"), "Settings closed when Compare opened"
+    compare, panel = page.locator("#compare").bounding_box(), page.locator("#panel").bounding_box()
+    assert compare and panel
+    assert compare["x"] + compare["width"] <= panel["x"] + 0.5, (
+        f"Compare ends at {compare['x'] + compare['width']:.0f} px, under the panel at "
+        f"{panel['x']:.0f} px"
+    )
+    end = page.evaluate(
+        """() => {
+          const compare = document.querySelector('#compare');
+          compare.scrollLeft = compare.scrollWidth;
+          const rows = [...compare.querySelectorAll('.cmp-row')];
+          return {
+            scrolled: compare.scrollLeft,
+            shown: compare.getBoundingClientRect().left + compare.clientWidth,
+            last: Math.max(...rows.map((r) => r.lastElementChild.getBoundingClientRect().right)),
+          };
+        }"""
+    )
+    assert end["scrolled"] > 0, "beside Settings the four columns fit: this test tests nothing"
+    assert end["last"] <= end["shown"] + 0.5, (
+        f"scrolled to its end, Compare cuts the last column: {end}"
+    )
+    page.evaluate("document.querySelector('#compare').scrollLeft = 0")
+    asks(page)
+    assert page.evaluate(HALF_UNDER) == [], (
+        "with the confirm open, a head is half under the seed labels"
+    )
+    page.click("#keep-cancel")
+    assert page.evaluate("document.activeElement.dataset.action") == "save-strength"
+    assert page.evaluate(HALF_UNDER) == [], (
+        "with the focus back on Save, a head is half under the seed labels"
+    )
+    shown = page.evaluate(
+        """() => {
+          const compare = document.querySelector('#compare');
+          const box = document.activeElement.getBoundingClientRect();
+          return box.right <= compare.getBoundingClientRect().left + compare.clientWidth + 0.5;
+        }"""
+    )
+    assert shown, "the focus is back on Save, but Save is cut off at Compare's right edge"
+    asks(page)
+    page.click("#keep-save")
+    until(page, lambda: page.locator("#compare .status").count(), what="the saved line")
+    settled(page)
+    assert page.evaluate(HALF_UNDER) == [], "after the save, a head is half under the seed labels"
+
+
 def test_save_when_the_file_already_says_the_chat_s_strength_says_so(steered_chat, root, page):  # noqa: F811
     """The confirm shows 2.0, and the chat goes back to the profile's 4.0 by a command that
     doesn't close it, as another tab's would: Save writes nothing, and says why."""
     redirect, _ = steered_chat
     path = mine(root)
     before = path.read_bytes()
-    compare_at_2(page, redirect)
+    compare_after_use(page, redirect)
     asks(page)
     answer = page.evaluate("clarity.command('set', 'steering_scale')")
     assert "result" in answer, answer
