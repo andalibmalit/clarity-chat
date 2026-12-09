@@ -1467,6 +1467,16 @@ function closeReplies(returnFocus) {
   if (returnFocus) button.focus();
 }
 
+// Compare scrolls sideways when its columns don't fit (beside Settings, say). The browser's
+// own focus scrolling leaves a control that is partly in view where it is, so a control the
+// keyboard moves the focus to is scrolled into view whole. A press's focus scrolls nothing:
+// the control would slide from under the pointer, and its click with it.
+document.addEventListener("focusin", (event) => {
+  if ($("compare").contains(event.target) && event.target.matches(":focus-visible")) {
+    event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+});
+
 async function openCompare(call) {
   // Compare takes the thread's place; Back to the chat (or Escape) returns to the thread,
   // to the replies button that led here.
