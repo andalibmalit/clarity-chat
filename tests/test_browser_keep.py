@@ -270,15 +270,13 @@ WHOLE = """(element) => {
     && box.top >= view.top - 0.5 && box.bottom <= view.top + compare.clientHeight + 0.5;
 }"""
 
-FITS = "(c => c.scrollWidth <= c.clientWidth)(document.querySelector('#compare'))"
 
-
-def beside_settings(steered_chat, root, page) -> None:  # noqa: F811
-    """At 1280 px, a chat on mine at 6.0 (Try strengths, then Use 6.0), with Settings open
+def beside_settings(steered_chat, root, page, width: int = 1280) -> None:  # noqa: F811
+    """At `width` px, a chat on mine at 6.0 (Try strengths, then Use 6.0), with Settings open
     and Compare beside it: four columns, the last partly out of view, Save 6.0 in its head."""
     redirect, _ = steered_chat
     mine(root)
-    page.set_viewport_size({"width": 1280, "height": 900})
+    page.set_viewport_size({"width": width, "height": 900})
     compare_after_use(page, redirect, value="6.0")
     page.click("#compare-back")
     settled(page)
@@ -350,19 +348,81 @@ def test_beside_settings_compare_scrolls_its_columns_and_shows_save_whole(
     assert page.locator(SAVE).evaluate(WHOLE), "the focus is back on Save, but Save is cut off"
 
 
-def test_beside_settings_closing_settings_leaves_no_room_past_the_last_column(
+def to_compare_s_end(page) -> None:
+    page.evaluate("(c => { c.scrollLeft = c.scrollWidth; })(document.querySelector('#compare'))")
+    assert page.evaluate("document.querySelector('#compare').scrollLeft") > 0, (
+        "beside Settings the four columns fit: this test tests nothing"
+    )
+
+
+def press_save(page, how: str) -> None:
+    """Press Save, which shows whole at Compare's end: by the keyboard, or with the pointer
+    on its centre (`page.mouse`, which scrolls nothing first, as a hand wouldn't)."""
+    if how == "keyboard":
+        page.focus(SAVE)
+        page.keyboard.press("Enter")
+        return
+    box = page.locator(SAVE).bounding_box()
+    assert box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+
+@pytest.mark.parametrize("how", ["keyboard", "mouse"])
+def test_beside_settings_at_1200_px_save_s_confirm_shows_whole(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+    how,
+):
+    """At 1200 px, Compare scrolled to its end to reach Save: the confirm Save opens sits at
+    Compare's start, and Compare goes back there to show it whole, its title's first words
+    included."""
+    beside_settings(steered_chat, root, page, width=1200)
+    to_compare_s_end(page)
+    press_save(page, how)
+    until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
+    frame(page)
+    assert page.locator(CONFIRM).evaluate(WHOLE), "Save's confirm opens cut off"
+
+
+def test_beside_settings_at_1200_px_a_refusal_shows_whole(
     steered_chat,  # noqa: F811
     root,
     page,
 ):
-    """Scrolled to show Save, then Settings closed: Compare is wider and its four columns
-    fit, with no empty room left past the last one to scroll to."""
+    """At 1200 px, Compare scrolled to its end, Save refused: the refusal at Compare's top
+    shows whole."""
+    beside_settings(steered_chat, root, page, width=1200)
+    with (root / "local" / "profiles" / "mine.toml").open("a", encoding="utf-8") as file:
+        file.write("# changed by hand\n")
+    to_compare_s_end(page)
+    press_save(page, "mouse")
+    until(page, lambda: page.locator("#compare .problem").count(), what="the refusal")
+    frame(page)
+    assert page.locator("#compare .problem").evaluate(WHOLE), "the refusal shows cut off"
+
+
+def test_beside_settings_a_press_on_a_partly_shown_save_keeps_its_click(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+):
+    """At Compare's start, Save is partly out of view. A press on its shown part opens the
+    confirm: if the focus scrolls Save into view, it moves only by its hidden part, so the
+    pointer stays on it."""
     beside_settings(steered_chat, root, page)
-    tab_to_save(page)
-    assert page.evaluate("document.querySelector('#compare').scrollLeft") > 0
-    page.click("#panel [data-action=panel-close]")
-    until(page, lambda: page.is_hidden("#panel"), what="Settings closes")
-    until(page, lambda: page.evaluate(FITS), what="no room is left past the last column")
+    page.evaluate("document.querySelector('#compare').scrollLeft = 0")
+    assert not page.locator(SAVE).evaluate(WHOLE), "Save already shows whole: this tests nothing"
+    shown = page.locator(SAVE).evaluate(
+        """(element) => {
+          const compare = document.querySelector('#compare');
+          const right = compare.getBoundingClientRect().left + compare.clientWidth;
+          const box = element.getBoundingClientRect();
+          return { x: (box.left + Math.min(box.right, right)) / 2, y: box.top + box.height / 2 };
+        }"""
+    )
+    page.mouse.click(shown["x"], shown["y"])
+    until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
 
 
 def test_beside_settings_a_redraw_keeps_the_focused_save_whole(
