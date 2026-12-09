@@ -9,7 +9,7 @@ Two headings are Clarity's own, used when they apply:
 ## [Unreleased]
 
 ### Fixed
-- In the web interface, Save's confirm in Compare, and a line at Compare's top, now show whole when Compare is scrolled sideways beside Settings. Before, they could open with their first words cut off, at window widths from about 1,100 to 1,260 px.
+- In the web interface, Save's confirm in Compare, and a line at Compare's top, now show whole when Compare is scrolled: sideways, beside Settings or with more strengths than fit, or down, under 700 px. Before, they could open cut off, or out of view.
 
 ## [0.5.2] - 2026-12-09
 

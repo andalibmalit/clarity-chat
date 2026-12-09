@@ -2453,9 +2453,9 @@ async function chatLost(answer, chat) {
 function compareSay(strong, sentence) {
   // A line at Compare's top, as notice() has it above the message box: an alert when
   // something failed (strong), else a status, such as where a sweep stopped. Compare goes back
-  // to its start, where the line is.
+  // to its top left, where the line is.
   $("compare").prepend(sayBox(strong, sentence));
-  $("compare").scrollLeft = 0;
+  $("compare").scrollTo(0, 0);
 }
 
 async function redrawCompare(call) {
@@ -2517,7 +2517,7 @@ async function saveStrength() {
   $("keep-before").textContent = kept.before;
   $("keep-after").textContent = kept.after;
   $("keep-confirm").hidden = false;
-  $("compare").scrollLeft = 0; // the confirm is at Compare's start; focus alone shows only Cancel
+  $("compare").scrollTo(0, 0); // the confirm is at Compare's top left; focus shows only Cancel
   $("keep-cancel").focus();
 }
 
