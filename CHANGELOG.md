@@ -8,6 +8,8 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-09
+
 ### Added
 - `/sweep NAME [VALUE …]` answers your last message again at several values of one setting, with the same seeds, and leaves the chat where it was. With no values, `/sweep steering_scale` tries 0, half, the current strength and 1.5 times it; `--json`'s `settings` result says the seeds it would make at each, and the model starts it would take. A `max_tokens` value that doesn't fit the context is refused before anything is made.
 - In the web interface, Settings' Strength row has Try strengths, which answers your last message again at several strengths and opens Compare. Compare's strength columns have "Use V in this chat", and, for your last message, Add a seed tries each strength with one more seed, with a Stop of its own; it says how many replies that makes and, on llama.cpp, how many model starts, and leaves the thread on the reply it showed. Compare's columns keep their width, and more than fit scroll sideways, the seed labels with them; each card's foot names its seed, and a control you reach with the keyboard comes into view whole.
@@ -606,7 +608,8 @@ The first release.
 - Models at a pinned commit: converted from the official weights, or a ready-made GGUF checked by sha256.
 - A llama-server that Clarity starts and checks itself, and a Transformers backend for the same weights.
 
-[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.9...v0.5.0
 [0.4.9]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.8...v0.4.9

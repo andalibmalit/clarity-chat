@@ -3,7 +3,7 @@
 # Clarity's install command, for a Mac with Apple silicon, 16 GB of free disk and Apple's
 # command line tools:
 #
-#   curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.1/install.sh | sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.2/install.sh | sh
 #
 # It checks this Mac first and writes nothing until those checks pass. Then it installs uv
 # if it's missing (its installer checked by sha256 first), puts Clarity in ~/Clarity at
@@ -18,7 +18,7 @@
 # XDG_CACHE_HOME, each only if it's set.
 set -eu
 
-VERSION=v0.5.1
+VERSION=v0.5.2
 REPO_URL=https://github.com/andalibmalit/clarity-chat
 UV_VERSION=0.11.19
 # The sha256 of https://astral.sh/uv/0.11.19/install.sh (the owner's run, 2026-11-22).
