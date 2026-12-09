@@ -39,7 +39,7 @@ Two headings are Clarity's own, used when they apply:
 - `clarity setup`'s question now says the converter's share of its sizes is an estimate, when the converter is among them. The docs say the same, and where the memory figures and the whole install's 11 GB come from.
 - The design notes said a measured check found llama.cpp's block N is Transformers' block N. They now say it was measured on SmolLM2 and read from llama.cpp's code for the four model types steering runs on.
 - The Settings panel's Steering box gave a vector's blocks as a range, "10 to 20", though a vector with directions at blocks 10, 15 and 20 steers only those three. It now lists them, as `/settings` does.
-- `/sweep NAME` with no values answered only with the usage line for any setting but `steering_scale`, and for `steering_scale` with no vector or a strength of 0. Each now says why and what to type.
+- `/sweep NAME` with no values answered only with the usage line for any setting but `steering_scale`, and for `steering_scale` with no vector or a strength of 0. Each now says why and what to do.
 - The line under Try strengths counted the replies it makes only when they had several seeds. It now counts them with one seed too: "with the same seed (3 replies)".
 - The reference now says that `/state` prints one line in the terminal and the rest under `--json`, that `/compare` lists a sweep's values lowest first in the terminal and on the page but in made order under `--json`, that a sweep's count leaves out a value it makes nothing at ("(1 of 3)" in a default sweep), and that a cancelled sweep keeps the reply it cut short, which `/compare` lists.
 

@@ -476,6 +476,8 @@ TERMINAL_ONLY = {
             "/sweep: unknown setting . Known: .",
             "Only steering_scale has values to try by default: give the values after the "
             "name, as in /sweep temperature 0.2 1.2.",
+            "Only steering_scale has values to try by default: give the values after the "
+            "name, as in /sweep samplers top_k,temperature min_p,temperature.",
         ),
         "the page sends /sweep with no setting but steering_scale",
     ),

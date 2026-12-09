@@ -399,6 +399,11 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             raise ConfigError(f"{name} {text} is given twice. Give each value once.")
         seen.add(key)
     if not values:
+        if name == "samplers":  # each sentence whole, so the page's check of them can read it
+            raise ConfigError(
+                "Only steering_scale has values to try by default: give the values after the "
+                "name, as in /sweep samplers top_k,temperature min_p,temperature."
+            )
         if name != "steering_scale":
             raise ConfigError(
                 "Only steering_scale has values to try by default: give the values after the "
@@ -406,7 +411,8 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             )
         if conversation.profile.steering is None:
             raise ConfigError(
-                "This chat's profile has no steering vector, so it has no strength to try."
+                "This chat's profile has no [steering] vector, so it has no strength to try: "
+                "add a [steering] table to a profile in local/profiles/, then start a chat on it."
             )
         values = strengths(conversation)
         if not values:
