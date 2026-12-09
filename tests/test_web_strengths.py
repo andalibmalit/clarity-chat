@@ -627,7 +627,7 @@ def test_one_seed_at_four_strengths_is_still_the_same_seed():
     values = [(0.0, [7]), (0.75, [7]), (1.5, [7]), (2.25, [7])]
     assert line(panel(with_sweep(values))) == (
         "Answers your last message again at strength 0.0, 0.75, 1.5 and 2.25 with the same "
-        "seed, then opens Compare."
+        "seed (4 replies), then opens Compare."
     )
 
 

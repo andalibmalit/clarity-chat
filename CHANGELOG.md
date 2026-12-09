@@ -40,6 +40,7 @@ Two headings are Clarity's own, used when they apply:
 - The design notes said a measured check found llama.cpp's block N is Transformers' block N. They now say it was measured on SmolLM2 and read from llama.cpp's code for the four model types steering runs on.
 - The Settings panel's Steering box gave a vector's blocks as a range, "10 to 20", though a vector with directions at blocks 10, 15 and 20 steers only those three. It now lists them, as `/settings` does.
 - `/sweep NAME` with no values answered only with the usage line for any setting but `steering_scale`, and for `steering_scale` with no vector or a strength of 0. Each now says why and what to type.
+- The line under Try strengths counted the replies it makes only when they had several seeds. It now counts them with one seed too: "with the same seed (3 replies)".
 
 ## [0.5.1] - 2026-12-07
 

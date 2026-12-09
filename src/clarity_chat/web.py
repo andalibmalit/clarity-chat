@@ -1917,7 +1917,8 @@ def try_strengths(settings: dict[str, Any], running: dict[str, Any] | None) -> d
         return {"line": line, "blocked": False}
     replies = sum(len(v["seeds"]) for v in to_make)
     seeds = {s for v in to_make for s in v["seeds"]}
-    same = f"the same seeds ({replies} replies)" if len(seeds) > 1 else "the same seed"
+    count = f"{replies} {'reply' if replies == 1 else 'replies'}"
+    same = f"the same {'seeds' if len(seeds) > 1 else 'seed'} ({count})"
     line = (
         "Answers your last message again at strength "
         f"{joined([value_words(v['value']) for v in to_make])} with {same}, then opens Compare."
