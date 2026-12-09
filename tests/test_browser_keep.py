@@ -151,11 +151,11 @@ def test_at_390_px_save_is_in_the_card_and_asks_first(steered_chat, root, page):
 
 
 def at_390_px_scrolled_to_save(steered_chat, root, page) -> str:  # noqa: F811
-    """At 390 px, the cards stacked, Compare scrolled down until the first row's Save is at
-    its top. Gives Save's selector."""
+    """At 390 by 440 px, the cards stacked, Compare scrolled down until the first row's Save
+    is at its top. Gives Save's selector."""
     redirect, _ = steered_chat
     mine(root)
-    page.set_viewport_size({"width": 390, "height": 800})
+    page.set_viewport_size({"width": 390, "height": 440})
     compare_after_use(page, redirect, where="cellh")
     save = "#compare .cellh [data-action=save-strength]"
     page.locator(save).evaluate("(element) => element.scrollIntoView({ block: 'start' })")
@@ -168,11 +168,22 @@ def at_390_px_scrolled_to_save(steered_chat, root, page) -> str:  # noqa: F811
 
 def test_at_390_px_save_far_down_shows_its_confirm_whole(steered_chat, root, page):  # noqa: F811
     """At 390 px, Save pressed far down Compare: its confirm, at Compare's top, shows whole,
-    its question included, not only its two buttons."""
+    its question included, not only its two buttons. The window is short enough that Chrome's
+    own focus scroll, which centres Cancel, would leave the question above the view."""
     save = at_390_px_scrolled_to_save(steered_chat, root, page)
     press(page, save)
     until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
     frame(page)
+    assert page.evaluate(
+        """() => {
+          const compare = document.querySelector('#compare');
+          const top = compare.getBoundingClientRect().top - compare.scrollTop;
+          const at = (id) => document.querySelector(id).getBoundingClientRect().top - top;
+          const cancel = document.querySelector('#keep-cancel').getBoundingClientRect();
+          const centred = at('#keep-cancel') + cancel.height / 2 - compare.clientHeight / 2;
+          return centred > at('#keep-confirm');
+        }"""
+    ), "centring Cancel would show the confirm whole: this tests nothing"
     assert page.locator(CONFIRM).evaluate(WHOLE), "Save's confirm opens cut off"
 
 
