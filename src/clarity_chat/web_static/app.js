@@ -1467,14 +1467,42 @@ function closeReplies(returnFocus) {
   if (returnFocus) button.focus();
 }
 
+// Compare scrolls sideways as a whole when its columns don't fit (beside Settings, say).
+// When the focus moves into it, it scrolls to show the focused control whole and stops where
+// a column starts at the seed labels' right edge, so no head or card is left half under
+// them. The browser alone scrolls a control only as far as it shows, and not at all one
+// under the labels: that is inside Compare's box, so it counts as in view. A control above
+// the grid sits at Compare's left, so Compare scrolls back to its start. The focus a press
+// gives moves nothing: the control would slide from under the pointer, and its click with it.
+let pressing = false;
+for (const [type, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]]) {
+  document.addEventListener(type, () => { pressing = on; }, true);
+}
+
 document.addEventListener("focusin", (event) => {
-  // Compare scrolled sideways: a control under the sticky seed labels is inside Compare's
-  // box, so the browser counts it as in view and doesn't scroll. Scroll it out to their right.
-  const row = event.target.closest?.("#compare .cmp-row");
-  if (!row || row.firstElementChild.contains(event.target)) return;
+  const compare = $("compare");
+  if (pressing || !compare.contains(event.target)) return;
+  const row = event.target.closest(".cmp-row");
+  if (!row) return void (compare.scrollLeft = 0);
+  const cells = [...row.children];
+  const cell = cells.find((each) => each.contains(event.target));
+  // The seed labels stay put; under 700 px the cards stack and nothing scrolls sideways.
+  if (cell === cells[0] || getComputedStyle(row).gridAutoFlow.startsWith("row")) return;
   const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-  const under = row.firstElementChild.getBoundingClientRect().right + gap - event.target.getBoundingClientRect().left;
-  if (under > 0) $("compare").scrollLeft -= under;
+  const width = cell.getBoundingClientRect().width;
+  const step = width + gap; // the columns are one width
+  const before = cells.indexOf(cell) - 1; // columns left of this one
+  // The first column's left edge in Compare unscrolled: the labels' right edge and the gap.
+  const first = cells[1].getBoundingClientRect().left - compare.getBoundingClientRect().left + compare.scrollLeft;
+  const fewest = Math.ceil((first + before * step + width - compare.clientWidth) / step - 0.01);
+  const now = Math.ceil(compare.scrollLeft / step - 0.01);
+  const to = Math.max(0, Math.min(before, Math.max(fewest, now))) * step;
+  // The last stop may need room past the last column: the grid's rows get it as a tail.
+  const grid = row.parentElement;
+  const tail = parseFloat(grid.style.getPropertyValue("--cmp-tail")) || 0;
+  const most = Math.max(0, compare.scrollWidth - compare.clientWidth - tail);
+  grid.style.setProperty("--cmp-tail", `${Math.max(0, to - most)}px`);
+  compare.scrollLeft = to;
 });
 
 async function openCompare(call) {

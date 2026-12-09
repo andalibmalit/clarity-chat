@@ -294,7 +294,9 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 /* Columns keep 180 px; more than fit scroll Compare sideways, the seed labels (each row's
    first cell, which names its seed) staying in view. The grid itself doesn't scroll: a scroller would clip a last-row card's popover. */
 .cmp-grid { display: flex; flex-direction: column; gap: 10px; }
-.cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; }
+/* --cmp-tail, set by app.js, is room past the last column, so a scroll that shows it whole
+   can stop with a column's left edge at the seed labels. */
+.cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; padding-right: var(--cmp-tail, 0px); }
 .cmp-heads .colh { font-weight: 500; font-size: 13px; display: flex; flex-direction: column; }
 .colh .use, .colh .inchat, .cellh .use, .cellh .inchat { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; color: var(--muted); }
 .keep { max-width: 560px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 13px; }
