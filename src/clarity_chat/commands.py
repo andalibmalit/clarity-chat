@@ -399,9 +399,21 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             raise ConfigError(f"{name} {text} is given twice. Give each value once.")
         seen.add(key)
     if not values:
-        values = strengths(conversation) if name == "steering_scale" else []
+        if name != "steering_scale":
+            raise ConfigError(
+                "Only steering_scale has values to try by default: give the values after the "
+                "name, as in /sweep temperature 0.2 1.2."
+            )
+        if conversation.profile.steering is None:
+            raise ConfigError(
+                "This chat's profile has no steering vector, so it has no strength to try."
+            )
+        values = strengths(conversation)
         if not values:
-            raise ConfigError(SWEEP_USAGE)
+            raise ConfigError(
+                "The strength is 0 in this chat and its profile, so there's none to try values "
+                "around: give the values to try, as in /sweep steering_scale 2 4."
+            )
         for value in values:  # as parse_setting checked each value typed
             check_setting(name, value, "/sweep")
     for value in values:

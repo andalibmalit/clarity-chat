@@ -474,8 +474,14 @@ TERMINAL_ONLY = {
             "/sweep doesn't take : a regenerated reply sends your message as it stands, so  "
             "wouldn't change it.",
             "/sweep: unknown setting . Known: .",
+            "Only steering_scale has values to try by default: give the values after the "
+            "name, as in /sweep temperature 0.2 1.2.",
         ),
         "the page sends /sweep with no setting but steering_scale",
+    ),
+    "The strength is 0 in this chat and its profile, so there's none to try values around: "
+    "give the values to try, as in /sweep steering_scale 2 4.": (
+        "Try strengths waits, and says why, when the strength is 0 in the chat and the profile"
     ),
     "Usage: /edit [--drop N]... TEXT": "the page's Edit sends no empty text",
     "--drop : this message has no attachments.": "the page's × is drawn only on attachments",
