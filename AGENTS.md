@@ -46,5 +46,6 @@ Clarity writes files only visibly. Shipped files stay read-only; the user's own 
 ## Sandbox notes
 - `vendor/llama.cpp` can't be cloned or updated from inside the sandbox; the owner runs its git commands.
 - Delete files with Python's `shutil`; `rm -rf` is denied.
-- Run a live tier as its command in CONTRIBUTING.md's Test table, on its own: no pipe, `cd` or `&&`. You may add `-k` to pick tests, but never drop a flag. Only then is it sure to leave the sandbox, which hides the GPU.
-- The browser tier leaves the sandbox as `uv run pytest -m browser`, with `-v`, `-x` or `-k NAME`; a path, a pipe or a `cd` puts it back inside, where Chrome can't start.
+- A command that leaves the sandbox does so only when it's alone on the line: a pipe, redirect, `cd`, `&&`, `;` or `$(…)` puts the whole line back inside.
+- Run a live tier as its command in CONTRIBUTING.md's Test table. You may add `-k` to pick tests, but never drop a flag. Only then is it sure to leave the sandbox, which hides the GPU.
+- The browser tier leaves the sandbox as `uv run pytest -m browser`, with `-v`, `-x` or `-k NAME`; a path puts it back inside, where Chrome can't start.
