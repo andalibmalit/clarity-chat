@@ -307,25 +307,56 @@ def test_strength_on_a_profile_with_no_vector_is_refused_before_anything_is_made
     assert (len(backend.calls), log_bytes(c)) == (calls, logged)
 
 
-@pytest.mark.parametrize("args", ["", "temperature"])
-def test_no_values_but_for_strength_gets_the_usage_line(root, tiny_tokenizer, args):
+def test_no_name_gets_the_usage_line(root, tiny_tokenizer):
     assert "sweep" in COMMANDS, NO_SWEEP
     c, backend = transformers_chat(root, tiny_tokenizer)
     say(c)
     calls = len(backend.calls)
-    refused = raised(lambda: c.run("sweep", args, quiet))
+    refused = raised(lambda: c.run("sweep", "", quiet))
     assert isinstance(refused, ConfigError), f"not refused: {refused!r}"
     assert str(refused) == "Usage: /sweep NAME [VALUE …]"
     assert len(backend.calls) == calls
 
 
-def test_strength_0_in_the_chat_and_the_profile_gets_the_usage_line(root, tiny_tokenizer):
+@pytest.mark.parametrize("name", ["temperature", "samplers"])
+def test_no_values_but_for_strength_says_to_give_them(root, tiny_tokenizer, name):
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    say(c)
+    calls, logged = len(backend.calls), log_bytes(c)
+    refused = raised(lambda: c.run("sweep", name, quiet))
+    assert isinstance(refused, ConfigError), f"not refused: {refused!r}"
+    assert str(refused) == (
+        "Only steering_scale has values to try by default: give the values after the name, "
+        "as in /sweep temperature 0.2 1.2."
+    ), repr(refused)
+    assert (len(backend.calls), log_bytes(c)) == (calls, logged)
+
+
+def test_strength_with_no_values_on_a_profile_with_no_vector_says_why(root, tiny_tokenizer):
+    assert "sweep" in COMMANDS, NO_SWEEP
+    c, backend = transformers_chat(root, tiny_tokenizer)
+    c.run("profile", steered(root, "plain", steering="", scale=None), quiet)
+    say(c)
+    calls, logged = len(backend.calls), log_bytes(c)
+    refused = raised(lambda: c.run("sweep", "steering_scale", quiet))
+    assert isinstance(refused, ConfigError), f"not refused: {refused!r}"
+    assert str(refused) == (
+        "This chat's profile has no steering vector, so it has no strength to try."
+    ), repr(refused)
+    assert (len(backend.calls), log_bytes(c)) == (calls, logged)
+
+
+def test_strength_0_in_the_chat_and_the_profile_says_to_give_the_values(root, tiny_tokenizer):
     assert "sweep" in COMMANDS, NO_SWEEP
     c, backend = transformers_chat(root, tiny_tokenizer, scale="0")
     say(c)
     calls = len(backend.calls)
     refused = raised(lambda: c.run("sweep", "steering_scale", quiet))
-    assert str(refused) == "Usage: /sweep NAME [VALUE …]", repr(refused)
+    assert str(refused) == (
+        "The strength is 0 in this chat and its profile, so there's none to try values "
+        "around: give the values to try, as in /sweep steering_scale 2 4."
+    ), repr(refused)
     assert len(backend.calls) == calls
 
 
