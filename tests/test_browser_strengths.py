@@ -86,9 +86,9 @@ def test_try_strengths_keeps_the_thread_put_then_opens_compare(steered_chat, pag
     start = page.get_attribute(".reply.last", "data-turn")
     open_settings(page)
     assert page.text_content("#try-line") == (
-        "Answers your last message again at strength 0.0, 2.0 and 6.0 with the same seed, "
-        "then opens Compare. On llama.cpp the model starts again for each new strength and "
-        "once to come back: 4 starts."
+        "Answers your last message again at strength 0.0, 2.0 and 6.0 with the same seed "
+        "(3 replies), then opens Compare. On llama.cpp the model starts again for each new "
+        "strength and once to come back: 4 starts."
     )
     gate = hold_from(monkeypatch, 2)  # the reply at 0.0 is made; the one at 2.0 waits
     try:

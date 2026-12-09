@@ -71,10 +71,18 @@ DEFAULTS = [(0.0, [7]), (0.75, [7]), (1.5, []), (2.25, [7])]
 def test_the_line_lists_only_the_strengths_it_will_make_with_the_same_seed():
     fragment = panel(with_sweep(DEFAULTS))
     assert line(fragment) == (
-        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seed, "
-        "then opens Compare."
+        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seed "
+        "(3 replies), then opens Compare."
     )
     assert "aria-disabled" not in button(fragment)
+
+
+def test_one_strength_to_make_is_one_reply():
+    values = [(0.0, []), (0.75, [7]), (1.5, []), (2.25, [])]
+    assert line(panel(with_sweep(values))) == (
+        "Answers your last message again at strength 0.75 with the same seed (1 reply), then "
+        "opens Compare."
+    )
 
 
 def test_with_more_than_one_seed_the_line_counts_the_replies():
@@ -97,9 +105,9 @@ def test_seeds_that_differ_by_strength_count_as_more_than_one():
 def test_on_llama_cpp_the_line_says_how_many_starts():
     settings = {**with_sweep(DEFAULTS, starts=4), "backend": "llama.cpp"}
     assert line(panel(settings)) == (
-        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seed, "
-        "then opens Compare. On llama.cpp the model starts again for each new strength and "
-        "once to come back: 4 starts."
+        "Answers your last message again at strength 0.0, 0.75 and 2.25 with the same seed "
+        "(3 replies), then opens Compare. On llama.cpp the model starts again for each new "
+        "strength and once to come back: 4 starts."
     )
 
 
