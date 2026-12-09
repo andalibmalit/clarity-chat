@@ -37,6 +37,7 @@ Two headings are Clarity's own, used when they apply:
 - The reference said a call's `output_ids`, and the token count Compare gives, include the end token. They do only when the reply ended on one: not at the token limit, after a cancel or at a stop string, whose tokens they hold instead.
 - The design notes said git checks every object of llama.cpp's source against the pinned commit hash. It doesn't run such a check: git names each object by a hash of its content, so the commit's hash fixes every file.
 - `clarity setup`'s question now says the converter's share of its sizes is an estimate, when the converter is among them. The docs say the same, and where the memory figures and the whole install's 11 GB come from.
+- The design notes said a measured check found llama.cpp's block N is Transformers' block N. They now say it was measured on SmolLM2 and read from llama.cpp's code for the four model types steering runs on.
 
 ## [0.5.1] - 2026-12-07
 
