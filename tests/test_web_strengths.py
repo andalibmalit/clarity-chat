@@ -310,6 +310,24 @@ def test_each_strength_column_offers_use_and_the_chat_s_own_says_in_this_chat(st
     assert all("In this chat" not in h for i, h in enumerate(columns) if i != 2)
 
 
+def test_each_card_in_a_row_names_its_seed(steered_web):
+    """Compare scrolled sideways takes a row's seed label out of view with the columns left
+    of it, so each card's foot names its seed too, after its place among the replies."""
+    run(steered_web, "say", "Hi")
+    run(steered_web, "sweep", "steering_scale")
+    run(steered_web, "regen")
+    run(steered_web, "sweep", "steering_scale")
+    fragment = compare(steered_web)
+    rows = fragment.split('<div class="cmp-row" role="row">')[1:]
+    assert len(rows) == 2, f"{len(rows)} rows"
+    for each in rows:
+        seed = re.search(r'role="rowheader">seed (\d+)<', each)
+        assert seed, "a row with no seed label"
+        feet = re.findall(r'<p class="cfoot"><span>(.*?)</span>', each, re.S)
+        assert len(feet) == 4
+        assert all(re.match(rf"reply \d+ of \d+ · seed {seed.group(1)} · ", f) for f in feet), feet
+
+
 def test_under_700_px_use_is_in_the_first_row_s_cards(steered_web):
     """The heads are hidden there, so each of the first row's cards has its own Use."""
     fragment = swept(steered_web)

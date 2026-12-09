@@ -261,26 +261,21 @@ def test_reset_all_in_settings_closes_the_confirm(steered_chat, root, page):  # 
     assert page.locator("#compare .colh:has-text('Strength 4.0') .inchat").count() == 1
 
 
-HALF_UNDER = """() => {
-  const heads = document.querySelector('#compare .cmp-heads');
-  const edge = heads.firstElementChild.getBoundingClientRect().right;
-  return [...heads.querySelectorAll('.colh')].filter((head) => {
-    const box = head.getBoundingClientRect();
-    return box.left < edge - 0.5 && box.right > edge + 0.5;
-  }).map((head) => head.textContent.match(/Strength [\\d.]+/)[0]);
+# Whether an element shows whole in Compare's visible box, sideways and down.
+WHOLE = """(element) => {
+  const compare = document.querySelector('#compare');
+  const view = compare.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  return box.left >= view.left - 0.5 && box.right <= view.left + compare.clientWidth + 0.5
+    && box.top >= view.top - 0.5 && box.bottom <= view.top + compare.clientHeight + 0.5;
 }"""
 
+FITS = "(c => c.scrollWidth <= c.clientWidth)(document.querySelector('#compare'))"
 
-def test_beside_settings_compare_scrolls_its_columns_and_save_leaves_the_heads_whole(
-    steered_chat,  # noqa: F811
-    root,
-    page,
-):
-    """At 1280 px with Settings open beside it, Compare ends at the panel's left edge and
-    scrolls sideways far enough to show its last column whole. Save is in that column,
-    partly out of view, and pressing it scrolls Compare. No column's head is then left half
-    under the seed labels: not while the confirm shows, not when Cancel puts the focus back
-    on Save, and not after the save."""
+
+def beside_settings(steered_chat, root, page) -> None:  # noqa: F811
+    """At 1280 px, a chat on mine at 6.0 (Try strengths, then Use 6.0), with Settings open
+    and Compare beside it: four columns, the last partly out of view, Save 6.0 in its head."""
     redirect, _ = steered_chat
     mine(root)
     page.set_viewport_size({"width": 1280, "height": 900})
@@ -292,6 +287,35 @@ def test_beside_settings_compare_scrolls_its_columns_and_save_leaves_the_heads_w
     page.click(".listpop [data-action=compare]")
     page.wait_for_selector("#compare:not([hidden]) .cmp-grid")
     assert page.is_visible("#panel"), "Settings closed when Compare opened"
+
+
+def frame(page) -> None:
+    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => done()))")
+
+
+def tab_to_save(page) -> None:
+    """Compare at its start, then Tab from Add a seed until the focus is on Save."""
+    page.evaluate("document.querySelector('#compare').scrollLeft = 0")
+    page.focus("#compare [data-action=add-seed]")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if page.evaluate("document.activeElement.dataset.action") == "save-strength":
+            break
+    else:
+        raise AssertionError("Tab from Add a seed didn't reach Save")
+    frame(page)
+
+
+def test_beside_settings_compare_scrolls_its_columns_and_shows_save_whole(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+):
+    """At 1280 px with Settings open beside it, Compare ends at the panel's left edge and
+    scrolls sideways far enough to show its last column whole. Save is in that column,
+    partly out of view: Tab to it shows it whole, and so does Cancel, which puts the focus
+    back on it."""
+    beside_settings(steered_chat, root, page)
     compare, panel = page.locator("#compare").bounding_box(), page.locator("#panel").bounding_box()
     assert compare and panel
     assert compare["x"] + compare["width"] <= panel["x"] + 0.5, (
@@ -314,29 +338,71 @@ def test_beside_settings_compare_scrolls_its_columns_and_save_leaves_the_heads_w
     assert end["last"] <= end["shown"] + 0.5, (
         f"scrolled to its end, Compare cuts the last column: {end}"
     )
-    page.evaluate("document.querySelector('#compare').scrollLeft = 0")
-    asks(page)
-    assert page.evaluate(HALF_UNDER) == [], (
-        "with the confirm open, a head is half under the seed labels"
-    )
+    assert not page.locator(SAVE).evaluate(WHOLE), "at Compare's start, Save already shows whole"
+    tab_to_save(page)
+    assert page.locator(SAVE).evaluate(WHOLE), "Tab to Save leaves it cut off"
+    page.keyboard.press("Enter")
+    until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
     page.click("#keep-cancel")
     assert page.evaluate("document.activeElement.dataset.action") == "save-strength"
-    assert page.evaluate(HALF_UNDER) == [], (
-        "with the focus back on Save, a head is half under the seed labels"
+    frame(page)
+    assert page.locator(SAVE).evaluate(WHOLE), "the focus is back on Save, but Save is cut off"
+
+
+def test_beside_settings_closing_settings_leaves_no_room_past_the_last_column(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+):
+    """Scrolled to show Save, then Settings closed: Compare is wider and its four columns
+    fit, with no empty room left past the last one to scroll to."""
+    beside_settings(steered_chat, root, page)
+    tab_to_save(page)
+    assert page.evaluate("document.querySelector('#compare').scrollLeft") > 0
+    page.click("#panel [data-action=panel-close]")
+    until(page, lambda: page.is_hidden("#panel"), what="Settings closes")
+    until(page, lambda: page.evaluate(FITS), what="no room is left past the last column")
+
+
+def test_beside_settings_a_redraw_keeps_the_focused_save_whole(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+):
+    """Scrolled to show Save, Compare is drawn again when a setting changes in Settings,
+    where the focus goes: Save still shows whole."""
+    beside_settings(steered_chat, root, page)
+    tab_to_save(page)
+    assert page.locator(SAVE).evaluate(WHOLE), "Tab to Save leaves it cut off"
+    page.evaluate("document.querySelector('#compare .cmp-grid').dataset.old = 'yes'")
+    page.fill("#set-temperature", "0.7")
+    page.press("#set-temperature", "Enter")
+    until(
+        page,
+        lambda: page.locator("#compare .cmp-grid[data-old]").count() == 0,
+        what="Compare is drawn again",
     )
-    shown = page.evaluate(
-        """() => {
-          const compare = document.querySelector('#compare');
-          const box = document.activeElement.getBoundingClientRect();
-          return box.right <= compare.getBoundingClientRect().left + compare.clientWidth + 0.5;
-        }"""
-    )
-    assert shown, "the focus is back on Save, but Save is cut off at Compare's right edge"
-    asks(page)
-    page.click("#keep-save")
-    until(page, lambda: page.locator("#compare .status").count(), what="the saved line")
     settled(page)
-    assert page.evaluate(HALF_UNDER) == [], "after the save, a head is half under the seed labels"
+    frame(page)
+    assert page.locator(SAVE).evaluate(WHOLE), "after the redraw, Save is cut off"
+
+
+def test_beside_settings_a_partly_shown_card_s_popover_shows_whole(
+    steered_chat,  # noqa: F811
+    root,
+    page,
+):
+    """The last column's card is partly out of view; its bookmark opens its popover, and
+    Compare scrolls to show the popover whole."""
+    beside_settings(steered_chat, root, page)
+    page.evaluate("document.querySelector('#compare').scrollLeft = 0")
+    card = page.locator("#compare .cmp-row:not(.cmp-heads)").first.locator(".card").last
+    assert not card.evaluate(WHOLE), "the last card already shows whole: this tests nothing"
+    card.locator(".bm").dispatch_event("click")  # as a press would, with no scroll first
+    pop = card.locator(".pop")
+    until(page, lambda: pop.is_visible(), what="the card's popover opens")
+    frame(page)
+    assert pop.evaluate(WHOLE), "the popover is cut off at Compare's edge"
 
 
 def test_save_when_the_file_already_says_the_chat_s_strength_says_so(steered_chat, root, page):  # noqa: F811

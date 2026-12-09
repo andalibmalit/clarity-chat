@@ -324,9 +324,9 @@ def nine_columns(steered_chat, page) -> None:  # noqa: F811
 
 
 def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
-    """At nine columns each keeps 180 px, Compare scrolls sideways with its heads, each
-    card's Show this reply stays inside it, and the seed labels (each row's first cell, its
-    seed) stay where they were, with nothing showing to their left."""
+    """At nine columns each keeps 180 px, Compare scrolls sideways with its heads, and each
+    card's Show this reply stays inside it. The seed labels (each row's first cell) scroll
+    with the cards, so each card's foot names its seed too."""
     nine_columns(steered_chat, page)
     cards = page.locator("#compare .cmp-row:not(.cmp-heads) .card")
     tops = page.locator("#compare .cmp-heads .colh")
@@ -351,70 +351,17 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
     assert before and first and before["x"] + before["width"] <= first["x"], (
         f"the seed label {before} runs over the first card {first}"
     )
-    compare.evaluate("c => { c.scrollLeft = c.scrollWidth; }")
-    page.wait_for_function("document.querySelector('#compare').scrollLeft > 0")
+    scrolled = compare.evaluate("c => { c.scrollLeft = c.scrollWidth; return c.scrollLeft; }")
+    assert scrolled > 0
     after = seed.bounding_box()
-    assert before and after and abs(after["x"] - before["x"]) < 1, (
-        f"the seed label moved from {before} to {after} as Compare scrolled"
+    assert before and after and abs(before["x"] - scrolled - after["x"]) < 1, (
+        f"the seed label went from {before['x']:.0f} px to {after and after['x']:.0f} px as "
+        f"Compare scrolled {scrolled:.0f} px: it didn't scroll with the cards"
     )
-    # Scrolled right, the columns pass under the seed labels and the gutter to their left
-    # (Compare's left padding); neither a card nor a head shows there.
-    shown = page.evaluate(
-        """() => {
-          const compare = document.querySelector('#compare');
-          const view = compare.getBoundingClientRect();
-          const shown = [];
-          for (const row of compare.querySelectorAll('.cmp-row')) {
-            const box = row.getBoundingClientRect();
-            const y = box.top + Math.min(box.height / 2, 20);
-            if (y < view.top || y > view.bottom) continue;
-            const edge = row.firstElementChild.getBoundingClientRect().right;
-            for (let x = view.left + 1; x < edge - 1; x += 4) {
-              const hit = document.elementFromPoint(x, y)?.closest('.card, .colh');
-              if (hit) shown.push(`${hit.className} at ${Math.round(x - view.left)} px`);
-            }
-          }
-          return shown;
-        }"""
-    )
-    assert not shown, f"left of the seed labels' right edge, Compare shows {shown[:3]}"
-
-
-def test_tabbing_into_scrolled_columns_stops_clear_of_the_seed_labels(steered_chat, page):  # noqa: F811
-    """Scrolled right until the first column's Use sits under the seed labels, Tab from Add
-    a seed goes to that Use, and Compare scrolls it out to the right of the labels. The
-    browser counts a control under them as in view, as it's inside Compare's box, so on its
-    own it scrolls nothing and the focus can't be seen."""
-    nine_columns(steered_chat, page)
-    page.focus("#compare [data-action=add-seed]")
-    compare = page.locator("#compare")
-    # The heads' first column 60 px from Compare's left edge: under the gutter's cover and
-    # the seed column, which end 142 px in.
-    under = compare.evaluate(
-        """c => {
-          c.scrollLeft = 0;
-          const head = c.querySelector('.cmp-heads .colh').getBoundingClientRect();
-          c.scrollLeft = head.left - c.getBoundingClientRect().left - 60;
-          return c.scrollLeft;
-        }"""
-    )
-    assert under > 0, "Compare didn't scroll"
-    page.keyboard.press("Tab")
-    first = page.locator("#compare .cmp-heads .colh").first
-    assert first.evaluate("head => head.contains(document.activeElement)"), (
-        "Tab from Add a seed went elsewhere than the first column's head"
-    )
-    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => done()))")
-    seed = page.locator("#compare .cmp-row:not(.cmp-heads) .seed").first.bounding_box()
-    focused = page.evaluate(
-        "() => { const box = document.activeElement.getBoundingClientRect(); return box.left; }"
-    )
-    card = page.locator("#compare .cmp-row:not(.cmp-heads) .card").first.bounding_box()
-    assert seed and card
-    edge = seed["x"] + seed["width"]
-    assert focused >= edge and card["x"] >= edge, (
-        f"the focused Use starts at {focused:.0f} px and its card at {card['x']:.0f} px, "
-        f"under the seed labels, which end at {edge:.0f} px"
+    label = seed.inner_text()
+    feet = cards.locator(".cfoot > span:first-child").all_inner_texts()
+    assert all(f" · {label} · " in foot for foot in feet), (
+        f"not every card's foot names {label}: {feet}"
     )
 
 
