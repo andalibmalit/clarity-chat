@@ -68,7 +68,9 @@ function noKey() {
   // No secret, or one from an earlier start.
   try {
     sessionStorage.removeItem(KEY_NAME);
-  } catch (e) {}
+  } catch (e) {
+    // storage blocked: no key was stored, so there's none to remove
+  }
   clarity.key = null;
   document.body.dataset.page = "no-key";
 }
@@ -352,7 +354,12 @@ function reconnect() {
     lost();
     return;
   }
-  setTimeout(() => waiting() || load().catch(() => {}), 250 * 2 ** retry);
+  setTimeout(() => {
+    if (waiting()) return;
+    load().catch(() => {
+      // a refusal shows its own page (no key, not live); a dropped stream calls this again
+    });
+  }, 250 * 2 ** retry);
 }
 
 function lost() {
@@ -3613,5 +3620,7 @@ document.addEventListener("DOMContentLoaded", () => {
     Object.assign(attaching, { phase: null, upload: null });
     $("clip").focus();
   });
-  load().catch(() => {});
+  load().catch(() => {
+    // a refusal shows its own page (no key, not live); a dropped stream reconnects
+  });
 });

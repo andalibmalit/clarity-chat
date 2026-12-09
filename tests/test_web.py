@@ -277,6 +277,26 @@ def test_the_javascript_has_no_html_sink_but_swap():
     assert sinks == []
 
 
+def test_the_javascript_has_no_empty_catch():
+    """An error the page catches is handled, shown, or ignored with a comment that says why:
+    a `catch {}` or `.catch(() => {})` with nothing in it hides an error from everyone."""
+    import re
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    empty = re.compile(
+        r"catch\s*(\([^()]*\))?\s*\{\s*\}"  # try { … } catch (e) {}
+        r"|\.catch\(\s*(\([^()]*\)|\w+)\s*=>\s*\{\s*\}\s*\)"  # .catch(() => {})
+        r"|\.catch\(\s*function\s*\w*\s*\([^()]*\)\s*\{\s*\}\s*\)"  # .catch(function () {})
+    )
+    lines = [code.count("\n", 0, m.start()) + 1 for m in empty.finditer(code)]
+    assert lines == [], (
+        f"app.js has an empty catch at line {', '.join(map(str, lines))}: what it catches is "
+        "never seen. Handle the error or show it; if ignoring it is safe, say why in a comment "
+        "inside the block."
+    )
+
+
 def test_untrusted_text_in_the_thread_is_escaped(server):
     """A message holding markup and a template expression."""
     client, session, _ = server
