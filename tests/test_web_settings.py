@@ -186,7 +186,7 @@ TRANSFORMERS = {
     "steering": {
         "file": "local/vectors/calm.gguf",
         "sha256": "a3f09c21be47" + "0" * 52,
-        "layers": [10, 11, 12, 13, 14],
+        "layers": [10, 15, 20],  # blocks 11 to 14 and 16 to 19 aren't steered
     },
     "sweep": None,  # /settings has it since /sweep: no reply yet
 }
@@ -198,7 +198,10 @@ def test_a_steered_transformers_profile():
             **web.settings_panel(TRANSFORMERS, waits=None)
         )
     )
-    assert "calm.gguf" in fragment and "a3f09c21be47<" in fragment and "10 to 14" in fragment
+    assert "calm.gguf" in fragment and "a3f09c21be47<" in fragment
+    # The steered blocks one by one, as /settings in the terminal names them: a range would
+    # take in blocks the vector leaves alone.
+    assert "<dt>Blocks</dt><dd>10, 15, 20</dd>" in fragment
     r = row(fragment, "steering_scale")
     # "Off (0)" while the strength isn't 0, and the profile's value when changed.
     assert 'data-set="steering_scale 0">Off (0)<' in r
