@@ -338,6 +338,7 @@ def test_beside_settings_compare_scrolls_its_columns_and_shows_save_whole(
     assert end["last"] <= end["shown"] + 0.5, (
         f"scrolled to its end, Compare cuts the last column: {end}"
     )
+    page.evaluate("document.querySelector('#compare').scrollLeft = 0")
     assert not page.locator(SAVE).evaluate(WHOLE), "at Compare's start, Save already shows whole"
     tab_to_save(page)
     assert page.locator(SAVE).evaluate(WHOLE), "Tab to Save leaves it cut off"
