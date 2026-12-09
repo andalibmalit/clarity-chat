@@ -764,8 +764,8 @@ class Setup:
         a line for llama.cpp's move and for each model fetched or converted again. With
         `estimate`, the sizes hold the converter's, which it says is an estimate."""
         converter = (
-            f" (of which the converter's {gb(SIZES['converter'][0])} GB and "
-            f"{gb(SIZES['converter'][1])} GB are an estimate)"
+            f" (of which {gb(SIZES['converter'][0])} GB and {gb(SIZES['converter'][1])} GB, "
+            "for the tools that convert a model to GGUF, are an estimate)"
             if estimate
             else ""
         )
