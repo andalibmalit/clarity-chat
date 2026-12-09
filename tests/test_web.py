@@ -507,6 +507,12 @@ def test_a_server_error_carries_the_security_headers_and_says_why(server, monkey
     assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
 
 
+# The most seconds a test's gate holds a command. The test sets the gate itself, so a passing
+# test never waits this long; the limit only keeps a failing test from holding the worker for
+# good. It is long so that a CI runner that stalls can't time a gate out before the test acts.
+HOLD = 60
+
+
 def submit(worker, name, args):
     """Run a command through the worker and wait for its result, as Worker.ask does for a
     route (a caller on its own thread)."""
@@ -861,7 +867,7 @@ def test_a_wait_cancelled_in_the_queue_doesnt_stop_the_worker(fetched_root, tiny
     worker = web.Worker(session)
     submit(worker, "profile", "text")
     gate, entered, real = threading.Event(), threading.Event(), session.history
-    session.history = lambda *a, **k: (entered.set(), gate.wait(5), real(*a, **k))[2]
+    session.history = lambda *a, **k: (entered.set(), gate.wait(HOLD), real(*a, **k))[2]
     blocker = threading.Thread(target=lambda: submit(worker, "history", ""), daemon=True)
     blocker.start()
     assert entered.wait(10)  # the worker holds "history" at the gate
@@ -894,7 +900,7 @@ def test_a_cancel_while_a_command_waits_behind_another_is_kept_for_it(fetched_ro
     worker = web.Worker(session)
     submit(worker, "profile", "text")
     gate, entered, real = threading.Event(), threading.Event(), session.history
-    session.history = lambda *a, **k: (entered.set(), gate.wait(5), real(*a, **k))[2]
+    session.history = lambda *a, **k: (entered.set(), gate.wait(HOLD), real(*a, **k))[2]
     blocker = threading.Thread(target=lambda: submit(worker, "history", ""), daemon=True)
     blocker.start()
     assert entered.wait(10)  # the worker holds "history" at the gate
@@ -931,7 +937,7 @@ def test_a_kept_cancel_never_stops_a_later_command(fetched_root, tiny_tokenizer)
     assert submit(worker, "cancel", "") == nothing
     # Refused before it runs: no chat is open yet. The worker holds it in the queue.
     gate, entered, future = threading.Event(), threading.Event(), concurrent.futures.Future()
-    worker.jobs.put((lambda: (entered.set(), gate.wait(5)), "", future, None))
+    worker.jobs.put((lambda: (entered.set(), gate.wait(HOLD)), "", future, None))
     assert entered.wait(10)
     answers: list[dict] = []
     refused = threading.Thread(target=lambda: answers.append(submit(worker, "say", "Hi")))
@@ -959,7 +965,7 @@ def hold(worker) -> threading.Event:
     """The worker held on a job that isn't a command (as a read for Steer a model's checks
     is), until the returned gate is set: commands sent meanwhile wait their turn."""
     gate, entered, future = threading.Event(), threading.Event(), concurrent.futures.Future()
-    worker.jobs.put((lambda: (entered.set(), gate.wait(5)), "", future, None))
+    worker.jobs.put((lambda: (entered.set(), gate.wait(HOLD)), "", future, None))
     assert entered.wait(10)
     return gate
 
@@ -1014,7 +1020,7 @@ def test_a_command_that_ends_ahead_leaves_the_waiting_ones_listed(fetched_root, 
     submit(worker, "profile", "text")
     ahead = hold(worker)
     gate, entered, real = threading.Event(), threading.Event(), session.history
-    session.history = lambda *a, **k: (entered.set(), gate.wait(5), real(*a, **k))[2]
+    session.history = lambda *a, **k: (entered.set(), gate.wait(HOLD), real(*a, **k))[2]
     history, message = [], []
     sent = [queue(worker, "history", "", history), queue(worker, "say", "Hi", message)]
     ahead.set()
@@ -1045,7 +1051,7 @@ def test_a_stop_while_a_message_waits_behind_a_file_read_stops_the_message(
 
     def slow_read(c, source, emit):
         entered.set()
-        gate.wait(5)
+        gate.wait(HOLD)
         read_stopped.append(c.cancel_event.is_set())
         raise ConfigError("A made-up file that can't be read.")
 
@@ -1081,7 +1087,7 @@ def test_a_stop_during_a_file_read_with_nothing_waiting_stops_the_read(
 
     def slow_read(c, source, emit):
         entered.set()
-        gate.wait(5)
+        gate.wait(HOLD)
         read_stopped.append(c.cancel_event.is_set())
         raise ConfigError("A made-up file that can't be read.")
 
