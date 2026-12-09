@@ -24,7 +24,10 @@ UV_VERSION=0.11.19
 # The sha256 of https://astral.sh/uv/0.11.19/install.sh (the owner's run, 2026-11-22).
 UV_INSTALLER_SHA256=ef8cf0575d37cf3c72e05f153dd72a845a87a7bb9be86184d5fe931b8c426250
 # What a whole install keeps (llama.cpp and its build, the converter's environment, Gemma
-# 4 E4B, bge-m3, torch, Clarity, uv and Python), about 11 GB, plus 5 GB to spare: 16 GB
+# 4 E4B, bge-m3, torch, Clarity, uv and Python), about 11 GB: setup's 10.4 GB, and about
+# 0.2 GB for uv's binary (47 MB), a uv Python 3.13 (56 MB), Clarity's packages (116 MB
+# installed, without the dev group or torch) and its files (16 MB), measured 2026-12-08.
+# Plus 5 GB to spare: 16 GB
 # (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks.
 NEED_KB=15625000
 GETTING_STARTED=$REPO_URL/blob/$VERSION/docs/getting-started.md

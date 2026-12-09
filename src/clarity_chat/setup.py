@@ -240,7 +240,8 @@ class Setup:
             f"({gb(folder_size(self.source))} GB)."
         )
         lines = [*([move] if move else []), *(a.line for a in again.values())]
-        if (missing or again) and not self.agreed(download, keep, lines):
+        estimate = "converter" in missing
+        if (missing or again) and not self.agreed(download, keep, lines, estimate):
             self.say("Setup stopped. Nothing was downloaded.")
             return
         if source_done:
@@ -755,10 +756,23 @@ class Setup:
             f"of {Path(self.named).parent.as_posix()}/, then run setup again."
         )
 
-    def agreed(self, download: int, keep: int, lines: Sequence[str] = ()) -> bool:
+    def agreed(
+        self, download: int, keep: int, lines: Sequence[str] = (), estimate: bool = False
+    ) -> bool:
         """The one question, before anything is downloaded, with what the first model and
         the search model used (docs/design.md, "Setup recommends memory"), on every Mac, and
-        a line for llama.cpp's move and for each model fetched or converted again."""
+        a line for llama.cpp's move and for each model fetched or converted again. With
+        `estimate`, the sizes hold the converter's, which it says is an estimate."""
+        converter = (
+            f" (of which the converter's {gb(SIZES['converter'][0])} GB and "
+            f"{gb(SIZES['converter'][1])} GB are an estimate)"
+            if estimate
+            else ""
+        )
+        # The memory, from llama-server's start logs on a 32 GB Mac (2026-11-22): Gemma 4
+        # E4B's buffers took 3,182 MiB on the GPU and 2,242 MiB in host memory (mostly its
+        # token and per-layer embeddings, 680 and 1,512 MiB in the GGUF, mapped from the
+        # file), and bge-m3's 993 and 808 MiB: 4,175 MiB (4.4 GB) and 3,050 MiB (3.2 GB).
         answer = self.ask(
             f"This Mac has {self.mac.memory // GIB} GB of memory. The first model and the "
             "search model together used about 4.4 GB of GPU memory and about 3.2 GB of other "
@@ -766,8 +780,8 @@ class Setup:
             "on.\n"
             f"{''.join(line + chr(10) for line in lines)}"
             f"Setup will download about {gb(download)} GB and keep about {gb(keep)} GB in "
-            f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches. Free: "
-            f"{gb(self.mac.free)} GB. Continue? [Y/n] "
+            f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches"
+            f"{converter}. Free: {gb(self.mac.free)} GB. Continue? [Y/n] "
         )
         return answer.strip().lower() in ("", "y", "yes")
 

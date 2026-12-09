@@ -211,17 +211,25 @@ def test_too_little_disk_is_refused_before_the_question(root):
 
 
 def question(
-    download: int, keep: int, folder: str = "~/Clarity", memory: int = 32, move: str = ""
+    download: int,
+    keep: int,
+    folder: str = "~/Clarity",
+    memory: int = 32,
+    move: str = "",
+    converter: bool = False,
 ) -> str:
     """Setup's one question, on a Mac with `memory` GB (MAC's by default), with the line
-    that says llama.cpp's move, if it moves."""
+    that says llama.cpp's move, if it moves. With the converter in the sizes, it says its
+    share is an estimate."""
+    estimate = " (of which the converter's 0.5 GB and 1.2 GB are an estimate)" if converter else ""
     return (
         f"This Mac has {memory} GB of memory. The first model and the search model together "
         "used about 4.4 GB of GPU memory and about 3.2 GB of other memory. That was measured "
         "on a 32 GB Mac, the only size Clarity has been tested on.\n"
         f"{move + chr(10) if move else ''}"
         f"Setup will download about {download / 1e9:.1f} GB and keep about {keep / 1e9:.1f} GB "
-        f"in {folder} and your Hugging Face and uv caches. Free: 212.0 GB. Continue? [Y/n] "
+        f"in {folder} and your Hugging Face and uv caches{estimate}. Free: 212.0 GB. "
+        "Continue? [Y/n] "
     )
 
 
@@ -395,7 +403,7 @@ def test_each_missing_model_is_fetched_in_order_after_one_question(two_models):
     says, fetch = Says(), FakeFetch()
     made(root, says=says, state=state, models=("tiny", "tiny2"), fetch=fetch).go()
     download, keep = missing_bytes("tiny", "tiny2", "converter")
-    assert says.asked == [question(download, keep, f"~/{root.name}")]
+    assert says.asked == [question(download, keep, f"~/{root.name}", converter=True)]
     assert fetch.names == ["tiny", "tiny2"]
 
 
@@ -2292,7 +2300,9 @@ def test_the_question_counts_a_moved_pin_with_the_converter(shipped):
     change_lock(root, "tiny", True, revision=OLD_REVISION)
     says, _ = again(root, state)
     download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=tiny_line("pins"))]
+    assert says.asked == [
+        question(download, keep, f"~/{root.name}", move=tiny_line("pins"), converter=True)
+    ]
 
 
 def test_the_question_counts_a_conversion_with_the_converter(shipped):
@@ -2301,7 +2311,9 @@ def test_the_question_counts_a_conversion_with_the_converter(shipped):
     converted_again(root)
     says, _ = again(root, state)
     download, keep = SIZES["converter"][0], 4 * 10**9 + SIZES["converter"][1]
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=tiny_line("converted"))]
+    assert says.asked == [
+        question(download, keep, f"~/{root.name}", move=tiny_line("converted"), converter=True)
+    ]
 
 
 DOWNLOADS_TINY = (
@@ -2319,7 +2331,9 @@ def test_a_conversion_whose_weights_left_the_cache_counts_their_download(shipped
     shutil.rmtree(root / "hf" / "tiny")
     says, _ = again(root, state)
     download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=DOWNLOADS_TINY)]
+    assert says.asked == [
+        question(download, keep, f"~/{root.name}", move=DOWNLOADS_TINY, converter=True)
+    ]
 
 
 def test_a_conversion_with_one_weight_file_left_in_the_cache_counts_their_download(shipped):
@@ -2335,7 +2349,9 @@ def test_a_conversion_with_one_weight_file_left_in_the_cache_counts_their_downlo
     (root / "hf" / "tiny" / shards[0]["file"]).write_bytes(b"made up")
     says, _ = again(root, state)
     download, keep = 3 * 10**9 + SIZES["converter"][0], 7 * 10**9 + SIZES["converter"][1]
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=DOWNLOADS_TINY)]
+    assert says.asked == [
+        question(download, keep, f"~/{root.name}", move=DOWNLOADS_TINY, converter=True)
+    ]
 
 
 def test_a_conversion_whose_one_named_weights_file_is_cached_downloads_nothing(shipped):
@@ -2360,7 +2376,7 @@ def test_a_conversion_whose_one_named_weights_file_is_cached_downloads_nothing(s
         "calls made on it still replay."
     )
     download, keep = SIZES["converter"][0], 5 * 10**9 + SIZES["converter"][1]
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=line)]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=line, converter=True)]
 
 
 @pytest.mark.parametrize(
@@ -2453,7 +2469,7 @@ def test_the_question_counts_each_model_whose_pins_moved(shipped):
     download = (3 + 2 + 1) * 10**9 + SIZES["converter"][0]
     keep = (7 + 2 + 1) * 10**9 + SIZES["converter"][1]
     lines = "\n".join([tiny_line("pins"), TINY2_LINE, TINY3_LINE])
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=lines)]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=lines, converter=True)]
     assert fetch.names == ["tiny", "tiny2", "tiny3"]
 
 
@@ -2473,7 +2489,7 @@ def test_the_question_counts_llama_cpp_s_move_and_every_model_together(shipped, 
     lines = "\n".join([move, tiny_line("converted"), TINY2_LINE, TINY3_LINE])
     pieces = missing_bytes("source", "build", "converter")
     download, keep = pieces[0] + 3 * 10**9, pieces[1] + (4 + 2 + 1) * 10**9
-    assert says.asked == [question(download, keep, f"~/{root.name}", move=lines)]
+    assert says.asked == [question(download, keep, f"~/{root.name}", move=lines, converter=True)]
     assert says.lines[-1] == "Setup stopped. Nothing was downloaded."
 
 

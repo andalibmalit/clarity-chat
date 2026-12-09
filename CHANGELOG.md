@@ -36,6 +36,7 @@ Two headings are Clarity's own, used when they apply:
 - During a sweep on llama.cpp, a redraw could wait until the sweep ended: the row under the message box, and Settings or Details open beside Compare, read their data after a model start had begun. While a command runs, the row now leaves out Settings and the context figure when their reads would wait, and an open panel stays as drawn until the next redraw.
 - The reference said a call's `output_ids`, and the token count Compare gives, include the end token. They do only when the reply ended on one: not at the token limit, after a cancel or at a stop string, whose tokens they hold instead.
 - The design notes said git checks every object of llama.cpp's source against the pinned commit hash. It doesn't run such a check: git names each object by a hash of its content, so the commit's hash fixes every file.
+- `clarity setup`'s question now says the converter's share of its sizes is an estimate, when the converter is among them. The docs say the same, and where the memory figures and the whole install's 11 GB come from.
 
 ## [0.5.1] - 2026-12-07
 
