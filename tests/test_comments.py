@@ -5,10 +5,11 @@ the maintainer's planning records: a numbered entry ("decision 17", "State 10a")
 brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review stage ("the fix review") or run
 ("QA 3"), "the owner", or a path into the private notes folder. KEPT lists the lines that match a
 pattern but cite nothing: real paths, PDF encryption versions, Clarity's own numbered terms (a
-search's word rule 1, the embed tier's T1 to T8), and strings that a test or a user matches,
-which change only with that test. This file holds the patterns themselves, so it isn't read. A file's name is held to the
-same patterns, with its underscores read as spaces and as hyphens, and to SHORT_CODE, since a name
-has no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
+search's word rule 1, the embed tier's T1 to T8, which tests/test_embed.py defines), and strings
+that a test or a user matches, which change only with that test. This file holds the patterns
+themselves, so it isn't read. A file's name is held to the same patterns, with its underscores
+read as spaces and as hyphens, and to SHORT_CODE, since a name has no spaces: "cut1" or "c2" is a
+stage's code, where a line would say "cut 1".
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -68,8 +69,8 @@ NAMES = {
 NAME_CODE = re.compile(r"(?!v0$|q[0-9]|f(16|32|64)$|l[12]$|u(8|16|32|64)$)[a-z][0-9]{1,2}[a-z]?")
 # Gemma's size, as a constant's name says it ("E4B").
 NAME_WORDS = {"e4b"}
-# Names that use a file's own numbered terms: the embed tier's T1 to T8, which its docstring
-# defines.
+# Names that use a file's own numbered terms: the embed tier's T1 to T8, which
+# tests/test_embed.py's docstring defines.
 KEPT_NAMES = {
     "tests/test_embed.py": {
         "test_t1_vectors_repeat_back_to_back_and_after_a_restart",
@@ -359,6 +360,8 @@ def test_a_name_whose_words_only_look_like_a_code_passes(name):
     assert not named_for_a_stage(f"tests/{name}")
 
 
+# Sample lines the guard must flag: the guard's inputs, each citing a planning record
+# (an item's code, the owner, the advisor).
 @pytest.mark.parametrize(
     "line",
     [

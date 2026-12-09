@@ -325,8 +325,8 @@ def nine_columns(steered_chat, page) -> None:  # noqa: F811
 
 def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page):  # noqa: F811
     """At nine columns each keeps 180 px, Compare scrolls sideways with its heads, each
-    card's Show this reply stays inside it, and the seed labels stay where they were, with
-    nothing showing to their left."""
+    card's Show this reply stays inside it, and the seed labels (each row's first cell, its
+    seed) stay where they were, with nothing showing to their left."""
     nine_columns(steered_chat, page)
     cards = page.locator("#compare .cmp-row:not(.cmp-heads) .card")
     tops = page.locator("#compare .cmp-heads .colh")
@@ -357,8 +357,8 @@ def test_nine_columns_keep_their_width_and_scroll_sideways(steered_chat, page): 
     assert before and after and abs(after["x"] - before["x"]) < 1, (
         f"the seed label moved from {before} to {after} as Compare scrolled"
     )
-    # Scrolled right, the columns pass under the seed labels and the gutter to their left;
-    # neither a card nor a head shows there.
+    # Scrolled right, the columns pass under the seed labels and the gutter to their left
+    # (Compare's left padding); neither a card nor a head shows there.
     shown = page.evaluate(
         """() => {
           const compare = document.querySelector('#compare');
@@ -941,7 +941,8 @@ def test_replies_after_try_strengths_say_which_is_being_written(steered_chat, pa
             lambda: page.text_content("#writing-status") == "Writing reply 2 of 3",
             what="Writing reply 2 of 3, with no redraw",
         )
-        # Shown, but empty until the held reply's first token, so not "visible" to Playwright.
+        # Shown, but empty until the held reply (the one hold_from pauses) writes its first
+        # token, so not "visible" to Playwright.
         assert page.get_attribute("#writing-box", "hidden") is None
         assert page.text_content("#stop-label") == "Stop the rest"
     finally:

@@ -291,8 +291,8 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .cmp-msg { font-family: var(--read); font-size: 17px; }
 .cmp-lead, .cmp-same, .cmp-legend { font-size: 13px; color: var(--muted); }
 .cmp-lead { color: var(--ink); }
-/* Columns keep 180 px; more than fit scroll Compare sideways, the seed labels staying in
-   view. The grid itself doesn't scroll: a scroller would clip a last-row card's popover. */
+/* Columns keep 180 px; more than fit scroll Compare sideways, the seed labels (each row's
+   first cell, which names its seed) staying in view. The grid itself doesn't scroll: a scroller would clip a last-row card's popover. */
 .cmp-grid { display: flex; flex-direction: column; gap: 10px; }
 .cmp-row { display: grid; grid-template-columns: 70px; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; align-items: start; min-width: min-content; }
 .cmp-heads .colh { font-weight: 500; font-size: 13px; display: flex; flex-direction: column; }
@@ -305,7 +305,7 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .keep .kb { display: flex; gap: 8px; margin-top: 10px; }
 .cmp-seeds { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); }
 .cmp-row .seed { font-size: 12.5px; color: var(--muted); font-family: var(--mono); padding-top: 12px; }
-/* The seed labels and the heads' first cell stay put, covering the gutter to their left.
+/* The seed labels and the heads' first cell stay put, covering the gutter (Compare's left padding) to their left.
    A sticky offset counts from Compare's content edge, inside its padding, so left: 0 is
    where they start. */
 .cmp-row > :first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); align-self: stretch; }

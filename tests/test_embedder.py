@@ -186,7 +186,7 @@ def as_flags(argv: list[str]) -> dict[str, Any]:
 # --- the launch --------------------------------------------------------------------------
 
 
-def test_the_flags_are_the_plan_s_table_and_nothing_else(bge_m3_root, fake):
+def test_the_launch_flags_are_the_table_written_out_here_and_nothing_else(bge_m3_root, fake):
     assert embedder_module.FLAGS == TABLE
     # server.toml's own values, and a profile's ctx_size, never reach it.
     made(bge_m3_root, {"ctx-size": 2048, "threads": 8, "ubatch-size": 512}).vector([0, 5, 2])
