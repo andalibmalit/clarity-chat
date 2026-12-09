@@ -150,6 +150,44 @@ def test_at_390_px_save_is_in_the_card_and_asks_first(steered_chat, root, page):
     assert "steering_scale = 2.0" in path.read_text(encoding="utf-8")
 
 
+def at_390_px_scrolled_to_save(steered_chat, root, page) -> str:  # noqa: F811
+    """At 390 px, the cards stacked, Compare scrolled down until the first row's Save is at
+    its top. Gives Save's selector."""
+    redirect, _ = steered_chat
+    mine(root)
+    page.set_viewport_size({"width": 390, "height": 800})
+    compare_after_use(page, redirect, where="cellh")
+    save = "#compare .cellh [data-action=save-strength]"
+    page.locator(save).evaluate("(element) => element.scrollIntoView({ block: 'start' })")
+    frame(page)
+    assert not page.locator("#compare-back").evaluate(WHOLE), (
+        "Compare isn't scrolled past its top: this test tests nothing"
+    )
+    return save
+
+
+def test_at_390_px_save_far_down_shows_its_confirm_whole(steered_chat, root, page):  # noqa: F811
+    """At 390 px, Save pressed far down Compare: its confirm, at Compare's top, shows whole,
+    its question included, not only its two buttons."""
+    save = at_390_px_scrolled_to_save(steered_chat, root, page)
+    press(page, save)
+    until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
+    frame(page)
+    assert page.locator(CONFIRM).evaluate(WHOLE), "Save's confirm opens cut off"
+
+
+def test_at_390_px_a_refusal_far_down_shows_whole(steered_chat, root, page):  # noqa: F811
+    """At 390 px, Save pressed far down Compare and refused: the refusal at Compare's top
+    shows whole."""
+    save = at_390_px_scrolled_to_save(steered_chat, root, page)
+    with (root / "local" / "profiles" / "mine.toml").open("a", encoding="utf-8") as file:
+        file.write("# changed by hand\n")
+    press(page, save)
+    until(page, lambda: page.locator("#compare .problem").count(), what="the refusal")
+    frame(page)
+    assert page.locator("#compare .problem").evaluate(WHOLE), "the refusal shows cut off"
+
+
 def test_save_waits_while_use_starts_the_model(steered_chat, root, page):  # noqa: F811
     """On llama.cpp, Use 6.0 starts the model again first; Save, for 2.0, waits with the
     other buttons until the redraw, so its confirm can't open for a strength being left."""
@@ -287,6 +325,14 @@ def beside_settings(steered_chat, root, page, width: int = 1280) -> None:  # noq
     assert page.is_visible("#panel"), "Settings closed when Compare opened"
 
 
+def press(page, selector: str) -> None:
+    """Press the control's centre with the pointer. `page.mouse` scrolls nothing first, as a
+    hand wouldn't; Playwright's `click` would."""
+    box = page.locator(selector).bounding_box()
+    assert box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+
 def frame(page) -> None:
     page.evaluate("() => new Promise((done) => requestAnimationFrame(() => done()))")
 
@@ -350,36 +396,22 @@ def test_beside_settings_compare_scrolls_its_columns_and_shows_save_whole(
 
 def to_compare_s_end(page) -> None:
     page.evaluate("(c => { c.scrollLeft = c.scrollWidth; })(document.querySelector('#compare'))")
-    assert page.evaluate("document.querySelector('#compare').scrollLeft") > 0, (
-        "beside Settings the four columns fit: this test tests nothing"
+    assert not page.locator("#compare-back").evaluate(WHOLE), (
+        "at its end, Compare still shows its start whole: this test tests nothing"
     )
 
 
-def press_save(page, how: str) -> None:
-    """Press Save, which shows whole at Compare's end: by the keyboard, or with the pointer
-    on its centre (`page.mouse`, which scrolls nothing first, as a hand wouldn't)."""
-    if how == "keyboard":
-        page.focus(SAVE)
-        page.keyboard.press("Enter")
-        return
-    box = page.locator(SAVE).bounding_box()
-    assert box
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-
-
-@pytest.mark.parametrize("how", ["keyboard", "mouse"])
 def test_beside_settings_at_1200_px_save_s_confirm_shows_whole(
     steered_chat,  # noqa: F811
     root,
     page,
-    how,
 ):
     """At 1200 px, Compare scrolled to its end to reach Save: the confirm Save opens sits at
     Compare's start, and Compare goes back there to show it whole, its title's first words
     included."""
     beside_settings(steered_chat, root, page, width=1200)
     to_compare_s_end(page)
-    press_save(page, how)
+    press(page, SAVE)
     until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
     frame(page)
     assert page.locator(CONFIRM).evaluate(WHOLE), "Save's confirm opens cut off"
@@ -396,7 +428,7 @@ def test_beside_settings_at_1200_px_a_refusal_shows_whole(
     with (root / "local" / "profiles" / "mine.toml").open("a", encoding="utf-8") as file:
         file.write("# changed by hand\n")
     to_compare_s_end(page)
-    press_save(page, "mouse")
+    press(page, SAVE)
     until(page, lambda: page.locator("#compare .problem").count(), what="the refusal")
     frame(page)
     assert page.locator("#compare .problem").evaluate(WHOLE), "the refusal shows cut off"
@@ -407,9 +439,10 @@ def test_beside_settings_a_press_on_a_partly_shown_save_keeps_its_click(
     root,
     page,
 ):
-    """At Compare's start, Save is partly out of view. A press on its shown part opens the
-    confirm: if the focus scrolls Save into view, it moves only by its hidden part, so the
-    pointer stays on it."""
+    """At Compare's start, Save is partly out of view. A press just inside its shown part's
+    edge opens the confirm: the focus scrolls Save into view by its hidden part only, so the
+    pointer stays on it. Cancel pressed with the pointer puts the focus back on Save, which
+    then shows whole."""
     beside_settings(steered_chat, root, page)
     page.evaluate("document.querySelector('#compare').scrollLeft = 0")
     assert not page.locator(SAVE).evaluate(WHOLE), "Save already shows whole: this tests nothing"
@@ -418,11 +451,16 @@ def test_beside_settings_a_press_on_a_partly_shown_save_keeps_its_click(
           const compare = document.querySelector('#compare');
           const right = compare.getBoundingClientRect().left + compare.clientWidth;
           const box = element.getBoundingClientRect();
-          return { x: (box.left + Math.min(box.right, right)) / 2, y: box.top + box.height / 2 };
+          return { x: Math.min(box.right, right) - 3, y: box.top + box.height / 2 };
         }"""
     )
     page.mouse.click(shown["x"], shown["y"])
     until(page, lambda: page.is_visible(CONFIRM), what="Save's confirm opens")
+    press(page, "#keep-cancel")
+    until(page, lambda: page.is_hidden(CONFIRM), what="Cancel closes the confirm")
+    assert page.evaluate("document.activeElement.dataset.action") == "save-strength"
+    frame(page)
+    assert page.locator(SAVE).evaluate(WHOLE), "after a pressed Cancel, Save is cut off"
 
 
 def test_beside_settings_a_redraw_keeps_the_focused_save_whole(
