@@ -35,6 +35,7 @@ Two headings are Clarity's own, used when they apply:
 - A Stop pressed before its command's turn had come (Send, Regenerate, Edit, Try strengths, Add a seed, Replay, Make or Steer) was dropped, and the command ran whole. It's now kept, and the command starts stopped. A replay or a one-click steer stopped that way stops before any check or model.
 - During a sweep on llama.cpp, a redraw could wait until the sweep ended: the row under the message box, and Settings or Details open beside Compare, read their data after a model start had begun. While a command runs, the row now leaves out Settings and the context figure when their reads would wait, and an open panel stays as drawn until the next redraw.
 - The reference said a call's `output_ids`, and the token count Compare gives, include the end token. They do only when the reply ended on one: not at the token limit, after a cancel or at a stop string, whose tokens they hold instead.
+- The design notes said git checks every object of llama.cpp's source against the pinned commit hash. It doesn't run such a check: git names each object by a hash of its content, so the commit's hash fixes every file.
 
 ## [0.5.1] - 2026-12-07
 
