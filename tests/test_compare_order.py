@@ -224,9 +224,9 @@ def test_no_sentence_when_a_cell_is_missing_or_the_prompts_differ(chat):
 
 
 def test_each_reply_gives_its_output_token_count(chat):
-    """The count is the call's output IDs, the end token included, as the status line
-    counts them: in the result, in each card's foot, and in the terminal's reply lines.
-    Two seeds at one temperature are cards; the same seeds at another are a grid."""
+    """The count is the call's output IDs, as the status line counts them: in the result,
+    in each card's foot, and in the terminal's reply lines. Two seeds at one temperature
+    are cards; the same seeds at another are a grid."""
     client, session = chat
     session.backend.replies = [" Two.", " Three!", " Four four."]
     result(client, "regen")
