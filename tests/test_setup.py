@@ -221,7 +221,11 @@ def question(
     """Setup's one question, on a Mac with `memory` GB (MAC's by default), with the line
     that says llama.cpp's move, if it moves. With the converter in the sizes, it says its
     share is an estimate."""
-    estimate = " (of which the converter's 0.5 GB and 1.2 GB are an estimate)" if converter else ""
+    estimate = (
+        " (of which 0.5 GB and 1.2 GB, for the tools that convert a model to GGUF, are an estimate)"
+        if converter
+        else ""
+    )
     return (
         f"This Mac has {memory} GB of memory. The first model and the search model together "
         "used about 4.4 GB of GPU memory and about 3.2 GB of other memory. That was measured "
