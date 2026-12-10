@@ -13,6 +13,7 @@ from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
+from tests.test_meaning import raised
 
 GOLDEN = Path(__file__).parent / "fixtures" / "golden" / "v0.1.0.jsonl"
 
@@ -408,9 +409,10 @@ def test_a_resumed_call_records_the_logged_recommended_values_after_a_failed_sta
     assert resumed.say("Hi again").record["recommended"] == logged
 
 
-def recommended_chat(new_session, fetched_root):
+def recommended_chat(new_session, fetched_root, said=True):
     """A chat on a use_recommended profile whose model recommends min_p 0.07, then the
-    lock's recommended record gone (a hand edit, or a lock from before the key)."""
+    lock's recommended record gone (a hand edit, or a lock from before the key). `said`:
+    the chat made a call, which logged the recommended values."""
     from clarity_chat.models import read_lock, write_lock_entry
 
     text = (fetched_root / "profiles" / "text.toml").read_text(encoding="utf-8")
@@ -422,7 +424,8 @@ def recommended_chat(new_session, fetched_root):
     write_lock_entry(fetched_root, "tiny", entry)
     session, _ = new_session([" Hello!"])
     session.new_conversation("rec")
-    session.say("Hi")
+    if said:
+        session.say("Hi")
     assert session.conversation is not None
     log = session.conversation.log.path
     session.close()
@@ -440,6 +443,21 @@ def test_a_resume_keeps_the_recommended_values_its_chat_logged(new_session, fetc
         pytest.fail(f"the resume was refused: {e}")
     settings = resumed.say("Hi again").record["settings"]
     assert settings["min_p"] == {"value": 0.07, "origin": "model"}
+
+
+def test_a_resume_of_a_chat_with_no_call_needs_the_recommended_values(new_session, fetched_root):
+    """Only a call logs the recommended values. Without one, the next call's record would
+    have nothing to name where its settings came from, so the resume is refused, as a new
+    chat is."""
+    from clarity_chat.profiles import fetch_hint
+
+    log = recommended_chat(new_session, fetched_root, said=False)
+    resumed, _ = new_session([" Again."])
+    refused = raised(lambda: resumed.resume(log))
+    assert isinstance(refused, ConfigError), f"not refused: {refused!r}"
+    assert str(refused) == (
+        f"local/models.lock has no recommended settings for tiny. {fetch_hint('tiny')}"
+    )
 
 
 def test_a_resume_needs_the_recommended_values_only_for_a_setting_it_didn_t_log(
