@@ -191,12 +191,7 @@ def parts_differ(i: int, got: dict[str, list[str]], prepared: dict[str, Any]) ->
         for what, of in DIFFERS.items()
         if len({of(prepared[n]) for n in got} - {NOT_COMPARED}) > 1
     ]
-    why = (
-        f"Their {' and '.join([', '.join(differ[:-1]), differ[-1]] if differ[1:] else differ)} "
-        "differ, so the replies"
-        if differ
-        else "The replies"
-    )
+    why = f"Their {joined(differ)} differ, so the replies" if differ else "The replies"
     return (
         f"Opening {i}: the profiles got different parts ({said}). {why} differ in what they "
         "were given too."

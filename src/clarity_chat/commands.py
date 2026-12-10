@@ -297,8 +297,7 @@ def _say(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     pending = c.session.conversation.pending if c.session.conversation else []
     if not args and pending:
         names = [a["name"] for a in pending]
-        listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-        raise ConfigError(SENTENCES["empty_with_attachments"].format(names=listed))
+        raise ConfigError(SENTENCES["empty_with_attachments"].format(names=joined(names)))
     if not args:  # one sentence for the terminal and the page
         raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.say(args, **kw))

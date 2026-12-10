@@ -12,7 +12,7 @@ from clarity_chat.documents.embedder import MAX_TOKENS
 from clarity_chat.documents.embedder import MODEL as EMBEDDER
 from clarity_chat.documents.library import way_out
 from clarity_chat.documents.search import NO_FTS5
-from clarity_chat.profiles import WORDS_WAY_OUT, ConfigError, fetch_hint, shown
+from clarity_chat.profiles import WORDS_WAY_OUT, ConfigError, fetch_hint, joined, shown
 
 NOTHING_SENT = "Nothing was sent."  # a refusal at Send's first line
 WITHOUT_SEARCH = "To send without searching, stop searching every document in this chat."
@@ -85,9 +85,8 @@ def problem_words(problem: dict[str, Any], terminal: bool, where: str, at_send: 
     if state == "too_long":
         what, it = f"is too long for meaning search ({tokens:,} tokens of {MAX_TOKENS:,})", "it"
     else:
-        held = " and ".join([", ".join(tokens[:-1]), tokens[-1]] if tokens[1:] else tokens)
         one, it = ("a control token", "it") if len(tokens) == 1 else ("control tokens", "them")
-        what = f"holds {held}, which this model reads as {one}, not text"
+        what = f"holds {joined(tokens)}, which this model reads as {one}, not text"
     where = (
         f' ("{shown(problem["title"])}")'  # a heading can hold ESC
         if problem["title"]

@@ -52,6 +52,7 @@ from clarity_chat.profiles import (
     ModelEntry,
     ServerConfig,
     check_required_llama_cpp_dir,
+    joined,
     load_models,
     load_server_config,
     read_toml,
@@ -566,9 +567,9 @@ class Setup:
         log.write_text(version, encoding="utf-8")
         dropped = sorted(k for k in os.environ if BUILD_CHANGERS.fullmatch(k))
         if dropped:
-            names = ", ".join(dropped[:-1]) + " and " + dropped[-1] if dropped[1:] else dropped[0]
             self.say(
-                f"The build runs without {names} from your environment, so they can't change it."
+                f"The build runs without {joined(dropped)} from your environment, so they "
+                "can't change it."
             )
         cmake = version.split()[2] if version.startswith("cmake version ") else "?"
         self.say(
@@ -858,7 +859,6 @@ class Again(NamedTuple):
 def no_room(left: list[str], found: dict[str, Again]) -> str:
     """What setup says of the conversions it leaves for want of room."""
     sized = [f"{name} ({gb(found[name].keep)} GB)" for name in left]
-    named = sized[0] if len(sized) == 1 else f"{', '.join(sized[:-1])} and {sized[-1]}"
     if len(left) == 1:
         how = (
             f"{sized[0].replace(' (', ' again (', 1)} and keep its earlier file, so setup "
@@ -866,8 +866,8 @@ def no_room(left: list[str], found: dict[str, Again]) -> str:
         )
     else:
         how = (
-            f"{named} again and keep their earlier files, so setup leaves them as they are. "
-            "To convert them later"
+            f"{joined(sized)} again and keep their earlier files, so setup leaves them as "
+            "they are. To convert them later"
         )
     lines = ", then ".join(f"clarity fetch {name}" for name in left)
     return (

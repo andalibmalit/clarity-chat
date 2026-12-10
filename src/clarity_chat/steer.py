@@ -30,6 +30,7 @@ from clarity_chat.profiles import (
     load_profile,
     shown,
 )
+from clarity_chat.profiles import joined as listed
 
 if TYPE_CHECKING:
     from clarity_chat.commands import Commands, Emit
@@ -99,9 +100,6 @@ def too_many_makers(target: str, paths: list[str]) -> str:
     count = (
         ("Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine")[n - 2] if n < 10 else n
     )
-
-    def listed(names: list[str]) -> str:
-        return f"{', '.join(names[:-1])} and {names[-1]}"
 
     shipped = [path for path in paths if path.startswith("profiles/")]
     yours = [path for path in paths if path not in shipped]
