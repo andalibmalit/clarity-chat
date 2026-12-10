@@ -1932,8 +1932,8 @@ COMMANDS: dict[str, Command] = {
     "detach": Command("/detach [N]", "remove waiting attachment N, or all of them", _detach),
     "search": Command(
         "/search [NAME … | none]",
-        "the documents this chat searches for each message. With names, search those from now "
-        "on. With none, search nothing",
+        "the documents this chat searches for each message. With NAME …, search those from "
+        "now on. With none, search nothing",
         _search,
     ),
     "try": Command(
