@@ -2,7 +2,7 @@
 # llama-3.1-8b-base does. No chat template runs. Its generation_config.json asks for greedy
 # decoding (do_sample false); the profile writes the post-trained model's thinking-off samplers
 # instead, so it samples as qwen3-8b does.
-description = "Plain text, no chat format: the base model, not tuned for chat, continues a written conversation, with the post-trained model's settings for thinking off"
+description = "Plain text, with no chat template. The base model, not tuned for chat, continues a written conversation. Its settings are the post-trained model's for thinking off."
 backend = "transformers"
 model = "qwen3-8b-base"
 device = "mps"

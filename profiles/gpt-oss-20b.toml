@@ -4,7 +4,7 @@
 # language model trained by OpenAI."), its knowledge cutoff, the date (template_date's,
 # below) and the reasoning effort. A system message of yours goes into a second message,
 # under "developer". The model reasons, then answers; no setting turns the reasoning off.
-description = "gpt-oss-20b, OpenAI's open-weight reasoning model, in chat format; its template writes its own system message and puts yours in a second, developer message"
+description = "Chat with gpt-oss-20b, OpenAI's open-weight reasoning model. Its template writes its own system message and puts yours in a second, developer message."
 backend = "llama.cpp"
 model = "gpt-oss-20b"
 mode = "chat"

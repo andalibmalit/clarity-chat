@@ -63,6 +63,29 @@ def test_a_resumed_chat_continues_where_it_was(new_session):
     assert backend.ctx_sizes == [8192]
 
 
+def test_a_resume_after_a_reworded_description_says_the_profile_s_file_changed(
+    new_session, fetched_root
+):
+    """A profile whose description alone was reworded since the chat started still counts as
+    changed: the resume says so, though no setting differs."""
+    from clarity_chat.resume import what_differs
+
+    profile = fetched_root / "profiles" / "text.toml"
+    text = profile.read_text(encoding="utf-8")
+    profile.write_text('description = "Made up."\n' + text, encoding="utf-8")
+    session, _ = new_session([" one"])
+    session.new_conversation("text")
+    session.say("a")
+    path = session.conversation.log.path
+    profile.write_text('description = "Made up, reworded."\n' + text, encoding="utf-8")
+    resumed, _ = new_session([" two"])
+    record = resumed.resume(path)
+    assert record["profile_file"] == "changed"
+    assert record["settings_differ_today"] == []
+    said = [item["text"] for item in what_differs(record)]
+    assert "The profile's file has changed since; this chat uses the profile as logged." in said
+
+
 def test_resume_uses_the_logged_profile_and_settings_not_todays(new_session, fetched_root):
     session, _ = new_session([" one"])
     session.new_conversation("text")

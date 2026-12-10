@@ -1,6 +1,6 @@
 # Qwen3 8B through its own chat template, thinking off: `enable_thinking = false` ends the
 # prompt with an empty, closed <think> block, so the model answers without reasoning.
-description = "Chat with thinking off: the template closes an empty reasoning block, and the settings are the model card's for thinking off"
+description = "Chat with thinking off. The template ends the prompt with an empty, closed reasoning block. The settings are the model card's for thinking off."
 backend = "transformers"
 model = "qwen3-8b"
 device = "mps"

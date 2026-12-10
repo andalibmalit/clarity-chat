@@ -1,6 +1,6 @@
-# olmo-3-7b-think on llama.cpp: the same prompt and values, with the samplers in the order
+# olmo-3-7b-think on llama.cpp, with the same prompt and values. It lists the samplers in the order
 # Transformers applies them, so the two apply the same samplers in the same order.
-description = "Chat with its reasoning shown: the model reasons before every answer, and its template leaves earlier reasoning out of the next prompt"
+description = "Chat with the reasoning shown. The model reasons before every answer. Its template leaves earlier reasoning out of the next prompt."
 backend = "llama.cpp"
 model = "olmo-3-7b-think"
 mode = "chat"

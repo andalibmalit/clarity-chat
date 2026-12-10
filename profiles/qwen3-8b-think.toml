@@ -1,7 +1,7 @@
 # Qwen3 8B through its own chat template, thinking on: `enable_thinking = true` ends the
 # prompt at the generation prompt, so the reply opens its own <think> block, reasons, closes
 # it and answers. The template writes only an earlier reply's answer into the next prompt.
-description = "Chat with thinking on: the model reasons before it answers, its template leaves earlier reasoning out of the next prompt, and the settings are the model card's for thinking on"
+description = "Chat with thinking on. The model reasons before it answers. Its template leaves earlier reasoning out of the next prompt. The settings are the model card's for thinking on."
 backend = "transformers"
 model = "qwen3-8b"
 device = "mps"

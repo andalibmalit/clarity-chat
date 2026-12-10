@@ -1,13 +1,12 @@
-# llama-3.1-8b-chat on Transformers, with the official weights on MPS: the same prompt and
-# values, with the samplers in the order Transformers applies them, so the two sample
-# differently where temperature is above 0 and isn't 1 (docs/reference.md,
-# models.toml).
+# llama-3.1-8b-chat on Transformers, with the official weights on MPS. It has the same prompt and
+# values, with the samplers in the order Transformers applies them. So where temperature
+# is above 0 and isn't 1, the two sample differently (docs/reference.md).
 # Llama 3.1 8B Instruct through its own chat template. With no system message of your own,
 # the template still writes a system header: "Cutting Knowledge Date: December 2023" and
 # "Today Date: 26 Jul 2024". The date is the template's fixed default, not today's, so a
 # chat renders the same tokens on any day. `template_kwargs = { date_string = "..." }`
 # sets another.
-description = "Standard chat with no system message of your own; Llama's chat template still adds a system header that says today is 26 Jul 2024"
+description = "Chat with no system message of yours. Llama's chat template still writes a system header that says today is 26 Jul 2024."
 backend = "transformers"
 model = "llama-3.1-8b-instruct"
 device = "mps"

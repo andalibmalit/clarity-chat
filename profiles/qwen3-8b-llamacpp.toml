@@ -1,6 +1,6 @@
-# qwen3-8b on llama.cpp: the same prompt and values, with the samplers in the order
+# qwen3-8b on llama.cpp, with the same prompt and values. It lists the samplers in the order
 # Transformers applies them, so the two apply the same samplers in the same order.
-description = "Chat with thinking off: the template closes an empty reasoning block, and the settings are the model card's for thinking off"
+description = "Chat with thinking off. The template ends the prompt with an empty, closed reasoning block. The settings are the model card's for thinking off."
 backend = "llama.cpp"
 model = "qwen3-8b"
 mode = "chat"

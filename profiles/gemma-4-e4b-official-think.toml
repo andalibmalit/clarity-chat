@@ -1,6 +1,6 @@
 # Google's own Gemma 4 E4B weights on the Transformers backend, thinking on: gemma-4-e4b-think's
 # prompt and settings, so it is the profile one click makes gemma-4-e4b-think's vector with.
-description = "Gemma 4 E4B, Google's official weights on Transformers, in chat format with thinking on, with its recommended settings"
+description = "Gemma 4 E4B as Google's official weights, on Transformers. Chat with thinking on and the model's recommended settings."
 backend = "transformers"
 model = "gemma-4-e4b-official"
 device = "mps"

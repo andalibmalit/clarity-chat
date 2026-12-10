@@ -1,9 +1,8 @@
-# 5-raw-base on Transformers, with the official weights on MPS: the same prompt and
-# values, with the samplers in the order Transformers applies them, so the two sample
-# differently where temperature is above 0 and isn't 1 (docs/reference.md,
-# models.toml).
-# Check 0, setup 5: the base model continuing the same plain document as setup 4.
-description = "Plain text, no chat format: the base model, not tuned for chat, continues the same written conversation"
+# 5-raw-base on Transformers, with the official weights on MPS. It has the same prompt and
+# values, with the samplers in the order Transformers applies them. So where temperature
+# is above 0 and isn't 1, the two sample differently (docs/reference.md).
+# The base model continuing the same plain document as 4-raw-instruct.
+description = "Plain text, with no chat template. The base model, not tuned for chat, continues the same written conversation as 4-raw-instruct."
 backend = "transformers"
 model = "olmo-3-7b-base"
 device = "mps"
@@ -12,8 +11,9 @@ header = { file = "../prompts/header.txt" }
 user_name = "User"
 assistant_name = "Assistant"
 
-# Check 0 settings, shared by every Check 0 profile (OLMo 3's generation_config.json values
-# for temperature and top_p; everything else off). The context size (8192) is in server.toml.
+# The settings the OLMo 3 Instruct and Base profiles share: OLMo 3's generation_config.json
+# values for temperature and top_p, and every other sampler off. The context size (8192) is
+# in server.toml.
 [settings]
 temperature = 0.6
 top_p = 0.95

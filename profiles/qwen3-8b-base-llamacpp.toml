@@ -1,6 +1,6 @@
-# qwen3-8b-base on llama.cpp: the same document and values, with the samplers in the order
+# qwen3-8b-base on llama.cpp, with the same document and values. It lists the samplers in the order
 # Transformers applies them, so the two apply the same samplers in the same order.
-description = "Plain text, no chat format: the base model, not tuned for chat, continues a written conversation, with the post-trained model's settings for thinking off"
+description = "Plain text, with no chat template. The base model, not tuned for chat, continues a written conversation. Its settings are the post-trained model's for thinking off."
 backend = "llama.cpp"
 model = "qwen3-8b-base"
 mode = "text"

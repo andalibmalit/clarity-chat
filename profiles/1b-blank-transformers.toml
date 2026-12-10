@@ -1,18 +1,17 @@
-# 1b-blank on Transformers, with the official weights on MPS: the same prompt and
-# values, with the samplers in the order Transformers applies them, so the two sample
-# differently where temperature is above 0 and isn't 1 (docs/reference.md,
-# models.toml).
-# Check 0, setup 1b: chat with a blank system message (a single space), which
-# replaces the template's own.
-description = "Chat with a one-space system message, so the model's chat template adds no default one"
+# 1b-blank on Transformers, with the official weights on MPS. It has the same prompt and
+# values, with the samplers in the order Transformers applies them. So where temperature
+# is above 0 and isn't 1, the two sample differently (docs/reference.md).
+# Chat with a blank system message, a single space, which replaces the template's own.
+description = "Chat with a system message of one space, so the chat template writes none of its own."
 backend = "transformers"
 model = "olmo-3-7b-instruct"
 device = "mps"
 mode = "chat"
 system = " "
 
-# Check 0 settings, shared by every Check 0 profile (OLMo 3's generation_config.json values
-# for temperature and top_p; everything else off). The context size (8192) is in server.toml.
+# The settings the OLMo 3 Instruct and Base profiles share: OLMo 3's generation_config.json
+# values for temperature and top_p, and every other sampler off. The context size (8192) is
+# in server.toml.
 [settings]
 temperature = 0.6
 top_p = 0.95

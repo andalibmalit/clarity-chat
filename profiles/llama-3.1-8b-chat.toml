@@ -3,7 +3,7 @@
 # "Today Date: 26 Jul 2024". The date is the template's fixed default, not today's, so a
 # chat renders the same tokens on any day. `template_kwargs = { date_string = "..." }`
 # sets another.
-description = "Standard chat with no system message of your own; Llama's chat template still adds a system header that says today is 26 Jul 2024"
+description = "Chat with no system message of yours. Llama's chat template still writes a system header that says today is 26 Jul 2024."
 backend = "llama.cpp"
 model = "llama-3.1-8b-instruct"
 mode = "chat"

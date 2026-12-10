@@ -1,5 +1,5 @@
 # The first model setup fetches: Gemma 4 E4B through its own chat template, thinking off.
-description = "Gemma 4 E4B as ggml-org's Q4_0 file, whose weights differ from Google's own, in chat format, with its recommended settings"
+description = "Gemma 4 E4B as ggml-org's Q4_0 file, whose weights differ from Google's own. Chat with the model's recommended settings."
 backend = "llama.cpp"
 model = "gemma-4-e4b"
 mode = "chat"

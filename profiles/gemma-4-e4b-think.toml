@@ -1,7 +1,7 @@
 # Gemma 4 E4B through its own chat template, thinking on: a reply holds the model's
 # reasoning, then its answer, though some replies come with no reasoning. Otherwise as
 # gemma-4-e4b.toml.
-description = "Gemma 4 E4B as ggml-org's Q4_0 file, whose weights differ from Google's own, in chat format with thinking on, with its recommended settings"
+description = "Gemma 4 E4B as ggml-org's Q4_0 file, whose weights differ from Google's own. Chat with thinking on and the model's recommended settings."
 backend = "llama.cpp"
 model = "gemma-4-e4b"
 mode = "chat"
