@@ -15,7 +15,7 @@ import os
 import secrets
 import threading
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
@@ -722,12 +722,18 @@ class Session:
         return tokenizer, tokenizer
 
     def profile_for(
-        self, profile_name: str, logged: dict[str, Any] | None = None, loads: bool = True
+        self,
+        profile_name: str,
+        logged: dict[str, Any] | None = None,
+        loads: bool = True,
+        logged_settings: Collection[str] | None = None,
     ) -> tuple[Profile, ModelEntry, dict[str, Any]]:
         """A profile with its settings resolved, its model entry and lock entry: what a new
         chat's numbers need, short of the weights. `loads=False` skips the memory check a
         start makes, for a caller that neither loads a model nor stands for one that would
-        (`document try`). new_chat and /pairs keep the check: /new and a make would refuse."""
+        (`document try`). new_chat and /pairs keep the check: /new and a make would refuse.
+        `logged_settings` (a resume): the settings its log holds. A use_recommended profile
+        then needs the lock's recommended values only for a setting the log lacks."""
         profile = load_profile(self.root, profile_name, self.defaults, logged)
         if profile.model not in self.models:
             raise ConfigError(
@@ -748,14 +754,25 @@ class Session:
         entry = lock_entry(self.root, model)
         if profile.use_recommended:
             recommended = entry.get("recommended")
-            if recommended is None:
+            # A setting the profile doesn't set and the log (if any) lacks: the recommended
+            # values may give it, so it can't be known without them.
+            known = set(profile.raw_settings) | set(logged_settings or ())
+            unknown = [name for name in SETTING_NAMES if name not in known]
+            if recommended is None and (logged_settings is None or unknown):
+                lacks = (
+                    f", and this chat's log has no value for {joined(unknown)}"
+                    if logged_settings is not None
+                    else ""
+                )
                 raise ConfigError(
                     f"{model_files(self.root, model.name)[1]} has no recommended settings for "
-                    f"{model.name}. "
-                    f"{fetch_hint(model.name)}"
+                    f"{model.name}{lacks}. {fetch_hint(model.name)}"
                 )
             profile.settings = resolve_settings(
-                profile.raw_settings, self.defaults, str(profile.path), recommended["values"]
+                profile.raw_settings,
+                self.defaults,
+                str(profile.path),
+                recommended["values"] if recommended else None,
             )
         return profile, model, entry
 
@@ -766,6 +783,7 @@ class Session:
         recheck: bool = False,
         steered: bool = True,
         refuse_undated: bool = True,
+        logged_settings: Collection[str] | None = None,
     ) -> Prepared:
         """Load a profile and everything it needs short of starting the model: its model
         entry and lock, the weights (size and time only), tokenizers and chat template.
@@ -773,8 +791,11 @@ class Session:
         (a new chat, a resume): a GGUF whose time alone changed is hashed.
         `steered=False` (vector make) leaves its [steering] vector unread and unapplied.
         A chat template that writes the date with no template_date to give it is refused,
-        unless `refuse_undated` is False (a log's profile, which may predate the key)."""
-        profile, model, entry = self.profile_for(profile_name, logged)
+        unless `refuse_undated` is False (a log's profile, which may predate the key).
+        `logged_settings`: as profile_for's."""
+        profile, model, entry = self.profile_for(
+            profile_name, logged, logged_settings=logged_settings
+        )
         rechecked = None
         if recheck and profile.backend != "transformers":
             weights, rechecked = recheck_weights(self.root, entry, "The model file's")
@@ -2803,7 +2824,11 @@ class Session:
         start = state.start
         logged_profile = start["profile"]
         prepared = self.prepare(
-            logged_profile["name"], logged=logged_profile, recheck=True, refuse_undated=False
+            logged_profile["name"],
+            logged=logged_profile,
+            recheck=True,
+            refuse_undated=False,
+            logged_settings=start["settings"],
         )
         date = start.get("template_date")  # "today" as the chat took it; untrusted
         if date is not None and not is_date(date):
