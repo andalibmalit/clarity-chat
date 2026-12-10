@@ -471,6 +471,37 @@ def test_settings_write_each_value_as_a_profile_would(loop):
     assert stop[0].endswith("; stop none")
 
 
+def test_settings_say_the_model_has_no_generation_config(loop):
+    """A model without generation_config.json recommends nothing, which /settings says,
+    rather than a file that recommends no value. The lock's other notes are shown too."""
+    from clarity_chat.cli import format_settings
+
+    chat, _, _ = loop
+    view = chat.commands.run("settings", "", lambda e: None)
+    source = {"file": "generation_config.json", "revision": "0123456789"}
+    view["recommended"] = {
+        "source": source,
+        "used": True,
+        "values": {},
+        "not_applied": {},
+        "notes": ["no such file"],
+    }
+    lines = format_settings(view).splitlines()
+    assert (
+        "model recommends nothing: there's no generation_config.json at 0123456, so "
+        "use_recommended = true changes no setting"
+    ) in lines
+    view["recommended"] = {
+        "source": source,
+        "used": False,
+        "values": {"temperature": 0.0},
+        "not_applied": {},
+        "notes": ["do_sample is false: greedy decoding, so temperature 0"],
+    }
+    lines = format_settings(view).splitlines()
+    assert "  note: do_sample is false: greedy decoding, so temperature 0" in lines
+
+
 def test_set_writes_the_value_as_a_profile_would(loop):
     chat, output, _ = loop
     chat.handle("/set samplers top_p top_k min_p temperature")
