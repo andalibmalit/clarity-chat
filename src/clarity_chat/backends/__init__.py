@@ -114,7 +114,7 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
     ),
     "steering_start": (
         (
-            "llama.cpp only, on a steered call. The server that answered was started with this "
+            "llama.cpp only, on a steered call: the server that answered was started with this "
             "call’s vector, scale and block range. Its start log showed the vector’s blocks in "
             "the graph."
         ),

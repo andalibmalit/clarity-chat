@@ -613,7 +613,7 @@ def placement_problem(flags: dict[str, Any], placement: dict[str, Any]) -> str |
         buffers = joined(b["buffer"] for b in placement["model_buffers"]) or "none"
         return (
             f"n-gpu-layers = {written(flags.get('n-gpu-layers'))}, but llama-server put the "
-            f"model on the CPU. Devices: {devices}. Model buffers: {buffers}. Is the GPU "
+            f"model on the CPU (devices: {devices}; model buffers: {buffers}). Is the GPU "
             "visible to this process? A sandbox can hide it."
         )
     return None

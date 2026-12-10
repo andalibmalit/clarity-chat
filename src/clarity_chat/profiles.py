@@ -561,9 +561,9 @@ SETTING_HELP = {
     "steering_scale": "Strength: the profile’s vector is multiplied by it before it’s added.",
     # The search keys a chat can /set.
     "search_method": (
-        "How search picks the parts of your documents to add to a message. By meaning, it "
-        "picks the parts closest in meaning to it. By words, it picks the parts that share a "
-        "word with it."
+        "How search picks the parts of your documents to add to a message. By meaning, search "
+        "picks the parts closest in meaning to your message. By words, it picks the parts that "
+        "share a word with your message."
     ),
     "min_similarity": (
         "For meaning search: the lowest similarity, from -1 to 1, a part can have and still be "

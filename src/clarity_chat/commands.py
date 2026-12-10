@@ -1897,8 +1897,8 @@ COMMANDS: dict[str, Command] = {
     "regen": Command(
         "/regen [N | same]",
         "N more replies to your last message, each a new branch. N is 1 if left out, and the "
-        "replies take the next seeds up. same: your last message again, with the seeds its "
-        "replies already used, under the current settings",
+        "replies take the next seeds up. With same, your last message again, with the seeds "
+        "its replies already used, under the current settings",
         _regen,
         cancellable=True,
     ),
@@ -1913,7 +1913,7 @@ COMMANDS: dict[str, Command] = {
     "keep": Command(
         "/keep steering_scale [check]",
         "write this chat's strength into its profile in local/profiles/. The terminal shows "
-        "the line that changes and asks first. check: show it, write nothing",
+        "the line that changes and asks first. With check, show it and write nothing",
         _keep,
     ),
     "edit": Command(
@@ -1924,16 +1924,16 @@ COMMANDS: dict[str, Command] = {
     ),
     "attach": Command(
         "/attach [PATH [pages|lines A-B] [check]]",
-        "attach a file to your next message, whole or a range. check: count it, attach "
-        "nothing. With no arguments: list what's waiting",
+        "attach a file to your next message, whole or a range. With check, count it and "
+        "attach nothing. With no arguments, list what's waiting",
         _attach,
         cancellable=True,  # /cancel stops the reading
     ),
     "detach": Command("/detach [N]", "remove waiting attachment N, or all of them", _detach),
     "search": Command(
         "/search [NAME … | none]",
-        "the documents this chat searches for each message. names: search these from now on. "
-        "none: search nothing",
+        "the documents this chat searches for each message. With names, search those from now "
+        "on. With none, search nothing",
         _search,
     ),
     "try": Command(
@@ -1970,8 +1970,9 @@ COMMANDS: dict[str, Command] = {
     ),
     "mark": Command(
         "/mark [CALL_ID] [LABEL]",
-        "give the current reply or the call named a label, such as landed. The default is "
-        "interesting. A label outside the label set is still marked, with a warning",
+        "label the current reply, or the call named, with a word such as landed. With no "
+        "label, it's marked interesting. A label outside the label set is still marked, with "
+        "a warning",
         _annotate("mark"),
     ),
     "unmark": Command(
@@ -2013,8 +2014,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "pairs": Command(
         "/pairs [NAME [PROFILE]]",
-        "the pairs files in local/pairs/. NAME: check one. PROFILE: each prompt as that "
-        "profile would send it",
+        "the pairs files in local/pairs/. With NAME, check one. With PROFILE too, each prompt "
+        "as that profile would send it",
         _pairs,
         needs_conversation=False,
         during_reply=True,  # reads files and a tokenizer; save writes one file, no chat state
