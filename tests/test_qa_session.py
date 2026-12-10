@@ -1154,6 +1154,66 @@ def test_each_clarity_command_is_driven_or_left_out_with_its_reason():
     assert [name for name, why in left.items() if len(why.split()) < 5] == []
 
 
+# Each chat command the driver types without judging its argument, and why it reads no file
+# by path. The driver judges the others: /attach and /documents add by path, and NAMED's and
+# NAMES' arguments as names. A new command that reads a path must be judged before QA types it.
+READS_NO_PATH = {
+    "say": "its text is the message, sent as written",
+    "edit": "its text is the message, sent as written",
+    "try": "its text is a message to search with",
+    "title": "its text becomes the chat's title",
+    "prompt": "takes a call ID, looked up in this chat",
+    "probs": "takes a call ID, looked up in this chat",
+    "compare": "takes a call ID, looked up in this chat",
+    "replay": "takes a call ID, looked up in this chat",
+    "mark": "takes a call ID and a label, kept as text",
+    "unmark": "takes a call ID and a label, kept as text",
+    "note": "takes a call ID and a note, kept as text",
+    "switch": "takes a turn ID, looked up in this chat",
+    "set": "takes a setting's name and a number, or a label set's name",
+    "sweep": "takes a setting's name and the values to try",
+    "keep": "takes steering_scale and check; it writes the chat's own profile",
+    "regen": "takes a count of replies or the word same",
+    "detach": "takes the number of an attachment in this chat",
+    "search": "takes document names, which Clarity refuses unless they are names",
+    "branches": "takes the word all or nothing",
+    "settings": "shows the settings in force, taking no argument",
+    "undo": "goes back past the last exchange, taking no argument",
+    "history": "shows the conversation so far, taking no argument",
+    "chats": "lists the saved conversations, taking no argument",
+    "profiles": "lists the profiles by name, taking no argument",
+    "new": "starts a new chat, taking no argument",
+    "cancel": "stops the reply or making under way, taking no argument",
+    "state": "shows the command running and its reply, taking no argument",
+    "help": "shows the commands, taking no argument",
+    "quit": "ends the session, taking no argument",
+}
+
+
+def chat_commands_unjudged(names: set[str]) -> list[str]:
+    """The chat commands the driver neither judges nor lists as reading no path."""
+    judged = {
+        n for n in names if n in qa.NAMED | qa.NAMES or qa.attaches(n) or qa.adds_documents(n)
+    }
+    return sorted(names - judged - set(READS_NO_PATH))
+
+
+def test_each_chat_command_is_judged_or_reads_no_path():
+    from clarity_chat.commands import COMMANDS
+
+    assert chat_commands_unjudged(set(COMMANDS)) == []
+    assert sorted(set(READS_NO_PATH) - set(COMMANDS)) == []  # no stale entry
+    judged = qa.NAMED | qa.NAMES | {"attach", "documents"}
+    assert sorted(judged & set(READS_NO_PATH)) == []
+    assert [name for name, why in READS_NO_PATH.items() if len(why.split()) < 5] == []
+
+
+def test_a_new_chat_command_fails_until_it_is_judged_or_listed():
+    from clarity_chat.commands import COMMANDS
+
+    assert chat_commands_unjudged({*COMMANDS, "load"}) == ["load"]
+
+
 def test_a_command_left_out_is_refused_with_its_reason(tmp_path):
     left = getattr(qa, "LEFT_OUT", {"verify": "a reason"})
     with pytest.raises(qa.Refused) as e:
