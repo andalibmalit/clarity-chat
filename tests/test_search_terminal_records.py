@@ -180,15 +180,17 @@ def raised_types() -> set[str]:
     return found
 
 
-def test_every_error_type_is_in_the_reference_s_table():
-    row = next(
-        line for line in REFERENCE.read_text(encoding="utf-8").splitlines()
-        if line.startswith("| `error` |")
-    )  # fmt: skip
-    listed = set(re.findall(r"`(\w+)`", row))
+def test_every_error_type_is_in_the_reference_s_list():
+    """The reference lists the error types once, under its error event heading, and the
+    events table's row links there instead of repeating them."""
+    reference = REFERENCE.read_text(encoding="utf-8")
+    section = reference.split("#### `error` event\n", 1)[1].split("Any other type is", 1)[0]
+    listed = set(re.findall(r"`([A-Z]\w*)`", section))
     assert raised_types() - listed == set()
     assert {"SearchRefused", "DocumentRefused"} <= listed
-    # And each type the row names is one --json can send: a raised type, or one of the two
-    # that json_chat sends itself (a ContextError it catches, an InputError for a bad line).
-    named = set(re.findall(r"`([A-Z]\w*)`", row))
-    assert named - (raised_types() | {"ContextError", "InputError"}) == set()
+    # And each type listed is one --json can send: a raised type, or one of the two that
+    # json_chat sends itself (a ContextError it catches, an InputError for a bad line).
+    assert listed - (raised_types() | {"ContextError", "InputError"}) == set()
+    row = next(line for line in reference.splitlines() if line.startswith("| `error` |"))
+    assert set(re.findall(r"`([A-Z]\w*)`", row)) <= {"SearchRefused"}, row
+    assert "(#error-event)" in row
