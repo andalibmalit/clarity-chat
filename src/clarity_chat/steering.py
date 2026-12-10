@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from clarity_chat.backends import BackendError
-from clarity_chat.profiles import ConfigError, joined, steering_path
+from clarity_chat.profiles import ConfigError, joined, shown, steering_path
 
 if TYPE_CHECKING:
     import numpy as np
@@ -124,7 +124,7 @@ def load(path: Path, sha256: str | None) -> Vector:
     except FileNotFoundError:
         raise ConfigError(f"The vector file {path} doesn't exist.") from None
     except (OSError, ValueError) as e:  # ValueError: a NUL in the path
-        raise ConfigError(f"Can't read the vector file {path!r}: {e}") from None
+        raise ConfigError(f"Can't read the vector file {shown(str(path))}: {e}") from None
     if len(data) > MAX_BYTES:
         raise ConfigError(f"{path} is over 16 MB; a control vector is smaller. Is it a model file?")
     actual = hashlib.sha256(data).hexdigest()

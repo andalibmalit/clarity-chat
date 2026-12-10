@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Changed
 - Messages that name several things, such as settings, keys, files, steering blocks, environment variables or failed checks, list them in words ("a, b and c") instead of as a Python list. The warnings a log records, and the reason it gives for a sampler order Transformers can't follow, read the same way. Older logs read as before.
+- Messages that quote a value write it as a profile or `server.toml` would: `"text"`, `true`, `none`, `[1, 2]` or `{ file = "v.gguf" }`, instead of Python's `'text'`, `True`, `None` or a dict. A refusal for a sampler setting whose `samplers` list is empty says so. The CPU placement check names devices and model buffers in words, and a replay whose logged steering differs from the call's says "no steering" for the unsteered side.
 
 ### Fixed
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.

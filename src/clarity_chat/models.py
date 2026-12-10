@@ -38,6 +38,7 @@ from clarity_chat.profiles import (
     read_models,
     read_toml,
     run_hint,
+    written,
 )
 from clarity_chat.render import TOKENIZER_FILES
 from clarity_chat.shortlist import Entry, Shortlisted, read_shortlist
@@ -177,8 +178,8 @@ def lock_entry(root: Path, model: ModelEntry) -> dict[str, Any]:
     toml, lock = model_files(root, model.name)
     if key := moved_pin(entry, model):
         raise ConfigError(
-            f"{lock} has {model.name!r} with {key} = {entry.get(key)!r}, but {toml} "
-            f"says {getattr(model, key)!r}. {fetch_hint(model.name)}"
+            f"{lock} has {model.name!r} with {key} = {written(entry.get(key))}, but {toml} "
+            f"says {key} = {written(getattr(model, key))}. {fetch_hint(model.name)}"
         )
     recommended = entry.get("recommended")
     if recommended is not None and not (

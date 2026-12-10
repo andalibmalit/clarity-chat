@@ -182,9 +182,10 @@ class Embedder:
         self.server = LlamaServer(self.config, gguf, self.logs_dir, self.on_change)
         try:
             record = self.server.start()
-            if record["props"].get("total_slots") != 1:
+            slots = record["props"].get("total_slots")
+            if slots != 1:
                 raise BackendError(
-                    f"llama-server reports {record['props'].get('total_slots')!r} slots, not 1"
+                    f"llama-server reports {slots if slots is not None else 'no'} slots, not 1"
                 )
             # The setup records neither of these, and either can change a vector.
             reasons = []

@@ -118,6 +118,7 @@ from clarity_chat.profiles import (
     resolve_settings,
     shown,
     steering_path,
+    written,
 )
 from clarity_chat.render import (
     Prompt,
@@ -873,7 +874,7 @@ class Session:
             or not isinstance(logged["file"], str)
             or not isinstance(logged["sha256"], str)
         ):
-            raise ConfigError(f"{where} isn't one Clarity writes: {logged!r}.")
+            raise ConfigError(f"{where} isn't one Clarity writes: {written(logged)}.")
         scale = check_setting("steering_scale", logged["scale"], where)
         if scale == 0:  # Clarity logs no steering at scale 0
             raise ConfigError(f"{where} isn't one Clarity writes: its scale is 0.")

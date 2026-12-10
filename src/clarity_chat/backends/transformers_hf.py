@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat import steering as vectors
-from clarity_chat.backends import BackendError, Result, typed
+from clarity_chat.backends import BackendError, Result, steering_words, typed
 from clarity_chat.logs import machine, new_id
 from clarity_chat.models import folder_weight_size
 from clarity_chat.profiles import ConfigError, ModelEntry, joined
@@ -564,8 +564,8 @@ class TransformersBackend:
         # A request logged before v0.2.2 has no steering key: unsteered.
         if request is not None and request.get("steering") != logged_request["steering"]:
             raise BackendError(
-                f"The logged request's steering {request.get('steering')!r} isn't the "
-                f"steering given ({logged_request['steering']!r})."
+                f"The logged request has {steering_words(request.get('steering'))}, but the "
+                f"steering given was {steering_words(logged_request['steering'])}."
             )
         try:
             config = GenerationConfig(**values)

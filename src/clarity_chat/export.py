@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from clarity_chat.documents import added_ranges, checked_attachments, message_content
 from clarity_chat.files import write_text_atomic
 from clarity_chat.logs import LOG_NAME, client_git, read_records, unreadable
-from clarity_chat.profiles import ConfigError, Profile, is_date, load_profile
+from clarity_chat.profiles import ConfigError, Profile, is_date, load_profile, written
 from clarity_chat.render import Prompt, Tokenizer, message_spans
 from clarity_chat.replay import facts_from_call
 from clarity_chat.resume import rebuild
@@ -215,7 +215,8 @@ def logged_steering(call: dict[str, Any]) -> dict[str, Any] | str:
         return "none"
     if not isinstance(steering, dict):  # a log is untrusted: never read it as unsteered
         raise ConfigError(
-            f"Call {call.get('call_id')}'s logged steering isn't one Clarity writes: {steering!r}."
+            f"Call {call.get('call_id')}'s logged steering isn't one Clarity writes: "
+            f"{written(steering)}."
         )
     return steering
 

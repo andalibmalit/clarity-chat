@@ -645,7 +645,7 @@ To check a reading, confirm that it predicts the logged output IDs, and report h
 
 Clarity's errors say what to do. These entries add context where a message can't.
 
-**`n-gpu-layers = 'all', but llama-server put the model on the CPU …`** llama.cpp found no usable GPU. On a machine without one, set `n-gpu-layers = 0` in `server.toml`.
+**`n-gpu-layers = "all", but llama-server put the model on the CPU. …`** llama.cpp found no usable GPU. On a machine without one, set `n-gpu-layers = 0` in `server.toml`.
 
 **`A llama.cpp config file … would apply settings before any flag.`** llama.cpp reads `/etc/llama.cpp/config.ini` and `~/.config/llama.cpp/config.ini` before its flags. Remove or rename them.
 

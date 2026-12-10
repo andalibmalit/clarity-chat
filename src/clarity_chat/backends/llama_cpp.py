@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 
 from clarity_chat import steering as vectors
-from clarity_chat.backends import START_AGAIN, BackendError, Result
+from clarity_chat.backends import START_AGAIN, BackendError, Result, steering_words
 from clarity_chat.logs import git_state, machine, new_id
 from clarity_chat.profiles import (
     WAY_BY_WORDS,
@@ -36,6 +36,7 @@ from clarity_chat.profiles import (
     joined,
     run_line,
     run_where,
+    written,
 )
 
 NAME = "llama.cpp"
@@ -196,7 +197,7 @@ def stopped_during(code: int, partial: Result) -> BackendError:
 
 def build_request(token_ids: list[int], settings: dict[str, Any], stop: list[str]) -> dict:
     if not isinstance(settings["seed"], int):
-        raise BackendError(f"Seed must be a concrete integer, got {settings['seed']!r}.")
+        raise BackendError(f"Seed must be an integer, got {written(settings['seed'])}.")
     return {
         "prompt": list(token_ids),
         **map_settings(settings, stop),
@@ -607,10 +608,12 @@ def placement_problem(flags: dict[str, Any], placement: dict[str, Any]) -> str |
         if not b["buffer"].startswith("CPU") and not b["buffer"].endswith("_Host")
     ]
     if not gpu_devices or not gpu_buffers:
+        devices = joined(d["name"] for d in placement["devices"]) or "none"
+        buffers = joined(b["buffer"] for b in placement["model_buffers"]) or "none"
         return (
-            f"n-gpu-layers = {flags.get('n-gpu-layers')!r}, but llama-server put the model on "
-            f"the CPU (devices {placement['devices']}, buffers {placement['model_buffers']}). "
-            "Is the GPU visible to this process (a sandbox can hide it)?"
+            f"n-gpu-layers = {written(flags.get('n-gpu-layers'))}, but llama-server put the "
+            f"model on the CPU. Devices: {devices}. Model buffers: {buffers}. Is the GPU "
+            "visible to this process? A sandbox can hide it."
         )
     return None
 
@@ -975,11 +978,13 @@ class LlamaServer:
         except ValueError:  # a NUL or a lone surrogate: no file can have that path
             ours = False
         if not ours:
-            problems.append(f"/props model_path is {model_path!r}, expected {str(self.gguf)!r}")
+            problems.append(
+                f"/props model_path is {written(model_path)}, expected {written(str(self.gguf))}"
+            )
         settings = props.get("default_generation_settings")
         n_ctx = settings.get("n_ctx") if isinstance(settings, dict) else None
         if n_ctx != self.config.ctx_size:
-            problems.append(f"/props n_ctx is {n_ctx!r}, expected {self.config.ctx_size}")
+            problems.append(f"/props n_ctx is {written(n_ctx)}, expected {self.config.ctx_size}")
         return problems
 
     def stop(self) -> None:
@@ -1120,8 +1125,8 @@ class LlamaCppBackend:
         # A request logged before v0.4.7 has no steering key: unsteered.
         if request is not None and request.get("steering") != logged_steering:
             raise BackendError(
-                f"The logged request's steering {request.get('steering')!r} isn't the "
-                f"steering given ({logged_steering!r})."
+                f"The logged request has {steering_words(request.get('steering'))}, but the "
+                f"steering given was {steering_words(logged_steering)}."
             )
         proc = self.server.proc
         if self.stopped:

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
-from clarity_chat.profiles import ModelEntry
+from clarity_chat.profiles import ModelEntry, written
 
 if TYPE_CHECKING:
     from clarity_chat.steering import Steering
@@ -125,6 +125,11 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
 
 # How a failure ends when the model's server has stopped (`server_stopped`).
 START_AGAIN = "Start the model again to go on."
+
+
+def steering_words(steering: object) -> str:
+    """A request's steering in a sentence: its table as TOML writes it, or "no steering"."""
+    return "no steering" if steering is None else f"steering {written(steering)}"
 
 
 class BackendError(Exception):

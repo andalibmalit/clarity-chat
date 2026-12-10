@@ -579,7 +579,7 @@ def check_setting(name: str, value: object, where: str) -> Any:
         return value
     if name == "samplers":
         if not isinstance(value, list) or not all(isinstance(s, str) for s in value):
-            raise ConfigError(f"{where}: samplers must be a list of names, got {value!r}.")
+            raise ConfigError(f"{where}: samplers must be a list of names, got {written(value)}.")
         unknown = [s for s in value if s not in SAMPLER_NAMES]
         if unknown:
             raise ConfigError(
@@ -600,7 +600,7 @@ def check_setting(name: str, value: object, where: str) -> Any:
             name == "steering_scale" and checked and not FLOAT32_TINY <= abs(checked) <= FLOAT32_MAX
         )
     ):
-        raise ConfigError(f"{where}: {name} must be {description}, got {value!r}.")
+        raise ConfigError(f"{where}: {name} must be {description}, got {written(value)}.")
     return checked
 
 
@@ -660,10 +660,15 @@ def check_samplers(resolved: dict[str, Setting], where: str) -> None:
     for name, sampler in SAMPLER_OF.items():
         setting = resolved[name]
         if sampler not in samplers and setting.value != NEUTRAL[name]:
+            because = (
+                "samplers is empty"
+                if not samplers
+                else f"{sampler} isn't in samplers ({joined(samplers)})"
+            )
             raise ConfigError(
-                f"{where}: {name} = {setting.value!r} (from {setting.origin}) has no effect, "
-                f"because {sampler!r} is not in samplers {samplers}. Add {sampler!r} to "
-                f"samplers or set {name} = {NEUTRAL[name]!r}."
+                f"{where}: {name} = {written(setting.value)} (from {setting.origin}) has no "
+                f"effect, because {because}. Add {sampler} to samplers or set {name} = "
+                f"{written(NEUTRAL[name])}."
             )
 
 
@@ -695,7 +700,7 @@ def check_chat_setting(name: str, value: object, where: str) -> Any:
 def check_ctx_size(value: object, where: str) -> int:
     size = _integer(value)
     if size is None or size <= 0:
-        raise ConfigError(f"{where}: ctx_size must be a positive integer, got {value!r}.")
+        raise ConfigError(f"{where}: ctx_size must be a positive integer, got {written(value)}.")
     return size
 
 
@@ -705,7 +710,7 @@ def check_chat_key(name: str, value: object, where: str) -> Any:
         tokens = _integer(value)
         if tokens is None or tokens <= 0:
             raise ConfigError(
-                f"{where} budget must be a positive whole number of tokens, got {value!r}."
+                f"{where} budget must be a positive whole number of tokens, got {written(value)}."
             )
         return tokens
     if name == "search_method":
@@ -713,7 +718,9 @@ def check_chat_key(name: str, value: object, where: str) -> Any:
             raise ConfigError(f'{where} search_method must be "meaning" or "words".')
         return value
     if isinstance(value, bool) or not isinstance(value, int | float) or not -1 <= value <= 1:
-        raise ConfigError(f"{where} min_similarity must be a number from -1 to 1, got {value!r}.")
+        raise ConfigError(
+            f"{where} min_similarity must be a number from -1 to 1, got {written(value)}."
+        )
     return float(value)
 
 
@@ -874,7 +881,9 @@ def _text_or_file(
                 ) from None
         files[value["file"]] = text
         return text
-    raise ConfigError(f'{where}: {key} must be a string or {{ file = "..." }}, got {value!r}.')
+    raise ConfigError(
+        f'{where}: {key} must be a string or {{ file = "..." }}, got {written(value)}.'
+    )
 
 
 def _steering(table: object, root: Path, where: str) -> SteeringTable:
@@ -935,7 +944,7 @@ def _messages(value: object, where: str) -> list[dict[str, str]]:
         ):
             raise ConfigError(
                 f"{where}: priming message {i + 1} must be a table with exactly role "
-                f'("user" or "assistant") and content (a string), got {item!r}.'
+                f'("user" or "assistant") and content (a string), got {written(item)}.'
             )
         messages.append({"role": item["role"], "content": item["content"]})
     return messages
@@ -1041,7 +1050,9 @@ def load_profile(
 
     mode = data.get("mode")
     if mode not in MODES:
-        raise ConfigError(f"{where}: mode must be one of {list(MODES)}, got {mode!r}.")
+        raise ConfigError(
+            f"{where}: mode must be {joined(map(written, MODES), 'or')}, got {written(mode)}."
+        )
     allowed = PROFILE_KEYS_COMMON | (PROFILE_KEYS_CHAT if mode == "chat" else PROFILE_KEYS_TEXT)
     unknown = sorted(set(data) - allowed)
     if unknown:
@@ -1054,14 +1065,19 @@ def load_profile(
             raise ConfigError(f"{where}: {key} is required (a string).")
     description = data.get("description")
     if description is not None and not one_line(description):
-        raise ConfigError(f"{where}: description must be one line of text, got {description!r}.")
+        raise ConfigError(
+            f"{where}: description must be one line of text, got {written(description)}."
+        )
     if data["backend"] not in BACKENDS:
-        raise ConfigError(f"{where}: backend must be one of {list(BACKENDS)}.")
+        raise ConfigError(f"{where}: backend must be {joined(map(written, BACKENDS), 'or')}.")
     device = data.get("device")
     if data["backend"] == "transformers":
         device = "mps" if device is None else device
         if device not in DEVICES:
-            raise ConfigError(f"{where}: device must be one of {list(DEVICES)}, got {device!r}.")
+            raise ConfigError(
+                f"{where}: device must be {joined(map(written, DEVICES), 'or')}, "
+                f"got {written(device)}."
+            )
     elif device is not None:
         raise ConfigError(f'{where}: device applies only to backend = "transformers".')
     steering = data.get("steering")
@@ -1153,16 +1169,16 @@ def load_profile(
             )
         profile.template_kwargs = kwargs
         if "template_date" in data:
-            written = data["template_date"]
-            if type(written) is date:  # TOML's date, written without quotes; not a datetime
-                written = written.isoformat()
-            if written != "today" and not is_date(written):
+            given = data["template_date"]
+            if type(given) is date:  # TOML's date, written without quotes; not a datetime
+                given = given.isoformat()
+            if given != "today" and not is_date(given):
                 raise ConfigError(
                     f"Profile {profile.name}: template_date must be a date as YYYY-MM-DD, or "
                     '"today".'
                 )
-            profile.template_date = written
-            profile.date = today() if written == "today" else written
+            profile.template_date = given
+            profile.date = today() if given == "today" else given
     else:
         for key in ("user_name", "assistant_name"):
             value = data.get(key)
@@ -1191,7 +1207,7 @@ SAFETENSORS_ROUTE = "safetensors"
 
 def check_commit(value: object, where: str) -> str:
     if not isinstance(value, str) or not COMMIT_RE.match(value):
-        raise ConfigError(f"{where} must be a full 40-character commit hash, got {value!r}.")
+        raise ConfigError(f"{where} must be a full 40-character commit hash, got {written(value)}.")
     return value
 
 
@@ -1269,14 +1285,16 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
             keys |= {"file", "sha256"}
         elif route not in ("convert", SAFETENSORS_ROUTE):
             raise ConfigError(
-                f'{where}: route must be "convert", "gguf" or "{SAFETENSORS_ROUTE}", got {route!r}.'
+                f'{where}: route must be "convert", "gguf" or "{SAFETENSORS_ROUTE}", '
+                f"got {written(route)}."
             )
         elif route == "convert" and "weights" in entry and not yours:
             # The one pickle, never a pattern or a path, and on the convert route alone.
             keys |= {"weights", "weights_sha256"}  # the file's reviewed hash
             if entry["weights"] != "pytorch_model.bin":
                 raise ConfigError(
-                    f'{where}: weights can only be "pytorch_model.bin", got {entry["weights"]!r}.'
+                    f'{where}: weights can only be "pytorch_model.bin", '
+                    f"got {written(entry['weights'])}."
                 )
         check_quantization(entry, route, where)
         if set(entry) - {"quantization", "as_released"} != keys:
@@ -1412,7 +1430,7 @@ def check_flags(flags: object, where: str) -> None:
         if not isinstance(value, (bool, int, str)):
             raise ConfigError(f"{where}: flag {name!r} must be true/false, a number or a string.")
         if value == "auto" or (not isinstance(value, bool) and value in ("-1", -1)):
-            raise ConfigError(f"{where}: flag {name!r} must be explicit, not {value!r}.")
+            raise ConfigError(f"{where}: flag {name!r} must be explicit, not {written(value)}.")
         if name in TRUE_ONLY_FLAGS and value is not True:
             raise ConfigError(
                 f"{where}: {name} must be true when set (false would leave the flag out, "
@@ -1489,7 +1507,9 @@ def check_server_flags(flags: object, where: str) -> None:
     for name, required in REQUIRED_VALUES.items():
         # type() too: in Python False == 0, and false would leave the flag out.
         if type(flags[name]) is not type(required) or flags[name] != required:
-            raise ConfigError(f"{where}: {name} must be {required!r}, got {flags[name]!r}.")
+            raise ConfigError(
+                f"{where}: {name} must be {written(required)}, got {written(flags[name])}."
+            )
     if not ("kv-unified" in flags) ^ ("no-kv-unified" in flags):
         raise ConfigError(f"{where}: set exactly one of kv-unified or no-kv-unified.")
     ctx_size = _integer(flags["ctx-size"])
