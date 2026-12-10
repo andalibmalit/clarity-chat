@@ -18,6 +18,7 @@ Two headings are Clarity's own, used when they apply:
 - Long messages, setting help and page text that ran several clauses into one sentence are split into short sentences. Among them: the attach sheet's sentences, the help for `seed` and `search_method`, the `prompt_echo` and `steering_start` flags, the export sheet and the export file's note, setup's question where it counts the converter, the installer's refusals, and the steering pages' lead and done notices. Older logs read as before.
 
 ### Fixed
+- Details no longer says no Transformers profile ships with Clarity when a llama.cpp reply has no probabilities. It names two that do, qwen3-8b and gemma-4-e4b-official, and links the guide on using one.
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.
 
 ## [0.5.2] - 2026-12-09
