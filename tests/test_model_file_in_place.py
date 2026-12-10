@@ -401,29 +401,62 @@ def test_the_backend_refuses_a_call_on_a_file_written_in_place(root, tiny_tokeni
     session.close()
 
 
-def complete_callers() -> set[str]:
-    """Each function in src/ that calls a backend's complete(), as Class.method."""
-    found = set()
-    for path in SRC.rglob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            for method in node.body:
-                if not isinstance(method, ast.FunctionDef):
-                    continue
-                for call in ast.walk(method):
-                    if (
-                        isinstance(call, ast.Call)
-                        and isinstance(call.func, ast.Attribute)
-                        and call.func.attr == "complete"
-                    ):
-                        found.add(f"{node.name}.{method.name}")
+def functions() -> list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    """Every function in src/, nested ones and module-level ones included, as Class.method
+    or module.function."""
+    found = []
+
+    def walk(node: ast.AST, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef):
+                walk(child, child.name)
+            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                found.append((f"{prefix}.{child.name}", child))
+                walk(child, f"{prefix}.{child.name}")
+            else:
+                walk(child, prefix)
+
+    for path in sorted(SRC.rglob("*.py")):
+        walk(ast.parse(path.read_text(encoding="utf-8")), path.stem)
     return found
+
+
+def lines_calling(function: ast.AST, name: str, on_self: bool = False) -> list[int]:
+    """The lines in function that call .name(), on self alone if on_self."""
+    return [
+        call.lineno
+        for call in ast.walk(function)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == name
+        and (
+            not on_self or (isinstance(call.func.value, ast.Name) and call.func.value.id == "self")
+        )
+    ]
+
+
+def checked_first(function: ast.AST, name: str) -> bool:
+    """function checks the model file on a line before its first self.name() call."""
+    checks = lines_calling(function, "_check_weights", on_self=True)
+    return bool(checks) and min(checks) < min(lines_calling(function, name, on_self=True))
 
 
 def test_every_caller_of_complete_checks_the_model_file_first():
     """A new way to send a call must check the file before it begins its record: add it
     here with a test above. The backend refuses anyway, but by then a caller may have
-    logged a turn or a call."""
-    assert complete_callers() == {"Session.call", "Session.replay"}
+    logged a turn or a call. Session.call begins the turn and the record, so each of its
+    callers checks first; Session.replay sends from the log, and checks itself."""
+    every = functions()
+    complete = {name for name, f in every if lines_calling(f, "complete")}
+    assert complete == {"Session.call", "Session.replay"}
+    replay = dict(every)["Session.replay"]
+    checks = lines_calling(replay, "_check_weights", on_self=True)
+    assert checks and min(checks) < min(lines_calling(replay, "complete"))
+    callers = {
+        name: f
+        for name, f in every
+        if name.startswith("Session.") and lines_calling(f, "call", on_self=True)
+    }
+    assert set(callers) == {"Session.say", "Session.regen", "Session.edit"}
+    unchecked = [name for name, f in callers.items() if not checked_first(f, "call")]
+    assert unchecked == []
