@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import os
 import signal
 import sys
 from pathlib import Path
@@ -422,3 +423,37 @@ def test_the_driver_s_constants_match_what_they_copy():
     assert qa.CLARITY == f"http://127.0.0.1:{web.PORT}/"
     assert qa.LINE_MAX == qa.qa_session().STEP_MAX_BYTES
     assert qa.WAIT_MS / 1000 >= load_server_config(REPO).startup_timeout_s
+
+
+@pytest.mark.parametrize("planted", ["link", "second name"])
+def test_a_steps_file_at_a_link_or_with_a_second_name_is_refused(tmp_path, planted):
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("reload\n", encoding="utf-8")
+    path = tmp_path / "qa" / "steps.txt"
+    path.parent.mkdir()
+    if planted == "link":
+        path.symlink_to(elsewhere)
+    else:
+        os.link(elsewhere, path)
+    with pytest.raises(qa.Refused):
+        qa.parse_steps(path)
+
+
+def test_a_run_reads_the_steps_at_their_own_name_not_a_link_s_target(tmp_path, monkeypatch):
+    qa_dir = tmp_path / "qa"
+    (qa_dir / "briefs").mkdir(parents=True)
+    (qa_dir / "briefs" / "real.txt").write_text("reload\n", encoding="utf-8")
+    (qa_dir / "briefs" / "steps.txt").symlink_to(qa_dir / "briefs" / "real.txt")
+    given = []
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "run_steps", lambda root, out, path, *rest: given.append(path) or 0)
+    argv = [
+        "--root",
+        qa_dir / "root",
+        "--out",
+        qa_dir / "out",
+        "--steps",
+        qa_dir / "briefs" / "steps.txt",
+    ]
+    assert qa.main([str(a) for a in argv]) == 0
+    assert [path.name for path in given] == ["steps.txt"]
