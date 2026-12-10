@@ -2,7 +2,9 @@
 records the check: one row per setting, with the text as it was checked, the sources and the date.
 A reworded help text no longer matches its row, so it fails here until someone checks the new
 sentences against their sources and updates the row. Since the row holds the words, the table's
-diff shows a reworded sentence beside its sources and date. The table also shows a reader where
+diff shows a reworded sentence beside its sources and date. A source in this repo is a file's
+lines with a short quote from them, and fails here when the lines no longer hold the quote, so
+the row can't point at other code after an edit moves it. The table also shows a reader where
 each explanation comes from."""
 
 from __future__ import annotations
@@ -17,12 +19,18 @@ from tests.conftest import REPO
 
 TABLE = "tests/teaching_checked.toml"
 # A file in this repo and its line or lines: "src/clarity_chat/session.py:1664" or "…:271-286".
+# Each comes with a quote from those lines, so an edit that moves the code shows here.
 REPO_LINE = re.compile(r"(?P<path>[^:\s]+):(?P<first>[0-9]+)(-(?P<last>[0-9]+))?")
 
 
 def tracked_files() -> set[str]:
     out = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True)
     return set(out.stdout.splitlines())
+
+
+def squeezed(text: str) -> str:
+    """The text with each run of spaces and newlines as one space: a quote may span lines."""
+    return " ".join(text.split())
 
 
 def rows() -> dict:
@@ -68,15 +76,26 @@ def test_every_row_has_its_text_sources_and_date():
         if not row["sources"]:
             wrong.append(f"{name}: no sources")
         for source in row["sources"]:
-            if source.startswith("https://"):
+            if isinstance(source, str) and source.startswith("https://"):
                 continue
-            where = REPO_LINE.fullmatch(source)
+            if not isinstance(source, dict) or set(source) != {"lines", "quote"}:
+                wrong.append(f"{name}: {source!r} is neither a URL nor a file's lines and a quote")
+                continue
+            where = REPO_LINE.fullmatch(source["lines"])
             if not where or where["path"] not in tracked:
-                wrong.append(f"{name}: {source!r} is neither a URL nor a tracked file's line")
+                wrong.append(f"{name}: {source['lines']!r} isn't a tracked file's line or lines")
                 continue
-            lines = len((REPO / where["path"]).read_text(encoding="utf-8").splitlines())
-            if int(where["last"] or where["first"]) > lines:
-                wrong.append(f"{name}: {source!r} is past the file's {lines} lines")
+            lines = (REPO / where["path"]).read_text(encoding="utf-8").splitlines()
+            first, last = int(where["first"]), int(where["last"] or where["first"])
+            if last > len(lines):
+                wrong.append(f"{name}: {source['lines']} is past the file's {len(lines)} lines")
+            elif not (quote := squeezed(source["quote"])) or quote not in squeezed(
+                "\n".join(lines[first - 1 : last])
+            ):
+                wrong.append(
+                    f"{name}: {source['lines']} doesn't hold {source['quote']!r}. The code moved "
+                    "or changed: find it, check the sentence still holds, and update the lines"
+                )
     assert not wrong, f"{TABLE}'s rows:\n" + "\n".join(wrong)
 
 
