@@ -1,7 +1,7 @@
 """Comments and docstrings explain the code as it is; they don't cite plans, reviews or notes.
 
-Each test reads one folder's tracked text files, or install.sh, and fails on a line that looks like
-a citation of the maintainer's planning records: a numbered entry ("decision 17", "State 10a"), an
+Each test reads one folder's tracked text files, or one file at the root, and fails on a line that
+looks like a citation of the maintainer's planning records: a numbered entry ("decision 17", "State 10a"), an
 item code in brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review stage ("the fix
 review") or run ("QA 3"), "the owner", or a path into the private notes folder. KEPT lists the lines
 that match a pattern but cite nothing: real paths, PDF encryption versions, Clarity's own numbered
@@ -79,8 +79,34 @@ KEPT_NAMES = {
         "test_t8_ids_and_the_string_give_the_same_vector_where_they_agree",
     },
 }
-SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md", ".yml"}
-FOLDERS = ["src", "tests", "scripts", "tools", "docs", ".github/workflows", "install.sh"]
+SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md", ".yml", ".toml"}
+# The root's text files are read too. AGENTS.md and CLAUDE.md are left out: they tell an agent
+# where the maintainer's private notes are. The lock files are generated.
+FOLDERS = [
+    "src",
+    "tests",
+    "scripts",
+    "tools",
+    "docs",
+    "profiles",
+    ".github/workflows",
+    "install.sh",
+    "pyproject.toml",
+    "server.toml",
+    "models.toml",
+    "defaults.toml",
+    "shortlist.toml",
+    "README.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "ROADMAP.md",
+    "SECURITY.md",
+    "CONTRIBUTORS.md",
+    "CODE_OF_CONDUCT.md",
+    "CITATION.cff",
+    "NOTICE",
+    ".gitignore",
+]
 THIS = "tests/test_comments.py"
 
 KEPT = {
@@ -156,10 +182,13 @@ KEPT = {
 
 
 def tracked(folder: str) -> list[str]:
+    """A folder's tracked text files; a file named on its own is read whatever its suffix."""
     out = subprocess.run(
         ["git", "ls-files", folder], cwd=REPO, capture_output=True, text=True, check=True
     ).stdout
-    return [p for p in out.splitlines() if p != THIS and p[p.rfind(".") :] in SUFFIXES]
+    return [
+        p for p in out.splitlines() if p != THIS and (p == folder or p[p.rfind(".") :] in SUFFIXES)
+    ]
 
 
 def readable(line: str) -> str:
