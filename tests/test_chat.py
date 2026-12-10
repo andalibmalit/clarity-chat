@@ -121,8 +121,21 @@ def test_a_tokenizer_without_a_chat_template_is_an_error(root, tiny_tokenizer):
     with pytest.raises(ConfigError) as refused:
         build_prompt(tiny_tokenizer, chat_profile(root), [("user", "u")])
     assert str(refused.value) == (
-        f"Profile c: {tiny_tokenizer.source['path']} has no single chat template "
-        "(found NoneType). Set template_repo to a repo that has one."
+        f"Profile c: {tiny_tokenizer.source['path']} has no chat template. "
+        "Set template_repo to a repo that has one."
+    )
+
+
+def test_a_tokenizer_with_named_chat_templates_says_which_it_has(root, tiny_tokenizer, monkeypatch):
+    """A tokenizer can keep several templates by name; Clarity renders one, so it asks for a
+    repo that has a single template rather than pick among them."""
+    named = {"tool_use": "{{ messages }}", "default": "{{ messages }}"}
+    monkeypatch.setattr(tiny_tokenizer.tok, "chat_template", named)
+    with pytest.raises(ConfigError) as refused:
+        build_prompt(tiny_tokenizer, chat_profile(root), [("user", "u")])
+    assert str(refused.value) == (
+        f"Profile c: {tiny_tokenizer.source['path']} has 2 named chat templates "
+        "(default and tool_use), not one. Set template_repo to a repo that has one."
     )
 
 
