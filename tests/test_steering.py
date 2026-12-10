@@ -600,7 +600,7 @@ def test_layers_picks_blocks_from_the_file(session):
         ({"steering": 'sha256 = "00"'}, "[steering] needs file"),
         (
             {"steering": 'file = "local/vectors/calm.gguf"\nscale = 2'},
-            "unknown keys scale in [steering]. Allowed: file, sha256 and layers.",
+            "unknown key scale in [steering]. Allowed: file, sha256 and layers.",
         ),
         ({"steering": "file = 3"}, "[steering] needs file"),
         ({"steering": 'file = "local/vectors/calm.gguf"\nsha256 = 5'}, "sha256 must be"),

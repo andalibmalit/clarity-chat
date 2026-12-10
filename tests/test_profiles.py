@@ -502,6 +502,16 @@ def test_unknown_profile_keys_are_named_in_words(root):
     )
 
 
+def test_one_unknown_profile_key_is_named_as_one(root):
+    write_profile(root, "odd", BASE + "bogus = 1\n")
+    allowed = said(sorted(PROFILE_KEYS_COMMON | PROFILE_KEYS_TEXT))
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "odd", load_defaults(root))
+    assert str(refused.value).endswith(
+        f"unknown key bogus for a text-mode profile. Allowed: {allowed}."
+    ), str(refused.value)
+
+
 def test_unknown_documents_keys_are_named_in_words(root):
     from tests.conftest import CHAT_PROFILE
 
@@ -511,3 +521,14 @@ def test_unknown_documents_keys_are_named_in_words(root):
     assert str(refused.value).endswith(
         f"[documents] has unknown keys bogus and zany. Allowed: {said(sorted(DOCUMENTS_KEYS))}."
     )
+
+
+def test_one_unknown_documents_key_is_named_as_one(root):
+    from tests.conftest import CHAT_PROFILE
+
+    write_profile(root, "odd", CHAT_PROFILE + "\n[documents]\nbogus = 1\n")
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "odd", load_defaults(root))
+    assert str(refused.value).endswith(
+        f"[documents] has an unknown key bogus. Allowed: {said(sorted(DOCUMENTS_KEYS))}."
+    ), str(refused.value)
