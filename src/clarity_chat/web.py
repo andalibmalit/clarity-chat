@@ -1105,7 +1105,7 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
         "context_full": words["context_full"],
         "token_limit": "length" in flags,
         "warn": warn,
-        "restart": f"{CHECK}server_running" in flags,
+        "restart": f"{CHECK}server_running" in flags or f"{CHECK}model_file" in flags,
     }
 
 

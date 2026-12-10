@@ -247,6 +247,23 @@ def test_a_write_in_place_during_a_reply_flags_its_call_and_stops_the_model(
     assert chat.session.backend.stopped
 
 
+def test_a_reply_cancelled_after_a_write_in_place_flags_its_call(chat, root):
+    """A cancelled reply is logged too, so it's checked as one."""
+    import threading
+
+    cancel = threading.Event()
+
+    def write_and_cancel(*args: Any) -> None:
+        if not cancel.is_set():
+            written_in_place(root)
+            cancel.set()
+
+    outcome = chat.session.say("Hello again", on_text=write_and_cancel, cancel=cancel)
+    assert outcome.record["stop_type"] == "cancelled"
+    assert "check_failed:model_file" in outcome.record["flags"]
+    assert chat.session.backend.stopped
+
+
 def test_a_reply_on_an_unchanged_file_passes_the_check(chat):
     assert say(chat, "Hello again")["checks"]["model_file"] == {"ok": True}
 

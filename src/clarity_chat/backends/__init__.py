@@ -74,6 +74,17 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
             "the server started again."
         ),
     ),
+    "model_file": (
+        (
+            "llama.cpp only: the model file the server started on wasn’t written while the "
+            "call ran (its size and modified time are unchanged)."
+        ),
+        (
+            "The model file was written while the call ran, so the reply may come from either "
+            "version of it. Clarity stopped the model. The reply is complete, but the next "
+            "message needs the model started again, which checks the file."
+        ),
+    ),
     "n_ctx": (
         "After the call, /props reports the context size the server was started with.",
         (

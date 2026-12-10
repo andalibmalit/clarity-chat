@@ -1003,10 +1003,11 @@ class LlamaServer:
             problems.append(f"/props n_ctx is {written(n_ctx)}, expected {self.config.ctx_size}")
         return problems
 
-    def file_changed(self) -> str | None:
+    def what_changed(self) -> str | None:
         """llama-server maps the GGUF shared, so a write over it in place (a `cp`) changes the
         weights the running server reads: the lock's sha256 no longer names them, and no
-        check has seen them. Returns the sentence that says so, or None.
+        check has seen them. Returns "size" or "modified time" if the file changed since the
+        start, else None.
 
         Read from the file held open, not the path: a fetch puts a new file at the path by
         rename, and the server reads the old one, written or not. A stat, cheap enough for
@@ -1015,10 +1016,14 @@ class LlamaServer:
             return None
         st = os.fstat(self.held)
         if st.st_size != self.held_stat[0]:
-            what = "size"
-        elif st.st_mtime_ns != self.held_stat[1]:
-            what = "modified time"
-        else:
+            return "size"
+        if st.st_mtime_ns != self.held_stat[1]:
+            return "modified time"
+        return None
+
+    def file_changed(self) -> str | None:
+        """The sentence that says what_changed, or None."""
+        if (what := self.what_changed()) is None:
             return None
         return f"{self.gguf} changed while the model ran: its {what} isn't the one it started with."
 
@@ -1033,7 +1038,7 @@ class LlamaServer:
 
     def holds(self, path: Path) -> bool:
         """Whether `path` names the file the server started on, unchanged."""
-        if self.held is None or self.file_changed() is not None:
+        if self.held is None or self.what_changed() is not None:
             return False
         try:
             return os.path.samestat(path.stat(), os.fstat(self.held))
@@ -1227,6 +1232,10 @@ class LlamaCppBackend:
         lead = ""  # text that came before any ID
 
         def partial(stop_type: str, flags: list[str]) -> Result:
+            checks = {}
+            if stop_type == "cancelled":  # logged as a reply, so checked as one
+                checks["model_file"] = self.check_model_file()
+                flags = flags if checks["model_file"]["ok"] else [*flags, "check_failed:model_file"]
             return Result(
                 text="".join(texts),
                 token_ids=list(ids),
@@ -1237,6 +1246,7 @@ class LlamaCppBackend:
                 request=logged_request,
                 backend_settings=backend_settings,
                 flags=flags,
+                checks=checks,
                 token_texts=list(pieces),
             )
 
@@ -1335,6 +1345,8 @@ class LlamaCppBackend:
             checks["suppress_tokens"] = {"ok": not set(ids) & set(banned)}
         if steering is not None:  # the server's start passed check_vector_start
             checks["steering_start"] = {"ok": True, "server_id": self.server.server_id}
+        # Last: a failure stops the server, which the checks above would count.
+        checks["model_file"] = self.check_model_file()
 
         flags = []
         if final.get("truncated"):
@@ -1360,6 +1372,17 @@ class LlamaCppBackend:
             checks=checks,
             token_texts=pieces,
         )
+
+    def check_model_file(self) -> dict[str, Any]:
+        """After a call: the file the server started on wasn't written while the call ran,
+        after the check before it. If it was, the reply may come from either version of the
+        file: the server stops, as before a call, and the reply is complete."""
+        assert self.server is not None
+        what = self.server.what_changed()
+        if what is None:
+            return {"ok": True}
+        self.server.stop()  # kept, so the chat reads as stopped and Start the model again shows
+        return {"ok": False, "changed": what}
 
     def check_n_ctx(self, running: bool) -> dict[str, Any]:
         """The context size /props reports, against the one the server was started with. A

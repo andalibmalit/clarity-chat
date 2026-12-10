@@ -287,6 +287,9 @@ class ExitedServer:
     def file_changed(self) -> None:
         return None  # its file is as it started
 
+    def what_changed(self) -> None:
+        return None
+
 
 def fake_backend(monkeypatch, root, lines):
     import json
