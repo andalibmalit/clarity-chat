@@ -1329,6 +1329,8 @@ REFUSALS: dict[str, tuple[Any, Any, dict[str, str]]] = {
             **dict.fromkeys(
                 REPLAYS, "a replay sends the call's logged values, never the profile's"
             ),
+            # The docs: "A resumed conversation keeps the logged ones."
+            **dict.fromkeys(RESUMES, "a resume keeps the recommended values its chat logged"),
             **SIZE_READS_NO_PROFILE,
             **ON_LLAMA_CPP,
         },

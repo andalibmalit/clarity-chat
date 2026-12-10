@@ -408,6 +408,63 @@ def test_a_resumed_call_records_the_logged_recommended_values_after_a_failed_sta
     assert resumed.say("Hi again").record["recommended"] == logged
 
 
+def recommended_chat(new_session, fetched_root):
+    """A chat on a use_recommended profile whose model recommends min_p 0.07, then the
+    lock's recommended record gone (a hand edit, or a lock from before the key)."""
+    from clarity_chat.models import read_lock, write_lock_entry
+
+    text = (fetched_root / "profiles" / "text.toml").read_text(encoding="utf-8")
+    (fetched_root / "profiles" / "rec.toml").write_text(
+        "use_recommended = true\n" + text, encoding="utf-8"
+    )
+    entry = read_lock(fetched_root)["models"]["tiny"]
+    entry["recommended"] = {**entry["recommended"], "values": {"min_p": 0.07}}
+    write_lock_entry(fetched_root, "tiny", entry)
+    session, _ = new_session([" Hello!"])
+    session.new_conversation("rec")
+    session.say("Hi")
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    session.close()
+    del entry["recommended"]
+    write_lock_entry(fetched_root, "tiny", entry)
+    return log
+
+
+def test_a_resume_keeps_the_recommended_values_its_chat_logged(new_session, fetched_root):
+    log = recommended_chat(new_session, fetched_root)
+    resumed, _ = new_session([" Again."])
+    try:
+        resumed.resume(log)
+    except ConfigError as e:
+        pytest.fail(f"the resume was refused: {e}")
+    settings = resumed.say("Hi again").record["settings"]
+    assert settings["min_p"] == {"value": 0.07, "origin": "model"}
+
+
+def test_a_resume_needs_the_recommended_values_only_for_a_setting_it_didn_t_log(
+    new_session, fetched_root
+):
+    """A setting added since the chat was logged comes from the model's recommended values
+    on a use_recommended profile, so with none in the lock the resume is refused."""
+    from clarity_chat.profiles import fetch_hint
+
+    log = recommended_chat(new_session, fetched_root)
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for record in records:
+        if record["type"] == "conversation":
+            del record["settings"]["min_p"]
+            del record["settings"]["repeat_penalty"]
+    log.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    resumed, _ = new_session([" Again."])
+    with pytest.raises(ConfigError) as refused:
+        resumed.resume(log)
+    assert str(refused.value) == (
+        "local/models.lock has no recommended settings for tiny, and this chat's log has no "
+        f"value for min_p and repeat_penalty. {fetch_hint('tiny')}"
+    )
+
+
 def test_the_differ_count_counts_each_changed_models_toml_key():
     """One sentence, as many things as it names."""
     from clarity_chat.resume import what_differs
