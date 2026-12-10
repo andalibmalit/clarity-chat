@@ -103,6 +103,7 @@ from clarity_chat.profiles import (
     check_setting,
     fetch_hint,
     is_date,
+    joined,
     label_in_set,
     label_set_snapshot,
     library_name_problem,
@@ -976,9 +977,9 @@ class Session:
         warnings = [prepared.rechecked] if prepared.rechecked else []
         if prepared.unread_kwargs:
             warnings.append(
-                f"The chat template never reads template_kwargs {prepared.unread_kwargs}, so "
-                "they change nothing. Check their names against the template: the prompt "
-                "shows its output."
+                "The chat template never reads template_kwargs "
+                f"{joined(prepared.unread_kwargs)}, so they change nothing. Check their names "
+                "against the template: the prompt shows its output."
             )
         profile = prepared.profile
         if profile.template_date is not None and not profile.writes_date:
@@ -1983,7 +1984,7 @@ class Session:
         conversation = self._require_conversation()
         if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
-            raise ConfigError(f"/set: unknown setting {name!r}. Known: {known}.")
+            raise ConfigError(f"/set: unknown setting {name!r}. Known: {joined(known)}.")
         if name in CHAT_KEYS and conversation.profile.mode != "chat":  # no search in text mode
             raise ConfigError(
                 SENTENCES["text_mode_search"].format(profile=conversation.profile.name)
@@ -2346,15 +2347,15 @@ class Session:
             new_message = self.tokenizer.flagged_in(user_turn.text)
             if new_message:
                 warnings.append(
-                    f"Your message contains {new_message}: the tokenizer reads each of these as "
-                    "a single token, not as text. The prompt's token IDs, in the call's details, "
-                    "show them."
+                    f"Your message contains {joined(new_message)}: the tokenizer reads each of "
+                    "these as a single token, not as text. The prompt's token IDs, in the "
+                    "call's details, show them."
                 )
             for a in user_turn.attachments:
                 if a["control_tokens"]:
                     warnings.append(
-                        f"{a['name']} contains {a['control_tokens']}: the tokenizer reads each "
-                        "of these as a single token, not as text. It's sent as it is."
+                        f"{a['name']} contains {joined(a['control_tokens'])}: the tokenizer "
+                        "reads each of these as a single token, not as text. It's sent as it is."
                     )
             n_ctx = self.backend.n_ctx
             # Only a failed send puts its attachments back as chips, so removing one is
@@ -2421,8 +2422,8 @@ class Session:
         if ignored:
             record["flags"].append("not_applied")
             warnings.append(
-                f"{self.backend.name} can't apply {ignored} as set, so they had no effect or "
-                "ran differently. The settings list has the reasons."
+                f"{self.backend.name} can't apply {joined(ignored)} as set, so they had no "
+                "effect or ran differently. The settings list has the reasons."
             )
         if prompt.special_in_content:
             record["flags"].append("special_tokens_in_content")
@@ -2557,8 +2558,8 @@ class Session:
             or (steer.vector.sha256, steer.layers) != (profile.vector.sha256, profile.layers)
         ):
             raise ConfigError(
-                f"Call {call_id} was steered with {steer.file}, blocks {steer.layers}, which "
-                "this chat's model can't run. Resume its conversation to replay it there."
+                f"Call {call_id} was steered with {steer.file}, blocks {joined(steer.layers)}, "
+                "which this chat's model can't run. Resume its conversation to replay it there."
             )
         was = f"was steered ×{steer.scale}" if steer else "wasn't steered"
         runs = f"runs at ×{running.scale}" if running else "runs unsteered"

@@ -28,7 +28,7 @@ from clarity_chat.backends import BackendError
 from clarity_chat.files import read_text, sha256_text, write_text_atomic
 from clarity_chat.logs import LogFile, client_git, machine
 from clarity_chat.models import portable_path
-from clarity_chat.profiles import SEARCH_METHOD, SEED_MAX, ConfigError, Setting, today
+from clarity_chat.profiles import SEARCH_METHOD, SEED_MAX, ConfigError, Setting, joined, today
 from clarity_chat.render import build_prompt
 from clarity_chat.session import (
     ContextError,
@@ -73,9 +73,11 @@ def split_openings(text: str) -> list[str]:
     openings = ["\n".join(lines).strip() for lines in sections]
     empty = [i for i, opening in enumerate(openings, 1) if not opening]
     if empty:
+        one = len(empty) == 1
         raise ConfigError(
-            f"Opening(s) {empty} of {len(openings)} are empty. Each '---' line separates two "
-            "openings, so the file can't start or end with one, or have two in a row."
+            f"{'Opening' if one else 'Openings'} {joined(empty)} of {len(openings)} "
+            f"{'is' if one else 'are'} empty. Each '---' line separates two openings, so the "
+            "file can't start or end with one, or have two in a row."
         )
     return openings
 
@@ -124,16 +126,19 @@ def check_run(
         if p.profile.template_date == "today":
             p.profile.date = run_day
     files = [p.profile.path.resolve() for p in prepared]
-    if len(set(files)) != len(files):
-        raise ConfigError(f"A profile is listed twice: {profile_names} name {files}.")
+    twice = next((f for f in files if files.count(f) > 1), None)
+    if twice is not None:
+        same = [name for name, f in zip(profile_names, files, strict=True) if f == twice]
+        raise ConfigError(f"{joined(same)} are the same file. Name each profile once.")
     max_tokens = {
         name: p.profile.settings["max_tokens"].value
         for name, p in zip(profile_names, prepared, strict=True)
     }
     if len(set(max_tokens.values())) > 1:
+        pairs = joined(f"{name} {value}" for name, value in max_tokens.items())
         raise ConfigError(
-            f"The profiles' max_tokens differ ({max_tokens}); reply length would give the "
-            "setup away. Give them the same max_tokens."
+            f"The profiles' max_tokens differ: {pairs}. Reply length would give the setup "
+            "away. Give them the same max_tokens."
         )
     for name, p in zip(profile_names, prepared, strict=True):
         n_ctx = session.ctx_size_for(p.profile).value
@@ -308,7 +313,7 @@ def run_batch(
                 if call["stop_type"] == "cancelled":
                     raise RunError(f"Cancelled (Ctrl-C) during {where}.")
                 if failed:
-                    raise RunError(f"Call {call['call_id']} ({where}) failed {failed}.")
+                    raise RunError(f"Call {call['call_id']} ({where}) failed: {joined(failed)}.")
                 if call["flags"]:  # flag names only, never reply text
                     warn(f"{call['call_id']} ({where}): flags: {', '.join(call['flags'])}")
                 for warning in outcome.warnings:

@@ -386,7 +386,7 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         )
     if name not in SETTING_NAMES:
         known = [n for n in SETTING_NAMES if n != "seed"]
-        raise ConfigError(f"/sweep: unknown setting {name!r}. Known: {known}.")
+        raise ConfigError(f"/sweep: unknown setting {name!r}. Known: {joined(known)}.")
     start = conversation.current_reply("regenerate")
     message = start.parent_id or ""
     replies = conversation.replies_to(message)

@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Changed
+- Messages that name several things, such as settings, keys, files, steering blocks, environment variables or failed checks, list them in words ("a, b and c") instead of as a Python list. The warnings a log records, and the reason it gives for a sampler order Transformers can't follow, read the same way. Older logs read as before.
+
 ### Fixed
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.
 

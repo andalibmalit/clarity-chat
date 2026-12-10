@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from clarity_chat.backends import BackendError
-from clarity_chat.profiles import ConfigError, steering_path
+from clarity_chat.profiles import ConfigError, joined, steering_path
 
 if TYPE_CHECKING:
     import numpy as np
@@ -458,10 +458,11 @@ def check(vector: Vector, config: dict[str, Any], layers: object = None) -> list
     for n in layers:
         if n not in vector.directions:
             raise ConfigError(
-                f"Block {n} isn't in {vector.path}; it has blocks {sorted(vector.directions)}."
+                f"Block {n} isn't in {vector.path}; it has blocks "
+                f"{joined(sorted(vector.directions))}."
             )
     if len(set(layers)) != len(layers):
-        raise ConfigError(f"layers lists a block twice: {layers}.")
+        raise ConfigError(f"layers lists a block twice: {joined(layers)}.")
     return sorted(layers)
 
 
@@ -497,7 +498,7 @@ def check_for_llama_server(vector: Vector, file: str, layers: list[int]) -> None
         raise ConfigError(
             f"On llama.cpp, layers must take in every block of {file} between its first and "
             "last: llama-server adds a vector to one unbroken range. layers is "
-            f"{layers}, and the file also has {left_out}."
+            f"{joined(layers)}, and the file also has {joined(left_out)}."
         )
 
 

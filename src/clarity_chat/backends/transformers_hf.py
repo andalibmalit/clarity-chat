@@ -31,7 +31,7 @@ from clarity_chat import steering as vectors
 from clarity_chat.backends import BackendError, Result, typed
 from clarity_chat.logs import machine, new_id
 from clarity_chat.models import folder_weight_size
-from clarity_chat.profiles import ConfigError, ModelEntry
+from clarity_chat.profiles import ConfigError, ModelEntry, joined
 from clarity_chat.render import from_pretrained
 
 NAME = "transformers"
@@ -236,7 +236,7 @@ def not_applied(settings: dict[str, Any]) -> list[dict[str, Any]]:
             {
                 "name": "samplers",
                 "value": settings["samplers"],
-                "reason": f"Transformers applies its processors in a fixed order; used {used}",
+                "reason": f"Transformers applies samplers in a fixed order: {joined(used)}",
                 "affects_output": active != [s for s in FIXED_ORDER if s in active],
             }
         )
@@ -489,7 +489,7 @@ class TransformersBackend:
             )
         if env:
             warnings.append(
-                f"PyTorch inherits {list(env)} from your environment. Some PYTORCH_* "
+                f"PyTorch inherits {joined(env)} from your environment. Some PYTORCH_* "
                 "variables change how MPS computes; unset them for comparable results."
             )
         self.record = {

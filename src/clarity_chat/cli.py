@@ -39,6 +39,7 @@ from clarity_chat.profiles import (
     ConfigError,
     as_listed,
     find_root,
+    joined,
     load_models,
     load_server_config,
     model_files,
@@ -1565,7 +1566,7 @@ def cmd_fetch(root: Path, name: str) -> int:
     models = load_models(root)
     if name not in models:
         raise ConfigError(
-            f"{name!r} isn't in models.toml or local/models.toml. Known: {sorted(models)}."
+            f"{name!r} isn't in models.toml or local/models.toml. Known: {joined(sorted(models))}."
         )
     entry = fetch(root, models[name], load_server_config(root))
     if "gguf" not in entry:  # the safetensors route

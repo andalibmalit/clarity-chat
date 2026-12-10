@@ -583,13 +583,13 @@ def check_setting(name: str, value: object, where: str) -> Any:
         unknown = [s for s in value if s not in SAMPLER_NAMES]
         if unknown:
             raise ConfigError(
-                f"{where}: unknown sampler names {unknown}. Known: {list(SAMPLER_NAMES)}."
+                f"{where}: unknown sampler names {joined(unknown)}. Known: {joined(SAMPLER_NAMES)}."
             )
         if len(set(value)) != len(value):
-            raise ConfigError(f"{where}: samplers lists a name twice: {value!r}.")
+            raise ConfigError(f"{where}: samplers lists a name twice: {joined(value)}.")
         return list(value)
     if name not in SETTING_RANGES:
-        raise ConfigError(f"{where}: unknown setting {name!r}. Known: {list(SETTING_NAMES)}.")
+        raise ConfigError(f"{where}: unknown setting {name!r}. Known: {joined(SETTING_NAMES)}.")
     kind, lowest, highest, description = SETTING_RANGES[name]
     checked = _integer(value) if kind == "integer" else _number(value)
     if (
@@ -886,7 +886,8 @@ def _steering(table: object, root: Path, where: str) -> SteeringTable:
     unknown = sorted(set(table) - {"file", "sha256", "layers"})
     if unknown:
         raise ConfigError(
-            f"{where}: unknown keys {unknown} in [steering]. Allowed: file, sha256, layers."
+            f"{where}: unknown keys {joined(unknown)} in [steering]. "
+            "Allowed: file, sha256 and layers."
         )
     file, sha256 = table.get("file"), table.get("sha256")
     if not isinstance(file, str):
@@ -966,7 +967,8 @@ def _documents(table: object, mode: str, where: str) -> DocumentsTable:
     unknown = sorted(set(table) - DOCUMENTS_KEYS)
     if unknown:
         raise ConfigError(
-            f"{where}: [documents] has unknown keys {unknown}. Allowed: {sorted(DOCUMENTS_KEYS)}."
+            f"{where}: [documents] has unknown keys {joined(unknown)}. "
+            f"Allowed: {joined(sorted(DOCUMENTS_KEYS))}."
         )
     for key in {"framing", "excerpt_marker", "placement"} & set(table):
         if not isinstance(table[key], str):
@@ -1044,8 +1046,8 @@ def load_profile(
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise ConfigError(
-            f"{where}: unknown keys {unknown} for a {mode}-mode profile. "
-            f"Allowed: {sorted(allowed)}."
+            f"{where}: unknown keys {joined(unknown)} for a {mode}-mode profile. "
+            f"Allowed: {joined(sorted(allowed))}."
         )
     for key in ("backend", "model"):
         if not isinstance(data.get(key), str):
@@ -1278,7 +1280,7 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
                 )
         check_quantization(entry, route, where)
         if set(entry) - {"quantization", "as_released"} != keys:
-            raise ConfigError(f"{where}: needs exactly the keys {sorted(keys)}.")
+            raise ConfigError(f"{where}: needs exactly the keys {joined(sorted(keys))}.")
         for key in ("repo", "tokenizer_repo"):
             if not isinstance(entry[key], str):
                 raise ConfigError(f"{where}: {key} must be a string.")
@@ -1430,7 +1432,10 @@ def load_server_config(root: Path) -> ServerConfig:
     allowed = {"llama_cpp_dir", "llama_cpp_commit", "startup_timeout_s", "flags"}
     unknown = sorted(set(data) - allowed)
     if unknown or not allowed <= set(data):
-        raise ConfigError(f"{where}: needs exactly the keys {sorted(allowed)}; unknown: {unknown}.")
+        raise ConfigError(
+            f"{where}: needs exactly the keys {joined(sorted(allowed))}; "
+            f"unknown: {joined(unknown) or 'none'}."
+        )
     flags = data["flags"]
     check_server_flags(flags, where)
     timeout = data["startup_timeout_s"]
@@ -1473,12 +1478,12 @@ def check_server_flags(flags: object, where: str) -> None:
     assert isinstance(flags, dict)
     missing = [name for name in REQUIRED_FLAGS if name not in flags]
     if missing:
-        raise ConfigError(f"{where}: [flags] must set {missing} explicitly.")
+        raise ConfigError(f"{where}: [flags] must set {joined(missing)} explicitly.")
     valued = [name for name in REQUIRED_FLAGS if name not in SWITCH_FLAGS]
     switches_with_values = [name for name in valued if isinstance(flags[name], bool)]
     if switches_with_values:
         raise ConfigError(
-            f"{where}: {switches_with_values} need a value, not true or false "
+            f"{where}: give {joined(switches_with_values)} a value, not true or false "
             "(false would leave the flag out, so llama-server's default would apply)."
         )
     for name, required in REQUIRED_VALUES.items():

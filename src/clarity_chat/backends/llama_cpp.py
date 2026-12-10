@@ -33,6 +33,7 @@ from clarity_chat.profiles import (
     ModelEntry,
     NotFetched,
     ServerConfig,
+    joined,
     run_line,
     run_where,
 )
@@ -685,7 +686,7 @@ def start_warnings(checkout: dict[str, Any], kept: dict[str, str]) -> list[str]:
         )
     if kept:
         warnings.append(
-            f"llama-server inherits {list(kept)} from your environment. Some GGML_*/LLAMA_* "
+            f"llama-server inherits {joined(kept)} from your environment. Some GGML_*/LLAMA_* "
             "variables change how it computes; the values are logged. Unset them unless you "
             "mean to keep them."
         )
@@ -766,9 +767,11 @@ class LlamaServer:
     def start(self) -> dict[str, Any]:
         found = llama_config_files()
         if found:
+            one = len(found) == 1
             raise ConfigError(
-                f"llama.cpp config file(s) {[str(p) for p in found]} would apply settings "
-                "before any flag. Remove or rename them."
+                f"{'A llama.cpp config file' if one else 'llama.cpp config files'} "
+                f"{joined(found)} would apply settings before any flag. "
+                f"Remove or rename {'it' if one else 'them'}."
             )
         checkout = git_state(self.config.llama_cpp_dir)
         if checkout.get("commit") is None:

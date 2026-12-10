@@ -31,7 +31,7 @@ from clarity_chat.export import (
     steered_on_transformers,
 )
 from clarity_chat.logs import LOG_NAME, chat_summary, read_records, unreadable
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import ConfigError, joined
 from clarity_chat.render import UNDATED_CALL, template_own_text, undated
 from clarity_chat.session import Session
 
@@ -173,7 +173,7 @@ def by_profile(
             raise ValueError(f"key.json gives conversation {conversation_id} no listed profile")
         groups[given.pop(conversation_id)].append(conversation)
     if given:
-        raise ValueError(f"key.json names conversations it doesn't hold: {sorted(given)}")
+        raise ValueError(f"key.json names conversations it doesn't hold: {joined(sorted(given))}")
     named = []
     for profile, group in groups.items():
         calls = [r for c in group for r in c.records if r["type"] == "call"]
