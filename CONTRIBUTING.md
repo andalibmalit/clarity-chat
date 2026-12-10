@@ -1,6 +1,6 @@
 # Contributing
 
-This file covers setting up, the checks, tests, pull requests, how decisions are made, credit, reviews and releases.
+This file covers setting up, the checks, tests, pull requests, commit messages, how decisions are made, credit, reviews and releases.
 
 ## Set up
 
@@ -132,7 +132,44 @@ Each setting's help text is checked against its sources before it ships. `tests/
 1. Before a large change, open an issue to discuss it, so your work fits the plan.
 2. [Run the checks](#run-the-checks) before every commit.
 3. Update the docs in the same commit, as [Keep the docs current](#keep-the-docs-current) says.
-4. Disclose AI help in each commit's trailer, and add yourself to `CONTRIBUTORS.md` if you like. [Credit](#credit) says how.
+4. Write each commit's message as [Commit messages](#commit-messages) says.
+5. Disclose AI help in each commit's trailer, and add yourself to `CONTRIBUTORS.md` if you like. [Credit](#credit) says how.
+
+## Commit messages
+
+A message says what changed and why, so that a reader with only the log can follow it. Most readers of this history start with no other context: a new contributor, or an AI agent in a new session.
+
+```
+Labels: a mark outside the set in force is made with a warning
+
+A typo in a label used to pass silently, so a run's counts could miss
+replies. The mark is still made; /mark and clarity mark now say so and
+list the set's labels. The mark record doesn't change.
+
+Checks: ruff, ruff format, ty: clean; pytest: 4093 passed.
+
+Assisted-by: Claude Code:claude-opus-5-5
+```
+
+Each message follows six rules:
+1. **The subject starts with an area,** then says what changes in the product's own words, in 72 characters or fewer. A commit of tests that fail until the next commit's change puts the area second and ends with "red": `Tests, labels: a mark outside the set warns, red`.
+2. **The body's first paragraph says why:** what was wrong or missing, for a user or a developer. Then it says what changed, and what the change leaves out. A reviewer asks one question of each message: could a stranger say what problem this solved?
+3. **A commit that changes `src/` edits its line in `CHANGELOG.md`,** or carries a line `No changelog line: REASON`.
+4. **Only public references:** a commit's ID with its subject, a CI run, a heading in the docs, or a GitHub issue. Never a label from a private plan, or a path into a private notes folder.
+5. **Public words for roles:** the maintainer, a review, the release plan, the AI-assisted build.
+6. **The `Assisted-by: TOOL:MODEL` trailer names the tool and the model,** as [Credit](#credit) says.
+
+Messages carry no Conventional Commits type, such as `feat:` or `fix:`. Those types let a tool write the changelog, and this changelog is written by hand. They carry no `Refs:` or `Release:` trailer either: a tag already says which release a commit is in.
+
+## Reading the history
+
+Messages written before these rules may cite labels from the maintainer's release plans, which aren't in the repository. A label takes one of a few shapes: an item's code, a letter and a number; a review's finding, or a should or a must, with its number; a numbered decision or question; or a name for the maintainer or for one of the AI-assisted build's agents. Read such a label as "a part of that release's plan".
+
+Each release's changes for its users are in [`CHANGELOG.md`](CHANGELOG.md), and [`ROADMAP.md`](ROADMAP.md)'s Released list says what each release was for. A commit that changes what users see edits the changelog, so this lists the commits behind a release's changes:
+
+```
+git log v0.5.1..v0.5.2 -- CHANGELOG.md
+```
 
 ## Add a backend
 
