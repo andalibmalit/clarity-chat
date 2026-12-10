@@ -1,0 +1,322 @@
+"""A chat's model file changed while its llama-server runs.
+
+llama-server maps the GGUF shared, so a write in place (`cp` over it, which keeps the inode)
+changes the weights the running server reads, and the lock's sha256 would no longer name
+them. `clarity fetch` replaces the file by rename (a new inode), and the server goes on
+reading the old file, unchanged. So before each call, the file is compared with the one the
+server started on: on the same inode, another size or modified time stops the model and
+refuses the call, with nothing logged. Start the model again checks the file's bytes first.
+The real llama.cpp backend on the fake llama-server (tests/fake_llama.py).
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from clarity_chat.backends import BackendError
+from clarity_chat.commands import Commands
+from clarity_chat.logs import read_records
+from clarity_chat.models import read_lock, sha256_file, write_lock_entry
+from tests.fake_llama import fake_llama, startup
+from tests.test_meaning import raised
+from tests.test_steering import steer_root, steered
+from tests.test_steering_chat import backend_on, quiet, say, session_on
+from tests.test_steering_llama_cpp import model_like
+
+SRC = Path(__file__).parent.parent / "src" / "clarity_chat"
+
+
+@pytest.fixture
+def chat(monkeypatch, root, tiny_tokenizer):
+    """The command table over a chat on the `steered` profile (llama.cpp, the made-up tiny
+    model), with one reply."""
+    steer_root(root)
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, tiny_tokenizer)
+    steered(root, backend="llama.cpp")
+    entry = read_lock(root)["models"]["tiny"]
+    entry["gguf"]["sha256"] = sha256_file(gguf(root))  # the fake fetch writes zeros
+    write_lock_entry(root, "tiny", entry)
+    session = session_on(root, tiny_tokenizer)
+    c = Commands(session)
+    c.run("profile", "steered", quiet)
+    say(c, "Hello there")
+    yield c
+    session.close()
+
+
+def gguf(root: Path) -> Path:
+    return root / "models" / "tiny" / "tiny-bf16.gguf"
+
+
+def later(path: Path) -> None:
+    """The modified time a second on, as a write a moment later leaves it."""
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+
+
+def written_in_place(root: Path) -> str:
+    """Other bytes of the same size, written over the file (as `cp` does): same inode."""
+    path = gguf(root)
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    later(path)
+    return f"{path} changed while the model ran: its modified time"
+
+
+def grown_in_place(root: Path) -> str:
+    path = gguf(root)
+    with path.open("ab") as f:
+        f.write(b"more")
+    return f"{path} changed while the model ran: its size"
+
+
+def touched(root: Path) -> str:
+    """Its time changed, its bytes the same (`touch`): a stat can't tell this from a write."""
+    path = gguf(root)
+    later(path)
+    return f"{path} changed while the model ran: its modified time"
+
+
+def fetched_again(root: Path) -> str:
+    """Other bytes of the same size, put in place by rename as `clarity fetch` does, with
+    its lock entry written. Returns the new file's sha256."""
+    path = gguf(root)
+    data = path.read_bytes()
+    new = path.with_suffix(".part")
+    new.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    os.replace(new, path)
+    entry = read_lock(root)["models"]["tiny"]
+    stat = path.stat()
+    digest = sha256_file(path)
+    entry["gguf"].update(sha256=digest, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+    write_lock_entry(root, "tiny", entry)
+    return digest
+
+
+def log_of(c: Commands) -> Path:
+    assert c.session.conversation is not None
+    return c.session.conversation.log.path
+
+
+def records(c: Commands) -> list[dict[str, Any]]:
+    return list(read_records(log_of(c)))
+
+
+def refused_and_stopped(
+    c: Commands, run, sentence: str, events: list[dict[str, Any]]
+) -> BackendError:
+    """`run` raised the sentence, the model is stopped, the page was told, and the log holds
+    nothing new. Returns the error."""
+    before = records(c)
+    error = raised(run)
+    assert isinstance(error, BackendError), f"not refused: {error!r}"
+    assert sentence in str(error)
+    assert error.server_stopped
+    assert c.session.backend.stopped
+    assert {"event": "status", "status": "stopped"} in events
+    assert records(c) == before
+    return error
+
+
+# --- a call --------------------------------------------------------------------------------
+
+CALLS = {
+    "a message": lambda c, emit: c.run("say", "Hello again", emit),
+    "an edit": lambda c, emit: c.run("edit", "Hello again", emit),
+    "a replay in the chat": lambda c, emit: c.run("replay", "", emit),
+}
+FAULTS = {
+    "written in place": written_in_place,
+    "grown in place": grown_in_place,
+    "touched": touched,
+}
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+@pytest.mark.parametrize("call", CALLS)
+def test_a_call_after_the_model_file_changed_in_place_stops_the_model_and_logs_nothing(
+    chat, root, call, fault
+):
+    sentence = FAULTS[fault](root)
+    events: list[dict[str, Any]] = []
+    error = refused_and_stopped(chat, lambda: CALLS[call](chat, events.append), sentence, events)
+    assert "so Clarity stopped the model. Nothing was sent. Start the model again" in str(error)
+
+
+def test_new_replies_after_the_model_file_changed_in_place_stop_before_the_first(chat, root):
+    """/regen 3, as Compare's Add a seed asks: the first is refused, as a first reply's
+    failure is, and the rest aren't tried."""
+    sentence = written_in_place(root)
+    events: list[dict[str, Any]] = []
+    refused_and_stopped(chat, lambda: chat.run("regen", "3", events.append), sentence, events)
+
+
+def test_a_sweep_after_the_model_file_changed_in_place_stops_the_model(chat, root):
+    """/sweep and Try strengths start the model at each strength: the start refuses the
+    changed file with the fetch hint, and stops the model the chat ran on."""
+    written_in_place(root)
+    events: list[dict[str, Any]] = []
+    calls = [r for r in records(chat) if r["type"] == "call"]
+    result = chat.run("sweep", "steering_scale 2", events.append)
+    assert "sha256 isn't the one in" in result["stopped"]
+    assert "clarity fetch tiny" in result["stopped"]
+    assert result["server_stopped"]
+    assert chat.session.backend.stopped
+    assert [r for r in records(chat) if r["type"] == "call"] == calls
+
+
+def test_a_batch_run_after_the_model_file_changed_in_place_stops_with_no_call_on_it(
+    root, tiny_tokenizer, monkeypatch
+):
+    """A run's calls must all use one server and one file: the change stops the run, and no
+    call after it is logged."""
+    from clarity_chat.batch import RunError, run_batch
+
+    steer_root(root)
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, tiny_tokenizer)
+    steered(root, backend="llama.cpp")
+    session = session_on(root, tiny_tokenizer)
+    (root / "openings.txt").write_text("Hello there\n---\nGood morning\n", encoding="utf-8")
+    real_say, said = session.say, []
+
+    def say_then_write(*args, **kwargs):
+        said.append(real_say(*args, **kwargs))
+        written_in_place(root)
+        return said[-1]
+
+    monkeypatch.setattr(session, "say", say_then_write)
+    run_dir = root / "runs" / "run-test"
+    error = raised(
+        lambda: run_batch(
+            session, "run-test", run_dir, root / "openings.txt", ["steered"], 1, lambda _: None
+        )
+    )
+    assert isinstance(error, RunError)
+    assert len(said) == 1
+    calls = [r for r in read_records(run_dir / "calls.jsonl") if r["type"] == "call"]
+    assert [c["call_id"] for c in calls] == [said[0].record["call_id"]]
+    session.close()
+
+
+def test_a_start_again_after_a_touch_goes_on(chat, root):
+    """A touch stops the model at the next call, since a stat can't tell it from a write.
+    Start the model again hashes the file, finds its bytes unchanged, and goes on."""
+    touched(root)
+    assert isinstance(raised(lambda: chat.run("say", "Hello again", quiet)), BackendError)
+    chat.run("resume", log_of(chat).stem, quiet)
+    assert not chat.session.backend.stopped
+    say(chat, "Hello again")
+
+
+def test_a_start_again_after_a_write_in_place_is_refused_until_a_fetch(chat, root):
+    written_in_place(root)
+    raised(lambda: chat.run("say", "Hello again", quiet))
+    again = raised(lambda: chat.run("resume", log_of(chat).stem, quiet))
+    assert "sha256 isn't the one in" in str(again)
+    assert "clarity fetch tiny" in str(again)
+
+
+# --- a restart in the chat ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", ["ctx_size 4096", "steering_scale 2"])
+def test_a_restart_after_the_model_file_changed_in_place_stops_the_model(chat, root, command):
+    """The restart is refused with the fetch hint, as before, and the model the chat ran on
+    stops too: its server reads the new bytes."""
+    written_in_place(root)
+    events: list[dict[str, Any]] = []
+    sentence = f"{gguf(root)} changed since it was fetched: its sha256 isn't the one in"
+    error = refused_and_stopped(
+        chat, lambda: chat.run("set", command, events.append), sentence, events
+    )
+    assert "so Clarity stopped the model." in str(error)
+
+
+def test_a_restart_refused_for_a_moved_pin_leaves_the_model_running(chat, root):
+    """A refusal that isn't about the file in place stops nothing."""
+    entry = read_lock(root)["models"]["tiny"]
+    entry["revision"] = "1" * 40
+    write_lock_entry(root, "tiny", entry)
+    refused = raised(lambda: chat.run("set", "ctx_size 4096", quiet))
+    assert "clarity fetch tiny" in str(refused)
+    assert not chat.session.backend.stopped
+
+
+# --- a fetch by rename: the server reads its old file ---------------------------------------
+
+
+def test_a_call_after_a_fetch_runs_on_the_old_file_and_logs_its_sha256(chat, root):
+    """The server still reads the file it started on, so the call goes on, and logs the
+    sha256 of the bytes it ran on, not the new file's."""
+    old = [r for r in records(chat) if r["type"] == "call"][-1]["model"]["gguf_sha256"]
+    new = fetched_again(root)
+    assert new != old
+    assert say(chat, "Hello again")["model"]["gguf_sha256"] == old
+    assert not chat.session.backend.stopped
+
+
+@pytest.mark.parametrize("command", ["ctx_size 4096", "steering_scale 2"])
+def test_a_restart_after_a_fetch_logs_the_new_file_s_sha256(chat, root, command):
+    """A new size or strength starts the fetched file, and the next call logs its sha256."""
+    new = fetched_again(root)
+    chat.run("set", command, quiet)
+    assert say(chat, "Hello again")["model"]["gguf_sha256"] == new
+
+
+# --- every way a call reaches llama-server is checked ---------------------------------------
+
+
+def test_the_backend_refuses_a_call_on_a_file_written_in_place(root, tiny_tokenizer, monkeypatch):
+    """The backend's own check, under the session's: a caller that skips the session's still
+    can't send a call to a server whose file changed under it."""
+    steer_root(root)
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, tiny_tokenizer)
+    plain = steered(root, "plain", steering="", scale=None, backend="llama.cpp")
+    backend = backend_on(root)
+    session = session_on(root, tiny_tokenizer, backend)
+    session.new_conversation(plain)
+    sentence = written_in_place(root)
+    assert session.conversation is not None
+    settings, _ = session.resolve_settings(session.conversation.settings, None)
+    values = {name: setting.value for name, setting in settings.items()}
+    error = raised(lambda: backend.complete([1, 2], values, []))
+    assert isinstance(error, BackendError)
+    assert sentence in str(error)
+    assert backend.stopped
+    session.close()
+
+
+def complete_callers() -> set[str]:
+    """Each function in src/ that calls a backend's complete(), as Class.method."""
+    found = set()
+    for path in SRC.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for method in node.body:
+                if not isinstance(method, ast.FunctionDef):
+                    continue
+                for call in ast.walk(method):
+                    if (
+                        isinstance(call, ast.Call)
+                        and isinstance(call.func, ast.Attribute)
+                        and call.func.attr == "complete"
+                    ):
+                        found.add(f"{node.name}.{method.name}")
+    return found
+
+
+def test_every_caller_of_complete_checks_the_model_file_first():
+    """A new way to send a call must check the file before it begins its record: add it
+    here with a test above. The backend refuses anyway, but by then a caller may have
+    logged a turn or a call."""
+    assert complete_callers() == {"Session.call", "Session.replay"}
