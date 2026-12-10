@@ -1137,3 +1137,24 @@ def test_a_root_with_dot_dot_after_a_link_is_refused_not_prepared_elsewhere(repo
     assert isinstance(got, qa.Refused), got
     assert not (repo / "local").exists()
     assert not (qa_dir / "local").exists()
+
+
+# --- what the driver runs, and a dry run of a brief
+
+
+def test_each_clarity_command_is_driven_or_left_out_with_its_reason():
+    from clarity_chat.cli import build_parser
+
+    parser = build_parser()[0]
+    commands = {name for action in parser._actions if action.choices for name in action.choices}
+    left = getattr(qa, "LEFT_OUT", {})
+    assert commands - qa.QA_COMMANDS - set(left) == set()
+    assert set(left) - commands == set() and qa.QA_COMMANDS & set(left) == set()
+    assert [name for name, why in left.items() if len(why.split()) < 5] == []
+
+
+def test_a_command_left_out_is_refused_with_its_reason(tmp_path):
+    left = getattr(qa, "LEFT_OUT", {"verify": "a reason"})
+    with pytest.raises(qa.Refused) as e:
+        qa.check_clarity_args(tmp_path, ["verify"])
+    assert left["verify"] in str(e.value)

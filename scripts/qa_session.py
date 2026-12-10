@@ -91,6 +91,12 @@ from typing import Any, BinaryIO, Self
 REPO = Path(__file__).resolve().parents[1]
 QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and transcripts
 QA_COMMANDS = {"chat", "chats", "replay", "export", "document", "run", "mark", "note", "vector"}
+LEFT_OUT = {  # Clarity's other commands, refused with the reason
+    "fetch": "it downloads from Hugging Face; a run has the models this checkout has fetched",
+    "setup": "it sets up this Mac (llama.cpp, a model, torch, a launcher), not a scratch root",
+    "ui": "the page has its own driver, scripts/qa_browser.py",
+    "verify": "the driver checks every model's weights against models.lock before each run",
+}
 QA_MODEL = "smollm2-135m-instruct"
 QA_MODELS = (QA_MODEL, "bge-m3")  # the chat model, and meaning search's embedder
 QA_PROFILES = ("smol-chat", "smol-text")
@@ -709,6 +715,8 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
     uses."""
     from clarity_chat.cli import build_parser, parse_args
 
+    if argv and argv[0] in LEFT_OUT:
+        raise Refused(f"`clarity {argv[0]}` isn't run here: {LEFT_OUT[argv[0]]}")
     if not argv or argv[0] not in QA_COMMANDS:
         raise Refused(f"the Clarity command must be one of {sorted(QA_COMMANDS)}")
     args = parse_args(build_parser()[0], ["--root", str(root), *argv])  # as Clarity parses
