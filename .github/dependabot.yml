@@ -1,10 +1,14 @@
 # Monthly, grouped into one pull request per ecosystem. tokenizers, transformers and jinja2
 # can change output, pypdf the text extracted from a PDF, and inspect-ai the log Clarity
 # writes for Inspect, so each gets its own pull request and the live tests (CONTRIBUTING.md).
+# Each subject starts with the Dependencies area, as CONTRIBUTING.md's Commit messages asks, so
+# the commit-messages job passes Dependabot's commits.
 version: 2
 updates:
   - package-ecosystem: "uv"
     directory: "/"
+    commit-message:
+      prefix: "Dependencies"
     schedule:
       interval: "monthly"
     groups:
@@ -19,6 +23,8 @@ updates:
           - "inspect-ai"
   - package-ecosystem: "github-actions"
     directory: "/"
+    commit-message:
+      prefix: "Dependencies"
     schedule:
       interval: "monthly"
     groups:

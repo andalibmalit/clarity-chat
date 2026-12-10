@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -475,3 +476,20 @@ def test_the_hook_in_a_checkout_without_the_checker_says_so_and_lets_the_commit_
 def test_the_hook_is_executable_and_contributing_gives_its_install_line():
     assert os.access(HOOK, os.X_OK)
     assert INSTALL in (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+
+
+# Dependabot's pull requests: their subjects start with an area, so CI passes them.
+
+
+def test_each_dependabot_update_prefixes_its_subjects_with_an_area():
+    config = (REPO / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    entries = config.split("\n  - package-ecosystem:")[1:]
+    assert len(entries) == 2
+    for entry in entries:
+        prefix = re.search(r'\n    commit-message:\n      prefix: "([^"]+)"\n', entry)
+        assert prefix, entry
+        assert prefix.group(1).lower() in AREAS
+        # Dependabot adds the colon after a prefix that ends in a letter. Its longest subject, a
+        # grouped update, fits in 72.
+        subject = f"{prefix.group(1)}: bump the actions group across 1 directory with 10 updates"
+        assert cm.subject_problems(subject, AREAS) == []
