@@ -22,11 +22,12 @@ import pytest
 
 from clarity_chat import commands
 from clarity_chat.backends import llama_cpp
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import FLOAT32_MAX, FLOAT32_TINY, ConfigError
 from tests import fake_llama
 from tests.test_browser import (
     cancels,
     chat_on,
+    open_clarity,
     open_replies,
     settled,
     until,
@@ -977,3 +978,29 @@ def test_a_last_row_card_s_bookmark_popover_isn_t_cut_by_the_grid(steered_chat, 
     page.click("#compare .cmp-row:not(.cmp-heads) .card [data-action=marks] >> nth=-1")
     page.wait_for_selector("#compare .card .pop:not([hidden])")
     assert page.evaluate(CUT) == ""
+
+
+# Whole (0 with either sign), short, each side of where Python's plain form ends, and the
+# smallest and largest sizes a strength may have besides 0.
+STRENGTHS = [
+    0.0,
+    -0.0,
+    2.0,
+    -6.0,
+    0.375,
+    0.0001,
+    1e-05,
+    -1.5e-07,
+    1e15,
+    1e16,
+    FLOAT32_TINY,
+    FLOAT32_MAX,
+]
+
+
+def test_a_strength_reads_as_python_writes_it(steered_chat, page):  # noqa: F811
+    """The words a sweep's line and its ending give a strength, against the log's and /set's:
+    whole numbers keep ".0", and Python writes 1e-05 where JavaScript writes 0.00001."""
+    open_clarity(page, steered_chat[0])
+    words = page.evaluate("values => values.map(strengthWords)", STRENGTHS)
+    assert words == [repr(v) for v in STRENGTHS]
