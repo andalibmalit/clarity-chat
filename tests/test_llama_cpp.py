@@ -223,8 +223,8 @@ def test_pinned_host_buffers_count_as_cpu(host_buffer):
     )
     problem = placement_problem({"n-gpu-layers": 99}, device_placement(startup))
     assert problem == (
-        "n-gpu-layers = 99, but llama-server put the model on the CPU. Devices: CUDA0. Model "
-        f"buffers: CPU_Mapped and {host_buffer}. Is the GPU visible to this process? A sandbox "
+        "n-gpu-layers = 99, but llama-server put the model on the CPU (devices: CUDA0; model "
+        f"buffers: CPU_Mapped and {host_buffer}). Is the GPU visible to this process? A sandbox "
         "can hide it."
     )
 
@@ -234,7 +234,7 @@ def test_model_quietly_on_cpu_is_an_error_when_gpu_layers_are_asked_for():
     problem = placement_problem({"n-gpu-layers": "all"}, placement)
     assert problem is not None
     assert problem.startswith(
-        'n-gpu-layers = "all", but llama-server put the model on the CPU. Devices: none. '
+        'n-gpu-layers = "all", but llama-server put the model on the CPU (devices: none; '
     ), problem
     assert placement_problem({"n-gpu-layers": 0}, placement) is None
 

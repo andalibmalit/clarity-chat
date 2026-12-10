@@ -375,8 +375,8 @@ def test_help_says_what_pairs_does(scratch, chat_tokenizer):
     c = commands(scratch, chat_tokenizer)
     lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", quiet)["commands"]}
     assert lines.get("/pairs [NAME [PROFILE]]") == (
-        "the pairs files in local/pairs/. NAME: check one. PROFILE: each prompt as that "
-        "profile would send it"
+        "the pairs files in local/pairs/. With NAME, check one. With PROFILE too, each prompt "
+        "as that profile would send it"
     )
 
 
