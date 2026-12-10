@@ -219,9 +219,23 @@ def test_a_private_role_word_is_refused_with_the_public_one(line, public):
 # The trailers: Assisted-by names a model; no AI co-author; no session link.
 
 
-def test_an_assisted_by_trailer_without_a_model_is_refused():
-    problems = found(message("Docs: a made-up change", "Assisted-by: Claude Code"))
+@pytest.mark.parametrize("line", ["Assisted-by: Claude Code", "Assisted-By: Claude Code"])
+def test_an_assisted_by_trailer_without_a_model_is_refused(line):
+    """In any case of its key, since git reads a trailer's key without regard to case."""
+    problems = found(message("Docs: a made-up change", line))
     assert any("Assisted-by" in p for p in problems), problems
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Assisted-by: Claude Code:claude-opus-5-5",
+        "Assisted-by: llama.cpp:Qwen3-Coder-30B-A3B",
+        "Assisted-by: Ollama:qwen2.5-coder:32b",
+    ],
+)
+def test_an_assisted_by_trailer_may_name_a_local_models_id(line):
+    assert found(message("Docs: a made-up change", line)) == []
 
 
 def test_an_ai_tool_as_co_author_is_refused():

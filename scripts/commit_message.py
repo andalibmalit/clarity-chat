@@ -64,8 +64,10 @@ CO_AUTHOR = re.compile(
     rf"(?im)^co-authored-by:\s*(?:(?:{TOOLS})(?:[^a-z]|$)|.*<noreply@anthropic\.com>)"
 )
 SESSION_LINK = re.compile(r"(?im)^claude-session:\s*https?://claude\.ai/")
-ASSISTED_BY = re.compile(r"(?m)^Assisted-by:.*$")
-ASSISTED_BY_FORM = re.compile(r"Assisted-by: [^:]+:[a-z0-9][a-z0-9.-]+")
+# Git reads a trailer's key in any case. A model's ID may hold capitals, a colon or an
+# underscore, as local models' IDs do: "llama.cpp:Qwen3-Coder-30B-A3B", "Ollama:qwen2.5-coder:32b".
+ASSISTED_BY = re.compile(r"(?im)^Assisted-by:.*$")
+ASSISTED_BY_FORM = re.compile(r"(?i:Assisted-by): [^:]+:\S+")
 NO_CHANGELOG = re.compile(r"(?m)^No changelog line:[ \t]*\S")
 TRAILER = re.compile(r"[A-Za-z][A-Za-z-]*: \S")
 
