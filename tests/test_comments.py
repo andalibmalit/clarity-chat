@@ -1,17 +1,21 @@
-"""Comments and docstrings explain the code as it is; they don't cite plans, reviews or notes.
+"""Tracked files explain the code as it is; they don't cite plans or reviews, or name local paths.
 
 Each test reads the tracked text files under one top-level folder, or one file at the root, and
-fails on a line that looks like a citation of the maintainer's planning records: a numbered entry
-("decision 17", "State 10a"), an item code in brackets ("(K1)") or in a sentence ("P2 sends",
-"T3:"), a review stage ("the fix review") or run ("QA 3"), "the owner", or a path into the private
-notes folder. KEPT lists the lines that match a pattern but cite nothing: real paths, the
-contributing guide's account of how releases are reviewed, PDF encryption versions, Clarity's own
-numbered terms (a search's word rule 1, the embed tier's T1 to T8, which tests/test_embed.py
-defines), and strings that a test or a user matches, which change only with that test. Every
-tracked file is read but binary ones (BINARY's suffixes), this one, which holds the patterns
-themselves, and those EXCLUDED names, each with its reason. A file's name is held to the same
-patterns, with its underscores read as spaces and as hyphens, and to SHORT_CODE, since a name has
-no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
+fails on a line that looks like a citation of a planning record: a numbered entry ("decision 17",
+"State 10a"), an item code in brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review
+stage ("the fix review") or run ("QA 3"), "the owner", or a path into a local `notes/` folder.
+KEPT lists the lines that match a pattern but cite nothing: real paths, the contributing guide's
+account of how releases are reviewed, PDF encryption versions, Clarity's own numbered terms (a
+search's word rule 1, the embed tier's T1 to T8, which tests/test_embed.py defines), and strings
+that a test or a user matches, which change only with that test. Every tracked file is read but
+binary ones (BINARY's suffixes), this one, which holds the patterns themselves, and those
+EXCLUDED names, each with its reason. A file's name is held to the same patterns, with its
+underscores read as spaces and as hyphens, and to SHORT_CODE, since a name has no spaces: "cut1"
+or "c2" is a stage's code, where a line would say "cut 1".
+
+The same files must not name a contributor's own machine: a home folder other than the made-up
+ones tests use (MADE_UP_HOMES), macOS's per-user temporary folder, or a user's Claude Code
+folder. An agent in `.claude/agents/` names no model, so it runs on the one its user chose.
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -84,13 +88,21 @@ KEPT_NAMES = {
 }
 # Tracked files left unread, each with its reason. A file or a folder ("name/").
 EXCLUDED = {
-    "AGENTS.md": "it tells an agent where the maintainer's private notes are",
-    ".claude/": "its agents' instructions and deny rules name the private notes on purpose",
     "uv.lock": "generated: its package names aren't Clarity's words",
     "models.lock": "generated: its model names aren't Clarity's words",
     "tests/fixtures/olmo3-instruct/tokenizer.json": "a tokenizer's vocabulary, which holds words the patterns refuse",
 }
 THIS = "tests/test_comments.py"
+# Home folders the tests and docs use: made-up users, and macOS's folder that every user shares.
+MADE_UP_HOMES = ("made-up", "made up", "someone", "me", "a b", "Shared")
+# A path on someone's own machine: a home folder that isn't one of MADE_UP_HOMES, macOS's
+# per-user temporary folder (/private/tmp/, where a shell's $TMPDIR may point), or Claude Code's
+# per-user folder.
+LOCAL = re.compile(
+    r"/(?:Users|home)/(?!(?:" + "|".join(map(re.escape, MADE_UP_HOMES)) + r")(?![\w-]))[\w.-]"
+    r"|/private/tmp/"
+    r"|~/\.claude\b"
+)
 # Binary files, which have no lines to read: images, fonts, steering vectors and a PDF.
 BINARY = {".png", ".woff2", ".ttf", ".gguf", ".pdf"}
 
@@ -137,7 +149,11 @@ def read(part: str) -> list[str]:
 # Each top-level folder, and each file at the root, as one test.
 PARTS = sorted({p.split("/")[0] for p in tracked_files() if not excluded(p)})
 
+# The QA drivers (scripts/qa_session.py, scripts/qa_browser.py) read steps only from below
+# notes/qa/, so the lines that say so, in the drivers, their tests and the contributing guide,
+# name that folder until the drivers take a public one.
 KEPT = {
+    # The ignore rule that keeps a local notes folder out of the repository.
     ".gitignore": {
         "notes/",
     },
@@ -146,6 +162,7 @@ KEPT = {
         "Clarity is built with AI assistance: the maintainer sets the plans' direction and reads the review findings. From v0.2.3 to 0.8.0, the releases are built back to back:",
         "- A whole-branch review before the release is used",
         "An extra review is due when the diff since the last one passes about 400 source lines. Review fixes don't count: the fix review reads them.",
+        # The QA drivers' folder, as KEPT's comment says.
         "1. Copy the steps in `scripts/screenshots/` under `notes/qa/`. The driver reads steps only from under `notes/qa/`.",
     },
     "docs/reference.md": {
@@ -236,6 +253,64 @@ def test_no_line_cites_a_plan_or_a_review(part):
         "These lines cite a plan, a review or private notes. Say what the code does and why, "
         "in words a reader without the notes can follow:\n" + "\n".join(found)
     )
+
+
+@pytest.mark.parametrize("part", PARTS)
+def test_no_line_names_a_local_path(part):
+    found = [
+        f"{path}:{number}: {line.strip()[:120]}"
+        for path in read(part)
+        for number, line in enumerate(text_lines(path), 1)
+        if LOCAL.search(line)
+    ]
+    assert not found, (
+        "These lines name a path on someone's own machine. Use a made-up home folder "
+        f"({', '.join(MADE_UP_HOMES)}) or a path relative to the checkout:\n" + "\n".join(found)
+    )
+
+
+def test_no_agent_names_a_model():
+    """A model line would run the agent on a model its user may not have chosen."""
+    found = [
+        f"{path}:{number}: {line.strip()}"
+        for path in tracked_files()
+        if path.startswith(".claude/agents/") and path.endswith(".md")
+        for number, line in enumerate(text_lines(path), 1)
+        if re.match(r"model\s*:", line)
+    ]
+    assert not found, "These agents name a model; take the line out:\n" + "\n".join(found)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Saved in /Users/alex/clarity/logs.",
+        "HOME=/home/sam",
+        "/Users/someone2/project",
+        "/home/meg/.cache",
+        "out = /private/tmp/scratch/run.txt",
+        "See ~/.claude/settings.json.",
+    ],
+)
+def test_a_local_path_is_caught(line):
+    assert LOCAL.search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'home=Path("/Users/made-up")',
+        'bench.env = {"HF_HUB_CACHE": "/Users/made up/cache"}',
+        'uv="/Users/a b/.local/bin/uv"',
+        "export HOME=/home/me/",
+        "/Users/Shared/clarity-demo",
+        r'A_HOME = re.compile(r"/Users/(?!Shared(/|\b))[^/\s]+")',
+        "uv installs itself in ~/.local/bin.",
+        "The sandbox writes under $TMPDIR, not /tmp/.",
+    ],
+)
+def test_a_made_up_or_shared_path_passes(line):
+    assert not LOCAL.search(line)
 
 
 def test_every_excluded_name_is_still_tracked():
