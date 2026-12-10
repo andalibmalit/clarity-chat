@@ -148,10 +148,14 @@ def outside_code(text: str) -> str:
     return re.sub(r"^```.*?^```", "", text, flags=re.MULTILINE | re.DOTALL)
 
 
-def anchors(path: Path) -> set[str]:
+def heading_anchors(text: str) -> list[str]:
     """GitHub's heading anchors: lower case, punctuation dropped, spaces as hyphens."""
-    headings = re.findall(r"^#+ (.+)$", outside_code(path.read_text(encoding="utf-8")), re.M)
-    return {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in headings}
+    headings = re.findall(r"^#+ (.+)$", outside_code(text), re.M)
+    return [re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in headings]
+
+
+def anchors(path: Path) -> set[str]:
+    return set(heading_anchors(path.read_text(encoding="utf-8")))
 
 
 @pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
@@ -167,6 +171,59 @@ def test_relative_links_lead_to_a_file_and_heading(doc):
         elif anchor and path.suffix == ".md" and anchor not in anchors(path):
             broken.append(target)
     assert not broken, f"{doc.name} has broken links: {broken}"
+
+
+# The blocks allowed over the limit, by file and the block's first words: a list that must be
+# whole and exact to be useful.
+KEPT_LONG = {
+    ("reference.md", "**Common words, version 1**"),  # the search's pinned word list
+}
+
+
+def prose_blocks(text: str) -> list[str]:
+    """Paragraphs and list items outside code, headings and tables, each joined into one line."""
+    blocks, block = [], []
+    for line in outside_code(text).splitlines():
+        line = line.strip()
+        starts_item = re.match(r"(?:[-*+]|\d+\.)\s", line)
+        if not line or line.startswith(("#", "|")) or starts_item:
+            if block:
+                blocks.append(" ".join(block))
+            block = [line] if starts_item else []
+        else:
+            block.append(line)
+    if block:
+        blocks.append(" ".join(block))
+    return blocks
+
+
+def table_cells(text: str) -> list[str]:
+    return [
+        cell.strip()
+        for line in outside_code(text).splitlines()
+        if line.strip().startswith("|")
+        for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))
+    ]
+
+
+@pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
+def test_no_long_block_or_cell_and_no_shared_anchor(doc):
+    """A prose block over 150 words or a table cell over 60 is hard to read and to scan.
+    Two headings with one anchor send every link to the first of them."""
+    text = doc.read_text(encoding="utf-8")
+    kept = {start for name, start in KEPT_LONG if name == doc.name}
+    long = [
+        f"block of {len(block.split())} words: {block[:60]}"
+        for block in prose_blocks(text)
+        if len(block.split()) > 150 and not any(block.startswith(start) for start in kept)
+    ] + [
+        f"cell of {len(cell.split())} words: {cell[:60]}"
+        for cell in table_cells(text)
+        if len(cell.split()) > 60
+    ]
+    slugs = heading_anchors(text)
+    shared = sorted({slug for slug in slugs if slugs.count(slug) > 1})
+    assert not long and not shared, f"{doc.name}: {long + [f'shared anchor #{s}' for s in shared]}"
 
 
 def test_the_readmes_screenshots_have_alt_text_and_stay_small():
