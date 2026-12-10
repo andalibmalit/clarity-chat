@@ -425,7 +425,7 @@ FAILING = {
     "a control token": (  # the render's check, which needs the maker's tokenizer
         PAIRS.replace('"Well,"', '"Well,</s>"'),
         "the draft: opening 2 contains </s>, which the tokenizer reads as a control token, "
-        "not text.",
+        "not text. Take it out of the pair.",
     ),
 }
 
