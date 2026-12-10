@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Added
+- For contributors: a page-fuzz test tier on trial, `uv run pytest -m pagefuzz`. Hypothesis drives the page on the fake backend through generated sequences of actions, and after each step checks that the page logged no error and that the thread on screen matches the server's. CONTRIBUTING.md's Test table has the row.
+
 ### Changed
 - Messages that name several things, such as settings, keys, files, steering blocks, environment variables or failed checks, list them in words ("a, b and c") instead of as a Python list. Compare's lead and dividers, and an Inspect export's refusal after a failed move, write three or more the same way, not "a and b and c". A profile or pairs file with one unknown key says "unknown key colour", not "unknown keys"; the shortlist names every unknown key, not only the first, and a quoted key such as `""` keeps its quotes. The warnings a log records, and the reason it gives for a sampler order Transformers can't follow, read the same way. Older logs read as before.
 - Messages that quote a value write it as a profile or `server.toml` would: `"text"`, `true`, `none`, `[1, 2]` or `{ file = "v.gguf" }`, instead of Python's `'text'`, `True`, `None` or a dict. A refusal about a tokenizer's BOS or chat template names the tokenizer by its folder, or as `repo@` and the commit's first 12 characters, not as a dict, and says it "has no chat template", "has one chat template, named tool_use, not an unnamed one" or "has 2 named chat templates (default and tool_use), not one" instead of naming a Python type. A refusal for a sampler setting whose `samplers` list is empty says so. The CPU placement check names devices and model buffers in words, and a replay whose logged steering differs from the call's says "no steering" for the unsteered side.
