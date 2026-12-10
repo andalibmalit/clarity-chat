@@ -512,6 +512,13 @@ def test_one_unknown_profile_key_is_named_as_one(root):
     ), str(refused.value)
 
 
+def test_an_unknown_key_with_a_space_is_written_as_toml_writes_it(root):
+    write_profile(root, "odd", BASE + '"my key" = 1\n')
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "odd", load_defaults(root))
+    assert ': unknown key "my key" for a text-mode profile.' in str(refused.value)
+
+
 def test_unknown_documents_keys_are_named_in_words(root):
     from tests.conftest import CHAT_PROFILE
 

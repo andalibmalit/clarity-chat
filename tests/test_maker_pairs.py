@@ -169,6 +169,11 @@ REFUSALS = {
         "{p}: unknown keys colour and shade at the top level. "
         "Allowed there: author, description, messages, openings and systems.",
     ),
+    "an empty key": (
+        CROSSED.replace("author", '"" = 1\nauthor'),
+        '{p}: unknown key "" at the top level. '
+        "Allowed there: author, description, messages, openings and systems.",
+    ),
     "messages written after [[systems]]": (
         HEADER + SYSTEMS + 'messages = ["Boil an egg?"]\n',
         "{p}: unknown key messages in system pair 2. Allowed there: positive and negative.",
