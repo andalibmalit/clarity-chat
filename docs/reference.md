@@ -557,7 +557,7 @@ It also takes the search keys `search_method`, `min_similarity` and `budget` ([S
 - `/set search_method words` stops bge-m3.
 - `/set search_method meaning` warns when bge-m3 isn't fetched, as `/search` does.
 
-`/set ctx_size N` starts the model again at N tokens and, on a Mac, says the GPU memory it measured. The Transformers backend only checks the size. A size is refused when, for example, it's over the model's trained context or over the GPU's memory, or when the chat's model file was deleted or changed since it was fetched. On llama.cpp the start checks the model file and its lock entry as a new chat does ([What a start checks](#what-a-start-checks)). A refused size leaves the old size running. With no value, `ctx_size` goes back to the profile's or `server.toml`'s, or in a resumed chat to the logged one.
+`/set ctx_size N` starts the model again at N tokens and, on a Mac, says the GPU memory it measured. The Transformers backend only checks the size. A size is refused when, for example, it's over the model's trained context or over the GPU's memory, or when the chat's model file was deleted or changed since it was fetched. On llama.cpp the start checks the model file and its lock entry as a new chat does ([What a start checks](#what-a-start-checks)). A refused size leaves the old size running, unless the model's file was written in place: then the model stops. With no value, `ctx_size` goes back to the profile's or `server.toml`'s, or in a resumed chat to the logged one.
 
 `/set label_set NAME` chooses a [label set](#label-sets) from `local/labels.toml`, and prints its labels. Clarity refuses a second word after the name. With no value, the chat goes back to the set it started with, as logged.
 
@@ -1730,7 +1730,7 @@ A Context group before More settings has `ctx_size`. Its buttons are 4,096, 8,19
 
 On llama.cpp, choosing one starts the model again. The chat stays, and **Send** and the panel wait ("Waits until the model has started."). Then, on a Mac's GPU, the row says the memory the model measured at its start, as `/set ctx_size` does.
 
-A refused size shows its sentence under the row, and the old size keeps running. If the old size can't start again either, the chat ends:
+A refused size shows its sentence under the row, and the old size keeps running, unless the model's file was written in place: then the model stops. If the old size can't start again either, the chat ends:
 - Settings closes.
 - The sentence shows above the message box.
 - The profiles open.
@@ -2888,7 +2888,7 @@ Written for each `/title`. It holds `title`. The latest one is the conversation'
 
 ### The `call` record
 
-Written for every call, including failed and cancelled ones. Its fields fall into the groups below.
+Written for every call, including failed and cancelled ones. A call refused because the model's file changed under its server writes none: nothing was sent. Its fields fall into the groups below.
 
 #### A call's place
 
