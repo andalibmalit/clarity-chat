@@ -199,18 +199,34 @@ def test_two_makers_are_refused_by_name(tmp_path):
     ), "the refusal lets you move a shipped profile"
 
 
-def test_a_profile_that_can_t_be_read_stops_the_maker_search_by_name(tmp_path):
+@pytest.mark.parametrize(
+    ("name", "said"), [("my-smol", "my-smol"), ("my\u202esmol", "my\\u202esmol")]
+)
+def test_a_profile_that_can_t_be_read_stops_the_maker_search_by_name(tmp_path, name, said):
     """An unreadable profile could be the maker, or a second one: Clarity can't tell which
-    profile makes the vector without it, so it says which file and why, not pick another."""
+    profile makes the vector without it, so it says which file and why, not pick another.
+    A control character in its name is escaped, as in every quoted name."""
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
-    write(root / "local" / "profiles" / "my-smol.toml", hf.replace("seed = 42", 'seed = "42"'))
-    reason = refusal(lambda: load(root, "my-smol"))
+    write(root / "local" / "profiles" / f"{name}.toml", hf.replace("seed = 42", 'seed = "42"'))
+    reason = refusal(lambda: load(root, name))
+    assert reason.endswith('got "42".')
     assert refusal(lambda: find(root, "smol-chat")) == (
         "Clarity can't tell which profile makes smol-chat's vector, because "
-        f"local/profiles/my-smol.toml can't be read: {reason} Fix it, or move it out of its "
+        f"local/profiles/{said}.toml can't be read: {reason} Fix it, or move it out of its "
         "folder."
     )
+
+
+def test_a_profile_that_isn_t_toml_stops_the_maker_search_in_sentences(tmp_path):
+    """TOML's own error has no final period: the refusal adds one before its next
+    sentence."""
+    root = qa_shaped(tmp_path)
+    write(root / "local" / "profiles" / "my-smol.toml", "seed = \n")
+    said = refusal(lambda: find(root, "smol-chat"))
+    assert said.endswith(
+        "my-smol.toml: Invalid value (at line 1, column 8). Fix it, or move it out of its folder."
+    ), said
 
 
 def test_three_makers_are_all_named_and_the_shipped_one_stays(tmp_path):
