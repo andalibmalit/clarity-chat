@@ -485,12 +485,19 @@ def test_the_ci_jobs_command_refuses_the_bad_commit(history, base):
 # The tracked commit-msg hook: it runs the checker on the message, and nothing else.
 
 HOOK = REPO / "scripts" / "hooks" / "commit-msg"
-INSTALL = "cp scripts/hooks/commit-msg .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg"
+
+
+def install_line() -> str:
+    """The hook's install line, as CONTRIBUTING.md gives it."""
+    text = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    [line] = [row for row in text.splitlines() if row.startswith("cp scripts/hooks/commit-msg ")]
+    return line
 
 
 def hooked_repo(tmp_path: Path, checker: bool = True) -> Path:
     """A made-up repository with the hook installed as CONTRIBUTING.md says, and a staged file."""
     assert HOOK.is_file(), "scripts/hooks/commit-msg"
+    tmp_path.mkdir(parents=True, exist_ok=True)
     git(tmp_path, "init", "-q", "-b", "main")
     names = ["scripts/hooks/commit-msg"]
     if checker:
@@ -499,7 +506,7 @@ def hooked_repo(tmp_path: Path, checker: bool = True) -> Path:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes((REPO / name).read_bytes())
     (tmp_path / "scripts/hooks/commit-msg").chmod(0o755)
-    subprocess.run(["sh", "-c", INSTALL], cwd=tmp_path, check=True)
+    subprocess.run(["sh", "-c", install_line()], cwd=tmp_path, check=True, env=ENV)
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "a.md").write_text("a\n", encoding="utf-8")
     git(tmp_path, "add", "docs/a.md")
@@ -583,7 +590,24 @@ def test_the_hook_in_a_checkout_without_the_checker_says_so_and_lets_the_commit_
 
 def test_the_hook_is_executable_and_contributing_gives_its_install_line():
     assert os.access(HOOK, os.X_OK)
-    assert INSTALL in (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert f"#   {install_line()}\n" in HOOK.read_text(encoding="utf-8")
+
+
+def test_the_install_line_works_in_a_worktree(tmp_path):
+    """In a worktree .git is a file, not a folder, so the line asks git where its hooks go."""
+    main = hooked_repo(tmp_path / "main")
+    git(main, "add", "scripts")
+    git(main, "commit", "-q", "-m", "Docs: a made-up change")
+    git(main, "worktree", "add", "-q", str(tmp_path / "tree"))
+    tree = tmp_path / "tree"
+    install = subprocess.run(
+        ["sh", "-c", install_line()], cwd=tree, capture_output=True, text=True, env=ENV
+    )
+    assert install.returncode == 0, install.stderr
+    (tree / "docs" / "b.md").write_text("b\n", encoding="utf-8")
+    git(tree, "add", "docs/b.md")
+    done = git_commit(tree, "a made-up change with no area")
+    assert done.returncode == 1 and "commit-msg: the subject starts with an area" in done.stderr
 
 
 # Dependabot's pull requests: their subjects start with an area, so CI passes them.
