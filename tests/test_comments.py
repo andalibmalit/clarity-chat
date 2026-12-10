@@ -33,7 +33,7 @@ PATTERNS = [
     r"\badvisors?\b|audit|whole-branch|fix review|fix batch|close batch|the builder|main session|[Cc]heckpoint [0-9]",
     r"\bv0\.[0-9]+\.[0-9]+('s)? [A-Z][0-9]+\b",
     r"\([A-Z][0-9]{1,2}[a-z]?([,;:] [^)]*)?\)",
-    r"\(v0\.[0-9]+\.[0-9]+ [A-Z][0-9]*\)",
+    r"\(v0\.[0-9]+\.[0-9]+,? [A-Z][0-9]*\)",
     r"\bthe plan'?s\b|\bthe records finder\b|\bthe close's\b|\bdata walk\b",
     r"\bQA [0-9]+\b|\(run[0-9]+\)",
     # An item's code ("P2", "S1"), but not a quantization (Q8), a float width (F16), a norm (L2)
