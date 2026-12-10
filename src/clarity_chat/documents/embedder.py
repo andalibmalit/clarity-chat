@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-from clarity_chat.backends import BackendError
+from clarity_chat.backends import READS_THE_FILE, BackendError
 from clarity_chat.backends.llama_cpp import LlamaServer
 from clarity_chat.logs import machine
 from clarity_chat.models import SEARCH_MODEL, lock_entry, recheck_weights, weights_path
@@ -221,8 +221,10 @@ class Embedder:
         return self.engine
 
     def vector(self, ids: list[int]) -> bytes:
-        """`ids`' vector: 1,024 little-endian float32s, checked."""
+        """`ids`' vector: 1,024 little-endian float32s, checked. The model file is checked
+        before the request and after it, as a chat's is before each call."""
         self.start()
+        self._check_file()
         assert self.server is not None
         try:
             r = httpx.post(
@@ -234,10 +236,23 @@ class Embedder:
                 verify=False,
             )
             r.raise_for_status()
-            return checked(r.json(), len(ids))
+            vector = checked(r.json(), len(ids))
         except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as e:
             self.close()
             raise EmbedderFailed(f"The embedder sent a vector Clarity can't use: {e}") from e
+        self._check_file()  # written while it ran: the vector may come from the new bytes
+        return vector
+
+    def _check_file(self) -> None:
+        """Stop the embedder if its model file was written since its start (see
+        LlamaServer.file_changed), and say so."""
+        assert self.server is not None
+        if said := self.server.file_changed():
+            self.close()
+            raise EmbedderFailed(
+                f"{said} {READS_THE_FILE} The next search checks the file before it starts the "
+                "model again."
+            )
 
     def entry(self) -> ModelEntry:
         """bge-m3's models.toml entry, read once: the next start after a close reads it again."""

@@ -2587,6 +2587,8 @@ The documents Clarity searches live in `local/documents/NAME/`, four files each,
 
 The embedder doesn't start with a `GGML_*` or `LLAMA_*` variable inherited from your environment, or with a llama.cpp checkout that has uncommitted changes. Either can change a vector without changing the setup. The refusal names the variables, or says the checkout has uncommitted changes.
 
+A model file written in place while the embedder runs (a `cp` over it) changes the bytes its vectors come from. Before and after each vector, Clarity checks the file's size and modified time against its start's. A change stops the embedder and fails that search, saying the file changed. The next search checks the file before it starts the embedder again.
+
 Clarity builds the file the first time a meaning search needs it. It builds it again when the file is missing, or when it doesn't read for one of these reasons:
 - It's a link.
 - It's the wrong size.
