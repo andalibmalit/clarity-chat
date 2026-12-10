@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import ConfigError, shown
 
 MAX_BYTES = 64 * 1024 * 1024  # a larger file is refused before it's read
 SIZE_LIMIT = f"{MAX_BYTES // 1024 // 1024} MB ({MAX_BYTES:,} bytes)"  # 64 MiB, so the bytes too
@@ -156,6 +156,21 @@ def slow_read() -> str:
     return SLOW_READ.format(seconds=f"{TIME_LIMIT:.0f}")
 
 
+MESSAGE_CHARACTERS = 200  # of a reader's error message, in its refusal
+
+
+def crashed(name: str, error: str, message: str) -> str:
+    """The refusal for a reader that raised: a damaged file and a bug in the reader look the
+    same from here, so it names both, and keeps the error's message for a report."""
+    said = shown(message[:MESSAGE_CHARACTERS]) + ("…" if len(message) > MESSAGE_CHARACTERS else "")
+    return (
+        f"Clarity's reader stopped on {name} with {shown(error)}{': ' + said if said else ''}"
+        f"{'' if said.endswith('.') else '.'} "
+        "The file may be damaged, or the reader may have a bug: try a fresh copy, and if it "
+        "stops the same way, report the error."
+    )
+
+
 def too_big(name: str) -> str:
     return f"{name} is too big: Clarity reads files up to {SIZE_LIMIT}."
 
@@ -187,10 +202,7 @@ def extract(
     if "refused" in answer:
         raise DocumentRefused(answer["refused"])
     if "failed" in answer:
-        raise DocumentRefused(
-            f"Clarity couldn't read {name} ({answer['failed']}). The file may be damaged: save "
-            "a fresh copy and use that."
-        )
+        raise DocumentRefused(crashed(name, answer["failed"], answer.get("message", "")))
     _last = Document(
         name=name,
         kind=kind,

@@ -247,6 +247,7 @@ def test_a_steered_export_names_the_vector_to_send():
                         "steered_on_transformers": True,
                         "attachments": False,
                         "found": False,
+                        "unavailable": [],
                     }
                 }
             )
@@ -274,6 +275,7 @@ def test_a_steered_llama_cpp_export_names_the_vector_and_not_the_recompute_step(
             "steered_on_transformers": False,
             "attachments": False,
             "found": False,
+            "unavailable": [],
         }
     }
     fragment = html.unescape(
@@ -305,6 +307,7 @@ def test_a_vector_path_with_control_characters_shows_them_escaped_with_no_copy()
             "steered_on_transformers": True,
             "attachments": False,
             "found": False,
+            "unavailable": [],
         }
     }
     raw = web.templates.get_template("export.html").render(**web.export_sheet(answer))

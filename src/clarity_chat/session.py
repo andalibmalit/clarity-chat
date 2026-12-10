@@ -2287,7 +2287,9 @@ class Session:
             if error := self.misfit(user, prompt, spans, value, waiting=False):
                 raise error
 
-    def message_spans(self, user_turn: Turn, prompt: Prompt) -> list[dict] | dict[str, str]:
+    def message_spans(
+        self, user_turn: Turn, prompt: Prompt, failures: list[str] | None = None
+    ) -> list[dict] | dict[str, str]:
         """Where each message sits in `prompt` (render.message_spans), with turn IDs."""
         conversation = self._require_conversation()
         assert self.tokenizer is not None
@@ -2301,6 +2303,7 @@ class Session:
             self.template_tokenizer,
             [added_ranges(t.text, t.attached_fields()) for t in path],
             [t.reasoning for t in path],
+            failures,
         )
 
     @staticmethod
@@ -2383,6 +2386,7 @@ class Session:
             **({"vector_made_on": steer.vector.made_on} if steer is not None else {}),
         }
         warnings, conversation.start_warnings = conversation.start_warnings, []
+        spans_failed: list[str] = []  # an error, not a known limit: flagged
         try:
             prompt = self.build_prompt(user_turn)
             record.update(
@@ -2392,7 +2396,7 @@ class Session:
                 prompt_ids=prompt.ids,
                 n_prompt_client=len(prompt.ids),
                 special_tokens_in_content=prompt.special_in_content,
-                message_spans=self.message_spans(user_turn, prompt),
+                message_spans=self.message_spans(user_turn, prompt, spans_failed),
             )
             # Refused with the prompt recorded, as a ContextError is: nothing is sent.
             if refused is not None:
@@ -2481,6 +2485,8 @@ class Session:
             )
         if prompt.special_in_content:
             record["flags"].append("special_tokens_in_content")
+        if spans_failed:
+            record["flags"].append("message_spans_failed")
         chat = profile.mode == "chat"
         answer, reasoning = self._check_output(prompt.ids, result, server_prompt, record, chat)
         if reasoning is not None and not answer.strip() and result.stop_type != "cancelled":

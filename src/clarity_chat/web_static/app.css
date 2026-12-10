@@ -20,7 +20,8 @@ body[data-page="ready"] #app { display: flex; }
 body[data-page="no-key"] .plain[data-for="no-key"],
 body[data-page="not-live"] .plain[data-for="not-live"],
 body[data-page="stopped"] .plain[data-for="stopped"],
-body[data-page="lost"] .plain[data-for="lost"] { display: flex; }
+body[data-page="lost"] .plain[data-for="lost"],
+body[data-page="failed"] .plain[data-for="failed"] { display: flex; }
 
 #app { height: 100vh; min-height: 0; overflow: clip; } /* only the thread and panels scroll */
 .mn { position: relative; min-height: 0; }
@@ -94,7 +95,7 @@ ol.thread:empty { display: none; }
 /* Its rows while it reads them again: said, and dimmed, only when the read is slow. */
 .pk-reading { font-size: 12.5px; color: var(--muted); padding: 8px 10px 4px; }
 .pk-reading:empty { display: none; }
-.pk-reading:not(:empty) ~ .pk-screen { opacity: 0.55; }
+.pk-screen[aria-busy="true"] { opacity: 0.55; } /* a failed read's list stays usable, so undimmed */
 /* The list scrolls, so it clips a ring drawn outside a row: a row's ring goes inside it. While
    keys move the focus, the ring alone marks the row, not a fill under a resting mouse too. */
 .pk-list .mi:focus-visible { outline-offset: calc(-1 * var(--focus-width)); }

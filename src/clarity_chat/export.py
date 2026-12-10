@@ -15,7 +15,15 @@ from typing import Any, NamedTuple
 from clarity_chat.documents import added_ranges, checked_attachments, message_content
 from clarity_chat.files import write_text_atomic
 from clarity_chat.logs import LOG_NAME, client_git, read_records, unreadable
-from clarity_chat.profiles import ConfigError, Profile, is_date, load_profile, written
+from clarity_chat.profiles import (
+    ConfigError,
+    Profile,
+    is_date,
+    joined,
+    load_profile,
+    shown,
+    written,
+)
 from clarity_chat.render import Prompt, Tokenizer, message_spans
 from clarity_chat.replay import facts_from_call
 from clarity_chat.resume import rebuild
@@ -91,10 +99,15 @@ def _export(session: Session, log_path: Path, out: Path | None) -> dict[str, Any
 
 
 def export_result(
-    path: Path, replaced: bool, header: dict[str, Any], rows: list[dict[str, Any]], form: str
+    path: Path,
+    replaced: bool,
+    header: dict[str, Any],
+    rows: list[dict[str, Any]],
+    form: str,
+    samples: Iterable[Any] = (),
 ) -> dict[str, Any]:
     """A conversation's export, in either format (`jsonl` or `inspect`): where it went and
-    what it holds."""
+    what it holds. `samples`: an Inspect log's, for what their metadata lacks."""
     return {
         "path": str(path),
         "format": form,
@@ -108,7 +121,53 @@ def export_result(
         ),
         "attachments": any(row["attachments"] for row in rows),  # it holds documents' text
         "found": any(row["found"] for row in rows),  # and the text of parts search added
+        "unavailable": unavailable(rows, samples),
     }
+
+
+def unavailable(rows: list[dict[str, Any]], samples: Iterable[Any] = ()) -> list[dict[str, str]]:
+    """What the export lacks for a call, and why: the reason is in the file, and the
+    terminal and the page say it too (gaps())."""
+    spans = [
+        {"call_id": row["call_id"], "field": "message_spans", "reason": spans["unavailable"]}
+        for row in rows
+        if isinstance(spans := row["message_spans"], dict)
+    ]
+    own = [
+        {
+            "call_id": s.metadata["call_id"],
+            "field": "template_own_text",
+            "reason": own["unavailable"],
+        }
+        for s in samples
+        if isinstance(own := s.metadata.get("template_own_text"), dict)
+    ]
+    return spans + own
+
+
+def gaps(result: dict[str, Any]) -> list[str]:
+    """A sentence for each thing the export lacks and each reason, naming the calls."""
+    grouped: dict[tuple[str, str], list[str]] = {}
+    for gap in result["unavailable"]:
+        grouped.setdefault((gap["field"], gap["reason"]), []).append(gap["call_id"])
+    said = []
+    for (field, reason), ids in grouped.items():
+        one, calls = len(ids) == 1, joined(ids)
+        if field == "message_spans":
+            what = f"Call {calls} has" if one else f"Calls {calls} have"
+            what += " no message_spans in the export"
+        elif one:
+            what = (
+                f"Call {calls}'s sample has no system message for the text its template wrote "
+                "of its own"
+            )
+        else:
+            what = (
+                f"The samples of calls {calls} have no system message for the text their "
+                "templates wrote of their own"
+            )
+        said.append(f"{what}: {shown(reason).rstrip('.')}.")
+    return said
 
 
 def conversation_rows(

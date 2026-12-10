@@ -29,6 +29,7 @@ from clarity_chat.export import (
     require_log,
     run_conversations,
     steered_on_transformers,
+    unavailable,
 )
 from clarity_chat.logs import LOG_NAME, chat_summary, read_records, unreadable
 from clarity_chat.profiles import ConfigError, joined
@@ -103,6 +104,7 @@ def export_run(session: Session, run_dir: Path) -> dict[str, Any]:
         "files": files,
         "attachments": any(row["attachments"] for row in rows),
         "found": any(row["found"] for row in rows),
+        "unavailable": unavailable(rows, [s for log_ in logs for s in log_.samples or []]),
     }
 
 
@@ -130,7 +132,7 @@ def export_chat(session: Session, log_path: Path) -> dict[str, Any]:
     path = folder / f"{log_path.stem}.eval"
     replaced = path.exists()
     write_privately(write, [(log, path)], folder)
-    return export_result(path, replaced, header, rows, "inspect")
+    return export_result(path, replaced, header, rows, "inspect", log.samples or [])
 
 
 def inspect_writer() -> Callable[..., object]:  # write_eval_log

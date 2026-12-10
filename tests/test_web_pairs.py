@@ -7,6 +7,7 @@ import json
 import re
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
@@ -555,6 +556,14 @@ def picks(part: str, action: str) -> list[str]:
     return [b.split(">")[1].split("<")[0] for b in part.split("<button")[1:] if action in b]
 
 
+def placeholder(root: Path, path: str) -> str:
+    """A file that takes a name. A profile must load, since the maker search reads every
+    profile and stops at one it can't read: chat's text, which makes no vector."""
+    if path.startswith("local/profiles/"):
+        return (root / "profiles" / "chat.toml").read_text(encoding="utf-8")
+    return ""
+
+
 def ready(part: str) -> str:
     return part.split('id="steer-ready"')[1].split('id="steer-run"')[0]
 
@@ -597,7 +606,7 @@ def test_names_taken_for_the_target_are_listed_for_names_fill(steer_page):
         "local/vectors/loud-tiny.gguf",  # another maker's: not taken
     ):
         (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_text("", encoding="utf-8")
+        (root / path).write_text(placeholder(root, path), encoding="utf-8")
     taken = 'data-taken="brief hf plain terse"'  # hf: the project's own hf-chat profile
     assert taken in ready(steer_part(raw_view(client).text))
 
@@ -613,7 +622,7 @@ def test_each_taken_name_carries_the_path_the_click_names(steer_page):
         "local/profiles/terse-chat.toml",
     ):
         (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_text("", encoding="utf-8")
+        (root / path).write_text(placeholder(root, path), encoding="utf-8")
     line = ready(steer_part(raw_view(client).text))
     assert "data-paths='" in line, "Steer can't say which path a taken name holds"
     paths = json.loads(html.unescape(line.split("data-paths='")[1].split("'")[0]))
@@ -646,7 +655,9 @@ def test_names_are_read_through_no_link(steer_page, tmp_path, folder):
     client, root, _ = steer_page
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (elsewhere / "outside.toml").write_text("", encoding="utf-8")
+    (elsewhere / "outside.toml").write_text(
+        placeholder(root, "local/profiles/x.toml"), encoding="utf-8"
+    )
     linked = root / "local" / folder
     linked.parent.mkdir(parents=True, exist_ok=True)
     if linked.exists():

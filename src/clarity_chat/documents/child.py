@@ -283,8 +283,10 @@ def main() -> None:
             if limited:
                 raise
             answer = {"failed": "MemoryError"}
-        except Exception as e:  # noqa: BLE001 - a hostile file: the parent says which error
-            answer = {"failed": type(e).__name__}
+        except Exception as e:  # noqa: BLE001 - a hostile file, or the reader's bug: the
+            # parent says which error, with its message (from the file's bytes, perhaps: the
+            # parent escapes it and cuts it shorter still)
+            answer = {"failed": type(e).__name__, "message": str(e)[:1000]}
         sys.stdout.buffer.write(json.dumps(answer).encode("ascii"))
     except MemoryError:
         if not limited:

@@ -401,6 +401,7 @@ Some things can only be today's: the model's `models.toml` entry, `server.toml`'
 - Clarity refuses files over 64 MB (67,108,864 bytes) before they're read.
 - The child runs in its own process group, so a terminal's Ctrl-C reaches Clarity, which turns it into a cancel.
 - Reading, extracting and counting a file (below) each end, at any limit or error, in a refusal with a sentence, never a stopped session.
+- A reader that raises can't tell a damaged file from its own bug, so its refusal names both and keeps the error's message, escaped and cut to 200 characters, for a report.
 
 **Counting is bounded before anything renders the whole.** A small file can still hold a lot of text: a 7 KB PDF whose pages share one compressed stream holds 10 million characters (`tests/pdfs.py`'s `shared_stream_pdf(40, 256 * 1024)`, which `test_an_amplifying_pdf_is_checked_within_a_bound` reads). Counting a document exactly means rendering the prompt with it and tokenizing that, in Clarity's own process. For 64 MB of text that takes minutes and gigabytes, so Clarity bounds it first.
 

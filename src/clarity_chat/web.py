@@ -26,6 +26,7 @@ import socket
 import sys
 import threading
 import tomllib
+import traceback
 import webbrowser
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import date, datetime
@@ -93,7 +94,7 @@ from clarity_chat.documents import (
     visible_bidi,
     way_out,
 )
-from clarity_chat.export import holds
+from clarity_chat.export import gaps, holds
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import unreadable
 from clarity_chat.models import gb, mark_words, marked
@@ -307,6 +308,7 @@ class Worker:
                 self.refused = (str(e), e.problems)
             return {"error": str(e), "type": type(e).__name__, **problems}
         except Exception as e:  # noqa: BLE001 - as in --json, it ends the session
+            traceback.print_exc()  # for a report: the page shows only the last line
             self.failed = f"Clarity stopped after an unexpected error: {type(e).__name__}: {e}"
             self.emit({"event": "stopped", "reason": self.failed})
             return {"error": self.failed, "type": "Stopped", "stopped": True}
@@ -3042,6 +3044,7 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
             for v in result["steered"]
         ],
         "apply_vector": result["steered_on_transformers"],  # as the file's note says
+        "gaps": gaps(result),
     }
 
 

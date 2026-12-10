@@ -729,6 +729,7 @@ FLAG_DETAILS = {  # the page links each to Details, which shows the reply as wri
     "control_tokens_in_output": (
         "! this reply holds a control token before its end, which its text doesn't show"
     ),
+    "message_spans_failed": "! working out where this prompt's messages sit failed with an error",
 }
 CHECK = "check_failed:"
 CONTEXT_FULL = "stopped: the context is full"
@@ -794,6 +795,10 @@ def flag_lines(call: dict[str, Any], settings: dict[str, Any] | None = None) -> 
             continue
         if other and item["text"] == FLAG_DETAILS["unplaced_output"]:  # the page's Details
             lines.append(f"{item['text']}: {', '.join(other)}")  # shows it; here, the text
+        elif item["text"] == FLAG_DETAILS["message_spans_failed"] and isinstance(
+            spans := call.get("message_spans"), dict
+        ):  # Details says the error; here, the line does
+            lines.append(f"{item['text']}: {shown(str(spans.get('unavailable')))}")
         else:
             lines.append(item["text"])
     return lines + ["! flags: " + ", ".join(words["named"])] if words["named"] else lines
@@ -1472,15 +1477,18 @@ def format_export(result: dict[str, Any]) -> str:
     failed = f"; {left_out} failed call(s) left out" if left_out else ""
     if torn := result["calls_without_a_turn_left_out"]:
         failed += f"; {torn} call(s) left out: the log has no record of their reply"
-    from clarity_chat.export import holds  # as export_log is: when it's used
+    from clarity_chat.export import gaps, holds  # as export_log is: when it's used
 
     attached = f" {said}" if (said := holds(result)) else ""
     line = f"Wrote {result['path']}{replaced}: {result['calls']} call(s){failed}."
     if result["format"] == "inspect":
-        return f"{line}{attached}\n{NOT_INSPECTS}"
-    return (
-        f"{line} Before recomputing it in a notebook, run clarity_chat.recompute.check "
-        f"(docs/guides.md).{attached}"
+        return "\n".join([f"{line}{attached}", NOT_INSPECTS, *gaps(result)])
+    return "\n".join(
+        [
+            f"{line} Before recomputing it in a notebook, run clarity_chat.recompute.check "
+            f"(docs/guides.md).{attached}",
+            *gaps(result),
+        ]
     )
 
 
@@ -1503,13 +1511,14 @@ def format_inspect(result: dict[str, Any]) -> str:
         for path, f in zip(files, result["files"], strict=True)
     )
     folder = files[0].parent.resolve()
-    from clarity_chat.export import holds
+    from clarity_chat.export import gaps, holds
 
     return "\n".join(
         [
             f"Wrote {counted(len(files), 'Inspect log')} to {folder}{os.sep}: {each}.",
             NOT_INSPECTS,
             *([said] if (said := holds(result)) else []),
+            *gaps(result),
         ]
     )
 

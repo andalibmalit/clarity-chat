@@ -174,6 +174,7 @@ def test_the_export_sheet_says_it_holds_the_attached_documents_text(attachments)
         "steered_on_transformers": False,
         "attachments": attachments,
         "found": False,  # the export holds no text the parts search added
+        "unavailable": [],
     }
     sheet = web.templates.get_template("export.html").render(**web.export_sheet({"result": answer}))
     said = "It holds the text of the documents attached in this chat." in sheet

@@ -867,6 +867,7 @@ Clarity says the rest one at a time:
 - A name that's taken in `local/pairs/`, `local/vectors/`, `profiles/` or `local/profiles/`, or that the save or the make would refuse
 - A link at `local/pairs`, `local/vectors` or `local/profiles`
 - No maker, or more than one, or a maker that doesn't match the target's file in type, width and block count
+- A profile in `profiles/` or `local/profiles/` that can't be read, since it could be the maker. The refusal names the file and why.
 
 Nothing is ever replaced. Attachments waiting in the open chat are dropped and named when the draft chat starts.
 
@@ -1775,7 +1776,7 @@ While a model starts, **Send** waits. Enter or **Send** shows "Waits until the m
 
 The picker button opens a dialog of two screens, from `/profiles`, read again each time it opens.
 
-If the read returns within 300 ms, the dialog opens filled, with focus on its usual row. A press elsewhere, or Escape, during those 300 ms cancels the open. A slower read opens it at 300 ms on the list drawn last, which can't be pressed until the read returns. It says "Reading the profiles…", once.
+If the read returns within 300 ms, the dialog opens filled, with focus on its usual row. A press elsewhere, or Escape, during those 300 ms cancels the open. A slower read opens it at 300 ms on the list drawn last, which can't be pressed until the read returns. It says "Reading the profiles…", once. A read that fails opens it on the list drawn last, which says "The profiles couldn't be read again, so this is the list read last:" and the reason. The **Searching** chooser says the same of the documents.
 
 When the list arrives, the focus goes to its usual row. If a key other than Shift, Control, Alt or Command was pressed while it read, the focus stays on the dialog instead, and an arrow key pressed meanwhile moves from there.
 
@@ -2019,6 +2020,8 @@ Below 1,100 px wide, a side panel opens over the thread. Below 760 px, **Branche
 **Quit Clarity** in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does. It doesn't cancel anything itself.
 
 A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
+
+A load that fails after Clarity answered says "The page didn't finish loading", with the reason: on its own page if nothing was drawn yet, else above the message box. A redraw that fails says why above the message box, on the first load too. After a reload while a reply is written, the page checks each second whether the reply has ended; after three checks that fail, it says it stopped checking, so the reply shown may be out of date.
 
 ## Profile keys
 
@@ -3094,7 +3097,7 @@ Then comes one line per call that produced a reply, `"type": "call"`, in log ord
 - **Where it sits:** `call_id`, `turn_id` (the reply), `parent_id` (your message), `regen_of`, `edit_of` (your message replaced an earlier one), and `path`, the turn IDs from the start of the conversation to this reply
 - **What went in and came out:** `prompt_ids` as sent (with any BOS), `output_ids` as generated, `prompt_text`, `output_text`, `stop_type`, and `cancelled` (true for a reply cut short; its output is incomplete). On a model with a thinking format, also `thinking_format` and `output_spans`, as in the call record, and `reasoning`, the reply's reasoning as its turn holds it, when it has any. The answer is the text of the `answer` spans ([Take a conversation to a notebook](guides.md#take-a-conversation-to-a-notebook) has the lines).
 - **Settings:** `settings` (each with its value and origin), `n_ctx` and `flags`, as logged
-- **Message spans:** `message_spans`, as in [the call record](#a-calls-message-spans). A call logged before v0.2.1 has none, so the export works them out with the profile and tokenizers as logged. It checks that the result rebuilds the logged prompt exactly. If it can't, the field is `{"unavailable": REASON}`, never a guess. The field is unavailable too for a `tokenizer_revision` that isn't a commit hash, since tokenizers are read from the Hugging Face cache only by commit. A template that writes the date renders the call's logged `template.date`, so the check holds on any day. A call on such a template logged without one gets `unavailable`, with the reason "the chat template writes the date, and the call was logged before Clarity pinned it".
+- **Message spans:** `message_spans`, as in [the call record](#a-calls-message-spans). A call logged before v0.2.1 has none, so the export works them out with the profile and tokenizers as logged. It checks that the result rebuilds the logged prompt exactly. If it can't, the field is `{"unavailable": REASON}`, never a guess. The field is unavailable too for a `tokenizer_revision` that isn't a commit hash, since tokenizers are read from the Hugging Face cache only by commit. A template that writes the date renders the call's logged `template.date`, so the check holds on any day. A call on such a template logged without one gets `unavailable`, with the reason "the chat template writes the date, and the call was logged before Clarity pinned it". The terminal and the page's export sheet say which calls have no `message_spans`, and why, one line for each reason.
 - **Attachments:** `attachments`, each document attached on the call's path: `turn_id` (its message), `name`, `how`, `range`, `sha256`, `extracted_sha256`, and `tokens`, where its block sits in `prompt_ids` (null when the message spans are unavailable). The text itself is in `prompt_text`.
 - **Found parts:** `found`, each searched message on the call's path: `turn_id`, `method`, `words` (the words searched for; not for a meaning search), `documents` (each `name` and `build_id` searched), and `parts`. `parts` holds each part search added: `id`, `sha256`, `score` and `tokens`, where its `<part>` block sits in `prompt_ids` (null when the message spans are unavailable). Empty when nothing on the path was searched.
 - **Marks and notes:** `marks` (`label`, `origin`, `time`) and `notes` (`text`, `origin`, `time`), as they are now, after any `unmark` or replaced note
@@ -3169,7 +3172,7 @@ A call with no system message of its own gets a system message first if its chat
 - The message holds that text exactly, markers included, and its metadata is `{"clarity": {"kind": "template", "chars": [START, END]}}`.
 - The text is what comes before the first message, less that message's header and less the BOS text, if the template writes it there. The header is the longest ending the text shares with what the template writes between a turn's end and the next message, found by rendering the logged template again.
 - A template that writes only the header and BOS gets no system message.
-- If the template can't be rendered (its tokenizer isn't in the cache), there's no system message, and the sample's metadata adds `template_own_text`, `{"unavailable": REASON}`.
+- If the template can't be rendered (its tokenizer isn't in the cache), there's no system message, and the sample's metadata adds `template_own_text`, `{"unavailable": REASON}`. The terminal and the page's export sheet say so too, with the reason.
 
 Other text the chat template adds is in `prompt_text` only. A text-mode prompt, or a call whose spans are unavailable, is one user message holding the whole `prompt_text`, with metadata `{"clarity": {"whole_prompt": REASON}}`.
 
@@ -3451,6 +3454,7 @@ A call's `flags` list marks anything to look at. After the reply, and in a repla
 | `reply_not_split` | On a tokenizer whose `<think>` and `</think>` are plain text, the prompt's messages couldn't be placed (the call's `message_spans` is `unavailable`; see [Log records](#log-records)). As a result, Clarity couldn't tell whether the text after the prompt's last message left a `<think>` open, which would put the reply's start in reasoning. The reply stays one text, with no `thinking_format`. |
 | `split_differs` | On a replay only: the output IDs match the call's, but the replay splits them into reasoning and answer differently, so its `output_spans` differ from the call's. [`split_differs` in detail](#split_differs-in-detail) |
 | `control_tokens_in_output` | The reply's IDs hold a control token before its end token: on a model with no thinking format, where its text doesn't show it, or in text mode, where it may be a thinking format's marker. |
+| `message_spans_failed` | Working out where the prompt's messages sit failed with an error. `message_spans` is `{"unavailable": REASON}`, with the error, and the terminal's line adds it. A known limit, such as a tokenizer whose offsets leave gaps, sets no flag. |
 | `check_failed:NAME` | A check after the call failed. See below. |
 
 Checks after each call:

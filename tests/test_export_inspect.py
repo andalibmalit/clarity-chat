@@ -693,12 +693,13 @@ def export(root: Path, *args: str) -> int:
 def test_one_log_of_one_call_is_said_in_the_singular(run, tmp_path):
     """No "1 Inspect logs" or "(1 calls", and no unread fields."""
     session, run_dir = run
-    assert set(export_run(session, run_dir)) == {"files", "attachments", "found"}
+    assert set(export_run(session, run_dir)) == {"files", "attachments", "found", "unavailable"}
     path = tmp_path / "inspect" / "1-chat.eval"
     one = {
         "files": [{"path": str(path), "replaced": False, "calls": 1}],
         "attachments": False,
         "found": False,
+        "unavailable": [],
     }
     assert cli.format_inspect(one).splitlines()[0] == (
         f"Wrote 1 Inspect log to {path.parent}{os.sep}: 1-chat.eval (1 call)."

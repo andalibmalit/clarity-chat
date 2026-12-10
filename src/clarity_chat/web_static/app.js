@@ -356,12 +356,21 @@ function reconnect() {
   }
   setTimeout(() => {
     if (waiting()) return;
-    load().catch(() => {
-      // a refusal shows its own page (no key, not live); a dropped stream calls this again.
-      // This also swallows an error in the page's own drawing code during the load: the
-      // page stays as the drop left it, and nothing on screen says why.
-    });
+    load().catch(loadFailed);
   }, 250 * 2 ** retry);
+}
+
+function loadFailed(error) {
+  // A refusal shows its own page (no key, not live), and a dropped stream reconnects. Any
+  // other failure, a request that failed alone or an error in the page's own code, is said:
+  // above the message box if the page was drawn, else on a page of its own.
+  if (error.handled) return;
+  if (document.body.dataset.page === "ready") {
+    notice("!", `The page didn't finish loading: ${error.message}. Reload it to try again.`);
+    return;
+  }
+  document.body.dataset.page = "failed";
+  $("failed-error").textContent = error.message;
 }
 
 function lost() {
@@ -392,7 +401,8 @@ function refresh() {
   // and ends once the newest has drawn, so what's awaited is on the page.
   drawn += 1;
   newest = draw(drawn).catch((error) => {
-    if (document.body.dataset.page === "ready") notice("!", error.message);
+    // On the first load too: the notice shows once the page is ready.
+    if (!error.handled) notice("!", error.message);
   });
   return newest;
 }
@@ -508,11 +518,19 @@ async function draw(number) {
 const READS = new Set(["history", "branches", "compare", "prompt", "probs", "settings"]);
 const changing = (running) => Boolean(running) && !READS.has(running.command);
 
-async function waitForEnd() {
+async function waitForEnd(failed = 0) {
   // After a reload mid-reply, nothing tells this page the command ended: read /state alone
-  // each second, and redraw everything once it has.
-  const answer = await command("state").catch(() => null);
-  if (!answer || !answer.result) return;
+  // each second, and redraw everything once it has. A read that fails is tried again; after
+  // three, the page says it stopped checking.
+  const answer = await command("state").catch(unanswered);
+  if (answer.handled || answer.stopped) return; // the page already says why
+  if (!answer.result) {
+    if (failed < 2) clarity.poll = setTimeout(() => waitForEnd(failed + 1), 1000);
+    else {
+      notice("!", `${answer.error} The page stopped checking whether the reply has ended, so the reply shown may be out of date. Reload it to see.`);
+    }
+    return;
+  }
   if (changing(answer.result.running)) {
     showWriting(answer.result.running);
     clarity.poll = setTimeout(waitForEnd, 1000);
@@ -940,15 +958,21 @@ async function openPicker(which = "first") {
     menu.addEventListener("keydown", press);
     showMenu(button, which, false);
   }, 300);
-  const row = await view("picker").catch(() => null);
+  let failed = null;
+  const row = await view("picker").catch((error) => {
+    failed = error;
+    return null;
+  });
   clearTimeout(slow);
   watch(false);
   menu.removeEventListener("keydown", press);
   if (read !== pickerRead) return; // a later open reads again, and its guard stays
   pickerWaiting = false;
   if (shown && openMenu?.menu !== menu) return void pickerBusy(menu, false); // closed meanwhile
+  if (failed?.handled) return; // the page already says why
   if (row !== null) swap($("composer-row"), row);
   else pickerBusy(menu, false);
+  if (failed) $("picker-menu").querySelector(".pk-reading").textContent = readLast("profiles", failed);
   if ($("picker-button").getAttribute("aria-disabled") === "true") {
     // It waits now (a start or a reply began meanwhile): it says why, as a press on a button
     // that waits does, and shuts if it was shown.
@@ -3139,9 +3163,21 @@ async function rename() {
 
 async function openChooser() {
   // The chooser reads the library when it opens, as the picker reads its profiles.
-  const row = await view("picker", { library: "1" }).catch(() => null);
+  let failed = null;
+  const row = await view("picker", { library: "1" }).catch((error) => {
+    failed = error;
+    return null;
+  });
+  if (failed?.handled) return; // the page already says why
   if (row !== null) swap($("composer-row"), row);
-  if ($("search-button")) showMenu($("search-button"));
+  if (!$("search-button")) return;
+  if (failed) $("search-menu").querySelector(".pk-reading").textContent = readLast("documents", failed);
+  showMenu($("search-button"));
+}
+
+function readLast(what, error) {
+  // A picker or chooser whose read failed opens on the list drawn last, and says so.
+  return `The ${what} couldn't be read again, so this is the list read last: ${error.message}`;
 }
 
 function showFound(key, on) {
@@ -3628,11 +3664,5 @@ document.addEventListener("DOMContentLoaded", () => {
     Object.assign(attaching, { phase: null, upload: null });
     $("clip").focus();
   });
-  load().catch(() => {
-    // a refusal shows its own page (no key, not live); a dropped stream reconnects. This
-    // also swallows an error in the page's own drawing code during the load. One before the
-    // page is ready (in startWriting, or in apply as the buffered events replay) leaves it
-    // blank; one after (in openPairs or showMenu) leaves it shown, without the Pairs view or
-    // the first-screen menu it was opening. Either way, nothing on screen says why.
-  });
+  load().catch(loadFailed);
 });

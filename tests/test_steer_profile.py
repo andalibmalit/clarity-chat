@@ -42,10 +42,12 @@ def steer() -> ModuleType:
 
 
 def shipped(root: Path) -> Path:
-    """A scratch root with the shipped config and profiles, and no local/."""
+    """A scratch root with the shipped config, profiles and the prompts they read, and no
+    local/."""
     for name in ("defaults.toml", "server.toml", "models.toml"):
         shutil.copy(REPO / name, root / name)
-    shutil.copytree(REPO / "profiles", root / "profiles")
+    for folder in ("profiles", "prompts"):
+        shutil.copytree(REPO / folder, root / folder)
     return root
 
 

@@ -505,13 +505,15 @@ def message_spans(
     template: Tokenizer | None = None,
     added: Sequence[list[dict[str, Any]]] | None = None,
     reasoning: Reasoning = None,
+    failures: list[str] | None = None,
 ) -> list[dict[str, Any]] | dict[str, str]:
     """Where each message, and the text around it, sits in `prompt`: a list of entries that
     covers every prompt token in order, each with half-open `chars` (in `prompt.text`) and
     `tokens` (in `prompt.ids`) ranges. Or `{"unavailable": reason}`: never a guess, and never
     an error, since a call must not fail over its spans. `added`, for each turn: where its
     block's pieces sit in its content (documents.added_ranges); a message's entry lists them
-    with their own ranges."""
+    with their own ranges. `failures` gets the reason when it's an error, not a known limit,
+    so the call can be flagged."""
     try:
         if profile.mode == "text":
             parts: list[Part] | str = _text_parts(profile, turns, turn_ids)
@@ -532,7 +534,10 @@ def message_spans(
     except Exception as e:  # noqa: BLE001 - a template failing on placeholders, an odd tokenizer
         if str(e) == undated(profile.name):  # its advice can't help a call already logged
             return {"unavailable": UNDATED_CALL}
-        return {"unavailable": f"{type(e).__name__}: {e}"}
+        reason = f"{type(e).__name__}: {e}"
+        if failures is not None:
+            failures.append(reason)
+        return {"unavailable": reason}
 
 
 def _labels(

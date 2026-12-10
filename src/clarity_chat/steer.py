@@ -48,9 +48,9 @@ DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     """The one unsteered Transformers chat profile that reads the same prompt as `target`,
-    in profiles/ or local/profiles/. A profile that doesn't load can't make
-    anything, so it isn't one. A target that is itself such a profile is its own maker,
-    whatever else reads its prompt."""
+    in profiles/ or local/profiles/. A profile that doesn't load stops the search, since it
+    could be the maker. A target that is itself such a profile is its own maker, whatever
+    else reads its prompt."""
     if target.backend == "transformers" and target.steering is None and target.mode == "chat":
         return target
     models = load_models(root)
@@ -75,8 +75,13 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
         for path in sorted(folder.glob("*.toml")):
             try:
                 profile = load_profile(root, path.stem, defaults)
-            except (ConfigError, OSError, UnicodeDecodeError):
-                continue
+            except (ConfigError, OSError, UnicodeDecodeError) as e:
+                # It could be the maker: choosing another without it would be a silent fallback.
+                raise ConfigError(
+                    f"Clarity can't tell which profile makes {target.name}'s vector, because "
+                    f"{path.relative_to(root).as_posix()} can't be read: {e} Fix it, or move it "
+                    "out of its folder."
+                ) from e
             if profile.backend == "transformers" and profile.steering is None:
                 if wanted is not None and prompt(profile) == wanted:
                     found.append((path.relative_to(root).as_posix(), profile))
