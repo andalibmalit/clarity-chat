@@ -328,18 +328,25 @@ def upload_file(where: str, arg: str, root: Path | None) -> Path:
     return path
 
 
-def upload_payload(path: Path) -> dict[str, Any]:
+def upload_payload(path: Path, root: Path) -> dict[str, Any]:
     """The file an upload step gives the page, as the bytes the driver read. Given a path,
     Playwright would open it itself, outside the sandbox, following a link planted there
-    since upload_file's check. Read without following a link or waiting on a
-    pipe, as a plain file with one name, under Playwright's limit for bytes."""
+    since upload_file's check. Read without following a link, at its name or at any folder
+    from the root down (Folder.reach), or waiting on a pipe, as a plain file with one name,
+    under Playwright's limit for bytes."""
+    session = qa_session()
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        with os.fdopen(os.open(path, flags), "rb") as f:
+        # From the root's parent, so the root itself is one of the folders walked.
+        with session.Folder.reach(root.resolve().parent, path.parent, make=False) as folder:
+            fd = os.open(path.name, flags, dir_fd=folder.fd)
+        with os.fdopen(fd, "rb") as f:
             info = os.fstat(f.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > UPLOAD_MAX:
                 raise Refused(f"{path} isn't a plain file of at most {UPLOAD_MAX} bytes, one name")
             data = f.read(UPLOAD_MAX + 1)
+    except session.Refused as e:
+        raise Refused(str(e)) from e
     except OSError as e:
         raise Refused(f"{path} can't be read as a file of its own: {e}") from e
     if len(data) > UPLOAD_MAX:  # it grew after fstat
@@ -390,7 +397,8 @@ def run_step(page: Page, verb: str, arg: str, out: Path, n: int, root: Path | No
     elif verb == "upload":
         selector = arg.partition(" ::")[0]
         path = upload_file(f"step {n}", arg, root)
-        page.set_input_files(selector, upload_payload(path))
+        assert root is not None  # upload_file refuses an upload without one
+        page.set_input_files(selector, upload_payload(path, root))
     elif verb == "type":
         page.keyboard.type(arg)
     elif verb == "press":
