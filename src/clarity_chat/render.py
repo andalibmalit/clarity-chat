@@ -129,6 +129,14 @@ class Tokenizer:
         return max((len(text.encode("utf-8")) for text in texts), default=1)
 
     @property
+    def named(self) -> str:
+        """The tokenizer as a message names it: the repo and the commit's first 12
+        characters, as `repo@0123456789ab`, or the folder it was read from."""
+        if "repo" in self.source:
+            return f"{self.source['repo']}@{self.source['revision'][:12]}"
+        return self.source["path"]
+
+    @property
     def bos(self) -> tuple[str | None, int | None]:
         return self.tok.bos_token, self.tok.bos_token_id
 
@@ -187,7 +195,7 @@ def bos_decision(tokenizer: Tokenizer, mode: str) -> dict[str, Any]:
         return decision
     if config_add is not None and bool(config_add) != probe:
         raise ConfigError(
-            f"Tokenizer {tokenizer.source}: tokenizer_config.json says add_bos_token = "
+            f"Tokenizer {tokenizer.named}: tokenizer_config.json says add_bos_token = "
             f"{written(config_add)}, but the tokenizer {'adds' if probe else "doesn't add"} BOS. "
             "Can't decide BOS handling safely."
         )
@@ -198,7 +206,7 @@ def bos_decision(tokenizer: Tokenizer, mode: str) -> dict[str, Any]:
         decision["add"] = probe
         decision["reason"] = "no add_bos_token in tokenizer_config.json: the tokenizer's behavior"
     if decision["add"] and bos_id is None:
-        raise ConfigError(f"Tokenizer {tokenizer.source}: add_bos_token is set, but no BOS token.")
+        raise ConfigError(f"Tokenizer {tokenizer.named}: add_bos_token is set, but no BOS token.")
     return decision
 
 
@@ -248,7 +256,7 @@ def chat_template_source(template: Tokenizer, profile: Profile) -> dict[str, Any
     text = template.tok.chat_template
     if not isinstance(text, str) or not text:
         raise ConfigError(
-            f"Profile {profile.name}: {template.source} has no single chat template "
+            f"Profile {profile.name}: {template.named} has no single chat template "
             f"(found {type(text).__name__}). Set template_repo to a repo that has one."
         )
     return {**template.source, "kwargs": profile.template_kwargs, "sha256": sha256_text(text)}
