@@ -139,6 +139,30 @@ def test_a_tokenizer_with_named_chat_templates_says_which_it_has(root, tiny_toke
     )
 
 
+def test_a_tokenizer_with_one_named_chat_template_names_it(root, tiny_tokenizer, monkeypatch):
+    """Transformers turns a one-entry list of templates into a dict with one name."""
+    monkeypatch.setattr(tiny_tokenizer.tok, "chat_template", {"tool_use": "{{ messages }}"})
+    with pytest.raises(ConfigError) as refused:
+        build_prompt(tiny_tokenizer, chat_profile(root), [("user", "u")])
+    assert str(refused.value) == (
+        f"Profile c: {tiny_tokenizer.source['path']} has one chat template, named tool_use, "
+        "not an unnamed one. Set template_repo to a repo that has one."
+    )
+
+
+def test_an_empty_dict_of_named_chat_templates_is_no_chat_template(
+    root, tiny_tokenizer, monkeypatch
+):
+    """Transformers turns an empty list of templates into an empty dict."""
+    monkeypatch.setattr(tiny_tokenizer.tok, "chat_template", {})
+    with pytest.raises(ConfigError) as refused:
+        build_prompt(tiny_tokenizer, chat_profile(root), [("user", "u")])
+    assert str(refused.value) == (
+        f"Profile c: {tiny_tokenizer.source['path']} has no chat template. "
+        "Set template_repo to a repo that has one."
+    )
+
+
 @pytest.fixture
 def chat_session(fetched_root, chat_tokenizer):
     def make(replies=None, n_ctx=512):
