@@ -20,6 +20,7 @@ It uses only Python's standard library and runs on Python 3.9, the python3 macOS
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -141,15 +142,25 @@ def subject_problems(subject: str, areas: set[str]) -> list[str]:
     return found
 
 
-def problems(message: str, files: Sequence[str], areas: set[str]) -> list[str]:
-    """Each rule the message breaks, for a commit that changes FILES."""
+def problems(
+    message: str, files: Sequence[str], areas: set[str], pushed: bool = False
+) -> list[str]:
+    """Each rule the message breaks, for a commit that changes FILES. PUSHED is CI's check of a
+    pushed commit, rather than the hook's of one being made."""
     lines = message.strip("\n").splitlines()
     if not lines:
         return []  # git refuses an empty message itself
     subject = lines[0]
     found = []
+    # git commit --fixup and --squash write their own subjects, for a rebase to squash before
+    # the push; CI refuses one that was pushed.
+    fixup = re.match(r"(fixup|squash|amend)! ", subject)
+    if fixup and pushed:
+        found.append(
+            f"a {fixup.group(0).strip()} commit: squash it into its commit before you push."
+        )
     # Merges and reverts write their own subjects, from other commits.
-    own_subject = not subject.startswith(("Merge ", "Revert "))
+    own_subject = not fixup and not subject.startswith(("Merge ", "Revert "))
     if own_subject:
         found += subject_problems(subject, areas)
     if own_subject and any(path.startswith("src/") for path in files):
@@ -223,7 +234,7 @@ def check_range(base: str, head: str, new_branch_base: str) -> int:
         files = git(
             repo, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", commit
         )
-        found = problems(message, files.split("\0")[:-1], areas)
+        found = problems(message, files.split("\0")[:-1], areas, pushed=True)
         if found:
             failed += 1
             print(f"{commit[:12]} {message.splitlines()[0]}")
@@ -234,11 +245,26 @@ def check_range(base: str, head: str, new_branch_base: str) -> int:
     return 1 if failed else 0
 
 
+def staged(repo: Path, *against: str) -> list[str]:
+    """The paths the index changes from AGAINST, or from HEAD."""
+    return git(repo, "diff", "-z", "--cached", "--name-only", *against).split("\0")[:-1]
+
+
 def check_file(path: str) -> int:
+    repo = Path.cwd()
     with open(path, encoding="utf-8") as stream:
         message = cleaned(stream.read())
-    files = git(Path.cwd(), "diff", "-z", "--cached", "--name-only").split("\0")[:-1]
-    found = problems(message, files, read_areas())
+    areas = read_areas()
+    found = problems(message, staged(repo), areas)
+    # An amend that keeps its subject stages only what it changes again, so read the commit it
+    # makes in whole: what the index changes from HEAD's parent. This can only drop a refusal.
+    if found and exists(repo, "HEAD"):
+        if message.splitlines()[0] == git(repo, "log", "-1", "--format=%s").strip():
+            if exists(repo, "HEAD^"):
+                parent = "HEAD^"
+            else:
+                parent = git(repo, "hash-object", "-t", "tree", os.devnull).strip()
+            found = problems(message, staged(repo, parent), areas)
     for problem in found:
         print(f"commit-msg: {problem}", file=sys.stderr)
     if found:

@@ -480,6 +480,53 @@ def test_the_hook_lets_a_good_message_through(tmp_path):
     assert git(repo, "log", "-1", "--format=%s") == "Docs: a made-up change"
 
 
+def test_the_hook_reads_an_amend_as_the_whole_commit(tmp_path):
+    """An amend that changes src/ again stages only src/, but the commit it makes still holds
+    its changelog line, so it isn't refused."""
+    repo = hooked_repo(tmp_path)
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("1\n", encoding="utf-8")
+    (repo / "CHANGELOG.md").write_text("- a made-up line\n", encoding="utf-8")
+    git(repo, "add", "src/a.py", "CHANGELOG.md")
+    done = git_commit(repo, message("Labels: a mark warns", WHY))
+    assert done.returncode == 0, done.stderr
+    (repo / "src" / "a.py").write_text("2\n", encoding="utf-8")
+    git(repo, "add", "src/a.py")
+    amend = subprocess.run(
+        ["git", "commit", "-q", "--amend", "--no-edit"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env=ENV,
+    )
+    assert amend.returncode == 0, amend.stderr
+    # A new commit with its own subject is still held to the changelog rule.
+    (repo / "src" / "a.py").write_text("3\n", encoding="utf-8")
+    git(repo, "add", "src/a.py")
+    done = git_commit(repo, message("Labels: a second change", WHY))
+    assert done.returncode == 1 and "CHANGELOG.md" in done.stderr
+
+
+@pytest.mark.parametrize("kind", ["fixup", "squash", "amend"])
+def test_the_hook_lets_a_fixup_through(tmp_path, kind):
+    """git commit --fixup and --squash write their own subjects, to be squashed before a push."""
+    repo = hooked_repo(tmp_path)
+    done = git_commit(repo, f"{kind}! Docs: a made-up change")
+    assert done.returncode == 0, done.stderr
+
+
+def test_ci_refuses_a_fixup_that_wasnt_squashed(history, monkeypatch, capsys):
+    repo = Path(history["repo"])
+    fixup = commit(
+        repo, "fixup! Docs: a made-up change\n", {"docs/a.md": "b\n"}, (history["good"],)
+    )
+    monkeypatch.chdir(repo)
+    assert cm.main(["--range", history["good"], fixup, "--new-branch-base", "main"]) == 1
+    out = capsys.readouterr().out
+    assert "  - a fixup! commit: squash it into its commit before you push.\n" in out
+    assert "area" not in out
+
+
 def test_the_hook_in_a_checkout_without_the_checker_says_so_and_lets_the_commit_through(tmp_path):
     repo = hooked_repo(tmp_path, checker=False)
     done = git_commit(repo, "a made-up change with no area")
