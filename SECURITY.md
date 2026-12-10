@@ -16,4 +16,4 @@ Once a fix is released, the report is credited in `CHANGELOG.md` unless you'd ra
 - **Logs.** `logs/` and `runs/` hold your conversations in plain text. Clarity never sends them anywhere, git ignores both folders, and on Linux and macOS the files Clarity creates there are readable only by you (mode 0600).
 - **Downloads.** `clarity fetch` downloads model files from Hugging Face at a pinned commit and records their sha256 in `models.lock`; `clarity verify` re-checks them.
 
-A way to read another user's conversations, reach llama-server from another machine, or make Clarity load files other than the pinned ones is a vulnerability. Please report it.
+A way to read another user's conversations, reach llama-server from another machine, or make Clarity load files other than the pinned ones is a vulnerability. Report it privately, as above.

@@ -1,10 +1,10 @@
 # The demo video's tools
 
-These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, and captions as an SRT file beside it. `walkthrough.md` for the page pass is written by hand at the close. Users never run these; their packages never enter Clarity's dependencies.
+These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, and captions as an SRT file beside it. `walkthrough.md` serves the maintainer's review of the page, control by control. For each page control, it holds a screenshot from the dry pass, its time in the video, the step that used it, and a line for the maintainer's answer. It's written by hand at the end of a release, when its reviews, test tiers and [release checklist](../../CONTRIBUTING.md#release-checklist) run before the tag. Users never run these; their packages never enter Clarity's dependencies.
 
-Everything here runs inside the sandbox, on the CPU. The one script that drives Chrome, `scripts/demo_record.py`, runs outside it. Outputs go to `tools/demo-video/out/`, which git ignores; recordings go to `/Users/Shared/clarity-demo/`.
+Everything here runs on the CPU, inside Claude Code's sandbox, which runs an AI assistant's shell commands with limited file and network access. The one script that drives Chrome, `scripts/demo_record.py`, runs outside it. Outputs go to `tools/demo-video/out/`, which git ignores; recordings go to `/Users/Shared/clarity-demo/`.
 
-## The order
+## Make the video
 
 1. `build.py` writes `out/shots.json`: the chapters, their models, each shot's step lines and narration.
 2. A dry pass records each chapter's call output token IDs and one screenshot per action.
@@ -18,7 +18,7 @@ Everything here runs inside the sandbox, on the CPU. The one script that drives 
 uv run python tools/demo-video/build.py
 ```
 
-A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a card. The coverage table maps every heading of `docs/guides.md`, every command, every chat command and every page part in the reference's "The web interface" to a shot, or to `not shown: ` and why. A test fails on a key the table doesn't map, so the commit that adds a heading or a command adds its row here. Until the release's close writes the shot, that row can be `pending("v0.4.9")`: the test accepts it, shots.json lists it under `pending`, and the recorder refuses a take while any row is pending.
+A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a card. The coverage table maps every heading of `docs/guides.md`, every command, every chat command and every page part in the reference's "The web interface" to a shot, or to `not shown: ` and why. A test fails on a key the table doesn't map, so the commit that adds a heading or a command adds its row here. Until the shot is written at the end of the release, that row can be `pending("v0.4.9")`. The test accepts it, shots.json lists it under `pending`, and the recorder refuses a take while any row is pending.
 
 Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.
 
@@ -28,7 +28,22 @@ Each narration sentence names its source: `settings:NAME` for a row of the setti
 uv run --no-project --python 3.12 tools/demo-video/guard.py
 ```
 
-Checks every text file in `out/` (shots.json with its cards and narration, the SRT, `walkthrough.md`) and exits 1 on a hit. The denylist is built at run time and never written down: the user name, the home path, the hostname, the Mac's ComputerName and LocalHostName, and git's `user.name` and `user.email`, each matched inside any word, and the guard refuses to run when one comes back empty; the folder names under `~/git`, each only as a whole path part (right after a `/`, and not followed by a letter, digit or `_`, so `/dataset` isn't `data`); and your own terms in `local/demo-denylist.txt`, one a line, matched inside any word however short. Other terms shorter than 4 characters are set aside, since they would match common words. Put a private word that isn't a folder's name in that file. A folder name the checkout's top level also has, such as `logs` or `scripts`, is left out, since the demo's own paths hold it; the guard prints how many names each rule left out, by kind. The links to Clarity's own repository, `github.com/ACCOUNT/clarity-chat` and `raw.githubusercontent.com/ACCOUNT/clarity-chat` with `ACCOUNT` read from the shipped `index.html`, are cut before matching, since the account can hold a word of your name; the guard prints how many it cut, and the account anywhere else still hits. Any link key and any home path but `/Users/Shared` are hits too. A hit names its kind, never the word. The recorder runs the same check over the page as it runs and over the take's text files at its end; the assembler runs it over `out/` and each take before it encodes.
+Checks every text file in `out/` (shots.json with its cards and narration, the SRT, `walkthrough.md`) and exits 1 on a hit.
+
+The denylist is built at run time and never written down. It holds:
+- The user name, the home path, the hostname, the Mac's ComputerName and LocalHostName, and git's `user.name` and `user.email`, each matched inside any word. The guard refuses to run when one comes back empty.
+- The folder names under `~/git`, each only as a whole path part: right after a `/`, and not followed by a letter, digit or `_`, so `/dataset` isn't `data`.
+- Your own terms in `local/demo-denylist.txt`, one a line, matched inside any word however short. Put a private word that isn't a folder's name in that file.
+
+Two kinds of name are left out:
+- Other terms shorter than 4 characters, since they would match common words.
+- A folder name the checkout's top level also has, such as `logs` or `scripts`, since the demo's own paths hold it.
+
+The guard prints how many names each rule left out, by kind.
+
+The guard cuts the links to Clarity's own repository before matching, since the account can hold a word of your name. They are `github.com/ACCOUNT/clarity-chat` and `raw.githubusercontent.com/ACCOUNT/clarity-chat`, with `ACCOUNT` read from the shipped `index.html`. The guard prints how many it cut, and the account anywhere else still hits. Any link key and any home path but `/Users/Shared` are hits too. A hit names its kind, never the word.
+
+The recorder runs the same check over the page as it runs, and over the take's text files at its end. The assembler runs it over `out/` and each take before it encodes.
 
 ## scripts/demo_record.py
 
@@ -40,9 +55,34 @@ uv run --project REPO --no-sync python REPO/scripts/demo_record.py dry CHAPTER
 uv run --project REPO --no-sync python REPO/scripts/demo_record.py take CHAPTER
 ```
 
-The sandbox's allowlist matches the command's text, so the paths are absolute: a relative `scripts/demo_record.py` would run whatever file has that path under the caller's folder. `--no-sync` runs the environment as the sync left it.
+The sandbox's allowlist matches a command's text exactly, so the paths are absolute: a relative `scripts/demo_record.py` would run whatever file has that path under the caller's folder. `--no-sync` runs the environment as the sync left it.
 
-One chapter a run. The recorder refuses a chapter or shot whose name isn't a to z, 0 to 9 and hyphens, a chapter with a coverage row pending or a page shot with no steps, a run's folder that is already there (delete it first), a take whose dry pass fails the guard's end check, and a run with less than 20 GB free. It rebuilds the demo's root in `/Users/Shared/clarity-demo/root/` (gemma-4-e4b, SmolLM2 and bge-m3, each copy checked by hash; the chapter's profiles; empty logs). The weights' copy, about 6 GB in `root/models/`, stays until you delete it; a run keeps a copy whose hash matches. Then it starts `clarity ui` and Chrome through the QA driver's guards, and runs each shot's steps while Chrome's screencast saves the page's frames. The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs; a take writes `takes/CHAPTER/` and stops when a call's output token IDs differ from the dry pass's. The page's text goes through the guard each second and after each action, and a hit deletes the folder however the run then ends; if the delete fails, the recorder says so, and the folder is yours to delete. At the end the guard reads the folder's text files. A hit in the screenshots' text or the events fails the run and names the file; the folder stays for a look. A hit in Clarity's output in `transcript.txt`, which never reaches the video, is noted by kind and doesn't fail the run. The recorder never clicks Copy or Download, never fills an endpoint or key field, stops 8 minutes after it starts, and names any llama-server or demo `clarity ui` still running.
+One chapter a run. The recorder refuses:
+- a chapter or shot whose name isn't a to z, 0 to 9 and hyphens
+- a chapter with a coverage row pending, or a page shot with no steps
+- a run's folder that is already there (delete it first)
+- a take whose dry pass fails the guard's end check
+- a run with less than 20 GB free
+
+A run does three things:
+1. It rebuilds the demo's root in `/Users/Shared/clarity-demo/root/`:
+   - gemma-4-e4b, SmolLM2 and bge-m3, each copy checked by hash
+   - the chapter's profiles
+   - empty logs
+
+   The weights' copy, about 6 GB in `root/models/`, stays until you delete it. A run keeps a copy whose hash matches.
+2. It starts `clarity ui` and Chrome through the QA driver's guards.
+3. It runs each shot's steps while Chrome's screencast saves the page's frames.
+
+The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs. A take writes `takes/CHAPTER/`, and stops when a call's output token IDs differ from the dry pass's.
+
+The page's text goes through the guard each second and after each action. A hit deletes the folder however the run then ends. If the delete fails, the recorder says it failed, and the folder is yours to delete.
+
+At the end, the guard reads the folder's text files:
+- A hit in the screenshots' text or the events fails the run and names the file. The folder stays for a look.
+- A hit in Clarity's output in `transcript.txt`, which never reaches the video, is noted by kind and doesn't fail the run.
+
+The recorder never clicks Copy or Download, and never fills an endpoint or key field. It stops 8 minutes after it starts, and names any llama-server or demo `clarity ui` still running.
 
 ## cards.py
 
@@ -59,7 +99,12 @@ uv run --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 
     tools/demo-video/tts.py [CHAPTER ...]
 ```
 
-Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, llama.cpp, top_p and sha256 as people do; the captions keep the written form. Nothing downloads. You do three steps first, and the script names any still to do: fetch Kokoro-82M's `config.json`, `kokoro-v1_0.pth` and `voices/am_michael.pt` and set `REVISION` to that snapshot; add spaCy's `en_core_web_sm` to the same `uv run`, pinned; and install Python 3.12, which Kokoro needs. A chapter with no narration yet is refused.
+Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, llama.cpp, top_p and sha256 as people do; the captions keep the written form. Nothing downloads. You do three steps first, and the script names any still to do:
+1. Fetch Kokoro-82M's `config.json`, `kokoro-v1_0.pth` and `voices/am_michael.pt`, and set `REVISION` to that snapshot.
+2. Add spaCy's `en_core_web_sm` to the same `uv run`, pinned.
+3. Install Python 3.12, which Kokoro needs.
+
+A chapter with no narration yet is refused.
 
 ## assemble.py
 
