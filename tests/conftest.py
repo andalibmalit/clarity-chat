@@ -166,10 +166,16 @@ def bos_tokenizer(tmp_path_factory) -> Tokenizer:
     return build_tokenizer(tmp_path_factory.mktemp("tok-bos"), True, True)
 
 
+def build_chat(folder: Path) -> Tokenizer:
+    """The tests' chat tokenizer, in `folder`: config says add_bos_token = true (text mode
+    would prepend <s>), with TOY_TEMPLATE. The golden-log scripts build theirs here too."""
+    return build_tokenizer(folder, True, True, TOY_TEMPLATE)
+
+
 @pytest.fixture(scope="session")
 def chat_tokenizer(tmp_path_factory) -> Tokenizer:
-    """Config says add_bos_token = true (text mode would prepend <s>), with TOY_TEMPLATE."""
-    return build_tokenizer(tmp_path_factory.mktemp("tok-chat"), True, True, TOY_TEMPLATE)
+    """build_chat's tokenizer, made once for the session."""
+    return build_chat(tmp_path_factory.mktemp("tok-chat"))
 
 
 # Each thinking format's markers and end tokens, as special tokens of a made-up tokenizer.

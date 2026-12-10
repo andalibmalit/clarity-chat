@@ -11,10 +11,10 @@ output with them by hand.
 v0.4.5 adds making a vector; what a log records doesn't change. So the log holds the
 release's new path: make reads a made-up pairs file (two system pairs, two messages, two
 openings) with a tiny random Llama on the CPU, shaped as the golden tests' steerable model
-(width 576, 30 layers, the tests' chat tokenizer), and the profile takes the snippet make
-prints, with steering_scale = 1.0. Then a steered message, a mark, a note and an identical
-replay; /set steering_scale 0 and /regen same, the guides' way to compare an unsteered
-reply. tests/test_golden.py copies the kept vector to where the log says.
+(`tests.conftest.STEERABLE`, with the tests' chat tokenizer), and the profile takes the
+snippet make prints, with steering_scale = 1.0. Then a steered message, a mark, a note and
+an identical replay; /set steering_scale 0 and /regen same, the guides' way to compare an
+unsteered reply. tests/test_golden.py copies the kept vector to where the log says.
 
 The chat runs on FakeBackend, which reads no weights: before it starts, the model folder
 holds only the config.json the golden tests write, so the log's facts are the tests'.
@@ -42,7 +42,7 @@ from clarity_chat import session as session_module
 from clarity_chat.commands import Commands
 from clarity_chat.maker import make
 from clarity_chat.models import read_lock, write_lock_entry
-from tests.conftest import MODELS, REPO, STEERABLE, TOY_TEMPLATE, build_tokenizer, fake_fetch
+from tests.conftest import MODELS, REPO, STEERABLE, build_chat, fake_fetch
 from tests.fakes import FakeBackend
 
 # The made-up machine and client of every golden log.
@@ -105,7 +105,7 @@ def main(out: Path) -> None:
         (root / "profiles").mkdir()
         fake_fetch(root)
         weights = root / "models" / "tiny-hf"
-        tokenizer = build_tokenizer(Path(tmp) / "tok", True, True, TOY_TEMPLATE)
+        tokenizer = build_chat(Path(tmp) / "tok")
         config = transformers.LlamaConfig(
             vocab_size=258,
             hidden_size=STEERABLE["hidden_size"],

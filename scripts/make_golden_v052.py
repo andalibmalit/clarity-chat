@@ -20,10 +20,10 @@ model again for each strength. It holds:
 - a mark, a note and an identical replay of the sweep's reply at 0.5.
 
 The profile is the tests' chat profile, steered with tests/fixtures/steering/
-brief-hf-chat.gguf at block 15, over a made-up llama GGUF of that vector's shape (576 wide,
-30 blocks), as v0.4.9's log was. The tokenizer is the tests' chat tokenizer, which
-tests/test_golden.py reads chat-mode logs with. Each reply ends with </s> before
-max_tokens. Machine and client facts are made up; the temporary project path becomes
+brief-hf-chat.gguf at block 15, over a made-up llama GGUF of that vector's shape
+(`tests.conftest.STEERABLE`), as v0.4.9's log was. The tokenizer is the tests' chat
+tokenizer, which tests/test_golden.py reads chat-mode logs with. Each reply ends with </s>
+before max_tokens. Machine and client facts are made up; the temporary project path becomes
 "/project", the tokenizer's "/tokenizer" and the repository "/repo".
 """
 
@@ -52,8 +52,7 @@ from tests.conftest import (
     MODELS,
     REPO,
     STEERABLE,
-    TOY_TEMPLATE,
-    build_tokenizer,
+    build_chat,
     fake_fetch,
 )
 from tests.fake_llama import fake_llama, startup
@@ -119,7 +118,7 @@ def main(out: Path) -> None:
         (root / "profiles" / "brief.toml").write_text(profile, encoding="utf-8", newline="\n")
 
         folder = Path(tmp) / "tok"
-        tokenizer = build_tokenizer(folder, True, True, TOY_TEMPLATE)
+        tokenizer = build_chat(folder)
         seen = fake_llama(monkeypatch, root, {"tiny": startup()}, tokenizer, REPLIES)
         backend = LlamaCppBackend(load_server_config(root), root / "logs")
         session = session_module.Session(
