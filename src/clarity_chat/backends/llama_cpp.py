@@ -750,6 +750,10 @@ class LlamaServer:
         # is public). It goes in the child's environment, not argv, which is logged.
         self.api_key = secrets.token_urlsafe(32)
         self.embedding = bool(config.flags.get("embedding"))  # meaning search's embedder
+        # The GGUF, held open from just before the server opens it until it stops, with its
+        # size and modified time then: see file_changed.
+        self.held: int | None = None
+        self.held_stat = (0, 0)
 
     @property
     def url(self) -> str:
@@ -809,6 +813,7 @@ class LlamaServer:
         env, removed, kept = server_env()
         env = {**env, "LLAMA_API_KEY": self.api_key}  # after server_env: not "inherited"
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self.hold()
         attempts = []
         for _ in range(3):  # a free port can be taken between choosing it and binding it
             self.port = free_port()
@@ -831,8 +836,10 @@ class LlamaServer:
                 break
             attempts.append({"port": self.port, "error": error})
             if "bind" not in error.lower() and "address" not in error.lower():
+                self.let_go()
                 raise BackendError(f"llama-server failed to start: {error}")
         else:
+            self.let_go()
             raise BackendError(f"llama-server failed to start after retries: {attempts}")
 
         startup = self.output_text()
@@ -996,6 +1003,48 @@ class LlamaServer:
             problems.append(f"/props n_ctx is {written(n_ctx)}, expected {self.config.ctx_size}")
         return problems
 
+    def file_changed(self) -> str | None:
+        """llama-server maps the GGUF shared, so a write over it in place (a `cp`) changes the
+        weights the running server reads: the lock's sha256 no longer names them, and no
+        check has seen them. Returns the sentence that says so, or None.
+
+        Read from the file held open, not the path: a fetch puts a new file at the path by
+        rename, and the server reads the old one, written or not. A stat, cheap enough for
+        every call; a `touch` can't be told from a write without hashing, so it counts too."""
+        if self.held is None:
+            return None
+        st = os.fstat(self.held)
+        if st.st_size != self.held_stat[0]:
+            what = "size"
+        elif st.st_mtime_ns != self.held_stat[1]:
+            what = "modified time"
+        else:
+            return None
+        return f"{self.gguf} changed while the model ran: its {what} isn't the one it started with."
+
+    def hold(self) -> None:
+        """Open the GGUF before the server does, and note its size and modified time."""
+        try:
+            self.held = os.open(self.gguf, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        except FileNotFoundError:
+            return  # llama-server can't load it either, and says so as its start fails
+        st = os.fstat(self.held)
+        self.held_stat = (st.st_size, st.st_mtime_ns)
+
+    def holds(self, path: Path) -> bool:
+        """Whether `path` names the file the server started on, unchanged."""
+        if self.held is None or self.file_changed() is not None:
+            return False
+        try:
+            return os.path.samestat(path.stat(), os.fstat(self.held))
+        except FileNotFoundError:
+            return False
+
+    def let_go(self) -> None:
+        if self.held is not None:
+            os.close(self.held)
+            self.held = None
+
     def stop(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
@@ -1004,6 +1053,7 @@ class LlamaServer:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait(timeout=15)
+        self.let_go()
         self._stopped()  # only once it has exited: if stopping fails, the record stays
 
     def _stopped(self) -> None:
@@ -1028,7 +1078,6 @@ class LlamaCppBackend:
         self.on_server = on_server
         self.server: LlamaServer | None = None
         self.model: ModelEntry | None = None
-        self.weights_identity: tuple[int, int, int] | None = None  # of the running server's file
 
     @property
     def n_ctx(self) -> int:
@@ -1062,20 +1111,16 @@ class LlamaCppBackend:
         Returns the new server_start record, or None if the same GGUF already runs at that
         size with the same steering."""
         # `fetch` replaces a file by rename: same path, new bytes, while the server still has
-        # the old ones open. Its inode, size and modification time tell the two apart without
-        # hashing (fetch and verify hash). A write in place, while the server runs, is
-        # weights_changed's.
-        try:
-            st = weights.stat()
-        except FileNotFoundError:
-            raise NotFetched(model.name, weights) from None
-        identity = (st.st_ino, st.st_size, st.st_mtime_ns)
+        # the old ones open. The file the server holds tells the two apart without hashing
+        # (fetch and verify hash). A write in place, while the server runs, is file_changed's.
+        if not weights.exists():
+            raise NotFetched(model.name, weights)
         server = self.server
         if (
             server
             and server.gguf == weights.absolute()
             and server.config.ctx_size == ctx_size
-            and self.weights_identity == identity
+            and server.holds(weights)
             and vectors.start_key(server.steering) == vectors.start_key(steering)
             and server.proc
             and server.proc.poll() is None
@@ -1097,38 +1142,18 @@ class LlamaCppBackend:
         # The size goes into the flags, so argv, the /props check and the log all agree.
         config = dataclasses.replace(self.config, flags={**self.config.flags, "ctx-size": ctx_size})
         self.server = LlamaServer(config, weights, self.logs_dir, self.on_server, steering)
-        record = self.server.start()
-        self.weights_identity = identity
-        return record
+        return self.server.start()
 
     def weights_changed(self) -> str | None:
-        """llama-server maps the GGUF shared, so a write over it in place (a `cp`, which keeps
-        the inode) changes the weights the running server reads: the lock's sha256 no longer
-        names them, and no check has seen them. On the same inode, another size or modified
-        time stops the server, which then reads as stopped, and returns the sentence.
-
-        A stat, cheap enough for every call; a `touch` can't be told from a write without
-        hashing, so it stops the server too, and the next start hashes the file. A fetch
-        replaces the file by rename (a new inode), and a deleted file keeps its inode while
-        the server holds it: either way the server reads its old bytes, and runs on."""
-        server, identity = self.server, self.weights_identity
-        if server is None or identity is None or self.stopped:
-            return None
-        try:
-            st = server.gguf.stat()
-        except OSError:
-            return None
-        if st.st_ino != identity[0]:
-            return None
-        if st.st_size != identity[1]:
-            what = "size"
-        elif st.st_mtime_ns != identity[2]:
-            what = "modified time"
-        else:
+        """If the file the running server started on was written since (see file_changed),
+        stop the server, which then reads as stopped, and return the sentence. The next start
+        hashes the file, so a `touch` goes on there."""
+        server = self.server
+        said = server.file_changed() if server is not None else None
+        if server is None or said is None or self.stopped:
             return None
         server.stop()  # kept, so the chat reads as stopped and Start the model again shows
-        changed = f"{server.gguf} changed while the model ran"
-        return f"{changed}: its {what} isn't the one it started with."
+        return said
 
     def describe(self) -> dict[str, Any]:
         record = self.server_record or {}

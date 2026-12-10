@@ -439,6 +439,7 @@ def test_a_failed_server_restart_in_replay_leaves_the_chat_usable(
     def start(server):
         if fail["on"]:
             raise ConfigError("stale build (simulated)")
+        server.hold()
         server.proc = type("Running", (), {"poll": lambda self: None})()
         server.record = {"type": "server_start", "server_id": server.server_id}
         return server.record

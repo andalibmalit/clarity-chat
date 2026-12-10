@@ -3,9 +3,10 @@
 llama-server maps the GGUF shared, so a write in place (`cp` over it, which keeps the inode)
 changes the weights the running server reads, and the lock's sha256 would no longer name
 them. `clarity fetch` replaces the file by rename (a new inode), and the server goes on
-reading the old file, unchanged. So before each call, the file is compared with the one the
-server started on: on the same inode, another size or modified time stops the model and
-refuses the call, with nothing logged. Start the model again checks the file's bytes first.
+reading the old file. So Clarity holds the server's file open, and before each call another
+size or modified time there stops the model and refuses the call, with nothing logged, even
+after a fetch put a new file at the path. Start the model again checks the file's bytes
+first.
 The real llama.cpp backend on the fake llama-server (tests/fake_llama.py).
 """
 

@@ -284,6 +284,9 @@ class ExitedServer:
         self.proc = ExitsAfterSending()
         self.record = {"model_file": {"suppress_tokens": []}}  # a file that bans nothing
 
+    def file_changed(self) -> None:
+        return None  # its file is as it started
+
 
 def fake_backend(monkeypatch, root, lines):
     import json
@@ -563,6 +566,7 @@ def test_the_context_size_goes_into_the_servers_flags_and_a_new_size_restarts(mo
 
     def start(server):
         sizes.append(server.config.flags["ctx-size"])
+        server.hold()
         server.proc = type("Running", (), {"poll": lambda self: None})()
         return {}
 
@@ -590,6 +594,7 @@ def test_a_file_replaced_under_a_running_server_restarts_it(monkeypatch, root):
 
     def start(server):
         started.append(server.gguf)
+        server.hold()
         server.proc = type("Running", (), {"poll": lambda self: None})()
         return {}
 
