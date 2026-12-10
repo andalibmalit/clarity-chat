@@ -87,7 +87,7 @@ def stop_orphan(server: dict[str, Any], wait_s: float = 120) -> str:
     deadline = time.monotonic() + wait_s
     while True:
         try:
-            # Plain HTTP on 127.0.0.1, as in the llama.cpp backend: no proxy, no CA bundle.
+            # Plain HTTP on 127.0.0.1: no proxy, no CA bundle, as for every httpx call.
             r = httpx.get(url, headers=headers, timeout=2, trust_env=False, verify=False)
         except httpx.HTTPError:
             return (

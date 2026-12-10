@@ -1028,3 +1028,54 @@ def test_a_server_that_stopped_is_named_as_the_one_clarity_started(root):
     server = llama_cpp.LlamaServer(load_server_config(root), root / "model.gguf", root / "logs")
     server.proc = None
     assert "the llama-server process Clarity started isn't running" in server.check_props({})
+
+
+# --- Every server Clarity calls is its own, on 127.0.0.1
+
+HTTPX_CALLS = {"get", "post", "put", "patch", "delete", "request", "stream", "Client"}
+
+
+def unguarded_httpx_calls(path) -> list[str]:
+    """A file's httpx calls that don't pass trust_env=False (a proxy variable would route a
+    local call through the proxy) and verify=False (httpx would load a CA bundle that plain
+    HTTP never uses)."""
+    import ast
+
+    found = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if not (isinstance(func, ast.Attribute) and func.attr in HTTPX_CALLS):
+            continue
+        if not (isinstance(func.value, ast.Name) and func.value.id == "httpx"):
+            continue
+        off = {
+            k.arg
+            for k in node.keywords
+            if isinstance(k.value, ast.Constant) and k.value.value is False
+        }
+        if not {"trust_env", "verify"} <= off:
+            found.append(f"{path.name}:{node.lineno}")
+    return found
+
+
+def test_every_httpx_call_skips_proxies_and_ca_bundles():
+    from tests.conftest import REPO
+
+    files = sorted((REPO / "src").rglob("*.py"))
+    assert sum("httpx." in f.read_text(encoding="utf-8") for f in files) >= 3
+    assert [call for f in files for call in unguarded_httpx_calls(f)] == []
+
+
+def test_an_httpx_call_that_trusts_the_environment_is_found(tmp_path):
+    path = tmp_path / "planted.py"
+    path.write_text(
+        "import httpx\n"
+        "httpx.get(url, trust_env=False, verify=False)\n"
+        "httpx.post(url, verify=False)\n"
+        "with httpx.stream('POST', url, trust_env=True, verify=False) as r:\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+    assert unguarded_httpx_calls(path) == ["planted.py:3", "planted.py:4"]
