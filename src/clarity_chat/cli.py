@@ -757,8 +757,9 @@ def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> 
     plain, warn, said = [], [], {"context_full", *FLAG_WARNINGS, *FLAG_DETAILS}
     if "empty_reply" in flags:
         if any(s["kind"] == REASONING for s in call.get("output_spans") or []):
-            box = NO_ANSWER_BOX["length" in flags]
-            warn.append({"text": f"! {box}", "details": False, "no_answer": True})
+            if "cancelled" not in flags:  # you stopped it: the page has no box then either
+                box = NO_ANSWER_BOX["length" in flags]
+                warn.append({"text": f"! {box}", "details": False, "no_answer": True})
         else:
             plain.append("empty reply (nothing, or only blank space)")
         said.add("empty_reply")
@@ -767,7 +768,10 @@ def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> 
         plain.append(f"stopped at the token limit (max_tokens {limit})")
         said.add("length")
     if "cancelled" in flags:
-        plain.append("stopped by you" + CANCELLED[call.get("cancelled_during")])
+        during = call.get("cancelled_during")  # another version's point reads as no point
+        plain.append(
+            "stopped by you" + (CANCELLED.get(during, "") if isinstance(during, str) else "")
+        )
         said.add("cancelled")
     ignored = sum(1 for e in call.get("not_applied") or [] if e.get("affects_output"))
     if ignored:

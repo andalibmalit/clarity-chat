@@ -145,7 +145,7 @@ def test_a_cancel_at_a_point_this_version_doesn_t_know_reads_as_an_old_log_s(dur
     assert raised(lambda: flag_lines(call)) is None
     assert flag_lines(call) == ["! stopped by you"]
     assert raised(lambda: web.facts_line(call, False)) is None
-    assert web.facts_line(call, False)["plain"] == "stopped by you"
+    assert web.facts_line(call, False)["plain"] == ["stopped by you"]
 
 
 def test_a_flag_with_no_words_is_named():
