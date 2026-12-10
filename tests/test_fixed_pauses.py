@@ -103,6 +103,11 @@ def is_pause(call: ast.Call) -> bool:
     return isinstance(f, ast.Name) and f.id == "sleep"  # from time import sleep
 
 
+def pauses(source: str) -> list[tuple[int, str, bool]]:
+    """Each pause in `source`: (line, call, whether it has a reason). Not written yet."""
+    return []
+
+
 def unexplained(source: str) -> list[tuple[int, str]]:
     """Each pause in `source` with no comment of its own on its lines: (line, call)."""
     reasons = {
@@ -138,6 +143,8 @@ def test_a_pause_counts_only_as_a_call_and_only_without_a_reason():
         "    Event().wait(0.1)\n"
         "    gate = threading.Event()\n"
         "    gate.wait(10)\n"
+        "    time.sleep(0.2)  #\n"
+        "    time.sleep(0.3)  # pyright: ignore\n"
     )
     assert unexplained(source) == [
         (10, "time.sleep(0.1)"),
@@ -145,17 +152,23 @@ def test_a_pause_counts_only_as_a_call_and_only_without_a_reason():
         (12, "asyncio.sleep(0.1)"),
         (13, "threading.Event().wait(0.1)"),
         (14, "Event().wait(0.1)"),
+        (17, "time.sleep(0.2)"),
+        (18, "time.sleep(0.3)"),
     ]
 
 
 def test_no_new_fixed_pause_without_a_reason():
     found: Counter[tuple[str, str]] = Counter()
     where: dict[tuple[str, str], list[int]] = {}
+    seen = 0
     for path in sorted((REPO / "tests").rglob("*.py")):
         name = path.relative_to(REPO).as_posix()
-        for line, call in unexplained(path.read_text(encoding="utf-8")):
-            found[name, call] += 1
-            where.setdefault((name, call), []).append(line)
+        for line, call, explained in pauses(path.read_text(encoding="utf-8")):
+            seen += 1
+            if not explained:
+                found[name, call] += 1
+                where.setdefault((name, call), []).append(line)
+    assert seen > 0, "The scan found no pause at all, so it isn't reading the tests."
     kept = Counter(KEPT)
     new = [
         f"{name}:{', '.join(map(str, where[name, call]))}: {call}" for name, call in found - kept
