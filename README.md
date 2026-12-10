@@ -2,9 +2,17 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24068236.svg)](https://doi.org/10.5281/zenodo.24068236)
 
-**Clarity**: a chat client for exact, replayable prompting experiments with local LLMs.
+Clarity is a chat client for exact, replayable prompting experiments with local LLMs. What you see is exactly what the model got.
 
-**What you see is exactly what the model got.**
+It's for researchers, and anyone else who compares replies from a local model and needs to know whether a difference came from the prompt. You can use it in your browser, on your own computer, or in the terminal or a script.
+
+Clarity builds each prompt's token IDs itself and sends every sampling value. After each call, it checks that the backend used the values it sent. It logs every setting and environment fact known to affect the output, and it can replay any completed call to show whether the output matched. It runs models through llama.cpp or Hugging Face Transformers.
+
+To start:
+
+- On a Mac with Apple silicon, [install with one command](#install-on-a-mac).
+- On Linux or an Intel Mac, [install by hand](docs/getting-started.md#install-by-hand).
+- For a first chat and a first blind test, follow [Getting started](docs/getting-started.md).
 
 ## The problem
 
@@ -18,32 +26,7 @@ When you prompt a local model through a server or chat app, much of what shapes 
 
 So when two replies differ, you can't tell whether your prompt caused it, and you can't rerun the call to find out.
 
-Clarity takes over that layer and shows it to you, without making experiments harder to run:
-
-- it builds the prompt and its token IDs itself
-- it sends every sampling value and checks that the server used them
-- it logs every setting and environment fact known to affect the output
-- it can re-send any completed call, and reports whether the output matched and what changed
-
-## Reproducibility
-
-The same call on the same machine and llama.cpp build gives the same output. Live tests check this for SmolLM2 and OLMo 3 on one Apple Silicon Mac, and it holds for the Transformers backend on MPS and CPU too. A different build, GPU, macOS version or batch setting can change the output, because GPU arithmetic depends on the order of operations. Clarity logs all of these, and `clarity replay` (or `/replay` in a chat) re-sends a call and lists any that differ. See [Design](docs/design.md#determinism-and-replay).
-
-## Features
-
-- Chat mode, through the model's chat template, and text mode, where the model continues a plain document.
-- Branches in a chat (`/regen`, `/edit`, `/undo`), and marks and notes on replies, during a chat or afterwards.
-- Replay of any completed call, with a list of everything recorded that changed since.
-- Export of a conversation to one JSON Lines file a notebook can load, with exact token IDs, where each message sits in the prompt, and marks and notes.
-- Export of a conversation or a batch run as Inspect logs, to browse and compare replies in Inspect's viewer (`uv sync --extra inspect`; [Browse a run in Inspect's viewer](docs/guides.md#browse-a-run-in-inspects-viewer)).
-- Blind batch runs for comparing setups.
-- Attach a document to a message (text, HTML or PDF), whole or in part: Clarity shows what it costs and what it leaves before anything is sent, and logs its text with the message.
-- Search your documents by meaning (with bge-m3, a second local model) or by word: each message you send adds the best parts of the documents a chat searches, within a token budget, and logs which parts and why ([Search your documents](docs/guides.md#search-your-documents)).
-- A web interface on your own computer (`clarity ui`), over the same commands and logs: the exact prompt, Replay, Settings, Compare, branches and chats.
-- Models at a pinned commit: converted from the official weights, a ready-made GGUF checked by sha256, or the official weights downloaded as they are, for the Transformers backend.
-- Profiles for Gemma 4 E4B, OLMo 3 7B (Base, Instruct and Think), Llama 3.1 8B (Base and Instruct; Meta gates its download, see [Fetch a gated model](docs/guides.md#fetch-a-gated-model)), Qwen3 8B (Base, and thinking off or on), gpt-oss-20b and SmolLM2-135M. Where a model's official weights run on Transformers, that profile comes first. The picker lists the models with why each is there, then a model's profiles by checkpoint, each with its backend, weights and size ([Choose a model](docs/guides.md#choose-a-model)).
-- A llama-server that Clarity starts and checks itself, and a Transformers backend that runs the same weights in-process (`uv sync --extra hf`).
-- Steering on either backend: a vector made by `clarity vector make` or another tool, pinned by its hash, checked against the model, logged with every reply and replayed. On llama.cpp, each new strength starts the model again.
+Clarity takes over that layer and shows it to you, without making experiments harder to run. For example, to use a model's own recommended sampling settings, add `use_recommended = true` to a profile ([Use a model's recommended settings](docs/guides.md#use-a-models-recommended-settings)).
 
 ## The web interface
 
@@ -65,6 +48,17 @@ Compare lines up replies by seed, so a change of setting is the only difference 
 
 ![Compare: four replies to one message in a grid, seeds 42 and 43 down the side and temperature 0.6 and 1.2 across the top, with a mark where each reply at 1.2 first differs from the one at 0.6.](docs/images/compare.png)
 
+## Features
+
+- Chat mode, through the model's chat template, or text mode, where the model continues a plain document. [Write a profile](docs/guides.md#write-a-profile)
+- Branches in a chat (`/regen`, `/edit`, `/undo`), and marks and notes on replies, during a chat or afterwards. [Follow branches](docs/guides.md#follow-branches), [Label replies after the fact](docs/guides.md#label-replies-after-the-fact)
+- Blind batch runs for comparing setups. Export of a conversation to a notebook, and of a conversation or a run to Inspect's viewer. [Run and rate a blind test](docs/guides.md#run-and-rate-a-blind-test), [Take a conversation to a notebook](docs/guides.md#take-a-conversation-to-a-notebook), [Browse a run in Inspect's viewer](docs/guides.md#browse-a-run-in-inspects-viewer)
+- Attach a document to a message (text, HTML or PDF), whole or in part, and see what it costs before you send. [Attach a document](docs/guides.md#attach-a-document)
+- Search your documents by meaning or by word with each message, within a token budget. [Search your documents](docs/guides.md#search-your-documents)
+- Profiles for Gemma 4 E4B, OLMo 3 7B, Llama 3.1 8B, Qwen3 8B, gpt-oss-20b and SmolLM2-135M, each model pinned to a commit. [Choose a model](docs/guides.md#choose-a-model), [Add a model](docs/guides.md#add-a-model)
+- Two backends: a llama-server that Clarity starts and checks, and Transformers in-process. [Use the Transformers backend](docs/guides.md#use-the-transformers-backend)
+- Steering on either backend, with a vector pinned by its hash, logged with every reply and replayed. [Make a steering vector](docs/guides.md#make-a-steering-vector), [Steer a chat with a vector](docs/guides.md#steer-a-chat-with-a-vector)
+
 ## Install on a Mac
 
 On a Mac with Apple silicon, paste this into Terminal:
@@ -73,13 +67,17 @@ On a Mac with Apple silicon, paste this into Terminal:
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.2/install.sh | sh
 ```
 
-It checks the Mac, installs uv if it's missing, puts Clarity in `~/Clarity`, builds llama.cpp, fetches a first chat model and the model meaning search uses, and puts a `Clarity.command` launcher on your Desktop. The chat model is Gemma 4 E4B, as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](docs/reference.md#modelstoml) says more. It asks once, with the sizes, before it downloads anything. See [Getting started](docs/getting-started.md#install-with-one-command) for what it does and writes, and how to read the script first.
+It checks the Mac, installs uv if it's missing, puts Clarity in `~/Clarity` and builds llama.cpp. It also fetches a first chat model and the model meaning search uses, and puts a `Clarity.command` launcher on your Desktop. It asks once, with the sizes, before it downloads anything.
+
+The chat model is Gemma 4 E4B, as a 4-bit quantized file (Q4_0) whose weights differ from Google's release; the [model table](docs/reference.md#modelstoml) says more. [Getting started](docs/getting-started.md#install-with-one-command) shows each step, and how to read the script first.
 
 ## Quick start (by hand)
 
-On Linux or an Intel Mac, or to make your own build. Needs [uv](https://docs.astral.sh/uv/), CMake, a C++ compiler and a GPU that llama.cpp supports (or see [Getting started](docs/getting-started.md#before-you-begin) to run on the CPU). Live tests have run on Apple Silicon only; other GPUs are untested. Getting started also walks through these steps.
+Install by hand on Linux or an Intel Mac, or to make your own build. You need [uv](https://docs.astral.sh/uv/), CMake, a C++ compiler and a GPU that llama.cpp supports. To run on the CPU instead, see [Getting started](docs/getting-started.md#before-you-begin). Live tests have run on Apple silicon with Metal, and CI runs the SmolLM2 live tests on a Linux CPU build. Other GPUs are untested. [Getting started](docs/getting-started.md#install-by-hand) also walks through these steps.
 
 ```
+git clone https://github.com/andalibmalit/clarity-chat
+cd clarity-chat
 uv sync
 git clone https://github.com/ggml-org/llama.cpp vendor/llama.cpp
 git -C vendor/llama.cpp checkout b1b770d90d94cad9e9ea5b993bdbc383a522fb28
@@ -97,29 +95,9 @@ uv run clarity mark logs/CONVERSATION_ID.jsonl CALL_ID LABEL       # label a pas
 uv run clarity note logs/CONVERSATION_ID.jsonl CALL_ID "TEXT"      # add a note to a past reply
 ```
 
-## Documentation
-
-- [Getting started](docs/getting-started.md): from a fresh clone to a first chat and a first blind test.
-- [Guides](docs/guides.md): write a profile, add a model, run a blind test, replay a call, read the logs, and fix common errors.
-- [Reference](docs/reference.md): every command, profile key, setting, log record and flag.
-- [Design](docs/design.md): the choices, their tradeoffs, and what is out of scope.
-- [Contributing](CONTRIBUTING.md): tests, checks, how to add a backend, credit, and the release checklist.
-- [Changelog](CHANGELOG.md) and [Roadmap](ROADMAP.md): what changed in each release, and what's next.
-
-## Configuration
-
-You set up every experiment in these files. Clarity doesn't edit the ones it ships; your own go in `local/`, which git ignores. What `fetch` resolves goes to `local/models.lock`; what each call resolves goes to its log.
-
-- `models.toml`: the models, each pinned to a commit. Put your own in `local/models.toml`.
-- `server.toml`: every llama-server flag.
-- `defaults.toml`: the neutral value of every setting.
-- `profiles/*.toml`: one experimental setup each (model, mode, prompt pieces and settings). Put your own in `local/profiles/`.
-
-To use a model's own recommended sampling settings, add `use_recommended = true` to a profile. [Reference](docs/reference.md) lists every key.
-
 ## From profile to token IDs
 
-Clarity builds every prompt itself. It resolves each setting and records where it came from, renders the chat template or a plain document, and tokenizes the text with the model's own tokenizer at its pinned commit. It sends the token IDs with every sampling value, and after the call checks that the server used exactly those. `/prompt` shows the text and IDs behind any reply, and `/prompt repr` makes whitespace visible.
+Clarity builds every prompt itself. It resolves each setting and records where it came from. It renders the chat template or a plain document, and tokenizes the text with the model's own tokenizer at its pinned commit. It sends the token IDs with every sampling value, and after the call checks that the server used exactly those IDs and values. `/prompt` shows the text and IDs behind any reply, and `/prompt repr` makes whitespace visible.
 
 One call on the llama.cpp backend, end to end:
 
@@ -150,20 +128,42 @@ sequenceDiagram
 
 The Transformers backend runs the model in-process instead of through llama-server, and checks its effective generation config after each call.
 
+## Reproducibility
+
+The same call on the same machine and llama.cpp build gives the same output. Live tests check this for SmolLM2 and OLMo 3 on one Mac with Apple silicon. The same holds for the Transformers backend on MPS and CPU. A different build, GPU, macOS version or batch setting can change the output, because GPU arithmetic depends on the order of operations. Clarity logs all of these, and `clarity replay` (or `/replay` in a chat) re-sends a call and lists any that differ. See [Replay a call](docs/guides.md#replay-a-call) and [Design](docs/design.md#determinism-and-replay).
+
 ## What is logged, and why
 
-Each conversation is one JSONL file in `logs/`, append-only. Every call writes a record, even when it fails or you cancel it, holding everything needed to reproduce it or explain a difference:
+Each conversation is one append-only JSONL file in `logs/`, and every call writes a record there, even when it fails or you cancel it. A record holds everything needed to reproduce the call or explain a difference ([Log records](docs/reference.md#log-records) lists it), and git ignores `logs/` and `runs/`, since they hold your conversations.
 
-- the profile's full text and files, and every setting with its origin
-- the prompt text, its token IDs and the BOS decision; the template's repo, commit and hash
-- the request sent and the server's response, including the values it echoed and what wasn't applied
-- the output text and token IDs, stop type, timings and any failed check
-- the model file's sha256, the client's commit, and the library versions that render prompts
+## Configuration
 
-Each server start is logged once per file: its command line, `/props`, build, environment variables and machine. Turns, marks, notes and replays are their own records. Logs hold private conversations, so `logs/` and `runs/` are gitignored.
+You set up each experiment in `models.toml`, `server.toml`, `defaults.toml` and `profiles/*.toml`. Clarity doesn't edit the ones it ships; your own go in `local/`, which git ignores. [How the files fit together](docs/getting-started.md#how-the-files-fit-together) says what each file holds and which commands read and write it. [Reference](docs/reference.md) lists every key.
 
-## License and citation
+## Documentation
 
-Clarity is licensed under Apache 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). The OLMo 3 tokenizer files in `tests/fixtures/` come from AllenAI under the same license. The web interface's fonts, Rasa and IBM Plex, ship unmodified under the SIL Open Font License 1.1; each family's licence is beside its files in `src/clarity_chat/web_static/fonts/`.
+- [Getting started](docs/getting-started.md): from install to a first chat and a first blind test.
+- [Guides](docs/guides.md): write a profile, add a model, run a blind test, replay a call, read the logs, and fix common errors.
+- [Reference](docs/reference.md): every command, profile key, setting, log record and flag.
+- [Design](docs/design.md): the choices, their tradeoffs, and what is out of scope.
+- [Contributing](CONTRIBUTING.md): tests, checks, how to add a backend, credit, and the release checklist.
+- [Changelog](CHANGELOG.md) and [Roadmap](ROADMAP.md): what changed in each release, and what's next.
+
+## Licence and citation
+
+Clarity is licensed under Apache 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). The OLMo 3 tokenizer files in `tests/fixtures/` come from AllenAI under the same licence. The web interface's fonts, Rasa and IBM Plex, ship unmodified under the SIL Open Font License 1.1. Each family's licence is beside its files in `src/clarity_chat/web_static/fonts/`.
 
 To cite Clarity, use **Cite this repository** on its GitHub page, which reads [`CITATION.cff`](CITATION.cff). Each release is archived on Zenodo with its own DOI; [10.5281/zenodo.24068236](https://doi.org/10.5281/zenodo.24068236) covers all versions. For reproducible work, cite the DOI of the release you used.
+
+In BibTeX, with the DOI that covers all versions; for one release, put its DOI in `doi`:
+
+```bibtex
+@misc{samandari2026clarity,
+  author    = {Samandari, Andalib},
+  title     = {Clarity: a chat client for exact, replayable prompting experiments with local {LLMs}},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24068236},
+  url       = {https://github.com/andalibmalit/clarity-chat}
+}
+```
