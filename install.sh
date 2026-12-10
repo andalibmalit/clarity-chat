@@ -139,7 +139,7 @@ main() {
             '' | *[!0-9]*) refuse "The install couldn't tell how much disk your home folder has free (df said \"$free_kb\"), so it stopped." ;;
         esac
         if [ "$free_kb" -lt "$NEED_KB" ]; then
-            refuse "The install needs $((NEED_KB * 1024 / 1000000000)) GB free in your home folder (with 5 GB to spare); it has $((free_kb * 1024 / 1000000000)) GB free."
+            refuse "The install needs $((NEED_KB * 1024 / 1000000000)) GB free in your home folder (with 5 GB to spare); it has $((free_kb * 1024 / 1000000000)) GB free. Free some space, then paste the command again."
         fi
     fi
     # State 3: Apple's command line tools bring git and the compiler llama.cpp's build needs.

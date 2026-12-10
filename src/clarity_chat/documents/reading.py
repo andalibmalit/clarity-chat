@@ -225,7 +225,7 @@ def run_child(request: dict[str, Any], data: bytes, cancel: threading.Event | No
     except OSError as e:  # too many open files, the interpreter gone mid-session
         raise DocumentRefused(f"Clarity couldn't start its reader: {e.strerror or e}.") from e
     cap = OUTPUT_CAP // 1024 // 1024
-    too_long = f"{name} is too long to read: what its reader sent back passed {cap} MB."
+    too_long = f"{name} is too long to read: what its reader sent back passed {cap} MB. {SMALLER}"
     try:
         stdin, stdout = proc.stdin, proc.stdout
         assert stdin is not None and stdout is not None

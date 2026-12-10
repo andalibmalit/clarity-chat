@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - Messages that quote a value write it as a profile or `server.toml` would: `"text"`, `true`, `none`, `[1, 2]` or `{ file = "v.gguf" }`, instead of Python's `'text'`, `True`, `None` or a dict. A refusal for a sampler setting whose `samplers` list is empty says so. The CPU placement check names devices and model buffers in words, and a replay whose logged steering differs from the call's says "no steering" for the unsteered side.
 - The terminal writes values the same way in `/settings`, `/set`'s result, `/compare` and a resume's summary: `seed "random"`, `stop ["\nUser:"]`, or `none` where nothing is set. A resumed chat whose setting today's files don't set says so, instead of `= '(none)' (-)`.
 - `help` splits the lines for `/regen`, `/sweep`, `/keep`, `/attach`, `/search`, `/mark`, `/pairs` and `/steer` into sentences. `/regen same` says it answers your last message again with the seeds its replies already used.
+- Four refusals say what to do next: a document whose reader sends back too much (use a smaller file, or split it), a pair with control-token text (take it out), a pair over the profile's context size (shorten it, or raise `ctx_size`), and the installer's disk check (free some space, then paste the command again).
 
 ### Fixed
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.

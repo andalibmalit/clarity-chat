@@ -458,7 +458,7 @@ def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Render
                 if text is not None and (found := tokenizer.special_tokens_in(text)):
                     raise ConfigError(
                         f"{name}: {pair.where(k, side)} contains {shown(found[0])}, which the "
-                        "tokenizer reads as a control token, not text."
+                        "tokenizer reads as a control token, not text. Take it out of the pair."
                     )
         for j, side in enumerate(SIDES):
             system = pair.system[j]
@@ -471,7 +471,8 @@ def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Render
             if len(ids) > ctx_size:
                 raise ConfigError(
                     f"Pair {i}'s {side} prompt is {len(ids)} tokens, more than this "
-                    f"profile's context size, {ctx_size}."
+                    f"profile's context size, {ctx_size}. Shorten the pair, or raise ctx_size "
+                    "in the profile."
                 )
             rendered.append(Rendered(i, side, text, ids))
     return rendered
