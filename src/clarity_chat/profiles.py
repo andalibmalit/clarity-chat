@@ -529,7 +529,8 @@ SETTING_HELP = {
     "min_p": "Drops tokens less than this fraction as likely as the top one. 0 is off.",
     "top_k": "Picks only from the k likeliest tokens. 0 is off.",
     "max_tokens": (
-        "The most tokens a reply can have (a token is a word or part of one). It can stop sooner."
+        "The most tokens a reply can have (a token is a short piece of text, often a word or "
+        "part of one). It can stop sooner."
     ),
     "seed": (
         "The same seed, settings and conversation give the same reply on the same computer and "
