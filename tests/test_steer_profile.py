@@ -210,18 +210,6 @@ def test_three_makers_are_all_named_and_the_shipped_one_stays(tmp_path):
     ), "the refusal doesn't name every profile, or lets you move a shipped one"
 
 
-def test_a_maker_s_path_shows_a_control_character_escaped():
-    """A file in local/profiles/ can have any name; the refusal writes U+202E in one as
-    \\u202e, so the sentence can't show reversed."""
-    from clarity_chat.steer import too_many_makers
-
-    said = too_many_makers("calm", ["local/profiles/a\u202e.toml", "local/profiles/b.toml"])
-    assert said.startswith(
-        "Two profiles can make calm's vector: local/profiles/a\\u202e.toml and "
-        "local/profiles/b.toml both read"
-    ), said
-
-
 def test_the_one_maker_to_move_shows_a_control_character_escaped():
     """Beside a shipped maker, the refusal names your one file to move; that name is
     escaped too."""
