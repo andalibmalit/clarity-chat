@@ -247,6 +247,8 @@ def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | No
     """One step line as (verb, argument), or None for a blank line or a comment."""
     if not line.strip() or line.startswith("#"):
         return None
+    if re.search(r"[\x00-\x1f\x7f]", line):  # a run types it and writes it to the transcript
+        raise Refused(f"{where}: a step is one line, with no control character")
     verb, _, arg = line.strip().partition(" ")
     if verb not in VERBS:
         raise Refused(f"{where}: unknown step {verb!r}; the steps are {sorted(VERBS)}")

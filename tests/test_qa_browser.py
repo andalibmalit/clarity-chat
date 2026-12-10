@@ -532,7 +532,15 @@ def test_a_dry_run_shows_a_control_character_escaped(tmp_path, capsys):
     path = steps(tmp_path, "type a\x1b[2Jb")
     getattr(qa, "dry_run", lambda *a: None)(path, tmp_path)
     out = capsys.readouterr().out
-    assert "\x1b" not in out and "'type a\\x1b[2Jb'" in out
+    assert "\x1b" not in out and out.startswith(f"refused  {path}:1: ")
+
+
+@pytest.mark.parametrize("line", ["type a\x1b[2Jb", "fill #message :: a\x07b"])
+def test_a_step_list_refuses_a_control_character_as_a_session_step_does(tmp_path, line):
+    """A run types the step and writes it to the transcript, so an escape sequence there
+    would reach a terminal."""
+    with pytest.raises(qa.Refused, match="control character"):
+        qa.parse_steps(steps(tmp_path, line))
 
 
 def test_dry_run_takes_a_run_s_command_line_and_starts_nothing(tmp_path, monkeypatch, capsys):
