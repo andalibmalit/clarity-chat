@@ -245,7 +245,7 @@ def format_settings(view: dict[str, Any]) -> str:
         origin = "" if entry["origin"] == "backend" else f"  {entry['origin']}"
         lines.append(f"  {name} = {written(entry['value'])}{origin}")
     if view["eog_tokens"]:
-        listed = ", ".join(f"{t['id']} {t['text']!r}" for t in view["eog_tokens"])
+        listed = ", ".join(f"{t['id']} {written(t['text'])}" for t in view["eog_tokens"])
         lines.append(f"end-of-reply tokens (from the model file): {listed}")
     elif view["backend"] == "llama.cpp":
         lines.append("end-of-reply tokens: not found in llama-server's startup log")
@@ -268,7 +268,7 @@ def format_settings(view: dict[str, Any]) -> str:
     if memory := view.get("memory"):  # measured at the start, on Metal
         lines.append(f"  {memory['text']}")
     label_set = view["label_set"]
-    name = "none" if label_set["value"] is None else repr(label_set["value"])
+    name = written(label_set["value"])
     lines.append(f"label_set {name} ({label_set['origin']})")
     lines += label_lines(label_set["labels"])
     return "\n".join(lines)
