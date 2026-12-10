@@ -1057,14 +1057,23 @@ def test_a_model_whose_weights_are_gone_is_fetched_again(two_models):
     assert fetch.names == ["tiny"]
 
 
-def test_bge_m3_keeps_at_least_its_gguf():
-    """The sizes table against the lock's own figure."""
+def test_each_model_in_the_sizes_table_covers_its_gguf_in_the_lock():
+    """The sizes table against the shipped lock's figures: the convert route keeps its GGUF
+    beside what it downloads; the gguf route downloads the GGUF itself."""
     import json
 
     from tests.conftest import REPO
 
-    lock = json.loads((REPO / "models.lock").read_text(encoding="utf-8"))
-    assert SIZES["bge-m3"][1] >= lock["models"]["bge-m3"]["gguf"]["size"]
+    lock = json.loads((REPO / "models.lock").read_text(encoding="utf-8"))["models"]
+    sized = [name for name in SIZES if name in lock]
+    assert {"bge-m3", "gemma-4-e4b", "gpt-oss-20b", "smollm2-135m-instruct"} <= set(sized)
+    short = []
+    for name in sized:
+        gguf, (download, keep) = lock[name]["gguf"]["size"], SIZES[name]
+        kept = keep - download if lock[name]["route"] == "convert" else download
+        if kept < gguf:
+            short.append(f"{name}: {kept:,} bytes for a GGUF of {gguf:,}")
+    assert not short
 
 
 def test_an_os_error_without_its_own_words_is_still_said(root, monkeypatch):
