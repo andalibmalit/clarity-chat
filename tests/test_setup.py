@@ -784,7 +784,7 @@ def test_git_state_answers_for_a_folder_s_own_repository_only_unless_enclosing(r
     """A plain folder inside a repository has no commit of its own, while client_git's
     enclosing=True still finds the clone around Clarity's package folder. A `git init`
     with nothing fetched yet is a repository of its own, so setup's .partial rule
-    still takes it as setup's. Real git; written with the fix."""
+    still takes it as setup's. Real git."""
     from clarity_chat.logs import NOT_OWN_CHECKOUT, git_state
 
     plain = root / "plain"
@@ -848,7 +848,7 @@ def test_git_state_reads_the_folder_with_the_env_it_s_given(root, tmp_path, monk
     """Setup passes git_state its cleared env, and git runs in
     that env, not this process's. Here GIT_DIR points at another repository: git_state
     with setup's env still returns the folder's own commit, and without it, the other's.
-    Real git, in tmp_path; guards, green now."""
+    Real git, in tmp_path."""
     from clarity_chat.logs import git_state
 
     elsewhere = tmp_path / "elsewhere"
@@ -2007,7 +2007,7 @@ def test_a_checkout_with_setup_s_shape_reached_through_a_linked_folder_isn_t_mov
     root, monkeypatch
 ):
     """vendor/ itself a link out of Clarity's folder: the checkout through it, with setup's
-    shape, gets today's refusal and keeps its files."""
+    shape, gets the same refusal as any checkout at another commit and keeps its files."""
     shaped(monkeypatch)
     elsewhere = root.parent / f"{root.name}-elsewhere"
     vendor = root / "vendor"

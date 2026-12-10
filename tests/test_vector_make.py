@@ -164,7 +164,7 @@ def test_a_safetensors_route_model_names_only_transformers(
     project, chat_tokenizer, capsys, monkeypatch
 ):
     """A safetensors-route model has no GGUF, so only the Transformers
-    backend runs it, and the snippet line says so, as it did before v0.4.7."""
+    backend runs it, and the snippet line says so."""
     import dataclasses
 
     from clarity_chat import maker
@@ -399,8 +399,9 @@ def unstarted(root, chat_tokenizer, config=None):
 def test_a_model_type_steering_hasnt_been_checked_on_is_refused_before_the_model_starts(
     root, chat_tokenizer
 ):
-    """Make reads the profile unsteered, so the type check steering does on a pinned
-    vector never ran; an Apertus profile made a vector every chat would refuse."""
+    """Make reads the profile unsteered, so the type check that steering does on a pinned
+    vector never runs, and an Apertus profile could make a vector that every chat would
+    refuse."""
     config = {"model_type": "apertus", "hidden_size": 8, "num_hidden_layers": 4}
     session = unstarted(root, chat_tokenizer, config)
     profile(root, extra="ctx_size = 256")
@@ -568,7 +569,8 @@ def test_the_longest_vector_name_makes_and_one_byte_more_is_refused_before_the_m
     """The atomic writers
     first write .NAME.PID.THREAD.tmp, so the limit is 255 bytes less the longest suffix the
     format can take (a 10-digit pid and a 20-digit thread id: 37 bytes), not 255. A name
-    that passed a check on the final name failed at the write, after the whole read."""
+    that passes a check on the final name could still fail at the write, after the whole
+    read."""
     longest = profile(project, "a" * 207, extra="ctx_size = 256")  # brief-a….gguf: 218 bytes
     made(project, chat_tokenizer, name=longest)
     assert (project / "local" / "vectors" / f"brief-{longest}.gguf").is_file()

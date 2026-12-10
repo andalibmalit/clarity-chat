@@ -318,7 +318,7 @@ def test_a_script_cut_off_at_any_line_runs_nothing(bench):
 
 @pytest.mark.parametrize("shell", ["sh", "/bin/dash"])
 def test_without_a_terminal_it_stops_before_anything(bench, shell):
-    """In dash too (CI run 45105458693: Ubuntu's sh is dash, and macOS ships /bin/dash): a
+    """In dash too (Ubuntu's sh is dash, and macOS ships /bin/dash): a
     redirection that fails on `:`, a special builtin, ends a POSIX sh before it says why."""
     done = bench.run(tty=False, shell=shell)
     assert done.returncode != 0
@@ -996,7 +996,7 @@ def test_a_clone_of_the_last_public_release_moves_to_the_newest(bench):
 
 
 def test_uv_from_an_earlier_run_is_found_without_the_shell_profile(bench):
-    """(i): a second run in the same Terminal window, before the shell profile is read
+    """A second run in the same Terminal window, before the shell profile is read
     again, uses ~/.local/bin/uv rather than downloading its installer again."""
     bench.uv_on_path = False
     bench.write_stubs()
@@ -1009,7 +1009,7 @@ def test_uv_from_an_earlier_run_is_found_without_the_shell_profile(bench):
 
 
 def test_a_free_disk_figure_that_isn_t_a_number_is_refused(bench):
-    """(v): `[` errors on a word, which counts as false, so the check passed."""
+    """`[` errors on a word, which counts as false, so the check passed."""
     bench.facts["FREE_KB"] = "made-up"
     done = bench.run()
     assert done.returncode != 0
@@ -1102,7 +1102,7 @@ def test_without_sha256sum_uv_s_installer_isn_t_fetched_or_run(bench):
     for folder in (Path("/usr/bin"), Path("/bin")):
         for tool in folder.iterdir():
             # lexists: a dangling link there (Ubuntu's /usr/bin has some, and /bin is a
-            # link to /usr/bin) isn't made twice (CI run 45490081429)
+            # link to /usr/bin) isn't made twice
             if tool.name != "sha256sum" and not os.path.lexists(system / tool.name):
                 (system / tool.name).symlink_to(tool)
     bench.system_path, bench.sha256sum, bench.uv_on_path = str(system), False, False

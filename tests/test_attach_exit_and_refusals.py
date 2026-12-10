@@ -44,7 +44,7 @@ def quiet(event):
     pass
 
 
-# --- Must A: "Not kept" at exit in --json, and the page's sentence
+# --- "Not kept" at exit in --json, and the page's sentence
 
 
 def test_json_end_of_input_with_attachments_waiting_says_they_aren_t_kept(
@@ -78,7 +78,7 @@ def test_the_page_carries_the_not_kept_sentence(make):
     assert 'data-not-kept="Not kept: {names}, waiting for your next message.' in shell
 
 
-# --- Must B: the check's cache knows the file's name
+# --- the check's cache knows the file's name
 
 
 def test_the_check_counts_each_name_of_the_same_bytes(chat):
@@ -344,7 +344,7 @@ def test_a_well_formed_attachment_passes():
         {"extracted_sha256": 5},
         {"framing": None},
         {"framing_origin": "elsewhere"},
-        {"placement": "middle"},  # "end" is a placement since v0.3.2
+        {"placement": "middle"},  # "end" is a placement
     ],
 )
 def test_a_wrong_typed_field_is_refused_as_unreadable(changed):
@@ -432,7 +432,7 @@ def test_attach_flag_expands_the_home_folder(tmp_path, monkeypatch):
 
 def test_a_memory_error_without_the_limit_is_a_failure(monkeypatch, capsysbinary):
     """On macOS and Windows (no address-space limit) one impossible allocation isn't the
-    process using its memory cap: it's the reader failing, as before CI's fix."""
+    process using its memory cap: it's the reader failing."""
     exits = []
 
     def exit_(code):
@@ -544,7 +544,8 @@ def text_pane(page: str) -> str:
 
 
 def test_a_text_direction_control_shows_as_a_marker_not_reversed(make):
-    """Details' Text pane and the extracted-text preview showed "rtl: txet live"."""
+    """Details' Text pane and the extracted-text preview show a text direction control as a
+    marker, not reversed as "rtl: txet live"."""
     client, _, _ = make()
     odd = "rtl: ‮evil text\n".encode()
     upload_id = upload(client, odd, "odd.md").json()["upload"]
