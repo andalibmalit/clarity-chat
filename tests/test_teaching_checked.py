@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import datetime
 import re
-import subprocess
 import tomllib
 
 import pytest
 
 from clarity_chat.profiles import SETTING_HELP
 from tests.conftest import REPO
+from tests.test_comments import tracked_files
 
 TABLE = "tests/teaching_checked.toml"
 # A file in this repo and its line or lines: "src/clarity_chat/session.py:1664" or "…:271-286".
@@ -28,11 +28,6 @@ REPO_LINE = re.compile(r"(?P<path>[^:\s]+):(?P<first>[0-9]+)(-(?P<last>[0-9]+))?
 # A quote is at least this long, not counting spaces, and appears once in its file, so it can
 # match only the lines it was taken from.
 QUOTE_LEAST = 12
-
-
-def tracked_files() -> set[str]:
-    out = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True)
-    return set(out.stdout.splitlines())
 
 
 def squeezed(text: str) -> str:
@@ -136,7 +131,7 @@ def row_problems(table: dict, tracked: set[str]) -> list[str]:
 
 
 def test_every_row_has_its_text_sources_and_date():
-    wrong = row_problems(rows(), tracked_files())
+    wrong = row_problems(rows(), set(tracked_files()))
     assert not wrong, f"{TABLE}'s rows:\n" + "\n".join(wrong)
 
 
@@ -155,7 +150,7 @@ def test_every_row_has_its_text_sources_and_date():
 )
 def test_a_bad_source_fails_its_row(source, problem):
     table = {"top_k": {"text": "", "sources": [source], "checked": datetime.date(2026, 1, 1)}}
-    found = row_problems(table, tracked_files())
+    found = row_problems(table, set(tracked_files()))
     assert len(found) == 1 and found[0].startswith("top_k: ") and problem in found[0], found
 
 

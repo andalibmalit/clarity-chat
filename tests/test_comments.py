@@ -104,8 +104,11 @@ def excluded(path: str) -> bool:
 
 
 def tracked_files() -> list[str]:
-    out = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True)
-    return out.stdout.splitlines()
+    """The checkout's tracked files. NUL-separated, git gives a path outside ASCII as itself."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
+    )
+    return out.stdout.split("\0")[:-1]
 
 
 def text_lines(path: str) -> list[str]:
@@ -239,6 +242,15 @@ def test_every_excluded_name_is_still_tracked():
     files = tracked_files()
     gone = [entry for entry in EXCLUDED if not any(left_out_by(entry, p) for p in files)]
     assert not gone, "EXCLUDED names files that went; take them out: " + ", ".join(gone)
+
+
+def test_a_path_outside_ascii_is_listed_as_itself(tmp_path, monkeypatch):
+    """git quotes such a path in its list unless asked for NUL-separated names."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "café.md").write_text("Made-up text.\n", encoding="utf-8")
+    subprocess.run(["git", "add", "café.md"], cwd=tmp_path, check=True)
+    monkeypatch.setattr("tests.test_comments.REPO", tmp_path)
+    assert tracked_files() == ["café.md"]
 
 
 def test_a_text_file_that_isnt_utf8_fails(tmp_path):
