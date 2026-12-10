@@ -156,6 +156,9 @@ class FakeBackend:
     def close(self) -> None:
         self.record = None
 
+    def weights_changed(self) -> str | None:
+        return None  # it reads no file: tests/test_model_file_in_place.py runs the real one
+
     def describe(self) -> dict[str, Any]:
         server_id = self.record["server_id"] if self.record else None
         return {

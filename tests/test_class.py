@@ -1521,6 +1521,7 @@ RESTART_REFUSALS: dict[str, tuple[Any, dict[str, str]]] = {
     "the lock was fetched from other pins": (pin_moved, {}),
     "the vector changed since the profile pinned it": (vector_changed, {}),
 }
+WRITTEN_IN_PLACE = {"the model file has another size", "the model file's bytes changed"}
 RESTART_CASES = [
     pytest.param(refusal, path, id=f"{refusal} | {path}")
     for refusal in RESTART_REFUSALS
@@ -1549,7 +1550,12 @@ def test_a_refusal_holds_when_the_chat_s_model_starts_again(
     refused = path not in exempt
     said = RESTARTS[path](world, lambda: sentence.append(make_fault(world)), refused)
     assert sentence, "the way in never made the fault"
-    if refused:
+    if refused and path == "/replay" and refusal in WRITTEN_IN_PLACE:
+        # The replay would run on the chat's own server, which reads the file as it is now:
+        # the call's check stops the model before the replay's own check of the file.
+        gguf = root / "models" / "tiny" / "tiny-bf16.gguf"
+        assert f"{gguf} changed while the model ran" in said, f"{path} said: {said}"
+    elif refused:
         assert sentence[0] in said, f"{path} said: {said}"
     else:
         assert sentence[0] not in said, f"{path} is exempt ({exempt[path]}) but said: {said}"

@@ -24,7 +24,13 @@ from typing import Any
 import httpx
 
 from clarity_chat import steering as vectors
-from clarity_chat.backends import START_AGAIN, BackendError, Result, steering_words
+from clarity_chat.backends import (
+    START_AGAIN,
+    BackendError,
+    Result,
+    changed_under_server,
+    steering_words,
+)
 from clarity_chat.logs import git_state, machine, new_id
 from clarity_chat.profiles import (
     WAY_BY_WORDS,
@@ -1057,7 +1063,8 @@ class LlamaCppBackend:
         size with the same steering."""
         # `fetch` replaces a file by rename: same path, new bytes, while the server still has
         # the old ones open. Its inode, size and modification time tell the two apart without
-        # hashing (fetch and verify hash). An overwrite in place isn't covered.
+        # hashing (fetch and verify hash). A write in place, while the server runs, is
+        # weights_changed's.
         try:
             st = weights.stat()
         except FileNotFoundError:
@@ -1094,6 +1101,35 @@ class LlamaCppBackend:
         self.weights_identity = identity
         return record
 
+    def weights_changed(self) -> str | None:
+        """llama-server maps the GGUF shared, so a write over it in place (a `cp`, which keeps
+        the inode) changes the weights the running server reads: the lock's sha256 no longer
+        names them, and no check has seen them. On the same inode, another size or modified
+        time stops the server, which then reads as stopped, and returns the sentence.
+
+        A stat, cheap enough for every call; a `touch` can't be told from a write without
+        hashing, so it stops the server too, and the next start hashes the file. A fetch
+        replaces the file by rename (a new inode), and a deleted file keeps its inode while
+        the server holds it: either way the server reads its old bytes, and runs on."""
+        server, identity = self.server, self.weights_identity
+        if server is None or identity is None or self.stopped:
+            return None
+        try:
+            st = server.gguf.stat()
+        except OSError:
+            return None
+        if st.st_ino != identity[0]:
+            return None
+        if st.st_size != identity[1]:
+            what = "size"
+        elif st.st_mtime_ns != identity[2]:
+            what = "modified time"
+        else:
+            return None
+        server.stop()  # kept, so the chat reads as stopped and Start the model again shows
+        changed = f"{server.gguf} changed while the model ran"
+        return f"{changed}: its {what} isn't the one it started with."
+
     def describe(self) -> dict[str, Any]:
         record = self.server_record or {}
         return {
@@ -1121,6 +1157,9 @@ class LlamaCppBackend:
         (measured)."""
         if self.server is None:
             raise BackendError("No model loaded.")
+        # Every call passes here. The session checks first, before it logs anything.
+        if said := self.weights_changed():
+            raise changed_under_server(said)
         if vectors.start_key(self.server.steering) != vectors.start_key(steering):
             raise BackendError("This server wasn't started with the call's steering.")
         logged_steering = steering.to_json() if steering is not None else None

@@ -360,6 +360,9 @@ class TransformersBackend:
     def stopped(self) -> bool:
         return False  # in-process: there's no server to stop
 
+    def weights_changed(self) -> str | None:
+        return None  # the weights are read into memory at the start
+
     def start(
         self,
         model: ModelEntry,

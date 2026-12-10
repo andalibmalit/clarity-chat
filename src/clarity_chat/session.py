@@ -23,7 +23,16 @@ from typing import Any, cast
 import jinja2
 
 from clarity_chat import steering, thinking
-from clarity_chat.backends import MODEL_ERRORS, Backend, BackendError, Result, start_args, typed
+from clarity_chat.backends import (
+    MODEL_ERRORS,
+    READS_THE_FILE,
+    Backend,
+    BackendError,
+    Result,
+    changed_under_server,
+    start_args,
+    typed,
+)
 from clarity_chat.documents import (
     EMBEDDER_MODEL,
     SENTENCES,
@@ -1154,6 +1163,7 @@ class Session:
         makes for this call and may set from any thread to stop it. `block`: the message's
         block fields, already found (a batch run searches once per opening and profile)."""
         conversation = self._require_conversation()
+        self._check_weights()
         if block is None:
             attached, refused = self._block(text, conversation.pending, conversation.head, True)
         else:
@@ -1837,6 +1847,7 @@ class Session:
     ) -> CallOutcome:
         """Another reply to the current message, as a new branch, with `seed` (default
         `regen_seed()`)."""
+        self._check_weights()
         reply, user, first, next_seed = self._regen_start()
         seed = next_seed if seed is None else seed
         return self.call(
@@ -1858,6 +1869,7 @@ class Session:
         """Replace the current message with `text`, as a new branch, and get a reply. `drop`:
         the attachments to leave out, by their place in the message, from 1."""
         conversation = self._require_conversation()
+        self._check_weights()
         reply = conversation.current_reply("edit the message of")
         assert reply.parent_id is not None
         original = conversation.turns[reply.parent_id]
@@ -2120,12 +2132,18 @@ class Session:
     ) -> None:
         """Run the chat's model at `size`, steered as `settings` say, starting it again if
         either is new. On llama.cpp the model file and its lock entry are checked first, as
-        for a new chat (see rechecked_lock); a refusal leaves the server running as it was."""
+        for a new chat (see rechecked_lock). A refusal leaves the server running as it was,
+        unless the file it runs on changed in place (see weights_changed): then it stops."""
         model, entry, weights = self.model, self.model_lock, self.weights
         tokenizer, template_tokenizer = self.tokenizer, self.template_tokenizer
         assert model and weights and tokenizer and template_tokenizer  # a chat runs
         if conversation.profile.backend == "llama.cpp":
-            entry, weights, rechecked = self.rechecked_lock(model)
+            try:
+                entry, weights, rechecked = self.rechecked_lock(model)
+            except ConfigError as e:
+                if self.backend.weights_changed():
+                    raise BackendError(f"{e} {READS_THE_FILE}", server_stopped=True) from e
+                raise
             if rechecked:
                 conversation.start_warnings.append(rechecked)
         running = Prepared(
@@ -2135,6 +2153,13 @@ class Session:
         # None at the same size: the server runs on, and so do its warnings.
         started = self.start_model(running, size, settings, on_start)
         conversation.started_server = started or conversation.started_server
+
+    def _check_weights(self) -> None:
+        """Before a call in a chat begins its turn or record: refuse it, and stop the model,
+        if the running model's file changed in place (see weights_changed). The backend
+        checks again as it sends, for any caller that doesn't come through here."""
+        if said := self.backend.weights_changed():
+            raise changed_under_server(said)
 
     def rechecked_lock(self, model: ModelEntry) -> tuple[dict[str, Any], Path, str | None]:
         """For a llama.cpp start inside a chat: the model's lock entry read again, refused
@@ -2644,6 +2669,8 @@ class Session:
         replay compares and logs nothing."""
         if cancel is not None and cancel.is_set():  # a Stop kept while it waited its turn
             raise ConfigError(REPLAY_STOPPED)
+        if self.conversation is not None:  # the chat's model, which the replay may run on
+            self._check_weights()
         call, server = found or find_call(log_path, call_id)
         # Checked before anything starts: a log another program wrote can leave one out.
         missing = [field for field in REPLAY_NEEDS if field not in call]

@@ -126,6 +126,8 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
 
 # How a failure ends when the model's server has stopped (`server_stopped`).
 START_AGAIN = "Start the model again to go on."
+# Why a model file changed in place stops its server (see LlamaCppBackend.weights_changed).
+READS_THE_FILE = "llama-server reads the file as it is now, so Clarity stopped the model."
 
 
 def steering_words(steering: object) -> str:
@@ -143,6 +145,13 @@ class BackendError(Exception):
         super().__init__(message)
         self.partial = partial
         self.server_stopped = server_stopped
+
+
+def changed_under_server(said: str) -> BackendError:
+    """A call refused before anything was sent or logged: weights_changed said `said`."""
+    return BackendError(
+        f"{said} {READS_THE_FILE} Nothing was sent. {START_AGAIN}", server_stopped=True
+    )
 
 
 # What a model's start or read can meet outside the backend's own checks (MPS out of memory
@@ -204,6 +213,12 @@ class Backend(Protocol):
     @property
     def stopped(self) -> bool:
         """The model's server process has exited since it started (it needs starting again)."""
+        ...
+
+    def weights_changed(self) -> str | None:
+        """Whether the running model's file was changed in place since it started, so its
+        server reads bytes no check has seen. If so, the server is stopped, and the sentence
+        that says what changed is returned. None on a backend that holds its weights itself."""
         ...
 
     def complete(
