@@ -37,7 +37,7 @@ Clarity writes files only visibly. Shipped files stay read-only; the user's own 
 - One commit does one plan item, with its tests, its docs and its `CHANGELOG.md` line under Unreleased.
 - Everything a person reads (docs, commit messages, notes, reports, questions for me) is in Google developer-docs style: lead with the point, use short sentences and plain words, and use lists only for parallel items. Say each thing once. Keep caveats and sources; cut padding.
 - Use the same names everywhere: profile, conversation, turn, call, mark and note mean the same thing in code, profiles, logs and commands.
-- If you make a mistake an earlier session also made, propose one line for this file. Check it against the bar this file keeps (true on every task, not learnable from the code), and say whether a hook or deny rule would serve better, or which line it replaces.
+- If you make a mistake an earlier session also made, propose the check that would have refused it: a test, a lint rule, a hook or a deny rule. Propose a line for this file only when no check can, and say which line it replaces.
 
 ## Python style
 - PEP 8 and the Zen of Python are defaults, not hard rules: readability is the goal, so break one when following it would read worse. ruff and ty (configured in `pyproject.toml`) override PEP 8; match the surrounding code. Let `ruff format` wrap lines; don't shorten a good name to fit one. Keep names that mirror an external API (llama-server's `n_predict`, `tokens_evaluated`), and don't restyle code you aren't otherwise changing.
@@ -47,5 +47,4 @@ Clarity writes files only visibly. Shipped files stay read-only; the user's own 
 - `vendor/llama.cpp` can't be cloned or updated from inside the sandbox; the owner runs its git commands.
 - Delete files with Python's `shutil`; `rm -rf` is denied.
 - A command that leaves the sandbox does so only when it's alone on the line: a pipe, redirect, `cd`, `&&`, `;` or `$(…)` puts the whole line back inside.
-- Run a live tier as its command in CONTRIBUTING.md's Test table. You may add `-k` to pick tests, but never drop a flag. Only then is it sure to leave the sandbox, which hides the GPU.
-- The browser tier leaves the sandbox as `uv run pytest -m browser`, with `-v`, `-x` or `-k NAME`; a path puts it back inside, where Chrome can't start.
+- Run a test tier with `clarity-tier NAME` if it's on PATH, alone on its line, or run the line it prints; add `-k` to pick tests. Otherwise run the tier's command from CONTRIBUTING.md's Test table as written. A tier needs the GPU, and the browser tier needs Chrome, so it must run outside the sandbox. If it can't, stop and ask rather than run it inside.

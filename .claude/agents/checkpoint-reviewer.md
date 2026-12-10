@@ -11,7 +11,7 @@ Before you start, read `CLAUDE.md` (the project rules, especially "Principle" an
 
 ## What to check
 
-Past bugs came mostly from five patterns, so start with their checks: sibling paths, old logs, silent fallbacks, untrusted input and shipped files no test loads. A pattern joins this list only after it has shown up in two reviews.
+Past bugs came mostly from five patterns, so start with their checks: sibling paths, old logs, silent fallbacks, untrusted input and shipped files no test loads. A pattern that shows up in two reviews gets a test or a lint rule that fails on it. It stays on this list only until that check lands, or when no check can catch it.
 
 - **Deletions first.** Before anything else, list what in this diff could go without losing what the plan asks for.
 - **Sibling paths.** A check, refusal or fix lands on one path and misses the paths beside it. For each new one, list every path that reaches the same thing (new chat, `/profile`, resume, replay, batch, `--json`, both backends), including paths in code the diff didn't change, and confirm each.
