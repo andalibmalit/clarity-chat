@@ -64,7 +64,10 @@ the pairs, never read as a path, so only their first line is judged.
 A mark's label and a note's text may hold no control character, as a step may not: they go
 into the log and the transcript's first line. Each step is checked again, the root
 scanned for links and your own model entries and the cache checked again, just before it's
-typed; a step over 1,000 bytes is refused. The rewritten files aren't checked again, but
+typed; a step over 1,000 bytes is refused. A step's paths are judged against the root as
+resolved at the start, and the run ends, with status 2, if the root's path no longer
+resolves to itself before a step: a folder above it moved or swapped for a link would
+make the checks judge another folder. The rewritten files aren't checked again, but
 for models.lock's source_dirs: a change to them after the start, by hand or by a step, can
 name any model file, which llama-server reads outside the sandbox; of a file that isn't a
 GGUF, it prints only the first four bytes, to its log. The steps file's folder is reached
@@ -814,23 +817,24 @@ def documents_problem(root: Path, args: str) -> str | None:
 def path_problem(root: Path, value: str, readings: set[str]) -> str | None:
     """Why Clarity may not read the file `value` names, judged in each of `readings`; None
     when it may. Each reading, as is and with `~` expanded, resolved from the root with links
-    followed, must stay in the root. Refused too: a `..` (resolve() drops it by name after a
-    file, where the system refuses the path), a file with a second name (a hard link may be
-    a file outside), and a path the guard can't judge."""
+    followed, must stay in the root: `root` as main resolved it at the start, not resolved
+    again, so a folder above it swapped for a link since then can't move it. Refused too: a
+    `..` (resolve() drops it by name after a file, where the system refuses the path), a
+    file with a second name (a hard link may be a file outside), and a path the guard can't
+    judge."""
     try:  # a lone surrogate: POSIX can't encode it, Windows' UTF-16 names take it
         value.encode("utf-8", "surrogateescape")
     except UnicodeEncodeError:
         return f"{value!r} can't be judged (a lone surrogate); use a plain path in the root"
     if "\x00" in value:  # POSIX's resolve raises on a NUL; Windows' doesn't
         return f"{value!r} can't be judged (a NUL); use a plain path in the root"
-    base = root.resolve()
     try:
         for reading in readings:
             for path in {Path(reading), Path(reading).expanduser()}:
                 if ".." in path.parts:
                     return f"{value!r} has a '..': name the file from the scratch root without one"
                 resolved = (path if path.is_absolute() else root / path).resolve()
-                if not resolved.is_relative_to(base):
+                if not resolved.is_relative_to(root):
                     return f"{value!r} is outside the scratch root {root}: copy it into the root"
                 if resolved.is_file() and resolved.stat().st_nlink > 1:
                     return f"{value!r} has a second name (a hard link); use a plain file"
@@ -852,9 +856,10 @@ def adds_documents(name: str) -> bool:
 
 
 def inside(root: Path, value: str) -> bool:
-    """A path inside the root, judged from the root, where Clarity runs."""
+    """A path inside the root, judged from the root, where Clarity runs: `root` as main
+    resolved it (see path_problem)."""
     path = Path(value) if Path(value).is_absolute() else root / value
-    return path.resolve().is_relative_to(root.resolve())
+    return path.resolve().is_relative_to(root)
 
 
 # --- steps ---------------------------------------------------------------------------
@@ -1068,17 +1073,17 @@ def main() -> int:
     parser.add_argument("clarity_args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     clarity_args = [a for a in args.clarity_args if a != "--"]
-    # Scratch paths only, never the checkout's own logs/.
-    for path in (args.root, args.out, args.steps):
-        if path is not None and not path.resolve().is_relative_to(QA_DIR):
-            parser.error(f"{path} must be inside {QA_DIR}")
-    # One path from here on: after a link, `..` names one folder by text and another
-    # on disk, so the check, prepare_root, Clarity and the chdir all get the resolved one.
-    # The transcript's and the steps' own names aren't resolved: the one is replaced and the
-    # other read, never followed.
+    # Each path is resolved once, and that value is checked and used from here on: a folder
+    # swapped for a link between two resolves would give another, and after a link, `..`
+    # names one folder by text and another on disk. The transcript's and the steps' own
+    # names aren't resolved: the one is replaced and the other read, never followed. QA_DIR
+    # as named, not resolved: a path through a link at local or qa resolves outside it.
     root = args.root.resolve()
     out = args.out.parent.resolve() / args.out.name
     steps_file = args.steps.parent.resolve() / args.steps.name if args.steps else None
+    for given, path in ((args.root, root), (args.out, out), (args.steps, steps_file)):
+        if given is not None and (path == QA_DIR or not path.is_relative_to(QA_DIR)):
+            parser.error(f"{given} must be below {QA_DIR}")  # scratch paths only
     if args.dry_run:
         return dry_run(root, clarity_args, steps_file, QA_DIR.parent)
     try:
@@ -1111,10 +1116,17 @@ def main() -> int:
             "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
         }
         os.execve(argv[0], argv, env)  # which closes the transcript's descriptor (PEP 446)
+    ended = False  # by the root moving: the checks below would judge another folder
     with log:
         log.write(f"$ clarity --root {args.root} {' '.join(clarity_args)}\n".encode())
         read_until_quiet(primary, log, STEP_TIMEOUT_S)
         for n, step in enumerate(steps, 1):
+            if ended := os.path.realpath(root) != str(root):
+                log.write(
+                    f"\n[qa: run ended before step {n}: {root} was moved or replaced "
+                    "by a link]\n".encode()
+                )
+                break
             log.write(f"\n[qa step {n}: {step}]\n".encode())
             if step == "<ctrl-c>" or step.startswith("<ctrl-c after "):
                 send(primary, log, b"\x03")
@@ -1145,7 +1157,7 @@ def main() -> int:
         status = wait(pid)
         log.write(f"\n[qa exit status {status}]\n".encode())
     os.close(primary)
-    return status  # Clarity's own, so `echo $?` shows it
+    return 2 if ended else status  # else Clarity's own, so `echo $?` shows it
 
 
 def open_transcript(out: Path, base: Path) -> BinaryIO:
