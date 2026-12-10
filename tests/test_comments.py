@@ -8,10 +8,10 @@ notes folder. KEPT lists the lines that match a pattern but cite nothing: real p
 contributing guide's account of how releases are reviewed, PDF encryption versions, Clarity's own
 numbered terms (a search's word rule 1, the embed tier's T1 to T8, which tests/test_embed.py
 defines), and strings that a test or a user matches, which change only with that test. Every
-tracked file is read but binary ones, this one, which holds the patterns themselves, and those
-EXCLUDED names, each with its reason. A file's name is held to the same patterns, with its
-underscores read as spaces and as hyphens, and to SHORT_CODE, since a name has no spaces: "cut1" or
-"c2" is a stage's code, where a line would say "cut 1".
+tracked file is read but binary ones (BINARY's suffixes), this one, which holds the patterns
+themselves, and those EXCLUDED names, each with its reason. A file's name is held to the same
+patterns, with its underscores read as spaces and as hyphens, and to SHORT_CODE, since a name has
+no spaces: "cut1" or "c2" is a stage's code, where a line would say "cut 1".
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -22,6 +22,7 @@ import ast
 import itertools
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -90,6 +91,8 @@ EXCLUDED = {
     "tests/fixtures/olmo3-instruct/tokenizer.json": "a tokenizer's vocabulary, which holds words the patterns refuse",
 }
 THIS = "tests/test_comments.py"
+# Binary files, which have no lines to read: images, fonts, steering vectors and a PDF.
+BINARY = {".png", ".woff2", ".ttf", ".gguf", ".pdf"}
 
 
 def left_out_by(entry: str, path: str) -> bool:
@@ -106,12 +109,21 @@ def tracked_files() -> list[str]:
 
 
 def text_lines(path: str) -> list[str]:
-    """A file's lines, or none for a binary file: one that isn't UTF-8 or holds a NUL byte."""
-    try:
-        text = (REPO / path).read_bytes().decode("utf-8")
-    except UnicodeDecodeError:
+    """A file's lines, or none for a binary file, known by its suffix. Any other file that isn't
+    UTF-8 or holds a NUL byte fails, rather than go unread. The path is in the checkout, or
+    absolute."""
+    if Path(path).suffix in BINARY:
         return []
-    return [] if "\0" in text else text.splitlines()
+    data = (REPO / path).read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise AssertionError(
+            f"{path} isn't UTF-8 ({error}). Save it as UTF-8, or add its suffix to BINARY if "
+            "it's a binary format"
+        ) from None
+    assert "\0" not in text, f"{path} holds a NUL byte. Take it out, or add its suffix to BINARY"
+    return text.splitlines()
 
 
 def read(part: str) -> list[str]:
@@ -227,6 +239,27 @@ def test_every_excluded_name_is_still_tracked():
     files = tracked_files()
     gone = [entry for entry in EXCLUDED if not any(left_out_by(entry, p) for p in files)]
     assert not gone, "EXCLUDED names files that went; take them out: " + ", ".join(gone)
+
+
+def test_a_text_file_that_isnt_utf8_fails(tmp_path):
+    latin1 = tmp_path / "notes.txt"
+    latin1.write_bytes("café".encode("latin-1"))
+    with pytest.raises(AssertionError, match="isn't UTF-8"):
+        text_lines(str(latin1))
+
+
+def test_a_text_file_with_a_nul_byte_fails(tmp_path):
+    nul = tmp_path / "notes.txt"
+    nul.write_bytes(b"one\0two\n")
+    with pytest.raises(AssertionError, match="NUL"):
+        text_lines(str(nul))
+
+
+def test_a_binary_file_is_skipped_by_its_suffix(tmp_path):
+    image = tmp_path / "shot.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\n\0\xff")
+    assert text_lines(str(image)) == []
+    assert text_lines("README.md")[0] == "# Clarity"
 
 
 def test_every_kept_line_is_still_there():
