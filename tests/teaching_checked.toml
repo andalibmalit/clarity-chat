@@ -1,0 +1,28 @@
+# Each setting's help text (SETTING_HELP in src/clarity_chat/profiles.py), as it was checked
+# against its sources. tests/test_teaching_checked.py fails when a help text has no row with its
+# hash, so a reworded sentence is checked again before it ships.
+#
+# One table per setting:
+#   sha256   the first 16 hex characters of the sha256 of the help text's UTF-8 bytes
+#   sources  what the text was checked against: a public URL (a library's docs, a paper, a
+#            model card, or llama.cpp's code at the pinned commit), or a file in this repo and
+#            its line or lines ("src/clarity_chat/session.py:1664" or "…:271-286")
+#   checked  the date of the check
+
+[seed]
+sha256 = "d36441901d631164"
+sources = [
+    "src/clarity_chat/session.py:1664",
+    "src/clarity_chat/backends/transformers_hf.py:157",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L271-L286",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
+]
+checked = 2026-12-09
+
+[search_method]
+sha256 = "4f5c7cefd620517c"
+sources = [
+    "src/clarity_chat/documents/search.py:145-146",
+    "src/clarity_chat/documents/search.py:231",
+]
+checked = 2026-12-10

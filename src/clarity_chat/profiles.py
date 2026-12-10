@@ -518,7 +518,8 @@ FLOAT32_TINY, FLOAT32_MAX = 1.1754943508222875e-38, 3.4028234663852886e38
 
 # What each setting does, in one line: the one place for this text (AGENTS.md). The web
 # interface shows it under each row, and docs/reference.md's Settings table repeats it
-# (tests/test_docs.py checks they match). Checked against sources before it ships.
+# (tests/test_docs.py checks they match). Checked against sources before it ships:
+# tests/teaching_checked.toml records each text's sources and the date of its check.
 # The logprobs, steering_scale and samplers rows use the reference's earlier wording.
 SETTING_HELP = {
     "temperature": "Lower is steadier, higher more varied. 0 always picks the likeliest token.",
