@@ -247,7 +247,8 @@ def test_each_band_of_shading_and_the_chosen_alternative(chat):
             "llama.cpp",
             None,
             "not on llama.cpp, for now",
-            "Probabilities need a profile that runs on Transformers.",
+            "Probabilities need a profile that runs on Transformers, such as qwen3-8b or "
+            "gemma-4-e4b-official.",
         ),
         (
             "transformers",
@@ -276,6 +277,19 @@ def test_without_probabilities_the_section_says_why(
     assert f'Probabilities <span class="n">{heading}</span>' in fragment and sentence in fragment
     if heading == "not recorded":
         assert 'data-set="logprobs 5">Record them from the next reply<' in fragment
+    if backend_name == "llama.cpp":
+        assert ">The guide</a> shows how to use one.</p>" in fragment
+        assert "None ships" not in fragment
+
+
+@pytest.mark.parametrize("name", ["qwen3-8b", "gemma-4-e4b-official"])
+def test_the_profiles_details_names_for_probabilities_run_on_transformers(name):
+    """Details names these shipped profiles as ones that give probabilities."""
+    import tomllib
+    from pathlib import Path
+
+    shipped = Path(__file__).resolve().parents[1] / "profiles" / f"{name}.toml"
+    assert tomllib.loads(shipped.read_text("utf-8"))["backend"] == "transformers"
 
 
 # --- Details: spans, replays, what changed since the call, probabilities, escaping
