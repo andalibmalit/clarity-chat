@@ -173,6 +173,8 @@ def test_a_steerable_profile_unsteered_says_so_and_each_stop_names_its_next_step
     assert full["context_full"] is True and full["plain"] == []
     stopped = web.facts_line({"flags": ["check_failed:server_running"]}, steerable=False)
     assert stopped["restart"] is True
+    changed = web.facts_line({"flags": ["check_failed:model_file"]}, steerable=False)
+    assert changed["restart"] is True  # the check stopped the model
     cached = web.facts_line({"flags": ["check_failed:no_cache_reuse"]}, steerable=False)
     assert cached["restart"] is False  # only a stopped server needs starting again
 

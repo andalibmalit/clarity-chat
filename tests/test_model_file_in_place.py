@@ -224,6 +224,33 @@ def test_a_start_again_after_a_write_in_place_is_refused_until_a_fetch(chat, roo
     assert "clarity fetch tiny" in str(again)
 
 
+@pytest.mark.parametrize("call", ["a message", "a replay in the chat"])
+def test_a_write_in_place_during_a_reply_flags_its_call_and_stops_the_model(
+    chat, root, call, monkeypatch
+):
+    """Written once the request is on its way, after the check before the call: the reply
+    may come from either version of the file. It's complete, so its call is logged, with
+    the check failed, and the model stops as before a call."""
+    from clarity_chat.backends import llama_cpp
+
+    stream = llama_cpp.httpx.stream
+
+    def written_as_it_sends(*args, **kwargs):
+        written_in_place(root)
+        return stream(*args, **kwargs)
+
+    monkeypatch.setattr(llama_cpp.httpx, "stream", written_as_it_sends)
+    out = CALLS[call](chat, quiet)
+    record = out["call"] if call == "a message" else out["replay"]
+    assert "check_failed:model_file" in record["flags"]
+    assert record["checks"]["model_file"] == {"ok": False, "changed": "modified time"}
+    assert chat.session.backend.stopped
+
+
+def test_a_reply_on_an_unchanged_file_passes_the_check(chat):
+    assert say(chat, "Hello again")["checks"]["model_file"] == {"ok": True}
+
+
 # --- a restart in the chat ------------------------------------------------------------------
 
 
