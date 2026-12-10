@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.test_browser import chat_on, clarity, go_to  # noqa: F401
+from tests.test_browser import chat_on, clarity, go_to, until  # noqa: F401
+from tests.test_browser_picker import held_in_a_chat
 
 pytestmark = pytest.mark.browser
 
@@ -75,3 +76,19 @@ def test_a_picker_whose_read_fails_says_so_and_shows_the_list_read_last(clarity,
         == "The profiles couldn't be read again, so this is the list read last: A made-up refusal."
     )
     assert page.locator("#picker-menu [data-model=tiny]").count()
+
+
+def test_a_slow_picker_read_that_fails_leaves_its_list_undimmed_and_usable(clarity, page):  # noqa: F811
+    """A read that passes 300 ms shows the picker busy and dimmed. When it then fails, the
+    list read last is the one to use: no longer busy, not dimmed, and a row takes a click."""
+    held = held_in_a_chat(clarity, page)
+    page.click("#picker-button")
+    until(page, lambda: len(held) == 1 and page.is_visible("#picker-menu"))
+    assert page.locator(".pk-screen[aria-busy]").count()  # the slow case, not a quick failure
+    held[0].fulfill(status=500, body="A made-up refusal.")
+    page.wait_for_selector("#picker-menu .pk-reading:has-text('read last')")
+    assert page.locator(".pk-screen[aria-busy]").count() == 0
+    opacity = page.eval_on_selector("#pk-models", "(el) => getComputedStyle(el).opacity")
+    assert opacity == "1", "the list read last is dimmed as if it were still being read"
+    page.click("#picker-menu [data-model=tiny]", timeout=5_000)
+    page.wait_for_selector("#picker-menu [data-profile=text]", state="visible")
