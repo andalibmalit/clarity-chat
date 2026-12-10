@@ -213,6 +213,13 @@ def joined(items: Iterable[object], last: str = "and") -> str:
     return f"{', '.join(names[:-1])} {last} {names[-1]}" if len(names) > 1 else "".join(names)
 
 
+def unknown_keys(keys: Iterable[str]) -> str:
+    """The keys a file shouldn't have, in sorted order: "unknown key colour" or "unknown
+    keys colour and shade"."""
+    names = sorted(keys)
+    return f"unknown {'key' if len(names) == 1 else 'keys'} {joined(names)}"
+
+
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t"}
 
@@ -896,8 +903,7 @@ def _steering(table: object, root: Path, where: str) -> SteeringTable:
     unknown = sorted(set(table) - {"file", "sha256", "layers"})
     if unknown:
         raise ConfigError(
-            f"{where}: unknown keys {joined(unknown)} in [steering]. "
-            "Allowed: file, sha256 and layers."
+            f"{where}: {unknown_keys(unknown)} in [steering]. Allowed: file, sha256 and layers."
         )
     file, sha256 = table.get("file"), table.get("sha256")
     if not isinstance(file, str):
@@ -977,7 +983,8 @@ def _documents(table: object, mode: str, where: str) -> DocumentsTable:
     unknown = sorted(set(table) - DOCUMENTS_KEYS)
     if unknown:
         raise ConfigError(
-            f"{where}: [documents] has unknown keys {joined(unknown)}. "
+            f"{where}: [documents] has {'an ' if len(unknown) == 1 else ''}"
+            f"{unknown_keys(unknown)}. "
             f"Allowed: {joined(sorted(DOCUMENTS_KEYS))}."
         )
     for key in {"framing", "excerpt_marker", "placement"} & set(table):
@@ -1058,7 +1065,7 @@ def load_profile(
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise ConfigError(
-            f"{where}: unknown keys {joined(unknown)} for a {mode}-mode profile. "
+            f"{where}: {unknown_keys(unknown)} for a {mode}-mode profile. "
             f"Allowed: {joined(sorted(allowed))}."
         )
     for key in ("backend", "model"):

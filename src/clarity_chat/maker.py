@@ -38,6 +38,7 @@ from clarity_chat.profiles import (
     joined,
     load_profile,
     shown,
+    unknown_keys,
 )
 from clarity_chat.render import library_versions, render_chat, tokenize
 from clarity_chat.session import Prepared, Session, model_config
@@ -279,9 +280,8 @@ def parse_pairs(data: bytes | str, path: Path) -> Pairs:
 
     def unknown(table: dict, allowed: tuple[str, ...], where: str) -> None:
         if extra := sorted(set(table) - set(allowed)):
-            keys = "key" if len(extra) == 1 else "keys"
             raise ConfigError(
-                f"{name}: unknown {keys} {joined(extra)} {where}. Allowed there: {joined(allowed)}."
+                f"{name}: {unknown_keys(extra)} {where}. Allowed there: {joined(allowed)}."
             )
 
     def needed(key: str, where: str = "") -> NoReturn:
