@@ -49,9 +49,9 @@ LEGEND = (  # teaching text: docs/reference.md quotes it
     "average cosine similarity between each pair's difference and this vector, from -1 to 1."
 )
 # The prompt that asks a model for a pairs file: docs/pairs-prompt.md quotes it,
-# and one click sends it filled. The author and openings lines are worded against what the
-# first drafts did: one author ran on past its quote, and most drafts wrote 3 openings in all,
-# not 4.
+# and one click sends it filled. The author and openings lines guard against two faults seen
+# in the first drafts: one author line ran on past its quote, and most drafts wrote 3 openings
+# in all, not 4.
 PROMPT = """Write a pairs file for making a steering vector. The behaviour to steer toward:
 
 {DESCRIPTION}

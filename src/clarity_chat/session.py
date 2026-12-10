@@ -1041,20 +1041,20 @@ class Session:
             raise error from e
 
     def _restore(self, previous: Backend, error: Exception, tried: tuple) -> None:
-        """After a failed start, restart the current conversation's model, so a bad /new or
-        /profile leaves that conversation usable. If the restart fails too, no conversation
+        """After a failed start, start the current conversation's model again, so a bad /new
+        or /profile leaves that conversation usable. If that start fails too, no conversation
         runs.
 
-        Nothing restarts when the same start would fail the same way:
+        It doesn't restart when the restart would fail the same way:
         - The start that failed was the conversation's own (`tried`: model, weights, context
-          size and steering, on the same backend), as with "Start the model again", a Replay,
-          or /new on the same profile after a crash make. The conversation stays, to be
+          size and steering, on the same backend). "Start the model again", a Replay, or /new
+          on the same profile after a crash make such a start. The conversation stays, to be
           tried again. On llama.cpp its server has stopped.
         - The chat's own weights file is gone, on the same backend. The file is checked
           before the old server stops, so that server runs on, unchanged.
 
-        A new strength that fails is another start on llama.cpp, so the old one runs again.
-        On Transformers the strength isn't part of the start."""
+        On llama.cpp a new strength that fails was a start of its own, so the old strength's
+        server starts again. On Transformers the strength isn't part of the start."""
         conversation = self.conversation
         if conversation is None or self.model is None or self.weights is None:
             return

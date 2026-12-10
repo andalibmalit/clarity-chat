@@ -580,8 +580,9 @@ def memory_problem(
             )
         limit = f"more than {metal_limit(m)}"
         if other is None or (embedder and m["total_mib"] > m["limit_mib"]):
-            # the embedder alone, with or without a chat server beside it: its 8,192 is
-            # fixed, and nothing the chat server could give up would make room
+            # The embedder alone needs too much, with or without a chat server beside it. Its
+            # context is fixed at 8,192 tokens, so nothing the chat server gave up would make
+            # room.
             return (
                 f"Meaning search's embedder needs {m['total_mib']:,.0f} MiB of GPU memory, "
                 f"{limit} {WAY_BY_WORDS[0].upper()}{WAY_BY_WORDS[1:]}"

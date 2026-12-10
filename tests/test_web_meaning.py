@@ -1,9 +1,10 @@
-"""The page's meaning search, in the views it already has. Each part's reason in "From
-documents"; Details' one line for the method, model and minimum, and what the minimum did when
-nothing matched; the chooser's heading; "Search it"'s slot for how parts are chosen, and its
-warning when bge-m3 isn't fetched; where the page shows refusals; and a words chat drawn
-exactly as v0.3.2 drew it. FakeEmbedder stands in for bge-m3 (its live gate is
-tests/test_embed.py). Made-up text only."""
+"""The page shows meaning search in the views it already has. These tests cover each part's
+reason in "From documents"; Details' one line for the method, model and minimum, and what the
+minimum did when nothing matched; the chooser's heading; "Search it"'s slot for how parts are
+chosen, and its warning when bge-m3 isn't fetched; Send's refusals; and a words chat, drawn
+exactly as the page drew it before it showed meaning search (the v0.3.2 golden log).
+FakeEmbedder stands in for bge-m3 (its live gate is tests/test_embed.py). Made-up text
+only."""
 
 from __future__ import annotations
 

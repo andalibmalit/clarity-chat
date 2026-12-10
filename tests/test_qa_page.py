@@ -1,7 +1,8 @@
-"""The sentence shown before the Search it click names no folder from the default name, since
-the box can hold any name. Two browser checks of this feature are in test_browser_search.py: a
-new chat with these documents shows no "Not kept" notice, and the notice for a replaced
-document is a status, with no "!". Made-up documents, scratch roots."""
+"""Search it's sentence about the copy Clarity keeps. Shown before the click, it names no
+folder from the default name, since the box can hold any name. Two browser checks of this
+feature are in test_browser_search.py: a new chat with these documents shows no "Not kept"
+notice, and the notice for a replaced document is a status, with no "!". Made-up documents,
+scratch roots."""
 
 from __future__ import annotations
 

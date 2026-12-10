@@ -1405,8 +1405,9 @@ def test_every_converter_requirement_is_pinned_with_its_hashes():
 
 
 def test_the_converter_requirements_are_the_versions_bge_m3_s_conversion_recorded():
-    """The file pins what the converter ran with (the shipped models.lock's bge-m3 entry,
-    converter.packages), so a conversion gets the same packages as before and no GGUF changes.
+    """The converter's requirements file pins the packages bge-m3's conversion recorded (the
+    shipped models.lock's bge-m3 entry, converter.packages), so a conversion gets the same
+    packages as before and no GGUF changes.
     Linux adds PyPI torch's NVIDIA libraries and triton, Windows colorama; macOS gets exactly
     the record. SmolLM2's record isn't compared: it was fetched before the converter ran
     isolated, so it lists Clarity's own packages (pytest, ruff, transformers 5.22.2), not what

@@ -328,8 +328,8 @@ def test_only_a_log_with_no_size_warns_on_resume(fake, fetched_root, tiny_tokeni
 
 
 def test_set_call_reset_resume_comes_back_at_the_base(fake, fetched_root, tiny_tokenizer):
-    """The case the previous rule got wrong: the last call ran at 16,384, but the chat went
-    back to 8,192 after it."""
+    """The last call ran at 16,384, and the chat went back to 8,192 after it: the resume
+    starts at 8,192, not at the last call's size."""
     session, _ = fake
     assert raised(lambda: session.set_setting("ctx_size", "16384")) is None
     assert session.say("Hi").record["n_ctx"] == 16384

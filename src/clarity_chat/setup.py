@@ -62,7 +62,8 @@ from clarity_chat.profiles import (
 GIB = 1024**3
 SPARE = 5 * 10**9  # free disk left after everything setup keeps
 LLAMA_URL = "https://github.com/ggml-org/llama.cpp"
-# What each missing piece downloads and keeps, in bytes. The source: a shallow fetch at the
+# What each missing piece downloads and keeps, in bytes, for the disk space setup counts
+# before it asks to go on. The source: a shallow fetch at the
 # pin (its .git) and the checkout; the build: llama-server's build folder. Measured on a
 # checkout at the pin (2026-11-22: .git 41 MB, the tree 193 MB, a build 148 MB), rounded up.
 # A model keeps what it downloads (the Hugging Face cache) and, for the convert route, its

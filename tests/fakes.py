@@ -97,8 +97,8 @@ class FakeBackend:
         self.result_flags: list[str] = []  # e.g. "check_failed:echo", added to every reply
         self.not_applied: list[dict[str, Any]] = []  # reported with every reply
         self.logprobs: dict[str, Any] | None = None  # returned with every reply
-        # True: the fake as it was before v0.2.3, which ignored max_tokens and left the end token
-        # out of the output IDs. The golden logs were written that way.
+        # True: the fake as the golden logs from before v0.2.3 recorded it. It ignores max_tokens
+        # and leaves the end token out of the output IDs.
         self.before_v0_2_3 = False
         self.stopped = False  # the server has exited: calls fail until the next start
         # On a tokenizer with a thinking format, each ID comes with its text as llama-server

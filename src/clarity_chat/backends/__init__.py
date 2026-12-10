@@ -39,7 +39,7 @@ def start_args(steering: Steering | None, on_start: Callable[[], None] | None = 
 # What each check after a call checks, and what its failure means: the one place for this
 # text. The web interface's Details panel shows it, and docs/reference.md's table of checks
 # repeats it (tests/test_docs.py checks they match). A changed sentence is checked against the
-# code again before it ships. server_props is in logs before v0.2.1 only.
+# code again before it ships.
 CHECK_HELP: dict[str, tuple[str, str]] = {
     "prompt_echo": (
         "The server’s decoding of the token IDs equals the prompt text.",
@@ -88,6 +88,7 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
         ),
         "A token on the recorded ban list is in the reply: llama-server didn’t apply that list.",
     ),
+    # No call writes this check now: only logs from before v0.2.1 hold it.
     "server_props": (
         (
             "Logs before v0.2.1 only: after the call, /props showed the server still running, "
