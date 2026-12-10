@@ -370,3 +370,51 @@ def test_the_hook_reads_the_staged_files(tmp_path, monkeypatch, capsys):
     (tmp_path / "CHANGELOG.md").write_text("- a line\n", encoding="utf-8")
     git(tmp_path, "add", "CHANGELOG.md")
     assert cm.main([str(path)]) == 0
+
+
+# The CI job: it checks each commit a push or a pull request adds, with the whole history fetched.
+
+
+def ci_job() -> str:
+    workflow = (REPO / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+    assert "\n  commit-messages:\n" in workflow
+    return workflow.split("\n  commit-messages:\n", 1)[1].split("\n\n  ", 1)[0]
+
+
+def test_the_ci_job_fetches_the_history_and_skips_tags():
+    job = ci_job()
+    assert "fetch-depth: 0" in job
+    assert "if: ${{ !startsWith(github.ref, 'refs/tags/') }}" in job
+    # A pull request's own range, or a push's; the values go in by env, not into the script.
+    assert (
+        "BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha "
+        "|| github.event.before }}"
+    ) in job
+    assert "HEAD: ${{ github.event.pull_request.head.sha || github.sha }}" in job
+    assert "DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}" in job
+
+
+@pytest.mark.parametrize("base", ["old", "zeros"])
+def test_the_ci_jobs_command_refuses_the_bad_commit(history, base):
+    """The job's own run line, in a made-up repository: from a push's base, and from a first
+    push's base of zeros, which falls back to what the default branch lacks."""
+    repo = Path(history["repo"])
+    for name in (cm.CHECKER, "scripts/commit_areas.txt"):
+        (repo / name).write_text((REPO / name).read_text(encoding="utf-8"), encoding="utf-8")
+    git(repo, "update-ref", "refs/remotes/origin/main", history["old"])
+    [line] = [row for row in ci_job().splitlines() if row.strip().startswith("run: python3")]
+    env = {
+        **ENV,
+        "BASE": history["old"] if base == "old" else "0" * 40,
+        "HEAD": history["merged"],
+        "DEFAULT_BRANCH": "main",
+    }
+    run = subprocess.run(
+        ["sh", "-c", line.strip().removeprefix("run: ")],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert history["bad"][:12] in run.stdout and history["good"][:12] not in run.stdout
