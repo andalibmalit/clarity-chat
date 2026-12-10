@@ -440,6 +440,28 @@ def test_a_steps_file_at_a_link_or_with_a_second_name_is_refused(tmp_path, plant
         qa.parse_steps(path)
 
 
+def linked_steps(tmp_path: Path) -> Path:
+    """A steps file whose folder, qa/briefs, is a link to a folder outside qa/."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "steps.txt").write_text("reload\n", encoding="utf-8")
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "briefs").symlink_to(outside, target_is_directory=True)
+    return tmp_path / "qa" / "briefs" / "steps.txt"
+
+
+def test_the_steps_are_not_read_through_a_link_at_their_folder(tmp_path):
+    with pytest.raises(qa.Refused):
+        qa.parse_steps(linked_steps(tmp_path), tmp_path)
+
+
+def test_a_dry_run_does_not_read_the_steps_through_a_link_at_their_folder(tmp_path, capsys):
+    code = qa.dry_run(linked_steps(tmp_path), tmp_path)
+    out = capsys.readouterr().out
+    assert "allowed" not in out
+    assert code == 2
+
+
 def test_a_run_reads_the_steps_at_their_own_name_not_a_link_s_target(tmp_path, monkeypatch):
     qa_dir = tmp_path / "qa"
     (qa_dir / "briefs").mkdir(parents=True)
