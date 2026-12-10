@@ -1,16 +1,17 @@
 """Comments and docstrings explain the code as it is; they don't cite plans, reviews or notes.
 
-Each test reads one folder's tracked text files, or one file at the root, and fails on a line that
-looks like a citation of the maintainer's planning records: a numbered entry ("decision 17", "State
-10a"), an item code in brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review stage ("the
-fix review") or run ("QA 3"), "the owner", or a path into the private notes folder. KEPT lists the
-lines that match a pattern but cite nothing: real paths, the contributing guide's account of how
-releases are reviewed, PDF encryption versions, Clarity's own numbered terms (a search's word rule
-1, the embed tier's T1 to T8, which tests/test_embed.py defines), and strings that a test or a user
-matches, which change only with that test. This file holds the patterns themselves, so it isn't
-read. A file's name is held to the same patterns, with its underscores read as spaces and as
-hyphens, and to SHORT_CODE, since a name has no spaces: "cut1" or "c2" is a stage's code, where a
-line would say "cut 1".
+Each test reads the tracked text files under one top-level folder, or one file at the root, and
+fails on a line that looks like a citation of the maintainer's planning records: a numbered entry
+("decision 17", "State 10a"), an item code in brackets ("(K1)") or in a sentence ("P2 sends",
+"T3:"), a review stage ("the fix review") or run ("QA 3"), "the owner", or a path into the private
+notes folder. KEPT lists the lines that match a pattern but cite nothing: real paths, the
+contributing guide's account of how releases are reviewed, PDF encryption versions, Clarity's own
+numbered terms (a search's word rule 1, the embed tier's T1 to T8, which tests/test_embed.py
+defines), and strings that a test or a user matches, which change only with that test. Every
+tracked file is read but binary ones, this one, which holds the patterns themselves, and those
+EXCLUDED names, each with its reason. A file's name is held to the same patterns, with its
+underscores read as spaces and as hyphens, and to SHORT_CODE, since a name has no spaces: "cut1" or
+"c2" is a stage's code, where a line would say "cut 1".
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -80,35 +81,46 @@ KEPT_NAMES = {
         "test_t8_ids_and_the_string_give_the_same_vector_where_they_agree",
     },
 }
-SUFFIXES = {".py", ".js", ".css", ".html", ".jinja", ".sh", ".md", ".yml", ".toml"}
-# The root's text files are read too. AGENTS.md and CLAUDE.md are left out: they tell an agent
-# where the maintainer's private notes are. The lock files are generated.
-FOLDERS = [
-    "src",
-    "tests",
-    "scripts",
-    "tools",
-    "docs",
-    "profiles",
-    ".github/workflows",
-    "install.sh",
-    "pyproject.toml",
-    "server.toml",
-    "models.toml",
-    "defaults.toml",
-    "shortlist.toml",
-    "README.md",
-    "CONTRIBUTING.md",
-    "CHANGELOG.md",
-    "ROADMAP.md",
-    "SECURITY.md",
-    "CONTRIBUTORS.md",
-    "CODE_OF_CONDUCT.md",
-    "CITATION.cff",
-    "NOTICE",
-    ".gitignore",
-]
+# Tracked files left unread, each with its reason. A file or a folder ("name/").
+EXCLUDED = {
+    "AGENTS.md": "it tells an agent where the maintainer's private notes are",
+    ".claude/": "its agents' instructions and deny rules name the private notes on purpose",
+    "uv.lock": "generated: its package names aren't Clarity's words",
+    "models.lock": "generated: its model names aren't Clarity's words",
+    "tests/fixtures/olmo3-instruct/tokenizer.json": "a tokenizer's vocabulary, which holds words the patterns refuse",
+}
 THIS = "tests/test_comments.py"
+
+
+def left_out_by(entry: str, path: str) -> bool:
+    return path == entry or (entry.endswith("/") and path.startswith(entry))
+
+
+def excluded(path: str) -> bool:
+    return any(left_out_by(entry, path) for entry in EXCLUDED)
+
+
+def tracked_files() -> list[str]:
+    out = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True)
+    return out.stdout.splitlines()
+
+
+def text_lines(path: str) -> list[str]:
+    """A file's lines, or none for a binary file: one that isn't UTF-8 or holds a NUL byte."""
+    try:
+        text = (REPO / path).read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    return [] if "\0" in text else text.splitlines()
+
+
+def read(part: str) -> list[str]:
+    """The tracked files read under a top-level folder, or a file at the root."""
+    return [p for p in tracked_files() if p.split("/")[0] == part and p != THIS and not excluded(p)]
+
+
+# Each top-level folder, and each file at the root, as one test.
+PARTS = sorted({p.split("/")[0] for p in tracked_files() if not excluded(p)})
 
 KEPT = {
     ".gitignore": {
@@ -192,33 +204,29 @@ KEPT = {
 }
 
 
-def tracked(folder: str) -> list[str]:
-    """A folder's tracked text files; a file named on its own is read whatever its suffix."""
-    out = subprocess.run(
-        ["git", "ls-files", folder], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout
-    return [
-        p for p in out.splitlines() if p != THIS and (p == folder or p[p.rfind(".") :] in SUFFIXES)
-    ]
-
-
 def readable(line: str) -> str:
     """The line with a string's escaped newline or tab read as a space, so "\\nDecision 14:"
     starts a word."""
     return line.replace("\\n", " ").replace("\\t", " ")
 
 
-@pytest.mark.parametrize("folder", FOLDERS)
-def test_no_line_cites_a_plan_or_a_review(folder):
+@pytest.mark.parametrize("part", PARTS)
+def test_no_line_cites_a_plan_or_a_review(part):
     found = []
-    for path in tracked(folder):
-        for number, line in enumerate((REPO / path).read_text(encoding="utf-8").splitlines(), 1):
+    for path in read(part):
+        for number, line in enumerate(text_lines(path), 1):
             if LABEL.search(readable(line)) and line.strip() not in KEPT.get(path, ()):
                 found.append(f"{path}:{number}: {line.strip()[:120]}")
     assert not found, (
         "These lines cite a plan, a review or private notes. Say what the code does and why, "
         "in words a reader without the notes can follow:\n" + "\n".join(found)
     )
+
+
+def test_every_excluded_name_is_still_tracked():
+    files = tracked_files()
+    gone = [entry for entry in EXCLUDED if not any(left_out_by(entry, p) for p in files)]
+    assert not gone, "EXCLUDED names files that went; take them out: " + ", ".join(gone)
 
 
 def test_every_kept_line_is_still_there():
@@ -244,8 +252,7 @@ def named_for_a_stage(path: str) -> bool:
 
 
 def test_no_file_is_named_for_a_plan_or_a_review():
-    out = subprocess.run(["git", "ls-files", *FOLDERS], cwd=REPO, capture_output=True, text=True)
-    found = [path for path in out.stdout.splitlines() if named_for_a_stage(path)]
+    found = [path for path in tracked_files() if named_for_a_stage(path)]
     assert not found, (
         "These files are named for a plan or a review stage. Name each for what it holds:\n"
         + "\n".join(found)
@@ -281,8 +288,8 @@ def defined_names(source: str) -> list[tuple[int, str]]:
 def test_no_test_function_or_constant_is_named_for_a_code():
     found = [
         f"{path}:{line}: {name}"
-        for folder in FOLDERS
-        for path in tracked(folder)
+        for part in PARTS
+        for path in read(part)
         if path.endswith(".py")
         for line, name in defined_names((REPO / path).read_text(encoding="utf-8"))
         if named_for_a_code(name) and name not in KEPT_NAMES.get(path, ())

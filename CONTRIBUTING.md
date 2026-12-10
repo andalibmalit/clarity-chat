@@ -123,7 +123,7 @@ Update the docs in the same commit as the change. Each kind of text goes in thes
 
 `tests/test_docs.py` fails if a profile key, setting, CLI command or chat command is missing from the reference, or a relative link is broken. In the README, `CONTRIBUTING.md` and `docs/`, it also fails on a prose block over 150 words or a table cell over 60 words, outside its short list of kept exceptions. It fails, too, on two headings in one file that share an anchor.
 
-Comments and docstrings explain the code as it is. They don't cite plans, reviews or private notes. `tests/test_comments.py` fails on a line that does.
+Comments and docstrings explain the code as it is. They don't cite plans, reviews or private notes. `tests/test_comments.py` fails on a line that does, in any tracked text file but the few its `EXCLUDED` names, each with its reason.
 
 Each setting's help text is checked against its sources before it ships. `tests/teaching_checked.toml` has a row for each text: the text as it was checked, its sources and the date of the check. `tests/test_teaching_checked.py` fails when a help text doesn't match its row. A source in this repo is a file's lines with a short quote from them, and the test also fails when the lines no longer hold the quote. When it fails, check the sentence against its sources, then update the row's `text`, `sources` and `checked` date.
 
