@@ -18,7 +18,7 @@ import pytest
 from clarity_chat.commands import settings_view
 from clarity_chat.logs import SCHEMA_VERSION, read_records
 from clarity_chat.session import Session, annotate_log
-from tests.conftest import MODELS
+from tests.conftest import MODELS, STEERABLE
 from tests.fakes import FakeBackend
 
 GOLDEN = Path(__file__).parent / "fixtures" / "golden"
@@ -46,11 +46,10 @@ def steerable(fetched_root) -> Path:
     # v0.4.7's log is steered on llama.cpp, which checks the vector against the GGUF: a
     # made-up llama file of SmolLM2's shape, as the log's model was. Before `mine` copies
     # tiny's lock entry.
-    model_like(fetched_root, width=576, blocks=30)
+    model_like(fetched_root, width=STEERABLE["hidden_size"], blocks=STEERABLE["num_hidden_layers"])
     weights = fetched_root / "models" / "tiny-hf"
     weights.mkdir(parents=True)
-    config = {"model_type": "llama", "hidden_size": 576, "num_hidden_layers": 30}
-    (weights / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    (weights / "config.json").write_text(json.dumps(STEERABLE), encoding="utf-8")
     entry = read_lock(fetched_root)["models"]["tiny"]
     write_lock_entry(fetched_root, "tiny", {**entry, "source_dir": "models/tiny-hf"})
     # v0.4.0's log is on your own entry, `mine`: tiny's pins, in local/models.toml.

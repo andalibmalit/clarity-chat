@@ -194,11 +194,14 @@ def harmony_tokenizer(tmp_path_factory) -> Tokenizer:
 HARMONY_DATED = '{{ strftime_now("%d %b %Y") }}\n' + TOY_TEMPLATE
 
 
+def build_harmony_dated(folder: Path) -> Tokenizer:
+    """harmony_tokenizer with HARMONY_DATED, as v0.5.0's golden log was written."""
+    return build_tokenizer(folder, True, True, HARMONY_DATED, HARMONY_MARKERS, "<|return|>")
+
+
 @pytest.fixture(scope="session")
 def harmony_dated_tokenizer(tmp_path_factory) -> Tokenizer:
-    """harmony_tokenizer with HARMONY_DATED, as v0.5.0's golden log was written."""
-    folder = tmp_path_factory.mktemp("tok-harmony-dated")
-    return build_tokenizer(folder, True, True, HARMONY_DATED, HARMONY_MARKERS, "<|return|>")
+    return build_harmony_dated(tmp_path_factory.mktemp("tok-harmony-dated"))
 
 
 @pytest.fixture(scope="session")
@@ -210,12 +213,15 @@ def gemma_tokenizer(tmp_path_factory) -> Tokenizer:
     return build_tokenizer(folder, True, True, TOY_TEMPLATE, GEMMA_MARKERS, "<turn|>", words)
 
 
-@pytest.fixture(scope="session")
-def think_tokenizer(tmp_path_factory) -> Tokenizer:
+def build_think(folder: Path) -> Tokenizer:
     """chat_tokenizer with `<think>` and `</think>` each one ordinary token, not special, as
     Qwen3's tokenizer has them, and "\n\n" one token, as Qwen3 writes after `</think>`."""
-    folder = tmp_path_factory.mktemp("tok-think")
     return build_tokenizer(folder, True, True, TOY_TEMPLATE, words=("<think>", "</think>", "\n\n"))
+
+
+@pytest.fixture(scope="session")
+def think_tokenizer(tmp_path_factory) -> Tokenizer:
+    return build_think(tmp_path_factory.mktemp("tok-think"))
 
 
 # The toy template with the prompt ending inside an open `<think>`, as OLMo 3 Think's does,
@@ -226,11 +232,19 @@ THINK_OPENS = TOY_TEMPLATE.replace("<assistant>{% endif %}", "<assistant><think>
 OPEN_WORDS = ("</", "think", ">\n\n", ".\n", "{\n", ".</", ">{")
 
 
+def build_open_think(folder: Path) -> Tokenizer:
+    """chat_tokenizer on THINK_OPENS, with OPEN_WORDS as ordinary tokens."""
+    return build_tokenizer(folder, True, True, THINK_OPENS, words=OPEN_WORDS)
+
+
 @pytest.fixture(scope="session")
 def open_think_tokenizer(tmp_path_factory) -> Tokenizer:
-    """chat_tokenizer on THINK_OPENS, with OPEN_WORDS as ordinary tokens."""
-    folder = tmp_path_factory.mktemp("tok-open-think")
-    return build_tokenizer(folder, True, True, THINK_OPENS, words=OPEN_WORDS)
+    return build_open_think(tmp_path_factory.mktemp("tok-open-think"))
+
+
+# The Transformers config of the golden logs' steered model: SmolLM2's width and blocks, the
+# shape the steering fixture's vector was made at.
+STEERABLE = {"model_type": "llama", "hidden_size": 576, "num_hidden_layers": 30}
 
 
 @pytest.fixture(scope="session")

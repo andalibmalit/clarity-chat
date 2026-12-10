@@ -30,11 +30,9 @@ from clarity_chat import session as session_module
 from clarity_chat.commands import Commands
 from tests.conftest import (
     CHAT_PROFILE,
-    HARMONY_DATED,
-    HARMONY_MARKERS,
     MODELS,
     REPO,
-    build_tokenizer,
+    build_harmony_dated,
     fake_fetch,
 )
 from tests.fakes import FakeBackend
@@ -83,11 +81,9 @@ def main(out: Path) -> None:
         (root / "profiles").mkdir()
         (root / "profiles" / "think.toml").write_text(PROFILE, encoding="utf-8", newline="\n")
         fake_fetch(root)
-        # tests/conftest.py's harmony_dated_tokenizer, which the golden tests read it with.
+        # The tokenizer the golden tests read it with.
         folder = Path(tmp) / "tok"
-        tokenizer = build_tokenizer(
-            folder, True, True, HARMONY_DATED, HARMONY_MARKERS, "<|return|>"
-        )
+        tokenizer = build_harmony_dated(folder)
         # The second reply is the replay's.
         backend = FakeBackend([REASONED, REASONED, UNANSWERED, REGENERATED], tokenizer=tokenizer)
         session = session_module.Session(

@@ -42,7 +42,7 @@ from clarity_chat import session as session_module
 from clarity_chat.commands import Commands
 from clarity_chat.maker import make
 from clarity_chat.models import read_lock, write_lock_entry
-from tests.conftest import MODELS, REPO, TOY_TEMPLATE, build_tokenizer, fake_fetch
+from tests.conftest import MODELS, REPO, STEERABLE, TOY_TEMPLATE, build_tokenizer, fake_fetch
 from tests.fakes import FakeBackend
 
 # The made-up machine and client of every golden log.
@@ -88,8 +88,6 @@ ctx_size = 256
 max_tokens = 16
 seed = 42
 """
-# What tests/test_golden.py's steerable fixture writes, and the shape the vector is made at.
-CONFIG = {"model_type": "llama", "hidden_size": 576, "num_hidden_layers": 30}
 FIXTURES = REPO / "tests" / "fixtures"
 
 
@@ -110,9 +108,9 @@ def main(out: Path) -> None:
         tokenizer = build_tokenizer(Path(tmp) / "tok", True, True, TOY_TEMPLATE)
         config = transformers.LlamaConfig(
             vocab_size=258,
-            hidden_size=CONFIG["hidden_size"],
+            hidden_size=STEERABLE["hidden_size"],
             intermediate_size=32,
-            num_hidden_layers=CONFIG["num_hidden_layers"],
+            num_hidden_layers=STEERABLE["num_hidden_layers"],
             num_attention_heads=4,
             num_key_value_heads=2,
             max_position_embeddings=256,
@@ -143,7 +141,7 @@ def main(out: Path) -> None:
 
         shutil.rmtree(weights)  # FakeBackend reads no weights: the golden tests' folder
         weights.mkdir()
-        (weights / "config.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+        (weights / "config.json").write_text(json.dumps(STEERABLE), encoding="utf-8")
         steered = PROFILE.replace("seed = 42\n", "seed = 42\nsteering_scale = 1.0\n")
         steered += "\n" + snippet
         (root / "profiles" / "hf-chat.toml").write_text(steered, encoding="utf-8", newline="\n")

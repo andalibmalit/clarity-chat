@@ -51,6 +51,7 @@ from tests.conftest import (
     CHAT_PROFILE,
     MODELS,
     REPO,
+    STEERABLE,
     TOY_TEMPLATE,
     build_tokenizer,
     fake_fetch,
@@ -104,7 +105,7 @@ def main(out: Path) -> None:
         (root / "models.toml").write_text(MODELS, encoding="utf-8")
         (root / "profiles").mkdir()
         fake_fetch(root)
-        model_like(root, width=576, blocks=30)  # the shape the vector was made at
+        model_like(root, width=STEERABLE["hidden_size"], blocks=STEERABLE["num_hidden_layers"])
         (root / "local" / "vectors").mkdir(parents=True)
         vector = f"local/vectors/{VECTOR.name}"
         shutil.copy(VECTOR, root / vector)

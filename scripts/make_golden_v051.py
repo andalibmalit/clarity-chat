@@ -30,22 +30,21 @@ import json
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 # The repo root, so `tests` imports when this runs as a script from scripts/.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from clarity_chat import session as session_module
 from clarity_chat.commands import Commands
+from clarity_chat.render import Tokenizer
 from tests.conftest import (
     CHAT_PROFILE,
     MODELS,
-    OPEN_WORDS,
     REPO,
-    THINK_OPENS,
-    TOY_TEMPLATE,
-    build_tokenizer,
+    build_open_think,
+    build_think,
     fake_fetch,
 )
 from tests.fakes import FakeBackend
@@ -68,11 +67,6 @@ PROFILE = 'description = "A made-up thinking profile for the golden log"\n'
 PROFILE += CHAT_PROFILE.replace("max_tokens = 16", "max_tokens = 200")
 FIXTURES = REPO / "tests" / "fixtures"
 
-# tests/conftest.py's think_tokenizer and open_think_tokenizer, which the golden tests read
-# the logs with.
-SINGLE = {"template": TOY_TEMPLATE, "words": ("<think>", "</think>", "\n\n")}
-OPEN = {"template": THINK_OPENS, "words": OPEN_WORDS}
-
 REASONED = "<think>\nMade-up musing about wrens.\n</think>\n\nWrens sing near water."
 UNANSWERED = "<think>\nMade-up musing, then nothing.\n</think>\n\n"
 REGENERATED = "<think>\nMade-up musing, again.\n</think>\n\nHerons wade."
@@ -80,8 +74,9 @@ PLAIN = 'Made-up musing.\n</think>\n\n{\n"word": 1\n}'
 SHARED = "Made-up musing about herons.</think>{2}"
 
 
-def chat(shape: dict[str, Any], replies: list[str], lines: list[str]) -> str:
-    """The log of a chat on a tokenizer of `shape`, its fake sending `replies` in turn, as
+def chat(tokenizer_in: Callable[[Path], Tokenizer], replies: list[str], lines: list[str]) -> str:
+    """The log of a chat on the tokenizer `tokenizer_in` builds (one the golden tests read
+    the logs with), its fake sending `replies` in turn, as
     Commands runs each of `lines`. "{first}" in a line is the first call's ID."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "project"
@@ -93,7 +88,7 @@ def chat(shape: dict[str, Any], replies: list[str], lines: list[str]) -> str:
         (root / "profiles" / "think.toml").write_text(PROFILE, encoding="utf-8", newline="\n")
         fake_fetch(root)
         folder = Path(tmp) / "tok"
-        tokenizer = build_tokenizer(folder, True, True, shape["template"], words=shape["words"])
+        tokenizer = tokenizer_in(folder)
         backend = FakeBackend(replies, tokenizer=tokenizer)
         backend.by_id = True  # each ID with its text, as llama-server sends them
         session = session_module.Session(
@@ -123,7 +118,7 @@ def main(out: Path) -> None:
     logs = {
         # The second reply is the replay's.
         "v0.5.1": chat(
-            SINGLE,
+            build_think,
             [REASONED, REASONED, UNANSWERED, REGENERATED],
             [
                 "profile think",
@@ -136,7 +131,7 @@ def main(out: Path) -> None:
             ],
         ),
         "v0.5.1-open": chat(
-            OPEN,
+            build_open_think,
             [PLAIN, PLAIN, SHARED],
             [
                 "profile think",
