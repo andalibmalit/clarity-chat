@@ -145,6 +145,31 @@ def test_a_link_planted_after_the_upload_s_check_isnt_followed(root, tmp_path, m
     assert not any(b"not for the page" in got for _, got in page.files), page.files
 
 
+def test_a_folder_swapped_for_a_link_after_the_upload_s_check_isnt_followed(
+    root, tmp_path, monkeypatch
+):
+    """The upload is opened through its folders, from the root down, not by its whole path:
+    a folder above it swapped for a link since upload_file's check is refused."""
+    (root / "docs" / "away.md").unlink()
+    (tmp_path / "away").mkdir()
+    (tmp_path / "away" / "notes.md").write_text("not for the page\n", encoding="utf-8")
+    real_upload_file = qa.upload_file
+
+    def upload_file(where, arg, root):
+        path = real_upload_file(where, arg, root)
+        (root / "docs").rename(root / "docs-before")
+        (root / "docs").symlink_to(tmp_path / "away", target_is_directory=True)
+        return path
+
+    monkeypatch.setattr(qa, "upload_file", upload_file)
+    page = FakePage()
+    try:
+        qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
+    except qa.Refused:
+        pass
+    assert page.files == []
+
+
 def test_an_upload_over_the_limit_is_refused(root, monkeypatch):
     """Playwright refuses a buffer of 50 MiB or more; the driver says so first."""
     (root / "docs" / "away.md").unlink()
