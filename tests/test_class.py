@@ -1164,10 +1164,15 @@ def torch_wont_import(world: World) -> str:
 
 
 def gguf_resized(world: World) -> str:
+    """Every way in says the sizes, and the fetch hint after them: only a fetch mends it."""
     gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    size = gguf.stat().st_size
     with gguf.open("ab") as f:
         f.write(b" and more")
-    return f"{gguf} changed since it was fetched"  # the rest says how: by size, or by hash
+    return (
+        f"{gguf} changed since it was fetched: it has {size + 9:,} bytes, and "
+        f"local/models.lock says {size:,}. "
+    )
 
 
 def gguf_rewritten(world: World) -> str:

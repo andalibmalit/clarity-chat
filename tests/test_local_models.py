@@ -16,7 +16,7 @@ import pytest
 
 from clarity_chat import cli, models
 from clarity_chat.models import check_weights_quick, list_profiles, lock_entry, read_lock, verify
-from clarity_chat.profiles import ConfigError, load_models, load_server_config
+from clarity_chat.profiles import ConfigError, fetch_hint, load_models, load_server_config
 from clarity_chat.session import Session
 from tests.conftest import CHAT_PROFILE, MODELS
 from tests.fakes import FakeBackend
@@ -197,8 +197,11 @@ def test_lock_sentences_name_your_files(mine):
         lock_entry(mine, loaded(mine, "my-ready"))
     assert verify(mine, "my-ready")[1].endswith(f"!= local/models.lock {'1' * 64}")
     edit_local_lock(mine, "my-ready", lambda e: e["gguf"].update(size=1))
-    with pytest.raises(ConfigError, match=r"differs from local/models\.lock"):
+    with pytest.raises(ConfigError) as refused:  # a replay's and a batch run's check
         check_weights_quick(mine, read_lock(mine)["models"]["my-ready"])
+    assert str(refused.value).endswith(
+        f"bytes, and local/models.lock says 1. {fetch_hint('my-ready')}"
+    )
 
 
 def test_verify_and_fetch_sentences_name_your_files(mine):
