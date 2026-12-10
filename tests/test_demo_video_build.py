@@ -72,16 +72,33 @@ The page is local.
 |---|---|---|
 | GET | `/` | the shell |
 
+### The page's routes
+
 The views read only through the command table.
+
+#### View parameters
+
 - `thread`: the conversation.
-- `replies?call=CALL_ID`: the pop-out.
-- `attach?upload=ID[&unit=pages]`: the sheet.
-- The facts line under the last reply, from its call record: plain facts.
-- "Start the model again" sends `/resume`.
 
-Appearance (in the Clarity menu) sets the theme.
+### The thread
 
-Quit Clarity in the page first cancels a reply.
+The `thread` view is the conversation.
+
+### The replies pop-out
+
+`replies?call=CALL_ID` is the pop-out.
+
+### The facts line
+
+Plain facts, from the call record.
+
+### Start the model again
+
+It sends `/resume`.
+
+### Quit Clarity
+
+The page first cancels a reply.
 
 ## Profile keys
 
@@ -106,12 +123,11 @@ def test_doc_keys_are_every_heading_command_chat_command_and_page_part(tmp_path)
         "chat: /set",
         "chat: /attach",
         "chat: //text",
-        "page: thread",
-        "page: replies",
-        "page: attach",
+        "page: The page's routes",
+        "page: The thread",
+        "page: The replies pop-out",
         "page: The facts line",
         "page: Start the model again",
-        "page: Appearance",
         "page: Quit Clarity",
     ]
 

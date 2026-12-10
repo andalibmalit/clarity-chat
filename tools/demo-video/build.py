@@ -310,26 +310,28 @@ COVERAGE: dict[str, str] = {
     "chat: /cancel": "thread/stop",
     "chat: /quit": "around/quit",
     "chat: //text": "around/cli",
-    "page: thread": "quick-start/first-reply",
+    "page: The page's routes": NOT_SHOWN + "the server's routes, not a part of the page",
+    "page: Security and status codes": NOT_SHOWN + "the server's checks, not a part of the page",
+    "page: The thread": "quick-start/first-reply",
     "page: The facts line": "brief/limit",
-    "page: picker": "quick-start/first-reply",
-    "page: about": "around/about",
-    "page: replies": "replies/switch",
-    "page: settings": "settings/change",
-    "page: details": "quick-start/details",
-    "page: branches": "thread/branches",
-    "page: chats": "thread/chats-drawer",
     "page: After a resume": "settings/resume",
-    "page: The title menu": "thread/title-menu",
-    "page: export": "blind-test/notebook",
-    "page: attach": "documents/attach",
-    "page: pending": "documents/attach",
     "page: Start the model again": NOT_SHOWN + "shows only after the model stops on its own",
-    "page: compare": "replies/compare",
-    "page: pairs": pending("v0.4.9"),
+    "page: The replies pop-out": "replies/switch",
+    "page: The Compare view": "replies/compare",
+    "page: The Details panel": "quick-start/details",
+    "page: The Settings panel": "settings/change",
+    "page: The Branches panel": "thread/branches",
+    "page: The message box": "around/keyboard",
+    "page: The picker": "quick-start/first-reply",
+    "page: Attachments waiting for your next message": "documents/attach",
+    "page: The attach sheet": "documents/attach",
+    "page: The Chats drawer": "thread/chats-drawer",
+    "page: The title menu": "thread/title-menu",
+    "page: The export sheet": "blind-test/notebook",
+    "page: Steer a model": pending("v0.4.9"),
+    "page: The Clarity menu": "around/about",
     "page: Appearance": "around/appearance",
     "page: The keyboard": "around/keyboard",
-    "page: The message box": "around/keyboard",
     "page: Quit Clarity": "around/quit",
 }
 
@@ -372,22 +374,10 @@ def first_code(row: str) -> str:
     return row.split("`")[1]
 
 
-def part_name(text: str) -> str:
-    """A page part's key: its code name, a quoted name whole, else its first three words up to
-    any punctuation, with a trailing small word dropped."""
-    if text.startswith("`"):
-        return re.split(r"[?\[`]", text[1:])[0]
-    if text.startswith('"'):
-        return text[1:].split('"')[0]
-    words = re.split(r"[:,(]", text)[0].split()[:3]
-    while words and words[-1] in {"a", "in", "of", "the", "to", "under"}:
-        words.pop()
-    return " ".join(words)
-
-
 def doc_keys(repo: Path = REPO) -> list[str]:
     """Every key the coverage table must map, in the docs' order and without repeats: each
-    heading of the guides, each command, each chat command and each page part."""
+    heading of the guides, each command, each chat command and each page part (a `###`
+    heading under The web interface)."""
     keys = [f"guides: {h}" for h in headings(repo / "docs" / "guides.md")]
     reference = prose((repo / "docs" / "reference.md").read_text(encoding="utf-8").splitlines())
     for row in section(reference, "Commands"):
@@ -402,13 +392,9 @@ def doc_keys(repo: Path = REPO) -> list[str]:
     for row in section(reference, "Chat commands"):
         if row.startswith("| `/"):
             keys.append("chat: " + first_code(row).split()[0])
-    web = section(reference, "The web interface")
-    first = next(i for i, line in enumerate(web) if line.startswith("- "))
-    for line in web[first:]:
-        if line.startswith("- "):
-            keys.append("page: " + part_name(line[2:]))
-        elif line.strip() and not line.startswith("|"):
-            keys.append("page: " + part_name(line))
+    for line in section(reference, "The web interface"):
+        if line.startswith("### "):
+            keys.append("page: " + line[4:])
     return list(dict.fromkeys(keys))
 
 
