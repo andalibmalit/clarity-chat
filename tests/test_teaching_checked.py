@@ -5,7 +5,9 @@ sentences against their sources and updates the row. Since the row holds the wor
 diff shows a reworded sentence beside its sources and date. A source in this repo is a file's
 lines with a short quote from them, and fails here when the lines no longer hold the quote, so
 the row can't point at other code after an edit moves it. The table also shows a reader where
-each explanation comes from."""
+each explanation comes from.
+
+Each check is a function that takes a table, so a planted bad row shows it still fails."""
 
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ import datetime
 import re
 import subprocess
 import tomllib
+
+import pytest
 
 from clarity_chat.profiles import SETTING_HELP
 from tests.conftest import REPO
@@ -40,24 +44,37 @@ def rows() -> dict:
     return tomllib.loads((REPO / TABLE).read_text(encoding="utf-8"))
 
 
-def test_every_help_text_has_a_row_for_its_words_as_they_read():
-    table = rows()
-    unchecked = [
+def unchecked(table: dict, help_texts: dict[str, str]) -> list[str]:
+    """Each help text that no row holds word for word."""
+    return [
         f"{name}: the help reads {text!r}"
         + (
             f"\n  but the row has {table[name]['text']!r}"
             if "text" in table.get(name, {})
             else ", and no row has its text"
         )
-        for name, text in SETTING_HELP.items()
+        for name, text in help_texts.items()
         if table.get(name, {}).get("text") != text
     ]
-    assert not unchecked, (
+
+
+def test_every_help_text_has_a_row_for_its_words_as_they_read():
+    found = unchecked(rows(), SETTING_HELP)
+    assert not found, (
         f"These settings' help texts weren't checked as they read now. Check each sentence "
         f"against its sources (the library's docs, the paper, the model card or the code), then "
         f"update the setting's row in {TABLE}: its text, sources and checked date.\n"
-        + "\n".join(unchecked)
+        + "\n".join(found)
     )
+
+
+def test_a_reworded_help_text_fails_its_row():
+    table = {"top_k": {"text": "Picks only from the k likeliest tokens. 0 is off."}}
+    found = unchecked(table, {"top_k": "Picks only from the k likeliest tokens. 0 is off, always."})
+    assert found == [
+        "top_k: the help reads 'Picks only from the k likeliest tokens. 0 is off, always.'\n"
+        "  but the row has 'Picks only from the k likeliest tokens. 0 is off.'"
+    ]
 
 
 def test_every_row_names_a_setting():
@@ -67,10 +84,42 @@ def test_every_row_names_a_setting():
     )
 
 
-def test_every_row_has_its_text_sources_and_date():
-    tracked = tracked_files()
+def source_problem(source: object, tracked: set[str]) -> str | None:
+    """What's wrong with a source, or None: a URL, or a tracked file's lines that hold the quote."""
+    if isinstance(source, str) and source.startswith("https://"):
+        return None
+    if not isinstance(source, dict) or set(source) != {"lines", "quote"}:
+        return f"{source!r} is neither a URL nor a file's lines and a quote"
+    where = REPO_LINE.fullmatch(source["lines"])
+    if not where or where["path"] not in tracked:
+        return f"{source['lines']!r} isn't a tracked file's line or lines"
+    lines = (REPO / where["path"]).read_text(encoding="utf-8").splitlines()
+    first, last = int(where["first"]), int(where["last"] or where["first"])
+    quote = squeezed(source["quote"])
+    if len(quote.replace(" ", "")) < QUOTE_LEAST:
+        return (
+            f"{source['quote']!r} is too short to pin {source['lines']}: quote at least "
+            f"{QUOTE_LEAST} characters, not counting spaces"
+        )
+    if (copies := squeezed("\n".join(lines)).count(quote)) > 1:
+        return (
+            f"{source['quote']!r} is in {where['path']} {copies} times, so it can't tell its "
+            "lines from the others: quote more of them"
+        )
+    if last > len(lines):
+        return f"{source['lines']} is past the file's {len(lines)} lines"
+    if quote not in squeezed("\n".join(lines[first - 1 : last])):
+        return (
+            f"{source['lines']} doesn't hold {source['quote']!r}. The code moved or changed: "
+            "find it, check the sentence still holds, and update the lines"
+        )
+    return None
+
+
+def row_problems(table: dict, tracked: set[str]) -> list[str]:
+    """Each row's wrong keys, date or sources."""
     wrong = []
-    for name, row in rows().items():
+    for name, row in table.items():
         if set(row) != {"text", "sources", "checked"}:
             wrong.append(f"{name}: keys {sorted(row)}, not checked, sources and text")
             continue
@@ -78,37 +127,36 @@ def test_every_row_has_its_text_sources_and_date():
             wrong.append(f"{name}: checked {row['checked']!r} isn't a date")
         if not row["sources"]:
             wrong.append(f"{name}: no sources")
-        for source in row["sources"]:
-            if isinstance(source, str) and source.startswith("https://"):
-                continue
-            if not isinstance(source, dict) or set(source) != {"lines", "quote"}:
-                wrong.append(f"{name}: {source!r} is neither a URL nor a file's lines and a quote")
-                continue
-            where = REPO_LINE.fullmatch(source["lines"])
-            if not where or where["path"] not in tracked:
-                wrong.append(f"{name}: {source['lines']!r} isn't a tracked file's line or lines")
-                continue
-            lines = (REPO / where["path"]).read_text(encoding="utf-8").splitlines()
-            first, last = int(where["first"]), int(where["last"] or where["first"])
-            quote = squeezed(source["quote"])
-            if len(quote.replace(" ", "")) < QUOTE_LEAST:
-                wrong.append(
-                    f"{name}: {source['quote']!r} is too short to pin {source['lines']}: quote "
-                    f"at least {QUOTE_LEAST} characters, not counting spaces"
-                )
-            elif (copies := squeezed("\n".join(lines)).count(quote)) > 1:
-                wrong.append(
-                    f"{name}: {source['quote']!r} is in {where['path']} {copies} times, so it "
-                    "can't tell its lines from the others: quote more of them"
-                )
-            elif last > len(lines):
-                wrong.append(f"{name}: {source['lines']} is past the file's {len(lines)} lines")
-            elif quote not in squeezed("\n".join(lines[first - 1 : last])):
-                wrong.append(
-                    f"{name}: {source['lines']} doesn't hold {source['quote']!r}. The code moved "
-                    "or changed: find it, check the sentence still holds, and update the lines"
-                )
+        wrong += [
+            f"{name}: {problem}"
+            for source in row["sources"]
+            if (problem := source_problem(source, tracked))
+        ]
+    return wrong
+
+
+def test_every_row_has_its_text_sources_and_date():
+    wrong = row_problems(rows(), tracked_files())
     assert not wrong, f"{TABLE}'s rows:\n" + "\n".join(wrong)
+
+
+# Sources a row mustn't have, each against a real file: README.md starts "# Clarity", and the
+# Apache License says "of this License" many times.
+@pytest.mark.parametrize(
+    ("source", "problem"),
+    [
+        ("README.md:1", "is neither a URL nor a file's lines and a quote"),
+        ({"lines": "README.md:1", "quote": "# Clarity"}, "is too short to pin"),
+        ({"lines": "README.md:1", "quote": "a sentence not in the file"}, "doesn't hold"),
+        ({"lines": "README.md:99999", "quote": "a sentence not in the file"}, "is past the file"),
+        ({"lines": "nowhere.md:1", "quote": "a sentence not in the file"}, "isn't a tracked"),
+        ({"lines": "LICENSE:1", "quote": "of this License"}, "times, so it can't tell"),
+    ],
+)
+def test_a_bad_source_fails_its_row(source, problem):
+    table = {"top_k": {"text": "", "sources": [source], "checked": datetime.date(2026, 1, 1)}}
+    found = row_problems(table, tracked_files())
+    assert len(found) == 1 and found[0].startswith("top_k: ") and problem in found[0], found
 
 
 # A llama.cpp source at a commit, and Transformers' docs or code at a release.
@@ -119,15 +167,10 @@ TRANSFORMERS_URL = re.compile(
 )
 
 
-def test_every_url_names_the_llama_cpp_and_transformers_clarity_pins():
-    """A row's sentence was checked against llama.cpp at server.toml's commit and Transformers
-    at uv.lock's version. Either one's change can change what the code does, so a pin's change
-    fails here until each row that cites it is read again at the new pin."""
-    commit = tomllib.loads((REPO / "server.toml").read_text(encoding="utf-8"))["llama_cpp_commit"]
-    lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
-    version = next(p["version"] for p in lock["package"] if p["name"] == "transformers")
+def stale_pins(table: dict, commit: str, version: str) -> list[str]:
+    """Each URL that names another llama.cpp commit or Transformers version, or none."""
     stale = []
-    for name, row in rows().items():
+    for name, row in table.items():
         for source in row["sources"]:
             if not isinstance(source, str):
                 continue
@@ -141,11 +184,46 @@ def test_every_url_names_the_llama_cpp_and_transformers_clarity_pins():
                 stale.append(f"{name}: {source} isn't Transformers' docs or code at a release")
             elif hf and hf["version"] != version:
                 stale.append(f"{name}: Transformers {hf['version']}, not {version}")
+    return stale
+
+
+def test_every_url_names_the_llama_cpp_and_transformers_clarity_pins():
+    """A row's sentence was checked against llama.cpp at server.toml's commit and Transformers
+    at uv.lock's version. Either one's change can change what the code does, so a pin's change
+    fails here until each row that cites it is read again at the new pin."""
+    commit = tomllib.loads((REPO / "server.toml").read_text(encoding="utf-8"))["llama_cpp_commit"]
+    lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
+    version = next(p["version"] for p in lock["package"] if p["name"] == "transformers")
+    stale = stale_pins(rows(), commit, version)
     assert not stale, (
         f"These rows in {TABLE} were checked against another llama.cpp or Transformers than the "
         "one Clarity pins. Read each source again at the pin, then update its URL and the row's "
         "checked date:\n" + "\n".join(stale)
     )
+
+
+@pytest.mark.parametrize(
+    ("url", "problem"),
+    [
+        ("https://github.com/ggml-org/llama.cpp/blob/0000/src/a.cpp", "llama.cpp 0000, not 1111"),
+        ("https://github.com/ggml-org/llama.cpp/blob/master/src/a.cpp", "llama.cpp master, not"),
+        ("https://github.com/ggml-org/llama.cpp/tree/1111/src", "isn't llama.cpp's code at a"),
+        ("https://huggingface.co/docs/transformers/v5.0.0/en/a", "Transformers 5.0.0, not 5.1.0"),
+        ("https://huggingface.co/docs/transformers/main/en/a", "isn't Transformers' docs or code"),
+    ],
+)
+def test_a_url_off_the_pins_fails_its_row(url, problem):
+    found = stale_pins({"top_k": {"sources": [url]}}, commit="1111", version="5.1.0")
+    assert len(found) == 1 and found[0].startswith("top_k: ") and problem in found[0], found
+
+
+def gloss_copies(gloss: str, files: dict[str, str]) -> list[str]:
+    """The files, by path, that hold the gloss, other than profiles.py."""
+    return [
+        path
+        for path, text in files.items()
+        if path != "src/clarity_chat/profiles.py" and gloss in text
+    ]
 
 
 def test_no_other_source_file_copies_the_token_gloss():
@@ -154,14 +232,23 @@ def test_no_other_source_file_copies_the_token_gloss():
     said = re.search(r"\(a token is (.+?)\)", SETTING_HELP["max_tokens"])
     assert said, "max_tokens' help no longer says what a token is"
     gloss = said[1]
-    copies = [
-        path
+    files = {
+        path: (REPO / path).read_text(encoding="utf-8", errors="replace")
         for path in tracked_files()
         if path.startswith("src/")
-        and path != "src/clarity_chat/profiles.py"
-        and gloss in (REPO / path).read_text(encoding="utf-8", errors="replace")
-    ]
+    }
+    copies = gloss_copies(gloss, files)
     assert not copies, (
         f"These files copy max_tokens' token gloss ({gloss!r}); use profiles.TOKEN_GLOSS: "
         + ", ".join(copies)
     )
+
+
+def test_a_copied_gloss_fails():
+    files = {
+        "src/clarity_chat/profiles.py": "TOKEN_GLOSS = 'a short piece of text'",
+        "src/clarity_chat/web_templates/details.html": "Per token: a short piece of text.",
+        "src/clarity_chat/web.py": "token_gloss=TOKEN_GLOSS",
+    }
+    found = gloss_copies("a short piece of text", files)
+    assert found == ["src/clarity_chat/web_templates/details.html"]
