@@ -357,7 +357,9 @@ function reconnect() {
   setTimeout(() => {
     if (waiting()) return;
     load().catch(() => {
-      // a refusal shows its own page (no key, not live); a dropped stream calls this again
+      // a refusal shows its own page (no key, not live); a dropped stream calls this again.
+      // This also swallows an error in the page's own drawing code during the load: the
+      // page stays as the drop left it, and nothing on screen says why.
     });
   }, 250 * 2 ** retry);
 }
@@ -3621,6 +3623,10 @@ document.addEventListener("DOMContentLoaded", () => {
     $("clip").focus();
   });
   load().catch(() => {
-    // a refusal shows its own page (no key, not live); a dropped stream reconnects
+    // a refusal shows its own page (no key, not live); a dropped stream reconnects. This
+    // also swallows an error in the page's own drawing code during the load. One before the
+    // page is ready (in startWriting, or in apply as the buffered events replay) leaves it
+    // blank; one after (in openPairs or showMenu) leaves it shown, without the Pairs view or
+    // the first-screen menu it was opening. Either way, nothing on screen says why.
   });
 });
