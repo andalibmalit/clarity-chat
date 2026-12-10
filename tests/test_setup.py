@@ -593,8 +593,8 @@ def test_another_file_of_that_name_is_left_alone_and_the_lines_printed(root):
     assert launcher.read_text(encoding="utf-8") == "echo mine\n"
     said = "\n".join(says.lines)
     assert (
-        "Your Desktop already has a Clarity.command that setup didn't write, so it's left "
-        "alone. To start Clarity from a file of your own, put these three lines in it:" in said
+        "Your Desktop already has a Clarity.command that setup didn't write, so setup leaves "
+        "it alone. To start Clarity from a file of your own, put these three lines in it:" in said
     )
     assert launcher_lines(root).rstrip("\n") in said
 
@@ -641,7 +641,7 @@ def test_a_launcher_setup_can_t_read_is_said_and_setup_still_ends(root, monkeypa
     said = "\n".join(says.lines)
     assert (
         "Setup couldn't read the Clarity.command on your Desktop (Operation not permitted), "
-        "so it's left alone. To start Clarity from a file of your own, put these three "
+        "so setup leaves it alone. To start Clarity from a file of your own, put these three "
         "lines in it:" in said
     )
     assert launcher_lines(root).rstrip("\n") in said
@@ -887,6 +887,16 @@ def test_the_build_lines_are_getting_started_s():
         assert line.replace("-j N", "-j 8") in doc, line
 
 
+def test_setup_s_help_says_what_steering_fetches(capsys):
+    """`--steering`'s help line says what it does: it fetches weights."""
+    from clarity_chat import cli
+
+    with pytest.raises(SystemExit):
+        cli.main(["setup", "--help"])
+    shown = " ".join(capsys.readouterr().out.split())
+    assert "also fetch the weights that one click makes Gemma's steering vector on" in shown
+
+
 def test_setup_refuses_without_uv(root, monkeypatch, capsys):
     """The launcher needs uv's path; without it, setup says so before anything."""
     monkeypatch.delenv("UV", raising=False)
@@ -898,8 +908,8 @@ def test_setup_refuses_without_uv(root, monkeypatch, capsys):
 
     assert cli.main(["--root", str(root), "setup"]) == 1
     assert (
-        "clarity: Setup can't find uv, which starts Clarity. Install it as Getting started "
-        "says, then run setup again." in capsys.readouterr().err
+        "clarity: Setup can't find uv, which runs Clarity. Install it from its page, "
+        "https://docs.astral.sh/uv/, then run setup again." in capsys.readouterr().err
     )
 
 

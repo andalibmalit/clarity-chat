@@ -382,7 +382,7 @@ def test_an_installer_with_another_sha256_is_refused_and_not_run(bench):
     bench.served = bench.installer.replace(b"mkdir", b"echo made up; mkdir")  # not the pinned
     done = bench.run()
     assert done.returncode != 0
-    assert "uv's installer doesn't match its checked sha256" in done.stderr
+    assert "uv's installer doesn't match the sha256 this install expects" in done.stderr
     assert not (bench.home / ".local").exists() and not bench.ran("uv ") and not bench.ran("git ")
     assert list(bench.tmp.iterdir()) == []  # removed on the way out
 

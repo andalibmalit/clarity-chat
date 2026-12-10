@@ -74,11 +74,44 @@ def test_no_bos_key_falls_back_to_what_the_tokenizer_does(tmp_path):
     assert "tokenizer's behavior" in decision["reason"]
 
 
-@pytest.mark.parametrize(("config_add", "adds"), [(True, False), (False, True)])
-def test_config_and_tokenizer_disagreeing_is_an_error(tmp_path, config_add, adds):
+@pytest.mark.parametrize(
+    ("config_add", "adds", "said"),
+    [
+        (True, False, "add_bos_token = true, but the tokenizer doesn't add BOS."),
+        (False, True, "add_bos_token = false, but the tokenizer adds BOS."),
+    ],
+)
+def test_config_and_tokenizer_disagreeing_is_an_error(tmp_path, config_add, adds, said):
+    """The value is written as the tokenizer's config file writes it."""
     tok = build_tokenizer(tmp_path, config_add, adds)
-    with pytest.raises(ConfigError, match="Can't decide BOS"):
+    with pytest.raises(ConfigError, match="Can't decide BOS") as refused:
         bos_decision(tok, "text")
+    assert said in str(refused.value)
+
+
+def test_a_template_that_returns_no_text_is_refused(monkeypatch, text_profile, chat_tokenizer):
+    from clarity_chat import render
+
+    monkeypatch.setattr(render, "render_template", lambda *args, **kwargs: None)
+    with pytest.raises(ConfigError) as refused:
+        render.render_chat(chat_tokenizer, text_profile, [("user", "hi")])
+    assert str(refused.value) == "Profile text: the chat template didn't return text."
+
+
+def test_a_tokenizer_not_in_the_cache_is_refused(monkeypatch):
+    import huggingface_hub
+
+    from clarity_chat.render import Tokenizer
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("not cached")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", missing)
+    with pytest.raises(ConfigError) as refused:
+        Tokenizer.from_hub("test/made-up", "a" * 40)
+    assert str(refused.value).startswith(
+        "Tokenizer test/made-up@aaaaaaaaaaaa isn't in the Hugging Face cache (not cached)."
+    )
 
 
 def test_chat_mode_never_prepends_bos(bos_tokenizer):

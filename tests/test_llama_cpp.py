@@ -489,7 +489,7 @@ def test_a_malformed_props_names_its_problem_and_stops_the_server(
         server.start()
     error = refused.value
     assert isinstance(error, BackendError), repr(error)
-    assert str(error).startswith("llama-server is not the server the client started: "), error
+    assert str(error).startswith("llama-server isn't the server Clarity started: "), error
     assert problem in str(error), error
     assert process.code is not None and server not in llama_cpp.RUNNING  # stopped
 
@@ -998,3 +998,13 @@ def test_a_start_at_another_commit_says_how_to_move_to_it(root, monkeypatch, sys
         f"{config.llama_cpp_commit}. {then}"
     )
     assert server.proc is None
+
+
+def test_a_server_that_stopped_is_named_as_the_one_clarity_started(root):
+    """The start's check names a stopped server as the process Clarity started."""
+    from clarity_chat.backends import llama_cpp
+    from clarity_chat.profiles import load_server_config
+
+    server = llama_cpp.LlamaServer(load_server_config(root), root / "model.gguf", root / "logs")
+    server.proc = None
+    assert "the llama-server process Clarity started isn't running" in server.check_props({})

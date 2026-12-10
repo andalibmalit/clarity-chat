@@ -519,3 +519,16 @@ def test_restored_set_values_are_written_as_a_profile_would():
     }
     restored = 'Restored /set values: samplers = ["top_k", "temperature"], seed = "random".'
     assert restored in format_resume(result).splitlines()
+
+
+def test_an_earlier_render_error_reads_as_it_was_logged():
+    """A resume record from an earlier release keeps the render error it logged, in that
+    release's words, and its line quotes them as they are."""
+    from clarity_chat.resume import render_line
+
+    old = (
+        "Tokenizer test/made-up: tokenizer_config.json says add_bos_token = True, but the "
+        "tokenizer does not add BOS. Can't decide BOS handling safely."
+    )
+    line = render_line({"identical": False, "error": old})
+    assert line == f"The current reply's prompt no longer renders: {old}"

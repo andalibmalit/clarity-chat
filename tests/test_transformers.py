@@ -212,6 +212,27 @@ def test_mps_with_the_cpu_fallback_switched_on_is_refused(monkeypatch, tmp_path)
         TransformersBackend("mps", 512).start(model, tmp_path, 512)
 
 
+@pytest.mark.parametrize(
+    ("device", "said"),
+    [
+        ("mps", "device \"mps\" isn't available here (no Apple GPU, or the process can't see"),
+        ("cuda", 'device "cuda" isn\'t available. Set device = "cpu" or "mps".'),
+    ],
+)
+def test_a_device_this_machine_lacks_is_refused(monkeypatch, tmp_path, device, said):
+    torch = pytest.importorskip("torch")
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import load_models
+    from tests.conftest import REPO
+
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    model = next(iter(load_models(REPO).values()))
+    with pytest.raises(ConfigError) as refused:
+        TransformersBackend(device, 512).start(model, tmp_path, 512)
+    assert str(refused.value).startswith(said)
+
+
 GPU = 10_600_000_000  # a made-up Metal maximum
 
 

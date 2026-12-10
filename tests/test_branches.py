@@ -205,6 +205,14 @@ def test_a_new_note_replaces_the_current_one(make_session):
     assert [n["text"] for n in current(session)["notes"]] == ["made-up second note"]
 
 
+def test_a_note_with_no_text_is_refused(make_session):
+    session, _ = make_session()
+    session.say("a")
+    with pytest.raises(Exception) as refused:
+        session.annotate("note", "")
+    assert str(refused.value) == "A note needs text."
+
+
 def test_marks_and_notes_from_before_ids_still_count():
     old = {"conversation_id": "c", "call_id": "call-1", "turn_id": "turn-1"}
     rows = [
