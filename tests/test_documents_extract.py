@@ -120,6 +120,23 @@ def test_the_html_rules_version_a_read_logs_is_the_reference_s():
     assert said == [str(doc.extractor["version"])]
 
 
+# Each version of the HTML rules, as the sha256 of their sets (sorted) and whitespace in JSON.
+# A read logs the version, so changed rules need a new version and a new line here.
+HTML_RULES_SHA256 = {2: "cbce48fd31125210ed37243e7435e41aba91460a3ee924ef400efc4723e0fe6c"}
+
+
+def test_changed_html_rules_are_a_new_version():
+    import hashlib
+    import json
+
+    from clarity_chat.documents import child
+
+    sets = [sorted(child.HTML_SKIPPED), sorted(child.HTML_BLOCKS), sorted(child.HTML_HEADINGS)]
+    rules = [*sets, child.HTML_SPACE]
+    digest = hashlib.sha256(json.dumps(rules).encode()).hexdigest()
+    assert digest == HTML_RULES_SHA256.get(child.HTML_RULES)
+
+
 # --- PDF
 
 
