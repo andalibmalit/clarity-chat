@@ -12,7 +12,7 @@ To run every offline test, install both extras, as CI does:
 uv sync --extra hf --extra inspect
 ```
 
-A plain `uv sync` removes an extra installed earlier, and the tests that need it then skip.
+A plain `uv sync` removes an extra installed earlier, and the tests that need it then skip locally. CI's offline job installs both extras, so none of them skip there.
 
 ## Run the checks
 
@@ -50,7 +50,7 @@ A test waits on a condition, not for a fixed time. A fixed pause, such as `page.
 
 ## Test
 
-Each row gives a command that runs a tier. Before a tier with a free-memory figure, check that no other model is loaded and that at least that much memory is free.
+Each row gives a command that runs a tier. The first tier, the offline tests, is part of [Run the checks](#run-the-checks). The others need a model, the built llama-server, a browser or the network. Before a tier with a free-memory figure, check that no other model is loaded and that at least that much memory is free.
 
 The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print the Transformers backend's memory in the same GB, and llama.cpp's in MiB, of 2^20 bytes. A free-memory reading in GiB, of 2^30 bytes, is a smaller number: 16 GB is 14.9 GiB.
 
@@ -58,7 +58,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 |---|---|---|
 | `uv run pytest` | Nothing: no network, model or server. | — |
 | `uv run pytest -m live` | The built llama-server and the fetched SmolLM2. It downloads a 145 MB GGUF once. | — |
-| `uv run pytest -m olmo` | The three OLMo 3 models fetched, Instruct, base and Think (about 87 GB: each keeps its download and a bf16 GGUF). | About 19 GB free. OLMo 3 7B Think's profiles run at a 16,384-token context. |
+| `uv run pytest -m olmo` | The three OLMo 3 models fetched, Instruct, base and Think (about 87 GB: each keeps its download and a bf16 GGUF). Think reasons before every answer. | About 19 GB free. OLMo 3 7B Think's profiles run at a 16,384-token context. |
 | `uv run pytest -m llama` | Both Llama 3.1 8B models fetched (about 64 GB, gated), and the `hf` extra. | No figure measured yet. |
 | `uv run pytest -m qwen -v -s` | Both Qwen3 8B models fetched (`uv run clarity fetch qwen3-8b`, then `qwen3-8b-base`), the built llama-server and the `hf` extra. | About 20 GB free. Each test loads one model. |
 | `uv run pytest -m gptoss -v -s` | The built llama-server and gpt-oss-20b fetched (`uv run clarity fetch gpt-oss-20b`: a 13.8 GB download, converted to a 13.8 GB file). | About 16 GB free. It loads more than its 13.8 GB file. |
@@ -68,30 +68,30 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 | `uv run pytest -m browser` | `uv sync --group browser`, and Chrome on the Mac. | — |
 | `uv run pytest -m embed -v -s` | The built llama-server, bge-m3 fetched and the `hf` extra (`uv sync --extra hf`). The fetch (`uv run clarity fetch bge-m3`) is a 2.27 GB download, and keeps about 3.4 GB, since the download stays in the Hugging Face cache. | — |
 | `uv run pytest -m setup -v -s` | Network to GitHub, `uv sync --group setup`, and about 5 minutes. | — |
-| `CLARITY_GATE_ROOT=ROOT GATE_MODEL=NAME HF_HOME=HF uv run pytest -m gate -v -s` | A scratch project root, made as [Set up the gate tier's root](#set-up-the-gate-tiers-root) says. | — |
+| `CLARITY_GATE_ROOT=ROOT GATE_MODEL=NAME HF_HOME=HF uv run pytest -m gate -v -s` | A scratch project root, made as [Set up the gate tier's root](#set-up-the-gate-tiers-root) says. [What each tier covers](#what-each-tier-covers) says what the gate checks. | — |
 | `uv run pytest -m gate -v -s` | The shipped `gemma-4-e4b` fetched. | — |
 
 ### What each tier covers
 
 - **`uv run pytest`:** everything that can run offline. This is what CI runs on Linux and macOS.
 - **`-m live`:** real calls, the context boundary, replay, determinism and batch runs. It also covers steering on llama.cpp: a steered chat, its start's memory, and a vector llama-server can't load. CI runs it on a Linux CPU build, without the `gpu` test.
-- **`-m olmo`:** chat templates, end tokens and determinism on OLMo 3.
-  - On OLMo 3 Instruct: making a vector, and steering on both backends.
-  - On OLMo 3 Think: a reply that starts in reasoning, split at its tags on both backends; its stream chunks as the fake sends them; repeat and replay; and the next prompt holding the answer alone.
+- **`-m olmo`:** chat templates, end tokens and determinism on OLMo 3
+  - On OLMo 3 Instruct: making a vector, and steering on both backends
+  - On OLMo 3 Think: a reply that starts in reasoning, split at its tags on both backends. Also its stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
   - It prints Think's memory at its 16,384-token context.
-- **`-m llama`:** one BOS, the template's dated system header, the same prompt token IDs on both backends, a chat at a context size of 16,384 on llama.cpp, and steering on Llama 3.1 Instruct on both backends.
-- **`-m qwen`:** Qwen3 8B and Qwen3 8B Base on both backends.
-  - The thinking-off prompt's last token IDs, the checks after each call, and a thinking-off reply with no reasoning block.
-  - A vector made on Transformers steering on both backends, and repeat and replay on Transformers.
+- **`-m llama`:** one BOS, the template's dated system header, the same prompt token IDs on both backends, a chat at a context size of 16,384 on llama.cpp, and steering on Llama 3.1 Instruct on both backends
+- **`-m qwen`:** Qwen3 8B and Qwen3 8B Base on both backends
+  - The thinking-off prompt's last token IDs, the checks after each call, and a thinking-off reply with no reasoning block
+  - A vector made on Transformers steering on both backends, and repeat and replay on Transformers
   - With thinking on, on both backends: the reply split at its tags, repeat and replay, and the next prompt holding the answer alone. Also the Transformers stream's speed through a long reasoning.
   - It prints each model's memory and the stream's tokens per second.
 - **`-m gptoss`:** gpt-oss's end tokens, and a reply split into reasoning and an answer. Also its stream chunks as the fake sends them, the pinned date and reasoning effort in the prompt, repeat and replay, the next prompt holding the answer alone, an emoji answer whole, and a lower reasoning effort changing one line. It prints the model's memory, and how many of the emoji reply's IDs came with no chunk.
 - **`-m gemma`:** Gemma 4 E4B with thinking on, and with thinking off. With thinking on: each of three replies split by whether it opened a channel (it prints how many did), the stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
-- **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, and that block N is the same block on both backends.
+- **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, and that block N is the same block on both backends
   - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp.
   - For a quick run, skip the Gemma tests with `-k "not gemma"`.
 - **`-m measure`:** prints timings and memory figures that design choices rest on (cancel, the memory check). It asserts almost nothing.
-- **`-m browser`:** the web interface in a real browser: its secret, a page on another port, the live tab, a reply joined after a reload.
+- **`-m browser`:** the web interface in a real browser: its secret, a page on another port, the live tab, a reply joined after a reload
   - CI uses Playwright's Chromium. It runs the tier again in WebKit on macOS and Firefox on Linux, allowed to fail, with the counts in the job summary.
   - To run those locally, run `uv run playwright install webkit firefox`, then add `--browser webkit` or `--browser firefox`.
 - **`-m embed`:** that bge-m3's vectors come back bit-identical on Metal, from a few tokens to 8,192, and match the source model's. Without the `hf` extra, the reference test skips.
@@ -106,7 +106,7 @@ The gate tier runs on a scratch project root:
 1. Copy the checkout's `defaults.toml` and `models.toml` into it.
 2. Write a `models.lock` with bge-m3's entry alone, and copy bge-m3's GGUF in with its modified time.
 3. Write a `server.toml` with `llama_cpp_dir` set to the checkout's build.
-4. Add the model's gguf-route entry to the root's `local/models.toml`.
+4. Add the model's `gguf`-route entry ([Add a model](docs/guides.md#add-a-model)) to the root's `local/models.toml`.
 5. Write `profiles/NAME.toml` with thinking off and the model's recommended settings.
 6. Fetch the model there, with an empty `HF_HOME`.
 
@@ -115,9 +115,9 @@ Then run the gate's command with `CLARITY_GATE_ROOT` set to the root, `GATE_MODE
 ## Keep the docs current
 
 Update the docs in the same commit as the change. Each kind of text goes in these docs:
-- Choices, tradeoffs and scope: [`docs/design.md`](docs/design.md).
-- Keys, commands and record fields: [`docs/reference.md`](docs/reference.md).
-- Usage: [`docs/guides.md`](docs/guides.md), [`docs/getting-started.md`](docs/getting-started.md) and the README.
+- Choices, tradeoffs and scope: [`docs/design.md`](docs/design.md)
+- Keys, commands and record fields: [`docs/reference.md`](docs/reference.md)
+- Usage: [`docs/guides.md`](docs/guides.md), [`docs/getting-started.md`](docs/getting-started.md) and the README
 
 `tests/test_docs.py` fails if a profile key, setting, CLI command or chat command is missing from the reference, or a relative link is broken. In the README, `CONTRIBUTING.md` and `docs/`, it also fails on a prose block over 150 words or a table cell over 60 words, outside its short list of kept exceptions. It fails, too, on two headings in one file that share an anchor.
 
@@ -160,32 +160,32 @@ Every merged contribution of any kind counts: code, docs, design, testing, resea
 
 - **[`CONTRIBUTORS.md`](CONTRIBUTORS.md)** lists everyone with a merged contribution, with their roles from the [CRediT taxonomy](https://credit.niso.org/), such as Software, Validation or Writing – review & editing. Your pull request can add you, or the maintainer will.
 - **Authors in [`CITATION.cff`](CITATION.cff)**, and so in the citation and the Zenodo record, are people who made a substantial contribution: a feature, a meaningful part of a release, or sustained work. The bar is generous. You can ask to be added, decline, or add your ORCID.
-- **Order:** the maintainer first, then others in the order of their first substantial contribution.
+- **Order:** the maintainer comes first, then others in the order of their first substantial contribution.
 - **AI tools** are disclosed in an `Assisted-by: TOOL:MODEL` trailer on each commit they helped with, such as `Assisted-by: Claude Code:claude-opus-5-5`. They aren't credited as authors, because a tool can't take an author's responsibility for the work. Clarity is built with AI assistance, as [How decisions are made](#how-decisions-are-made) describes.
 
 ## Reviews
 
 A release is a closed list the maintainer can judge in one sitting. Its plan names the review points:
-- after each group that later items build on
-- after any item that changes record fields, resume or old-log behaviour
-- a whole-branch review before the release is used
+- After each group that later items build on
+- After any item that changes record fields, resume or old-log behaviour
+- A whole-branch review before the release is used
 
 An extra review is due when the diff since the last one passes about 400 source lines. Review fixes don't count: the fix review reads them.
 
 Each plan sets an estimate. When an item lands over 1.5 times its estimate and at least 100 lines over, or the running total passes the estimate, the next review reads that diff for bloat first. Size alone doesn't cut a feature or stop a build.
 
-Reviews check the diff against the plan and look for bloat:
-- code no item asked for
-- abstractions with one user
-- unrequested options
-- tests for cases that can't happen
+Reviews check the diff against the plan and look for these kinds of bloat:
+- Code no item asked for
+- Abstractions with one user
+- Unrequested options
+- Tests for cases that can't happen
 
 They skip style and prefer findings that delete code. A must is a wrong prompt or output, lost data, a broken exactness or replay promise, a security hole, or no way out.
 
 Any other finding may delete or fix, but shouldn't grow what a user must learn. A command, control, state or sentence the product shows in normal use goes to the maintainer with its price. Three things aren't growth, and are judged on their merits:
-- a fix that makes an approved decision work as planned
-- hardening of security, exactness or data safety that a user meets only when something is wrong
-- a sentence in the docs, changelog or help
+- A fix that makes an approved decision work as planned
+- Hardening of security, exactness or data safety that a user meets only when something is wrong
+- A sentence in the docs, changelog or help
 
 ## Release checklist
 
@@ -231,10 +231,10 @@ A new llama.cpp commit also needs its source read again against design's [The se
 
 ### inspect-ai
 
-`inspect-ai` is pinned exactly, and an export for Inspect refuses any other version. A bump:
-- gets its own commit and a changelog line
-- updates `INSPECT_AI` in `src/clarity_chat/export_inspect.py`
-- reruns the tests of what Inspect does with Clarity's logs: `tests/test_inspect_gate.py` offline, and `tests/test_browser_inspect.py` and `tests/test_browser_inspect_export.py` in the browser tier (`uv sync --group browser --extra inspect`)
+`inspect-ai` is pinned exactly, and an export for Inspect refuses any other version. A bump does three things:
+- Gets its own commit and a changelog line
+- Updates `INSPECT_AI` in `src/clarity_chat/export_inspect.py`
+- Reruns the tests of what Inspect does with Clarity's logs: `tests/test_inspect_gate.py` offline, and `tests/test_browser_inspect.py` and `tests/test_browser_inspect_export.py` in the browser tier (`uv sync --group browser --extra inspect`)
 
 ### The converter's requirements
 

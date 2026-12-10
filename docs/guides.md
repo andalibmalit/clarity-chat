@@ -10,7 +10,12 @@ Pick the model first, then the profile that runs it the way your experiment need
 2. Choose a model to open its screen.
 3. Choose a profile to start a new conversation with it.
 
-The picker opens on its model list: the shortlisted models, each with a line on why it's listed, then your own, then the test model, SmolLM2 135M. Each says how many profiles it has and their size. A model with one profile says which one it starts instead, with its values: its backend, weights, mode and thinking setting. A model none of whose files is on this computer says so. Its screen, or a press on its row, gives the `clarity fetch` lines.
+The picker opens on its model list, in this order:
+- The shortlisted models, each with a line on why it's listed
+- Your own models
+- The test model, SmolLM2 135M
+
+Each model says how many profiles it has and their size. A model with one profile says which one it starts instead, with its values: its backend, weights, mode and thinking setting. A model with none of its files on this computer says so. Its screen, or a press on its row, gives the `clarity fetch` lines.
 
 A model's screen lists its profiles under their checkpoints:
 - **Instruct** is tuned to follow instructions in a chat.
@@ -19,7 +24,7 @@ A model's screen lists its profiles under their checkpoints:
 - **Post-trained** (Qwen3 8B) is tuned for chat, with a thinking switch that's on by default.
 
 On a model's screen:
-- A checkpoint that NDIF serves says so, with the date NDIF last listed it. On that date, the head of the model's repository was the commit Clarity pins.
+- A checkpoint that [NDIF](https://ndif.us), the National Deep Inference Fabric, serves says so, with the date NDIF last listed it. On that date, the head of the model's repository was the commit Clarity pins.
 - Within a checkpoint, the Transformers profiles come first, then the llama.cpp ones. Your own profiles of the model follow all of them, under **Yours**.
 - The line at the top says what every profile of the model shares. Each row gives what sets it apart, such as its backend, its weights, text mode, thinking, or a steering vector.
 
@@ -91,14 +96,14 @@ After every call, Clarity checks that the server's own decoding of the token IDs
 
 Names and revisions follow three rules:
 - `models.toml` is the shipped list, and a name can't be in both it and `local/models.toml`.
-- Lock entries are kept by name. So an entry you move to `local/models.toml` or rename is fetched again under its new name, and a `convert` entry is converted again.
+- Lock entries are kept by name. An entry you move to `local/models.toml` or rename is fetched again under its new name, and a `convert` entry is converted again.
 - Every revision is a full 40-character commit hash, so a name always means the same files.
 
 ## Fetch a gated model
 
 Some repos are gated: Hugging Face gives their files only to accounts the publisher has let in. Meta's Llama 3.1 repos, which `llama-3.1-8b-instruct` and `llama-3.1-8b-base` come from, are gated.
 
-1. Sign in at [huggingface.co](https://huggingface.co), open the model's page ([Instruct](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), [base](https://huggingface.co/meta-llama/Llama-3.1-8B)) and accept its licence. Access isn't always immediate; the page says when you have it.
+1. Sign in at [huggingface.co](https://huggingface.co), open the model's page ([Instruct](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), [base](https://huggingface.co/meta-llama/Llama-3.1-8B)) and accept its licence. Access isn't always immediate. The page says when you have it.
 2. Run `uv run hf auth login` (again, if your login has expired) and follow its prompts. It saves a token where the Hugging Face library finds it. Setting `HF_TOKEN` in your shell works too.
 3. Run `uv run clarity fetch NAME`.
 
@@ -150,7 +155,7 @@ The model sees the header, the priming text, one line per turn, and a final `Ass
 
 Tips:
 - Unknown keys and setting names are errors, so most typos stop the profile from loading. Keys inside `template_kwargs` can't be checked against a fixed list, because the chat template defines them. Instead, Clarity warns when a conversation starts if the template never reads one of them.
-- File paths are relative to the profile, and files are read byte for byte. A trailing newline your editor added is part of the prompt; `/prompt repr` shows it.
+- File paths are relative to the profile, and files are read byte for byte. A trailing newline your editor added is part of the prompt. `/prompt repr` shows it.
 - A priming file holds only `[[messages]]` tables, each with `role` (`"user"` or `"assistant"`) and `content`:
 
   ```toml
@@ -171,7 +176,7 @@ Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, 
 
 ## Use another repo's chat template
 
-1. In a chat-mode profile, set `template_repo` and `template_revision` (a full commit hash) together. The template comes from that repo; the model's own tokenizer still does the tokenizing.
+1. In a chat-mode profile, set `template_repo` and `template_revision` (a full commit hash) together. The template comes from that repo. The model's own tokenizer still does the tokenizing.
 2. Put that repo's tokenizer files in the Hugging Face cache yourself. `fetch` doesn't download that repo.
 
    ```
@@ -185,8 +190,8 @@ Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, 
 The Transformers backend runs the official weights in-process with PyTorch. It is given the same prompt token IDs as llama-server, but its output can still differ, because the arithmetic and the sampler code differ.
 
 1. Install the extra: `uv sync --extra hf`.
-2. Fetch the model with the `convert` or `safetensors` route; a ready-made GGUF has no official weights.
-3. Set `backend = "transformers"` in a profile under `local/profiles/`. It runs on MPS by default; add `device = "cpu"` or `device = "cuda"` to change it.
+2. Fetch the model with the `convert` or `safetensors` route. A ready-made GGUF has no official weights.
+3. Set `backend = "transformers"` in a profile under `local/profiles/`. It runs on MPS by default. Add `device = "cpu"` or `device = "cuda"` to change it.
 4. On the page, open the picker under the message box and choose the profile. It's in the picker once you save it.
 
 Some settings can't run on Transformers exactly as written; [Settings](reference.md#settings) lists which. When that can change the reply, the call is flagged `not_applied`, and `/settings` gives the reason. The most common case is sampler order ([Settings on the Transformers backend](reference.md#settings-on-the-transformers-backend)).
@@ -197,23 +202,23 @@ To see how likely each token of a reply was, see [See a reply's token probabilit
 
 ## Change the context size or a server flag
 
-**For one chat,** choose a size under Context in Settings, or type `/set ctx_size 16384`. llama-server starts again at that size, and the chat keeps its turns. `/set ctx_size` with no value goes back to the profile's size.
+**For one chat,** choose a size under Context in **Settings**, or type `/set ctx_size 16384`. llama-server starts again at that size, and the chat keeps its turns. `/set ctx_size` with no value goes back to the profile's size.
 
 **For one profile,** set `ctx_size = 32768` at the top of the profile. Other profiles keep `ctx-size` from `server.toml`. Starting a conversation with a profile of another size restarts llama-server at that size, and `/settings` shows the size and where it came from.
 
 **For every profile,** edit `[flags]` in `server.toml`. The next `clarity` command uses the new values, and every call logs them. A chat that is already running keeps the flags it started with, even if `/profile` restarts its server, so quit and start it again.
 
-`clarity replay` runs a call at the context size it was logged with. `/replay` in a chat refuses a call logged at another size, because it would restart the chat's server at that size. To replay it there, set the chat to the call's size first, as the refusal says (`/set ctx_size 4096`, or that size in Settings), then replay.
+`clarity replay` runs a call at the context size it was logged with. `/replay` in a chat refuses a call logged at another size, because it would restart the chat's server at that size. To replay it there, set the chat to the call's size first, as the refusal says (`/set ctx_size 4096`, or that size in **Settings**), then replay.
 
 Some flags are required, some values are fixed, and some flags are refused; see [server.toml](reference.md#servertoml) in the reference.
 
 ## Fix a chat that doesn't fit
 
-In a running chat, three refusals have a way out in the chat itself: in Settings, or with `/set` in the terminal. The chat keeps its turns, and the change is logged with origin `chat`.
+In a running chat, three refusals have a way out in the chat itself: in **Settings**, or with `/set` in the terminal. The chat keeps its turns, and the change is logged with origin `chat`.
 
-**Your message doesn't fit the context.** Nothing was sent, and your message is back in the box. The refusal ends "or raise ctx_size". Choose a larger size under Context in Settings, or type `/set ctx_size 16384`, then send again. A size larger than the model was trained on is refused.
+**Your message doesn't fit the context.** Nothing was sent, and your message is back in the box. The refusal ends "or raise ctx_size". Choose a larger size under Context in **Settings**, or type `/set ctx_size 16384`, then send again. A size larger than the model was trained on is refused.
 
-**Meaning search's model doesn't fit beside the chat model.** bge-m3 runs on a second llama-server, and on a Mac the two together can need more than Metal's recommended maximum for the GPU. The refusal ends with its way out, `set search_method to "words"`. Choose words under Documents in Settings, or type `/set search_method words`, then send again; this chat searches by words from then on. When the refusal also names a lower `ctx_size`, a smaller context can make room instead.
+**Meaning search's model doesn't fit beside the chat model.** bge-m3 runs on a second llama-server, and on a Mac the two together can need more than Metal's recommended maximum for the GPU. The refusal ends with its way out, `set search_method to "words"`. Choose words under Documents in **Settings**, or type `/set search_method words`, then send again. This chat searches by words from then on. When the refusal also names a lower `ctx_size`, a smaller context can make room instead.
 
 **A size you just chose doesn't fit.** The refusal says why: the model would need more than Metal's recommended maximum, or the size is more than the model was trained on. The old size keeps running. Choose a smaller size, or type `/set ctx_size` to go back to the profile's size (in a resumed chat, the logged one).
 
@@ -224,8 +229,8 @@ A new chat whose model can't start at its profile's size has no chat to change y
 A thinking model writes its reasoning, then its answer. Two profiles chat with one: `gpt-oss-20b`, and `gemma-4-e4b-think`, Gemma 4 E4B with thinking on, which needs no download beyond setup's.
 
 1. For gpt-oss, fetch it first with `uv run clarity fetch gpt-oss-20b`. It downloads OpenAI's weights, 13.8 GB, and converts them to a 13.8 GB file. It runs on llama.cpp only.
-2. Start a chat on the profile. `/settings` shows what it uses on your Mac, out of Metal's recommended maximum. If it can't fit, the chat doesn't start and says why; see [Fix a chat that doesn't fit](#fix-a-chat-that-doesnt-fit).
-3. Read the reasoning. In the terminal, the reasoning streams under "— reasoning —" and the answer under "— answer —". On the web page, the reasoning streams into an open disclosure above the answer, which closes when the answer starts; click "Reasoning" to read it again.
+2. Start a chat on the profile. `/settings` shows what it uses on your Mac, out of Metal's recommended maximum. If it can't fit, the chat doesn't start and says why. See [Fix a chat that doesn't fit](#fix-a-chat-that-doesnt-fit).
+3. Read the reasoning. In the terminal, the reasoning streams under "— reasoning —" and the answer under "— answer —". On the web page, the reasoning streams into an open disclosure above the answer, which closes when the answer starts. Click **Reasoning** to read it again.
 
 `/history` shows each earlier reply the same way. The call record keeps the reply as the server wrote it, markers included, in `output_text`, and labels every output ID in `output_spans` (see [Log records](reference.md#log-records)). How Clarity splits a reply, and why the next prompt holds earlier answers alone, is in [Thinking models](design.md#thinking-models).
 
@@ -250,7 +255,7 @@ Qwen3's other chat profiles have thinking off. `output_spans` says where each re
 
 1. Make a branch. `/regen` and `/edit` add a branch next to the reply or message they replace, and `/undo` steps back so your next message starts one. Nothing is overwritten.
 2. Type `/branches`. It lists every place on the current path where the conversation branches, with each option's turn ID.
-3. Type `/switch TURN_ID` to go to that branch's newest reply. Switching sends nothing; your next message continues from there.
+3. Type `/switch TURN_ID` to go to that branch's newest reply. Switching sends nothing. Your next message continues from there.
 
 ## Sample several replies
 
@@ -361,8 +366,8 @@ A line before each prompt lists what's waiting. `/detach` removes one. `clarity 
 In the web interface, the paperclip beside the message box opens your computer's file picker. Choose a file, and a sheet opens:
 1. Read the numbers. The sheet shows the same numbers as `check`.
 2. Check the text. **Show extracted text** shows the start and end of what will go in. For a PDF or a web page it's open from the start, since it's the first check that the text came out as you expect.
-3. Choose **Attach whole**, **Attach part of it**, or **New chat with this document** when only an empty chat has room. A file that doesn't fit opens Attach part of it on the part that still leaves room for your message, and the range boxes take any other.
-4. Press the button beside Cancel: **Add to message**, or **Start new chat** for a new chat.
+3. Choose **Attach whole**, **Attach part of it**, or **New chat with this document** when only an empty chat has room. A file that doesn't fit opens **Attach part of it** on the part that still leaves room for your message, and the range boxes take any other.
+4. Press the button beside **Cancel**: **Add to message**, or **Start new chat** for a new chat.
 
 A PDF can hold text a viewer doesn't show, so the whole is in **Details** after you send, and in `/attach FILE check`'s result with `--json`. The attachments waiting for your message show as chips above the box; × removes one. Your sent message lists each one with what it cost when attached.
 
@@ -381,7 +386,7 @@ Give Clarity a document once, and a chat can search it with every message you se
    ```
 
 2. In a chat, `/search glossary` searches it from your next message. Or set `search = ["glossary"]` under `[documents]` in a chat-mode profile to search it from the start.
-3. Send a message. Clarity finds the parts of the document closest in meaning to what you typed, with bge-m3. The first search of a document prepares it, and says so; later ones reuse that.
+3. Send a message. Clarity finds the parts of the document closest in meaning to what you typed, with bge-m3. The first search of a document prepares it, and says so. Later ones reuse that.
 4. Optionally, type `/try TEXT` to see what a message would find, with no model call. When nothing reaches the minimum, it shows how close the best part came.
 
 `clarity document add` reads the file the way `/attach` reads one, then writes `local/documents/glossary/`: a copy of the file, its text as `text.md`, its parts and a manifest. Each part is a paragraph or a few, up to 250 words, titled by the Markdown heading above it. `clarity document list` lists your documents. Adding a file under a name that's taken replaces that document, and Clarity says so before and after.
@@ -398,27 +403,27 @@ To search by words instead, set `search_method = "words"` under `[documents]` in
 
 On the page:
 1. Press the paperclip beside the message box and choose the file.
-2. Choose **Search it**, beside Attach whole.
+2. Choose **Search it**, beside **Attach whole**.
 3. Check its **Name** box. It holds the name the copy gets, filled in from the file's. A document that already has the name in the box is replaced, as the sheet says, so change the name to keep both documents.
-4. Press the **Search it** button beside Cancel. It adds the file to your documents and searches it in this chat from your next message.
-5. To change what the chat searches, open **Searching** beside Settings. It lists what the chat searches, ticked, with the rest of your library. Tick or untick a document to change the list.
+4. Press the **Search it** button beside **Cancel**. It adds the file to your documents and searches it in this chat from your next message.
+5. To change what the chat searches, open **Searching** beside **Settings**. It lists what the chat searches, ticked, with the rest of your library. Tick or untick a document to change the list.
 
-The sheet says how parts are chosen: by meaning, with the minimum similarity, or by words. Search it warns when the chat searches by meaning and bge-m3 isn't fetched. To see the whole library and where it's kept, or to try a search without sending, use `/documents` and `/try` in a terminal chat.
+The sheet says how parts are chosen: by meaning, with the minimum similarity, or by words. **Search it** warns when the chat searches by meaning and bge-m3 isn't fetched. To see the whole library and where it's kept, or to try a search without sending, use `/documents` and `/try` in a terminal chat.
 
 A reply to a searched message opens with **From documents**: how many parts search added and their tokens. Press it for each part's rank and its similarity. For a search by words, it shows the words each part matched, what was left out and why, and the words searched and ignored.
 
-**Show in Details** opens the reply's Documents section, with each part's tokens and where it sits in the prompt. For a meaning search, Details names the model and the minimum, and what was left out. When no part reaches the minimum, From documents and Details say so. Regenerating reuses the parts found when you sent the message.
+**Show in Details** opens the reply's Documents section, with each part's tokens and where it sits in the prompt. For a meaning search, **Details** names the model and the minimum, and what was left out. When no part reaches the minimum, **From documents** and **Details** say so. Regenerating reuses the parts found when you sent the message.
 
-If Send is refused, the box says why. For a document, it offers **Stop searching it**. For the chat, the cause is one of these:
-- bge-m3 isn't fetched;
-- the embedder failed;
-- a message is too long for meaning search.
+If **Send** is refused, the box says why. For a document, it offers **Stop searching it**. For the chat, the refusal names one of these causes:
+- Meaning search's model, bge-m3, isn't fetched.
+- The embedder failed.
+- A message is too long for meaning search.
 
 Once each is fixed, send again.
 
 ### Change a document
 
-1. Edit your own file. To give the document's parts titles, add `## ` headings, say; or take out text that shouldn't be searched.
+1. Edit your own file. For example, add `## ` headings to give the document's parts titles, or take out text that shouldn't be searched.
 2. Add it again under the same name: `clarity document add FILE --name glossary` (in a chat, `/documents add PATH glossary`). It replaces the document.
 
 Editing the copy in `local/documents/` changes nothing. If its `parts.jsonl` isn't the one Clarity built, a chat that searches it refuses to send until you add the file again.
@@ -466,10 +471,10 @@ To see what a chat template contributes, compare a text profile with a chat prof
 3. Give raters `runs/RUN_ID/blind.md`. Each reply has empty `Rating:` and `Note:` lines.
 4. After rating, open `key.json`. It says which profile and seed each label came from. Each label's call ID, under `openings[].labels.<label>.call_id`, is what you pass to [`clarity mark`](#label-replies-after-the-fact) or [`clarity replay`](#replay-a-call).
 
-Before any model loads, Clarity checks every profile and renders every opening. It stops if:
-- the profiles' `max_tokens` differ, since reply length would give a setup away;
-- a profile is listed twice;
-- an opening doesn't fit the context.
+Before any model loads, Clarity checks every profile and renders every opening. It stops in any of these cases:
+- The profiles' `max_tokens` differ, since reply length would give a setup away.
+- A profile is listed twice.
+- An opening doesn't fit the context.
 
 During the run, any error or failed check stops it, and no `blind.md` is written.
 
@@ -514,7 +519,7 @@ Marks and notes work like this:
 
    It doesn't open a browser: open the address it prints. A second `inspect view` on the same port stops the first, so view a run and a chat one at a time, or give one of them `--port`.
 
-5. Choose **Samples**, at the top right beside Tasks and Folders, for one grid of every log's replies.
+5. Choose **Samples**, at the top right beside **Tasks** and **Folders**, for one grid of every log's replies.
 6. Sort by **Id**, so each opening's replies from every profile sit together.
 7. Open a row to read its reply. The grid has no column for the reply itself.
 
@@ -524,11 +529,11 @@ A log's own Samples list shows the reply as **Answer**, one profile at a time, a
 
 What a sample shows:
 - The text as written, not as Markdown, as on Clarity's page. The logs ask the viewer for that. On a sample's Messages tab, leading spaces, a line starting with `* ` and tags like `<think>` show as they are. A hidden character, like a zero-width space, shows as a marker such as ⟨U+200B⟩.
-- The reply on one line, as the **Answer** above the tabs.
+- The reply on one line, as the **Answer** above the tabs
 - For a call with no system message of its own, the text its chat template wrote of its own before the first message, as a system message. Examples are the system message OLMo 3's template adds when a profile has none, and Llama 3.1's system header with its dates.
-- The messages without the role markers and BOS the template adds; `prompt_text` has them.
-- The record, as the sample's metadata: `prompt_text`, `prompt_ids` and `output_text`, with every setting and the facts replay compares.
-- Each message's own metadata, its span of the prompt as logged. It shows folded on the user's message but not on the system message; `read_eval_log` reads it on both.
+- The messages without the role markers and BOS the template adds. `prompt_text` has them.
+- The record, as the sample's metadata: `prompt_text`, `prompt_ids` and `output_text`, with every setting and the facts replay compares
+- Each message's own metadata, its span of the prompt as logged. It shows folded on the user's message but not on the system message. `read_eval_log` reads it on both.
 
 Each log also says who made its calls:
 - Its model is `clarity/PROFILE`.
@@ -558,7 +563,7 @@ for (opening, epoch), rows in sorted(replies.items()):
         print(f"  {name} [{mark}]: {text!r}")
 ```
 
-To browse a chat instead, export it with `/export inspect` in the chat, or with `uv run clarity export ID --format inspect` afterwards, ID as `clarity chats` lists it. Either writes the conversation as `logs/exports/ID.eval`. Open it with `uv run inspect view --log-dir logs/exports`. Each reply is its own sample, named by the message it answers and its place among that message's replies. So sort by **Id** to keep a message's regenerated replies together.
+To browse a chat instead, export it with `/export inspect` in the chat, or with `uv run clarity export ID --format inspect` afterwards, ID as `clarity chats` lists it. Either writes the conversation as `logs/exports/ID.eval`. Open it with `uv run inspect view --log-dir logs/exports`. Each reply is its own sample, named by the message it answers and its place among that message's replies. Sort by **Id** to keep a message's regenerated replies together.
 
 **What Inspect keeps.** On macOS, `inspect view` leaves an empty trace file in `~/Library/Application Support/inspect_ai/traces/` and a pid file in `view/ports/`. `inspect score` leaves a trace file in `traces/` that names the log files it read and wrote. With `inspect-ai` 0.3.291, none holds reply text.
 
@@ -566,7 +571,7 @@ To browse a chat instead, export it with `/export inspect` in the chat, or with 
 
 `inspect score` adds a score beside `mark` and keeps it. You need a run exported for Inspect ([Browse a run in Inspect's viewer](#browse-a-run-in-inspects-viewer)).
 
-1. Write a scorer. A scorer is a Python file; its inner function needs a return annotation (`-> Score`), or `inspect score` refuses it:
+1. Write a scorer. A scorer is a Python file. Its inner function needs a return annotation (`-> Score`), or `inspect score` refuses it:
 
    ```python
    from inspect_ai.scorer import Score, Target, accuracy, scorer
@@ -598,10 +603,10 @@ To browse a chat instead, export it with `/export inspect` in the chat, or with 
 These points apply to `inspect score`:
 - `--model none` is for a scorer that calls no model. A model-graded scorer needs a real model, passed with `--model` or in the scorer's own `model=`.
 - `--action append` keeps `mark`.
-- Inspect writes the scored copy, which holds the whole conversation, with your default file permissions: readable by others under the usual umask. So `chmod 600` it.
+- Inspect writes the scored copy, which holds the whole conversation, with your default file permissions: readable by others under the usual umask. That's why step 4 runs `chmod 600` on it.
 - A new export of the run replaces `1-A.eval` but leaves the scored copy as it was, so score again after exporting again.
-- If the scored copy exists, `inspect score` asks whether to overwrite it; add `--overwrite` to say yes.
-- It makes a `logs/` folder where you run it, if there isn't one, and leaves `blue.py`'s `__pycache__/` there. In Clarity's folder, `logs/` is your chats folder; Inspect writes nothing in it.
+- If the scored copy exists, `inspect score` asks whether to overwrite it. Add `--overwrite` to say yes.
+- It makes a `logs/` folder where you run it, if there isn't one, and leaves `blue.py`'s `__pycache__/` there. In Clarity's folder, `logs/` is your chats folder, and Inspect writes nothing in it.
 
 ## Make a steering vector
 
@@ -635,7 +640,7 @@ To make one for Gemma 4 E4B:
 
 You need the `hf` extra and the maker's weights. The maker is an unsteered Transformers chat profile that reads the same prompt as the profile you steer; one click finds it by the prompt. To steer `gemma-4-e4b`, Clarity makes the vector with `gemma-4-e4b-official`, Google's own weights, a 16.0 GB download. `uv run --group setup clarity setup --steering` does both, after asking once with the sizes. If something is missing, `/steer` says so before it starts, with the commands to run.
 
-The shipped makers are these. Each needs its model's weights fetched.
+This table lists the shipped makers. Each needs its model's weights fetched.
 
 | Profile you steer | Maker |
 |---|---|
@@ -650,7 +655,7 @@ The shipped makers are these. Each needs its model's weights fetched.
 If a profile of your own reads the same prompt as a shipped maker, one click names both and asks you to move yours. To steer a profile with its own system prompt, copy `gemma-4-e4b-official`'s profile into `local/profiles/` under a new name, set its `system`, and steer the copy: an unsteered Transformers profile is its own maker.
 
 In the terminal:
-1. In a chat, name the pairs, the drafter and the profile to steer, and describe the behaviour on the lines after the first (in the terminal, Alt+Enter starts a new line):
+1. In a chat, name the pairs, the drafter and the profile to steer, and describe the behaviour on the lines after the first (Alt+Enter starts a new line):
 
    ```
    /steer brief gemma-4-e4b gemma-4-e4b
@@ -663,7 +668,7 @@ In the terminal:
 4. Read the pairs file and the readout. `/steer` doesn't print the readout: its numbers are under `readout` in the vector's record, here `local/vectors/brief-gemma-4-e4b-official.json`. [Make a steering vector](#make-a-steering-vector) says what they mean. The steered profile steers the middle block at `steering_scale = 1.0`. Compare with unsteered replies as in [Steer a chat with a vector](#steer-a-chat-with-a-vector), step 7.
 
 On the page:
-1. Open the Clarity menu and choose **Steer a model**.
+1. Open the **Clarity** menu and choose **Steer a model**.
 2. Describe the behaviour in the box at the top.
 3. Optionally, use **Draft with** to pick another drafter, and **Change** to pick another name or profile to steer.
 4. Press **Steer**. While it runs, the page lists the steps and shows the draft as it's written. **Stop** stops the draft with nothing saved, or the make with the pairs saved.
@@ -677,7 +682,7 @@ The page's defaults:
 - It steers `gemma-4-e4b-official` where torch is installed and those weights are no larger than Metal's recommended maximum for this Mac's GPU, fetched or not. Elsewhere it steers `gemma-4-e4b` ([why](design.md#one-click)).
 - It names the pairs from the description's first words, adding `-2` when that name is used.
 
-The line under Steer says the files it writes and, with a chat open, that it ends that chat, which stays in Chats. If something is missing, a list says what and gives the commands to run, and Steer waits.
+The line under **Steer** says the files it writes and, with a chat open, that it ends that chat, which stays in Chats. If something is missing, a list says what and gives the commands to run, and **Steer** waits.
 
 The steered profile's strength is 1.0. Useful strengths are a narrow band: in one test on Gemma, strength 2 already broke some replies into fragments.
 
@@ -687,27 +692,27 @@ When the target is `gemma-4-e4b`, the vector is made on the official weights and
 
 In the web interface, you can write a pairs file, or edit one in `local/pairs/`, without leaving the page. What a file holds is in [The pairs file](reference.md#the-pairs-file).
 
-1. Open the Clarity menu and choose **Steer a model**. It opens in the chat's place; **Back** or Escape returns to the chat.
+1. Open the **Clarity** menu and choose **Steer a model**. It opens in the chat's place, and **Back** or Escape returns to the chat.
 2. Open **Write or edit pairs yourself**. To edit a file, choose it under **Open**: its name and text fill the boxes exactly as saved.
-3. Type a name (letters, digits, `-` and `_`) and the pairs. If a file of that name exists, the page says that Save replaces it.
+3. Type a name (letters, digits, `-` and `_`) and the pairs. If a file of that name exists, the page says that **Save** replaces it.
 4. Choose **Save**. Clarity writes `local/pairs/NAME.toml` exactly as typed and says whether it replaced a file.
 
    It saves a text that isn't a pairs file too. The line under **Save** then says what's wrong, as `/pairs NAME` does in the terminal.
 5. Under **What the model reads**, choose a profile. Each row is one pair: open it to read its two prompts exactly as that profile sends them to the model, with the token count of each. Check that the two sides differ only in the behaviour you want.
-6. Choose **Make**. The line above it says the vector it writes and the model it reads with. With a chat open, the make ends that chat, since Clarity keeps one model loaded; the chat stays in Chats. The page counts the prompts as the model reads them, and **Stop** writes nothing.
+6. Choose **Make**. The line above it says the vector it writes and the model it reads with. With a chat open, the make ends that chat, since Clarity keeps one model loaded. The chat stays in Chats. The page counts the prompts as the model reads them, and **Stop** writes nothing.
 7. When it's made, read the readout ([Making a vector](reference.md#making-a-vector) says what it means). Then **Copy** the lines to add and paste them into a profile in `local/profiles/`. Choose that profile in the picker to start a steered chat.
 
-What the model reads shows the saved file, so save to see a change there. Making a vector reads the model on the Transformers backend, so only chat profiles on it are listed; [Use the Transformers backend](#use-the-transformers-backend) says how to add one.
+**What the model reads** shows the saved file, so save to see a change there. Making a vector reads the model on the Transformers backend, so only chat profiles on it are listed; [Use the Transformers backend](#use-the-transformers-backend) says how to add one.
 
 Until you save, the page shows **Not saved**. **Discard changes** goes back to the saved file, and **Open** waits until you save or discard. Unsaved text stays while the page is open, even if you go back to the chat, but a reload loses it.
 
-Make shows once the saved file passes its check. It waits, and says why, until the text is saved and a profile is chosen, and while that profile has a problem. It also waits if the vector exists: a profile may pin it by its sha256, so Clarity never replaces it. Rename the pairs file to make another. In the terminal, `/vector make NAME PROFILE` does the same ([Make a steering vector](#make-a-steering-vector)).
+**Make** shows once the saved file passes its check. It waits, and says why, until the text is saved and a profile is chosen, and while that profile has a problem. It also waits if the vector exists: a profile may pin it by its sha256, so Clarity never replaces it. Rename the pairs file to make another. In the terminal, `/vector make NAME PROFILE` does the same ([Make a steering vector](#make-a-steering-vector)).
 
 ## Steer a chat with a vector
 
 A steering vector nudges a model's replies in a direction, such as calm rather than hurried, by adding a fixed vector to the output of some of its blocks. Clarity applies a vector it made ([Make a steering vector](#make-a-steering-vector)) or one made by another tool. Steering runs on both backends, on Gemma 4, OLMo 3, Qwen3 and Llama-architecture models such as SmolLM2 and Llama 3.1.
 
-1. Make a vector with `clarity vector make` ([Make a steering vector](#make-a-steering-vector)), which writes it to `local/vectors/` and prints the lines for steps 4 and 5; then go on at step 6. Or make one elsewhere: [repeng](https://github.com/vgel/repeng) trains one from pairs of contrasting prompts and writes a file in llama.cpp's control-vector layout, which Clarity reads. repeng's own docs call its export work in progress. Install repeng from git in a separate environment: its PyPI release needs numpy below 2, which Clarity's dependencies don't allow. `tests/fixtures/steering/README.md` has a script that makes a small one for SmolLM2.
+1. Make a vector with `clarity vector make` ([Make a steering vector](#make-a-steering-vector)), which writes it to `local/vectors/` and prints the lines for steps 4 and 5. Then go on at step 6. Or make one elsewhere: [repeng](https://github.com/vgel/repeng) trains one from pairs of contrasting prompts and writes a file in llama.cpp's control-vector layout, which Clarity reads. repeng's own docs call its export work in progress. Install repeng from git in a separate environment: its PyPI release needs numpy below 2, which Clarity's dependencies don't allow. `tests/fixtures/steering/README.md` has a script that makes a small one for SmolLM2.
 2. With repeng, leave the model's last block out (pass `hidden_layers` that stop before it). repeng includes it by default. But it reads that block's output after the model's final normalization (Transformers' last `hidden_states` entry), and that isn't what the vector gets added to.
 3. Copy the file into your project, for example to `local/vectors/calm.gguf`.
 4. Add a `[steering]` table to a profile of your own in `local/profiles/`, on either backend (to steer a shipped profile, copy it there first: [Write a profile](#write-a-profile)). Set `steering_scale` (`4.0` here is for a repeng vector):
@@ -755,7 +760,7 @@ with applied(model, vector, 4.0):
 
 On llama.cpp the model starts again for each new strength and once to come back, and the sweep says how many starts before the first.
 
-On the page, Try strengths under Strength in Settings does the same and opens Compare. There, Use V in this chat sets a strength, and Add a seed tries the same strengths at a new seed.
+On the page, **Try strengths**, under **Strength** in **Settings**, does the same and opens Compare. There, **Use V in this chat** sets a strength, and **Add a seed** tries the same strengths at a new seed.
 
 Each reply it made replays like any other. On llama.cpp, `/replay` in a chat works as in [Steer a chat with a vector](#steer-a-chat-with-a-vector).
 
@@ -781,9 +786,9 @@ Replay a call in one of three ways:
 
 The call ID is on each reply's status line, and in the `call_id` field of the log. For a batch run, pass `runs/RUN_ID/calls.jsonl`.
 
-Replay sends the logged token IDs and request body exactly, then reports one of:
-- `Identical`: the same output token IDs and stop type.
-- `Different`: where the output first differs, with both versions.
+Replay sends the logged token IDs and request body exactly, then reports one of two results:
+- `Identical`: the same output token IDs and stop type
+- `Different`: where the output first differs, with both versions
 
 It then lists every recorded fact that differs from the original call, such as the llama.cpp build, a server flag, the GGUF hash, an environment variable or the machine. If the output differs and nothing recorded does, it says so: keep that log, as it shows nondeterminism Clarity didn't remove.
 
@@ -873,10 +878,10 @@ The check gives facts and numbers, not a verdict: whether a difference matters d
 Clarity doesn't read activations itself, but a logged call holds everything you need to read them in PyTorch.
 
 1. Pick the call. A call made on the Transformers backend gives the closest match ([why](design.md#the-transformers-backend)).
-2. Load the weights named by `model.repo` and `model.revision`. These are the official weights only for a model fetched with the `convert` or `safetensors` route; a `gguf`-route model's source is usually `model.tokenizer_repo`.
+2. Load the weights named by `model.repo` and `model.revision`. These are the official weights only for a model fetched with the `convert` or `safetensors` route. A `gguf`-route model's source is usually `model.tokenizer_repo`.
 3. For a Transformers call, match its `backend.dtype`, `backend.device` and `backend.attn_implementation`, and the `backend.torch` and `backend.transformers` versions.
 4. Run one forward pass over `prompt_ids` followed by `output_ids`, so nothing is re-tokenized. For a steered call, run the pass inside `clarity_chat.steering.applied` with the call's `request.steering`, so you read the steered values ([why](design.md#steering-vectors)).
-5. Check the reading: confirm that it predicts the logged output IDs, and report how often it agrees. For a greedy call (temperature 0), the top token at each position should be the logged one. For a sampled call, the top token differs wherever the sampler picked another. So check instead that each logged token is one the call's sampler settings would keep.
+5. Check the reading: confirm that it predicts the logged output IDs, and report how often it agrees. For a greedy call (temperature 0), the top token at each position should be the logged one. For a sampled call, the top token differs wherever the sampler picked another. Check instead that each logged token is one the call's sampler settings would keep.
 
 ## Troubleshooting
 
@@ -892,6 +897,6 @@ Clarity's errors say what to do. These entries add context where a message can't
 
 **`Tokenizer … isn't in the Hugging Face cache.`** `clarity fetch` downloads a model's own tokenizer, but not a `template_repo`'s; see [Use another repo's chat template](#use-another-repos-chat-template).
 
-**`The prompt is N tokens…; with max_tokens M it doesn't fit in the context …`** Nothing was sent, and your text and any attachments for it are back. Besides removing one of those attachments, a new conversation or a lower `max_tokens`, you can raise the chat's context size. Choose a larger size under Context in Settings, or type `/set ctx_size 16384`. See [Fix a chat that doesn't fit](#fix-a-chat-that-doesnt-fit).
+**`The prompt is N tokens…; with max_tokens M it doesn't fit in the context …`** Nothing was sent, and your text and any attachments for it are back. Besides removing one of those attachments, a new conversation or a lower `max_tokens`, you can raise the chat's context size. Choose a larger size under Context in **Settings**, or type `/set ctx_size 16384`. See [Fix a chat that doesn't fit](#fix-a-chat-that-doesnt-fit).
 
 **`! flags: check_failed:…`** After the call, the server reported something other than what was sent. The reply is logged with the failed check; see [Call flags](reference.md#call-flags).

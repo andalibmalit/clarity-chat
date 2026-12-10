@@ -42,10 +42,10 @@ Output sent to a file or a pipe is UTF-8 on every system. On Windows, Python wou
 
 Clarity exits with one of four statuses:
 
-- `0`: success, or `replay` found the output identical.
-- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended.
-- `2`: wrong command-line arguments.
-- `130`: interrupted with Ctrl-C.
+- `0`: success, or `replay` found the output identical
+- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
+- `2`: wrong command-line arguments
+- `130`: interrupted with Ctrl-C
 
 ### `clarity chat`
 
@@ -237,9 +237,9 @@ The build's output goes to `vendor/llama.cpp/build/clarity-build.log`, which sta
 
 #### The models setup fetches
 
-Setup fetches each model it sets up that isn't fetched, Gemma 4 E4B and then bge-m3, with `clarity fetch`'s steps and refusals. A model is fetched when its lock entry matches, and so does its file's size.
+Setup fetches each model it sets up that isn't fetched, Gemma 4 E4B and then bge-m3, with `clarity fetch`'s steps and refusals. A model counts as fetched when its lock entry matches and its file's size does too.
 
-Setup fetches or converts a shipped model you have again when this release moved its pins or its conversion. A conversion moved when the shipped `models.lock` has another sha256 for it, from another llama.cpp commit or other converter requirements. Setup keeps the earlier GGUF, so calls made on it still replay. It replaces bge-m3's, since no call replays on it.
+When this release moved a shipped model's pins or its conversion, setup fetches or converts your copy of it again. A conversion moved when the shipped `models.lock` has another sha256 for it, from another llama.cpp commit or other converter requirements. Setup keeps the earlier GGUF, so calls made on it still replay. It replaces bge-m3's, since no call replays on it.
 
 - The question has a line for each, such as "NAME was converted with llama.cpp OLD; this release converts it with NEW. Setup converts it again and keeps the earlier file (X GB), so calls made on it still replay."
 - When the Hugging Face cache no longer holds the model's weights, the line says "Setup downloads its weights (X GB), converts it again …". The sums count the weights too.
@@ -248,10 +248,10 @@ Setup fetches or converts a shipped model you have again when this release moved
 
 Some models stop setup, and some are left as they are:
 
-- A hand-broken `earlier` list for a model setup sets up or fetches again stops it before its question, with `clarity fetch`'s words.
+- If a model that setup sets up or fetches again has a hand-broken `earlier` list, setup stops before its question, with `clarity fetch`'s words.
 - A model setup can't size stops it: "models.lock doesn't list NAME's files, so setup can't size it. Run clarity fetch NAME, then run setup again."
-- When the disk has no room for a conversion's new file beside its earlier one, setup leaves that model as it is. It leaves models the largest first, until the rest fits, then goes on: "There isn't room to convert NAME again (X GB) and keep its earlier file, so setup leaves it as it is. To convert it later, run: clarity fetch NAME. Or delete a model you don't use, then run setup again."
-- A model whose pins moved is never left, since it wouldn't start. Nor is bge-m3, which keeps no earlier file. So a disk without room for either stops setup.
+- When the disk has no room for a conversion's new file beside its earlier one, setup leaves that model as it is. It leaves the largest such model first, then the next largest, until the rest fits. Then it goes on: "There isn't room to convert NAME again (X GB) and keep its earlier file, so setup leaves it as it is. To convert it later, run: clarity fetch NAME. Or delete a model you don't use, then run setup again."
+- A model whose pins moved is never left, since it wouldn't start. Nor is bge-m3, which keeps no earlier file. A disk without room for either stops setup.
 - Setup leaves alone a model whose file you deleted, and your own models (`local/models.toml`).
 
 #### The launcher
@@ -271,7 +271,7 @@ The launcher and the install stop when `pyproject.toml` and `uv.lock` disagree. 
 Setup installs torch for the Transformers backend with the `hf` extra, in Clarity's folder: `uv sync --locked --inexact --no-dev --extra hf`.
 
 - Its download, 0.15 GB, joins the question's sums. Setup says "already done" when torch is there.
-- Setup installs it after the models and the launcher. So a failed install stops setup with the chat working. Run setup again to go on.
+- Setup installs it after the models and the launcher, so a failed install stops setup with the chat working. Run setup again to go on.
 
 #### The `--steering` option
 
@@ -303,7 +303,7 @@ Setup also stops and leaves things alone at a `vendor/llama.cpp.partial` that:
 
 When setup has to fetch, it also stops at a link on the way to `vendor/llama.cpp` (`vendor/` itself, say).
 
-When setup has to build, it also stops at these, and prints the two build lines to run yourself:
+When setup has to build, it also stops at either of these, and prints the two build lines to run yourself:
 
 - A link at `vendor/llama.cpp`, on the way to it, or at its `build/`
 - A `build/` that holds files but no `clarity-build.log`
@@ -391,7 +391,7 @@ The programs the install runs get these environments and settings:
 - uv's installer and git get an environment of `HOME` and `PATH` only (`env -i`).
 - git runs with its global and system config off (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), and no password prompt (`GIT_TERMINAL_PROMPT=0`). `GIT_CEILING_DIRECTORIES` is set to `HOME`, so a home folder that is a repository is never read as Clarity's. `GIT_ALLOW_PROTOCOL` is set to the release URL's protocol (`https`). In `~/Clarity`, git runs no hooks, file monitor, credential helper or password program (`core.askPass`) that the folder's config names.
 - The lock check runs Clarity's Python with `-I -S`, in the same environment of `HOME` and `PATH` only.
-- uv and Clarity also get `HF_HOME`, `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE` and `XDG_CACHE_HOME`, each only if it's set, even to an empty value. So the install puts the models where Clarity, started from your shell, looks for them.
+- uv and Clarity also get `HF_HOME`, `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE` and `XDG_CACHE_HOME`, each only if it's set, even to an empty value, so the install puts the models where Clarity, started from your shell, looks for them.
 - `uname`, `sysctl`, `df`, `xcode-select`, `curl` and `shasum` run in your shell's environment.
 - The script's own download, uv's installer, uses `curl --proto '=https' --tlsv1.2`. The clone, uv and setup download from `https://` addresses with their own settings.
 
@@ -466,7 +466,7 @@ An edit comes back as `/edit TEXT`, so Enter edits again.
 
 ### Naming a call
 
-`/prompt`, `/probs`, `/mark`, `/unmark`, `/note`, `/replay` and `/compare` act on the current reply, or on another call when their first word is its call ID. A call ID is `call-` and 12 lowercase hex digits, as the status line and `/prompt` show it. The ID must be one of this conversation's calls, failed ones included, or Clarity refuses the command; it's never read as text. A first word that only looks like an ID, such as `call-me`, is the command's own text. So `/mark call-me` labels the current reply "call-me".
+`/prompt`, `/probs`, `/mark`, `/unmark`, `/note`, `/replay` and `/compare` act on the current reply, or on another call when their first word is its call ID. A call ID is `call-` and 12 lowercase hex digits, as the status line and `/prompt` show it. The ID must be one of this conversation's calls, failed ones included, or Clarity refuses the command; it's never read as text. A first word that only looks like an ID, such as `call-me`, is the command's own text. For example, `/mark call-me` labels the current reply "call-me".
 
 ### The status line
 
@@ -564,7 +564,7 @@ It also takes the search keys `search_method`, `min_similarity` and `budget` ([S
 
 `/regen N` makes N more replies to your last message (default 1), one after another, each a new branch.
 
-- Each uses the highest seed used for the message so far, plus 1. So the k-th regeneration uses the first reply's seed plus k, unless `/regen same` reused seeds.
+- Each uses the highest seed used for the message so far, plus 1, so the k-th regeneration uses the first reply's seed plus k, unless `/regen same` reused seeds.
 - A cancel stops the reply being written and the rest.
 - A failure stops the rest, and is reported with the replies already made.
 
@@ -608,9 +608,9 @@ Writes this chat's strength into its profile file, which must be in `local/profi
 
 - `check` writes nothing. It gives the file, the line's number, and the line before and after.
 - The terminal and the web page show what `check` gives, and ask before they write.
-- Under `--json`, the plain form writes at once, and `check` is the look.
+- Under `--json`, the plain form writes at once, and `check` shows the change without writing.
 
-Clarity refuses these, and writes nothing:
+Clarity refuses these profiles and files, and writes nothing:
 
 - A profile with no `[steering]` vector
 - A profile in `profiles/`: copy it to `local/profiles/` under a new name.
@@ -622,7 +622,7 @@ Clarity refuses these, and writes nothing:
 
 A write that fails leaves the file as it was. A file that already says the chat's strength isn't written, and the result says so.
 
-The log keeps the profile's full path. So after the project folder moves, a resumed chat's profile counts as outside `local/profiles/`: start a new chat on it to keep a strength.
+The log keeps the profile's full path, so after the project folder moves, a resumed chat's profile counts as outside `local/profiles/`. Start a new chat on it to keep a strength.
 
 New chats on the profile start at the new strength. The chat itself, and every chat already logged, keep the profile they started with.
 
@@ -665,7 +665,7 @@ Removes waiting attachment N, or all of them.
 
 ### `/documents` command
 
-`/documents` shows the library, as [`clarity document list`](#clarity-document-list) gives it. It needs no chat.
+Shows the library, as [`clarity document list`](#clarity-document-list) gives it. It needs no chat.
 
 `/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced.
 
@@ -673,7 +673,7 @@ Removes waiting attachment N, or all of them.
 
 Shows what a message with TEXT would find in this chat's documents now, with no model call and nothing logged. It shows the object the message's turn would hold.
 
-When the chat searches by meaning and no part reaches the minimum, `/try` says how close the best part came: "Nothing matched; the closest was 0.48, and the minimum is 0.5." So you can see whether to lower `min_similarity`.
+When the chat searches by meaning and no part reaches the minimum, `/try` says how close the best part came: "Nothing matched; the closest was 0.48, and the minimum is 0.5." That shows whether to lower `min_similarity`.
 
 ### `/undo` command
 
@@ -685,7 +685,7 @@ Shows the conversation so far on the current branch, from its start to where you
 
 ### `/branches` command
 
-`/branches` shows where the conversation branches along the current path: each regenerated reply and edited message. Each is numbered ("reply 2 of 3") with its turn ID, and the current one is starred. Branches you went back from with `/undo` are listed too.
+Shows where the conversation branches along the current path: each regenerated reply and edited message. Each is numbered ("reply 2 of 3") with its turn ID, and the current one is starred. Branches you went back from with `/undo` are listed too.
 
 `/branches all` shows every branch end in the conversation, newest first, wherever it is. For each end, it shows:
 
@@ -778,7 +778,7 @@ Lists every profile, grouped by model. It runs before any conversation.
 
 Models and profiles come in this order:
 
-- The models in [shortlist.toml](#shortlisttoml), in its order, then your own models, then the test model.
+- The models in [shortlist.toml](#shortlisttoml), in its order, then your own models, then the test model
 - Within a model, profiles go by checkpoint. Each checkpoint's Transformers profiles come before its llama.cpp ones, in the same order, so twins line up. Then come yours (`local/profiles/`) on that model.
 - A profile that doesn't load is listed last, with the reason.
 
@@ -799,13 +799,13 @@ Where Clarity can't read the limit, because torch isn't installed or won't impor
 
 Where Clarity can't read either, as on Windows, the line says so and that no row is marked.
 
-A profile is fetched when its model is in the lock (`local/models.lock` or `models.lock`) from its entry, and its weights are on disk: the GGUF at its fetched size, or the official weights for Transformers. [`clarity verify`](#clarity-verify) says more about one that isn't. A GGUF whose time alone changed counts as fetched: it isn't hashed here.
+A profile is fetched when the lock (`local/models.lock` or `models.lock`) has an entry for its model that matches the model's entry in `models.toml`, and its weights are on disk: the GGUF at its fetched size, or the official weights for Transformers. [`clarity verify`](#clarity-verify) says more about one that isn't. A GGUF whose time alone changed counts as fetched: it isn't hashed here.
 
 `/profiles` reads the profile's file, its model entry and the weights' file facts only. A refusal that needs the model's tokenizer or the server comes when a conversation starts.
 
 ### `/pairs` command
 
-`/pairs` lists the pairs files in `local/pairs/`, by name, and the profiles a make can use. [The pairs file](#the-pairs-file) says what a file holds.
+Lists the pairs files in `local/pairs/`, by name, and the profiles a make can use. [The pairs file](#the-pairs-file) says what a file holds.
 
 - With NAME, it checks `local/pairs/NAME.toml` as `make` would, and gives its counts and description, or its problem.
 - With PROFILE too, it shows the first pair as that profile would send it. Under `--json`, the result holds every prompt.
@@ -854,27 +854,29 @@ DRAFTER is a chat-mode profile whose `max_tokens` leaves room for the pairs file
 
 The maker is found, not named: the one unsteered Transformers chat profile that reads the same prompt as TARGET (for `gemma-4-e4b`, `gemma-4-e4b-official`). A TARGET that is itself an unsteered Transformers chat profile is its own maker, even when another profile reads the same prompt. With none, the refusal says how to make one: a copy of TARGET's profile in `local/profiles/` under a new name, with `backend = "transformers"` and no `[steering]` table.
 
-Everything that can refuse is checked before the draft. Clarity says these three at once, with the commands that set up what's missing:
+Everything that can refuse is checked before the draft. Clarity says these three problems at once, with the commands that set up what's missing:
 
 - A model not fetched
 - Torch not installed
 - With torch installed, a maker on `device = "mps"` whose weight files are larger than Metal's recommended maximum. This is checked from the lock's sizes, before the maker is fetched too.
 
-A torch that's there but won't import is refused at the check against Metal's recommended maximum, with its error and the line that reinstalls it, after quitting Clarity. Clarity says the rest one at a time:
+A torch that's there but won't import is refused at the check against Metal's recommended maximum. The refusal gives its error and the line that reinstalls it, to run after quitting Clarity.
+
+Clarity says the rest one at a time:
 
 - A name that's taken in `local/pairs/`, `local/vectors/`, `profiles/` or `local/profiles/`, or that the save or the make would refuse
 - A link at `local/pairs`, `local/vectors` or `local/profiles`
-- A maker that isn't one, or doesn't match the target's file in type, width and block count
+- No maker, or more than one, or a maker that doesn't match the target's file in type, width and block count
 
 Nothing is ever replaced. Attachments waiting in the open chat are dropped and named when the draft chat starts.
 
-A draft that fails the check, or didn't end at the model's own end (it stopped at `max_tokens`, a full context or a stop word), saves nothing and leaves the draft chat open. Regenerate there, then run `/steer NAME TARGET`. The check's sentences name the draft, not the file it would be saved as. The draft is an ordinary call, logged and replayable.
+A draft that fails the check, or didn't end at the model's own end (it stopped at `max_tokens`, a full context or a stop word), saves nothing and leaves the draft chat open. **Regenerate** there, then run `/steer NAME TARGET`. The check's sentences name the draft, not the file it would be saved as. The draft is an ordinary call, logged and replayable.
 
 The steered profile is the target's file with its description, `steering_scale = 1.0` and a `[steering]` table for the middle block.
 
 Ctrl-C (or `/cancel`) stops the draft with nothing saved, or the make with the pairs file saved. `/steer` runs before any conversation.
 
-`/steer NAME TARGET` goes on to steer TARGET from `local/pairs/NAME.toml` if it exists, and from this chat's current reply if it doesn't. It makes the same checks and files as `/steer NAME DRAFTER TARGET`, from the check step. Use it after a stopped make, after a draft that failed (Regenerate first), or with a pairs file of your own.
+`/steer NAME TARGET` goes on to steer TARGET from `local/pairs/NAME.toml` if it exists, and from this chat's current reply if it doesn't. It makes the same checks and files as `/steer NAME DRAFTER TARGET`, from the check step. Use it after a stopped make, after a draft that failed (**Regenerate** first), or with a pairs file of your own.
 
 ### `/new` command
 
@@ -907,7 +909,7 @@ Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a 
 - It says which command it stopped, or why it stopped nothing: nothing was running, or the running command (such as a model start) can't be stopped.
 - From the page, `/cancel UPLOAD_ID` names an upload. Its read stops if it's running, and is refused with "Stopped reading NAME." if it hasn't started yet.
 
-[The message box](#the-message-box) describes the page's Stop.
+[The message box](#the-message-box) describes the page's **Stop**.
 
 ### `/quit` command
 
@@ -927,7 +929,7 @@ A command is `{"command": "say", "args": "Hello", "id": 1}`. `command` is a chat
 
 Commands run one at a time, in order. Some run as soon as they're read:
 
-- `cancel`, `state`, `chats` and `profiles` always do. So `cancel` can stop a reply that's being written, and the others can answer during one.
+- `cancel`, `state`, `chats` and `profiles` always do, so `cancel` can stop a reply that's being written, and the others can answer during one.
 - `settings`, `prompt` and `pairs` do too while a reply is being written or replayed, or a file is read (not while a model starts).
 
 `cancel`'s result names the command it stopped (`"cancelled": true, "command": "say"`), or gives a `reason` it stopped nothing. Send it after the command has started, after its first event: a `cancel` read while the command is still queued finds nothing running.
@@ -960,8 +962,8 @@ Input is UTF-8, whatever the console's encoding. A line that isn't is an `InputE
 
 Beside `text`, a `text` event has these fields:
 
-- `at` and `end` give where the piece sits in the reply being written, in characters (Unicode code points). So a reader that joins mid-reply keeps the pieces at or past `/state`'s `reply_end`.
-- On a model with a thinking format (gpt-oss, and Gemma 4 with thinking on or off) in chat mode, it also has `part`: `reasoning` or `answer`. There, marker and header text, and text the format's rule can't place, reaches no event. So a reply's events joined by part are its turn's reasoning and answer.
+- `at` and `end` give where the piece sits in the reply being written, in characters (Unicode code points), so a reader that joins mid-reply keeps the pieces at or past `/state`'s `reply_end`.
+- On a model with a thinking format (gpt-oss, and Gemma 4 with thinking on or off) in chat mode, it also has `part`: `reasoning` or `answer`. There, marker and header text, and text the format's rule can't place, reaches no event. That means a reply's events, joined by part, are its turn's reasoning and answer.
 
 #### `notice` event
 
@@ -973,14 +975,14 @@ A `notice` event's `text` is a line Clarity says. It comes in these cases:
 
 #### `error` event
 
-`type` is one of these:
+`type` takes one of these values:
 
 - `ConfigError`, or one of its kinds:
   - `DocumentRefused`, for a file or document Clarity can't read or write
   - `DoesntFit`, for an attachment that doesn't fit
   - `Stale`, for a document that isn't in your documents (`missing`)
   - `Unreadable`, for a file in a document's folder Clarity can't read, such as a `parts.jsonl` that isn't the one Clarity built
-  - `SearchRefused`, for a search refusal. At Send, nothing was sent, and the message stays unanswered.
+  - `SearchRefused`, for a search refusal. At **Send**, nothing was sent, and the message stays unanswered.
   - `NotFetched`, for a command whose model isn't fetched. Meaning search without its embedder is a `SearchRefused`, with the problem `no_embedder`.
 - `ContextError`
 - `BackendError` or `CancelledBeforeReply`
@@ -988,7 +990,7 @@ A `notice` event's `text` is a line Clarity says. It comes in these cases:
 
 Any other type is an unexpected error, after which the session quits.
 
-A `SearchRefused` also has `problems`, why as data. A problem with a document is `{"document", "state"}`, where `state` is one of these:
+A `SearchRefused` also has `problems`, why as data. A problem with a document is `{"document", "state"}`, where `state` is one of these values:
 
 - `missing`
 - `unreadable`, with `why`, the reason, and `add_again`, whether adding the file again is the way out, as for a `parts.jsonl` that isn't the one Clarity built
@@ -996,7 +998,7 @@ A `SearchRefused` also has `problems`, why as data. A problem with a document is
 - `control_tokens`, with the part's `ordinal`, `title`, `page` and `tokens`
 - `too_long`: a part past 8,192 tokens, with its `ordinal`, `title`, `page` and `tokens`
 
-A problem with no document is one of these:
+A problem with no document is one of these values:
 
 - `no_fts5`
 - `too_long`: the message, with its `tokens`
@@ -1026,7 +1028,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | `history` | `head` and `turns`, with attachments, search results and reasoning. [`history` result](#history-result) |
 | `compare` | `message`, `replies`, `groups`, `same`, `same_prompt`, `pairs` and `again`. [`compare` result](#compare-result) |
 | `branches` | `head` and `forks`; with `all`, `head`, `ends` and `marked`. [`branches` result](#branches-result) |
-| `mark`, `unmark`, `note` | `records`: the records appended. `warnings`, only for a mark whose label isn't in the label set in force: one line naming the set and its labels, with the label as the record has it, quoted as on the Marked line when it holds a space, a comma or a quote |
+| `mark`, `unmark`, `note` | `records`: the records appended. `warnings`, only for a mark whose label isn't in the label set in force. It's one line that names the set and its labels. It gives the label as the record has it, quoted as on the Marked line when the label holds a space, a comma or a quote. |
 | `title` | `record` |
 | `replay` | `replay`: the replay record |
 | `export` | `path`, `format`, `replaced`, the call counts, `steered`, `steered_on_transformers`, `attachments` and `found`. [`export` result](#export-result) |
@@ -1052,7 +1054,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 `/prompt` returns these fields:
 
 - `call`: the latest call record, or the one named, which can be a failed one; null before any. It's the record as logged, the same before and after a resume.
-- `replays`: the call's `replay` records, oldest first, read from the log.
+- `replays`: the call's `replay` records, oldest first, read from the log
 - `prompt_attachments`: each message in the call's prompt that had attachments, on whatever branch, as `turn_id`, `text` and `attachments` (SUMMARYs). Empty for none.
 - `found`: what search found for the message the call answered, as its turn logged it ([Log records](#log-records)). Null for a message that wasn't searched.
 - `placement`: where that message's block went, `start` or `end`. Null for a message that wasn't searched.
@@ -1065,9 +1067,9 @@ Each command's `result` holds the fields below. Two shapes recur:
 - `call_id` and `logprobs` (the call's record)
 - `tokens`: each has `index`, `id`, `text`, `start` and `end` (its characters in the reply's text), `logprob` and `top` (each `id`, `text`, `logprob`).
   - `text` is the token's own text, special tokens included. A character split across tokens belongs to the token that completes it.
-  - `start` and `end` index the reply as written (`output_text`, which holds a thinking model's reasoning too), without special tokens. So a special token or a stop string has `start` equal to `end`.
+  - `start` and `end` index the reply as written (`output_text`, which holds a thinking model's reasoning too), without special tokens, so a special token or a stop string has `start` equal to `end`.
   - `start` and `end` are null for every token if the tokenizer's decoder doesn't build the text up token by token, or its text doesn't begin with the reply's.
-- `least_likely`: up to 10 of the same entries, in reply order.
+- `least_likely`: up to 10 of the same entries, in reply order
 
 With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `failed`, `llama_cpp`, `off`, `cancelled` or `other`), and `unavailable` says why.
 
@@ -1087,7 +1089,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `earlier_reasoning`: on a thinking model, what its chat template does with an earlier reply's reasoning, as the `conversation` record logs it. Null on other models and in text mode.
 - `steering`: `file`, `sha256` and `layers` of the profile's vector, or null
 - `sweep`: what `/sweep steering_scale` would make with no values, as `name`, `values` and `starts`. Each of `values` has `value` and `seeds`, the seeds it would make a reply at, none where every seed has one. `starts` is the model starts the sweep would take, 0 off llama.cpp. `sweep` is null when the strength is 0 in the chat and the profile, or the current turn isn't a reply.
-- `documents` (null in text mode): each search key, `search_method`, `min_similarity` and `budget`, with its value, origin and `base`, the value and origin `/set NAME` goes back to.
+- `documents` (null in text mode): each search key, `search_method`, `min_similarity` and `budget`, with its value, origin and `base`, the value and origin `/set NAME` goes back to
 - `label_set`: its `value` (the set's name, or null), `origin` and `base`, as `ctx_size` has them, and `labels` (each `label` and `definition`; empty with no set), from the chat's own state. From `local/labels.toml` as it is now, it also has `sets` (its sets' names, in the file's order; empty with no file or one Clarity can't read) and `problem` (why it can't be read, or null; no file is no problem).
 
 #### `set` result
@@ -1099,7 +1101,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `label_set`: `labels`, as the `settings` result has them
 - A new `steering_scale` on llama.cpp: the same `status` events as `ctx_size`
 
-The events come once the value's checks pass. So a value refused before any start sends none, and on llama.cpp neither does the size already running.
+Because the events come once the value's checks pass, a value refused before any start sends none, and on llama.cpp neither does the size already running.
 
 #### `sweep` result
 
@@ -1113,7 +1115,7 @@ The events come once the value's checks pass. So a value refused before any star
 - `from_reply`: the reply it started from and ends on
 - `setting`: the setting at the end, with its value and origin
 - `cancelled`: true when a cancel ended it
-- `stopped`, when a failure ended it: the failure's sentence, without "Start the model again to go on." once the sweep's ending has started the model
+- `stopped`, when a failure ended it: the failure's sentence. It leaves out "Start the model again to go on." once the sweep's ending has started the model.
 - `server_stopped`, when a failure ended it: true when the model is still stopped once the sweep has ended
 - `not_back`, when the setting couldn't go back: `value`, `origin` (`chat` or `profile`) and `reason`
 
@@ -1182,7 +1184,7 @@ Plain `/branches` returns `head` and `forks`. With `all`, it returns `head`, `en
 
 `/profiles` returns these fields:
 
-- `profiles`: the rows, with the fields below.
+- `profiles`: the rows, with the fields below
 - `families`: the families in the rows' order. One of your own models is a family of its own, with `family` null. Each family has `family`, `name`, `why`, `shortlisted` (false for your own and the test model) and `entries`. Each entry has `model`, `checkpoint`, `line`, `thinking` and `ndif_checked`.
 - `memory_bytes`: this computer's memory (null where it can't be read)
 - `gpu_limit_bytes`: Metal's recommended maximum for this Mac's GPU, read with torch, the figure above which a start's memory check refuses. Null without torch or an Apple GPU.
@@ -1202,7 +1204,7 @@ Each of `profiles` has:
 - `error`: null, or why it doesn't load
 - `family` and `checkpoint`: from `shortlist.toml`; null for a model it doesn't name
 - `weights`: `official weights` on Transformers. On llama.cpp, it's `official weights, converted to bf16`, `FORMAT, quantized`, `FORMAT, as released`, or a downloaded GGUF's file name.
-- `thinking`. On a model the shortlist names, it's `key` and `value`: the template key and the profile's value, else the template's default, or no key and `always`. It's null with another repo's template (`template_repo`) unless it's `always`. On another model, it's the profile's `template_kwargs`. It's null in text mode, where no template runs, and for none.
+- `thinking`. On a model the shortlist names, it's `key` and `value`. `key` is the template key, and `value` is the profile's value, or the template's default when the profile sets none. A model that always thinks has no `key`, and its `value` is `always`. With another repo's template (`template_repo`), it's null unless the value is `always`. On another model, it's the profile's `template_kwargs`. It's null in text mode, where no template runs, and when there's no thinking setting: none in the shortlist, or no `template_kwargs` on another model.
 - `size_bytes`: the official weights' size on Transformers, the GGUF's on llama.cpp. It comes from the lock entry that matches the model's entry, else, for a shipped model, from the shipped lock. Null when it isn't known.
 
 On a row that doesn't load, `family`, `checkpoint`, `weights`, `thinking` and `size_bytes` are null.
@@ -1304,7 +1306,7 @@ A document that surely doesn't fit isn't counted whole. Then `tokens_whole` and 
 
 #### `resume` result
 
-`/resume` returns the fields of `profile` and `new`, plus these:
+`/resume` returns the fields of `profile` and `new`, plus these fields:
 
 - `resume`: the record
 - `head_text`
@@ -1316,7 +1318,7 @@ A document that surely doesn't fit isn't counted whole. Then `tokens_whole` and 
 
 `/state` returns these fields about what's running, the model and Clarity:
 
-- `running`: null, or the command running, with `command` and `args`.
+- `running`: null, or the command running, with `command` and `args`
   - For `/regen N`, it also has `k` and `n`: which reply of how many is being written.
   - For `/steer`, it has `step`, as its last `steer` event gave it.
   - For `/sweep`, it has `sweep`, with `name`, `value`, `k`, `n` and `from_reply` as its last `sweep_value` event gave them, and `back`, true once the sweep is going back to the chat's setting.
@@ -1336,7 +1338,7 @@ The rest are the conversation's. Before any conversation, they're null or empty:
 - `turns`: as `history` gives them. During a `/sweep`, it's the path to `from_reply`, so the sweep's replies aren't in it.
 - `unanswered`: `turn_id` and `text` of your last message if its call failed, else null
 - `warnings`
-- `resume_differ`: after a resume, what differs today, as `/resume`'s `differ`; else null. It lasts until your next message, answered or not. A Regenerate or Edit that fails keeps it.
+- `resume_differ`: after a resume, what differs today, as `/resume`'s `differ`; else null. It lasts until your next message, answered or not. A **Regenerate** or **Edit** that fails keeps it.
 - `mode`: the chat's profile mode, `chat` or `text`
 - `pending`: the attachments waiting for your next message, as SUMMARYs
 - `reading`: `name`, while `/attach` reads a file; else null
@@ -1369,25 +1371,25 @@ The views read only through the command table, the way a script would. While a m
 #### The event stream
 
 `/events` sends these JSON lines:
-- `{"event": "hello"}`, first.
-- `--json`'s events.
-- `{"event": "heartbeat"}`, when nothing has happened for 15 seconds.
-- `{"event": "stopped"}`, when Clarity stops for Ctrl-C in its terminal, or SIGTERM.
+- `{"event": "hello"}`, first
+- `--json`'s events
+- `{"event": "heartbeat"}`, when nothing has happened for 15 seconds
+- `{"event": "stopped"}`, when Clarity stops for Ctrl-C in its terminal, or SIGTERM
 - `{"event": "stopped", "reason"}`, when Clarity stops after an unexpected error. The reason is a sentence.
-- `{"event": "error", "type": "NotJSON", "message"}`, in place of an event holding a number JSON can't carry (NaN or infinity, from a log another program wrote).
+- `{"event": "error", "type": "NotJSON", "message"}`, in place of an event holding a number JSON can't carry (NaN or infinity, from a log another program wrote)
 - `{"event": "not_live", "live"}`, to a tab that isn't the live one. `live` names the live tab, and the stream ends.
 
 #### View parameters
 
 A view answers 400 when one of its parameters breaks its rule:
 - `call`, on any view: a call ID. `details`, `compare` and `replies` take one.
-- `upload`, on `attach`: an upload ID.
-- `unit`, `first` and `last`, on `attach`: `pages` or `lines`, then two whole numbers of at most 9 digits.
+- `upload`, on `attach`: an upload ID
+- `unit`, `first` and `last`, on `attach`: `pages` or `lines`, then two whole numbers of at most 9 digits
 - `name`, on `pairs`: a pairs file's name, which must follow the name rule. The 400 gives the rule.
-- `profile`, `drafter` and `target`, on `pairs`: a profile's name, not a path.
+- `profile`, `drafter` and `target`, on `pairs`: a profile's name, not a path
 
 Two parameters change how a view reads:
-- `library=1`, on `picker`: the view reads the rest of the library for the Searching chooser. The page asks for it when the chooser opens.
+- `library=1`, on `picker`: the view reads the rest of the library for the **Searching** chooser. The page asks for it when the chooser opens.
 - `redraw=1`, on `settings` and `details`: a redraw while a command runs. It answers 204 when `/settings` would wait until the command ends, and the page keeps the panel as drawn. Details does the same for `/prompt` and `/settings`.
 
 #### Uploads
@@ -1432,80 +1434,80 @@ The `thread` view is the conversation, from `/state`'s `turns`, `/branches` and 
 #### The first screen and messages
 
 With no messages yet, the view is the first screen instead:
-- With no chat, a pointer to earlier chats.
-- While a profile starts, the profile being started.
-- In a new chat, the chat's profile, model and backend, with its start warnings.
+- With no chat, a pointer to earlier chats
+- While a profile starts, the profile being started
+- In a new chat, the chat's profile, model and backend, with its start warnings
 
-Messages are plain text. Each reply shows its marks and note. Each message shows its attachments, with what each cost when attached. Edit shows the attachments it keeps as chips, and each chip's × leaves its attachment out (`/edit --drop N`, N its place in the message).
+Messages are plain text. Each reply shows its marks and note. Each message shows its attachments, with what each cost when attached. **Edit** shows the attachments it keeps as chips, and each chip's **×** leaves its attachment out (`/edit --drop N`, N its place in the message).
 
-While a command runs, messages come without their controls. So do a reply and a failed message's line whose call ID isn't one Clarity writes (in a log another program wrote). Otherwise, `/branches` gives your message's version ("2 / 3") and a reply's count of replies. `/prompt` gives the last reply's [facts line](#the-facts-line), and a failed message's line: the last call, when its message is back in the box (`unanswered`).
+While a command runs, messages come without their controls. A reply, or a failed message's line, also comes without its controls when its call ID isn't one Clarity writes, as in a log another program wrote. Otherwise, `/branches` gives your message's version ("2 / 3") and a reply's count of replies. `/prompt` gives the last reply's [facts line](#the-facts-line), and a failed message's line: the last call, when its message is back in the box (`unanswered`).
 
 #### From documents and search refusals
 
-A reply to a searched message opens with "From documents", from the message's `found` in `/state`'s turns. It shows above a reply being written too. It lists:
-- What was added.
+A reply to a searched message opens with "From documents", from the message's `found` in `/state`'s turns. It shows above a reply being written too. It lists these parts:
+- What was added
 - A list, closed at first, of each part with its rank and why. Each part's tokens are in Details.
-- How many were left out, and why.
-- The words searched.
+- How many were left out, and why
+- The words searched
 
-A Send that search refused says "Nothing was sent." It has a line for each problem from the command's answer, with its button. Stop searching it sends `/search` without that document. A line goes once its document is ready or no longer searched, and the box goes with the last.
+A **Send** that search refused says "Nothing was sent." It has a line for each problem from the command's answer, with its button. **Stop searching it** sends `/search` without that document. A line goes once its document is ready or no longer searched, and the box goes with the last.
 
-A full context in a chat that searches offers New chat with these documents. It sends `/new`, then `/search` with the same names.
+A full context in a chat that searches offers **New chat with these documents**. It sends `/new`, then `/search` with the same names.
 
 #### Reasoning, control characters and Copy
 
 A reply with reasoning has it above the answer, in a disclosure labelled "Reasoning · N tokens", closed at first. Control characters in it show as ⟨U+0007⟩. While the reply is written, the disclosure is open and labelled "Reasoning…". It closes once, when the answer starts, and after that stays as you leave it. A reload draws it open while the reply reasons and closed after.
 
-A reply's answer shows control characters the same way, here, in Compare and while it streams. Copy gives the answer as the model wrote it.
+A reply's answer shows control characters the same way, here, in Compare and while it streams. **Copy** gives the answer as the model wrote it.
 
-A reply with reasoning and no answer has no Copy. A box under it says why: "The reply stopped at the token limit before its answer began." or "The reply ended without an answer."
+A reply with reasoning and no answer has no **Copy**. A box under it says why: "The reply stopped at the token limit before its answer began." or "The reply ended without an answer."
 
 #### The bookmark
 
-Each reply's bookmark opens its marks and note. With a label set in force (`/settings`' `label_set`), it lists these, in order:
-- "Labels from NAME": a button per label, in the set's order, pressed when the reply has that mark. Each label's definition is beside its button as text, never on hover. A control character in a definition shows as ⟨U+001B⟩, say.
-- "Another label…", a box for a label outside the set.
-- The note.
+Each reply's bookmark opens its marks and note. With a label set in force (`/settings`' `label_set`), it lists these parts, in order:
+- "Labels from NAME": a button per label, in the set's order, pressed when the reply has that mark. Each label's definition is beside its button as text, never on hover. A control character in a definition shows as its code point, such as ⟨U+001B⟩.
+- **Another label…**, a box for a label outside the set
+- The note
 
-Without a set, it has Add note, Another label… and, on an unmarked reply, Mark as interesting.
+Without a set, it has **Add note**, **Another label…** and, on an unmarked reply, **Mark as interesting**.
 
 A label button marks the reply (`/mark CALL_ID LABEL`). Pressed, it removes every mark with its label (`/unmark CALL_ID LABEL`), and the focus stays on it. A mark outside the set shows only in the top line, with its ×. Tab past the popover closes it.
 
 ### The facts line
 
 The facts line sits under the last reply and comes from its call record. Its plain facts share one line, joined by " · ":
-- "steered ×S", or "not steered" on a profile with a vector.
-- "stopped at the token limit (max_tokens N)", with "raise max_tokens in Settings", which opens Settings.
-- "stopped: the context is full".
-- "stopped by you".
+- "steered ×S", or "not steered" on a profile with a vector
+- "stopped at the token limit (max_tokens N)", with **raise max_tokens in Settings**, which opens Settings
+- "stopped: the context is full"
+- "stopped by you"
 - "empty reply (nothing, or only blank space)". A reply with reasoning never says it.
 
 Each `!` item gets a line of its own:
-- Settings not applied, counting those that could change the reply.
-- "text read as a single token".
-- "some output token IDs are missing, so replay compares text".
-- "the text differs from its token IDs".
+- Settings not applied, counting those that could change the reply
+- "text read as a single token"
+- "some output token IDs are missing, so replay compares text"
+- "the text differs from its token IDs"
 - "Clarity couldn't tell where this prompt's messages end, so this reply isn't split into reasoning and answer."
-- "part of this reply is neither reasoning nor answer".
-- "this reply holds a control token before its end, which its text doesn't show".
-- The failed checks, by name.
-- The call's warnings, but not the no-answer sentences, which the box under the reply says.
-- "steered with a vector made on NAME, not on this model's weights", when the call's `vector_made_on` names another model entry than the one that answered.
+- "part of this reply is neither reasoning nor answer"
+- "this reply holds a control token before its end, which its text doesn't show"
+- The failed checks, by name
+- The call's warnings, but not the no-answer sentences, which the box under the reply says
+- "steered with a vector made on NAME, not on this model's weights", when the call's `vector_made_on` names another model entry than the one that answered
 
-Settings not applied, the failed checks, and the "part of this reply…" and "control token" lines link to Details. [Call flags](#call-flags) says what each flag means. A failed `server_running` check offers [Start the model again](#start-the-model-again).
+Settings not applied, the failed checks, and the "part of this reply…" and "control token" lines link to Details. [Call flags](#call-flags) says what each flag means. A failed `server_running` check offers [**Start the model again**](#start-the-model-again).
 
 ### After a resume
 
 After a resume, the thread says how many things differ today, from `/state`'s `resume_differ`:
-- It shows until your next message, answered or not. A Regenerate or Edit that fails keeps it.
-- It says "2 things differ from when this chat was written", with "Show what changed" to list its sentences.
+- It shows until your next message, answered or not. A **Regenerate** or **Edit** that fails keeps it.
+- It says "2 things differ from when this chat was written", with **Show what changed** to list its sentences.
 - When nothing differs, it says "Nothing Clarity checks differs from when this chat was written."
 
 A resumed chat whose last message got no reply says so once, in place of the failed line. The message is back in the box.
 
 ### Start the model again
 
-"Start the model again" sends `/resume` with the open chat's `log_id`:
+**Start the model again** sends `/resume` with the open chat's `log_id`:
 - A refusal shows "! The model didn’t start again." with the sentence's first line. The rest (llama-server's output) is in a box that scrolls.
 - A model that isn't on this computer any more is a notice with the line that fetches it, as at a start.
 
@@ -1514,23 +1516,23 @@ A resumed chat whose last message got no reply says so once, in place of the fai
 `replies?call=CALL_ID` is the replies pop-out for the message that call answers, from `/compare CALL_ID`. It opens under the reply and its toolbar.
 - Each row is "reply k of n", its first words, and only what differs: the seed, the settings when the replies fall in groups, how it stopped, and "continued, N more turns" for a reply that went on.
 - A divider names each group's settings where it starts ("At strength 0.0").
-- For your last message, where `/regen` acts, it adds More replies (`/regen N`). Its button is "Make N", with the box's number.
-- There too, when `again` isn't null, it adds "Again with the same N seeds, now at …" ("the same seed" for one; `/regen same`).
+- For your last message, where `/regen` acts, it adds **More replies** (`/regen N`). Its button is **Make N**, with the box's number.
+- There too, when `again` isn't null, it adds **Again with the same N seeds, now at …** ("the same seed" for one; `/regen same`).
 
 ### The Compare view
 
-`compare?call=CALL_ID` shows the replies side by side, from `/compare`.
+`compare?call=CALL_ID` is the Compare view, from `/compare`. It shows the replies side by side.
 
 #### The grid and the cards
 
-Replies with matched seeds line up in rows, one column per group of settings. A marker shows where each first parts from the first column's (`first_different_char`, which holds for either reply of a pair). A line under the lead sentence says what the marker means. When `/compare` finds no pairs with matched seeds, the replies are cards instead, with a sentence when both the seed and a setting differ.
+Replies with matched seeds line up in rows, one column per group of settings. A marker shows where each reply first differs from the first column's reply (`first_different_char`, which holds for either reply of a pair). A line under the lead sentence says what the marker means. When `/compare` finds no pairs with matched seeds, the replies are cards instead, with a sentence when both the seed and a setting differ.
 
 These pairs have no marker. The cell's foot says why instead:
-- A `prefix` pair: "the same until the shorter one ends".
-- Identical replies: "the same text".
-- A pair whose reasoning differs and whose answers match: "the same answer; the reasoning differs".
-- A pair whose reasoning differs and whose answers don't: "the reasoning differs, so the answers aren’t marked".
-- A pair whose reasoning and answers are equal but whose IDs differ (in a tool call, say): "parts outside the reasoning and the answer".
+- A `prefix` pair: "the same until the shorter one ends"
+- Identical replies: "the same text"
+- A pair whose reasoning differs and whose answers match: "the same answer; the reasoning differs"
+- A pair whose reasoning differs and whose answers don't: "the reasoning differs, so the answers aren’t marked"
+- A pair whose reasoning and answers are equal but whose IDs differ (in a tool call, say): "parts outside the reasoning and the answer"
 
 The columns go by value, lowest first, when the groups differ in one setting and every value is a number. A strength column is headed "Strength 0.0", so strength 0 comes first. Otherwise the columns go in the order they were made.
 
@@ -1544,120 +1546,120 @@ Each card or cell has the thread's bookmark, with its popover and the label set 
 
 #### Use V in this chat
 
-When the columns differ only in strength, each head says which is this chat's: "In this chat", or "In this chat, from the next reply" when the current reply was made at another. The others have "Use V in this chat". It sends `/set steering_scale V`, or `/set steering_scale` when V is the profile's strength, and draws Compare again. A change from Settings, or its Reset all, while Compare is open draws it again too.
+When the columns differ only in strength, each head says which is this chat's: "In this chat", or "In this chat, from the next reply" when the current reply was made at another. The others have **Use V in this chat**. It sends `/set steering_scale V`, or `/set steering_scale` when V is the profile's strength, and draws Compare again. A change from Settings, or its **Reset all**, while Compare is open draws it again too.
 
-On llama.cpp the seed line says "Starting the model at strength V…" until the model has started. Meanwhile Use, Add a seed and Save wait.
+On llama.cpp the seed line says "Starting the model at strength V…" until the model has started. Meanwhile **Use**, **Add a seed** and **Save** wait.
 
-A Use, Try strengths or Add a seed can fail to start the model, and then fail to start it back. That ends the chat, as Settings' rows do: the profiles open, with the failure above them.
+A **Use**, **Try strengths** or **Add a seed** can fail to start the model, and then fail to start it back. That ends the chat, as Settings' rows do: the profiles open, with the failure above them.
 
 #### Save V to the profile…
 
-When the chat's profile is in `local/profiles/` and its file says another strength (or one `/keep` can't read), the chat's own column also has "Save V to the profile…". It sends `/keep steering_scale check` and asks first, at Compare's top. The question shows these, in order:
+When the chat's profile is in `local/profiles/` and its file says another strength (or one `/keep` can't read), the chat's own column also has **Save V to the profile…**. It sends `/keep steering_scale check` and asks first, at Compare's top. The question shows these lines, in order:
 - "Save strength V to the profile?"
-- "PATH, line N changes from", then the line as it is.
-- "to", then the line after.
-- What the save changes.
+- "PATH, line N changes from", then the line as it is
+- "to", then the line after
+- What the save changes
 
-Its Save sends `/keep steering_scale`. Cancel or Escape writes nothing. A Use, an Add a seed, a strength set in Settings or Settings' Reset all closes the question.
+Its **Save** sends `/keep steering_scale`. **Cancel** or Escape writes nothing. A **Use**, an **Add a seed**, a strength set in Settings or Settings' **Reset all** closes the question.
 
-After Save, Compare's top shows one of these:
+After **Save**, Compare's top shows one of these messages:
 - "Saved to PATH: steering_scale = V."
-- "PATH already says steering_scale = V.", when nothing needed writing.
-- The refusal.
+- "PATH already says steering_scale = V.", when nothing needed writing
+- The refusal
 
-Under 700 px, where the heads are hidden, the heads' "In this chat", Use and Save go in the first row's cards.
+Under 700 px, where the heads are hidden, the heads' "In this chat", **Use** and **Save** go in the first row's cards.
 
 #### The seed line and Add a seed
 
-A line above the grid gives the seeds. It reads like one of these:
+A line above the grid gives the seeds. It reads like one of these examples:
 - "1 seed: one sample at each strength."
 - "3 seeds at each strength."
 - By strength, when they differ: "2 seeds at strength 0.0 and 4.0, 1 at 2.0 and 6.0."
-- When the rows don't line up, as after Use 3.0 and Regenerate: "1 seed at each strength, 2 in all."
+- When the rows don't line up, as after **Use 3.0** and **Regenerate**: "1 seed at each strength, 2 in all."
 
-For your last message, where `/regen` acts, the line has Add a seed. It sends `/regen` and then `/sweep steering_scale` with the columns' own strengths, so each strength gets the new seed. The line says what that makes: "Add a seed makes 4 more replies, one at each strength; on llama.cpp, 4 model starts." That's one start for each other strength and one to come back. On Transformers the starts are left out.
+For your last message, where `/regen` acts, the line has **Add a seed**. It sends `/regen` and then `/sweep steering_scale` with the columns' own strengths, so each strength gets the new seed. The line says what that makes: "Add a seed makes 4 more replies, one at each strength; on llama.cpp, 4 model starts." That's one start for each other strength and one to come back. On Transformers the starts are left out.
 
-The sweep also makes each seed's reply at a strength where that seed has none. So after Use 3.0 and Regenerate, the line says "Add a seed makes 10 more replies: one at each strength, and 5 where a seed has none yet; on llama.cpp, 6 model starts.".
+The sweep also makes each seed's reply at a strength where that seed has none. After **Use 3.0** and **Regenerate**, for example, the line says "Add a seed makes 10 more replies: one at each strength, and 5 where a seed has none yet; on llama.cpp, 6 model starts."
 
-Add a seed waits in these cases:
+**Add a seed** waits in these cases:
 - While a command runs. It says why when pressed.
 - While the chat's strength isn't one of the columns'. The reason shows under it: "This chat is at strength 5.0, which has no reply here. Add a seed waits until the chat is at one of these strengths."
 - While another setting differs from Compare's. The reason shows under it: "Waits until this chat is back at temperature 0.6."
 
 In the last two cases, the line leaves out what it would make.
 
-While Add a seed runs, the line gives its place, counting the first reply as 1 ("Adding a seed: strength 2.0 (3 of 4)…"), and a Stop. Use, Add a seed and Save wait. A Stop during the first reply ends it there, with no other strength tried. A reply it cut short stays in its row. The seed line's Stop hides while the model starts again at the chat's strength.
+While **Add a seed** runs, the line gives its place, counting the first reply as 1 ("Adding a seed: strength 2.0 (3 of 4)…"), and a **Stop**. **Use**, **Add a seed** and **Save** wait. A **Stop** during the first reply ends it there, with no other strength tried. A reply it cut short stays in its row. The seed line's **Stop** hides while the model starts again at the chat's strength.
 
-However Add a seed ends, the tab that pressed it puts the thread back on the reply it showed before. A reload mid-way, or a chat that ends, leaves the thread on the new reply.
+However **Add a seed** ends, the tab that pressed it puts the thread back on the reply it showed before. A reload mid-way, or a chat that ends, leaves the thread on the new reply.
 
 #### Same in all
 
 "Same in all" lists the profile, model and backend, then the settings in `same`, then "the prompt" when `same_prompt` is true. It leaves out these settings:
-- The sampler list.
+- The sampler list
 - Settings at their neutral or off values. "not steered" stays on a profile with a vector.
-- `repeat_last_n`, when every penalty is neutral.
+- `repeat_last_n`, when every penalty is neutral
 
 ### The Details panel
 
-`details?call=CALL_ID` shows one call, from `/prompt CALL_ID`. Its last section is the whole record. A failed call shows its error and no Replay or Probabilities.
+`details?call=CALL_ID` is the Details panel for one call, from `/prompt CALL_ID`. Its last section is the whole record. A failed call shows its error and no Replay or Probabilities.
 
 #### What the model got
 
-What the model got comes first. It shows the prompt three ways:
-- As Text, with what the template or the profile wrote highlighted. The framing line and documents Clarity put in your message are highlighted apart (`message_spans` and their `added`). Without them, the prompt is unhighlighted and the panel says why.
-- As Whitespace, with each line end shown.
-- As Token IDs, with the count and whether the prompt starts with the start token. That's its first ID against `bos.bos_token_id`. It isn't said for a call with no `bos` record or prompt IDs.
+This section comes first. It shows the prompt three ways:
+- As **Text**, with what the template or the profile wrote highlighted. The framing line and documents Clarity put in your message are highlighted apart (`message_spans` and their `added`). Without them, the prompt is unhighlighted and the panel says why.
+- As **Whitespace**, with each line end shown
+- As **Token IDs**, with the count and whether the prompt starts with the start token. That's its first ID against `bos.bos_token_id`. It isn't said for a call with no `bos` record or prompt IDs.
 
-In Text and Whitespace, control characters show as the thread shows them, ⟨U+001B⟩ or ⟨U+202E⟩. So none can rewrite or reorder the text on screen. The sheet's extracted text shows a text-direction control the same way.
+In Text and Whitespace, control characters show as the thread shows them, ⟨U+001B⟩ or ⟨U+202E⟩, so none can rewrite or reorder the text on screen. The sheet's extracted text shows a text-direction control the same way.
 
 Under the prompt, a line gives the date the chat template wrote into this call's prompt (its `template.date`). It reads "The template’s date: {date} (from the profile)" or "(today, when this chat started)". There's no line when the template didn't ask.
 
-Then comes what the template does with earlier reasoning: `/settings`' line, with the page's apostrophes. A reason the template gave shows its control characters as ⟨U+001B⟩.
+Next is a line on what the template does with earlier reasoning. It's the line `/settings` prints, with the page's apostrophes. A reason the template gave shows its control characters as ⟨U+001B⟩.
 
 #### What the model wrote
 
-What the model wrote follows, for a reply with a thinking format (its `output_spans`). It shows too for a reply with no format that wrote control tokens (`/prompt`'s `control_runs`).
+This section follows, for a reply with a thinking format (its `output_spans`). It shows too for a reply with no format that wrote control tokens (`/prompt`'s `control_runs`).
 
 It's the reply decoded with its markers, the end token included. The markers or control tokens are highlighted. On a format, each part is labelled reasoning, answer or other. The page draws the labels, and they aren't in the text.
 
 Two switches change only the view:
-- Text, Whitespace or Token IDs, as the prompt's switch does, with control characters shown the same way. Token IDs are the call's `output_ids`, drawn as the text is: a marker's or control token's IDs highlighted, and each part's labelled.
-- Labelled or One plain block: the same characters, with no highlight or label.
+- **Text**, **Whitespace** or **Token IDs**, as the prompt's switch does, with control characters shown the same way. Token IDs are the call's `output_ids`, drawn as the text is: a marker's or control token's IDs highlighted, and each part's labelled.
+- **Labelled** or **One plain block**: the same characters, with no highlight or label
 
 Each switch stays as you left it when the panel redraws, as each section's open state does. Details closes when another chat takes the screen, such as a new chat.
 
 #### The Attachments and Documents sections
 
-- Attachments lists each document in the prompt, with the message it was sent with and its block's first and last token positions (from 0). Without spans, it says why it can't.
+- Attachments lists each document in the prompt, with the message it was sent with and its block's first and last token positions (from 0). Without spans, it says why it can't give the positions.
 - Documents, for a searched message, is `/prompt`'s `found`. It gives the words searched and ignored, where the found parts sit and the framing line search brought, and the engine's versions. It gives how many matched, what was left out and why, each part with its rank, why and token positions, and each document's build ID.
 
 #### The summary
 
-The summary gives these:
-- How the reply stopped, with the end token's text from `/settings`' `eog_tokens`, or its ID.
-- Its length and time ("time unknown" when the record has no timings).
-- The model, profile and call.
-- A failed check, shown first, with what failing means.
-- Settings not applied.
+The summary gives these facts:
+- How the reply stopped, with the end token's text from `/settings`' `eog_tokens`, or its ID
+- Its length and time ("time unknown" when the record has no timings)
+- The model, profile and call
+- A failed check, shown first, with what failing means
+- Settings not applied
 
 #### The Replay section
 
-Replay sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat. Stop sends `/cancel`.
+**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat. **Stop** sends `/cancel`.
 
-The result shows these:
-- A short label from the replay record.
-- The replay's own flags, in the words of the reply's facts line ("stopped at the token limit (max_tokens 16)", "! 1 check failed: settings_echo").
-- Each fact that changed since the call (logged value → now, up to five per fact).
-- What the log didn't record, in the terminal's sentences.
-- When the reply differs, Show both. It gives the logged and the new `output_text`. On a thinking model that holds the reasoning too, and on llama.cpp the format's markers.
+The result shows these parts:
+- A short label from the replay record
+- The replay's own flags, in the words of the reply's facts line ("stopped at the token limit (max_tokens 16)", "! 1 check failed: settings_echo")
+- Each fact that changed since the call (logged value → now, up to five per fact)
+- What the log didn't record, in the terminal's sentences
+- When the reply differs, **Show both** gives the logged and the new `output_text`. On a thinking model, `output_text` holds the reasoning too, and on llama.cpp it also holds the format's markers.
 
 The section's heading counts the call's replays.
 
-A reply you stopped can't be replayed. Its section says so ("can’t be replayed") with `/replay`'s own refusal, and has no Replay.
+A reply you stopped can't be replayed. Its section says so ("can’t be replayed") with `/replay`'s own refusal, and has no **Replay**.
 
 #### Settings as logged
 
-Then come the settings as logged, closed at first, with their origins. A sampler at its neutral value is marked "(neutral)". `logprobs` or `steering_scale` at 0 is marked "(off)".
+This section comes next. It's closed at first, and gives each setting with its origin. A sampler at its neutral value is marked "(neutral)". `logprobs` or `steering_scale` at 0 is marked "(off)".
 
 #### The Probabilities section
 
@@ -1683,11 +1685,11 @@ Each row shows the setting's value, its origin and its line. Temperature, top_p 
 
 | Way back | When |
 |---|---|
-| "Neutral (X)" | the profile's value is a sampler's neutral one |
-| "Off (0)" | the profile's `logprobs` is 0 |
-| "Back to X (origin)" | any other row |
+| **Neutral (X)** | the profile's value is a sampler's neutral one |
+| **Off (0)** | the profile's `logprobs` is 0 |
+| **Back to X (origin)** | any other row |
 
-A row sends [`/set NAME VALUE`](#set-command) when a slider is released, or on Enter in a box or leaving it. "Back to" and "Off" send `/set NAME` (or `/set steering_scale 0`). A refused value keeps the backend's sentence under its row. The page refuses an empty box ("Type a value; an empty box changes nothing.") and sends nothing, since `/set NAME` would put the setting back.
+A row sends [`/set NAME VALUE`](#set-command) when a slider is released, or on Enter in a box or leaving it. **Back to** and **Off** send `/set NAME` (or `/set steering_scale 0`). A refused value keeps the backend's sentence under its row. The page refuses an empty box ("Type a value; an empty box changes nothing.") and sends nothing, since `/set NAME` would put the setting back.
 
 Amounts of 1,000 or more that the page writes itself have separators ("Back to 1,500 (default)"). A box keeps the plain number, and so does an ID, such as a seed or a token ID, so it can be copied.
 
@@ -1695,35 +1697,35 @@ The seed box takes `random` as well as a number. Without `penalties` in the samp
 
 #### Steering and Try strengths
 
-Steering shows the vector's file, 12 characters of its sha256 and its blocks. It has "Off (0)" whenever the strength isn't 0.
+Steering shows the vector's file, 12 characters of its sha256 and its blocks. It has **Off (0)** whenever the strength isn't 0.
 
-The Strength row has Try strengths, which sends `/sweep steering_scale` with no values. The line under it comes from `sweep`: the strengths with seeds to make, the replies that makes ("with the same seed (3 replies)"), and the model starts on llama.cpp. When every strength already has its replies, the line says so and the button opens Compare.
+The Strength row has **Try strengths**, which sends `/sweep steering_scale` with no values. The line under it comes from `sweep`: the strengths with seeds to make, the replies that makes ("with the same seed (3 replies)"), and the model starts on llama.cpp. When every strength already has its replies, the line says so and the button opens Compare.
 
 With no `sweep`, the button waits and the line says why. That's one of two cases:
 - The strength is 0 in the chat and the profile.
 - Your last message has no reply yet.
 
-While a sweep runs, the line gives its place from `/state` ("Trying strength 0.5 (2 of 3)… The strength goes back when it's done."). While another command runs, or while a strength typed in the row starts the model, there's no line, and Try strengths waits with the rest of the panel.
+While a sweep runs, the line gives its place from `/state` ("Trying strength 0.5 (2 of 3)… The strength goes back when it's done."). While another command runs, or while a strength typed in the row starts the model, there's no line, and **Try strengths** waits with the rest of the panel.
 
-Settings closes when a sweep starts. The thread stays as it was, with the place under the last reply ("Trying strength 0.5 (2 of 3)…", then "Going back to this chat's strength…") and Stop. Stop is labelled "Stop the rest" before the last strength. The start back can't be stopped, so Stop hides while it runs.
+Settings closes when a sweep starts. The thread stays as it was, with the place under the last reply ("Trying strength 0.5 (2 of 3)…", then "Going back to this chat's strength…") and **Stop**. **Stop** is labelled **Stop the rest** before the last strength. The start back can't be stopped, so **Stop** hides while it runs.
 
-At the end, Compare opens in the tab that started the sweep, on your last message's replies. A notice at its top tells of a stop, a failure or a strength the model didn't start again at.
+At the end, Compare opens in the tab that started the sweep, on your last message's replies. A notice at its top says when there was a stop, a failure or a strength the model didn't start again at.
 
-A stop during a reply keeps that reply, cut short, in its row, and the notice says so ("The reply at strength 0.0 is cut short and stays in its row."). When nothing was made, the notice shows in the thread, whole, and Compare doesn't open. When the model didn't start again at the profile's strength, the way back is the Strength row's "Back to V (profile)".
+A stop during a reply keeps that reply, cut short, in its row, and the notice says so ("The reply at strength 0.0 is cut short and stays in its row."). When nothing was made, the notice shows in the thread, whole, and Compare doesn't open. When the model didn't start again at the profile's strength, the way back is the Strength row's **Back to V (profile)**.
 
 #### The Documents group
 
 In a chat-mode chat, a Documents group after Common has the search keys. Its line says "A change applies from your next message. Regenerate keeps the parts a message already has."
 - `search_method` is two buttons, `meaning` and `words`.
 - `min_similarity` and `budget` are boxes. The minimum's row shows only for meaning.
-- A changed row's way back is "Back to X (origin)", its base. The base is the profile's value, Clarity's default, or, in a resumed chat whose profile sets no method, the last searched message's method (`log`).
+- A changed row's way back is **Back to X (origin)**, its base. The base is the profile's value, Clarity's default, or, in a resumed chat whose profile sets no method, the last searched message's method (`log`).
 - Choosing meaning when bge-m3 isn't fetched shows `/set`'s warning under the row.
 
 #### The Context group
 
 A Context group before More settings has `ctx_size`. Its buttons are 4,096, 8,192, 16,384 and 32,768. When the size in use isn't one of them, it joins them, in size order.
 
-On llama.cpp, choosing one starts the model again. The chat stays, and Send and the panel wait ("Waits until the model has started."). Then, on a Mac's GPU, the row says the memory the model measured at its start, as `/set ctx_size` does.
+On llama.cpp, choosing one starts the model again. The chat stays, and **Send** and the panel wait ("Waits until the model has started."). Then, on a Mac's GPU, the row says the memory the model measured at its start, as `/set ctx_size` does.
 
 A refused size shows its sentence under the row, and the old size keeps running. If the old size can't start again either, the chat ends:
 - Settings closes.
@@ -1734,11 +1736,11 @@ A refused size shows its sentence under the row, and the old size keeps running.
 
 A Labels group, last before More settings, shows when `local/labels.toml` has a set or the chat has one. Its line says "A chat keeps a label set as it was when you chose it, and logs it. Choose the set again to take an edit to local/labels.toml."
 
-`label_set` has a button per set in the file, with the one in force pressed, and the set's labels with their definitions. Pressing a set sends `/set label_set NAME`, so pressing the one in force takes an edit to the file. When the chat changed the set, its way back is "Back to NAME (origin)", or "Back to no set". When the file can't be read, `problem` shows under the row.
+`label_set` has a button per set in the file, with the one in force pressed, and the set's labels with their definitions. Pressing a set sends `/set label_set NAME`, so pressing the one in force takes an edit to the file. When the chat changed the set, its way back is **Back to NAME (origin)**, or **Back to no set**. When the file can't be read, `problem` shows under the row.
 
 #### Reset all and waiting
 
-Reset all sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. A refusal shows as a notice.
+**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. A refusal shows as a notice.
 
 While a reply is written, the controls wait: "Changes wait until this reply is done."
 
@@ -1747,23 +1749,23 @@ While a reply is written, the controls wait: "Changes wait until this reply is d
 `branches` is the Branches panel, from `/branches all`.
 - It lists every branch end, newest first. Each is headed by where its branch left the rest: "From reply 2 of 4 · seed 43", "From your edited message · seed 42", or "Reply 4 of 4 · seed 45, not continued".
 - Each end gives its last reply's text, its length in turns and how many replies on it are marked.
-- With "Marked only" on (a filter in the page), it lists the marked replies, with their labels, note and branch.
-- "Show this reply" sends `/switch`. For a marked reply, the page then scrolls to it and outlines it.
-- The top bar's "Branches N" counts the branch ends, from the second one.
+- With **Marked only** on (a filter in the page), it lists the marked replies, with their labels, note and branch.
+- **Show this reply** sends `/switch`. For a marked reply, the page then scrolls to it and outlines it.
+- The top bar's **Branches N** counts the branch ends, from the second one.
 - While another command changes the chat, the panel waits and gives the Chats drawer's reason: one of the sentences in [The Chats drawer](#the-chats-drawer).
 
 ### The message box
 
 The message box sends messages. It has one rule `--json` doesn't have, since its commands are named. [The web layer](design.md#the-web-layer) says why.
-- A message whose first word is `/` and a command's name (`/mark sunny`, say) isn't sent. The text stays in the box. The line above it says where that control is on the page: the bookmark beside each reply for `mark`, `unmark` and `note`, the Settings button for `set` and `settings`.
+- A message whose first word is `/` and a command's name (`/mark sunny`, say) isn't sent. The text stays in the box. The line above it says where that control is on the page: the bookmark beside each reply for `mark`, `unmark` and `note`, the **Settings** button for `set` and `settings`.
 - Two slashes send the message with one removed, as in the terminal: `//mark sunny` sends "/mark sunny".
 - Any other text goes as typed, `/usr/bin` and the terminal's `/exit` and `/q` included.
 - The rule is `POST /command`'s, for `say`: a script that posts a `say` there gets it too.
-- A message given back to the box after a resume, one that wasn't answered, comes back with one more `/` when it starts with one. So sending it sends the same message.
+- A message given back to the box after a resume, one that wasn't answered, comes back with one more `/` when it starts with one, so sending it sends the same message.
 
-While a model starts, Send waits. Enter or Send shows "Waits until the model has started." beside Send and keeps the text, and the line goes once the model is ready. Enter waits the same way while a reply is written ("Waits until the reply is done.") or a Replay runs ("Waits until the command is done.").
+While a model starts, **Send** waits. Enter or **Send** shows "Waits until the model has started." beside **Send** and keeps the text, and the line goes once the model is ready. Enter waits the same way while a reply is written ("Waits until the reply is done.") or a **Replay** runs ("Waits until the command is done.").
 
-Stop shows in Send's place. The page shows Stop as soon as you send, before the command's turn comes. A Stop pressed while the page's command waits its turn is kept, and the command starts stopped.
+**Stop** shows in **Send**'s place. The page shows **Stop** as soon as you send, before the command's turn comes. A **Stop** pressed while the page's command waits its turn is kept, and the command starts stopped.
 
 ### The picker
 
@@ -1778,15 +1780,15 @@ If the read returns within 300 ms, the dialog opens filled, with focus on its us
 When the list arrives, the focus goes to its usual row. If a key other than Shift, Control, Alt or Command was pressed while it read, the focus stays on the dialog instead, and an arrow key pressed meanwhile moves from there.
 
 The first screen, the model list, gives the models in `/profiles`' order, under "Your models" and "Test model" past the shortlist. Each model gives:
-- Its why line.
-- How many profiles it has ("11 profiles, 1 of them yours").
-- Its size, or the range of its profiles' sizes, with the mark when every one of them is marked.
+- Its why line
+- How many profiles it has ("11 profiles, 1 of them yours")
+- Its size, or the range of its profiles' sizes, with the mark when every one of them is marked
 
 A model with one profile starts it from there: "Starts NAME", or "In this chat: NAME" when it's the chat's, then its size. Each value `/profiles` gives it shows as a tag on a line of its own (llama.cpp, "MXFP4, as released", chat, "thinks, always"). Then comes "on NDIF, checked DATE" if NDIF serves it.
 
-A model none of whose profiles is fetched says "not on this computer yet", unless no model is: then the note above the list says so once. Profiles that don't load are last, on a screen of their own, each as its name and error, with nothing to press.
+A model with no fetched profile says "not on this computer yet". When no model has one, the note above the list says so once instead. Profiles that don't load are last, on a screen of their own, each as its name and error, with nothing to press.
 
-A model with more than 8 profiles has a filter box. A row stays when each typed word is part of its name, description, checkpoint or values, or of "yours" for a row under "Yours". So "off" also finds "official". "Yours · N" then counts the rows left.
+A model with more than 8 profiles has a filter box. A row stays when each typed word is part of its name, description, checkpoint or values, or of "yours" for a row under "Yours". For example, "off" also finds "official". "Yours · N" then counts the rows left.
 
 Focus opens on the chat's profile, else the first that's fetched. The keys work like this:
 - Arrows, Home and End move. ↑ from the first row goes to the filter box when there is one.
@@ -1798,46 +1800,46 @@ Focus opens on the chat's profile, else the first that's fetched. The keys work 
 
 A model's screen lists its profiles under their checkpoints, then yours under "Yours". It says once the values every profile shares, after "All of these:", each as a tag, as the rows show them. The date NDIF last listed the model goes on each checkpoint's heading, or under the model's name when there's no heading. Each row leads with the description, then the name, the values that differ, and the size with the mark beside it.
 
-When some of the model isn't fetched, the screen gives the line to fetch each checkpoint (or each weights) that isn't here, then says to open the list again. When some of the model is here, it leaves out a line whose missing profiles are all larger than Metal's limit, since a start refuses them fetched too. When none of it is, it says first when every profile is marked.
+When some of the model isn't fetched, the screen gives the line to fetch each checkpoint (or each weights) that isn't here, then says to open the list again. When some of the model is here, it leaves out a line whose missing profiles are all larger than Metal's limit, since a start refuses them fetched too. When none of it is here and every profile is marked, the screen says that first.
 
 #### The settings count and the context figure
 
-"Settings · N changed" counts the rows Reset all would change: the sampling settings, the Documents rows and `label_set`, with origin `chat`. It doesn't count `ctx_size`, which has its own way back.
+**Settings · N changed** counts the rows **Reset all** would change: the sampling settings, the Documents rows and `label_set`, with origin `chat`. It doesn't count `ctx_size`, which has its own way back.
 
-The context figure ("Context 5% · 412 of 8,192 tokens") is the last call's prompt as a share of its context (`n_prompt_client` of `n_ctx`). It's in the warning colour over 80%. A message refused because it didn't fit isn't counted, so the reply at the head is.
+The context figure ("Context 5% · 412 of 8,192 tokens") is the last call's prompt as a share of its context (`n_prompt_client` of `n_ctx`). It's in the warning colour over 80%. A message refused because it didn't fit isn't counted, so the figure counts the reply at the head.
 
-While a command runs, Settings and the context figure are left out when their reads would wait until the command ends. Their reads wait that way once a sweep's model start has begun (in a sweep, the rest of the sweep). A later redraw shows them.
+While a command runs, Settings and the context figure are left out when their reads would wait until the command ends. Their reads wait that way once a model start has begun, as at a sweep's next strength. In a sweep, they wait for the rest of the sweep. A later redraw shows them.
 
 #### The Searching chooser
 
-In a chat, "Searching: N documents" opens the chooser. It lists these:
-- A line saying a change applies from your next message.
-- The chat's documents, ticked, each with its state and its way out.
-- The rest of the library, read when the chooser opens (`library=1`).
+In a chat, **Searching: N documents** opens the chooser. It lists these parts:
+- A line saying a change applies from your next message
+- The chat's documents, ticked, each with its state and its way out
+- The rest of the library, read when the chooser opens (`library=1`)
 
 A row ticked or unticked sends `/search` with the new list (`/search none` for none).
 
 ### Attachments waiting for your next message
 
-`pending` shows the attachments waiting for your next message, from `/state`'s `pending`, as chips. Each has a × that sends `/detach N`.
+`pending` is the list of attachments waiting for your next message, from `/state`'s `pending`, shown as chips. Each has a **×** that sends `/detach N`.
 
 ### The attach sheet
 
-`attach?upload=ID[&unit=pages|lines&first=A&last=B]` is the attach sheet for an upload, from `/attach ID [range] check`, or its refusal. [View parameters](#view-parameters) gives its parameters' rules, and [The attach sheet's sentences](#the-attach-sheets-sentences) its sentences. It shows:
-- The file's facts and the free context.
+`attach?upload=ID[&unit=pages|lines&first=A&last=B]` is the attach sheet for an upload, from `/attach ID [range] check`, or its refusal. [View parameters](#view-parameters) gives its parameters' rules, and [The attach sheet's sentences](#the-attach-sheets-sentences) its sentences. It shows these parts:
+- The file's facts and the free context
 - Its choices:
-  - Attach whole.
-  - Attach part of it, with the range, its count and what it leaves. Without a range, a file that doesn't fit opens on the preselected part.
-  - In a chat-mode chat, a third choice, "Search it".
-  - New chat with this document, when only an empty chat has room.
-- The framing line and marker, with their sources.
-- The extracted text's start and end, each line cut at 2,000 characters.
+  - **Attach whole**
+  - **Attach part of it**, with the range, its count and what it leaves. Without a range, a file that doesn't fit opens on the preselected part.
+  - In a chat-mode chat, a third choice, **Search it**
+  - **New chat with this document**, when only an empty chat has room
+- The framing line and marker, with their sources
+- The extracted text's start and end, each line cut at 2,000 characters
 
 A range the file doesn't have shows its sentence in the part.
 
-"Search it" says what search does, where the copy goes, and that a document of the name in the box is replaced. Its Name box is always shown, filled in with the name Clarity makes from the file's. When Clarity can't make one, the box is empty, with the naming rule. A control token is said when a message finds the part that holds it.
+**Search it** says what search does, where the copy goes, and that a document of the name in the box is replaced. Its **Name** box is always shown, filled in with the name Clarity makes from the file's. When Clarity can't make one, the box is empty, with the naming rule. A control token is said when a message finds the part that holds it.
 
-Search it sends `/documents add ID NAME` with the box's name, then `/search` with the chat's list and the name. The notice says so, and says when it replaced a document.
+**Search it** sends `/documents add ID NAME` with the box's name, then `/search` with the chat's list and the name. The notice says so, and says when it replaced a document.
 
 ### The Chats drawer
 
@@ -1848,7 +1850,7 @@ Search it sends `/documents add ID NAME` with the box's name, then `/search` wit
 - Picking a row sends `/resume ID`. The open chat's row just closes the drawer.
 - A refusal shows under its row as "! Didn’t open." with the sentence, and the open chat stays as it was. A refusal is a `ConfigError`, such as a log that can't be resumed, a model that isn't fetched, or a changed steering vector.
 - A failed model start shows above the message box.
-- "New chat" sends `/new`.
+- **New chat** sends `/new`.
 
 While another command changes the chat, the rows wait and say why. A model start gives "Waits until the model has started.", a reply "Waits until the reply is done.", a sweep "Waits until the strengths are tried.", and any other command "Waits until the command is done."
 
@@ -1858,33 +1860,33 @@ The title menu shows once the chat has a message.
 
 | Item | What it does |
 |---|---|
-| "Rename…" | Turns the title into a box, with "At most 120 characters." beside it (the box takes no more). Save sends `/title TEXT`, and waits while the box is empty. Cancel, Escape or leaving the box keeps the title. |
-| "Export for a Python notebook" | Sends `/export`. |
+| **Rename…** | Turns the title into a box, with "At most 120 characters." beside it (the box takes no more). **Save** sends `/title TEXT`, and waits while the box is empty. **Cancel**, Escape or leaving the box keeps the title. |
+| **Export for a Python notebook** | Sends `/export`. |
 
 While another command changes the chat, the title menu waits.
 
 ### The export sheet
 
-`export` is the sheet after Export, from this start's last `/export` of the open log. Without one it's refused with 409. A copied log has its own. [Export](#export) and [Export for Inspect](#export-for-inspect) describe the files. The sheet shows these:
-- Download (`GET /export`, saved under the export's file name).
-- The file's path, and whether it replaced an earlier export.
-- The calls left out (`failed_calls_left_out` plus `calls_without_a_turn_left_out`).
-- When `steered` isn't empty, the vector files to send with it. A path with control or invisible characters shows them as escapes, such as `\x1b`, with no Copy.
+`export` is the sheet after **Export**, from this start's last `/export` of the open log. Without one it's refused with 409. A copied log has its own. [Export](#export) and [Export for Inspect](#export-for-inspect) describe the files. The sheet shows these parts:
+- **Download** (`GET /export`, saved under the export's file name)
+- The file's path, and whether it replaced an earlier export
+- The calls left out (`failed_calls_left_out` plus `calls_without_a_turn_left_out`)
+- When `steered` isn't empty, the vector files to send with it. A path with control or invisible characters shows them as escapes, such as `\x1b`, with no **Copy**.
 
 A plain export's sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. An Inspect export's sheet is headed Export and leaves both out.
 
-A refused export shows the sentence with Try again.
+A refused export shows the sentence with **Try again**.
 
 ### Steer a model
 
-`pairs[?name=NAME[&profile=PROFILE]][&drafter=DRAFTER][&target=TARGET]` is Steer a model, from `/pairs`. "Steer a model" in the Clarity menu opens it in the thread's place. Back ("Back to the chat" when a chat is open) or Escape returns, with the focus where it was.
+`pairs[?name=NAME[&profile=PROFILE]][&drafter=DRAFTER][&target=TARGET]` is Steer a model, from `/pairs`. **Steer a model** in the Clarity menu opens it in the thread's place. **Back** (**Back to the chat** when a chat is open) or Escape returns, with the focus where it was.
 
 #### The one-click form
 
 The view leads with one click, `/steer`. It has these controls:
 - A box for the description.
 - **Draft with**: the chat-mode profiles that load, a steered one marked "· steered". It leaves out a name `/steer` can't take: one with whitespace, which it would read as two words, or one that isn't a profile name, such as `.hidden`.
-- "Steers TARGET as NAME.", with **Change**, which opens Name and the profiles to steer (the unsteered ones).
+- "Steers TARGET as NAME.", with **Change**, which opens **Name** and the profiles to steer (the unsteered ones)
 
 Each choice has a default:
 - The drafter defaults to `gemma-4-e4b` when it's listed, else the first.
@@ -1892,70 +1894,70 @@ Each choice has a default:
 
 The view's `drafter` and `target` parameters choose them.
 
-Name fills from the description's first words (letters and digits joined by `-`, up to 32 characters) until you type one. It holds while an alert shows how the last click ended (so after a reload, a name you typed lasts until your next change). A name `/steer` would refuse as taken for the target, in any case, gets `-2`, `-3` and so on.
+**Name** fills from the description's first words (letters and digits joined by `-`, up to 32 characters) until you type one. It holds while an alert shows how the last click ended (so after a reload, a name you typed lasts until your next change). A name `/steer` would refuse as taken for the target, in upper or lower case, gets `-2`, `-3` and so on.
 
 A line under **Steer** says the files it writes, and that it ends an open chat (which stays in Chats). For the shipped pair, it says it takes 2 to 10 minutes.
 
-If torch, the maker's weights or a model is missing, the list says so with the commands, and Steer waits. Where the maker's weights are larger than Metal's recommended maximum, the list says so in place of the setup, and Steer says "Clarity can’t make this vector on this Mac."
+If torch, the maker's weights or a model is missing, the list says so with the commands, and **Steer** waits. Where the maker's weights are larger than Metal's recommended maximum, the list says so in place of the setup, and **Steer** says "Clarity can’t make this vector on this Mac."
 
-Steer also waits for these:
-- A description.
-- A name that follows the rule. Pressed, it opens Change to show Name.
+**Steer** also waits for these conditions:
+- A description
+- A name that follows the rule. Pressed, it opens **Change** to show **Name**.
 - A name no file it would write already has. Pressed, it names that file.
-- Saved pairs.
-- A running command to end.
+- Saved pairs
+- A running command to end
 
 **Steer** sends `/steer NAME DRAFTER TARGET` with the description.
 
 #### How Steer runs
 
-While it runs, the view shows these:
-- The steps (Draft, Check, Save the pairs, Make the vector, Write the profile, Open the chat), and which is running.
+While it runs, the view shows these parts:
+- The steps (Draft, Check, Save the pairs, Make the vector, Write the profile, Open the chat), and which is running
 - The draft in a read-only box as it's written: a thinking drafter's answer, not its reasoning. Control characters show as the thread shows them, ⟨U+001B⟩.
-- The make, with its count.
-- **Stop**.
-- Once the drafter has started, a line naming the chat it ended.
+- The make, with its count
+- **Stop**
+- Once the drafter has started, a line naming the chat it ended
 
-Stop while a model loads acts once it has started, and says so.
+A **Stop** pressed while a model loads acts once the model has started, and says so.
 
 #### How Steer ends
 
-When it stops or fails, an alert says why. The description, Name and choices are kept until you change one of them. Your change then stays when the view is drawn again, as when you open a file.
-- After a draft that failed the check, the alert says the draft is the open chat's last reply, which Back to the chat shows. **Draft again** sends `/regen` and then `/steer NAME TARGET`. A Stop during its `/regen` ends the click there, as one while drafting does.
+When it stops or fails, an alert says why. The description, **Name** and choices are kept until you change one of them. Your change then stays when the view is drawn again, as when you open a file.
+- After a draft that failed the check, the alert says the draft is the open chat's last reply, which **Back to the chat** shows. **Draft again** sends `/regen` and then `/steer NAME TARGET`. A **Stop** during its `/regen` ends the click there, as one while drafting does.
 - After a stopped or refused make, **Make the vector and open the chat** sends `/steer NAME TARGET`.
 
 If you closed the view meanwhile, a notice says why it ended.
 
 When it's done, the view returns to the thread on the steered chat with one notice. The notice's **Read the pairs** opens the editor on the file, and the box is empty when opened again.
 
-A reload while it runs opens this view on its steps, with no choices and Name read-only.
+A reload while it runs opens this view on its steps, with no choices and **Name** read-only.
 
 #### Write or edit pairs yourself
 
-"Write or edit pairs yourself" unfolds when a file is open. [The pairs file](#the-pairs-file) gives the file's form.
-- Open lists each file in `local/pairs/`. One opens with `/pairs NAME`, filling the Name box and the text exactly as the file holds them. A file that can't be read shows its sentence, with the box empty.
-- A name that's taken says that Save replaces it.
-- Save waits until there's a name and a text, and while a reply or command runs. It sends `/pairs save NAME` with the text. For a name `/pairs save` would refuse, it shows the naming rule and sends nothing.
-- After a save, it says "Saved as local/pairs/NAME.toml." or "Replaced local/pairs/NAME.toml.".
-- A change shows "Not saved" and "Discard changes", which opens the file again (or empties the boxes). Open waits until you save or discard.
+**Write or edit pairs yourself** unfolds when a file is open. [The pairs file](#the-pairs-file) gives the file's form.
+- **Open** lists each file in `local/pairs/`. One opens with `/pairs NAME`, filling the **Name** box and the text exactly as the file holds them. A file that can't be read shows its sentence, with the box empty.
+- A name that's taken says that **Save** replaces it.
+- **Save** waits until there's a name and a text, and while a reply or command runs. It sends `/pairs save NAME` with the text. For a name `/pairs save` would refuse, it shows the naming rule and sends nothing.
+- After a save, it says "Saved as local/pairs/NAME.toml." or "Replaced local/pairs/NAME.toml."
+- A change shows "Not saved" and **Discard changes**, which opens the file again (or empties the boxes). **Open** waits until you save or discard.
 - Unsaved text stays when you leave and come back. A reload loses it.
-- Under Save, an open file shows its check from `/pairs NAME`: the counts and description lines the readout prints, or the file's problem.
+- Under **Save**, an open file shows its check from `/pairs NAME`: the counts and description lines the readout prints, or the file's problem.
 
-What the model reads and Make show once the saved file passes its check.
+**What the model reads** and **Make** show once the saved file passes its check.
 
 #### What the model reads
 
-What the model reads offers each profile `/pairs` lists. Choosing one shows `/pairs NAME PROFILE`'s prompts, one row per pair with the first open, or the profile's problem.
+**What the model reads** offers each profile `/pairs` lists. Choosing one shows `/pairs NAME PROFILE`'s prompts, one row per pair with the first open, or the profile's problem.
 
 Each row opens to its two prompts, side by side or stacked on a narrow screen. Each prompt is as the readout prints it, with its token count. A crossed file's rows say where each pair's parts came from.
 
-The prompts come from the saved file. So while the box holds unsaved text, a line over them says so.
+The prompts come from the saved file. While the box holds unsaved text, a line over them says so.
 
 #### Make the vector
 
 Under the prompts, **Make** sends `/vector make NAME PROFILE`. Before it, a line says the file it writes, and the prompts, model and device it reads with. With a chat open, it says that the make ends that chat, which stays in Chats.
 
-Make waits, with the reason beside it, in these cases:
+**Make** waits, with the reason beside it, in these cases:
 - The text isn't saved.
 - No profile is chosen.
 - The profile has a problem.
@@ -1963,11 +1965,11 @@ Make waits, with the reason beside it, in these cases:
 - A reply is running.
 - A start is running.
 
-While it makes, the page shows the reading line, the count of prompts read and **Stop**. Every other control waits until the vector is made. Once the model has started, a line names the chat it ended. Stop stops between prompts and writes nothing. While the model loads, it stops once the model has started.
+While it makes, the page shows the reading line, the count of prompts read and **Stop**. Every other control waits until the vector is made. Once the model has started, a line names the chat it ended. **Stop** stops between prompts and writes nothing. While the model loads, it stops once the model has started.
 
-When it's made, the page shows the readout: its head, a table of each block's activation size, gap and agreement, the legend, and that these are facts about the pairs, not a score. [What make writes and prints](#what-make-writes-and-prints) describes each part. Then come the `[steering]` lines to add to a profile, with **Copy**. Lines holding a character you can't see are shown escaped, with no Copy.
+When it's made, the page shows the readout: its head, a table of each block's activation size, gap and agreement, the legend, and that these are facts about the pairs, not a score. [What make writes and prints](#what-make-writes-and-prints) describes each part. Then come the `[steering]` lines to add to a profile, with **Copy**. Lines holding a character you can't see are shown escaped, with no **Copy**.
 
-An alert under Make tells of a stop, refusal or failure. A reload during a make opens this view on it, with the count from the next prompt.
+An alert under **Make** says why after a stop, refusal or failure. A reload during a make opens this view on it, with the count from the next prompt.
 
 With no Transformers chat profile, a line under the lead says a make needs one, and links to how to add one.
 
@@ -1977,22 +1979,22 @@ The Clarity menu holds these items:
 
 | Item | What it does |
 |---|---|
-| New chat | Sends `/new`. With no chat open, it opens [the profile dialog](#the-profile-dialog), or says why it waits while a model starts. |
-| Chats | Opens [the Chats drawer](#the-chats-drawer). |
-| Steer a model | Opens [Steer a model](#steer-a-model). |
-| Appearance… | Opens [Appearance](#appearance). |
-| Help and docs | Opens these docs on GitHub at the running commit (or at the version's tag, outside a git checkout), so it needs the network. |
-| About Clarity | Shows the version, the commit and the llama.cpp commit, from `/state` (the `about` view). |
-| Quit Clarity | Stops Clarity, as [Quit Clarity](#quit-clarity) says. |
+| **New chat** | Sends `/new`. With no chat open, it opens [the profile dialog](#the-profile-dialog), or says why it waits while a model starts. |
+| **Chats** | Opens [the Chats drawer](#the-chats-drawer). |
+| **Steer a model** | Opens [Steer a model](#steer-a-model). |
+| **Appearance…** | Opens [Appearance](#appearance). |
+| **Help and docs** | Opens these docs on GitHub at the running commit (or at the version's tag, outside a git checkout), so it needs the network. |
+| **About Clarity** | Shows the version, the commit and the llama.cpp commit, from `/state` (the `about` view). |
+| **Quit Clarity** | Stops Clarity, as [Quit Clarity](#quit-clarity) says. |
 
 ### Appearance
 
 Appearance sets the look of the page:
-- The theme: Notebook, Neutral, Sky, Space or High contrast.
-- Light, Dark or Match system.
-- In Sky and Space, Motion.
+- The theme: **Notebook**, **Neutral**, **Sky**, **Space** or **High contrast**
+- **Light**, **Dark** or **Match system**
+- In Sky and Space, **Motion**
 
-Changes apply at once and are kept in the browser's own storage. So Clarity writes no file for them, and they aren't logged. Only the scenery around the page in Sky and Space moves. It starts off when the system asks for reduced motion, and the Motion switch overrides that either way.
+Changes apply at once and are kept in the browser's own storage, so Clarity writes no file for them, and they aren't logged. Only the scenery around the page in Sky and Space moves. It starts off when the system asks for reduced motion, and the **Motion** switch overrides that either way.
 
 ### The keyboard
 
@@ -2004,19 +2006,19 @@ Changes apply at once and are kept in the browser's own storage. So Clarity writ
 | Tab, in Safari | Skips buttons unless Safari's Advanced setting "Press Tab to highlight each item on a webpage" is on. Option+Tab reaches them either way. |
 
 The focus moves like this:
-- Picking a profile, or New chat, puts the focus in the message box as soon as it takes text.
+- Picking a profile, or **New chat**, puts the focus in the message box as soon as it takes text.
 - Sent from the message box, a reply leaves the focus there.
-- Started from a toolbar or the pop-out, the focus goes to Stop, then to the button that started it on the new reply, and "Reply finished" is announced.
+- Started from a toolbar or the pop-out, the focus goes to **Stop**, then to the button that started it on the new reply, and "Reply finished" is announced.
 
 Some views have their own keys: [the profile dialog](#the-profile-dialog), [the title menu](#the-title-menu), [Save V to the profile…](#save-v-to-the-profile) and [Steer a model](#steer-a-model). [The message box](#the-message-box) says when Enter waits.
 
-Below 1,100 px wide, a side panel opens over the thread. Below 760 px, Branches shows as its icon and count.
+Below 1,100 px wide, a side panel opens over the thread. Below 760 px, **Branches** shows as its icon and count.
 
 ### Quit Clarity
 
-Quit Clarity in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does. It doesn't cancel anything itself.
+**Quit Clarity** in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does. It doesn't cancel anything itself.
 
-A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. Once Clarity answers, it loads the page again. "Clarity has stopped" is for Quit, or a Clarity that stopped after an unexpected error.
+A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
 
 ## Profile keys
 
@@ -2036,7 +2038,7 @@ All profiles:
 | `model` | yes | A model name from `models.toml` or `local/models.toml`. |
 | `description` | no | One line saying what the profile is for, shown by `/profiles` and `clarity chats`. It's logged with the profile's file, like every key. |
 | `settings` | no | A table of [settings](#settings). Unset ones come from `defaults.toml`. |
-| `use_recommended` | no | `true` fills unset settings from the model's `generation_config.json` before `defaults.toml`. Default `false`. |
+| `use_recommended` | no | `true` fills unset settings from the model's `generation_config.json` before `defaults.toml`, and logs their origin as `model` ([Settings](#settings)). Default `false`. |
 | `device` | no | Transformers backend only: `"mps"` (default), `"cpu"` or `"cuda"`. [The `device` key](#the-device-key) |
 | `ctx_size` | no | The context size in tokens, explained in [Settings](#settings). Default: `ctx-size` in `server.toml`. |
 | `label_set` | no | A [label set](#label-sets)'s name, explained in [Settings](#settings). Default: none. |
@@ -2103,9 +2105,9 @@ Clarity refuses a `[documents]` table in a text-mode profile.
 ### A text-mode prompt
 
 A text-mode prompt has three parts, in this order:
-1. `header + priming`.
+1. `header + priming`
 2. `user_name: MESSAGE` and `assistant_name:REPLY` lines. The reply keeps the leading space the model wrote.
-3. A final `assistant_name:`.
+3. A final `assistant_name:`
 
 ## What Clarity reads from a file
 
@@ -2278,15 +2280,15 @@ The attach sheet's "Search it", the Searching chooser, a reply's "From documents
 
 ## Settings
 
-Settings use the same names on every backend. A chat changes them with the [`/set` command](#set-command) or [the Settings panel](#the-settings-panel). Each resolved value records its origin, one of these:
-- `profile`: from the profile.
-- `model`: from `use_recommended`.
-- `default`: from `defaults.toml`.
-- `server.toml`: `ctx_size` only, for a profile without one.
-- `chat`: set with `/set` for one conversation.
-- `log`: a resumed conversation's context size or label set, from its log.
-- `regen`: a `/regen` seed.
-- `run`: a batch-run seed.
+Settings use the same names on every backend. A chat changes them with the [`/set` command](#set-command) or [the Settings panel](#the-settings-panel). Each resolved value records its origin, one of these origins:
+- `profile`: from the profile
+- `model`: from [`use_recommended`](#profile-keys)
+- `default`: from `defaults.toml`
+- `server.toml`: `ctx_size` only, for a profile without one
+- `chat`: set with `/set` for one conversation
+- `log`: a resumed conversation's context size or label set, from its log
+- `regen`: a `/regen` seed
+- `run`: a batch-run seed
 
 Fixed values Clarity sends for a backend's other fields have origin `backend`. On llama.cpp, a model file that bans tokens adds `suppress_tokens` to `backend_settings` with origin `model file`.
 
@@ -2337,7 +2339,7 @@ A setting whose sampler isn't listed in `samplers` must keep its neutral value, 
 
 The Transformers backend applies its samplers in a fixed order: penalties, temperature, `top_k`, `top_p`, `min_p`. It has no `presence_penalty`, `frequency_penalty` or `repeat_last_n`. These are recorded as not applied, and a call is flagged `not_applied` when the difference can change the reply.
 
-The most common case is sampler order. `defaults.toml` and many profiles list temperature last. So on Transformers, with temperature above 0 and not 1, and `top_p` below 1, every call on such a profile is flagged. The `-transformers` twins list Transformers' order, so they aren't flagged.
+The most common case is sampler order. `defaults.toml` and many profiles list temperature last. As a result, on Transformers, with temperature above 0 and not 1, and `top_p` below 1, every call on such a profile is flagged. The `-transformers` twins list Transformers' order, so they aren't flagged.
 
 ## Label sets
 
@@ -2349,7 +2351,7 @@ sunny = "No cloud in the sky."
 cloudy = ""
 ```
 
-Clarity only reads the file: it never writes it, and ships none. The rules:
+Clarity only reads the file: it never writes it, and ships none. The file follows these rules:
 - A set's name and a label are 1 to 64 characters: `a` to `z`, `0` to `9`, `-` and `_`, starting with a letter or a digit. A label that is a whole call ID (`call-` and 12 hex digits) is refused, since `/mark` reads that as a call.
 - A definition is one line of text, and may be empty.
 - The file holds at least one set, and each set at least one label. A file over 64 KB is refused before it's parsed. Clarity shows labels in the order the file lists them. The TOML spec doesn't promise that order, but Python's `tomllib`, which Clarity uses, keeps it.
@@ -2390,7 +2392,7 @@ Every revision is a full 40-character commit hash.
 `route` says what `clarity fetch` downloads and makes:
 - `"convert"`: download the repo, except its `original/` folder (a copy of the weights in another format, which the converter doesn't read). Then convert it to a bf16 GGUF, `models/NAME/NAME-bf16.gguf`.
 - `"gguf"`: download a ready-made GGUF.
-- `"safetensors"`: download the repo's official weights as they are, with no pickle, and make no GGUF. So only the Transformers backend runs it, and Clarity refuses a llama.cpp profile on it. A `safetensors` entry takes the five keys marked "all", and no others.
+- `"safetensors"`: download the repo's official weights as they are, with no pickle, and make no GGUF. That means only the Transformers backend runs it, and Clarity refuses a llama.cpp profile on it. A `safetensors` entry takes the five keys marked "all", and no others.
 
 ### The `quantization` and `as_released` keys
 
@@ -2404,19 +2406,19 @@ With `as_released`, the picker and `/profiles` show the model's weights as "FORM
 
 ### The shipped models
 
-The shipped models are these:
-- Gemma 4 E4B, the one `clarity setup` fetches.
-- Gemma 4 E4B's official weights.
-- gpt-oss-20b, on llama.cpp only.
-- SmolLM2-135M-Instruct.
-- OLMo 3 7B Instruct, Think and base.
-- Llama 3.1 8B Instruct and base, which are gated.
-- Qwen3 8B and Qwen3 8B Base.
+Clarity ships these models:
+- Gemma 4 E4B, the one `clarity setup` fetches
+- Gemma 4 E4B's official weights
+- gpt-oss-20b, on llama.cpp only
+- SmolLM2-135M-Instruct
+- OLMo 3 7B Instruct, Think and base
+- Llama 3.1 8B Instruct and base, which are gated
+- Qwen3 8B and Qwen3 8B Base
 - bge-m3, the embedding model for meaning search. A profile can't chat with it.
 
 Every convert-route model keeps both files: the download in the Hugging Face cache and the converted GGUF in `models/NAME`. `gemma-4-e4b-official` is on the `safetensors` route: it has no GGUF, and runs on the Transformers backend only.
 
-Each OLMo 3 and Llama 3.1 profile has a Transformers twin on the official weights, named with `-transformers`, such as `1a-stock-transformers` and `llama-3.1-8b-base-transformers`. A twin has the same prompt and values, with the samplers in the order Transformers applies them. The llama.cpp profile applies `top_p` and `min_p` before the temperature, and Transformers after it. So where temperature is above 0 and isn't 1 and either is on, the two sample from different probabilities. To compare the backends alone, copy the llama.cpp profile and give it the twin's `samplers` line.
+Each OLMo 3 and Llama 3.1 profile has a Transformers twin on the official weights, named with `-transformers`, such as `1a-stock-transformers` and `llama-3.1-8b-base-transformers`. A twin has the same prompt and values, with the samplers in the order Transformers applies them. The llama.cpp profile applies `top_p` and `min_p` before the temperature, and Transformers after it. Where temperature is above 0 and isn't 1, and either is on, the two sample from different probabilities. To compare the backends alone, copy the llama.cpp profile and give it the twin's `samplers` line.
 
 Qwen3 8B's, Qwen3 8B Base's and OLMo 3 7B Think's profiles are the other way round: the plain name is on Transformers and its twin on llama.cpp adds `-llamacpp`. That twin lists Transformers' order, so the two apply the same samplers in the same order. The seed still draws differently on each backend, so their replies can differ.
 
@@ -2473,7 +2475,7 @@ A fetch checks nothing when the model is your own, or when the shipped `models.l
 
 A model's weight files are the ones Transformers loads: `model.safetensors` when there is one, else the top-level files `model.safetensors.index.json` names. A consolidated copy beside the shards isn't counted. Their size comes from the first of these that has it, else it isn't known:
 1. The lock, where it lists them: `weight_files`, or `model.safetensors` in `source_files`. `local/models.lock`'s entry comes first, then the shipped `models.lock`'s.
-2. The model's folder on disk (`source_dir`).
+2. The model's folder on disk (`source_dir`)
 
 One click and `clarity setup --steering` give that size as the weights' download. A hand-broken list stops them, and the refusal names the lock.
 
@@ -2488,9 +2490,9 @@ A llama.cpp start that finds a GGUF's modified time changed hashes the GGUF alon
 Only [`clarity verify`](#clarity-verify) re-hashes the files, so other bytes of the same size aren't caught until then. On a converted model it re-hashes the GGUF and then the weight files, with the shipped hashes at the same revision when the entry has none. It says so when no lock hashes them.
 
 Any of these fails that model after the GGUF's result, and verify goes on to the next:
-- a missing weight file;
-- a hand-broken list of them;
-- a `source_dir` in a home folder this computer doesn't have.
+- A missing weight file
+- A hand-broken list of them
+- A `source_dir` in a home folder this computer doesn't have
 
 ### Earlier files
 
@@ -2498,16 +2500,16 @@ Any of these fails that model after the GGUF's result, and verify goes on to the
 
 ### Refreshing the shipped lock
 
-The shipped `models.lock` (committed) changes only when the maintainer copies entries into it. `uv run python scripts/refresh_lock.py NAME …` copies each named entry from `local/models.lock`. It refuses these:
-- a name that isn't there or isn't in the shipped `models.toml`;
-- an entry that `models.toml` no longer pins;
-- an entry with a path outside Clarity's folder and the home folder.
+The shipped `models.lock` (committed) changes only when the maintainer copies entries into it. `uv run python scripts/refresh_lock.py NAME …` copies each named entry from `local/models.lock`. It refuses these names and entries:
+- A name that isn't there or isn't in the shipped `models.toml`
+- An entry that `models.toml` no longer pins
+- An entry with a path outside Clarity's folder and the home folder
 
 ## shortlist.toml
 
-The shipped `shortlist.toml` names the models `/profiles` leads with, in its order, and says what each one is for. It is for display only: no prompt, setting or log record reads it.
+The shipped `shortlist.toml` names the models `/profiles` leads with, in its order, and says what each one is for. It's for display only: no prompt, setting or log record reads it.
 
-Clarity refuses these:
+Clarity refuses these files, entries and values:
 - A missing file, or one with no `[[models]]` table. For a missing one, the error says that a folder made by hand, for `--root`, needs a copy from Clarity's own folder, keeping only the models in its `models.toml`.
 - An entry whose model isn't in `models.toml`. The error says to delete it.
 - A text value with a line break, a tab, or any other control or format character. Each text value (`family`, `name`, `why`, `checkpoint`, `line` and a string `thinking` default) is one line, so no value can print a line of its own.
@@ -2536,9 +2538,9 @@ Each `[[models]]` table is one model. It takes `family` (a short ID, listed once
 The `[flags]` table holds the chat server's flags. Meaning search's embedder has its own ([The embedder's flags](#the-embedders-flags)). Every flag that affects output must be set explicitly. The shipped `server.toml` sets them all, with comments, and Clarity names any that is missing or has the wrong value.
 
 These values are fixed:
-- one slot (`parallel = 1`);
-- no prompt cache;
-- no context shift;
+- One slot (`parallel = 1`)
+- No prompt cache
+- No context shift
 - `fit = "off"`.
 
 Unless `n-gpu-layers` is 0, Clarity stops if llama.cpp puts the model on the CPU.
@@ -2546,8 +2548,8 @@ Unless `n-gpu-layers` is 0, Clarity stops if llama.cpp puts the model on the CPU
 ### Allowed flags
 
 Only these flags are allowed:
-- The ones the shipped `server.toml` sets: `ctx-size`, `n-gpu-layers`, `flash-attn`, `cache-type-k`, `cache-type-v`, `batch-size`, `ubatch-size`, `fit`, `parallel`, `no-context-shift`, `swa-full`, `ctx-checkpoints`, `cache-ram`, `no-cache-idle-slots`, `cache-reuse`, `threads`, `threads-batch`, `log-verbosity`, `no-jinja` and `chat-template`.
-- `kv-unified` or `no-kv-unified`, exactly one.
+- The ones the shipped `server.toml` sets: `ctx-size`, `n-gpu-layers`, `flash-attn`, `cache-type-k`, `cache-type-v`, `batch-size`, `ubatch-size`, `fit`, `parallel`, `no-context-shift`, `swa-full`, `ctx-checkpoints`, `cache-ram`, `no-cache-idle-slots`, `cache-reuse`, `threads`, `threads-batch`, `log-verbosity`, `no-jinja` and `chat-template`
+- `kv-unified` or `no-kv-unified`, exactly one
 
 Clarity refuses any other flag, including another name for an allowed one, so a new flag is added on purpose, with a test. Clarity passes `--model`, `--host`, `--port`, `--no-slots` and `--no-webui` itself.
 
@@ -2580,11 +2582,11 @@ The documents Clarity searches live in `local/documents/NAME/`, four files each,
 
 The embedder doesn't start with a `GGML_*` or `LLAMA_*` variable inherited from your environment, or with a llama.cpp checkout that has uncommitted changes. Either can change a vector without changing the setup. The refusal names the variables, or says the checkout has uncommitted changes.
 
-Clarity builds the file the first time a meaning search needs it. It builds it again when the file is missing, or doesn't read because it's one of these:
-- a link;
-- the wrong size;
-- a value that isn't finite;
-- a vector whose length isn't 1.
+Clarity builds the file the first time a meaning search needs it. It builds it again when the file is missing, or when it doesn't read for one of these reasons:
+- It's a link.
+- It's the wrong size.
+- It holds a value that isn't finite.
+- It holds a vector whose length isn't 1.
 
 Writing one deletes the folder's other `vectors-*` files.
 
@@ -2613,12 +2615,12 @@ When none is left, as with a name in another script, you give one.
 
 A document is `ready`, `missing` (its folder is gone) or `unreadable`.
 
-Each search reads `parts.jsonl` whole and hashes it against the manifest's `build_id`. So Clarity refuses a `parts.jsonl` that isn't the file it built, and the way out is to add the file again.
+Because each search reads `parts.jsonl` whole and hashes it against the manifest's `build_id`, Clarity refuses a `parts.jsonl` that isn't the file it built. The way out is to add the file again.
 
-A document is also unreadable when it has any of these:
-- a manifest or `parts.jsonl` Clarity didn't write;
-- a folder or file that's a link (or a Windows junction), which Clarity never follows: replacing through it could delete files elsewhere, and reading through it could send them to the model;
-- a file that isn't a regular one, such as a FIFO.
+A document is also unreadable when it has any of these faults:
+- A manifest or `parts.jsonl` Clarity didn't write
+- A folder or file that's a link (or a Windows junction), which Clarity never follows: replacing through it could delete files elsewhere, and reading through it could send them to the model.
+- A file that isn't a regular one, such as a FIFO
 
 The library's own folder, `local/documents/`, may be a link, to keep it on another disk, say. That one is followed.
 
@@ -2740,76 +2742,76 @@ Each line is one JSON record with `schema_version` (currently 1), `type` and `ti
 
 ### The `conversation` record
 
-Written at the start of each conversation. Its main fields are these:
-- `profile`: name, path, full TOML text and every file it read.
-- `settings`.
-- `model`.
-- `client`: commit and dirty flag.
-- `machine`.
-- `warnings`: shown at the start and on resume. A warning says one of these:
-  - the GGUF's modified time changed and its bytes still match, so the new time was recorded;
-  - a `template_kwargs` key the template never reads;
-  - a `template_date` on a chat template that writes no date.
-- `ctx_size`: value and origin, `profile` or `server.toml`.
+Written at the start of each conversation. It has these main fields:
+- `profile`: name, path, full TOML text and every file it read
+- `settings`
+- `model`
+- `client`: commit and dirty flag
+- `machine`
+- `warnings`: shown at the start and on resume. A warning says one of these things:
+  - The GGUF's modified time changed and its bytes still match, so the new time was recorded.
+  - A `template_kwargs` key the template never reads
+  - A `template_date` on a chat template that writes no date.
+- `ctx_size`: value and origin, `profile` or `server.toml`
 - `template_date`: the date the chat template is given, `"today"` as the chat took it. Absent when the profile has none.
 - `earlier_reasoning`: on a thinking model in chat mode, what its chat template does with an earlier reply's reasoning in a plain chat. It's `"dropped"`, `"kept"`, or `{"unknown": reason}` when the template refuses the made-up messages Clarity tries it with. See [Earlier reasoning](design.md#earlier-reasoning).
-- `label_set`: the profile's [label set](#label-sets) as read when the chat started, or null.
+- `label_set`: the profile's [label set](#label-sets) as read when the chat started, or null
 
 ### The `server_start` record
 
 Written once per server per log file, before its first call. On both backends it has `server_id`, `warnings` and `machine`.
 
-On llama.cpp, its other main fields are these:
-- `argv` and `flags`.
+On llama.cpp, it has these other main fields:
+- `argv` and `flags`
 - `steering`: the vector the server was started with, as `file`, `sha256`, `scale` and `layers`, or null. A start before v0.4.7 has none, and wasn't steered.
-- `api_key`: always "random per start; value not logged".
-- `env_removed` and `env_llama_ggml_kept`.
-- `llama_cpp`: commit, dirty.
-- `build_info` and `placement`.
+- `api_key`: always "random per start; value not logged"
+- `env_removed` and `env_llama_ggml_kept`
+- `llama_cpp`: commit, dirty
+- `build_info` and `placement`
 - `model_file`: `eog_tokens`, the tokens that end a reply, read from llama-server's startup log, or null if the log has no such line. Also `suppress_tokens`, the token IDs the model file bans from every reply, `[]` for none, read from the same log. A log before v0.4.0 doesn't record it.
 - `memory`, per GPU: `limit_mib`, and the model, context cache and compute buffers on it. `limit_mib` is Metal's recommended maximum working-set size on a Mac. On other GPUs, it's the memory llama.cpp reported free when the model loaded.
 - `graph_splits`: how many pieces llama.cpp cut the compute graph into, for the prompt and the reply. Null if the log has no reservation while the model loads.
-- `props` and `startup_output`.
+- `props` and `startup_output`
 
-On Transformers, its other main fields are these, and similar:
-- `device`, `dtype`, `attn_implementation`, `torch` and `transformers`.
-- `eos_token_id`.
-- `eos_token_id_from`: `generation_config.json`, or `tokenizer (generation_config.json has none)`.
+On Transformers, it has these other main fields, and similar ones:
+- `device`, `dtype`, `attn_implementation`, `torch` and `transformers`
+- `eos_token_id`
+- `eos_token_id_from`: `generation_config.json`, or `tokenizer (generation_config.json has none)`
 - `weights_not_loaded`: the checkpoint's tensors the model doesn't use and didn't load, sorted, with Gemma 4's audio and vision towers each named once by its prefix, such as `model.audio_tower`. `[]` for none. A start before v0.4.7 has none.
 
 ### The `turn` record
 
-Written for each message and reply. Its main fields are these:
-- `turn_id`, `parent_id` and `role`.
-- `origin`: `user`, `model` or `edit`.
-- `text`: as you wrote it.
-- `call_id`.
-- `regen_of` or `edit_of`, for branches.
+Written for each message and reply. It has these main fields:
+- `turn_id`, `parent_id` and `role`
+- `origin`: `user`, `model` or `edit`
+- `text`: as you wrote it
+- `call_id`
+- `regen_of` or `edit_of`, for branches
 
-On a model with a thinking format, a reply's `text` is its answer alone, and `reasoning` holds its reasoning. Several reasoning messages are joined by a blank line. On `think_tags`, the reasoning on either side of a stray tag is one block, joined with nothing between. A reply with no reasoning has no `reasoning` key, and no turn before v0.5.0 has one. Resume and both exports refuse a log with `reasoning` anywhere else, or not text.
+On a model with a thinking format, a reply's `text` is its answer alone, and `reasoning` holds its reasoning. Several reasoning messages are joined by a blank line. On `think_tags`, the reasoning on either side of a stray tag is one block, joined with nothing between. A reply with no reasoning has no `reasoning` key, and no turn before v0.5.0 has one. Resume and both exports refuse a log that has `reasoning` anywhere else, or whose `reasoning` isn't text.
 
 #### Attachment fields
 
 A message with attachments also has these fields:
-- `attachments`.
+- `attachments`
 - `framing`: the framing line, sent only when the block holds something. `""` for none.
-- `framing_origin`: `default` or `profile`.
-- `placement`: `start` or `end`, the profile's.
+- `framing_origin`: `default` or `profile`
+- `placement`: `start` or `end`, the profile's
 
 Each attachment has these fields:
-- `name`: never a path.
-- `kind`: `text`, `html` or `pdf`.
-- `bytes`.
-- `sha256`: of the file's bytes.
+- `name`: never a path
+- `kind`: `text`, `html` or `pdf`
+- `bytes`
+- `sha256`: of the file's bytes
 - `extractor`: its `name` and `version`. For a PDF, also pypdf's `mode` and whether it was `encrypted`. For HTML, `python`, the Python version whose `html.parser` read it. For text, `bom_removed`.
-- `unit`: `page` or `line`.
-- `total`.
-- `how`: `whole` or `excerpt`.
-- `range`.
-- `marker`: the marker line as sent, or null.
-- `text`: exactly the text inserted.
-- `extracted_sha256`: of the whole extracted text, so it differs from `text`'s for an excerpt.
-- `empty_units`, `control_tokens` and `has_closing_tag`.
+- `unit`: `page` or `line`
+- `total`
+- `how`: `whole` or `excerpt`
+- `range`
+- `marker`: the marker line as sent, or null
+- `text`: exactly the text inserted
+- `extracted_sha256`: of the whole extracted text, so it differs from `text`'s for an excerpt
+- `empty_units`, `control_tokens` and `has_closing_tag`
 - `tokens`: its cost as counted when it was attached. The first one's includes the framing line then in use, and each includes the blank line that joins it to the next text, which Details' rows don't cover. A later `/framing`, or an edit's `--drop`, doesn't recount them, so they needn't add up to what the message sent. Details shows what each span of the prompt holds.
 
 A resume brings back an unanswered message's attachments as waiting ones, including any you removed before quitting.
@@ -2819,25 +2821,25 @@ A resume brings back an unanswered message's attachments as waiting ones, includ
 A message that was searched also has `attachments` (an empty list when it had none), `framing`, `framing_origin`, `placement` (`start` or `end`) and `found`. A message refused before its search, for a document that's missing or unreadable, has no `found`. With no attachments, it has none of the block fields either.
 
 On a word search, `found` holds these fields:
-- `method`: `words`.
-- `searched_for`: the message's text.
-- `words` and `ignored` ([Word search](#word-search)).
-- `documents`: each `name`, `build_id`, `original_sha256`.
-- `engine`: `name`, `sqlite` (the SQLite version), `tokenizer`, `weights`, `word_rule`, `common_words`, `query`.
-- `considered`: 8.
-- `budget` and `budget_origin`: `default`, `profile` or `chat`.
+- `method`: `words`
+- `searched_for`: the message's text
+- `words` and `ignored` ([Word search](#word-search))
+- `documents`: each `name`, `build_id`, `original_sha256`
+- `engine`: `name`, `sqlite` (the SQLite version), `tokenizer`, `weights`, `word_rule`, `common_words`, `query`
+- `considered`: 8
+- `budget` and `budget_origin`: `default`, `profile` or `chat`
 - `parts`: what was added, in the block's order. Each has `id`, `document`, `ordinal`, `title`, `page`, `text`, `sha256`, `rank`, `score`, `title_words`, `words` and `tokens`, its cost as it went in.
-- `left_out`: every other match up to 50, each with `id`, `rank`, `score` and `why`: `budget`, `already in the chat` or `not considered`.
-- `matched`: all matches.
+- `left_out`: every other match up to 50, each with `id`, `rank`, `score` and `why`: `budget`, `already in the chat` or `not considered`
+- `matched`: all matches
 - `tokens`: everything search added, the framing line and wrappers included when search put them there, and the blank lines that join them to each other and to your message. Details' rows cover the framing line and each part, not those blank lines.
 
 `words: []` is nothing to search for. Words with `matched: 0` is nothing matched.
 
-A message searched by meaning has `method` `meaning`, no `words` or `ignored`, and no `title_words` or `words` in its parts. Each part's `score` is its similarity: higher is closer, where a word search's bm25 is lower. It also has these:
-- `documents`, with each one's `vectors_sha256`: the vectors file as searched.
+A message searched by meaning has `method` `meaning`, no `words` or `ignored`, and no `title_words` or `words` in its parts. Each part's `score` is its similarity: higher is closer, where for a word search's bm25 lower is closer. It also has these fields:
+- `documents`, with each one's `vectors_sha256`: the vectors file as searched
 - `engine`: `name`, `model`, `gguf_sha256`, `tokenizer_repo`, `tokenizer_revision`, `tokenizers`, `llama_cpp`, `flags`, `input_rule`, `device`, `machine` (`os`, `build`, `chip`) and `setup`. A reader checks `setup`: it's the sha256 of the others as UTF-8 JSON with sorted keys and no spaces (Python's `json.dumps(…, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`).
-- `query`: `tokens` and `sha256`, the hash of the message's vector as its 4,096 little-endian bytes.
-- `min_similarity` and `min_similarity_origin`: `default`, `profile` or `chat`.
+- `query`: `tokens` and `sha256`, the hash of the message's vector as its 4,096 little-endian bytes
+- `min_similarity` and `min_similarity_origin`: `default`, `profile` or `chat`
 
 ### The `search` record
 
@@ -2849,26 +2851,26 @@ Development builds of v0.3.2 also wrote a `framing` record (`/framing`, cut befo
 
 ### The `settings` record
 
-Written for each `/set`. Its fields are these:
-- `name`.
+Written for each `/set`. It has these fields:
+- `name`
 - `value`: null means back to the profile's, or to a search key's, `ctx_size`'s or `label_set`'s base.
-- `chat_settings`: every value set in this chat so far, search keys, `ctx_size` and `label_set` included.
+- `chat_settings`: every value set in this chat so far, search keys, `ctx_size` and `label_set` included
 
 A record whose `name` is `label_set` also has `label_set`: the [label set](#label-sets) now in force, or null. Other records don't.
 
 ### The `resume` record
 
-Written for each `/resume` or `--resume`. Its fields are these:
-- `head`: where it continues.
-- `head_guessed`: a v0.1.0 log that no later Clarity has moved the head in since resuming.
-- `warnings`: as in [the `conversation` record](#the-conversation-record).
-- `unanswered`: your last message, if its call failed or was cut off.
-- `ctx_size`.
-- `profile_file`: `same`, `changed` or `missing` today, or `outside the project folder`, which isn't read.
-- `model_entry`: how the model's `models.toml` entry differs from the logged one.
+Written for each `/resume` or `--resume`. It has these fields:
+- `head`: where it continues
+- `head_guessed`: a v0.1.0 log that no later Clarity has moved the head in since resuming
+- `warnings`: as in [the `conversation` record](#the-conversation-record)
+- `unanswered`: your last message, if its call failed or was cut off
+- `ctx_size`
+- `profile_file`: `same`, `changed` or `missing` today, or `outside the project folder`, which isn't read
+- `model_entry`: how the model's `models.toml` entry differs from the logged one
 - `settings_differ_today`: each with its `logged` and `today` value. `logged` is null for a setting the log doesn't have, which then comes from the logged profile resolved today.
-- `chat_settings`: restored `/set` values.
-- `compared_with_call`, `differences` and `not_recorded`: as in [the `replay` record](#the-replay-record).
+- `chat_settings`: restored `/set` values
+- `compared_with_call`, `differences` and `not_recorded`: as in [the `replay` record](#the-replay-record)
 - `date_not_logged`: true for a chat on a template that writes the date, logged before Clarity pinned it. Such a chat reads, replays and exports, but takes no new message. Absent otherwise.
 - `render`: the current reply's call ID and whether its prompt renders to the same token IDs today (`n_ids` and `first_different_token` if not). Null if there's no reply yet or the date wasn't logged.
 - `label_set_file`: the [label set](#label-sets) in force against the file's set of that name today. It's `same`, `changed` (its labels, definitions or their order), `missing` (no file, or no set of that name) or `unreadable`, or null with no set.
@@ -2883,21 +2885,21 @@ Written for every call, including failed and cancelled ones. Its fields fall int
 
 #### A call's place
 
-- `call_id`.
-- `parent_id`: your message's turn.
-- `regen_of`: for a `/regen`.
-- `run`: in a batch run, the run ID and opening.
+- `call_id`
+- `parent_id`: your message's turn
+- `regen_of`: for a `/regen`
+- `run`: in a batch run, the run ID and opening
 
 #### A call's inputs
 
-- `profile`.
-- `settings`: each with its origin.
-- `seed_drawn`.
+- `profile`
+- `settings`: each with its origin
+- `seed_drawn`
 - `recommended`: with `use_recommended`, the model's values the settings came from. A resumed conversation keeps the logged ones.
 - `model`: the entry in `models.toml` or `local/models.toml`, plus the GGUF's sha256 and path as `gguf_sha256` and `gguf_path`, which a `safetensors`-route model has none of. It also has `converted_with`: the lock entry's `llama_cpp` and its `converter` record without `packages`. That record holds `requirements_sha256` for a model converted by v0.4.6 or later.
-- `template`: repo, commit, kwargs and sha256, and `date`, the date the template wrote, only when it wrote one.
-- `libraries`: the `transformers`, `tokenizers` and `jinja2` versions.
-- `client`, `n_ctx` and `stop`.
+- `template`: repo, commit, kwargs and sha256, and `date`, the date the template wrote, only when it wrote one
+- `libraries`: the `transformers`, `tokenizers` and `jinja2` versions
+- `client`, `n_ctx` and `stop`
 
 #### A call's backend
 
@@ -2905,25 +2907,25 @@ Written for every call, including failed and cancelled ones. Its fields fall int
 
 #### A call's prompt
 
-- `prompt_text` and `prompt_ids`.
-- `n_prompt_client`.
-- `bos`: whether BOS was prepended and why.
+- `prompt_text` and `prompt_ids`
+- `n_prompt_client`
+- `bos`: whether BOS was prepended and why
 - `special_tokens_in_content`: where any control-token or one-token think-tag text was found. An entry for a message with attachments also has `attachments`, each with its `index`, `name` and `tokens`, when the text is in one.
 
 #### A call's message spans
 
 `message_spans` is a list that covers every prompt token in order, or `{"unavailable": REASON}`. Calls logged before v0.2.1 have none. Each entry has `chars` (in `prompt_text`) and `tokens` (in `prompt_ids`), both half-open `[start, end)`, and one of these `kind`s:
 - `message`: with `role`, and `turn_id` for a conversation turn or `source` (`system` or `priming N`) for the profile's own. Text mode's priming is one block with `source: "priming"` and no `role`, since it holds lines from both speakers.
-- `template`: text the chat template wrote: role headers, end tokens, default system messages, dates, empty thinking blocks.
-- `profile`: text mode's header, names and line ends.
-- `bos`: a prepended BOS, with no characters.
+- `template`: text the chat template wrote: role headers, end tokens, default system messages, dates, empty thinking blocks
+- `profile`: text mode's header, names and line ends
+- `bos`: a prepended BOS, with no characters
 
 `trimmed: true` means the template dropped the message's edge whitespace, so the span holds the stripped text. `edge_token: "end"` means the span's last token runs into the next span. An empty message has a zero-length span.
 
 A message sent with attachments or found parts also has `added`. Each of its entries has its own `chars` and `tokens` (and `edge_token`), by the same rules. They come in prompt order:
-1. `{"what": "framing"}`, when there is a framing line.
-2. `{"what": "attachment", "index": I}` for each document's block.
-3. `{"what": "part", "index": I}` for each found part's block.
+1. `{"what": "framing"}`, when there is a framing line
+2. `{"what": "attachment", "index": I}` for each document's block
+3. `{"what": "part", "index": I}` for each found part's block
 
 #### A call's request and response
 
@@ -2931,11 +2933,11 @@ A message sent with attachments or found parts also has `added`. Each of its ent
 
 #### A call's output
 
-- `output_text` and `output_ids`.
-- `stop_type`: `eos`, `word`, `limit`, `cancelled` or `none`.
-- `cancelled_during`: `prompt` or `reply`, for a cancelled call.
-- `stopping_word`.
-- `turn_id`.
+- `output_text` and `output_ids`
+- `stop_type`: `eos`, `word`, `limit`, `cancelled` or `none`
+- `cancelled_during`: `prompt` or `reply`, for a cancelled call
+- `stopping_word`
+- `turn_id`
 
 `output_ids` are every token the reply generated. They end with the end token only when the reply ended on one (`stop_type` `eos`), and with a stop string's tokens when a stop string ended it (`word`). A reply that reached the token limit or was cancelled has no end token.
 
@@ -2947,10 +2949,10 @@ A message sent with attachments or found parts also has `added`. Each of its ent
 
 On a model with a thinking format, a call has `thinking_format` and `output_spans`. A call on another model, in text mode, or before v0.5.0 has neither field. A text-mode reply continues the document, so it stays whole, and `control_tokens_in_output` flags any marker in it.
 
-`thinking_format` is one of these:
-- `harmony`, gpt-oss's: when the tokenizer has `<|start|>`, `<|channel|>`, `<|message|>`, `<|end|>` and `<|return|>` as special tokens.
-- `gemma4`, Gemma 4's: when it has `<|channel>` and `<channel|>`.
-- `think_tags`: when it has neither set, doesn't mark `<think>` or `</think>` special, and either each tag is one token, as on Qwen3, or the text after the prompt's last message leaves a `<think>` open, as on OLMo 3 Think.
+`thinking_format` takes one of these values:
+- `harmony`, gpt-oss's: when the tokenizer has `<|start|>`, `<|channel|>`, `<|message|>`, `<|end|>` and `<|return|>` as special tokens
+- `gemma4`, Gemma 4's: when it has `<|channel>` and `<channel|>`
+- `think_tags`: when it has neither set, doesn't mark `<think>` or `</think>` special, and either each tag is one token, as on Qwen3, or the text after the prompt's last message leaves a `<think>` open, as on OLMo 3 Think
 
 `output_spans` is a list that covers every output ID in order. Each entry has `kind` (`marker`, `reasoning`, `answer` or `other`), `tokens` (half-open, in `output_ids`) and `text`:
 - A marker's text is its IDs decoded with special tokens shown.
@@ -2963,7 +2965,7 @@ On `think_tags`, the reply is cut in its text, at the tags:
 - A reply starts in reasoning when its prompt left a `<think>` open.
 - A `<think>` at its very start opens reasoning, and the first `</think>` ends it.
 - A marker is a tag with the newlines after it. Its text is that alone.
-- A token that holds part of a tag, such as OLMo 3's `>\n\n`, is in the marker's `tokens`, and its other characters are in the neighbouring span's `text`. So a span's text can hold a character from a token on its edge.
+- A token that holds part of a tag, such as OLMo 3's `>\n\n`, is in the marker's `tokens`, and its other characters are in the neighbouring span's `text`. That means a span's text can hold a character from a token on its edge.
 - A tag token's text is the tag, whatever the backend sent for it.
 - A `</think>` outside reasoning, or a `<think>` after the reply's start, is `other`.
 
@@ -2971,10 +2973,10 @@ A think-tags reply's end token is a marker when it's the tokenizer's EOS token, 
 
 #### A call's probabilities
 
-`logprobs` is there with the `logprobs` setting on (Transformers only). It holds these:
-- `view`: `raw logits, before any sampler`.
-- `n`.
-- `tokens`, one per output token: `id`, `logprob` (natural log) and `top`, the `n` likeliest tokens as `[id, logprob]` pairs, likeliest first.
+`logprobs` is there with the `logprobs` setting on (Transformers only). It holds these fields:
+- `view`: `raw logits, before any sampler`
+- `n`
+- `tokens`, one per output token: `id`, `logprob` (natural log) and `top`, the `n` likeliest tokens as `[id, logprob]` pairs, likeliest first
 
 A cancelled call has `{"unavailable": "cancelled"}` instead: Clarity can't get the scores from a reply it stops part way. A replay of a call with probabilities records them too.
 
@@ -2990,14 +2992,14 @@ A cancelled call has no steering check, since a cancel can land mid-pass.
 
 #### What the vector was made on
 
-`vector_made_on` is on a steered call only, outside `request`. When the record `clarity vector make` wrote beside the vector (its name with `.json`) has the vector's sha256 in `vector.sha256`, it holds these:
-- `record`: that file's path.
-- `model` and `backend`: the maker's model entry and backend, from the record's `backend`.
+`vector_made_on` is on a steered call only, outside `request`. When the record `clarity vector make` wrote beside the vector (its name with `.json`) has the vector's sha256 in `vector.sha256`, it holds these fields:
+- `record`: that file's path
+- `model` and `backend`: the maker's model entry and backend, from the record's `backend`
 
 Otherwise it's `{"unknown": reason}`, for one of these reasons:
-- no record, as for a vector another tool made;
-- a record for another vector;
-- a record Clarity doesn't read: a link out of the project folder, not a regular file, over 64 MB, not JSON, or without those fields.
+- No record, as for a vector another tool made
+- A record for another vector
+- A record Clarity doesn't read: a link out of the project folder, not a regular file, over 64 MB, not JSON, or without those fields
 
 The call goes ahead either way. A call before v0.5.0 has none. Replay neither compares nor copies it.
 
@@ -3022,30 +3024,30 @@ Written for `/mark`, `/unmark`, `/note`, `clarity mark` and `clarity note`. Each
 
 ### The `replay` record
 
-Written for every replay. Its fields are these:
-- `replay_id` and `call_id`.
+Written for every replay. It has these fields:
+- `replay_id` and `call_id`
 - `model_used`: the entry in `models.toml` or `local/models.toml` it ran on. A replay before v0.4.0 has none, and ran on the call's own name.
-- `earlier_gguf`: `path` and `sha256`, when it ran on an earlier file a fetch kept.
-- `n_ctx_from`, `identical`, `compared` and `differences`.
+- `earlier_gguf`: `path` and `sha256`, when it ran on an earlier file a fetch kept
+- `n_ctx_from`, `identical`, `compared` and `differences`
 - `not_recorded`: facts an older log didn't record, so not compared, such as `end_tokens` for v0.1.0 llama.cpp logs. It also holds machine values known on one side only, such as `machine.macos.chip` when a sandbox hides the chip's name, which are unknown rather than different.
-- `unexplained_difference`.
-- `server_id`.
-- `flags_from`: `server.toml`, or the log with `--logged-flags`.
-- `logged_server_found`.
-- `logged_output_text`: when the output differs.
+- `unexplained_difference`
+- `server_id`
+- `flags_from`: `server.toml`, or the log with `--logged-flags`
+- `logged_server_found`
+- `logged_output_text`: when the output differs
 - The new output with its `flags` and `checks`, and its `thinking_format` and `output_spans` on a model with a thinking format, as in the call record. Its `flags` hold only the output checks, not the call's `not_applied` or `special_tokens_in_content`.
 
 ### What a replay compares
 
 A replay compares the output token IDs and stop type, or the text if the logged IDs were incomplete. Its `differences` list every recorded fact that changed since the call:
-- llama.cpp: the build and checkout, server flags, `/props`, `GGML_*` and `LLAMA_*` variables, and the GGUF's sha256.
+- llama.cpp: the build and checkout, server flags, `/props`, `GGML_*` and `LLAMA_*` variables, and the GGUF's sha256
   - The build is `build_info` without its build number (`b162-b1b770d` is compared as `b1b770d`), and `build`.
   - `build` holds the commit, compiler and target from the build line llama-server logs at start ("build N (COMMIT) with COMPILER for TARGET"). From its `system_info` line, it holds the list of backends and CPU features.
-  - Both lines are read from the call's `server_start.startup_output`. So two builds of one commit made with another compiler, for another target or with other CPU features are told apart, in older logs too when their start holds these lines.
-  - Not compared: each line's time; the build number N, here as in `build_info` (a shallow clone, such as `clarity setup`'s, counts 1 where a full one counts more, for the same commit); and the thread counts in `system_info`, which describe the start, not the build.
+  - Because both lines are read from the call's `server_start.startup_output`, two builds of one commit made with another compiler, for another target or with other CPU features are told apart, in older logs too when their start holds these lines.
+  - It doesn't compare each line's time, or the thread counts in `system_info`, which describe the start, not the build. Nor does it compare the build number N, here as in `build_info`: a shallow clone, such as `clarity setup`'s, counts 1 where a full one counts more, for the same commit.
   - A line known on one side only, or in a form Clarity doesn't read, is listed under `not_recorded` (`build`, `build.line` or `build.features`), not as a difference.
-- Transformers: the torch and Transformers versions, device, dtype, attention implementation, `PYTORCH_*` and `TORCH_*` variables, deterministic-mode state, and the weights' commit.
-- Both: the machine, the client's commit, and the rendering libraries.
+- Transformers: the torch and Transformers versions, device, dtype, attention implementation, `PYTORCH_*` and `TORCH_*` variables, deterministic-mode state, and the weights' commit
+- Both: the machine, the client's commit, and the rendering libraries
 
 A replay of a steered call applies the logged vector at the logged scale and blocks. It checks the logged steering like a profile's: the file must be inside the project folder, have the logged sha256 and fit the model, or Clarity refuses the replay. It never replays a steered call unsteered. On llama.cpp, each `clarity replay` starts llama-server with its call's vector, strength and blocks. Clarity before v0.2.2 ignores `request.steering`, so it replays a steered call unsteered.
 
@@ -3071,35 +3073,35 @@ The first line of a batch run's `calls.jsonl`. It holds `run_id`, `openings_file
 ### The header line
 
 The first line is the header, `"type": "export"`. It holds these fields:
-- `format_version` (1), `clarity` (`version`, `commit`, `dirty`) and `conversation_id`.
-- `calls`: how many follow.
-- `failed_calls_left_out`: calls that produced no reply.
+- `format_version` (1), `clarity` (`version`, `commit`, `dirty`) and `conversation_id`
+- `calls`: how many follow
+- `failed_calls_left_out`: calls that produced no reply
 - `calls_without_a_turn_left_out`: calls whose reply's record is missing from the log, as after a crash while it was written. Resume carries on without them too.
-- `conditions`: the conditions the calls were computed under, described below.
+- `conditions`: the conditions the calls were computed under, described below
 - `note`: "Recomputing these calls under other conditions can give different numbers. Sometimes the difference is tiny, and sometimes it's enough to change the likeliest token. Run `clarity_chat.recompute.check` with your loaded model first. It lists what differs." When a Transformers call was steered, it adds: "Some Transformers calls were steered; apply the same vector with `clarity_chat.steering.applied` before recomputing them." A llama.cpp call ran on a GGUF file, so a notebook can't recompute it under the same conditions. Its vector is still listed in `steered`.
 
 `conditions` has one entry per distinct set of conditions the calls were computed under, since a resumed conversation can span several server starts, machines or builds. Each entry has `conditions` and `call_ids`, the calls it covers. A null is a fact the log didn't record.
 
 An entry's `conditions` holds `backend`, `weights` (the repo and revision, plus the GGUF's sha256 for llama.cpp), and every fact replay compares except Clarity's own commit and the tokenizer libraries:
-- For llama.cpp: `build_info`, `build` (when the start's output holds the build lines), `llama_cpp`, `flags`, `graph_splits`, `props`, `env`, `end_tokens` and `machine`.
-- For Transformers: `torch`, `transformers`, `device`, `dtype`, `attn_implementation`, `env`, `deterministic_algorithms`, `end_tokens` and `machine`.
+- For llama.cpp: `build_info`, `build` (when the start's output holds the build lines), `llama_cpp`, `flags`, `graph_splits`, `props`, `env`, `end_tokens` and `machine`
+- For Transformers: `torch`, `transformers`, `device`, `dtype`, `attn_implementation`, `env`, `deterministic_algorithms`, `end_tokens` and `machine`
 
-It also holds `steering`: the `sha256`, `scale` and `layers` the calls were steered with, or `"none"`. So a `/set steering_scale` part way through a conversation starts a new group.
+It also holds `steering`: the `sha256`, `scale` and `layers` the calls were steered with, or `"none"`, so a `/set steering_scale` part way through a conversation starts a new group.
 
 ### A call's line
 
 Then comes one line per call that produced a reply, `"type": "call"`, in log order:
-- **Where it sits:** `call_id`, `turn_id` (the reply), `parent_id` (your message), `regen_of`, `edit_of` (your message replaced an earlier one), and `path`, the turn IDs from the start of the conversation to this reply.
+- **Where it sits:** `call_id`, `turn_id` (the reply), `parent_id` (your message), `regen_of`, `edit_of` (your message replaced an earlier one), and `path`, the turn IDs from the start of the conversation to this reply
 - **What went in and came out:** `prompt_ids` as sent (with any BOS), `output_ids` as generated, `prompt_text`, `output_text`, `stop_type`, and `cancelled` (true for a reply cut short; its output is incomplete). On a model with a thinking format, also `thinking_format` and `output_spans`, as in the call record, and `reasoning`, the reply's reasoning as its turn holds it, when it has any. The answer is the text of the `answer` spans ([Take a conversation to a notebook](guides.md#take-a-conversation-to-a-notebook) has the lines).
-- **Settings:** `settings` (each with its value and origin), `n_ctx` and `flags`, as logged.
+- **Settings:** `settings` (each with its value and origin), `n_ctx` and `flags`, as logged
 - **Message spans:** `message_spans`, as in [the call record](#a-calls-message-spans). A call logged before v0.2.1 has none, so the export works them out with the profile and tokenizers as logged. It checks that the result rebuilds the logged prompt exactly. If it can't, the field is `{"unavailable": REASON}`, never a guess. The field is unavailable too for a `tokenizer_revision` that isn't a commit hash, since tokenizers are read from the Hugging Face cache only by commit. A template that writes the date renders the call's logged `template.date`, so the check holds on any day. A call on such a template logged without one gets `unavailable`, with the reason "the chat template writes the date, and the call was logged before Clarity pinned it".
 - **Attachments:** `attachments`, each document attached on the call's path: `turn_id` (its message), `name`, `how`, `range`, `sha256`, `extracted_sha256`, and `tokens`, where its block sits in `prompt_ids` (null when the message spans are unavailable). The text itself is in `prompt_text`.
 - **Found parts:** `found`, each searched message on the call's path: `turn_id`, `method`, `words` (the words searched for; not for a meaning search), `documents` (each `name` and `build_id` searched), and `parts`, each part search added: `id`, `sha256`, `score` and `tokens`, where its `<part>` block sits in `prompt_ids` (null when the message spans are unavailable). Empty when nothing on the path was searched.
-- **Marks and notes:** `marks` (`label`, `origin`, `time`) and `notes` (`text`, `origin`, `time`), as they are now, after any `unmark` or replaced note.
-- **Model:** `model`, its pins: `name`, `repo`, `revision`, `route`, `gguf_sha256` and `gguf_path` (null for a `safetensors`-route model).
-- **Probabilities:** `logprobs`, if the call logged them.
-- **Steering:** `steering`, the call's `request.steering` (`file`, `sha256`, `scale`, `layers`), or `"none"` for a call that wasn't steered, including every call logged before v0.2.2.
-- **Facts:** `facts`, what replay compares, from the call's own server start: the end tokens, and the build, flags and machine or the library versions, device and precision.
+- **Marks and notes:** `marks` (`label`, `origin`, `time`) and `notes` (`text`, `origin`, `time`), as they are now, after any `unmark` or replaced note
+- **Model:** `model`, its pins: `name`, `repo`, `revision`, `route`, `gguf_sha256` and `gguf_path` (null for a `safetensors`-route model)
+- **Probabilities:** `logprobs`, if the call logged them
+- **Steering:** `steering`, the call's `request.steering` (`file`, `sha256`, `scale`, `layers`), or `"none"` for a call that wasn't steered, including every call logged before v0.2.2
+- **Facts:** `facts`, what replay compares, from the call's own server start: the end tokens, and the build, flags and machine or the library versions, device and precision
 
 ## Export for Inspect
 
@@ -3110,9 +3112,9 @@ Then comes one line per call that produced a reply, `"type": "call"`, in log ord
 `clarity export runs/RUN_ID --format inspect` writes a finished batch run as Inspect logs, one per profile. The files are `runs/RUN_ID/inspect/1-PROFILE.eval`, `2-PROFILE.eval` and so on, in the run's profile order. `key.json` says which profile made each call, so two profile files with one name each get their own log.
 
 A folder is a run only if it holds `calls.jsonl`. Clarity doesn't export these runs:
-- a run that stopped before it finished (it has no `key.json`);
-- one whose `key.json` and log disagree;
-- one with two calls of one profile, opening and seed, since Inspect keeps one sample of each.
+- A run that stopped before it finished (it has no `key.json`)
+- One whose `key.json` and log disagree
+- One with two calls of one profile, opening and seed, since Inspect keeps one sample of each
 
 Clarity also refuses a profile name in the log that it wouldn't write, since the name names the file, and an `inspect` entry that is a link.
 
@@ -3123,11 +3125,11 @@ The terminal names each file it wrote or replaced and how many calls it holds, t
 ### A conversation's log
 
 `clarity export ID --format inspect`, or `/export inspect` in a chat, writes a conversation as one log, `logs/exports/ID.eval`, ID the log file's name, as for the plain export.
-- Each reply is its own sample, with `id` `TURN-N`: the turn ID of the message it answers, and its place among that message's replies, from 1. So a message's regenerated replies sort together, and an edited message, a new turn, starts new samples.
+- Each reply is its own sample, with `id` `TURN-N`: the turn ID of the message it answers, and its place among that message's replies, from 1. A message's regenerated replies sort together, and an edited message, a new turn, starts new samples.
 - Every `epoch` is 1.
 - A sample's messages run from the start of the conversation to its reply.
 
-The rest is as for a run ([What goes where](#what-goes-where)), except for these:
+The rest is as for a run ([What goes where](#what-goes-where)), except for these points:
 - The task is `clarity-chat`.
 - `run_id` is the conversation ID, and `created` its start.
 - `eval_id` and `task_id` hash `"CONVERSATION_ID 1 eval"` and `"CONVERSATION_ID 1 task"`, so a copied log keeps them.
@@ -3157,7 +3159,7 @@ The log's metadata holds `inspect_note`, below, at the top level, where the view
 
 #### Inspect samples
 
-Each opening is a sample, `id` its number (1, 2, … as in `key.json`), and each seed an epoch of it (1 for the run's first seed, 2 for the next). `EvalSample.uuid` is the call ID. A sample's metadata is exactly the plain export's row for its call, plus `run` (`run_id` and `opening`), flat. So the small fields stay in Inspect's summaries, which shorten a string past 1 KB and replace a list or object past 1 KB with "Key removed from summary".
+Each opening is a sample, `id` its number (1, 2, … as in `key.json`), and each seed an epoch of it (1 for the run's first seed, 2 for the next). `EvalSample.uuid` is the call ID. A sample's metadata is exactly the plain export's row for its call, plus `run` (`run_id` and `opening`), flat. That keeps the small fields in Inspect's summaries, which shorten a string past 1 KB and replace a list or object past 1 KB with "Key removed from summary".
 
 #### Inspect messages
 
@@ -3208,9 +3210,9 @@ A steering vector is a file made by `clarity vector make` ([Making a vector](#ma
 
 ### The vector file
 
-The file is llama.cpp's control-vector GGUF. It holds these:
-- one 1-D float32 tensor named `direction.N` for each block N it steers, all the same length (the model's hidden size);
-- optionally, a `controlvector.model_hint` key naming the model type it was made for.
+The file is llama.cpp's control-vector GGUF. It holds these parts:
+- One 1-D float32 tensor named `direction.N` for each block N it steers, all the same length (the model's hidden size)
+- Optionally, a `controlvector.model_hint` key naming the model type it was made for
 
 Steering adds the scale times `direction.N` to the output of block N, counting from 0, at every position: the prompt's and the reply's. Block 0 can't be steered: llama.cpp keeps no vector for it and its loader refuses `direction.0`, and Clarity keeps a vector usable on both.
 
@@ -3252,11 +3254,11 @@ A profile with `[steering]` must set `steering_scale` in `settings`. The `4.0` i
 
 ### The checks when a chat starts
 
-When a conversation starts, resumes or switches profile, and before a batch run, Clarity loads the file and checks these:
-- its sha256: a vector that changed since the profile pinned it is refused;
-- the model type;
-- the width;
-- that each block exists and is in the file.
+When a conversation starts, resumes or switches profile, and before a batch run, Clarity loads the file and checks these things:
+- Its sha256: a vector that changed since the profile pinned it is refused.
+- The model type
+- The width
+- That each block exists and is in the file
 
 On Transformers, the model's type, width and blocks come from its `config.json`, where [the table](#model-types-steering-runs-on) says. On llama.cpp they come from the model file's own header (`general.architecture`, then that architecture's `embedding_length` and `block_count`). The type is the one the table gives that architecture, or the vector's `model_hint` when it names a type with that architecture.
 
@@ -3289,9 +3291,9 @@ Each pair is two prompts that differ in their system message, message or opening
 ### What make reads
 
 The profile must meet these conditions, checked before the model loads:
-- `backend = "transformers"`;
-- `mode = "chat"`;
-- a model of a type steering runs on ([Model types steering runs on](#model-types-steering-runs-on)).
+- `backend = "transformers"`
+- `mode = "chat"`
+- A model of a type steering runs on ([Model types steering runs on](#model-types-steering-runs-on))
 
 The warnings a chat on the profile shows when it starts print first.
 
@@ -3365,19 +3367,19 @@ The file is at most 4 MB and makes 2 to 1,024 pairs, in either form. The agreeme
 
 #### What make refuses
 
-`make` refuses a file with any of these:
-- an unknown key;
-- a missing or empty field;
-- a pair whose two sides are the same;
-- text the tokenizer reads as a control token;
-- a prompt longer than the profile's context size.
+`make` refuses a file with any of these problems:
+- An unknown key
+- A missing or empty field
+- A pair whose two sides are the same
+- Text the tokenizer reads as a control token
+- A prompt longer than the profile's context size
 
 Each refusal names the entry as the file has it, such as "system pair 2", "message 3", "pair 3" or "pair 3's negative message". An unknown key names the table it landed in, so `messages` written after `[[systems]]` is refused as an unknown key in a system pair.
 
 `make` also refuses when any of these happens:
-- a pair's two prompts give the same output at a block;
-- the differences at a block add up to zero, as a pair written twice with its sides swapped does;
-- an output isn't finite.
+- A pair's two prompts give the same output at a block.
+- The differences at a block add up to zero, as a pair written twice with its sides swapped does.
+- An output isn't finite.
 
 In each of those cases a number in the readout would be undefined, and no pair is dropped silently.
 
@@ -3385,9 +3387,9 @@ In each of those cases a number in the readout would be undefined, and no pair i
 
 #### The files make writes
 
-`make` writes `local/vectors/STEM-PROFILE.gguf` and its record, `local/vectors/STEM-PROFILE.json`, where STEM is the pairs file's name without its extension. So the same pairs can be made on two profiles.
+`make` writes `local/vectors/STEM-PROFILE.gguf` and its record, `local/vectors/STEM-PROFILE.json`, where STEM is the pairs file's name without its extension, so the same pairs can be made on two profiles.
 
-`make` refuses these before the model loads:
+`make` refuses these cases before the model loads:
 - A file name over 218 bytes. `make` writes each file first under a temporary name up to 37 bytes longer, and a file system takes 255.
 - A `.gguf` that exists. A profile may pin that file by its sha256, and Clarity never replaces a pinned file.
 - A link at `local` or `local/vectors`, since `make` writes through no link.
@@ -3396,16 +3398,16 @@ It writes the record first, then the vector, each through a temporary file. An i
 
 #### Make's readout
 
-While the model reads, the terminal prints the number of prompts and pairs, the model and the device, then up to ten progress lines. The readout then gives:
+While the model reads, the terminal prints the number of prompts and pairs, the model and the device, then up to ten progress lines. The readout then gives these parts:
 
-- the files it wrote and how long the make took, the model's load included;
-- the pairs' counts, and the file's `description` and `author`;
-- the first pair's two prompts exactly as the model read them, with any control or invisible character other than a newline or a tab written as Python writes it (`\x1b`);
-- a table of three numbers for each block, then this legend:
+- The files it wrote and how long the make took, the model's load included
+- The pairs' counts, and the file's `description` and `author`
+- The first pair's two prompts exactly as the model read them, with any control or invisible character other than a newline or a tab written as Python writes it (`\x1b`)
+- A table of three numbers for each block, then this legend:
 
   > Activation size: the average length of the block's output at the last token. Gap: the length of this vector, the average difference between the two sides. Agreement: the average cosine similarity between each pair's difference and this vector, from -1 to 1.
 
-- the lines to add to a profile of the same model, on either backend, with `steering_scale = 1.0` in its `[settings]`. For a model fetched with `route = "safetensors"`, which has no GGUF, the line says a Transformers profile: `[steering]` with the vector's `file`, `sha256`, and `layers` set to the middle block, n // 2 (15 of SmolLM2-135M's 30). The middle block is a starting point. Widen `layers` in the profile with no remake.
+- The lines to add to a profile of the same model, on either backend, with `steering_scale = 1.0` in its `[settings]`. For a model fetched with `route = "safetensors"`, which has no GGUF, the line says a Transformers profile: `[steering]` with the vector's `file`, `sha256`, and `layers` set to the middle block, n // 2 (15 of SmolLM2-135M's 30). The middle block is a starting point. Widen `layers` in the profile with no remake.
 
 Agreement is a hint, not a guarantee. In one study (Llama 2 7B Chat, 36 multiple-choice datasets, one block), datasets whose pairs' differences pointed more nearly the way of their average steered better (Braun et al., [arXiv 2505.22637](https://arxiv.org/abs/2505.22637)). The readout gives facts about the pairs, not a score: there's no threshold and no "works".
 
@@ -3486,7 +3488,7 @@ Whether the reply starts in reasoning comes from the text after the prompt's las
 
 ### What each check records
 
-A check fails when the server leaves out the value it reads, or sends null for it. A cancelled call logs no checks. Details in the web interface shows each check with the table's words.
+A check fails when the server leaves out the value it reads, or sends null for it. A cancelled call logs no checks. Details in the web interface shows each check with the table's words. [The prompt](design.md#the-prompt), in Design, says why Clarity sends token IDs and checks them after each call.
 
 These checks have more to them:
 - `settings_echo`: llama-server doesn't report ten of the fields Clarity sends, so `settings_echo` leaves them out: `return_tokens`, `cache_prompt`, `return_progress`, `sse_ping_interval`, `n_cache_reuse`, `n_cmpl`, `n_indent`, `t_max_predict_ms`, `reasoning_budget_tokens` and `reasoning_control`. A failed `settings_echo` lists each field in `mismatched`: `{"sent": V, "got": W}` for a value that came back changed, and `{"sent": V}` for one that didn't come back. It also checks a few settings Clarity doesn't send but knows the value of, such as `stream`. For those the shapes are `{"expected": V, "got": W}` and `{"expected": V}`. `settings_echo` compares floats at float32 precision, as the server stores them, so `0.6` sent and `0.6000000238418579` echoed is a match.

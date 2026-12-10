@@ -1,6 +1,6 @@
 # Getting started
 
-By the end, you have Clarity installed, a first chat in the terminal and in your browser, and a first blind test. On a Mac with Apple silicon, one command does the setup. Elsewhere, or to make your own build, install by hand.
+By the end, you've installed Clarity, chatted in the terminal and in your browser, and run a first blind test. On a Mac with Apple silicon, one command does the setup. Elsewhere, or to make your own build, install by hand.
 
 ## Install with one command
 
@@ -18,11 +18,11 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibm
    … Free: N GB. Continue? [Y/n]
    ```
 
-   Press Enter to go on. Setup will download about 7.6 GB and keep about 10.4 GB. Of those, 0.5 GB and 1.2 GB are estimates, for the tools that convert a model to GGUF. With uv, Python, Clarity and its packages (about 0.2 GB), the whole install keeps about 11 GB.
+   Press Enter to go on. Setup will download about 7.6 GB and keep about 10.4 GB. Those figures hold estimates for the tools that convert a model to GGUF: 0.5 GB of the download and 1.2 GB of what's kept. With uv, Python, Clarity and its packages (about 0.2 GB), the whole install keeps about 11 GB.
 
-   The question also gives this Mac's memory. It says what Gemma 4 E4B and bge-m3 used together on a 32 GB Mac: about 4.4 GB of GPU memory and 3.2 GB of other memory. 32 GB is the only size Clarity has been tested on. A Mac with less memory isn't refused.
+   The question also gives this Mac's memory. It says what Gemma 4 E4B and bge-m3 used together on a 32 GB Mac: about 4.4 GB of GPU memory and 3.2 GB of other memory. Expect about that much in use while both run. 32 GB is the only size Clarity has been tested on. A Mac with less memory isn't refused.
 
-3. Wait for the build and the downloads, which take most of the time. Setup fetches llama.cpp's source at the pinned commit and builds `llama-server`, which takes a few minutes. It fetches Gemma 4 E4B and bge-m3, the model meaning search uses. It puts `Clarity.command` on your Desktop and installs torch for the Transformers backend. Then it says:
+3. Wait for the build and the downloads, which take most of the time. Setup fetches llama.cpp's source at the pinned commit and builds `llama-server`, which takes a few minutes. It fetches Gemma 4 E4B and bge-m3, the model that searches your documents by meaning. It puts `Clarity.command` on your Desktop and installs torch for the Transformers backend. Then it says:
 
    ```
    Setup is done. Next time, double-click Clarity.command on your Desktop to start Clarity, or run the same command again to check the setup.
@@ -32,15 +32,15 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibm
 
 4. From then on, double-click `Clarity.command` on your Desktop to start Clarity.
 
-If Apple's command line tools are missing, the command opens Apple's installer and stops. The tools bring git and the compiler. Click Install, then paste the command again.
+If Apple's command line tools are missing, the command opens Apple's installer and stops. The tools bring git and the compiler. Click **Install**, then paste the command again.
 
-Paste the command again at any time. Each step that's already done says it's already done, and the command does only what's missing, including after an interruption. If `~/Clarity` exists and isn't Clarity, the command stops and leaves it alone.
+Paste the command again at any time. Each finished step says "already done", and the command does only what's missing, including after an interruption. If `~/Clarity` exists and isn't Clarity, the command stops and leaves it alone.
 
 uv's installer and git get only your `HOME` and `PATH` from the command, so proxy settings don't reach them. Behind a proxy, install by hand.
 
 uv and setup also get `HF_HOME`, `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE` and `XDG_CACHE_HOME`, if your shell sets them. That way, the models go where Clarity, started from your shell, looks for them. Set them in your shell profile, not only in this Terminal window. The launcher opens a new window, which reads only the profile, so it would look for the models somewhere else.
 
-If those variables put the cache on another disk, neither check of free space looks at that disk. The install checks your home folder, and setup the disk Clarity is on. Either can stop for space the models won't use, and neither notices a cache disk that's too full.
+If those variables put the cache on another disk, neither check of free space looks at that disk. The install checks your home folder, and setup checks the disk Clarity is on. Either can stop for space the models won't use, and neither notices a cache disk that's too full.
 
 [What the install writes, and where](design.md#setup) lists every folder and file it writes. [The install command](reference.md#the-install-command) gives each of its steps.
 
@@ -71,7 +71,7 @@ The command leaves `~/Clarity` as it was, and says why, if:
 - You changed a file Clarity ships, such as `server.toml`.
 - Its commit has no release tag, so it may be your own work.
 - It holds a newer release than the command's.
-- git can't fetch the release or check it out, as when a file git ignores is where the release puts one.
+- The release can't be fetched or checked out with git, as when a file git ignores is where the release puts one.
 
 To keep a change to `server.toml` or another shipped file, the install names two commands:
 
@@ -115,9 +115,9 @@ To move by hand:
    uv run --group setup clarity setup
    ```
 
-   It sets up what the release adds and says "already done" for the rest. Its last line starts "Setup is done." From 0.5.1, setup installs torch, so the Transformers profiles work. An install from an earlier release gets it from this step.
+   It sets up what the release adds and says "already done" for the rest. Its last line starts "Setup is done." Setup installs torch, which the Transformers profiles need. If your install is from before 0.5.1, this step adds it.
 
-The release's entry in `CHANGELOG.md` says if it moves llama.cpp's pinned commit or a model's conversion. Setup moves llama.cpp and converts a shipped model again when the release needs it, if setup made the checkout. A llama.cpp you built yourself, you check out and build again.
+The release's entry in `CHANGELOG.md` says if it moves llama.cpp's pinned commit or a model's conversion. Setup moves llama.cpp and converts a shipped model again when the release needs it, if setup made the checkout. If you built llama.cpp yourself, check out the new pinned commit and build it again.
 
 ## Install by hand
 
@@ -126,13 +126,13 @@ Install by hand on Linux or an Intel Mac, or to make your own build. These steps
 ### Before you begin
 
 You need:
-- [uv](https://docs.astral.sh/uv/), CMake and a C++ compiler.
-- About 2 GB of disk for llama.cpp, SmolLM2 and the converter's own Python environment. The OLMo 3 models used later take about 58 GB more, and the Llama 3.1 8B models about 64 GB. Gemma 4 E4B's official weights, which `clarity vector make` reads, take a 16.0 GB download, with no converted file beside it.
+- [uv](https://docs.astral.sh/uv/), CMake and a C++ compiler
+- About 2 GB of disk for llama.cpp, SmolLM2 and the converter's own Python environment. The OLMo 3 models used later take about 58 GB more, and the Llama 3.1 8B models about 64 GB. Making a steering vector on Gemma 4 E4B needs Google's official weights: a 16.0 GB download, with no converted file beside it. `clarity vector make` reads them ([Make a steering vector](guides.md#make-a-steering-vector)).
 - A GPU that llama.cpp supports. `server.toml` puts every layer on the GPU, and Clarity stops if the model lands on the CPU instead. To run on the CPU, set `n-gpu-layers = 0` in `server.toml`.
 
-Clarity's live tests have run on Apple silicon (Metal), and CI runs the SmolLM2 live tests on a Linux CPU build. Its offline tests run on macOS and Linux. Native Windows comes with v0.7.0. Until then, run Clarity under WSL2, as on Linux.
+Clarity's live tests have run on Apple silicon (Metal), and CI runs the SmolLM2 live tests on a Linux CPU build. Its offline tests run on macOS and Linux. Native Windows comes later: the [roadmap](../ROADMAP.md) plans it for v0.7.0. Until then, run Clarity under WSL2, as on Linux.
 
-## Install Clarity and build llama.cpp
+### Install Clarity and build llama.cpp
 
 1. Clone Clarity and go into its folder:
 
@@ -170,7 +170,7 @@ Clarity's live tests have run on Apple silicon (Metal), and CI runs the SmolLM2 
 
    The build ends with `[100%] Built target llama-server`. On macOS this builds with Metal. For other GPUs, see llama.cpp's own build guide, `vendor/llama.cpp/docs/build.md`.
 
-## Fetch a model
+### Fetch a model
 
 1. Fetch SmolLM2:
 
@@ -208,6 +208,8 @@ If you installed with one command, quit Clarity first: a chat won't start while 
 cd ~/Clarity && uv run clarity fetch smollm2-135m-instruct
 ```
 
+It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fetch-a-model) shows.
+
 1. Start a chat with the `smol-chat` profile:
 
    ```
@@ -231,6 +233,8 @@ cd ~/Clarity && uv run clarity fetch smollm2-135m-instruct
    [stop eos · 4 tokens · 0.1 s · seed 42 · context 27 of 8,192 · call-e32b57a3e5e4]
    ```
 
+   Here the conversation uses 27 of the context's 8,192 tokens. The seed fixes the random choices in sampling, so the reply can be replayed.
+
 3. See exactly what the model got:
 
    ```
@@ -246,7 +250,7 @@ cd ~/Clarity && uv run clarity fetch smollm2-135m-instruct
    [1, 9690, 198, 2683, 359, 253, 5356, 11173, 30, 2, 198, 1, 4093, 198, 28120, 905, 17, 2, 198, 1, 520, 9531, 198]
    ```
 
-   This is the prompt text after the chat template ran, the BOS decision, and the token IDs that were sent. `/prompt repr` shows the same text with every space and newline visible.
+   This is the prompt text after the chat template ran, the BOS decision, and the token IDs that were sent. Here the chat template wrote the start token itself, so Clarity added none. `/prompt repr` shows the same text with every space and newline visible.
 
 4. See every setting and where it came from:
 
@@ -263,7 +267,7 @@ cd ~/Clarity && uv run clarity fetch smollm2-135m-instruct
      …
    ```
 
-   Each value is marked `profile` (set in `profiles/smol-chat.toml`) or `default` (from `defaults.toml`). Below them are the fixed values Clarity sends for llama-server's other sampling fields, so none of the server's own defaults apply.
+   Each value is marked `profile` (set in `profiles/smol-chat.toml`) or `default` (from `defaults.toml`). Below them are the fixed values Clarity sends for llama-server's other sampling fields, so none of the server's own defaults apply. [How the files fit together](#how-the-files-fit-together) says what each file holds.
 
 5. Get a different reply to the same message:
 
@@ -321,7 +325,7 @@ The web interface runs the same chats in a page on your computer. Everything it 
 
 5. Open **Settings**, under the message box. It lists every setting with its value and where it came from. A change applies from the next reply and is logged with it.
 
-6. Open **Chats**, the tab on the left edge. It lists your chats under Today and Earlier. Pick one to reopen it as it was logged; the page says what differs today.
+6. Open **Chats**, the tab on the left edge. It lists your chats under Today and Earlier. Pick one to reopen it as it was logged. The page says what differs today.
 
 7. To quit, choose **Quit Clarity** from the **Clarity** menu, or press Ctrl-C in the terminal. Your chats stay in `logs/`.
 
@@ -329,7 +333,7 @@ The web interface runs the same chats in a page on your computer. Everything it 
 
 ## Look at the log
 
-Every call wrote a record to `logs/CONVERSATION_ID.jsonl`, with everything needed to reproduce it or explain a difference. [Log records](reference.md#log-records) lists what's in it. `logs/` is gitignored, because it holds your conversations.
+Every call wrote a record to `logs/CONVERSATION_ID.jsonl`, with everything needed to reproduce it or explain a difference. [Log records](reference.md#log-records) lists what's in it. Because `logs/` holds your conversations, git ignores it.
 
 To list the replies in a conversation with [jq](https://jqlang.org/), run:
 
@@ -358,7 +362,7 @@ A blind test sends the same openings to several profiles and gives you the repli
 
    Save it as `openings.txt`.
 
-2. Send them to two profiles. `smol-chat` uses the model's chat template; `smol-text` has the same model continue a plain document instead:
+2. Send them to two profiles. `smol-chat` uses the model's chat template, and `smol-text` has the same model continue a plain document instead:
 
    ```
    uv run clarity run --openings openings.txt --profiles smol-chat smol-text
@@ -382,17 +386,17 @@ A blind test sends the same openings to several profiles and gives you the repli
 Clarity reads the files you write and never edits the ones it ships. Your own models go in `local/models.toml`, and your own profiles in `local/profiles/`.
 
 Files Clarity reads:
-- `models.toml`: the models, each pinned to a commit. `clarity fetch` and `clarity verify` read it.
-- `server.toml`: every llama-server flag.
-- `defaults.toml`: the neutral value of every setting.
-- `profiles/*.toml` and `prompts/`: one experimental setup each (model, mode, prompt pieces and settings).
+- `models.toml`: the models, each pinned to a commit, which `clarity fetch` and `clarity verify` read
+- `server.toml`: every llama-server flag
+- `defaults.toml`: the neutral value of every setting
+- `profiles/*.toml` and `prompts/`: one experimental setup each (model, mode, prompt pieces and settings)
 
 `clarity chat` and `clarity run` read `server.toml`, `defaults.toml`, the profiles, and what `clarity fetch` wrote.
 
 Files Clarity writes:
-- `local/models.lock` and `models/` (the GGUF files), from `clarity fetch`. `clarity verify` checks them.
-- `logs/*.jsonl`, one per conversation, from `clarity chat`.
-- `runs/RUN_ID/`, with `blind.md`, `key.json` and `calls.jsonl`, from `clarity run`.
+- `local/models.lock` and `models/` (the GGUF files), from `clarity fetch`, and checked by `clarity verify`
+- `logs/*.jsonl`, one per conversation, from `clarity chat`
+- `runs/RUN_ID/`, with `blind.md`, `key.json` and `calls.jsonl`, from `clarity run`
 
 `clarity replay`, `clarity mark` and `clarity note` read a conversation's log or a run's `calls.jsonl`, and append to the file they read.
 
@@ -402,11 +406,11 @@ Files Clarity writes:
 
 - Choose a model for an experiment: see [Choose a model](guides.md#choose-a-model).
 - Write your own profile: see [Write a profile](guides.md#write-a-profile).
-- Try the OLMo 3 models. Fetch them with `uv run clarity fetch olmo-3-7b-instruct`, then `olmo-3-7b-base`. Then try the four OLMo 3 profiles in `profiles/`:
+- Try the OLMo 3 models. Fetch them with `uv run clarity fetch olmo-3-7b-instruct`, then `olmo-3-7b-base` ([Choose a model](guides.md#choose-a-model) says how an instruct model and a base model differ). Then try the four OLMo 3 profiles in `profiles/`:
   - `1a-stock`: no system message, so OLMo 3's template writes its own.
-  - `1b-blank`: a blank one, so none.
-  - `4-raw-instruct`: the instruct model continuing a plain document.
-  - `5-raw-base`: the base model on the same document.
+  - `1b-blank`: a blank system message, so the template writes none of its own.
+  - `4-raw-instruct`: the instruct model continues a plain document.
+  - `5-raw-base`: the base model continues the same document.
 - Try Llama 3.1 8B. Meta gates its repos, so accept the licence and log in first: see [Fetch a gated model](guides.md#fetch-a-gated-model). Then fetch `llama-3.1-8b-instruct` and `llama-3.1-8b-base`, and try `llama-3.1-8b-chat` and `llama-3.1-8b-base`. Llama's chat template starts every chat with a system header that says today is 26 Jul 2024, even with no system message of yours. That date is the template's fixed default, not today's, so a chat renders the same tokens on any day. `/prompt` shows it.
 - Try Qwen3 8B. Fetch it with `uv run clarity fetch qwen3-8b`, then `qwen3-8b-base`. Try `qwen3-8b` and `qwen3-8b-base` on the Transformers backend, or `qwen3-8b-llamacpp` and `qwen3-8b-base-llamacpp` on llama.cpp. These chat profiles turn the model's thinking off, so `/prompt` ends with an empty, closed `<think>` block. `qwen3-8b-think` and `qwen3-8b-think-llamacpp` turn it on.
 - Chat with a thinking model. Try `gemma-4-e4b-think`, Gemma 4 E4B with thinking on. Or fetch gpt-oss-20b (`uv run clarity fetch gpt-oss-20b`: a 13.8 GB download, converted to a 13.8 GB file) and try `gpt-oss-20b`. Each reply's reasoning is kept apart from its answer: see [Chat with a thinking model](guides.md#chat-with-a-thinking-model).
