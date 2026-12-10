@@ -931,10 +931,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"{mode} takes no {name}")
     for name in (name for name in needs.get(args.session, []) if not given[name]):
         parser.error(f"{mode} needs {name}")
-    qa_dir = QA_DIR.resolve()
+    # QA_DIR as named, not resolved: it's already the real path unless notes or qa is a link,
+    # and a path through such a link resolves outside it, so it's refused (as qa_session.py).
     for given in (path for path in (args.root, args.out, args.steps) if path is not None):
-        if given.resolve() == qa_dir or not given.resolve().is_relative_to(qa_dir):
-            parser.error(f"{given} must be in a folder below {qa_dir}")  # scratch paths only
+        if given.resolve() == QA_DIR or not given.resolve().is_relative_to(QA_DIR):
+            parser.error(f"{given} must be in a folder below {QA_DIR}")  # scratch paths only
     root, out = (args.root or Path()).resolve(), args.out.resolve()
     try:
         if args.session == "step":
@@ -947,7 +948,7 @@ def main(argv: list[str] | None = None) -> int:
             return run_session(root, out, args.init)
         # The steps' folder resolved, their name not: steps_text refuses a link there, and
         # reaches the folder from the checkout one part at a time, as qa_session.py does.
-        steps, base = args.steps.parent.resolve() / args.steps.name, qa_dir.parent
+        steps, base = args.steps.parent.resolve() / args.steps.name, QA_DIR.parent
         if args.dry_run:
             return dry_run(steps, root, base)
         return run_steps(root, out, steps, args.init, args.root, base)
