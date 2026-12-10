@@ -99,7 +99,7 @@ def test_unknown_setting_name_is_rejected(root):
 
 def test_unknown_profile_key_is_rejected(root):
     write_profile(root, "typo", BASE + 'system = "hi"\n')  # system is a chat-mode key
-    with pytest.raises(ConfigError, match="unknown keys"):
+    with pytest.raises(ConfigError, match="unknown key system for a text-mode profile"):
         load_profile(root, "typo", load_defaults(root))
 
 
