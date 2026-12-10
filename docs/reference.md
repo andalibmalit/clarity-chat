@@ -1479,7 +1479,7 @@ The facts line sits under the last reply and comes from its call record. Its pla
 - "steered ×S", or "not steered" on a profile with a vector
 - "stopped at the token limit (max_tokens N)", with **raise max_tokens in Settings**, which opens Settings
 - "stopped: the context is full"
-- "stopped by you"
+- "stopped by you during the reply", or "before the reply started" (a log from before v0.2.0 doesn't say which, so the line says "stopped by you")
 - "empty reply (nothing, or only blank space)". A reply with reasoning never says it.
 
 Each `!` item gets a line of its own:
@@ -3435,13 +3435,13 @@ The record holds what a log holds, such as the model's path under your home fold
 
 ## Call flags
 
-A call's `flags` list marks anything to look at. After the reply, and in a replay's result, the terminal says each flag the page explains, in the page's words, on a line of its own. For `unplaced_output` it adds the unplaced text, each part's first 60 characters. It names the rest on one line, as `! flags: …`.
+A call's `flags` list marks anything to look at. After the reply, and in a replay's result, the terminal says each flag the page explains, in the page's words, on a line of its own. For `unplaced_output` it adds the unplaced text, each part's first 60 characters. A replay's result on the page uses the same words, and says the no-answer box's sentence for a reply with reasoning and no answer. A flag with no words, such as one a later version adds, is named on one line, as `! flags: …`.
 
 | Flag | Meaning |
 |---|---|
 | `length` | The reply stopped at `max_tokens`. |
 | `context_full` | The reply stopped because the context was full. |
-| `cancelled` | The call was cancelled, with Ctrl-C or from another program. `cancelled_during` says whether any reply had arrived. |
+| `cancelled` | The call was cancelled, with Ctrl-C or from another program. `cancelled_during` says whether any reply had arrived: "stopped by you during the reply" or "before the reply started". |
 | `empty_reply` | The reply is empty or only whitespace: on a thinking model, its answer. When it has reasoning, a warning says why there's no answer: "The reply stopped at the token limit before its answer began. Raise max_tokens to leave room for one." at the limit, "The reply ended without an answer." otherwise. |
 | `not_applied` | The backend couldn't apply a setting as set, and it could change the reply. `/settings` gives the reason. |
 | `special_tokens_in_content` | Some prompt text (a message, the system prompt, priming, header, or an earlier reply's reasoning unless `earlier_reasoning` is `dropped`) contains text the tokenizer reads as a control token, such as `<\|im_end\|>`. On a tokenizer where `<think>` and `</think>` are each one token, the two tags are flagged too. |
@@ -3484,7 +3484,7 @@ On `think_tags`, whose spans are cut by character, the whole reply is compared i
 
 ### `split_differs` in detail
 
-Whether the reply starts in reasoning comes from the text after the prompt's last message. Replay reads that text from the logged `prompt_text` and `message_spans`, and doesn't check it against the prompt IDs it sends, so an edited log can make the split differ. A note under the replay's result says so: "The output IDs match, but the replay splits them into reasoning and answer differently from the call. Its prompt_text or message_spans may have been edited."
+Whether the reply starts in reasoning comes from the text after the prompt's last message. Replay reads that text from the logged `prompt_text` and `message_spans`, and doesn't check it against the prompt IDs it sends, so an edited log can make the split differ. The flag's words say so: "The output IDs match, but the replay splits them into reasoning and answer differently from the call. Its prompt_text or message_spans may have been edited."
 
 ### What each check records
 

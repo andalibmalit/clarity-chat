@@ -262,11 +262,6 @@ def replay_notes(record: dict[str, Any]) -> list[str]:
     if record.get("not_recorded"):
         missing = ", ".join(record["not_recorded"])
         notes.append(f"Not compared, because the log doesn't record them: {missing}.")
-    if "split_differs" in (record.get("flags") or []):
-        notes.append(
-            "! The output IDs match, but the replay splits them into reasoning and answer "
-            "differently from the call. Its prompt_text or message_spans may have been edited."
-        )
     return notes
 
 

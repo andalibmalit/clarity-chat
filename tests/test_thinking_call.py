@@ -252,7 +252,7 @@ def test_a_replay_keeps_its_reply_s_split_and_prints_the_unplaced_text(
     assert (
         "! part of this reply is neither reasoning nor answer: "
         "'<|tool_call>call:made_up{}<tool_call|>'"
-    ) in format_replay(replayed).splitlines()
+    ) in format_replay(replayed, call["settings"]).splitlines()
 
 
 def terminal(session: Session) -> tuple[ChatLoop, list[str]]:
@@ -276,14 +276,14 @@ def test_the_terminal_says_a_flag_s_sentence_and_shows_unplaced_text(fetched_roo
     assert not [line for line in lines if line.startswith("! flags:")]
 
 
-def test_the_terminal_names_a_flag_with_no_sentence(fetched_root, gemma_tokenizer):
+def test_the_terminal_says_a_failed_check_in_the_page_s_words(fetched_root, gemma_tokenizer):
     backend = FakeBackend([GEMMA_REPLY], tokenizer=gemma_tokenizer)
     backend.result_flags = ["check_failed:prompt_echo", "unplaced_output"]
     session, _ = chat(fetched_root, gemma_tokenizer, [], backend)
     loop, output = terminal(session)
     loop.handle("Hello")
     lines = "".join(output).splitlines()
-    assert "! flags: check_failed:prompt_echo" in lines
+    assert "! 1 check failed: prompt_echo" in lines
     # Flagged with no unplaced span to show: the sentence alone.
     assert "! part of this reply is neither reasoning nor answer" in lines
 

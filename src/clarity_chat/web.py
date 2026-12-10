@@ -52,9 +52,11 @@ from clarity_chat import maker, thinking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import (
-    FLAG_DETAILS,
-    FLAG_WARNINGS,
+    CHECK,
+    CONTEXT_FULL,
+    NO_ANSWER_BOX,
     compare_order,
+    flag_words,
     made_elsewhere,
     memory_line,
     profile_tags,
@@ -1074,12 +1076,6 @@ async def context_figure(
     }
 
 
-CHECK = "check_failed:"
-# The box under a reply with no answer says why, in its first sentence: the facts line has
-# max_tokens and Settings' link.
-NO_ANSWER_BOX = tuple(s.split(". ")[0].removesuffix(".") + "." for s in NO_ANSWER)
-
-
 def no_answer(reply: dict[str, Any]) -> str | None:
     """The box under a reply with reasoning and no answer, saying why (unless you stopped it)."""
     if "reasoning" in reply and not reply["text"].strip() and reply["stop_type"] != "cancelled":
@@ -1091,54 +1087,36 @@ def facts_line(call: dict[str, Any], steerable: bool) -> dict[str, Any]:
     """What the last reply's call record says under it: plain facts, joined by " · ", and
     each "!" item on a line of its own. `steerable`: the profile has a steering vector."""
     flags = call.get("flags") or []
-    plain = []
+    words = flag_words(call)
     steering = (call.get("request") or {}).get("steering")
-    if steering:
-        plain.append(f"steered ×{steering['scale']}")
-    elif steerable:
-        plain.append("not steered")
-    reasoned = any(s["kind"] == thinking.REASONING for s in call.get("output_spans") or [])
-    if "empty_reply" in flags and not reasoned:  # the box under the reply says why
-        plain.append("empty reply (nothing, or only blank space)")
-    if "length" in flags:  # last, so its next step follows it (the template's link)
-        limit = call["settings"]["max_tokens"]["value"]
-        plain.append(f"stopped at the token limit (max_tokens {limit})")
-    if "cancelled" in flags:
-        plain.append("stopped by you")
-    warn = []
-    ignored = sum(1 for e in call.get("not_applied") or [] if e.get("affects_output"))
-    if ignored:
-        noun = "setting" if ignored == 1 else "settings"
-        warn.append({"text": f"! {ignored} {noun} not applied", "details": True})
-    warn += [{"text": text, "details": False} for f, text in FLAG_WARNINGS.items() if f in flags]
-    warn += [{"text": text, "details": True} for f, text in FLAG_DETAILS.items() if f in flags]
-    checks = [f.removeprefix(CHECK) for f in flags if f.startswith(CHECK)]
-    if checks:
-        noun = "check" if len(checks) == 1 else "checks"
-        warn.append(
-            {"text": f"! {len(checks)} {noun} failed: {', '.join(checks)}", "details": True}
-        )
+    steered = [f"steered ×{steering['scale']}"] if steering else []
+    steered = steered or (["not steered"] if steerable else [])
     said = set(NO_ANSWER)  # under the reply, as its box
+    warn = [w for w in words["warn"] if not w.get("no_answer")]
     warn += [
         {"text": f"! {w}", "details": False} for w in call.get("warnings") or [] if w not in said
     ]
     if line := made_elsewhere(call):
         warn.append({"text": f"! {line}", "details": False})
     return {
-        "plain": plain,
-        "context_full": "context_full" in flags,
+        "plain": steered + words["plain"],
+        "context_full": words["context_full"],
         "token_limit": "length" in flags,
         "warn": warn,
-        "restart": "server_running" in checks,
+        "restart": f"{CHECK}server_running" in flags,
     }
 
 
 def replay_facts(replay: dict[str, Any], call: dict[str, Any]) -> dict[str, Any]:
-    """A replay's own flags in the facts line's words. The replay ran with
-    the call's settings, so its max_tokens is the call's."""
-    facts = facts_line({"flags": replay.get("flags"), "settings": call["settings"]}, False)
-    full = ["stopped: the context is full"] if facts["context_full"] else []
-    return {"plain": " · ".join(facts["plain"] + full), "warn": [w["text"] for w in facts["warn"]]}
+    """A replay's own flags in the facts line's words. The replay ran with the call's
+    settings, so its max_tokens is the call's. It has no box under a reply, so a reply
+    with reasoning and no answer says why here."""
+    words = flag_words(replay, call["settings"])
+    full = [CONTEXT_FULL] if words["context_full"] else []
+    return {
+        "plain": " · ".join(words["plain"] + full),
+        "warn": [w["text"] for w in words["warn"]],
+    }
 
 
 def label_set_in_force(settings: dict[str, Any]) -> dict[str, Any] | None:

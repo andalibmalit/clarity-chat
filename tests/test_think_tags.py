@@ -575,7 +575,7 @@ def test_a_replay_s_spans_are_the_call_s(fetched_root, tokenizers, shape):
 def test_a_replay_that_splits_the_same_ids_differently_says_so(fetched_root, tokenizers, shape):
     """A prompt_text edited to close no block: the replay's IDs match, but its reply is no
     longer split as the call's was."""
-    from clarity_chat.replay import replay_notes
+    from clarity_chat.cli import flag_lines
 
     tokenizer = tokenizers(shape, OPENS)
     session, _ = run(fetched_root, tokenizer, [OLMO])
@@ -595,7 +595,7 @@ def test_a_replay_that_splits_the_same_ids_differently_says_so(fetched_root, tok
     replayed = fresh.replay(log, call_id)
     assert replayed["identical"]
     assert "split_differs" in replayed["flags"]
-    assert SPLIT_DIFFERS in replay_notes(replayed)
+    assert SPLIT_DIFFERS in flag_lines(replayed)
 
 
 def test_regen_splits_its_reply(fetched_root, tokenizers):

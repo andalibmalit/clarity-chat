@@ -105,12 +105,12 @@ def test_replay_resends_the_logged_ids_and_request(make_session):
 def test_a_different_output_with_nothing_changed_is_flagged(make_session):
     session, _ = make_session([" Hello!", " Bye"])
     session.new_conversation("text")
-    session.say("Hi")
+    call = session.say("Hi").record
     record = session.replay_current()
     assert not record["identical"]
     assert record["unexplained_difference"]
     assert record["logged_output_text"] == " Hello!" and record["output_text"] == " Bye"
-    text = format_replay(record)
+    text = format_replay(record, call["settings"])
     assert "Different" in text and "nondeterminism" in text
 
 

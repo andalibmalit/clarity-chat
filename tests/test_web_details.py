@@ -413,7 +413,7 @@ def test_a_replay_s_notes_are_the_terminal_s_sentences():
         "The log has no record of the server that made this call.",
         "Not compared, because the log doesn't record them: machine, env.",
     ]
-    printed = format_replay({**REPLAY, "replay_id": "replay-0123456789ab"})
+    printed = format_replay({**REPLAY, "replay_id": "replay-0123456789ab"}, {})
     assert all(note in printed for note in notes or [])
 
 
@@ -428,7 +428,7 @@ def test_a_replay_s_flags_print_in_the_page_s_words():
         "flags": ["incomplete_output_ids", "unplaced_output"],
         "output_spans": [{"kind": "other", "text": "Made-up stray text"}],
     }
-    printed = format_replay(record).splitlines()
+    printed = format_replay(record, {}).splitlines()
     assert "! some output token IDs are missing, so replay compares text" in printed
     assert "! part of this reply is neither reasoning nor answer: 'Made-up stray text'" in printed
     assert not [line for line in printed if line.startswith("! flags:")]

@@ -899,4 +899,4 @@ Clarity's errors say what to do. These entries add context where a message can't
 
 **`The prompt is N tokens…; with max_tokens M it doesn't fit in the context …`** Nothing was sent, and your text and any attachments for it are back. Besides removing one of those attachments, a new conversation or a lower `max_tokens`, you can raise the chat's context size. Choose a larger size under Context in **Settings**, or type `/set ctx_size 16384`. See [Fix a chat that doesn't fit](#fix-a-chat-that-doesnt-fit).
 
-**`! flags: check_failed:…`** After the call, the server reported something other than what was sent. The reply is logged with the failed check; see [Call flags](reference.md#call-flags).
+**`! 1 check failed: …`** After the call, the server reported something other than what was sent. The reply is logged with the failed check; see [Call flags](reference.md#call-flags).

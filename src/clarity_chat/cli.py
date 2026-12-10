@@ -50,6 +50,7 @@ from clarity_chat.profiles import (
 from clarity_chat.replay import replay_notes
 from clarity_chat.resume import render_line
 from clarity_chat.session import (
+    NO_ANSWER,
     CancelledBeforeReply,
     ContextError,
     SearchRefused,
@@ -57,6 +58,7 @@ from clarity_chat.session import (
     found_summary,
     preparing_line,
 )
+from clarity_chat.thinking import REASONING
 
 OnServer = Callable[[dict[str, Any] | None], None]  # told each llama-server's port, PID, key
 
@@ -717,6 +719,10 @@ FLAG_WARNINGS = {  # a reply's flags in words, page and terminal
         "! Clarity couldn't tell where this prompt's messages end, so this reply isn't split "
         "into reasoning and answer."
     ),
+    "split_differs": (  # a replay's only
+        "! The output IDs match, but the replay splits them into reasoning and answer "
+        "differently from the call. Its prompt_text or message_spans may have been edited."
+    ),
 }
 FLAG_DETAILS = {  # the page links each to Details, which shows the reply as written
     "unplaced_output": "! part of this reply is neither reasoning nor answer",
@@ -724,6 +730,73 @@ FLAG_DETAILS = {  # the page links each to Details, which shows the reply as wri
         "! this reply holds a control token before its end, which its text doesn't show"
     ),
 }
+CHECK = "check_failed:"
+CONTEXT_FULL = "stopped: the context is full"
+# The box under a reply with no answer says why, in its first sentence: the facts line has
+# max_tokens and Settings' link.
+NO_ANSWER_BOX = tuple(s.split(". ")[0].removesuffix(".") + "." for s in NO_ANSWER)
+CANCELLED = {"prompt": " before the reply started", "reply": " during the reply", None: ""}
+
+
+def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A call's flags in the words the page's facts line and the terminal share: `plain`
+    facts; `context_full`, which each surface says with its next step; `warn` items, each
+    "!" and whether Details explains it (`no_answer`: the box under a reply with reasoning
+    and no answer says it); and `named`, flags with no words, such as a later version's.
+    `settings`: a replay's, which are its call's."""
+    flags = call.get("flags") or []
+    plain, warn, said = [], [], {"context_full", *FLAG_WARNINGS, *FLAG_DETAILS}
+    if "empty_reply" in flags:
+        if any(s["kind"] == REASONING for s in call.get("output_spans") or []):
+            box = NO_ANSWER_BOX["length" in flags]
+            warn.append({"text": f"! {box}", "details": False, "no_answer": True})
+        else:
+            plain.append("empty reply (nothing, or only blank space)")
+        said.add("empty_reply")
+    if "length" in flags:  # last, so its next step follows it (the template's link)
+        limit = (call["settings"] if settings is None else settings)["max_tokens"]["value"]
+        plain.append(f"stopped at the token limit (max_tokens {limit})")
+        said.add("length")
+    if "cancelled" in flags:
+        plain.append("stopped by you" + CANCELLED[call.get("cancelled_during")])
+        said.add("cancelled")
+    ignored = sum(1 for e in call.get("not_applied") or [] if e.get("affects_output"))
+    if ignored:
+        noun = "setting" if ignored == 1 else "settings"
+        warn.append({"text": f"! {ignored} {noun} not applied", "details": True})
+        said.add("not_applied")
+    warn += [{"text": text, "details": False} for f, text in FLAG_WARNINGS.items() if f in flags]
+    warn += [{"text": text, "details": True} for f, text in FLAG_DETAILS.items() if f in flags]
+    checks = [f.removeprefix(CHECK) for f in flags if f.startswith(CHECK)]
+    if checks:
+        noun = "check" if len(checks) == 1 else "checks"
+        warn.append(
+            {"text": f"! {len(checks)} {noun} failed: {', '.join(checks)}", "details": True}
+        )
+    return {
+        "plain": plain,
+        "context_full": "context_full" in flags,
+        "warn": warn,
+        "named": [f for f in flags if f not in said and not f.startswith(CHECK)],
+    }
+
+
+def flag_lines(call: dict[str, Any], settings: dict[str, Any] | None = None) -> list[str]:
+    """A reply's flags on the terminal, in the page's words, each on its own line; a flag
+    with no words by name. `settings`: a replay's, which are its call's."""
+    words = flag_words(call, settings)
+    lines = [f"! {fact}" for fact in words["plain"]]
+    lines += [f"! {CONTEXT_FULL}"] if words["context_full"] else []
+    other = [quoted(s["text"]) for s in call.get("output_spans") or [] if s["kind"] == "other"]
+    warned = set(NO_ANSWER) & set(call.get("warnings") or [])  # a live call's, in full
+    for item in words["warn"]:
+        if item.get("no_answer") and warned:
+            continue
+        if other and item["text"] == FLAG_DETAILS["unplaced_output"]:  # the page's Details
+            lines.append(f"{item['text']}: {', '.join(other)}")  # shows it; here, the text
+        else:
+            lines.append(item["text"])
+    return lines + ["! flags: " + ", ".join(words["named"])] if words["named"] else lines
 
 
 def quoted(text: str) -> str:
@@ -736,16 +809,6 @@ def continues(head_text: str | None) -> str:
     if head_text is None:
         return "at the start"
     return f"after: {quoted(head_text)}" if head_text else "after a reply with no answer"
-
-
-def flag_lines(call: dict[str, Any]) -> list[str]:
-    """A reply's flags: in the page's words where it has them, the rest by name."""
-    flags, said = call.get("flags") or [], FLAG_WARNINGS | FLAG_DETAILS
-    other = [quoted(s["text"]) for s in call.get("output_spans") or [] if s["kind"] == "other"]
-    if other:  # the page's Details shows it; the terminal, the text itself
-        said = said | {"unplaced_output": f"{said['unplaced_output']}: {', '.join(other)}"}
-    lines, named = [said[f] for f in flags if f in said], [f for f in flags if f not in said]
-    return lines + ["! flags: " + ", ".join(named)] if named else lines
 
 
 def format_resume(result: dict[str, Any]) -> str:
@@ -827,8 +890,9 @@ def short(value: Any, width: int = 70) -> str:
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
-def format_replay(record: dict[str, Any]) -> str:
-    """A replay's result: identical or not, and every recorded fact that differs."""
+def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
+    """A replay's result: identical or not, and every recorded fact that differs.
+    `settings`: its call's, which the replay ran with."""
     if record["identical"]:
         lines = [f"Identical: same {record['compared']}. ({record['replay_id']})"]
     else:
@@ -866,7 +930,7 @@ def format_replay(record: dict[str, Any]) -> str:
             "! The output differs, but nothing that could change it does. That is the "
             "nondeterminism replay exists to catch: keep this log."
         )
-    lines += flag_lines(record)
+    lines += flag_lines(record, settings)
     return "\n".join(lines)
 
 
@@ -1140,7 +1204,10 @@ class ChatLoop:
             for warning in result.get("warnings", []):
                 self.write(f"! {warning}\n")
         elif name == "replay":
-            self.write(format_replay(result["replay"]) + "\n")
+            replay = result["replay"]
+            assert self.session.conversation is not None  # a replay reads its calls
+            call = self.session.conversation.calls[replay["call_id"]]
+            self.write(format_replay(replay, call["settings"]) + "\n")
         elif name == "export":
             self.write(f"{format_export(result)}\n")
         elif name == "cancel":  # in the terminal, Ctrl-C cancels; between calls, nothing runs
@@ -1523,7 +1590,7 @@ def cmd_replay(
         record = session.replay(log_path, call_id, flags_from=flags_from, found=found)
     finally:
         session.close()
-    print(visible_controls(format_replay(record)))
+    print(visible_controls(format_replay(record, found[0]["settings"])))
     if earlier := record.get("earlier_gguf"):
         print(
             visible_controls(
