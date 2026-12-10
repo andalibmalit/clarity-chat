@@ -10,8 +10,10 @@ adds its rows.
   writes a record, a scripted chat resumes with an identical render, exports, and replays
   each completed call Identical.
 - A refusal holds on every way into a chat: each refusal in REFUSALS gives its one sentence on
-  every way in (ENTRY_PATHS: a new chat, /profile, resume, replay and a batch run, in the
-  terminal, `--json` and the page), unless the table exempts the pair and says why.
+  every way in (ENTRY_PATHS: a new chat and resume from the shell and as `--json`'s start;
+  /new, /profile, /resume and /replay in the terminal, in `--json` and on the page;
+  clarity replay; and a batch run), unless the table exempts the pair and says why. An
+  exempt pair runs too, and mustn't say the sentence.
 
 Made-up text only.
 """
@@ -912,15 +914,18 @@ def named(world: World, text: str) -> str:
 
 
 def shell(*args: str):
-    """A `clarity` command, from cli.main: it fails, and says why on stderr."""
+    """A `clarity` command, from cli.main: a refused one fails, and says why on stderr."""
 
-    def run(world: World, plant) -> str:
+    def run(world: World, plant, refused: bool) -> str:
         from clarity_chat import cli
 
         plant()
         world.monkeypatch.setattr(cli, "Session", world.session)
+        world.monkeypatch.setattr(cli, "prompt_reader", lambda: lambda default: "/quit")
         status = cli.main(["--root", str(world.root), *(named(world, a) for a in args)])
         said = world.capsys.readouterr()
+        if not refused:
+            return said.out + said.err
         assert status == 1, said
         return said.err
 
@@ -930,7 +935,7 @@ def shell(*args: str):
 def terminal(resume: str | None, line: str):
     """A chat in the terminal on the `text` profile, or resuming the logged chat; then `line`."""
 
-    def run(world: World, plant) -> str:
+    def run(world: World, plant, refused: bool) -> str:
         from clarity_chat.cli import ChatLoop
 
         written: list[str] = []
@@ -950,10 +955,11 @@ def as_json(*commands: str):
     """A `--json` chat: the first command opens it, the last one meets the fault.
 
     The first command is the start (`clarity chat --json --profile` or `--resume`), which
-    JsonChat knows by identity, so `starts` holds the very dict that `execute` gets.
+    JsonChat knows by identity, so `starts` holds the very dict that `execute` gets. The rest
+    are typed. A refused start ends the session as failed; an exempt one doesn't.
     """
 
-    def run(world: World, plant) -> str:
+    def run(world: World, plant, refused: bool) -> str:
         import io
 
         from clarity_chat.json_chat import JsonChat
@@ -962,7 +968,7 @@ def as_json(*commands: str):
         chat = JsonChat(world.session(), io.BytesIO(), out)
         sent = []
         for c in commands:
-            name, args = named(world, c).split(" ", 1)
+            name, _, args = named(world, c).partition(" ")  # `new` has no args
             sent.append({"command": name, "args": args})
         chat.starts = [sent[0]]
         for c in sent[:-1]:
@@ -970,7 +976,7 @@ def as_json(*commands: str):
         plant()
         chat.execute(sent[-1])
         if len(sent) == 1:
-            assert chat.failed, "a start that fails ends the session"
+            assert chat.failed == refused, "a start that fails ends the session; only that"
         events = [json.loads(line) for line in out.getvalue().splitlines()]
         return "\n".join(e["message"] for e in events if e["event"] == "error")
 
@@ -980,7 +986,7 @@ def as_json(*commands: str):
 def page(*commands: str):
     """The page's commands, in order; the last one meets the fault, and the session runs on."""
 
-    def run(world: World, plant) -> str:
+    def run(world: World, plant, refused: bool) -> str:
         app = web.make_app(world.session(), SECRET.encode(), port=PORT)
         with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
             for c in commands[:-1]:
@@ -996,11 +1002,16 @@ def page(*commands: str):
 ENTRY_PATHS = {
     "new chat": shell("chat", "--profile", "chat"),
     "new chat, --json": as_json("profile chat"),
+    "/new": terminal("{stem}", "/new"),
+    "/new, --json": as_json("resume {stem}", "new"),
+    "/new, page": page("resume {stem}", "new"),
     "/profile": terminal(None, "/profile chat"),
     "/profile, --json": as_json("profile text", "profile chat"),
     "/profile, page": page("profile text", "profile chat"),
     "resume": shell("chat", "--resume", "{stem}"),
     "resume, --json": as_json("resume {stem}"),
+    "/resume": terminal(None, "/resume {stem}"),
+    "/resume, --json": as_json("profile text", "resume {stem}"),
     "/resume, page": page("resume {stem}"),
     "/replay": terminal("{stem}", "/replay {call}"),
     "/replay, --json": as_json("resume {stem}", "replay {call}"),
@@ -1126,11 +1137,25 @@ def use_recommended(world: World) -> None:
     world.profile(lambda t: t.replace('mode = "chat"\n', 'mode = "chat"\nuse_recommended = true\n'))
 
 
-RESUMES = ("resume", "resume, --json", "/resume, page")
+RESUMES = ("resume", "resume, --json", "/resume", "/resume, --json", "/resume, page")
 REPLAYS = ("/replay", "/replay, --json", "/replay, page", "clarity replay")
+LOGGED_PROFILE = {
+    **dict.fromkeys(RESUMES, "a resume uses the profile as logged, not its file"),
+    **dict.fromkeys(REPLAYS, "a replay sends the call as logged and reads no profile"),
+}
 # A replay goes by the call, not by a profile, so these two are the Transformers backend's
-# own start's checks there; the fake stands in for that start.
-BACKEND_CHECKS = dict.fromkeys(REPLAYS, "the Transformers backend's start checks it on a replay")
+# own start's checks there. The fake stands in for that start here, so the test named in
+# each reason covers it.
+MEMORY_CHECKED = dict.fromkeys(
+    REPLAYS,
+    "the Transformers backend's start checks it on a replay: tests/test_transformers.py, "
+    "test_an_mps_start_too_large_for_the_gpu_is_refused_before_anything_loads",
+)
+TORCH_CHECKED = dict.fromkeys(
+    REPLAYS,
+    "the Transformers backend's start checks it on a replay: tests/test_replay_pins.py, "
+    "test_a_transformers_replay_with_a_torch_that_won_t_import_says_how_to_reinstall_it",
+)
 
 # Each refusal: what sets the chat up before it's logged, what makes the fault, and the ways
 # in that can't meet it, each with why.
@@ -1138,21 +1163,8 @@ REFUSALS: dict[str, tuple[Any, Any, dict[str, str]]] = {
     "the model file is gone": (None, gguf_gone, {}),
     "the official weights are gone": (on_transformers, official_weights_gone, {}),
     "the model fails to start": (None, start_fails, {}),
-    "Transformers on a ready-made GGUF": (
-        a_ready_made_gguf,
-        ready_made_gguf,
-        dict.fromkeys(
-            RESUMES + REPLAYS, "no chat on such a profile starts, so none is logged to go back to"
-        ),
-    ),
-    "a profile file that isn't UTF-8": (
-        None,
-        not_utf8,
-        {
-            **dict.fromkeys(RESUMES, "a resume uses the profile as logged, not its file"),
-            **dict.fromkeys(REPLAYS, "a replay sends the call as logged and reads no profile"),
-        },
-    ),
+    "Transformers on a ready-made GGUF": (a_ready_made_gguf, ready_made_gguf, LOGGED_PROFILE),
+    "a profile file that isn't UTF-8": (None, not_utf8, LOGGED_PROFILE),
     "use_recommended with none recorded": (
         use_recommended,
         no_recommended,
@@ -1166,14 +1178,13 @@ REFUSALS: dict[str, tuple[Any, Any, dict[str, str]]] = {
             **dict.fromkeys(REPLAYS, "a replay sends the call's logged prompt IDs"),
         },
     ),
-    "weights larger than Metal allows": (on_transformers, too_large, BACKEND_CHECKS),
-    "torch that won't import": (on_transformers, torch_wont_import, BACKEND_CHECKS),
+    "weights larger than Metal allows": (on_transformers, too_large, MEMORY_CHECKED),
+    "torch that won't import": (on_transformers, torch_wont_import, TORCH_CHECKED),
 }
 CASES = [
     pytest.param(refusal, path, id=f"{refusal} | {path}")
     for refusal in REFUSALS
     for path in ENTRY_PATHS
-    if path not in REFUSALS[refusal][2]
 ]
 
 
@@ -1186,14 +1197,18 @@ def test_a_refusal_holds_on_every_way_into_a_chat(
     fake_fetch(root)
     monkeypatch.setattr(profiles, "HINT_FOLDER", root)  # each way in, as `clarity` runs it
     world = World(root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys)
-    before, make_fault, _ = REFUSALS[refusal]
+    before, make_fault, exempt = REFUSALS[refusal]
     if before is not None:
         before(world)
     world.write_chat()
     sentence: list[str] = []
-    said = ENTRY_PATHS[path](world, lambda: sentence.append(make_fault(world)))
+    refused = path not in exempt
+    said = ENTRY_PATHS[path](world, lambda: sentence.append(make_fault(world)), refused)
     assert sentence, "the way in never made the fault"
-    assert sentence[0] in said, f"{path} said: {said}"
+    if refused:
+        assert sentence[0] in said, f"{path} said: {said}"
+    else:  # the pair can't meet the fault, so the sentence there would be a new refusal
+        assert sentence[0] not in said, f"{path} is exempt ({exempt[path]}) but said: {said}"
 
 
 def test_each_exemption_names_a_way_in():
