@@ -653,7 +653,7 @@ Clarity's errors say what to do. These entries add context where a message can't
 
 **`PyTorch inherits … from your environment.`** The same, for `PYTORCH_*` or `TORCH_*` variables on the Transformers backend.
 
-**`Tokenizer … is not in the Hugging Face cache.`** `clarity fetch` downloads a model's own tokenizer, but not a `template_repo`'s; see [Use another repo's chat template](#use-another-repos-chat-template).
+**`Tokenizer … isn't in the Hugging Face cache.`** `clarity fetch` downloads a model's own tokenizer, but not a `template_repo`'s; see [Use another repo's chat template](#use-another-repos-chat-template).
 
 **`The prompt is N tokens; with max_tokens M it needs more than the context …`** Nothing was sent, and your text and any attachments for it are back. Besides removing one of those attachments, a new conversation or a lower `max_tokens`, you can raise the chat's context size: choose a larger size under Context in Settings, or type `/set ctx_size 16384`. See [When the model doesn't fit](#when-the-model-doesnt-fit).
 

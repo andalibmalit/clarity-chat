@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat.files import read_text, sha256_text
-from clarity_chat.profiles import COMMIT_RE, ConfigError, Profile, run_hint
+from clarity_chat.profiles import COMMIT_RE, ConfigError, Profile, run_hint, written
 
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")  # no "PyTorch was not found" banner
 
@@ -93,7 +93,7 @@ class Tokenizer:
             )
         except Exception as e:  # huggingface_hub raises several types for "not cached"
             raise ConfigError(
-                f"Tokenizer {repo}@{revision[:12]} is not in the Hugging Face cache "
+                f"Tokenizer {repo}@{revision[:12]} isn't in the Hugging Face cache "
                 f"({e}). {run_hint('fetch MODEL')} MODEL is the model that uses it."
             ) from e
         return cls.from_dir(Path(folder), {"repo": repo, "revision": revision})
@@ -188,7 +188,7 @@ def bos_decision(tokenizer: Tokenizer, mode: str) -> dict[str, Any]:
     if config_add is not None and bool(config_add) != probe:
         raise ConfigError(
             f"Tokenizer {tokenizer.source}: tokenizer_config.json says add_bos_token = "
-            f"{config_add}, but the tokenizer {'adds' if probe else 'does not add'} BOS. "
+            f"{written(config_add)}, but the tokenizer {'adds' if probe else "doesn't add"} BOS. "
             "Can't decide BOS handling safely."
         )
     if config_add is not None:
@@ -407,7 +407,7 @@ def render_chat(
             f"Profile {profile.name}: the chat template failed: {type(e).__name__}: {e}"
         ) from e
     if not isinstance(text, str):
-        raise ConfigError(f"Profile {profile.name}: the chat template did not return text.")
+        raise ConfigError(f"Profile {profile.name}: the chat template didn't return text.")
     return text
 
 

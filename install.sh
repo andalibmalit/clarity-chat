@@ -202,7 +202,7 @@ main() {
         trap 'exit 130' HUP INT TERM
         curl --proto '=https' --tlsv1.2 -fsSL "https://astral.sh/uv/$UV_VERSION/install.sh" -o "$installer"
         if [ "$(shasum -a 256 "$installer" | cut -d ' ' -f 1)" != "$UV_INSTALLER_SHA256" ]; then
-            refuse "uv's installer doesn't match its checked sha256, so the install stopped and ran nothing."
+            refuse "uv's installer doesn't match the sha256 this install expects, so the install stopped and ran nothing."
         fi
         env -i HOME="$HOME" PATH="$installer_path" sh "$installer"
         rm -f "$installer"

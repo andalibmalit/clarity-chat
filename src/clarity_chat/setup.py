@@ -298,8 +298,8 @@ class Setup:
         except OSError as e:
             self.say(
                 "Setup couldn't read the Clarity.command on your Desktop "
-                f"({e.strerror or e}), so it's left alone. To start Clarity from a file of your "
-                f"own, put these three lines in it:\n{shown}"
+                f"({e.strerror or e}), so setup leaves it alone. To start Clarity from a file "
+                f"of your own, put these three lines in it:\n{shown}"
             )
             return False
         if ours:
@@ -307,9 +307,9 @@ class Setup:
             return True
         if other:
             self.say(
-                "Your Desktop already has a Clarity.command that setup didn't write, so it's "
-                f"left alone. To start Clarity from a file of your own, put these three lines in "
-                f"it:\n{shown}"
+                "Your Desktop already has a Clarity.command that setup didn't write, so setup "
+                "leaves it alone. To start Clarity from a file of your own, put these three "
+                f"lines in it:\n{shown}"
             )
             return False
         try:
@@ -996,8 +996,8 @@ def cmd_setup(root: Path, steering: bool = False) -> int:
     uv = os.environ.get("UV") or shutil.which("uv")
     if not uv:
         raise ConfigError(
-            "Setup can't find uv, which starts Clarity. Install it as Getting started says, "
-            "then run setup again."
+            "Setup can't find uv, which runs Clarity. Install it from its page, "
+            "https://docs.astral.sh/uv/, then run setup again."
         )
     cmake = venv_cmake()
     if not cmake.is_file():

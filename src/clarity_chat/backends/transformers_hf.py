@@ -401,11 +401,11 @@ class TransformersBackend:
 
         if self.device == "mps" and not torch.backends.mps.is_available():
             raise ConfigError(
-                'device "mps" is not available here (no Apple GPU, or the process can\'t see '
+                "device \"mps\" isn't available here (no Apple GPU, or the process can't see "
                 'it). Set device = "cpu" in the profile to run on the CPU.'
             )
         if self.device == "cuda" and not torch.cuda.is_available():
-            raise ConfigError('device "cuda" is not available. Set device = "cpu" or "mps".')
+            raise ConfigError('device "cuda" isn\'t available. Set device = "cpu" or "mps".')
         env = torch_env()
         if self.device == "mps" and env.get("PYTORCH_ENABLE_MPS_FALLBACK", "0") not in ("", "0"):
             raise ConfigError(

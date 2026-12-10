@@ -14,6 +14,7 @@ Two headings are Clarity's own, used when they apply:
 - The terminal writes values the same way in `/settings`, `/set`'s result, `/compare` and a resume's summary: `seed "random"`, `stop ["\nUser:"]`, or `none` where nothing is set. A resumed chat whose setting today's files don't set says so, instead of `= '(none)' (-)`.
 - `help` splits the lines for `/regen`, `/sweep`, `/keep`, `/attach`, `/search`, `/mark`, `/pairs` and `/steer` into sentences. `/regen same` says it answers your last message again with the seeds its replies already used.
 - Four refusals say what to do next: a document whose reader sends back too much (use a smaller file, or split it), a pair with control-token text (take it out), a pair over the profile's context size (shorten it, or raise `ctx_size`), and the installer's disk check (free some space, then paste the command again).
+- Thirteen messages read in plain words: "isn't" for "is not", Clarity for "the client", setup saying it leaves a launcher alone, uv's own page where setup can't find uv, and the sha256 the installer expects. `--steering`'s help says it fetches weights. The BOS refusal writes `add_bos_token` as the tokenizer's config file does (`true`, not `True`).
 
 ### Fixed
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.

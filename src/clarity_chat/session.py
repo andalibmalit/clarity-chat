@@ -3042,7 +3042,7 @@ def annotate_call(
         return [log.append({**base, "mark_id": new_id("mark"), "label": text or MARK_DEFAULT})]
     if kind == "note":
         if not text:
-            raise ConfigError("A note needs a text.")
+            raise ConfigError("A note needs text.")
         notes = [n for n in current.get("notes", []) if n.get("note_id")]
         replaces = notes[-1]["note_id"] if notes else None
         note = {**base, "note_id": new_id("note"), "text": text, "replaces": replaces}

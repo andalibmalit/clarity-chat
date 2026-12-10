@@ -874,7 +874,7 @@ class LlamaServer:
                     f"Set ctx_size to {capped[1]} or less."
                 )
             raise BackendError(
-                "llama-server is not the server the client started: " + "; ".join(problems)
+                "llama-server isn't the server Clarity started: " + "; ".join(problems)
             )
         build_info = str(props.get("build_info", ""))
         stale = stale_build(build_info, self.config.llama_cpp_commit)
@@ -969,7 +969,7 @@ class LlamaServer:
         of another shape is a problem too, named, so the start stops the server."""
         problems = []
         if self.proc is None or self.proc.poll() is not None:
-            problems.append("the llama-server process the client started is not running")
+            problems.append("the llama-server process Clarity started isn't running")
         if not isinstance(props, dict):
             return [*problems, "/props isn't a JSON object"]
         model_path = props.get("model_path")

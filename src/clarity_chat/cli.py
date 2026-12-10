@@ -1872,7 +1872,9 @@ def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "setup", help="set up this Mac: llama.cpp, the first model, torch, a launcher"
     )
     setup.add_argument(
-        "--steering", action="store_true", help="also the weights one click makes on"
+        "--steering",
+        action="store_true",
+        help="also fetch the weights that one click makes Gemma's steering vector on",
     )
     verify = commands.add_parser(
         "verify", help="re-hash fetched models against models.lock and local/models.lock"
