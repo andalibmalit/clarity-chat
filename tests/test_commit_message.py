@@ -418,3 +418,60 @@ def test_the_ci_jobs_command_refuses_the_bad_commit(history, base):
     )
     assert run.returncode == 1, run.stdout + run.stderr
     assert history["bad"][:12] in run.stdout and history["good"][:12] not in run.stdout
+
+
+# The tracked commit-msg hook: it runs the checker on the message, and nothing else.
+
+HOOK = REPO / "scripts" / "hooks" / "commit-msg"
+INSTALL = "cp scripts/hooks/commit-msg .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg"
+
+
+def hooked_repo(tmp_path: Path, checker: bool = True) -> Path:
+    """A made-up repository with the hook installed as CONTRIBUTING.md says, and a staged file."""
+    assert HOOK.is_file(), "scripts/hooks/commit-msg"
+    git(tmp_path, "init", "-q", "-b", "main")
+    names = ["scripts/hooks/commit-msg"]
+    if checker:
+        names += [cm.CHECKER, "scripts/commit_areas.txt"]
+    for name in names:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((REPO / name).read_bytes())
+    (tmp_path / "scripts/hooks/commit-msg").chmod(0o755)
+    subprocess.run(["sh", "-c", INSTALL], cwd=tmp_path, check=True)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "a.md").write_text("a\n", encoding="utf-8")
+    git(tmp_path, "add", "docs/a.md")
+    return tmp_path
+
+
+def git_commit(repo: Path, text: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "commit", "-q", "-m", text], cwd=repo, capture_output=True, text=True, env=ENV
+    )
+
+
+def test_the_hook_refuses_a_message_that_breaks_a_rule(tmp_path):
+    repo = hooked_repo(tmp_path)
+    done = git_commit(repo, "a made-up change with no area")
+    assert done.returncode == 1
+    assert "commit-msg: the subject starts with an area" in done.stderr
+    assert git(repo, "rev-list", "--all") == ""
+
+
+def test_the_hook_lets_a_good_message_through(tmp_path):
+    repo = hooked_repo(tmp_path)
+    done = git_commit(repo, message("Docs: a made-up change", TRAILER))
+    assert done.returncode == 0, done.stderr
+    assert git(repo, "log", "-1", "--format=%s") == "Docs: a made-up change"
+
+
+def test_the_hook_in_a_checkout_without_the_checker_says_so_and_lets_the_commit_through(tmp_path):
+    repo = hooked_repo(tmp_path, checker=False)
+    done = git_commit(repo, "a made-up change with no area")
+    assert done.returncode == 0
+    assert "scripts/commit_message.py isn't in this checkout" in done.stderr
+
+
+def test_the_hook_is_executable_and_contributing_gives_its_install_line():
+    assert os.access(HOOK, os.X_OK)
+    assert INSTALL in (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")

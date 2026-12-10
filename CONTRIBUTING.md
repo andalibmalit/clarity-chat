@@ -159,7 +159,13 @@ Each message follows six rules:
 5. **Public words for roles:** the maintainer, a review, the release plan, the AI-assisted build.
 6. **The `Assisted-by: TOOL:MODEL` trailer names the tool and the model,** as [Credit](#credit) says.
 
-`scripts/commit_message.py` checks what a script can: the subject's area, from the list in `scripts/commit_areas.txt`, and its length; a body and a changelog line, or the reason for none, in a commit that changes `src/`; the shapes that private references and role words take; and the trailers. Whether the body says why is for a reviewer to judge. Only commits made after the checker was added are held to the rules, so older messages stay as they are. CI's `commit-messages` job runs it on each commit a push or a pull request adds. To check a message before you commit it, run `python3 scripts/commit_message.py FILE`.
+`scripts/commit_message.py` checks what a script can: the subject's area, from the list in `scripts/commit_areas.txt`, and its length; a body and a changelog line, or the reason for none, in a commit that changes `src/`; the shapes that private references and role words take; and the trailers. Whether the body says why is for a reviewer to judge. Only commits made after the checker was added are held to the rules, so older messages stay as they are. CI's `commit-messages` job runs it on each commit a push or a pull request adds. To have git run it on each message before the commit is made, install the hook from the top of the work tree:
+
+```
+cp scripts/hooks/commit-msg .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
+```
+
+The hook only calls `python3 scripts/commit_message.py` on the message file. To check a message without committing, run that yourself with the file's path.
 
 Messages carry no Conventional Commits type, such as `feat:` or `fix:`. Those types let a tool write the changelog, and this changelog is written by hand. They carry no `Refs:` or `Release:` trailer either: a tag already says which release a commit is in.
 
