@@ -834,3 +834,35 @@ def test_resuming_a_runs_calls_jsonl_says_it_isnt_a_chat(run):
         f"{run_dir / 'calls.jsonl'} starts with run, not a conversation record. A batch run's "
         "calls.jsonl can't be resumed, or exported as a chat."
     )
+
+
+def test_a_runs_template_that_can_t_be_rendered_is_said_on_the_terminal(
+    fetched_root, chat_tokenizer, monkeypatch
+):
+    """A run's export, as a chat's, says which calls' samples have no system message for
+    their template's own text, and why: in the result and on the terminal, not only in the
+    file."""
+    from tests.conftest import CHAT_PROFILE
+
+    bare = CHAT_PROFILE.replace('system = "Be brief."\n', "")
+    assert bare != CHAT_PROFILE
+    (fetched_root / "profiles" / "bare.toml").write_text(bare, encoding="utf-8")
+    session, run_dir = batch(fetched_root, chat_tokenizer, ["bare"])
+
+    def missing(session, call, pinned):
+        raise OSError("no tokenizer in the cache")
+
+    # raising=False: if the name goes, the gap goes and the asserts below fail
+    monkeypatch.setattr(export_inspect, "logged_template", missing, raising=False)
+    result = export_run(session, run_dir)
+    ids = [c["call_id"] for c in calls_of(run_dir)]
+    assert len(ids) == 4
+    assert result["unavailable"] == [
+        {"call_id": i, "field": "template_own_text", "reason": "OSError: no tokenizer in the cache"}
+        for i in ids
+    ]
+    said = cli.format_inspect(result).splitlines()
+    assert said[-1].startswith("The samples of calls ") and said[-1].endswith(
+        " have no system message for the text their templates wrote of their own: "
+        "OSError: no tokenizer in the cache."
+    ), said
