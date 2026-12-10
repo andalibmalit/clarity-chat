@@ -240,3 +240,31 @@ def test_the_readmes_screenshots_have_alt_text_and_stay_small():
         assert alt.strip(), f"{target} has no alt text"
         size = (REPO / target).stat().st_size
         assert size < 300_000, f"{target} is {size:,} bytes"
+
+
+def test_the_readmes_bibtex_agrees_with_citation_cff():
+    """GitHub's "Cite this repository" reads CITATION.cff, and people copy the README's
+    BibTeX: the two give the same title, author, link, version and DOI, and the DOI is
+    Zenodo's."""
+    cff = (REPO / "CITATION.cff").read_text(encoding="utf-8")
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    block = re.search(r"^```bibtex\n(.*?)^```", readme, re.M | re.S)
+    assert block, "the README has no BibTeX block"
+    bib = {
+        k: v.replace("{", "").replace("}", "")
+        for k, v in re.findall(r"(\w+)\s*= \{(.*)\},?$", block[1], re.M)
+    }
+
+    def top(key: str) -> str | None:  # a top-level key's value, quotes removed
+        found = re.search(rf"^{key}: (.+)$", cff, re.M)
+        return found[1].strip().strip('"') if found else None
+
+    family = re.findall(r"family-names: (.+)", cff)
+    given = re.findall(r"given-names: (.+)", cff)
+    assert bib["title"] == top("title")
+    assert bib["author"] == " and ".join(f"{f}, {g}" for f, g in zip(family, given, strict=True))
+    assert bib["url"] == top("repository-code")
+    if "version" in bib and top("version"):
+        assert bib["version"] == top("version")
+    assert bib["doi"] == top("doi")
+    assert bib["doi"].startswith("10.5281/"), "Zenodo's DOIs start 10.5281/"
