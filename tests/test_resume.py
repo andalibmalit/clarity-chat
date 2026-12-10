@@ -457,3 +457,65 @@ def test_a_failed_restart_of_the_open_chat_keeps_it_to_try_again(new_session):
     backend.start = real
     session.resume(conversation.log.path)
     assert session.say("b").record["output_text"] == " two"
+
+
+def differ_record(setting: dict) -> dict:
+    return {
+        "profile_file": "same",
+        "ctx_size": {"value": 8192, "origin": "log"},
+        "model_entry": [],
+        "settings_differ_today": [setting],
+        "differences": [],
+        "render": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("logged", "today", "said"),
+    [
+        (
+            None,
+            {"value": ["\nUser:"], "origin": "profile"},
+            'The log has no stop: this chat uses ["\\nUser:"] (profile).',
+        ),
+        (
+            {"value": ["\nUser:"], "origin": "profile"},
+            {"value": ["</s>"], "origin": "default"},
+            'Today\'s files would set stop = ["</s>"] (default); '
+            'this chat keeps ["\\nUser:"] (profile).',
+        ),
+        (
+            {"value": ["\nUser:"], "origin": "profile"},
+            None,
+            "Today's files don't set stop; this chat keeps [\"\\nUser:\"] (profile).",
+        ),
+    ],
+)
+def test_a_setting_that_differs_today_is_written_as_a_profile_would(logged, today, said):
+    from clarity_chat.resume import what_differs
+
+    setting = {"name": "stop", "logged": logged, "today": today}
+    assert what_differs(differ_record(setting)) == [{"text": said, "count": 1}]
+
+
+def test_restored_set_values_are_written_as_a_profile_would():
+    from clarity_chat.cli import format_resume
+
+    result = {
+        "resume": {
+            "conversation_id": "c1",
+            "unanswered": None,
+            "head_guessed": False,
+            "chat_settings": {"samplers": ["top_k", "temperature"], "seed": "random"},
+            "not_recorded": [],
+            "render": None,
+        },
+        "head_text": None,
+        "profile": "text",
+        "model": "tiny",
+        "mode": "text",
+        "warnings": [],
+        "differ": {"items": [], "count": 0},
+    }
+    restored = 'Restored /set values: samplers = ["top_k", "temperature"], seed = "random".'
+    assert restored in format_resume(result).splitlines()

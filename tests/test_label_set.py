@@ -282,7 +282,7 @@ def terminal(session: Session, line: str) -> str:
 def test_the_terminal_says_the_set_and_its_labels_and_a_reset_to_none(text_chat):
     session, _ = text_chat
     said = terminal(session, "/set label_set weather")
-    assert said == "label_set = 'weather' for this chat.\n" + WEATHER_LINES
+    assert said == 'label_set = "weather" for this chat.\n' + WEATHER_LINES
     assert terminal(session, "/set label_set") == (
         "label_set is back to none: this chat has no label set.\n"
     )
@@ -294,7 +294,7 @@ def test_the_terminal_says_a_reset_to_the_profile_s_set(fetched_root, tiny_token
     session, _ = session_on(fetched_root, tiny_tokenizer, "labelled")
     assert setting(session, "label_set rating") is None
     said = terminal(session, "/set label_set")
-    assert said == "label_set is back to 'weather' (profile).\n" + WEATHER_LINES
+    assert said == 'label_set is back to "weather" (profile).\n' + WEATHER_LINES
 
 
 def test_the_terminal_s_settings_show_the_set_and_its_labels(text_chat):

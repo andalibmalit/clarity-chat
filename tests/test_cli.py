@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -421,3 +422,49 @@ def test_a_cancelled_edit_to_a_slash_message_comes_back_with_two_slashes(loop):
     assert draft == "/edit /notes for later"  # the edit again, not a new message
     assert chat.handle(draft)
     assert last_message(chat) == "/notes for later"
+
+
+def test_settings_write_each_value_as_a_profile_would(loop):
+    """Rows, the backend's values, the model's recommendations and the stop line write a
+    value as a profile does: "text", [1, 2], none."""
+    from clarity_chat.cli import format_settings
+
+    chat, _, _ = loop
+    view = chat.commands.run("settings", "", lambda e: None)
+    view["settings"]["seed"] = {"value": "random", "origin": "chat"}
+    view["documents"] = {"min_similarity": {"value": None, "origin": "default"}}
+    view["backend_settings"] = {"grammar": {"value": "", "origin": "backend"}}
+    view["recommended"] = {
+        "source": {"file": "generation_config.json", "revision": "0123456789"},
+        "used": False,
+        "values": {"top_k": 20, "stop": ["</s>"]},
+        "not_applied": {"suppress_tokens": [1, 2], "pad_token_id": None},
+    }
+    view["stop"] = ["\nUser:"]
+    lines = format_settings(view).splitlines()
+    rows = [line.split() for line in lines]
+    assert ["seed", '"random"', "chat"] == rows[[r[:1] for r in rows].index(["seed"])][:3]
+    assert ["min_similarity", "none", "default"] in rows
+    assert '  grammar = ""' in lines
+    assert (
+        "model recommends (generation_config.json@0123456; not used: set use_recommended = "
+        'true): top_k 20, stop ["</s>"]'
+    ) in lines
+    assert "  not applied: suppress_tokens = [1, 2] and pad_token_id = none" in lines
+    assert [line for line in lines if line.startswith("context ")][0].endswith('stop ["\\nUser:"]')
+    view["stop"] = None
+    stop = [line for line in format_settings(view).splitlines() if line.startswith("context ")]
+    assert stop[0].endswith("; stop none")
+
+
+def test_set_writes_the_value_as_a_profile_would(loop):
+    chat, output, _ = loop
+    chat.handle("/set samplers top_p top_k min_p temperature")
+    assert (
+        "".join(output).splitlines()[0]
+        == 'samplers = ["top_p", "top_k", "min_p", "temperature"] for this chat.'
+    )
+    output.clear()
+    chat.handle("/set samplers")
+    back = "".join(output).splitlines()[0]
+    assert re.fullmatch(r'samplers is back to \["\w+"(, "\w+")*\] \(\w+\)\.', back), back

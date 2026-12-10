@@ -526,7 +526,7 @@ def test_the_terminal_s_settings_say_the_memory_under_the_context(llama):
     output.clear()
     loop.handle("/settings")
     said = "".join(output)
-    assert f"context 16384 tokens (chat); stop ['\\nUser:']\n  {MEMORY_16384}\n" in said, said
+    assert f'context 16384 tokens (chat); stop ["\\nUser:"]\n  {MEMORY_16384}\n' in said, said
 
 
 # --- Details ------------------------------------------------------------------------------

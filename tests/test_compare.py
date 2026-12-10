@@ -284,3 +284,18 @@ def test_prefix_holds_whichever_reply_is_the_shorter(chat):
     session.set_setting("temperature", "0.9")
     again_with_seed(session, 42)
     assert compare(c)["pairs"][0]["prefix"] is True
+
+
+def test_the_terminal_writes_a_group_s_values_as_a_profile_would(chat):
+    from clarity_chat.cli import format_compare
+
+    c, session = chat([" Hello there", " Hi you", " Hello world"])
+    session.say("Hi")
+    session.regen()
+    session.set_setting("samplers", "top_p top_k min_p temperature")
+    again_with_seed(session, 42)
+    text = format_compare(compare(c))
+    assert 'Group 2: samplers ["top_p", "top_k", "min_p", "temperature"]' in text
+    assert text.endswith(
+        '/regen same makes seed 43 again at samplers ["top_p", "top_k", "min_p", "temperature"].'
+    )

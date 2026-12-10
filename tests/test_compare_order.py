@@ -131,7 +131,7 @@ def test_a_text_setting_keeps_the_made_order(chat):
         "Samplers min_p, top_k, top_p, temperature",
     ]
     assert [line for line in format_compare(compared).splitlines() if "Group" in line][0] == (
-        "Group 1: samplers ['top_k', 'top_p', 'min_p', 'temperature']"
+        'Group 1: samplers ["top_k", "top_p", "min_p", "temperature"]'
     )
 
 
