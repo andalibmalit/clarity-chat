@@ -245,8 +245,8 @@ def test_a_reader_s_error_message_is_escaped_and_cut(monkeypatch):
         "Clarity's reader stopped on notes.txt with ValueError: made-up \\x1b[31m"
         + "x" * (200 - len("made-up \x1b[31m"))
         + "…"
-        + REPORT
-    )
+        + REPORT.removeprefix(".")
+    ), "a cut message ends with the ellipsis alone, not '….'"
 
 
 def gone(pid: int) -> bool:
