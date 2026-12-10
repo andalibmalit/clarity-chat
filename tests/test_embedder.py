@@ -402,6 +402,62 @@ def test_a_dead_process_fails_that_search_and_the_next_need_starts_it_again(bge_
     assert len(fake.procs) == 2
 
 
+def written_in_place(gguf: Path) -> None:
+    """Other bytes of the same size over the file (as `cp` writes them), a second later."""
+    data = gguf.read_bytes()
+    gguf.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    stat = gguf.stat()
+    os.utime(gguf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+
+
+def changed_and_stopped(fake: Fake, refused: EmbedderFailed, gguf: Path) -> None:
+    assert str(refused) == (
+        f"{gguf} changed while the model ran: its modified time isn't the one it started "
+        "with. llama-server reads the file as it is now, so Clarity stopped the model. The "
+        "next search checks the file before it starts the model again."
+    )
+    assert fake.procs[-1].terminated
+
+
+def test_a_file_written_in_place_stops_the_embedder_before_its_next_request(bge_m3_root, fake):
+    """llama-server maps the GGUF shared, so the next vector would come from bytes no check
+    has seen. Nothing is sent, and the next need's start checks the file."""
+    from tests.test_weights_recheck import raised
+
+    embedder = made(bge_m3_root)
+    assert embedder.vector([0, 5, 2]) == UNIT
+    assert embedder.server is not None
+    gguf = embedder.server.gguf
+    written_in_place(gguf)
+    refused = raised(lambda: embedder.vector([0, 5, 2]))
+    assert isinstance(refused, EmbedderFailed), f"not refused: {refused!r}"
+    changed_and_stopped(fake, refused, gguf)
+    assert len(fake.requests) == 1
+    again = raised(lambda: embedder.vector([0, 5, 2]))
+    assert "changed since it was fetched" in str(again)
+
+
+def test_a_file_written_in_place_during_a_request_refuses_its_vector(
+    bge_m3_root, fake, monkeypatch
+):
+    """The vector may come from the written bytes: it's refused, and the embedder stops."""
+    from tests.test_weights_recheck import raised
+
+    embedder = made(bge_m3_root)
+    embedder.start()
+    assert embedder.server is not None
+    gguf, post = embedder.server.gguf, embedder_module.httpx.post
+
+    def write_then_answer(*args, **kwargs):
+        written_in_place(gguf)
+        return post(*args, **kwargs)
+
+    monkeypatch.setattr(embedder_module.httpx, "post", write_then_answer)
+    refused = raised(lambda: embedder.vector([0, 5, 2]))
+    assert isinstance(refused, EmbedderFailed), f"not refused: {refused!r}"
+    changed_and_stopped(fake, refused, gguf)
+
+
 def test_a_text_past_8192_tokens_is_refused_never_cut(bge_m3_root):
     embedder = made(bge_m3_root)
     assert len(embedder.ids("word " * 8190)) == 8192  # with <s> and </s>: accepted
