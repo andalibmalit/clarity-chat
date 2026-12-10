@@ -1033,7 +1033,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | `mark`, `unmark`, `note` | `records`: the records appended. `warnings`, only for a mark whose label isn't in the label set in force. It's one line that names the set and its labels. It gives the label as the record has it, quoted as on the Marked line when the label holds a space, a comma or a quote. |
 | `title` | `record` |
 | `replay` | `replay`: the replay record |
-| `export` | `path`, `format`, `replaced`, the call counts, `steered`, `steered_on_transformers`, `attachments` and `found`. [`export` result](#export-result) |
+| `export` | `path`, `format`, `replaced`, the call counts, `steered`, `steered_on_transformers`, `attachments`, `found` and `unavailable`. [`export` result](#export-result) |
 | `chats` | `chats`, each with `log_id` (the log file's name: see [Conversation IDs](#conversation-ids)), `openable`, `conversation_id` (the ID inside the log; null if it can't be read), `path`, `profile`, `description` (the profile's), `model`, `started`, `title`, `title_set` and `error`. `openable` says whether `/resume` takes that name: letters, digits, `_`, `-`, and dots after the first character |
 | `profiles` | `profiles`, `families`, `memory_bytes`, `gpu_limit_bytes`, `torch_error` and `not_checked`. [`profiles` result](#profiles-result) |
 | `pairs` | Without NAME, `files` and `profiles`; with NAME, the file's fields and `problem`; with PROFILE too, its `prompts`; for `save`, `saved` and `replaced`. [`pairs` result](#pairs-result) |
@@ -1181,6 +1181,7 @@ Plain `/branches` returns `head` and `forks`. With `all`, it returns `head`, `en
 - `steered_on_transformers`: true when a steered call ran on Transformers, so the file's note says to apply its vector before recomputing
 - `attachments`: true when the file holds the text of attached documents
 - `found`: true when it holds the text of parts search added
+- `unavailable`: what the file lacks for a call, and why. Each has `call_id`, `field` (`message_spans`, or `template_own_text` for an inspect sample) and `reason`. The terminal and the page say each one.
 
 #### `profiles` result
 
