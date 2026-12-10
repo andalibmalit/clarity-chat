@@ -255,10 +255,14 @@ def chat_template_source(template: Tokenizer, profile: Profile) -> dict[str, Any
     text = template.tok.chat_template
     where = f"Profile {profile.name}: {template.named}"
     fix = "Set template_repo to a repo that has one."
-    if isinstance(text, dict):  # Transformers keeps several templates by name
+    if isinstance(text, dict) and text:  # Transformers keeps a list of templates by name
         named = joined(sorted(text))
+        if len(text) == 1:
+            raise ConfigError(
+                f"{where} has one chat template, named {named}, not an unnamed one. {fix}"
+            )
         raise ConfigError(f"{where} has {len(text)} named chat templates ({named}), not one. {fix}")
-    if not isinstance(text, str) or not text:
+    if not isinstance(text, str) or not text:  # an empty list of templates gives {}
         raise ConfigError(f"{where} has no chat template. {fix}")
     return {**template.source, "kwargs": profile.template_kwargs, "sha256": sha256_text(text)}
 
