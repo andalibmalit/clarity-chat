@@ -233,6 +233,8 @@ A new llama.cpp commit also needs its source read again against design's [The se
 
 `tests/test_dependencies.py` holds the locked versions of these three and `pypdf` in a table. A change to `uv.lock` that moves one fails until that table is edited, in the bump's own commit.
 
+The settings' help texts were checked against llama.cpp's code and Transformers' docs at their pins. A new llama.cpp commit or Transformers version fails `tests/test_teaching_checked.py` until each row in `tests/teaching_checked.toml` that cites it is read again at the new pin, and its URL and `checked` date are updated, in the bump's own commit.
+
 ### inspect-ai
 
 `inspect-ai` is pinned exactly, and an export for Inspect refuses any other version. A bump does three things:

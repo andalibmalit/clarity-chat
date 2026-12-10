@@ -99,6 +99,43 @@ def test_every_row_has_its_text_sources_and_date():
     assert not wrong, f"{TABLE}'s rows:\n" + "\n".join(wrong)
 
 
+# A llama.cpp source at a commit, and Transformers' docs or code at a release.
+LLAMA_CPP_URL = re.compile(r"https://github\.com/ggml-org/llama\.cpp/blob/(?P<commit>[^/]+)/")
+TRANSFORMERS_URL = re.compile(
+    r"https://(huggingface\.co/docs/transformers|github\.com/huggingface/transformers/blob)"
+    r"/v(?P<version>[^/]+)/"
+)
+
+
+def test_every_url_names_the_llama_cpp_and_transformers_clarity_pins():
+    """A row's sentence was checked against llama.cpp at server.toml's commit and Transformers
+    at uv.lock's version. Either one's change can change what the code does, so a pin's change
+    fails here until each row that cites it is read again at the new pin."""
+    commit = tomllib.loads((REPO / "server.toml").read_text(encoding="utf-8"))["llama_cpp_commit"]
+    lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
+    version = next(p["version"] for p in lock["package"] if p["name"] == "transformers")
+    stale = []
+    for name, row in rows().items():
+        for source in row["sources"]:
+            if not isinstance(source, str):
+                continue
+            llama = LLAMA_CPP_URL.match(source)
+            if "llama.cpp" in source and not llama:
+                stale.append(f"{name}: {source} isn't llama.cpp's code at a commit")
+            elif llama and llama["commit"] != commit:
+                stale.append(f"{name}: llama.cpp {llama['commit']}, not {commit}")
+            hf = TRANSFORMERS_URL.match(source)
+            if "/transformers" in source and not hf:
+                stale.append(f"{name}: {source} isn't Transformers' docs or code at a release")
+            elif hf and hf["version"] != version:
+                stale.append(f"{name}: Transformers {hf['version']}, not {version}")
+    assert not stale, (
+        f"These rows in {TABLE} were checked against another llama.cpp or Transformers than the "
+        "one Clarity pins. Read each source again at the pin, then update its URL and the row's "
+        "checked date:\n" + "\n".join(stale)
+    )
+
+
 def test_no_other_source_file_copies_the_token_gloss():
     """max_tokens' help says what a token is, and Details' note under a shaded reply says it
     too. Both take the words from profiles.TOKEN_GLOSS, so max_tokens' row checks them once."""
