@@ -576,7 +576,7 @@ def test_the_terminal_list_of_profiles_ends_with_what_it_doesnt_check(commands):
         ),
         (
             "/search [NAME … | none]",
-            "the documents this chat searches for each message. With names, search those from "
+            "the documents this chat searches for each message. With NAME …, search those from "
             "now on. With none, search nothing",
         ),
     ],
