@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from clarity_chat.profiles import ConfigError, ModelEntry, read_toml
+from clarity_chat.profiles import ConfigError, ModelEntry, read_toml, unknown_keys
 
 SHORTLIST_FILE = "shortlist.toml"
 MODEL_KEYS = {"family", "name", "why", "test", "entries"}
@@ -59,7 +59,7 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
     data = read_toml(path)
     if unknown := set(data) - {"models"}:
         raise ConfigError(
-            f"{path}: unknown key {min(unknown)!r}. The file holds [[models]] tables only."
+            f"{path}: {unknown_keys(unknown)}. The file holds [[models]] tables only."
         )
     tables = data.get("models")
     if not tables:
@@ -82,7 +82,7 @@ def read_shortlist(root: Path, models: dict[str, ModelEntry]) -> list[Shortliste
             raise refuse(f'family "{family}" is listed twice.')
         families.add(family)
         if extra := set(table) - MODEL_KEYS:
-            raise refuse(f"unknown key {min(extra)!r} in a [[models]] table.")
+            raise refuse(f"{unknown_keys(extra)} in a [[models]] table.")
         if not is_text(table.get("name")):
             raise refuse("name is a line of text, not blank.")
         if "why" in table and not is_text(table["why"]):
@@ -137,7 +137,7 @@ DEFAULTS = (bool, int, float, str)
 
 def entry(item: dict[str, Any], refuse: Callable[[str], ConfigError]) -> Entry:
     if extra := set(item) - ENTRY_KEYS:
-        raise refuse(f"unknown key {min(extra)!r}.")
+        raise refuse(f"{unknown_keys(extra)}.")
     for key in ("checkpoint", "line"):
         if key in item and not is_text(item[key]):
             raise refuse(f"{key} is a line of text, not blank.")
