@@ -2142,8 +2142,8 @@ class Session:
             try:
                 entry, weights, rechecked = self.rechecked_lock(model)
             except ConfigError as e:
-                if self.backend.weights_changed():
-                    raise BackendError(f"{e} {READS_THE_FILE}", server_stopped=True) from e
+                if said := self.backend.weights_changed():  # a moved pin's refusal won't say
+                    raise BackendError(f"{e} {said} {READS_THE_FILE}", server_stopped=True) from e
                 raise
             if rechecked:
                 conversation.start_warnings.append(rechecked)
