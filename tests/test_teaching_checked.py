@@ -21,6 +21,9 @@ TABLE = "tests/teaching_checked.toml"
 # A file in this repo and its line or lines: "src/clarity_chat/session.py:1664" or "…:271-286".
 # Each comes with a quote from those lines, so an edit that moves the code shows here.
 REPO_LINE = re.compile(r"(?P<path>[^:\s]+):(?P<first>[0-9]+)(-(?P<last>[0-9]+))?")
+# A quote is at least this long, not counting spaces, and appears once in its file, so it can
+# match only the lines it was taken from.
+QUOTE_LEAST = 12
 
 
 def tracked_files() -> set[str]:
@@ -87,11 +90,20 @@ def test_every_row_has_its_text_sources_and_date():
                 continue
             lines = (REPO / where["path"]).read_text(encoding="utf-8").splitlines()
             first, last = int(where["first"]), int(where["last"] or where["first"])
-            if last > len(lines):
+            quote = squeezed(source["quote"])
+            if len(quote.replace(" ", "")) < QUOTE_LEAST:
+                wrong.append(
+                    f"{name}: {source['quote']!r} is too short to pin {source['lines']}: quote "
+                    f"at least {QUOTE_LEAST} characters, not counting spaces"
+                )
+            elif (copies := squeezed("\n".join(lines)).count(quote)) > 1:
+                wrong.append(
+                    f"{name}: {source['quote']!r} is in {where['path']} {copies} times, so it "
+                    "can't tell its lines from the others: quote more of them"
+                )
+            elif last > len(lines):
                 wrong.append(f"{name}: {source['lines']} is past the file's {len(lines)} lines")
-            elif not (quote := squeezed(source["quote"])) or quote not in squeezed(
-                "\n".join(lines[first - 1 : last])
-            ):
+            elif quote not in squeezed("\n".join(lines[first - 1 : last])):
                 wrong.append(
                     f"{name}: {source['lines']} doesn't hold {source['quote']!r}. The code moved "
                     "or changed: find it, check the sentence still holds, and update the lines"

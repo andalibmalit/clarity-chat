@@ -8,7 +8,8 @@
 #            model card, or llama.cpp's code at the pinned commit), or a file in this repo,
 #            its line or lines and a short quote from them:
 #            { lines = "src/clarity_chat/session.py:1664", quote = 'seed = max(seeds) + 1' }.
-#            The test fails when the lines no longer hold the quote.
+#            The test fails when the lines no longer hold the quote. A quote has at least 12
+#            characters, not counting spaces, and appears only once in its file.
 #   checked  the date of the check
 
 [temperature]
@@ -132,7 +133,7 @@ checked = 2026-12-10
 [steering_scale]
 text = "Strength: the profile’s vector is multiplied by it before it’s added."
 sources = [
-    { lines = "src/clarity_chat/steering.py:567", quote = 'scaled = np.float32(scale) * vector.directions[n]' },
+    { lines = "src/clarity_chat/steering.py:567-568", quote = 'scaled = np.float32(scale) * vector.directions[n] delta = torch.from_numpy(scaled).to(model.dtype)' },
     { lines = "src/clarity_chat/steering.py:582", quote = 'return output + delta' },
     { lines = "src/clarity_chat/backends/llama_cpp.py:140-152", quote = '"--control-vector-scaled"' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L2071",
