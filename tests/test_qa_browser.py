@@ -490,6 +490,54 @@ def test_a_run_reaches_the_steps_from_the_checkout(tmp_path, monkeypatch, dry):
     assert given == [tmp_path]
 
 
+@pytest.mark.parametrize("mode", [["--dry-run"], [], ["--session", "start"]])
+def test_a_link_at_the_scratch_folder_itself_is_not_followed(tmp_path, monkeypatch, capsys, mode):
+    """Every path through the link resolves below its target, so the check compares against
+    the scratch folder as named, as qa_session.py does."""
+    elsewhere = tmp_path / "elsewhere"
+    steps(elsewhere, "made-up line one", "made-up line two")
+    qa_dir = tmp_path / "qa"
+    qa_dir.symlink_to(elsewhere)
+    called = []
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "run_steps", lambda *a: called.append("run") or 0)
+    monkeypatch.setattr(qa, "start_session", lambda *a: called.append("start") or 0)
+    argv = ["--root", qa_dir / "root", "--out", qa_dir / "out"]
+    argv += [] if mode == ["--session", "start"] else ["--steps", qa_dir / "steps.txt"]
+    with pytest.raises(SystemExit) as caught:
+        qa.main([*map(str, argv), *mode])
+    assert caught.value.code == 2
+    assert "made-up" not in "".join(capsys.readouterr())
+    assert called == []
+    assert sorted(p.name for p in elsewhere.iterdir()) == ["steps.txt"]
+
+
+def test_a_session_start_through_a_link_at_the_scratch_folder_writes_nothing_there(
+    tmp_path, monkeypatch
+):
+    """start_session makes DIR/session/ and its run.log before the session can refuse the
+    root, so main must refuse first."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    qa_dir = tmp_path / "qa"
+    qa_dir.symlink_to(elsewhere)
+    started = []
+
+    def popen(*args, **kwargs):
+        started.append(args)
+        raise qa.Refused("a stand-in: nothing starts here")
+
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "stop_on_signals", lambda: None)
+    monkeypatch.setattr(qa.subprocess, "Popen", popen)
+    argv = ["--root", qa_dir / "root", "--out", qa_dir / "out", "--session", "start"]
+    with pytest.raises(SystemExit) as caught:
+        qa.main([str(a) for a in argv])
+    assert caught.value.code == 2
+    assert sorted(str(p.relative_to(elsewhere)) for p in elsewhere.rglob("*")) == []
+    assert started == []
+
+
 def test_a_run_reads_the_steps_at_their_own_name_not_a_link_s_target(tmp_path, monkeypatch):
     qa_dir = tmp_path / "qa"
     (qa_dir / "briefs").mkdir(parents=True)
