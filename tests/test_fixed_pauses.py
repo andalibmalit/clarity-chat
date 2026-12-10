@@ -1,11 +1,12 @@
 """A test waits on a condition, not for a fixed time.
 
-A fixed pause (`page.wait_for_timeout`, `time.sleep`, `asyncio.sleep`) is too short on a slow
-machine and wasted time on a fast one. Its one honest use is to show that nothing happens: a late
-answer doesn't redraw, a second read doesn't start. A pause that does that says so in a comment
-on its own line. KEPT lists the pauses that had no such comment when this test was written: it
-may only shrink. The tests are parsed, so a pause inside a string (a made-up slow program's
-source) isn't a pause.
+A fixed pause (`page.wait_for_timeout`, `time.sleep`, `asyncio.sleep`, or `.wait` on a
+`threading.Event()` made for it, which nothing sets) is too short on a slow machine and wasted
+time on a fast one. Its one honest use is to show that nothing happens: a late answer doesn't
+redraw, a second read doesn't start. A pause that does that says so in a comment on its own
+line. KEPT lists the pauses that had no such comment when this test was written: it may only
+shrink. The tests are parsed, so a pause inside a string (a made-up slow program's source)
+isn't a pause.
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ KEPT = [
     ("tests/test_browser.py", "page.wait_for_timeout(50)"),
     ("tests/test_browser.py", "page.wait_for_timeout(50)"),
     ("tests/test_browser.py", "time.sleep(0.05)"),
+    ("tests/test_browser.py", "threading.Event().wait(0.05)"),
     ("tests/test_browser_attach.py", "page.wait_for_timeout(500)"),
+    ("tests/test_browser_attach.py", "threading.Event().wait(0.05)"),
     ("tests/test_browser_attach_sheet_edges.py", "page.wait_for_timeout(100)"),
     ("tests/test_browser_controls_respond.py", "page.wait_for_timeout(100)"),
     ("tests/test_browser_controls_respond.py", "page.wait_for_timeout(100)"),
@@ -45,9 +48,12 @@ KEPT = [
     ("tests/test_browser_pairs.py", "time.sleep(0.05)"),
     ("tests/test_browser_picker.py", "page.wait_for_timeout(50)"),
     ("tests/test_browser_settings_context.py", "time.sleep(seconds)"),
+    ("tests/test_browser_strengths.py", "threading.Event().wait(0.05)"),
     ("tests/test_commands_attach.py", "time.sleep(0.01)"),
+    ("tests/test_documents_extract.py", "threading.Event().wait(0.01)"),
     ("tests/test_json_chat.py", "time.sleep(0.01)"),
     ("tests/test_json_chat.py", "time.sleep(0.01)"),
+    ("tests/test_json_chat.py", "threading.Event().wait(0.4)"),
     ("tests/test_measure.py", "time.sleep(0.5)"),
     ("tests/test_qa_browser_session.py", "time.sleep(self.world.goto_s)"),
     ("tests/test_qa_browser_session.py", "time.sleep(ms / 1000)"),
@@ -55,16 +61,39 @@ KEPT = [
     ("tests/test_qa_browser_session.py", "time.sleep(0.2)"),
     ("tests/test_web.py", "asyncio.sleep(0.1)"),
     ("tests/test_web.py", "asyncio.sleep(0.1)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.05)"),
+    ("tests/test_web.py", "threading.Event().wait(0.02)"),
+    ("tests/test_web.py", "threading.Event().wait(0.02)"),
+    ("tests/test_web.py", "threading.Event().wait(0.02)"),
     ("tests/test_web_pairs.py", "time.sleep(self.pace)"),
     ("tests/test_web_pairs.py", "time.sleep(0.05)"),
     ("tests/test_web_settings_context.py", "time.sleep(1.0)"),
+    ("tests/test_web_shell.py", "threading.Event().wait(0.05)"),
 ]
+
+
+def is_new_event(node: ast.expr) -> bool:
+    """`threading.Event()` or `Event()`: an event that nothing else holds, so nothing sets it."""
+    if not isinstance(node, ast.Call):
+        return False
+    f = node.func
+    if isinstance(f, ast.Attribute):
+        return f.attr == "Event" and isinstance(f.value, ast.Name) and f.value.id == "threading"
+    return isinstance(f, ast.Name) and f.id == "Event"
 
 
 def is_pause(call: ast.Call) -> bool:
     f = call.func
     if isinstance(f, ast.Attribute):
         if f.attr == "wait_for_timeout":
+            return True
+        if f.attr == "wait" and is_new_event(f.value):  # threading.Event().wait(N)
             return True
         return (
             f.attr == "sleep"
@@ -93,7 +122,8 @@ def unexplained(source: str) -> list[tuple[int, str]]:
 
 def test_a_pause_counts_only_as_a_call_and_only_without_a_reason():
     source = (
-        "import asyncio, time\n"
+        "import asyncio, threading, time\n"
+        "from threading import Event\n"
         "from time import sleep\n"
         "async def f(page):\n"
         '    code = "import time; time.sleep(60)"  # a slow program\'s text, not a pause\n'
@@ -104,11 +134,17 @@ def test_a_pause_counts_only_as_a_call_and_only_without_a_reason():
         "    time.sleep(0.1)\n"
         "    sleep(0.1)  # noqa: E501\n"
         "    await asyncio.sleep(0.1)\n"
+        "    threading.Event().wait(0.1)\n"
+        "    Event().wait(0.1)\n"
+        "    gate = threading.Event()\n"
+        "    gate.wait(10)\n"
     )
     assert unexplained(source) == [
-        (9, "time.sleep(0.1)"),
-        (10, "sleep(0.1)"),
-        (11, "asyncio.sleep(0.1)"),
+        (10, "time.sleep(0.1)"),
+        (11, "sleep(0.1)"),
+        (12, "asyncio.sleep(0.1)"),
+        (13, "threading.Event().wait(0.1)"),
+        (14, "Event().wait(0.1)"),
     ]
 
 
