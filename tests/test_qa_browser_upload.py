@@ -26,6 +26,12 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
 
+@pytest.fixture(autouse=True)
+def checkout(tmp_path, monkeypatch):
+    """An upload is reached from the checkout down: tmp_path here."""
+    monkeypatch.setattr(qa, "QA_DIR", tmp_path / "qa")
+
+
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     root = tmp_path / "root"
@@ -160,6 +166,31 @@ def test_a_folder_swapped_for_a_link_after_the_upload_s_check_isnt_followed(
         (root / "docs").rename(root / "docs-before")
         (root / "docs").symlink_to(tmp_path / "away", target_is_directory=True)
         return path
+
+    monkeypatch.setattr(qa, "upload_file", upload_file)
+    page = FakePage()
+    try:
+        qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
+    except qa.Refused:
+        pass
+    assert page.files == []
+
+
+def test_a_root_swapped_for_a_link_before_the_upload_s_check_isnt_followed(
+    root, tmp_path, monkeypatch
+):
+    """The run checked the root for links before the step. A root swapped for one since is
+    followed by upload_file's check, which resolves it, so the upload must be inside the
+    root as the run was given it."""
+    (root / "docs" / "away.md").unlink()
+    (tmp_path / "away" / "docs").mkdir(parents=True)
+    (tmp_path / "away" / "docs" / "notes.md").write_text("not for the page\n", encoding="utf-8")
+    real_upload_file = qa.upload_file
+
+    def upload_file(where, arg, given):
+        root.rename(tmp_path / "root-before")
+        root.symlink_to(tmp_path / "away", target_is_directory=True)
+        return real_upload_file(where, arg, given)
 
     monkeypatch.setattr(qa, "upload_file", upload_file)
     page = FakePage()
