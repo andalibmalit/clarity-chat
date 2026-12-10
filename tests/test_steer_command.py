@@ -117,7 +117,7 @@ def test_help_has_both_forms():
     assert "steer" in COMMANDS, "no /steer command"
     rows = {x["usage"]: x["help"] for x in c.run("help", "", quiet)["commands"]}
     assert rows.get("/steer NAME DRAFTER TARGET") == (
-        "then a description on the next lines: a model writes pairs, Clarity makes a vector "
+        "then a description on the next lines. A model writes pairs, Clarity makes a vector "
         "and opens a steered chat"
     )
     assert rows.get("/steer NAME TARGET") == (

@@ -987,13 +987,13 @@ def test_help_s_set_line_says_no_value_before_label_set(text_chat):
 
 
 def test_help_s_mark_line_says_what_a_label_outside_the_set_does_and_it_does(text_chat):
-    """Under a set without the label, a bare /mark is still made, with the warning; "default
-    interesting" alone would hide that. The line says so, and the chat does it."""
+    """Under a set without the label, a bare /mark is still made, with the warning; "The default
+    is interesting" alone would hide that. The line says so, and the chat does it."""
     session, _ = text_chat
     (line,) = [r for r in terminal(session, "/help").splitlines() if r.startswith("  /mark ")]
     assert line.endswith(
-        "(for example landed; default interesting; a label outside the label set is still "
-        "marked, with a warning)"
+        "a label, such as landed. The default is interesting. A label outside the label set "
+        "is still marked, with a warning"
     ), line
     assert setting(session, "label_set weather") is None
     session.say("Hi")

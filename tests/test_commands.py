@@ -547,3 +547,42 @@ def test_the_terminal_list_of_profiles_ends_with_what_it_doesnt_check(commands):
     c, _ = commands
     result = c.run("profiles", "", lambda e: None)
     assert format_profiles(result).endswith(result["not_checked"])
+
+
+@pytest.mark.parametrize(
+    ("usage", "line"),
+    [
+        (
+            "/regen [N | same]",
+            "N more replies to your last message, each a new branch. N is 1 if left out, and "
+            "the replies take the next seeds up. same: your last message again, with the seeds "
+            "its replies already used, under the current settings",
+        ),
+        (
+            "/sweep NAME [VALUE …]",
+            "your last message again at each value of one setting, with the same seeds, then "
+            "back where you were. With no values, steering_scale tries 0, half the current "
+            "strength, the current strength and 1.5 times it",
+        ),
+        (
+            "/keep steering_scale [check]",
+            "write this chat's strength into its profile in local/profiles/. The terminal "
+            "shows the line that changes and asks first. check: show it, write nothing",
+        ),
+        (
+            "/attach [PATH [pages|lines A-B] [check]]",
+            "attach a file to your next message, whole or a range. check: count it, attach "
+            "nothing. With no arguments: list what's waiting",
+        ),
+        (
+            "/search [NAME … | none]",
+            "the documents this chat searches for each message. names: search these from now "
+            "on. none: search nothing",
+        ),
+    ],
+)
+def test_help_lines_are_sentences(commands, usage, line):
+    """A help line with several parts gives each its own sentence, not a run of semicolons."""
+    c, _ = commands
+    lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", lambda e: None)["commands"]}
+    assert lines.get(usage) == line
