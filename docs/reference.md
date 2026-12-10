@@ -556,7 +556,7 @@ It also takes the search keys `search_method`, `min_similarity` and `budget` ([S
 - `/set search_method words` stops bge-m3.
 - `/set search_method meaning` warns when bge-m3 isn't fetched, as `/search` does.
 
-`/set ctx_size N` starts the model again at N tokens and, on a Mac, says the GPU memory it measured. The Transformers backend only checks the size. A size is refused when, for example, it's over the model's trained context or over the GPU's memory, or when the chat's model file was deleted. A refused size leaves the old size running. With no value, `ctx_size` goes back to the profile's or `server.toml`'s, or in a resumed chat to the logged one.
+`/set ctx_size N` starts the model again at N tokens and, on a Mac, says the GPU memory it measured. The Transformers backend only checks the size. A size is refused when, for example, it's over the model's trained context or over the GPU's memory, or when the chat's model file was deleted or changed since it was fetched. On llama.cpp the start checks the model file and its lock entry as a new chat does ([What a start checks](#what-a-start-checks)). A refused size leaves the old size running. With no value, `ctx_size` goes back to the profile's or `server.toml`'s, or in a resumed chat to the logged one.
 
 `/set label_set NAME` chooses a [label set](#label-sets) from `local/labels.toml`, and prints its labels. Clarity refuses a second word after the name. With no value, the chat goes back to the set it started with, as logged.
 

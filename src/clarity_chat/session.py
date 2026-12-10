@@ -345,6 +345,8 @@ class Conversation:
     last_call: dict[str, Any] | None = None  # the call of the reply at head (for /prompt)
     calls: dict[str, dict[str, Any]] = field(default_factory=dict)  # call records by ID
     warnings: list[str] = field(default_factory=list)  # shown when it starts, and logged
+    # A restart's (a new size or strength), shown with the next reply and logged in its call
+    start_warnings: list[str] = field(default_factory=list)
     chat_settings: dict[str, Any] = field(default_factory=dict)  # set with /set
     resumed: bool = False  # rebuilt from its log: /switch checks the prompt renders the same
     # What differs today, from the resume record (what_differs), until the next call.
@@ -1070,7 +1072,12 @@ class Session:
             self.backend.close()
             self.backend = previous
         try:
-            previous.start(self.model, self.weights, size, **start_args(steer))
+            weights, rechecked = self.weights, None
+            if conversation.profile.backend == "llama.cpp":
+                self.model_lock, weights, rechecked = self.rechecked_lock(self.model)
+            previous.start(self.model, weights, size, **start_args(steer))
+            if rechecked:
+                conversation.start_warnings.append(rechecked)
         except (ConfigError, BackendError, *MODEL_ERRORS) as again:
             self.conversation = None
             said = again if isinstance(again, (ConfigError, BackendError)) else typed(again)
@@ -2091,17 +2098,32 @@ class Session:
         on_start: Callable[[], None] | None = None,
     ) -> None:
         """Run the chat's model at `size`, steered as `settings` say, starting it again if
-        either is new."""
-        model, weights = self.model, self.weights
+        either is new. On llama.cpp the model file and its lock entry are checked first, as
+        for a new chat (see rechecked_lock); a refusal leaves the server running as it was."""
+        model, entry, weights = self.model, self.model_lock, self.weights
         tokenizer, template_tokenizer = self.tokenizer, self.template_tokenizer
         assert model and weights and tokenizer and template_tokenizer  # a chat runs
+        if conversation.profile.backend == "llama.cpp":
+            entry, weights, rechecked = self.rechecked_lock(model)
+            if rechecked:
+                conversation.start_warnings.append(rechecked)
         running = Prepared(
-            conversation.profile, model, self.model_lock, weights,
+            conversation.profile, model, entry, weights,
             tokenizer, template_tokenizer, self.template,
         )  # fmt: skip
         # None at the same size: the server runs on, and so do its warnings.
         started = self.start_model(running, size, settings, on_start)
         conversation.started_server = started or conversation.started_server
+
+    def rechecked_lock(self, model: ModelEntry) -> tuple[dict[str, Any], Path, str | None]:
+        """For a llama.cpp start inside a chat: the model's lock entry read again, refused
+        if its pins moved, and its GGUF checked as a new chat checks it (recheck_weights).
+        The GGUF can change while a chat runs (a fetch in another terminal, a copy over it),
+        and the next call must not log the old file's sha256 for it. Returns the entry, the
+        GGUF and recheck_weights' line, or None."""
+        entry = lock_entry(self.root, model)
+        weights, rechecked = recheck_weights(self.root, entry, "The model file's")
+        return entry, weights, rechecked
 
     def history(
         self, conversation: Conversation | None = None, at: str | None = None
@@ -2339,7 +2361,7 @@ class Session:
             # Outside `request`, which replay compares: older steered calls replay as before.
             **({"vector_made_on": steer.vector.made_on} if steer is not None else {}),
         }
-        warnings: list[str] = []
+        warnings, conversation.start_warnings = conversation.start_warnings, []
         try:
             prompt = self.build_prompt(user_turn)
             record.update(

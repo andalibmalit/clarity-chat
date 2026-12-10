@@ -63,7 +63,7 @@ checked = 2026-12-10
 [seed]
 text = "The same seed, settings and conversation give the same reply on the same computer and software. Used for the next message you send or edit. Regenerate and More replies take the next seed up instead. To run a reply again with its own seed, use Replay in Details. At temperature 0 nothing is random, so the seed changes nothing."
 sources = [
-    { lines = "src/clarity_chat/session.py:1664", quote = 'seed = max(seeds) + 1' },
+    { lines = "src/clarity_chat/session.py:1671", quote = 'seed = max(seeds) + 1' },
     { lines = "src/clarity_chat/backends/transformers_hf.py:157", quote = 'sampling = temperature > 0' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L271-L286",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
@@ -152,8 +152,8 @@ checked = 2026-12-10
 [min_similarity]
 text = "For meaning search: the lowest similarity, from -1 to 1, a part can have and still be added. Lower adds more parts, some less related."
 sources = [
-    { lines = "src/clarity_chat/session.py:1218-1223", quote = 'found = self._meaning(docs, text, search["min_similarity"], at_send, where)' },
-    { lines = "src/clarity_chat/session.py:1300", quote = 'm["score"] >= minimum.value' },
+    { lines = "src/clarity_chat/session.py:1225-1230", quote = 'found = self._meaning(docs, text, search["min_similarity"], at_send, where)' },
+    { lines = "src/clarity_chat/session.py:1307", quote = 'm["score"] >= minimum.value' },
     { lines = "src/clarity_chat/documents/search.py:222-255", quote = 'The dot product of two vectors, which for L2-normalized ones is their similarity, from -1 to 1.' },
     { lines = "src/clarity_chat/documents/embedder.py:231", quote = '"embd_normalize": 2' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L1951",
@@ -165,7 +165,7 @@ checked = 2026-12-10
 text = "The most tokens search may add to a message, shared by every document this chat searches."
 sources = [
     { lines = "src/clarity_chat/documents/insert.py:658-715", quote = 'if now - without > budget:' },
-    { lines = "src/clarity_chat/session.py:1217-1234", quote = 'budget = search["budget"]' },
+    { lines = "src/clarity_chat/session.py:1224-1241", quote = 'budget = search["budget"]' },
 ]
 checked = 2026-12-10
 
@@ -173,7 +173,7 @@ checked = 2026-12-10
 text = "The context size in tokens: the prompt and the reply together must fit in it. A larger context usually takes more memory."
 sources = [
     { lines = "src/clarity_chat/session.py:239-246", quote = 'So a call needs n_prompt + max_tokens < n_ctx' },
-    { lines = "src/clarity_chat/session.py:2218-2232", quote = 'over = -room_left(n_ctx, len(prompt.ids), max_tokens)' },
+    { lines = "src/clarity_chat/session.py:2240-2254", quote = 'over = -room_left(n_ctx, len(prompt.ids), max_tokens)' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L2191-L2195",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-kv-cache.cpp#L233-L234",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-model.cpp#L3496-L3505",
@@ -187,6 +187,6 @@ sources = [
     { lines = "src/clarity_chat/profiles.py:326", quote = 'LABELS_FILE = Path("local") / "labels.toml"' },
     { lines = "src/clarity_chat/profiles.py:365-417", quote = 'def one_line_or_empty(' },
     { lines = "src/clarity_chat/web.py:1144-1147", quote = "The popover's set, from /settings: the chat's own, not the file's." },
-    { lines = "src/clarity_chat/session.py:3076-3088", quote = "A mark whose label isn't in the set in force is made" },
+    { lines = "src/clarity_chat/session.py:3098-3110", quote = "A mark whose label isn't in the set in force is made" },
 ]
 checked = 2026-12-10
