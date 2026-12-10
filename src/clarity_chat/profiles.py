@@ -213,13 +213,6 @@ def joined(items: Iterable[object], last: str = "and") -> str:
     return f"{', '.join(names[:-1])} {last} {names[-1]}" if len(names) > 1 else "".join(names)
 
 
-def unknown_keys(keys: Iterable[str]) -> str:
-    """The keys a file shouldn't have, in sorted order: "unknown key colour" or "unknown
-    keys colour and shade"."""
-    names = sorted(keys)
-    return f"unknown {'key' if len(names) == 1 else 'keys'} {joined(names)}"
-
-
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t"}
 
@@ -247,6 +240,15 @@ def written(value: object) -> str:
         ]
         return "{ " + ", ".join(pairs) + " }" if pairs else "{}"
     return shown(str(value))
+
+
+def unknown_keys(keys: Iterable[str]) -> str:
+    """The keys a file shouldn't have, in sorted order: "unknown key colour" or "unknown
+    keys colour and shade". A key that isn't bare is quoted, as TOML writes it: "" or
+    "my key"."""
+    names = sorted(keys)
+    listed = joined(key if BARE_KEY.fullmatch(key) else written(key) for key in names)
+    return f"unknown {'key' if len(names) == 1 else 'keys'} {listed}"
 
 
 def escaped(c: str) -> str:
