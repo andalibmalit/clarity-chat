@@ -1,6 +1,7 @@
-"""The demo video's recorder (scripts/demo_record.py), its parts that run without Chrome:
-its folders, the chapters it refuses, its step refusals, the demo root and the output token
-IDs it compares. The dry pass at the release's close drives the page."""
+"""The demo video's recorder (scripts/demo_record.py), its parts that run without Chrome: its
+folders, the chapters it refuses, its step refusals, the demo root and the output token IDs it
+compares. The page itself is driven by the recorder's own dry pass (`demo_record.py dry CHAPTER`),
+run by hand with Chrome."""
 
 from __future__ import annotations
 

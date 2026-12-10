@@ -240,8 +240,8 @@ def test_title_and_chats_in_the_terminal(loop, fetched_root, capsys):
 
 
 def test_clarity_chats_shows_a_title_s_control_character_escaped(loop, fetched_root, capsys):
-    """A log's title (here a /title; a first message is the same) reached the
-    terminal raw."""
+    """A log's title (here a /title; a first message is the same) shows in the terminal with its
+    control characters escaped."""
     from clarity_chat import cli
 
     chat, _, _ = loop
@@ -257,7 +257,8 @@ def test_clarity_chats_shows_a_title_s_control_character_escaped(loop, fetched_r
 def test_clarity_chats_shows_a_description_s_control_character_escaped(
     fetched_root, tiny_tokenizer, capsys
 ):
-    """The logged profile's description reached the terminal raw."""
+    """The logged profile's description shows in the terminal with its control characters
+    escaped."""
     from clarity_chat import cli
     from clarity_chat.session import Session
     from tests.conftest import TEXT_PROFILE

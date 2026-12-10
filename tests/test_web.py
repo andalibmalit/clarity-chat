@@ -63,8 +63,8 @@ def command(client, name, args="", tab="tab-1"):
 
 
 def wait_until(ready, seconds: float = 10.0) -> None:
-    """Poll `ready` until it's true, up to `seconds`. An ordering a test depends on is
-    waited for, never a fixed pause: a slow runner (CI run 43658818773) needs longer."""
+    """Poll `ready` until it's true, up to `seconds`. An ordering a test depends on is waited
+    for, never a fixed pause: a slow runner needs longer."""
     deadline = threading.Event()
     timer = threading.Timer(seconds, deadline.set)
     timer.start()
@@ -367,7 +367,7 @@ def test_ui_prints_its_link_at_once_into_a_pipe(fetched_root):
     try:
         try:
             first = lines.get(timeout=30)
-        except queue.Empty:  # what a pipe got before the fix: nothing while Clarity runs
+        except queue.Empty:  # a link left in the pipe's buffer: nothing arrives while Clarity runs
             first = ""
     finally:
         child.terminate()
@@ -1200,9 +1200,9 @@ def test_enter_s_redirect_is_deleted_by_a_new_tab_not_the_open_one(fetched_root,
 
 
 def test_a_stream_whose_client_left_before_its_body_leaves_nothing_registered(server):
-    """/events registered its listener and the tab's stream before the body's
-    try/finally, so a client gone before the body started left both, and the next tab was
-    told it isn't live."""
+    """/events registers its listener and the tab's stream inside the body, where its finally
+    undoes them. A client gone before the body starts never runs it, so it leaves neither
+    behind, and the next tab isn't told it isn't live."""
     import asyncio
 
     client, _, app = server
@@ -1284,8 +1284,8 @@ def test_state_gives_a_random_value_made_for_this_start(server, fetched_root, ti
 def test_ctrl_c_tells_the_page_clarity_stopped_before_its_stream_closes(
     fetched_root, tiny_tokenizer
 ):
-    """Ctrl-C closed the event stream with nothing on it, so
-    the page said Clarity wasn't answering and kept trying. A plain `stopped` goes first."""
+    """On Ctrl-C a plain `stopped` goes out before the event stream closes. A stream that
+    closes with nothing on it makes the page say Clarity isn't answering, and keep trying."""
     import re
     import signal
 

@@ -46,7 +46,7 @@ def test_two_slashes_send_one_and_the_thread_shows_it(clarity, page):  # noqa: F
 
 
 def test_exit_typed_on_the_page_is_a_message(clarity, page):  # noqa: F811
-    """Cut entry 1: the terminal's aliases aren't in the command table."""
+    """The terminal's aliases aren't in the command table."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "/exit")

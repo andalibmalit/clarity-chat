@@ -206,7 +206,8 @@ def test_the_entry_loads_from_models_toml_and_from_local_models_toml(root):
     ],
 )
 def test_a_safetensors_entry_takes_no_gguf_or_pickle_key(root, line):
-    """So no such entry can ever name a pickle: today's sentence."""
+    """A safetensors entry with a gguf or pickle key is refused with the sentence that names
+    its exact keys, so no such entry can name a pickle."""
     (root / "models.toml").write_text(OFFICIAL + line + "\n", encoding="utf-8")
     with pytest.raises(ConfigError, match=r"\[official\]: needs exactly the keys"):
         read_models(root / "models.toml")
@@ -655,8 +656,8 @@ def test_refresh_lock_copies_a_safetensors_entry(official, capsys):
 
 @pytest.mark.parametrize("where", ["source_dir", "source_files"])
 def test_refresh_lock_refuses_an_absolute_path(official, capsys, where):
-    """A source_dir outside the home folder (today's refusal), or an absolute name in a
-    hand-edited source_files: this computer's layout stays out of the shipped lock."""
+    """A source_dir outside the home folder, or an absolute name in a hand-edited source_files:
+    this computer's layout stays out of the shipped lock."""
     root = official.root
     files = {**FILES, "/made/up/x.json": b"{}"} if where == "source_files" else FILES
     folder = HUB if where == "source_files" else "/made/up/hub"

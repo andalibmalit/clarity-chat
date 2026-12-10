@@ -1,6 +1,6 @@
 """The files Clarity ships: each loads through the loader Clarity uses, and none holds a
-placeholder. Twice a shipped file broke only when someone first used it (v0.2.0's
-models.toml, then the placeholder prompts)."""
+placeholder. Without these checks, a broken shipped file shows only when someone first uses
+it."""
 
 from __future__ import annotations
 
@@ -52,9 +52,8 @@ def shipped_and_locked() -> list[str]:
 
 @pytest.mark.parametrize("name", shipped_and_locked())
 def test_each_locked_model_matches_its_entry_in_models_toml(tmp_path, name):
-    """The shipped models.lock was read only as JSON, so a
-    revision changed in it alone passed. lock_entry checks it against models.toml, on
-    copies of the two shipped files (never local/). Guards, green now."""
+    """lock_entry checks the shipped models.lock against models.toml, on copies of the two
+    shipped files (never local/), so a revision changed in the lock alone fails."""
     for file in ("models.toml", "models.lock"):
         shutil.copy(REPO / file, tmp_path / file)
     entry = lock_entry(tmp_path, read_models(REPO / "models.toml")[name])

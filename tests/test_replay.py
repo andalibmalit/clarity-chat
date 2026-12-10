@@ -629,8 +629,7 @@ def test_a_build_info_in_another_form_is_compared_whole():
 
 
 def test_an_output_without_the_lines_lists_build_as_not_recorded():
-    """A build known on one side only is a gap to show, not a difference
-    and not silence (the first version said nothing)."""
+    """A build known on one side only is a gap to show, not a difference and not silence."""
     from clarity_chat.replay import facts_from_call, not_recorded
 
     call = {"model": {"gguf_sha256": "a"}, "client": {}}

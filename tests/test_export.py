@@ -199,7 +199,7 @@ def test_older_calls_get_derived_spans_or_a_reason(make, golden, tmp_path):
         # "none" for every call logged before steering existed
         assert row["steering"] == (calls[row["call_id"]]["request"].get("steering") or "none")
         spans = row["message_spans"]
-        assert isinstance(spans, list), spans  # every golden call derives today
+        assert isinstance(spans, list), spans  # every golden call derives
         for span in spans:
             if span["kind"] == "message" and span.get("turn_id"):
                 start, end = span["chars"]

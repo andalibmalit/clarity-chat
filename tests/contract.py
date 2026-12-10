@@ -80,10 +80,10 @@ def type_name(value: Any) -> str:
 
 
 def field_type(field: str, value: Any) -> str:
-    """A field's type in the shape. `recommended` is a table when the profile takes the
-    model's recommended settings and null when it doesn't: that depends on the profile, not
-    the backend, and two tiers keep one key from different profiles (think_tags, from Qwen3
-    and OLMo 3 Think), so either is one type here."""
+    """A field's type in the shape. `recommended` is a table when the profile takes the model's
+    recommended settings, and null when it doesn't. That depends on the profile, not the backend.
+    Two tiers write one shape key from different profiles (`think_tags`, from Qwen3 and OLMo 3
+    Think), so either is one type here."""
     if field == "recommended" and (value is None or isinstance(value, dict)):
         return "dict or null"
     return type_name(value)

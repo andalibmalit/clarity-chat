@@ -1,5 +1,5 @@
-"""Your own model entries in local/models.toml, their lock entries in
-local/models.lock. The two existing routes only.
+"""Your own model entries in local/models.toml, their lock entries in local/models.lock. The convert
+and gguf routes only.
 
 A scratch root, downloads and the converter stubbed; made-up text only.
 """
@@ -154,9 +154,9 @@ def test_a_bad_entry_of_yours_is_refused_with_its_path(mine):
 
 
 def test_your_entry_takes_no_weights_key(mine):
-    """The key admits one reviewed pickle, bge-m3's, in the shipped models.toml. An entry of
-    yours would point at a pickle nobody reviewed, so the key isn't one of its keys, and the
-    existing refusal names your file."""
+    """The key admits one reviewed pickle, bge-m3's, in the shipped models.toml. An entry of yours
+    would point at a pickle nobody reviewed, so the key isn't one of its keys, and the refusal names
+    your file."""
     (mine / LOCAL_TOML).write_text(MINE + 'weights = "pytorch_model.bin"\n', encoding="utf-8")
     with pytest.raises(
         ConfigError, match=r"local.models\.toml \[my-tiny\]: needs exactly the keys"
@@ -289,8 +289,8 @@ def test_a_name_moved_to_your_file_reads_your_lock_only(mine):
 
 
 def test_resuming_a_chat_on_your_entry_finds_no_change(mine, chat_tokenizer):
-    """Checks: "resume reports no 'entry has changed'" (where an entry came from isn't
-    logged, so the logged entry and today's compare equal)."""
+    """Checks: "resume reports no 'entry has changed'" (where an entry came from isn't logged, so
+    the logged entry and the current one compare equal)."""
     session, log, _ = chat_on_mine(mine, chat_tokenizer)
     session.new_conversation("chat")
     assert session.resume(log)["model_entry"] == []

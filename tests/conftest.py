@@ -350,11 +350,11 @@ MODEL_TIERS |= {"gptoss", "gemma", "qwen"}
 
 @pytest.fixture(autouse=True)
 def no_gpu_limit(request, monkeypatch):
-    """Offline and browser tests read no Metal limit, as in CI, which has no torch. With
-    torch installed, reading it imports torch (over a second here, an ImportError in CI)
-    and gives this Mac's own limit, so an assertion on the mark or the memory line could
-    pass here and fail in CI. metal_limit is the one place Clarity reads the limit. A test
-    that needs one sets it."""
+    """Offline and browser tests read no Metal limit, as in CI, which has no torch. With torch
+    installed, reading the limit imports torch, which takes over a second here and is an ImportError
+    in CI. It also gives this Mac's own limit, so an assertion on the mark or the memory line could
+    pass here and fail in CI. metal_limit is the one place Clarity reads the limit. A test that
+    needs one sets it."""
     if MODEL_TIERS.isdisjoint(marker.name for marker in request.node.iter_markers()):
         from clarity_chat.backends import transformers_hf
 

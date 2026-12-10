@@ -97,8 +97,8 @@ class FakeBackend:
         self.result_flags: list[str] = []  # e.g. "check_failed:echo", added to every reply
         self.not_applied: list[dict[str, Any]] = []  # reported with every reply
         self.logprobs: dict[str, Any] | None = None  # returned with every reply
-        # The golden logs were written by the fake before v0.2.3, which ignored max_tokens and
-        # left the end token out of the output IDs. True replays them as they were made.
+        # True: the fake as it was before v0.2.3, which ignored max_tokens and left the end token
+        # out of the output IDs. The golden logs were written that way.
         self.before_v0_2_3 = False
         self.stopped = False  # the server has exited: calls fail until the next start
         # On a tokenizer with a thinking format, each ID comes with its text as llama-server
@@ -370,15 +370,22 @@ class FakeBackend:
 
 
 class FakeEmbedder:
-    """documents.embedder.Embedder offline: made-up but deterministic vectors,
-    each word hashed to one of the 1,024 places and the sum normalized, so made-up texts
-    sharing words score higher. What it imitates is gated live in tests/test_embed.py:
-    <s> … </s> around the IDs and the refusal past 8,192 (the boundary and no-truncation
-    tests); one vector per input; a unit vector, checked (in test_embedder's
-    checks). `device` is a setup fact a test can change; `fail_at` makes the nth vector
-    fail as the real one's checks would; `made` counts vectors; `texts` lists each text
-    `ids()` was given, in order (its word split can't see whitespace, so a test of the input
-    rule reads these)."""
+    """documents.embedder.Embedder offline. Its vectors are made up but deterministic: each word is
+    hashed to one of the 1,024 places and the sum normalized, so made-up texts that share words
+    score higher.
+
+    What it imitates is gated live in tests/test_embed.py:
+    - `<s>` and `</s>` around the IDs, and the refusal past 8,192 IDs (the boundary and
+      no-truncation tests).
+    - One vector per input.
+    - A unit vector: the embedder's own check reads every vector the live tests get.
+
+    What a test sets or reads:
+    - `device`: a setup fact a test can change.
+    - `fail_at`: the nth vector fails, as the real one's checks would fail it.
+    - `made`: how many vectors it made.
+    - `texts`: each text `ids()` was given, in order. Its word split can't see whitespace, so a test
+      of the input rule reads these."""
 
     def __init__(self, device: str = "MTL0") -> None:
         self.device = device
@@ -448,14 +455,17 @@ class FakeEmbedder:
 
 
 class FakeRunner:
-    """setup's `run(argv, env)` offline: records each argv and environment and
-    plays back a scripted result, (exit code, output), in order, for git's and cmake's
-    steps; anything unscripted exits 0 with no output. `--version` isn't scripted: cmake
-    reports 4.4.5, and llama-server `llama_commit` (the pin's short form by default).
-    `effects` maps a step to a callable that leaves the files the real step would: `init`
-    leaves FOLDER/.git (setup's never-touch check reads it), `build` leaves BUILD/bin's
-    llama-server. What it imitates is gated live in tests/test_setup_live.py (-m setup): the
-    shallow fetch by full hash and the build."""
+    """setup's `run(argv, env)` offline. It records each argv and environment, and plays back
+    scripted results, (exit code, output), in order, for git's and cmake's steps. A step with no
+    scripted result left exits 0 with no output.
+    - `--version` isn't scripted: cmake reports 4.4.5, and llama-server reports `llama_commit` (by
+      default the short form of server.toml's pin).
+    - `effects` maps a step to a callable that leaves the files the real step would. `init` leaves
+      FOLDER/.git, which setup reads before it deletes a .partial folder. `build` leaves
+      llama-server in BUILD/bin.
+
+    What it imitates is gated live in tests/test_setup_live.py (`-m setup`): the shallow fetch by
+    full hash, and the build."""
 
     def __init__(
         self, results: list[tuple[int, str]] | None = None, llama_commit: str | None = None

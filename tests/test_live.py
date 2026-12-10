@@ -118,7 +118,7 @@ def test_chat_mode_reply_ends_with_the_end_of_turn_token(session):
 
 
 def test_same_seed_same_server_gives_identical_output_ids(session):
-    """If this fails, no replay result means anything (the brief: stop and report)."""
+    """If this fails, no replay result means anything."""
     outputs = []
     for _ in range(2):
         session.new_conversation("smol-text")
@@ -696,8 +696,8 @@ def scratch_library(tmp_path, monkeypatch) -> None:
 
 
 def words_chat(tmp_path) -> str:
-    """smol-chat searching by words, stated: CI's live-cpu job has no embedder,
-    and since meaning became the default the shipped profile searches by meaning.
+    """smol-chat searching by words, stated: CI's live-cpu job has no embedder, and the shipped
+    profile searches by meaning by default.
     Meaning search's replay and resume are test_embed's."""
     text = (REPO / "profiles" / "smol-chat.toml").read_text(encoding="utf-8")
     path = tmp_path / "smol-chat-words.toml"
@@ -935,7 +935,7 @@ def test_gate_the_restart_and_restore_path_today(tmp_path):
         prepared = session.prepare("smol-chat")
         steps = [("the chat's start", session.say("Name one colour.").record)]
 
-        # (a) today: nothing sets conversation.ctx_size.
+        # (a) nothing sets conversation.ctx_size.
         assert session.start_model(prepared, Setting(4096, "chat")) is not None
         steps.append(("(a) after start_model at 4,096", session.say("Name another.").record))
         with pytest.raises((ConfigError, BackendError)) as refused_a:

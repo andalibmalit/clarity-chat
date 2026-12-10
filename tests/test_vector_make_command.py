@@ -31,7 +31,7 @@ from tests.test_vector_make import GGUF, RECORD
 project = test_vector_make.project  # the tiny Llama's project: hf-chat on the CPU
 
 USAGE = "Usage: /vector make NAME PROFILE"
-STEPS = [(k, 16) for k in (2, 4, 5, 7, 8, 10, 12, 13, 15, 16)]  # today's rule: ten, the last at N
+STEPS = [(k, 16) for k in (2, 4, 5, 7, 8, 10, 12, 13, 15, 16)]  # the rule: ten steps, the last at N
 READING = "Reading 16 prompts (8 pairs) with tiny on cpu…"
 SWAPPED = """\
 description = "Made up: one pair, then the same pair with its sides swapped."

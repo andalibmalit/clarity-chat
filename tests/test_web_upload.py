@@ -318,8 +318,8 @@ def scope() -> dict:
 
 
 def test_an_upload_gone_between_its_check_and_its_read_is_refused(chat):
-    """A second upload landing between `in` and `[]` raised
-    KeyError, which stops the session."""
+    """A second upload landing between `in` and `[]` must not raise KeyError, which stops the
+    session."""
     client, session, _ = chat
     from clarity_chat.commands import Commands
 

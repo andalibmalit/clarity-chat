@@ -205,7 +205,7 @@ def test_the_samples_grid_lists_both_profiles_replies(viewer, page):
     only_local(viewer)
 
 
-# --- The rest decide the docs
+# --- The rest: what the viewer shows and keeps, which the docs describe
 
 
 def test_the_tags_and_the_note(viewer, page):

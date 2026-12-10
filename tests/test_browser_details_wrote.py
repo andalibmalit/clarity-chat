@@ -1,10 +1,11 @@
-"""Details' "What the model wrote" in a real browser: its two switches, Text / Whitespace /
-Token IDs and Labelled / One plain block, by mouse and by keyboard, apart and together, at
-the driver's width and at 390 px; the prompt's own switch still moves only the prompt; and
-each stays as you left it when Details redraws.
+"""Details' "What the model wrote" in a real browser:
+- its two switches, Text / Whitespace / Token IDs and Labelled / One plain block, by mouse and by
+  keyboard, apart and together, at the driver's width and at 390 px;
+- the prompt's own switch, which moves only the prompt;
+- each switch staying as you left it when Details redraws.
 
-Run with `uv run pytest -m browser`. The fake backend writes a made-up reply in gpt-oss's
-shape on a made-up tokenizer that holds its markers (tests/conftest.py).
+Run with `uv run pytest -m browser`. The fake backend writes a made-up reply in gpt-oss's shape on a
+made-up tokenizer that holds its markers (tests/conftest.py).
 """
 
 from __future__ import annotations

@@ -489,9 +489,8 @@ def test_three_logs_already_moved_are_named_in_words(tmp_path, monkeypatch):
 
 
 def mkdir_on_a_file(path: Path) -> str:
-    """The OS's own words for making a folder where a file is, as the export does: macOS
-    says "File exists", Windows "Cannot create a file when that file already exists" (CI
-    run 45601593181)."""
+    """The OS's own words for making a folder where a file is, as the export does: macOS says "File
+    exists", Windows "Cannot create a file when that file already exists"."""
     with pytest.raises(FileExistsError) as e:
         path.mkdir(parents=True, exist_ok=True)
     return e.value.strerror or str(e.value)  # as the export says it

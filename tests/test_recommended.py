@@ -126,10 +126,9 @@ def test_both_llama_profiles_take_meta_s_values_from_the_committed_lock():
 def test_a_hand_edited_recommended_entry_is_refused_naming_models_lock(
     fetched_root, tiny_tokenizer
 ):
-    """`recommended = "temperature=0.6"` in models.lock made
-    /settings answer "a record lacks or mangles 'str' object is not a mapping", blaming the
-    chat's log for models.lock. Its shape is checked where the lock is read, and the
-    sentence names the lock the entry came from (local/models.lock since v0.4.2)."""
+    """`recommended = "temperature=0.6"` in models.lock is refused where the lock is read, with
+    a sentence that names the lock the entry came from (local/models.lock here), not the chat's
+    log."""
     import pytest
 
     from clarity_chat.models import read_lock, write_lock_entry

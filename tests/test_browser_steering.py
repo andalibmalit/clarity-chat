@@ -1,8 +1,9 @@
-"""The Settings panel's Strength row on llama.cpp, in a real browser. A new
-strength starts the model again and the next reply's facts line says so, "Off (0)" runs it
-unsteered, a start that fails puts its refusal under the row with the old strength running,
-Reset all with Strength and a sampler changed starts the model once, and during a reply the
-row waits, so a change applies only after the reply.
+"""The Settings panel's Strength row on llama.cpp, in a real browser:
+- a new strength starts the model again, and the next reply's facts line says so;
+- "Off (0)" runs it unsteered;
+- a start that fails puts its refusal under the row, with the old strength running;
+- Reset all, with Strength and a sampler changed, starts the model once;
+- during a reply the row waits, so a change applies only after the reply.
 
 The real llama.cpp backend on the fake llama-server (tests/fake_llama.py), as
 tests/test_steering_chat.py runs it offline: CI's browser job has no model, so SmolLM2's
@@ -170,9 +171,9 @@ def test_reset_all_with_strength_and_a_sampler_changed_starts_the_model_once(ste
 
 
 def test_a_redraw_while_you_type_a_strength_keeps_what_you_typed(steered_chat, page):
-    """A panel redraw (a status event's, say a reply's end) that lands while you type in a
-    box keeps the box as you left it: what you typed and where the caret is, so the rest of
-    what you type goes where you meant it, and Enter sends that."""
+    """A panel redraw that lands while you type in a box keeps the box as you left it: what you
+    typed and where the caret is. A status event's redraw, such as a reply's end, is one. The rest
+    of what you type goes where you meant it, and Enter sends that."""
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     open_settings(page)
@@ -448,10 +449,14 @@ def test_typing_more_after_a_redraw_then_leaving_starts_the_model_once(steered_c
 def test_a_box_focused_during_a_reply_is_selected_whole_when_it_ends(
     steered_chat, page, monkeypatch
 ):
-    """As a person does it: send a message; while the reply is written, click the strength
-    box, which waits; the reply ends with a failed check on its facts line, and the box's
-    whole value is selected, whatever was selected in it before; type 2 and press Enter. 2.0
-    is sent, not 24.0. The Cmd+A below is what a person would do; the outcome doesn't need it."""
+    """As a person does it:
+    1. Send a message.
+    2. While the reply is written, click the strength box, which waits.
+    3. The reply ends with a failed check on its facts line, and the box's whole value is selected,
+       whatever was selected in it before.
+    4. Type 2 and press Enter.
+    2.0 is sent, not 24.0. The Cmd+A below is what a person would do; the outcome doesn't need it.
+    """
     redirect, seen = steered_chat
     chat_on(page, redirect, "steered")
     open_settings(page)

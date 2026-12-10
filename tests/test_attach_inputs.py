@@ -102,9 +102,9 @@ def test_attach_args(args, parsed):
 
 
 def test_forty_thousand_spaces_parse_at_once():
-    """The old pattern backtracked: 40,000 spaces froze every thread for 28 s. Not a
-    megabyte, which the old pattern took hours over, so the red-green check can run it on
-    its red tree and fail in under a minute."""
+    """40,000 spaces catch a pattern that backtracks: one such pattern froze every thread for 28 s
+    on them, and took hours over a megabyte. At this size a backtracking pattern still fails the
+    test in under a minute."""
     started = time.monotonic()
     attach_args("x" + " " * 40_000 + "y check")
     attach_args("x" + " " * 40_000 + "lines 1-")

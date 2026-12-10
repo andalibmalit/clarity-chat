@@ -58,7 +58,7 @@ def test_a_card_has_its_reply_s_reasoning_closed_above_its_answer(fetched_root, 
         shown = disclosure("Made-up &lt;b&gt;way&lt;/b&gt;⟨U+0007⟩.", reply["reasoning_tokens"])
         assert shown in drawn  # closed: no `open`; the text escaped, its controls shown
         assert drawn.index(shown) < drawn.index('<div class="msg">')
-    # The answers part after "Made-up answer": the cut is in the answer, as before.
+    # The answers part after "Made-up answer": the cut is in the answer.
     assert 'Made-up answer<span class="split">' in fragment
 
 
@@ -175,4 +175,4 @@ def test_a_card_with_reasoning_and_no_answer_says_why(fetched_root, harmony_toke
         assert (reply["text"], reply["stop_type"]) == ("", "limit")
         drawn = card(fragment, reply["call_id"])
         assert '<div class="msg"></div>' + box in drawn
-        assert "stopped at the token limit" in drawn.split(box)[1]  # the foot, as before
+        assert "stopped at the token limit" in drawn.split(box)[1]  # the foot

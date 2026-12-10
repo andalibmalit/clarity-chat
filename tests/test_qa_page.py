@@ -1,6 +1,7 @@
-"""Search it's sentence before the click names no folder from the default name, since the box
-can hold any name. The false "Not kept" notice and the replaced notice's stray "!" are
-browser checks in test_browser_search.py. Made-up documents, scratch roots."""
+"""The sentence shown before the Search it click names no folder from the default name, since
+the box can hold any name. Two browser checks of this feature are in test_browser_search.py: a
+new chat with these documents shows no "Not kept" notice, and the notice for a replaced
+document is a status, with no "!". Made-up documents, scratch roots."""
 
 from __future__ import annotations
 

@@ -216,7 +216,7 @@ def test_the_documents_rows_wait_while_a_reply_runs(documents):
 
 
 def test_the_method_s_help_says_what_each_search_picks(documents):
-    """The fact-check: no model named in the help, and word search's match is one word."""
+    """No model is named in the help, and word search's match is one word."""
     assert SETTING_HELP["search_method"] == (
         "How search picks the parts of your documents to add to a message. By meaning, it "
         "picks the parts closest in meaning to it. By words, it picks the parts that share a "

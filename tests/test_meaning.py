@@ -641,9 +641,9 @@ def test_a_profile_with_no_key_searches_by_meaning_in_a_new_chat(meaning):
 
 
 def test_a_resumed_v0_3_2_shaped_chat_still_searches_by_words(meaning):
-    """A chat whose logged profile names no method and whose last search was by words, as
-    every chat before v0.4.1: it keeps searching by words after the flip, and needs no
-    embedder."""
+    """A chat whose logged profile names no method and whose last search was by words, as every
+    chat before v0.4.1 was. A new chat on such a profile searches by meaning, but this one
+    keeps searching by words and needs no embedder."""
     session, c, fake = meaning
     profile(session.root, "keyless", KEYLESS + 'search_method = "words"\n')
     c.run("profile", "keyless", lambda e: None)

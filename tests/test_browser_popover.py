@@ -1,8 +1,10 @@
-"""The popover with a label set, in a browser: a toggle marks and unmarks with focus kept on it,
-each definition is in view with nothing hovered or focused, "Another label…" marks a one-off
-label, Tab past the popover closes it, and a popover's copy of the view's rows is pressed by its
-own reply's marks, with its own ids. The markup is tested offline in test_web_popover.py.
-Every label here is made up.
+"""The popover with a label set, in a browser:
+- a toggle marks and unmarks, with focus kept on it;
+- each definition is in view with nothing hovered or focused;
+- "Another label…" marks a one-off label;
+- Tab past the popover closes it;
+- a popover's copy of the view's rows is pressed by its own reply's marks, with its own ids.
+The markup is tested offline in test_web_popover.py. Every label here is made up.
 
 Run with `uv run pytest -m browser`.
 """

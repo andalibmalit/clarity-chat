@@ -85,8 +85,8 @@ def group(prefix: str, call: str) -> str:
 
 
 def test_with_no_set_the_popover_adds_another_label_and_its_box(chat):
-    """Today's popover, with "Another label…" between "Add note" and "Mark as
-    interesting" in the one row, and its box; no labels."""
+    """The popover, with "Another label…" between "Add note" and "Mark as interesting" in the
+    one row, and its box; no labels."""
     client, _, call = chat
     shown = pop(client, call)
     row = re.search(r'<div class="row" data-view data-other-view>(.*?)</div>', shown)

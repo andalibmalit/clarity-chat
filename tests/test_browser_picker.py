@@ -121,9 +121,9 @@ def test_in_a_chat_focus_goes_to_the_chats_model_then_its_profile(clarity, page)
 
 
 def test_a_model_opens_on_its_first_fetched_profile(clarity, page, fetched_root):  # noqa: F811
-    """A model whose first profiles aren't fetched (Gemma, where a default install fetched
-    only its Q4_0 weights) opens on the first one that is. Rows go by checkpoint, then
-    backend, then name, so `other` gets the first checkpoint to put `far` first."""
+    """A model whose first profiles aren't fetched (Gemma, where a default install fetches only its
+    Q4_0 weights) opens on the first one that is. Rows go by checkpoint, then backend, then name, so
+    `other` gets the first checkpoint to put `far` first."""
     (fetched_root / "shortlist.toml").write_text(TWO_CHECKPOINTS, encoding="utf-8")
     _, redirect, _ = clarity
     open_clarity(page, redirect)
@@ -719,9 +719,9 @@ def test_a_slow_read_that_finds_the_picker_waiting_shuts_it_with_focus_on_its_bu
     clarity,  # noqa: F811
     page,
 ):
-    """If the picker can't be used by the time a slow read returns (a start or a reply began
-    meanwhile, in another tab, say), it shuts and says why, and focus goes to its button rather
-    than being lost with the dialog the new list replaced."""
+    """If the picker can't be used by the time a slow read returns, it shuts and says why. A start
+    or a reply may have begun meanwhile, in another tab, say. Focus goes to its button rather than
+    being lost with the dialog the new list replaced."""
     held = held_in_a_chat(clarity, page)
     open_slow(page, held)
     assert focused(page) == "picker-menu"
@@ -742,9 +742,9 @@ def test_a_fast_read_that_finds_the_picker_waiting_says_why_and_keeps_the_focus(
     clarity,  # noqa: F811
     page,
 ):
-    """If the picker can't be used by the time a fast read returns, it doesn't open: it says
-    why, as a press on a button that waits does, and the focus stays on the new button rather
-    than being lost with the one the new list replaced."""
+    """If the picker can't be used by the time a fast read returns, it doesn't open. It says why, as
+    a press on a button that waits does. The focus stays on the new button rather than being lost
+    with the one the new list replaced."""
     held = paused_open(clarity, page, keyboard=True)  # paused: the read returns before 300 ms
     answer = held[0].fetch()
     button = 'id="picker-button"'

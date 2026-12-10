@@ -533,8 +533,8 @@ def test_a_chats_inspect_log_names_the_vector_that_steered_its_calls(root, tiny_
 
 
 def test_a_chats_ids_hash_its_conversation_id_not_its_file_name(make):
-    """So a copied log, which keeps its conversation ID, reads back with the original's IDs.
-    Place 1: a chat is one log, as a run's first profile is."""
+    """So a copied log, which keeps its conversation ID, reads back with the original's IDs. A chat
+    hashes as place 1, as a run's first profile does."""
     import hashlib
 
     session = make()

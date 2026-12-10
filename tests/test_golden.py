@@ -369,9 +369,9 @@ def test_the_v0_4_2_golden_log_holds_a_start_s_build_and_a_replay_that_compared_
 
 
 def test_the_v0_4_4_golden_log_holds_a_chat_s_own_size_and_search_key_through_a_resume():
-    """v0.4.4's /set for the search keys and ctx_size: each settings record's chat_settings,
-    a second start at the chat's size, a call at it, and a quit and resume that took the
-    chat's size (origin chat, no warning, Q-a) and ran the next call at it too."""
+    """v0.4.4's /set for the search keys and ctx_size: each settings record's chat_settings, a
+    second start at the chat's size, a call at it, and a quit and resume that took the chat's size
+    (origin chat, no warning) and ran the next call at it too."""
     rows = list(read_records(GOLDEN / "v0.4.4.jsonl"))
     assert rows[0]["ctx_size"] == {"value": 8192, "origin": "server.toml"}
     settings = [
@@ -395,9 +395,9 @@ def test_the_v0_4_4_golden_log_holds_a_chat_s_own_size_and_search_key_through_a_
 
 
 def test_the_v0_4_5_golden_log_holds_a_call_steered_with_a_made_vector_and_regen_same():
-    """v0.4.5's new path: a profile steered with the snippet `clarity vector make` printed
-    (its file, sha256 and middle block, at scale 1.0), a steered call that replays
-    identically, then /set steering_scale 0 and /regen same, the guides' way to compare."""
+    """v0.4.5's steering: a profile steered with the snippet `clarity vector make` printed (its
+    file, sha256 and middle block, at scale 1.0), a steered call that replays identically, then /set
+    steering_scale 0 and /regen same, the guides' way to compare."""
     rows = list(read_records(GOLDEN / "v0.4.5.jsonl"))
     calls = [r for r in rows if r["type"] == "call"]
     steering = {

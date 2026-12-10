@@ -392,7 +392,7 @@ def held_read(client, name: str, args: str):
     commands.COMMANDS[name] = dataclasses.replace(real, run=held)
     holder = threading.Thread(target=lambda: command(client, name, args), daemon=True)
     holder.start()
-    assert entered.wait(10)  # it runs, held: not a fixed pause (CI run 43658818773)
+    assert entered.wait(10)  # it runs, held: not a fixed pause
     return gate, holder, seen, restore
 
 
@@ -428,7 +428,7 @@ def test_a_read_waiting_its_turn_doesnt_make_the_views_wait(chat, name, held):
         )
         reader.start()
         # The view read /state while the held read ran: waited for, not a fixed 0.3 s
-        # (CI run 43658818773, a slow runner, read it after).
+        # (a slow runner reads it later).
         wait_until(lambda: held[0] in seen or not reader.is_alive())
         assert held[0] in seen
     finally:

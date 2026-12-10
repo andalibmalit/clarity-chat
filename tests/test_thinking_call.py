@@ -345,7 +345,7 @@ def test_a_control_token_as_the_last_id_at_the_limit_is_flagged(fetched_root, tm
     assert "control_tokens_in_output" in outcome.record["flags"]
 
 
-# --- as today: no format, or Gemma 4 with no thought
+# --- no format, or Gemma 4 with no thought: no reasoning in the turn
 
 
 def test_a_model_with_no_format_writes_today_s_records(fetched_root, chat_tokenizer):

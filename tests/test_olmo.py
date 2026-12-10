@@ -16,9 +16,9 @@ from clarity_chat.session import Session
 
 REPO = Path(__file__).resolve().parents[1]
 INSTRUCT, BASE = "olmo-3-7b-instruct", "olmo-3-7b-base"
-# generation_config.json's eos_token_id. The brief expected <|im_end|> (100265), but OLMo 3's
-# template ends the last assistant message with eos_token, <|endoftext|> (100257), and the
-# model does the same: both are its declared end tokens.
+# generation_config.json's eos_token_id. OLMo 3's template ends the last assistant message with
+# eos_token, <|endoftext|> (100257), and the model does the same: both <|im_end|> (100265) and
+# <|endoftext|> are its declared end tokens.
 END_TOKENS = {100265, 100257}
 THINK, THINK_PROFILE = "olmo-3-7b-think", "olmo-3-7b-think-llamacpp"
 CLOSING = [524, 27963, 1363]  # `</`, `think`, `>` and two newlines: OLMo 3's closing tag

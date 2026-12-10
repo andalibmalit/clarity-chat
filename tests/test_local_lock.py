@@ -1,7 +1,6 @@
-"""Every fetch writes local/models.lock. An entry there
-is read first, then the shipped models.lock, which only the maintainer changes, with
-scripts/refresh_lock.py. So no fetch changes a tracked file, and `client.dirty` stays true
-only for a real edit. A scratch root and made-up entries only.
+"""Every fetch writes local/models.lock. An entry there is read first, then the shipped models.lock,
+which only scripts/refresh_lock.py changes. So no fetch changes a tracked file, and `client.dirty`
+stays true only for a real edit. A scratch root and made-up entries only.
 """
 
 from __future__ import annotations

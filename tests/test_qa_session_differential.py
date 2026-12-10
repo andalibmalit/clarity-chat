@@ -1,8 +1,8 @@
 """The QA driver's path guard against Clarity's own parse: Clarity's real `/documents` and
 `/attach` run each step the guard allows, with the file read replaced by a recorder, and every
 path Clarity would open must be inside the scratch root. Run with `os.path.exists` true and
-false, since `/documents add` picks its reading by what exists. A test of strings the author
-thought of once let a flagged path through, when /documents add took `--replace`."""
+false, since `/documents add` picks its reading by what exists. A list of strings written by
+hand can miss a reading of a line that Clarity's own parse finds."""
 
 from __future__ import annotations
 

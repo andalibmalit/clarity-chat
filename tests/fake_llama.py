@@ -1,12 +1,14 @@
-"""The real llama.cpp backend with llama-server faked: its startup log, its process and its
-replies. Each start prints the startup log given for its model, in llama.cpp's own format.
+"""The real llama.cpp backend with llama-server faked: its startup log, its process and its replies.
+Each start prints the startup log given for its model, in llama.cpp's own format.
 
-The key dump is written as llama.cpp writes it, read in the source at the local checkout
-(f477f79) and seen in the output of the build at the pin (b1b770d): `src/llama-model-loader.cpp`
-prints `"%s: - kv %3d: %42s %-16s = %s\\n"` per key, and an array's value is built while it
-is at most 40 characters, then cut to its first 37 and "..." (`gguf_kv_to_str`,
-`src/llama-impl.cpp`). llama-server's log puts a timestamp and the level before each line
-(`common_init` turns both on; `common/log.cpp`): PREFIX.
+The key dump is written as llama.cpp writes it at the pin (b1b770d), read in its source and seen in
+a build's output:
+- `src/llama-model-loader.cpp` prints `"%s: - kv %3d: %42s %-16s = %s\\n"` per key.
+- An array's value is built while it is at most 40 characters (`gguf_kv_to_str`,
+  `src/llama-impl.cpp`). A value over 40 is cut to its first 37 and "..."
+  (`src/llama-model-loader.cpp`).
+- llama-server's log puts a timestamp and the level before each line (`common_init` in
+  `common/common.cpp` turns both on; the format is in `common/log.cpp`): PREFIX.
 """
 
 from __future__ import annotations
@@ -171,11 +173,12 @@ def template_example(text: str) -> str:
 
 
 def vector_lines(argv: list[str], mode: str) -> str:
-    """What a start with a control vector adds to the log, by `mode`: "loads" (llama.cpp
-    reserves the graph again, one node more per block in the range), "fails" (its loader's
-    two error lines and no second reservation: the server runs on unsteered), "silent" (no
-    second reservation and no line), or "wrong" (a second reservation one node off). The
-    error lines are `common/common.cpp:2008` and `:2114`, through `COM_ERR`'s format."""
+    """What a start with a control vector adds to the log, by `mode`:
+    - "loads": llama.cpp reserves the graph again, one node more per block in the range.
+    - "fails": its loader's two error lines and no second reservation, so the server runs unsteered.
+    - "silent": no second reservation and no line.
+    - "wrong": a second reservation one node off.
+    The error lines are `common/common.cpp:2008` and `:2114`, through `COM_ERR`'s format."""
     path = argv[argv.index("--control-vector-scaled") + 1].rpartition(":")[0]
     i = argv.index("--control-vector-layer-range")
     blocks = int(argv[i + 2]) - int(argv[i + 1]) + 1
@@ -237,18 +240,22 @@ class Stream:
 def fake_llama(
     monkeypatch, root: Path, startups: dict[str, str], tokenizer: Any, replies=None
 ) -> dict:
-    """Fake llama-server for every LlamaServer: `startups` maps a model's name (its folder
-    under models/) to the startup log its start prints. Replies are `replies` in turn
-    (" ok" after), as the tokenizer's IDs plus its end token. Returns what happened: the
-    processes started, each request, and the queue of replies (`replies`), to add to.
+    """Fake llama-server for every LlamaServer. `startups` maps a model's name (its folder under
+    models/) to the startup log its start prints. Replies are `replies` in turn (" ok" after), as
+    the tokenizer's IDs plus its end token.
 
-    A start whose argv has a control vector has `vector_lines` in `seen["cvec"]`'s mode
-    ("loads" unless set) in place of `LOADED`, then `seen["after"]` if a test set it, and calls
-    `seen["during_start"]` if a test set it. Each start's argv is in `seen["argv"]`.
-    `seen["chunks"]`, if a test sets it, gives a reply's chunks before the final one.
-    `seen["final"]`, if a test sets it, is called with each reply's final chunk to change it,
-    and `seen["props"]` with what /props would return, to return what it does instead (or
-    raise). `seen["reads"]` lists the endpoints asked, in order."""
+    Returns `seen`, what happened: the processes started (`seen["procs"]`), each request
+    (`seen["requests"]`) and the queue of replies (`seen["replies"]`), to add to. Its other keys:
+    - `seen["argv"]`: each start's argv.
+    - `seen["reads"]`: the endpoints asked, in order.
+    - `seen["cvec"]`: a start whose argv has a control vector prints `vector_lines` in this mode
+      ("loads" unless set) in place of `LOADED`.
+    - `seen["after"]`, if a test sets it: printed after the control vector's lines.
+    - `seen["during_start"]`, if a test sets it: called during such a start.
+    - `seen["chunks"]`, if a test sets it: gives a reply's chunks before the final one.
+    - `seen["final"]`, if a test sets it: called with each reply's final chunk, to change it.
+    - `seen["props"]`, if a test sets it: called with what /props would return, and returns what it
+      does instead (or raises)."""
     import json
 
     from clarity_chat.profiles import load_server_config

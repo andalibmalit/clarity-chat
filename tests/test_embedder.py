@@ -5,7 +5,7 @@ server.toml's or a profile's; the start is checked (one slot, n_ctx 8,192, the w
 GPU); each vector is checked; a failure stops the embedder and the next need starts it
 again. The real server's behaviour behind each fake reply is gated live in
 tests/test_embed.py (`-m embed`): one input per request (T2), the token count (T2's
-prompt_tokens check), and a zero vector on a failed lookup (its norm check). Made-up text.
+prompt_tokens check), and a unit vector (its norm check). Made-up text.
 """
 
 from __future__ import annotations
@@ -229,9 +229,9 @@ def test_a_start_that_fails_a_check_is_refused_and_stopped(bge_m3_root, fake, ch
 
 
 def test_an_inherited_ggml_variable_refuses_the_start(bge_m3_root, fake, monkeypatch):
-    """llama-server keeps GGML_* and LLAMA_* variables, and some change how
-    it computes (GGML_METAL_BF16_DISABLE, and bge-m3 is a bf16 GGUF), which the setup doesn't
-    record. The start is refused with the chat server's existing warning, naming it."""
+    """llama-server keeps GGML_* and LLAMA_* variables, and some change how it computes
+    (GGML_METAL_BF16_DISABLE, and bge-m3 is a bf16 GGUF), which the setup doesn't record. The start
+    is refused, naming it: the check is the chat server's, the sentence the embedder's own."""
     monkeypatch.setenv("GGML_METAL_BF16_DISABLE", "1")
     with pytest.raises(EmbedderFailed) as refused:
         made(bge_m3_root).vector([0, 5, 2])

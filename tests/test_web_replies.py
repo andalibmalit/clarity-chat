@@ -194,7 +194,7 @@ def test_compare_warns_when_seed_and_a_setting_both_differ(chat):
     compared = result(client, "compare")
     assert compared["pairs"] == [] and len(compared["groups"]) == 2
     fragment = view(client, "compare", last_call(client))
-    # Advice, not a failure: the lead's plain style, no "!".
+    # Advice, not a failure: the lead paragraph, plain, no "!".
     assert (
         '<p class="cmp-lead">These replies differ in seed and in temperature, so a difference '
         "can come from either. For a closer comparison, use Again with the same seeds."

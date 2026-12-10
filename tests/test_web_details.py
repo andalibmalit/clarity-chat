@@ -303,7 +303,7 @@ def raw_details(client, call_id: str):
 
 
 def test_spans_marked_unavailable_draw_the_prompt_unmarked_and_say_why(chat):
-    """`message_spans` can be {"unavailable": reason}; Details answered 500."""
+    """`message_spans` can be {"unavailable": reason}; Details must draw, not answer 500."""
     client, session = chat
     call = result(client, "say", "Hi")["call"]
     session.conversation.calls[call["call_id"]]["message_spans"] = {"unavailable": "a reason"}
@@ -418,8 +418,8 @@ def test_a_replay_s_notes_are_the_terminal_s_sentences():
 
 
 def test_a_replay_s_flags_print_in_the_page_s_words():
-    """The terminal printed a replay's flags by name ("! flags: incomplete_output_ids")
-    while Details gave them in words. Both now say them as a reply's flags are said."""
+    """The terminal and Details both give a replay's flags in words, as a reply's flags are
+    said, not by name ("! flags: incomplete_output_ids")."""
     from clarity_chat.cli import format_replay
 
     record = {
@@ -650,12 +650,12 @@ def test_a_call_without_a_bos_record_says_nothing_about_the_start_token(chat):
 
 
 def test_a_chance_near_certain_reads_over_99_percent():
-    """The fact-check: rounded to whole percents, 0.996 read "100%", certain."""
+    """Rounded to whole percents, 0.996 would read "100%", which says certain."""
     assert web.percent(0.996) == "over 99%" and web.percent(0.995) == "over 99%"
     assert web.percent(0.994) == "99%" and web.percent(0.005) == "under 1%"
 
 
-# --- The lead's adjustment (c): a record missing a field never stops the session
+# --- A record missing a field never stops the session
 
 READS_OF_A_CALL = [
     ("probs", True),
@@ -730,10 +730,9 @@ def test_a_call_record_missing_a_field_gets_an_answer_not_a_stopped_session(
 def test_a_turn_missing_an_attachment_field_gets_an_answer_not_a_stopped_session(
     chat_mode, field, name, takes_call
 ):
-    """The sweep above, for a turn record: /history now reads
-    a message's attachments. Taken out in memory, as /resume refuses such a log. No live
-    path makes such a turn today (resume checks the whole shape), so it can't fail on
-    today's reads: it's kept as a guard for reads added later."""
+    """The sweep above, for a turn record: /history reads a message's attachments. Taken out in
+    memory, as /resume refuses such a log. No path makes such a turn (resume checks the whole
+    shape), so no read fails on it; the test guards reads added later."""
     from tests.test_session_attach import doc
 
     client, session = chat_mode
@@ -748,9 +747,9 @@ def test_a_turn_missing_an_attachment_field_gets_an_answer_not_a_stopped_session
 
 @pytest.mark.parametrize("field", ["output_ids", "output_text", "stop_type", "request"])
 def test_a_replay_of_a_call_missing_a_field_says_which_and_the_session_goes_on(chat, field):
-    """Found by the sweep above: a replay read the call's request, text and stop type
-    without checking them, so a log without one stopped the session (KeyError). It's
-    refused before anything starts, naming the field."""
+    """A replay must check the call's request, text and stop type before it reads them: a log
+    without one would stop the session (KeyError). It's refused before anything starts, naming
+    the field."""
     client, session = chat
     call = reopened_without(client, session, field)
     assert call is not None  # the log reopens: the reads it needs are all there
@@ -764,9 +763,9 @@ def test_a_replay_of_a_call_missing_a_field_says_which_and_the_session_goes_on(c
 
 
 def test_details_draws_when_its_probabilities_or_compare_are_refused(chat):
-    """A /probs refusal (mangled logprobs, from a log another program
-    wrote) drew no Details at all (503). Now Probabilities says why and the rest draws; a
-    /compare refusal (no output_ids) drops only "reply k of n"."""
+    """A /probs refusal (mangled logprobs, from a log another program wrote) still draws
+    Details: Probabilities says why and the rest draws. A /compare refusal (no output_ids)
+    drops only "reply k of n"."""
     client, session = chat
     tokenizer = session.tokenizer
     session.backend.replies = [" Hello!", " Hello!"]
@@ -849,10 +848,10 @@ def test_a_cancelled_reply_s_details_says_why_it_cant_be_replayed(chat):
 
 @pytest.mark.parametrize(("value", "kind"), [(None, "TypeError"), ("absent", "KeyError")])
 def test_a_read_that_cant_use_a_record_says_so_honestly_and_the_session_goes_on(chat, value, kind):
-    """The refusal blamed the log for any exception and read
-    badly ("a record lacks or mangles object of type 'NoneType' has no len()."). One honest
-    sentence, the exception's type and message in it; the terminal's starts with the
-    command. "output_ids": null is the TypeError case no test had."""
+    """The refusal is one sentence with the exception's type and message in it: "Can't read
+    this chat's records (TypeError: …). A log another program wrote or edited can cause this;
+    if not, it's a bug in Clarity." The terminal's starts with the command. "output_ids": null
+    is the TypeError case, and a missing output_ids the KeyError case."""
     client, session = chat
     session.backend.replies = [" Hello!", " Hello!"]
     result(client, "set", "seed 7")

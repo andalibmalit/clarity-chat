@@ -1,9 +1,9 @@
 """Inspect logs in the shape Clarity's export for Inspect writes, built with inspect_ai's own
 types.
 
-These don't come from Clarity's writer (src/clarity_chat/export_inspect.py), so the gate's
-tests (`test_inspect_gate.py`, offline; `test_browser_inspect.py`, the viewer) pin what
-inspect_ai does with this shape on its own. Every text is made up.
+These don't come from Clarity's writer (src/clarity_chat/export_inspect.py). So the gate's tests pin
+what inspect_ai does with this shape on its own: `test_inspect_gate.py` offline, and
+`test_browser_inspect.py` in the viewer. Every text is made up.
 
 `write_gate_logs(root)` writes:
 - `run/1-smol-chat.eval` and `run/2-smol-text.eval`: one batch run, two profiles (chat mode

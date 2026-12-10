@@ -1,8 +1,9 @@
-"""Save V to the profile in a real browser, on llama.cpp: after Try strengths and Use 2.0,
-Compare's 2.0 column offers Save. It asks first, with the file's path, the line before and
-after and what the save changes; Cancel, Escape and a Use in another column close it and
-write nothing; Save writes that one line and says where and what at Compare's top; a refusal
-shows there too, and nothing is written.
+"""Save V to the profile in a real browser, on llama.cpp. After Try strengths and Use 2.0, Compare's
+2.0 column offers Save.
+- It asks first, with the file's path, the line before and after, and what the save changes.
+- Cancel, Escape and a Use in another column close it and write nothing.
+- Save writes that one line and says where and what at Compare's top.
+- A refusal shows there too, and nothing is written.
 
 The real llama.cpp backend on the fake llama-server, as tests/test_browser_strengths.py runs
 it, on local/profiles/mine.toml: a copy of the profile `steered`, at ×4.0. The words drawn

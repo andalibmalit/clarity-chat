@@ -1,6 +1,6 @@
 """`clarity replay` finds a call's model by its file: the call's name has its file, another
 name has it, the call's name has another file, or neither (the pins are listed). In a
-conversation, replay is as before, plus `model_used`.
+conversation, replay runs on the conversation's model and records `model_used`.
 
 A scratch root with made-up model entries; made-up text only.
 """

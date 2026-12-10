@@ -206,8 +206,7 @@ def test_the_chooser_with_an_empty_library(root, make):
 
 
 def test_the_chooser_in_a_text_mode_chat(root, make):
-    """The button said "Searching: no
-    documents" in a chat that can't search, so it says it's off instead."""
+    """In a chat that can't search, the button says it's off, not "Searching: no documents"."""
     client, _ = make(profile="text")
     assert "Searching needs a chat-mode profile; text is in text mode." in text_of(chooser(client))
     picker = get(client, "picker")

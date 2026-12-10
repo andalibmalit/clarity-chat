@@ -942,7 +942,7 @@ def test_a_converted_file_is_named_and_recorded_by_what_it_holds(
     root, tmp_path, monkeypatch, keys, name, recorded
 ):
     """Asked for bf16, the converter keeps released MXFP4 experts MXFP4, so such a file is
-    named and recorded by its entry's quantization; any other is bf16, as before."""
+    named and recorded by its entry's quantization; any other is bf16."""
     (started,) = fetched_with(root, tmp_path, monkeypatch, PICKLE, **keys)
     gguf = models.read_lock(root)["models"]["embedder"]["gguf"]
     held = {key: gguf[key] for key in ("outtype", "quantization") if key in gguf}
@@ -951,11 +951,10 @@ def test_a_converted_file_is_named_and_recorded_by_what_it_holds(
 
 
 def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeypatch):
-    """In the converter's environment a package can be installed
-    twice, in uv's overlay (llama.cpp's pins, first on sys.path, the one Python imports)
-    and in the base environment under it. The record kept the last one distributions()
-    gave, so models.lock said transformers 5.22.2 where the converter ran 4.57.6. It keeps
-    the first on sys.path, as importlib.metadata.version() does."""
+    """In the converter's environment a package can be installed twice, in uv's overlay
+    (llama.cpp's pins, first on sys.path, the one Python imports) and in the base environment
+    under it. The record keeps the first on sys.path, as importlib.metadata.version() does, so
+    it names the version the converter imports."""
     import sys
 
     from clarity_chat import convert_shim
@@ -1054,11 +1053,10 @@ def env_python(env: Path) -> Path:
 
 
 def test_the_converter_s_environment_is_made_from_the_hashed_requirements(tmp_path, monkeypatch):
-    """`uv run --with-requirements` doesn't check a file's hashes (uv 0.11.19 installed and
-    ran one with a zeroed hash), so Clarity makes the environment itself:
-    `uv venv`, then `uv pip install` with hashes required, then that environment's Python
-    with -I. A fresh venv holds only what the file installs (earlier, from Clarity's folder,
-    the converter's sys.path held Clarity's .venv and src); --no-project and --no-config keep
+    """`uv run --with-requirements` doesn't check a file's hashes (uv 0.11.19 installed and ran
+    one with a zeroed hash), so Clarity makes the environment itself: `uv venv`, then `uv pip
+    install` with hashes required, then that environment's Python with -I. A fresh venv holds
+    only what the file installs, not Clarity's .venv or src; --no-project and --no-config keep
     Clarity's pyproject.toml and your uv settings out. The lock records the three commands."""
     monkeypatch.delenv("UV", raising=False)  # run from a shell, not by uv: plain `uv`
     started = converting(tmp_path, monkeypatch)
@@ -1342,10 +1340,8 @@ def test_a_failed_environment_leaves_no_marker_so_the_next_fetch_makes_it_again(
 
 
 def test_the_requirements_come_from_clarity_s_code_not_the_root(tmp_path):
-    """The file goes with the code that uses it, beside convert_shim.py: a root holds only
-    what fetch writes (models/, local/models.lock), so a scratch root converts as is. At
-    20ef13a it was read from the root, and -m live's convert test, whose root is a scratch
-    folder, failed with FileNotFoundError."""
+    """The file goes with the code that uses it, beside convert_shim.py: a root holds only what
+    fetch writes (models/, local/models.lock), so a scratch root converts as is."""
     install = models.converter_commands(tmp_path)[1]
     assert install[install.index("-r") + 1] == str(REQUIREMENTS), install
     assert REQUIREMENTS.is_file(), REQUIREMENTS
@@ -1410,12 +1406,12 @@ def test_every_converter_requirement_is_pinned_with_its_hashes():
 
 def test_the_converter_requirements_are_the_versions_bge_m3_s_conversion_recorded():
     """The file pins what the converter ran with (the shipped models.lock's bge-m3 entry,
-    converter.packages), so a conversion gets the same packages as before and no GGUF
-    changes. Linux adds PyPI torch's NVIDIA libraries and triton, Windows colorama; macOS
-    gets exactly the record. SmolLM2's record isn't compared: it was fetched (2026-11-08)
-    before the converter ran isolated (4aba42c), so it lists Clarity's own packages (pytest,
-    ruff, transformers 5.22.2), not what the converter imported. CI's live-cpu job checks
-    its GGUF: a fetch in a scratch folder gives the sha256 the lock records."""
+    converter.packages), so a conversion gets the same packages as before and no GGUF changes.
+    Linux adds PyPI torch's NVIDIA libraries and triton, Windows colorama; macOS gets exactly
+    the record. SmolLM2's record isn't compared: it was fetched before the converter ran
+    isolated, so it lists Clarity's own packages (pytest, ruff, transformers 5.22.2), not what
+    the converter imported. CI's live-cpu job checks its GGUF: a fetch in a scratch folder
+    gives the sha256 the lock records."""
     import re
 
     def canonical(name: str) -> str:
@@ -1438,9 +1434,9 @@ def test_the_converter_requirements_are_the_versions_bge_m3_s_conversion_recorde
 
 def test_the_converter_s_sentencepiece_is_pinned():
     """llama.cpp's converter requirements at the pin allow sentencepiece <0.3.0 but cap
-    protobuf <5.0.0; sentencepiece 0.2.3's model_pb2 needs protobuf's runtime_version
-    (5.26 on), so bge-m3's vocabulary failed to load (the first fetch, 2026-11-18). The
-    file pins 0.2.2, which imports with protobuf 4.25.9 on Python 3.13."""
+    protobuf <5.0.0; sentencepiece 0.2.3's model_pb2 needs protobuf's runtime_version (5.26
+    on), so bge-m3's vocabulary failed to load. The file pins 0.2.2, which imports with
+    protobuf 4.25.9 on Python 3.13."""
     specs = {line.split(" ")[0] for line in requirement_lines()}
     assert {"sentencepiece==0.2.2", "protobuf==4.25.9"} <= specs, specs
 
@@ -1484,10 +1480,10 @@ def in_converter(python: list[str], script: str, *args: str):
 def test_the_converter_sees_nothing_of_claritys_environment_and_imports_its_pinned_packages(
     converter_python,
 ):
-    """The probe behind the isolation fix: no .venv or src on sys.path, none of Clarity's dev
-    tools installed, the transformers llama.cpp pins imported, and sentencepiece's protobuf
-    module, which failed to load with sentencepiece 0.2.3 and protobuf 4 (bge-m3's
-    vocabulary). Live: it needs the llama.cpp checkout and the converter's environment."""
+    """The converter's isolation: no .venv or src on sys.path, none of Clarity's dev tools
+    installed, the transformers llama.cpp pins imported, and sentencepiece's protobuf module,
+    which failed to load with sentencepiece 0.2.3 and protobuf 4 (bge-m3's vocabulary). Live:
+    it needs the llama.cpp checkout and the converter's environment."""
     repo = Path(__file__).resolve().parents[1]
     server = load_server_config(repo)
     probe = (

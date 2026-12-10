@@ -310,9 +310,9 @@ def test_a_resumed_chat_keeps_its_set_size(fake, fetched_root, tiny_tokenizer):
 
 
 def test_only_a_log_with_no_size_warns_on_resume(fake, fetched_root, tiny_tokenizer):
-    """A chat that set its size resumed with "The log doesn't say its context
-    size: using 4096 (chat)", though its `settings` record and calls hold 4,096. The size
-    set in the chat is in the log; only a size that came from today's files is a guess."""
+    """A size set in the chat is in the log, so a chat that set 4,096 resumes with no warning about
+    its context size. Only a size that came from today's files is a guess: "The log doesn't say its
+    context size: using 8192 (server.toml).\""""
     session, _ = fake
     assert raised(lambda: session.set_setting("ctx_size", "4096")) is None
     session.say("Hi")
@@ -328,7 +328,7 @@ def test_only_a_log_with_no_size_warns_on_resume(fake, fetched_root, tiny_tokeni
 
 
 def test_set_call_reset_resume_comes_back_at_the_base(fake, fetched_root, tiny_tokenizer):
-    """The case today's rule gets wrong: the last call ran at 16,384, but the chat went
+    """The case the previous rule got wrong: the last call ran at 16,384, but the chat went
     back to 8,192 after it."""
     session, _ = fake
     assert raised(lambda: session.set_setting("ctx_size", "16384")) is None
@@ -373,10 +373,10 @@ def test_a_log_older_than_the_conversation_s_size_resumes_at_its_last_call_s(
 
 @pytest.mark.parametrize("log", LOGS, ids=lambda p: p.stem)
 def test_the_new_resume_rule_and_today_s_agree_on_every_golden_log(log):
-    """Resume's size rule (the chat's set size; else the conversation record's; else the last
-    call's) and the rule before it (the last call's; else the conversation record's) give the
-    same size on every released version's log. Replays write `replay` records, not calls, so
-    on a log from before the size could be set the two can't differ."""
+    """Resume's size rule and the rule before it give the same size on every released version's log.
+    Resume's rule: the chat's set size, else the conversation record's, else the last call's. The
+    rule before it: the last call's, else the conversation record's. Replays write `replay` records,
+    not calls, so on a log from before the size could be set the two can't differ."""
     records = list(read_records(log))
     state = rebuild(records, str(log))
     last = state.last_call

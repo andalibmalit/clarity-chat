@@ -33,7 +33,7 @@ def test_adding_a_taken_name_replaces_it(root):  # noqa: F811
 
     try:
         result = library_add(root, b"## Owl\nA made-up owl.\n", "glossary.md")
-    except DocumentRefused as e:  # today's name-taken refusal
+    except DocumentRefused as e:  # a name-taken refusal
         result = {"refused": str(e)}
     assert result.get("replaced") is True, result
     (doc,) = library_documents(root)

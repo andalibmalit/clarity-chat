@@ -1,9 +1,12 @@
-"""The Settings panel's Context size row in a real browser: a preset starts the
-model again (the start state, then the memory sentence), a refusal under the row with the
-old preset still chosen (and under the row redrawn while it was on its way), a size that
-isn't a preset, Details' own size and Replay at another size, the context-full way out, and
-a restart whose old size fails too. The rows' drawing is tested offline in
-tests/test_web_settings_context.py. Made-up text only.
+"""The Settings panel's Context size row in a real browser:
+- a preset starts the model again: the start state, then the memory sentence;
+- a refusal goes under the row with the old preset still chosen, and under the row redrawn while it
+  was on its way;
+- a size that isn't a preset;
+- Details' own size, and Replay at another size;
+- the context-full way out;
+- a restart whose old size fails too.
+The rows' drawing is tested offline in tests/test_web_settings_context.py. Made-up text only.
 
 Run with `uv run pytest -m browser`.
 """
@@ -103,10 +106,10 @@ def test_a_refused_size_leaves_the_old_preset_chosen(clarity, page):  # noqa: F8
 
 def test_a_refusal_answered_after_the_redraw_goes_under_the_new_row(clarity, page):  # noqa: F811
     """The restart redraws the panel while /set's answer is on its way, so setting() must put the
-    refusal under the row drawn in its place, not the detached one that was clicked. The answer is
-    held until that redraw has landed. The clicked row is checked, not the new one: a later
-    redraw would also show the refusal under a new row, which is how a setting() that writes under
-    the clicked row passed the test above."""
+    refusal under the row drawn in its place, not the detached row that was clicked. The answer is
+    held until that redraw has landed. The test checks the clicked row as well as the new one: a
+    later redraw would show the refusal under a new row even from a setting() that writes under the
+    clicked row."""
     _, redirect, backend = clarity
     chat_on(page, redirect)
     open_settings(page)

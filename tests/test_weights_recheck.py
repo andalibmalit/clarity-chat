@@ -1,11 +1,11 @@
 """A model file whose modified time changed is checked again.
 
 When the file's size matches models.lock and its time doesn't, a new chat, a resume and the
-embedder's start hash it; if the bytes match, the new time is recorded in local/models.lock
-and one line says so. Replay and a batch run refuse as before.
-Other bytes, or another size, are refused with the fetch hint. The listing
-and setup's "fetched" never hash or write. The weights are a small made-up file,
-hashed for real; no live test touches a shared Hugging Face cache file.
+embedder's start hash it; if the bytes match, the new time is recorded in local/models.lock and
+one line says so. Replay and a batch run refuse a file whose modified time changed, without
+hashing it. Other bytes, or another size, are refused with the fetch hint. The listing and
+setup's "fetched" never hash or write. The weights are a small made-up file, hashed for real;
+no live test touches a shared Hugging Face cache file.
 """
 
 from __future__ import annotations

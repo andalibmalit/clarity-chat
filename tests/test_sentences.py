@@ -1,5 +1,8 @@
-"""Sentences a web user can meet name no terminal command, and the
-fact-check's fixes. Usage errors from typed commands keep their command names."""
+"""Sentences a web user can meet name no terminal command. Usage errors from typed commands keep
+their command names. A few sentences are also checked for saying exactly what holds:
+- the not-applied warning names only settings that could change the reply;
+- the two reasons for no probabilities are worded apart;
+- a prompt that starts with BOS isn't labelled as having none."""
 
 from __future__ import annotations
 

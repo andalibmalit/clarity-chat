@@ -240,8 +240,9 @@ def focused(page) -> str:
 
 
 def picker_read(page) -> None:
-    """Wait until the picker is open with its profiles read. A read back within 300 ms opens it
-    filled; a slower one opens it busy, with focus on the dialog, and fills it when it returns."""
+    """Wait until the picker is open with its profiles read. If the read returns within 300 ms, the
+    picker opens filled. A slower read opens it busy, with focus on the dialog, and the picker fills
+    when the read returns."""
     page.wait_for_selector("#picker-menu:not([hidden]):not([aria-busy]):not(:has([aria-busy]))")
 
 
@@ -379,8 +380,8 @@ def test_an_unexpected_error_shows_it_whole(clarity, page):
     page.wait_for_selector("body[data-page=stopped]")
     assert page.text_content("#stopped-crash") == "Clarity stopped after an unexpected error."
     assert page.text_content("#stopped-error") == "RuntimeError: made-up: out of memory"
-    # A reload keeps the error (load() took the stopped
-    # /state for another start's and showed the plain page, which points at the terminal).
+    # A reload keeps the error: load() shows a stopped /state's error whole, not the plain page,
+    # which points at the terminal.
     page.reload()
     page.wait_for_selector("body[data-page=stopped]")
     assert page.is_visible("#stopped-error") and page.is_hidden("#stopped-plain")
@@ -833,10 +834,10 @@ def until(page, check, timeout: float = 10.0, what: str = "") -> None:
 
 
 def cancels(monkeypatch) -> list[dict]:
-    """What each /cancel answered, in order. Stop sends its cancel without waiting for it,
-    so a test that holds a reply waits for this before letting the reply go: else, on a slow
-    runner, the cancel can reach the server after the held reply has ended, which is a later
-    Stop than the test means."""
+    """What each /cancel answered, in order. Stop sends its cancel without waiting for the answer. A
+    test that holds a reply waits for this before it lets the reply go. Otherwise, on a slow runner,
+    the cancel can reach the server after the held reply has ended, which is a later Stop than the
+    test means."""
     said: list[dict] = []
     real = commands.COMMANDS["cancel"]
 
@@ -1350,7 +1351,7 @@ def test_tokens_that_cant_be_placed_are_listed_and_can_be_picked(clarity, page):
 
 
 def test_shading_leaves_a_message_being_edited_hidden(clarity, page):
-    """`shade()` unhid every hidden message, Edit's too."""
+    """`shade()` leaves a hidden message hidden, Edit's too."""
     _, redirect, backend = clarity
     tokenizer = backend.tokenizer
     chat_on(page, redirect, "long")
@@ -1674,8 +1675,8 @@ def test_a_restart_whose_model_file_is_gone_says_how_to_fetch_it(clarity, page):
 
 @pytest.mark.parametrize("kind", ["not fetched", "failed"])
 def test_a_notice_with_a_long_unbroken_path_fits_its_column(clarity, page, kind):
-    """A path in the Hugging Face cache holds a 40-character hash with nowhere to break, which
-    ran past a narrow column and scrolled the thread sideways. Each notice wraps it."""
+    """A path in the Hugging Face cache holds a 40-character hash with nowhere to break, which would
+    run past a narrow column and scroll the thread sideways. Each notice wraps it."""
     from clarity_chat.backends import BackendError
     from clarity_chat.profiles import NotFetched
 
@@ -1962,9 +1963,9 @@ def test_a_title_has_a_length_limit_and_a_long_one_is_cut_with_an_ellipsis(clari
 
 
 def test_a_dropped_connection_keeps_trying_and_reloads_when_clarity_answers(clarity, page):
-    """Departures list: a lost connection said "Clarity has stopped" after 3.5 s and never
-    tried again. It says Clarity isn't answering, keeps trying quietly, and loads the page
-    again once Clarity answers."""
+    """A lost connection says Clarity isn't answering, keeps trying quietly, and loads the page
+    again once Clarity answers. "Clarity has stopped" is only for Quit, or a server that says it
+    stopped."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -1974,7 +1975,7 @@ def test_a_dropped_connection_keeps_trying_and_reloads_when_clarity_answers(clar
     page.evaluate("clarity.dropStream()")  # as if the connection had dropped
     page.wait_for_selector("body[data-page=lost]")
     assert page.text_content("[data-for=lost] h1") == "Clarity isn't answering. Trying again…"
-    # Shows nothing happens: longer than the old 3 tries, the page is still trying.
+    # Shows nothing happens: 6 s of unanswered polls later, the page is still trying.
     page.wait_for_timeout(6000)
     assert page.get_attribute("body", "data-page") == "lost"
     page.unroute("**/events*")
@@ -1988,8 +1989,9 @@ def test_a_dropped_connection_keeps_trying_and_reloads_when_clarity_answers(clar
 
 
 def test_enter_during_a_reply_sends_nothing_and_keeps_the_text(clarity, page):
-    """`send()` checked only Send's disabled state, which showWriting doesn't set,
-    so Enter mid-reply sent a second message and reset the reply being written."""
+    """While a reply is written, showWriting hides Send without disabling it, so `send()` checks
+    whether Send is hidden. Enter mid-reply sends nothing, so the reply being written isn't reset,
+    and the text stays in the box."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     backend.replies = [" One two three four five six seven eight nine ten."]
@@ -2028,7 +2030,8 @@ def test_a_message_over_the_size_limit_is_refused_with_its_sentence(clarity, pag
 
 
 def test_a_closed_panel_stays_closed_when_a_redraw_lands_late(clarity, page):
-    """A redraw's Details view still loading when the panel closed reopened it."""
+    """Closing Details counts as newer than a view still on its way, so a redraw's view that lands
+    after Details closed doesn't reopen it."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -2053,11 +2056,9 @@ def test_a_closed_panel_stays_closed_when_a_redraw_lands_late(clarity, page):
 
 
 def test_a_replay_or_export_whose_request_drops_says_so(clarity, page):
-    """A rejected command() left Replay at "Replaying…" with Stop, and the
-    export sheet never opened. Only the replay's or the export's own request drops, so the
-    redraw after it succeeds and can't supply the sentence: the notice is the command's own
-    (the page mutations at 31ff5a2: without replay()'s notice, refresh()'s failure filled
-    it, and the test passed)."""
+    """A dropped replay or export request says "Clarity didn't answer" in a notice, and Replay is
+    drawn again without Stop. Only the command's own request drops, so the redraw after it succeeds
+    and can't supply the sentence: the notice can only be the command's own."""
 
     def drop(command: str):
         def handle(route):
@@ -2151,8 +2152,8 @@ def test_a_lost_page_doesnt_reload_from_another_start(clarity, page):
 
 
 def test_the_picker_reads_the_profiles_again_when_it_opens(clarity, page):
-    """The picker listed the profiles as of the page's last redraw, so a profile
-    saved since (in local/profiles/, say) wasn't there until something else redrew it."""
+    """The picker reads the profiles when it opens, not as of the page's last redraw, so a profile
+    saved since (in local/profiles/, say) is listed."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     root = redirect.parent.parent
@@ -2172,11 +2173,9 @@ def test_the_picker_reads_the_profiles_again_when_it_opens(clarity, page):
 
 
 def test_enter_during_a_start_says_it_waits_and_enter_after_it_sends(clarity, page):
-    """Enter pressed while the model was still starting did
-    nothing and said nothing (Send's reason is for screen readers only), so it read as
-    "Enter doesn't send". The steps: pick a profile, click the box, type, press Enter.
-    Send waits during a start, and says so on screen;
-    the text stays, and Enter once the model is ready sends it."""
+    """During a start, Enter says on screen, beside Send, that Send waits: a reason said only to a
+    screen reader reads as "Enter doesn't send". The text stays, and Enter once the model is ready
+    sends it. The steps are a person's: pick a profile, click the box, type, press Enter."""
     _, redirect, backend = clarity
     open_clarity(page, redirect)
     hold_start(backend, 3)
@@ -2204,9 +2203,8 @@ def test_enter_during_a_start_says_it_waits_and_enter_after_it_sends(clarity, pa
 
 
 def test_details_on_the_newest_reply_is_that_reply_s(clarity, page):
-    """After a second message, Details in the toolbar
-    "Actions for this reply" opened the first reply's Details ("An earlier reply"), and
-    Replay there replayed that call. The test runs the steps three times over."""
+    """Details in the toolbar "Actions for this reply" opens the newest reply's own Details, not "An
+    earlier reply". The test runs the steps three times over."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     backend.piece_delay = 0.05
@@ -2233,8 +2231,8 @@ def test_details_on_the_newest_reply_is_that_reply_s(clarity, page):
 
 
 def test_details_closes_when_the_chat_changes(clarity, page):
-    """Details shows a call of the chat on screen. A new chat with it open kept the panel on
-    the earlier chat's call, under "! call-… isn't a call in this conversation.\""""
+    """Details shows a call of the chat on screen. A new chat closes it, with no notice, rather than
+    keep the earlier chat's call under "! call-… isn't a call in this conversation.\""""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -2298,9 +2296,9 @@ def test_a_refused_redraw_on_the_chat_on_screen_is_said(clarity, page):
 
 
 def test_a_profile_picked_by_keyboard_puts_focus_in_the_message_box(clarity, page):
-    """After Enter on a profile, focus stayed on the picker button, which
-    waits while the model starts, so the next keys went elsewhere. The box takes text
-    during a start, so focus goes there as soon as it can."""
+    """After Enter on a profile, focus goes to the message box as soon as it can. The picker button
+    waits while the model starts, so keys pressed there would go nowhere useful; the box takes text
+    during a start."""
     _, redirect, backend = clarity
     open_clarity(page, redirect)
     hold_start(backend, 3)
@@ -2326,9 +2324,8 @@ def waits_shown(page) -> bool:
 
 
 def test_enter_during_a_replay_says_it_waits_and_sends_nothing(clarity, page):
-    """Send during a Replay returned silently (the page is sending the replay).
-    It says "Waits until the command is done." beside Send, sends nothing and keeps the
-    text; the redraw after the replay hides the line."""
+    """Send during a Replay says "Waits until the command is done." beside Send, sends nothing and
+    keeps the text. The redraw after the replay hides the line."""
     _, redirect, backend = clarity
     chat_on(page, redirect, "long")
     say(page, "Hi")
@@ -2385,8 +2382,9 @@ def test_a_message_whose_request_drops_says_so_and_gives_the_text_back(clarity, 
 
 
 def test_a_details_view_asked_for_after_a_redraw_s_still_wins(clarity, page):
-    """Details for B asked while a redraw of the open panel (A) was on its way: the
-    redraw, asked later, outranked B, and B was dropped, though B is what you clicked."""
+    """Details for B is clicked and held, then a redraw of the open panel (A) is asked for. A redraw
+    never outranks a panel you asked for that's still on its way, so the panel shows B, as clicked.
+    """
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -2413,8 +2411,8 @@ def test_a_details_view_asked_for_after_a_redraw_s_still_wins(clarity, page):
 
 
 def test_a_panel_closed_while_its_view_was_on_the_way_stays_closed(clarity, page):
-    """Close didn't count as newer than a Details view still on its way, so the
-    view reopened the panel you'd closed."""
+    """Closing Settings counts as newer than a clicked Details view still on its way in, so the view
+    doesn't reopen Settings."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")
@@ -2433,8 +2431,8 @@ def test_a_panel_closed_while_its_view_was_on_the_way_stays_closed(clarity, page
 
 
 def test_a_refusal_command_already_handled_isnt_called_a_dropped_connection(clarity, context):
-    """A message sent from a tab that's no longer live got 409; the page showed
-    "Use it here" and also "Clarity didn't answer (not the live tab)."."""
+    """A message sent from a tab that's no longer live gets a 409. The page shows "Use it here"
+    only, not also "Clarity didn't answer (not the live tab).\""""
     _, redirect, _ = clarity
     found = re.search(r'url=([^"]+)"', redirect.read_text(encoding="utf-8"))
     assert found
@@ -2453,8 +2451,8 @@ def test_a_refusal_command_already_handled_isnt_called_a_dropped_connection(clar
 
 
 def test_a_start_whose_request_drops_says_so_and_focuses_the_picker(clarity, page):
-    """`start()` had no handling for a dropped request (an unhandled rejection, and
-    focusBox left set); a refusal leaves focus on the picker, to choose again."""
+    """A dropped start request is said in a notice, and focus goes back to the picker button, to
+    choose again, not to the message box."""
     _, redirect, _ = clarity
     open_clarity(page, redirect)
     page.route("**/command", lambda route: route.abort())
@@ -2466,7 +2464,7 @@ def test_a_start_whose_request_drops_says_so_and_focuses_the_picker(clarity, pag
 
 
 def test_a_rename_whose_request_drops_says_so(clarity, page):
-    """`rename()` had no handling for a dropped request."""
+    """A dropped rename request says "Clarity didn't answer (…)" in a notice."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     say(page, "Hi")

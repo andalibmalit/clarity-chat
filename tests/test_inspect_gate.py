@@ -119,8 +119,8 @@ def test_the_docs_scoring_command_keeps_mark_and_adds_the_new_score(logs, tmp_pa
 
 
 def test_without_model_none_scoring_fails_naming_the_model(logs, tmp_path):
-    """Inspect tries to resolve the log's model, and clarity/PROFILE names no provider: it
-    fails loudly, and writes nothing (pre-check 3)."""
+    """Inspect tries to resolve the log's model, and clarity/PROFILE names no provider: it fails
+    loudly, and writes nothing."""
     result, out = scored(logs["chat-mode"], tmp_path, "--action", "append")
     assert result.returncode != 0
     assert "Model API clarity of model 'clarity/smol-chat' not recognized." in result.stderr

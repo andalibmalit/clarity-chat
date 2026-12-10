@@ -88,8 +88,8 @@ def aes_pdf(pages: list[str], version: int = 5) -> bytes:
 
 
 def shared_stream_pdf(n_pages: int, chars: int) -> bytes:
-    """A small file with a lot of text: `n_pages` pages that all show one compressed content
-    stream of `chars` made-up letters (the security review's amplifying PDF)."""
+    """A small file with a lot of text: `n_pages` pages that all show one compressed content stream
+    of `chars` made-up letters (an amplifying PDF)."""
     import zlib
 
     data = zlib.compress(b"BT /F1 12 Tf 72 720 Td (" + b"A" * chars + b") Tj ET", 9)

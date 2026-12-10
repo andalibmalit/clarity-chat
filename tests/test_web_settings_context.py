@@ -59,8 +59,8 @@ def presets(fragment: str) -> list[tuple[str, str, str]]:
 
 
 def test_the_context_row_has_the_four_presets_and_the_size_in_use_pressed(chat):
-    """The row after Common (text mode has no Documents group), its origin and
-    help, which no longer says the model starts again."""
+    """The row after Common (text mode has no Documents group), its origin and help, which
+    doesn't say the model starts again."""
     client, _ = chat
     fragment = panel(client)
     assert presets(fragment) == [

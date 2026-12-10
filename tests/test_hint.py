@@ -1,6 +1,5 @@
-"""The fetch hint names Clarity's folder. run_command sets the folder once it knows the
-project root and clears it when the command ends; unset, the hint keeps its words from
-before."""
+"""The fetch hint names Clarity's folder. run_command sets the folder once it knows the project root
+and clears it when the command ends. Unset, the hint says "in Clarity's folder" and names none."""
 
 from __future__ import annotations
 

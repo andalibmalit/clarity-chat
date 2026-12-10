@@ -93,8 +93,8 @@ def test_the_replies_pop_out_opens_in_view_and_the_page_never_scrolls(clarity, p
     page.evaluate("clarity.command('regen', '1')")
     settled(page)
     page.wait_for_selector(".reply.last [data-action=replies]:has-text('Replies 2')")
-    # The thread scrolled up, as when you read back: a wheel over the message box moved the
-    # whole page, hiding the top bar (the walk's shot 19).
+    # The thread scrolled up, as when you read back: a wheel over the message box moved the whole
+    # page, hiding the top bar.
     page.evaluate("document.getElementById('threadarea').scrollTop = 0")
     composer = page.locator("#message").bounding_box()
     assert composer

@@ -592,11 +592,13 @@ def test_add_a_seed_stops_from_its_line_and_tries_no_strength(steered_chat, page
 
 
 def stop_lands(monkeypatch, at: str) -> tuple[threading.Event, threading.Event, threading.Event]:
-    """hold_after_first_token's hold, released by the Stop's cancel itself, so where the
-    cancel lands is fixed (`at`): before the reply reads its next chunk ("mid-reply"); after
-    its last chunk, before it is written ("at-its-last-token"); or once the reply has ended
-    whole ("after-it-ended"), when the cancel stops nothing. Returns the hold's gate, the
-    event set at its first chunk, and one set once the cancel has run."""
+    """hold_after_first_token's hold, released by the Stop's cancel itself, so where the cancel
+    lands is fixed by `at`:
+    - "mid-reply": before the reply reads its next chunk.
+    - "at-its-last-token": after its last chunk, before the reply is written.
+    - "after-it-ended": once the reply has ended whole, when the cancel stops nothing.
+    Returns the hold's gate, the event set at its first chunk, and one set once the cancel has run.
+    """
     ended, landed = threading.Event(), threading.Event()
 
     def at_end():

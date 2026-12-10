@@ -53,7 +53,7 @@ def sent(client, data=NOTES, name="notes.md", args="", message="What's in it?") 
     return [t for t in turns if t["role"] == "user"][-1]
 
 
-# --- your sent message's line (rows 50-52: the cost when attached)
+# --- your sent message's line (the cost when attached)
 
 
 def test_the_sent_message_shows_each_attachment_whole_or_its_excerpt(make):
@@ -93,7 +93,7 @@ def test_edit_shows_what_it_keeps_and_the_edited_call_holds_the_block(make):
     assert "Line one.\nLine two.\nLine three.\n" in call["prompt_text"]
 
 
-# --- Details: the highlight of what Clarity added (row 56) and the Attachments row
+# --- Details: the highlight of what Clarity added and the Attachments row
 
 
 def details(client) -> str:

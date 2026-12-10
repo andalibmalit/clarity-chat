@@ -545,7 +545,7 @@ def test_a_resume_of_a_logged_strength_float32_cant_hold_is_refused(chat, scale)
 
 # --- a refused new strength starts nothing, and says so -----------------
 # The vector's checks run inside the start, before the old server stops. A /set they
-# refuse used to send "starting" then "ready" though no server started.
+# refuse sends no "starting" or "ready", since no server starts.
 
 
 def changed(root) -> str:

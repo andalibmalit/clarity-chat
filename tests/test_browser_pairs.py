@@ -1,9 +1,12 @@
-"""Steer a model's pairs editor, in a real browser: the view opens from the Clarity menu in the
-thread's place, with a chat open or none; Save writes the file and the Open list holds it after
-a reload; Discard; a name that's taken; Back and Escape return with the focus where it was and
-the unsaved text kept; and nothing overflows at 390 wide. Also the file's check under the box;
-What the model reads for a chosen profile, its rows opening to the two prompts side by side,
-stacked at 390; the line over them while the box is edited; and the prompts after Save.
+"""Steer a model's pairs editor, in a real browser. Cases include:
+- The view opens from the Clarity menu in the thread's place, with a chat open or none.
+- Save writes the file, and the Open list holds it after a reload.
+- Discard, and a name that's taken.
+- Back and Escape return with the focus where it was and the unsaved text kept.
+- Nothing overflows at 390 wide.
+- The file's check under the box.
+- What the model reads for a chosen profile: its rows open to the two prompts side by side, stacked
+  at 390; the line over them while the box is edited; and the prompts after Save.
 """
 
 from __future__ import annotations
@@ -536,12 +539,14 @@ def test_make_waits_with_unsaved_text_and_while_a_reply_is_written(make_clarity,
 
 
 class StubClick:
-    """`steer.click` without torch, which the browser job doesn't install: the real chain's
-    shape on the fake backend (tests/test_steer_command.py runs the real one). It drafts as the real
-    one does, a new chat on the drafter with the description sent; says each step as it
-    begins; saves PAIRS at save; holds at `hold` (a step, or "load" or "maker" while a model
-    loads) until `go` or a Stop; ends with `fail`'s sentence at its step; and opens the target
-    as the steered chat."""
+    """`steer.click` without torch, which the browser job doesn't install: the real chain's shape on
+    the fake backend. tests/test_steer_command.py runs the real one. The stub:
+    - drafts as the real one does: a new chat on the drafter, with the description sent;
+    - says each step as it begins;
+    - saves PAIRS at save;
+    - holds at `hold` (a step, or "load" or "maker" while a model loads) until `go` or a Stop;
+    - ends with `fail`'s sentence at its step;
+    - opens the target as the steered chat."""
 
     def __init__(self, root, hold: str | None = None, fail: tuple[str, str] | None = None):
         self.root, self.hold, self.fail = root, hold, fail

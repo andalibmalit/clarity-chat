@@ -1,7 +1,8 @@
-"""Settings' Labels section, in a browser: a set's button gives the
-popover its labels, "Back to no set" takes them away, pressing the set in force again takes
-an edit to the file, and at a phone's width the row's buttons wrap inside the panel. The
-markup is tested offline in test_web_labels_row.py. Every set and label here is made up.
+"""Settings' Labels section, in a browser:
+- a set's button gives the popover its labels, and "Back to no set" takes them away;
+- pressing the set in force again takes an edit to the file;
+- at a phone's width the row's buttons wrap inside the panel.
+The markup is tested offline in test_web_labels_row.py. Every set and label here is made up.
 
 Run with `uv run pytest -m browser`.
 """

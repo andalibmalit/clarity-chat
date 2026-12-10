@@ -297,7 +297,7 @@ def test_a_text_mode_chat_refuses_attach(chat, notes):
 
 
 def test_attach_reads_a_tilde_as_the_home_folder(chat, tmp_path, monkeypatch):
-    """`/attach ~/notes.md` said "Can't open notes.md"."""
+    """`/attach ~/notes.md` attaches notes.md from the home folder."""
     session, _ = chat
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows' home for ~

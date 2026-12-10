@@ -569,8 +569,8 @@ def outcome(call) -> object:
 
 def test_a_parent_of_the_root_that_is_a_link_is_refused_and_nothing_goes_through_it(tmp_path, repo):
     """The driver checks that the root is below notes/qa with links followed, then prepares
-    it. A parent swapped for a link in between mustn't send mkdir, the older layout's unlinks
-    or any write wherever it leads."""
+    it. A parent swapped for a link in between mustn't receive mkdir, an unlink of a profiles,
+    models or prompts link, or any write, wherever it leads."""
     outside = tmp_path / "outside"
     (outside / "scratch").mkdir(parents=True)
     (outside / "scratch" / "profiles").symlink_to(repo / "profiles", target_is_directory=True)
@@ -578,7 +578,8 @@ def test_a_parent_of_the_root_that_is_a_link_is_refused_and_nothing_goes_through
     got = outcome(lambda: qa.prepare_root(repo / "qa" / "scratch", repo, init=True))
     assert isinstance(got, qa.Refused), repr(got)
     assert [p.name for p in (outside / "scratch").iterdir()] == ["profiles"]
-    assert (outside / "scratch" / "profiles").is_symlink()  # the older layout's link stays
+    # a profiles link, which prepare_root removes from a root it prepares, stays
+    assert (outside / "scratch" / "profiles").is_symlink()
 
 
 def test_a_root_outside_the_checkout_is_refused(tmp_path, repo):
@@ -729,8 +730,8 @@ def test_steps_that_could_name_a_file_outside_the_root_are_refused(tmp_path, lin
         qa.parse_steps(steps, json_mode)
 
 
-# v0.4.9's /pairs and /vector name files in local/pairs/ by name: their
-# arguments' first line must be names, as /profile's is.
+# /pairs and /vector name files in local/pairs/ by name: their arguments' first line must be
+# names, as /profile's is.
 @pytest.mark.parametrize(
     ("line", "json_mode"),
     [
@@ -763,7 +764,7 @@ def test_pairs_and_vector_names_pass_and_only_the_first_line_is_judged(tmp_path)
     assert qa.parse_steps(steps, json_mode=True) == lines
 
 
-# v0.4.9's /steer names a pairs file, a vector and a profile:
+# /steer names a pairs file, a vector and a profile:
 # the first line must be names; the description after it is text for the drafter.
 @pytest.mark.parametrize(
     ("line", "json_mode"),
@@ -881,9 +882,9 @@ def test_a_link_anywhere_in_the_root_is_refused_before_anything_is_written(
 
 @pytest.mark.parametrize("name", ["models.toml", "models.lock"])
 def test_your_own_model_entries_are_refused_before_clarity_starts(root, repo, name):
-    """Since v0.4.0, Clarity merges local/models.toml and local/models.lock, which the
-    driver doesn't rewrite: a lock entry there could point Clarity, outside the sandbox, at
-    any file. qa_browser.py prepares its root with the same prepare_root."""
+    """Clarity merges local/models.toml and local/models.lock, which the driver doesn't
+    rewrite: a lock entry there could point Clarity, outside the sandbox, at any file.
+    qa_browser.py prepares its root with the same prepare_root."""
     (root / "local").mkdir(exist_ok=True)
     (root / "local" / name).write_text("", encoding="utf-8")
     with pytest.raises(qa.Refused, match=f"local/{name} exists"):

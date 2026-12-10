@@ -457,7 +457,8 @@ DEEP = "x = " + "[" * 2000 + "]" * 2000 + "\n"  # tomllib raises RecursionError 
 
 @pytest.mark.parametrize("load", ["read_toml", "load_profile", "priming"])
 def test_a_toml_file_nested_too_deeply_is_refused(root, load):
-    """In the older readers: a sentence, not a traceback."""
+    """read_toml and load_profile, for a profile or its priming file, refuse it with a
+    sentence, not a traceback."""
     from clarity_chat.profiles import load_defaults, read_toml
 
     if load == "priming":  # a priming file is TOML too

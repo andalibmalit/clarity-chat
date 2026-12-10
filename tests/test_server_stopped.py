@@ -258,8 +258,8 @@ def test_new_on_the_same_profile_with_a_refused_start_keeps_the_chat(commands):
 
 
 def test_with_no_chat_open_a_stopped_server_reads_as_no_model(fetched_root, tiny_tokenizer):
-    """A refused first start leaves a server with no process: with no chat
-    open there's nothing to start again, so /state says none, as before."""
+    """A refused first start leaves a server with no process: with no chat open there's nothing
+    to start again, so /state says none."""
     backend = FakeBackend([], tokenizer=tiny_tokenizer)
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
     backend.stopped = True
@@ -292,8 +292,8 @@ def test_the_terminal_names_the_log_to_resume_a_copied_chat(fetched_root, tiny_t
 
 
 def test_a_model_file_gone_at_start_says_so_plainly(root):
-    """A GGUF missing at start raised FileNotFoundError, outside the handlers
-    that keep the chat and say what to do."""
+    """A GGUF missing at start is refused as NotFetched, inside the handlers that keep the chat and
+    say what to do, not as a FileNotFoundError."""
     from clarity_chat.backends import llama_cpp
     from clarity_chat.profiles import ConfigError, load_models
 
@@ -305,8 +305,8 @@ def test_a_model_file_gone_at_start_says_so_plainly(root):
     except Exception as e:  # which error is the point
         caught = e
     assert isinstance(caught, ConfigError), repr(caught)
-    # The lead's adjustment (a): it points to the fix, fetching the file again, through the
-    # one fetch hint; `verify` would only report it missing.
+    # It points to the fix, fetching the file again, through the one fetch hint; `verify` would
+    # only report it missing.
     from clarity_chat.profiles import fetch_hint
 
     assert str(caught) == (

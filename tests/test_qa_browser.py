@@ -120,7 +120,7 @@ def test_fill_can_empty_a_box(tmp_path):
         parsed = qa.parse_steps(
             steps(tmp_path, "fill #set-temperature :: ", "fill #set-top_p ::", "fill #m :: a :: b")
         )
-    except qa.Refused as e:  # what the driver does today
+    except qa.Refused as e:  # what the driver does
         parsed = [("refused", str(e))]
     page = FakePage()
     for verb, arg in parsed:
@@ -176,8 +176,8 @@ class MadeUpPageError(Exception):
 
 
 def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path, monkeypatch):
-    # `failed` names page_error() in its except clause, which imports Playwright; CI's
-    # offline job has none (tests run 46183266952), so pin that and stand the error in.
+    # `failed` names page_error() in its except clause, which imports Playwright; CI's offline
+    # job has none, so pin that and stand the error in.
     for name in ("playwright", "playwright.sync_api"):
         monkeypatch.setitem(sys.modules, name, None)
     monkeypatch.setattr(qa, "page_error", lambda: MadeUpPageError)

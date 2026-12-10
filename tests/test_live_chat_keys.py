@@ -101,7 +101,7 @@ def test_at_4096_the_context_cache_is_smaller_than_at_8192(sized):
 
 
 def test_16384_is_refused_and_the_next_call_runs_at_the_old_size(sized):
-    """Above SmolLM2's trained 8,192: the existing refusal, and the chat goes on at 4,096."""
+    """Above SmolLM2's trained 8,192: the chat refuses the size and goes on at 4,096."""
     assert "trained on" in str(sized["refused"]), sized["refused"]
     assert sized["size_after_refusal"] == {"value": 4096, "origin": "chat"}
     call = sized["calls"]["after the refusal"]

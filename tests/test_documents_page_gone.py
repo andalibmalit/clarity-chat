@@ -1,7 +1,6 @@
-"""The Documents… page is gone. The paperclip's "Search it" adds a
-file, its Name box always shown and filled in; the Searching chooser lists the library; no
-sentence on the page sends you to Documents…. `/try` and `clarity document try` stay. Made-up
-documents, scratch roots."""
+"""There is no Documents… page. The paperclip's "Search it" adds a file, its Name box always shown
+and filled in; the Searching chooser lists the library; no sentence on the page sends you to
+Documents…. `/try` and `clarity document try` stay. Made-up documents, scratch roots."""
 
 from __future__ import annotations
 

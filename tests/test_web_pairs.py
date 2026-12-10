@@ -802,7 +802,7 @@ def on_the_cpu(root, monkeypatch, sizes):
     ids=["too-large", "no-torch", "unknown-size", "no-metal", "cpu"],
 )
 def test_where_the_official_weights_dont_fit_the_target_is_as_before(official, monkeypatch, why):
-    """Before, the target was gemma-4-e4b where it's listed, else the first: chat here."""
+    """The target is gemma-4-e4b where it's listed, else the first: chat here."""
     client, root, sizes = official
     why(root, monkeypatch, sizes)
     assert pressed(steer_part(raw_view(client).text)) == ("chat", "chat")
@@ -828,7 +828,7 @@ def test_a_torch_that_won_t_import_is_the_pages_problem_with_how_to_reinstall_it
         "To reinstall it, quit Clarity and run this in Clarity's folder, then start Clarity "
         "again: uv sync --locked --inexact --no-dev --extra hf --reinstall-package torch"
     ) in part
-    assert pressed(part) == ("chat", "chat")  # the target as before: no claim on memory
+    assert pressed(part) == ("chat", "chat")  # the target stays chat: no claim on memory
 
 
 def official_profile(root):
@@ -1033,7 +1033,7 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
     assert "brief-chat" not in again.split('id="steer-change"')[1]  # never a target
 
 
-# --- Lines that had no test: each of these fails if its line is removed ----------------------
+# --- One test per page line: each fails if its line is removed ------------------------------------
 
 
 def test_done_says_what_is_known_of_the_weights_with_its_guide_link(steer_page, monkeypatch):

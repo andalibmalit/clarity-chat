@@ -24,9 +24,9 @@ pytestmark = pytest.mark.browser
 
 
 def test_a_redraw_during_a_read_leaves_the_picker_free_once_it_ends(clarity, page, monkeypatch):  # noqa: F811
-    """A redraw while this page's read ran (a status event, say) drew "attach" running. Once
-    the read ends, Choose another file and the paperclip open the picker at once, not after
-    the next poll: pressed meanwhile, neither did anything, and the sheet didn't say why."""
+    """A redraw while this page's read runs (a status event, say) draws "attach" running. Once the
+    read ends, Choose another file and the paperclip open the picker at once, not after the next
+    poll."""
     redirect, _ = clarity
     stub(monkeypatch, "import time; time.sleep(1.5)")  # ends with no text: a refusal
     chat(page, redirect)
@@ -76,9 +76,9 @@ def test_new_chat_says_what_it_didn_t_keep(clarity, page):  # noqa: F811
 
 
 def test_a_redraw_a_newer_one_overtakes_ends_once_that_one_is_drawn(clarity, page):  # noqa: F811
-    """New chat's "Not kept" once showed with the chip still there (Firefox, in CI). start()
-    awaits its redraw, then says what wasn't kept; a status event's redraw overtook it, so
-    the older one was dropped and its promise ended before anything was drawn."""
+    """start() awaits its redraw, then says what wasn't kept. When a status event's redraw overtakes
+    it, the older redraw is dropped, and its promise ends only once the newer one is drawn, so "Not
+    kept" never shows with the chip still there."""
     redirect, _ = clarity
     chat(page, redirect)
     seen = page.evaluate(OVERTAKEN)

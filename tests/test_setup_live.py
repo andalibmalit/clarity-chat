@@ -56,12 +56,12 @@ def fresh(commit: str, status: list[str]) -> dict[str, object]:
 
 
 def test_setup_fetches_llama_cpp_moves_it_to_the_pin_and_builds_it(tmp_path):
-    """The source step alone, through setup's own functions: the Mac's checks, the
-    never-touch check, then the .partial fetch and rename, at an earlier pin. Then the move to
-    today's pin, one build, and the shape again. Not go(): it also fetches the models (bge-m3:
-    2.27 GB) and writes the launcher on the real Desktop. Without network the fetch is refused
-    (a ConfigError), so the test fails; it never skips. A refused move is kept and asserted
-    last: what's there is still built, so the shape after a build is read either way.
+    """The source step alone, through setup's own functions: the Mac's checks, the never-touch
+    check, then the .partial fetch and rename, at an earlier pin. Then the move to the pin, one
+    build, and the shape again. Not go(): it also fetches the models (bge-m3: 2.27 GB) and
+    writes the launcher on the real Desktop. Without network the fetch is refused (a
+    ConfigError), so the test fails; it never skips. A refused move is kept and asserted last:
+    what's there is still built, so the shape after a build is read either way.
 
     The platform and memory checks are real: CI's macOS runner, with 7 GB, takes the path
     an 8 GB Mac does."""
