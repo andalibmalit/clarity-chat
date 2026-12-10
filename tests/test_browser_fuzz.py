@@ -17,9 +17,9 @@ fails, since it checked less than it says.
 
 Run it with `uv run pytest -m pagefuzz` (needs `uv sync --group browser`, and Chrome on the
 Mac). By default it runs 4 sequences of 12 steps with a fixed seed. The long run,
-`--hypothesis-profile=pagefuzz-long`, runs 100 sequences of 30 steps from a fresh seed;
-PAGEFUZZ_EXAMPLES=N runs N of them instead. Hypothesis keeps the long run's failing sequences
-in clarity-pagefuzz under the temporary folder, and tries them first next time.
+`--hypothesis-profile=pagefuzz-long`, runs 100 sequences of 30 steps from a fresh seed.
+Hypothesis keeps the long run's failing sequences in clarity-pagefuzz under the temporary
+folder, and tries them first next time.
 
 A failure prints the shortest sequence that breaks a check: make it a named browser test,
 committed red before its fix.
@@ -27,13 +27,12 @@ committed red before its fix.
 
 from __future__ import annotations
 
-import os
 import threading
 from collections import Counter
 from typing import Any
 
 import pytest
-from hypothesis import HealthCheck, settings
+from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
@@ -49,23 +48,12 @@ from tests.test_browser import chat_on, clarity, say, until  # noqa: F401 (clari
 
 pytestmark = pytest.mark.pagefuzz
 
-SHORT = settings(
-    max_examples=4,
-    stateful_step_count=12,
-    derandomize=True,  # a default run is the same sequences each time
-    database=None,
-    deadline=None,  # a step waits on the page
-    suppress_health_check=list(HealthCheck),
-)
-
 
 def runs() -> settings:
-    """The short run, unless the long run's profile is loaded (conftest.py has it) or
-    PAGEFUZZ_EXAMPLES is set, which runs that many of the long run's sequences."""
-    long = settings.get_profile("pagefuzz-long")
-    if examples := int(os.environ.get("PAGEFUZZ_EXAMPLES", "0")):
-        return settings(long, max_examples=examples)
-    return long if settings.get_current_profile_name() == "pagefuzz-long" else SHORT
+    """The long run's profile when it's loaded, and the short run's otherwise. Both are in
+    conftest.py; the size comes only from them."""
+    long = settings.get_current_profile_name() == "pagefuzz-long"
+    return settings.get_profile("pagefuzz-long" if long else "pagefuzz")
 
 
 # Made-up messages; one has markup and an ampersand, which the page must show as text.

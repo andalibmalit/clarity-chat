@@ -21,10 +21,23 @@ from clarity_chat.render import Tokenizer
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
 
-# The page-fuzz tier's long run, `pytest -m pagefuzz --hypothesis-profile=pagefuzz-long`: longer
-# sequences from a fresh seed. Registered here, as Hypothesis loads the profile before it
-# imports a test file. The failing sequences are kept under the temporary folder, and the next
-# long run tries them first.
+# The page-fuzz tier's two runs, chosen with pytest's `--hypothesis-profile`. Registered here, as
+# Hypothesis loads a profile before it imports a test file. Neither is loaded by default, so
+# every other Hypothesis test keeps its defaults; the page-fuzz test runs "pagefuzz" unless
+# "pagefuzz-long" is loaded.
+# `pytest -m pagefuzz`: the same few short sequences each time, with nothing kept.
+settings.register_profile(
+    "pagefuzz",
+    max_examples=4,
+    stateful_step_count=12,
+    derandomize=True,
+    database=None,
+    deadline=None,  # a step waits on the page
+    suppress_health_check=list(HealthCheck),
+)
+# `pytest -m pagefuzz --hypothesis-profile=pagefuzz-long`: longer sequences from a fresh seed.
+# The failing sequences are kept under the temporary folder, and the next long run tries them
+# first.
 settings.register_profile(
     "pagefuzz-long",
     max_examples=100,

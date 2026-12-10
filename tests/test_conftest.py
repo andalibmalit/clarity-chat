@@ -39,6 +39,19 @@ def test_the_long_page_fuzz_run_has_its_profile():
     assert Path(long.database.path).is_relative_to(tempfile.gettempdir())
 
 
+def test_the_default_page_fuzz_run_has_its_profile():
+    """`pytest -m pagefuzz` runs the small profile: the same few short sequences each time,
+    with nothing kept. Hypothesis's own default profile stays as it was for every other test."""
+    try:
+        short = settings.get_profile("pagefuzz")
+    except InvalidArgument:
+        short = None
+    assert short is not None, "no pagefuzz profile"
+    assert short.max_examples < settings.get_profile("pagefuzz-long").max_examples
+    assert short.derandomize and short.database is None
+    assert settings.get_current_profile_name() != "pagefuzz"
+
+
 def test_an_offline_test_reads_no_metal_limit(monkeypatch):
     """Not this Mac's, and with no torch import: here, torch's import fails, as in CI's
     offline and browser jobs, which don't install it."""
