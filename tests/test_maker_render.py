@@ -124,7 +124,8 @@ def test_control_token_text_is_refused_with_its_entry(root, tmp_path, chat_token
     with pytest.raises(ConfigError) as e:
         render_pairs(prepared, pairs, 4096)
     assert str(e.value) == (
-        f"{pairs.path}: {where}, which the tokenizer reads as a control token, not text."
+        f"{pairs.path}: {where}, which the tokenizer reads as a control token, not text. "
+        "Take it out of the pair."
     )
 
 
@@ -141,7 +142,8 @@ def test_a_prompt_over_the_context_size_is_refused_and_one_at_it_accepted(
     with pytest.raises(ConfigError) as e:
         render_pairs(prepared, pairs, k - 1)
     assert str(e.value) == (
-        f"Pair 8's negative prompt is {k} tokens, more than this profile's context size, {k - 1}."
+        f"Pair 8's negative prompt is {k} tokens, more than this profile's context size, {k - 1}. "
+        "Shorten the pair, or raise ctx_size in the profile."
     )
 
 

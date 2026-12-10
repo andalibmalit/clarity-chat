@@ -139,7 +139,8 @@ def test_control_token_text_is_refused_with_its_field_and_side(
     with pytest.raises(ConfigError) as e:
         render_pairs(prepared, pairs, 4096)
     assert str(e.value) == (
-        f"{path}: {where}, which the tokenizer reads as a control token, not text."
+        f"{path}: {where}, which the tokenizer reads as a control token, not text. "
+        "Take it out of the pair."
     )
 
 

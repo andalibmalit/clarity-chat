@@ -1060,7 +1060,7 @@ def test_the_disk_floor_is_16_gb_in_df_s_kib(bench, free_kb, has):
     assert done.returncode != 0
     assert (
         "The install needs 16 GB free in your home folder (with 5 GB to spare); it has "
-        f"{has} GB free." in done.stderr
+        f"{has} GB free. Free some space, then paste the command again." in done.stderr
     ), done.stderr
     assert bench.lines() == [] and list(bench.home.iterdir()) == []
 

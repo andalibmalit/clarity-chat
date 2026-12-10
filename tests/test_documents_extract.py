@@ -274,7 +274,8 @@ def test_output_past_the_cap_is_refused(monkeypatch):
     stub(monkeypatch, "import sys; sys.stdout.write('x' * 5_000_000)")
     monkeypatch.setattr(reading, "OUTPUT_CAP", 2 * 1024 * 1024)
     assert refused(b"Made-up.", "long.md") == (
-        "long.md is too long to read: what its reader sent back passed 2 MB."
+        "long.md is too long to read: what its reader sent back passed 2 MB. "
+        "Use a smaller file, or split it and use the part you need."
     )
 
 

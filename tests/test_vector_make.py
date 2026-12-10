@@ -526,7 +526,8 @@ def test_make_reads_with_the_profiles_context_size(root, chat_tokenizer):
     profile(root, extra="ctx_size = 16")
     outcome = refused_or_started(session)
     assert re.fullmatch(
-        r"Pair 1's positive prompt is \d+ tokens, more than this profile's context size, 16\.",
+        r"Pair 1's positive prompt is \d+ tokens, more than this profile's context size, 16\. "
+        r"Shorten the pair, or raise ctx_size in the profile\.",
         str(outcome),
     ), f"not refused: {outcome!r}"
     assert not (root / "local" / "vectors").exists()
