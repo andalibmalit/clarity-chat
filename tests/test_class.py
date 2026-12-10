@@ -21,6 +21,7 @@ Made-up text only.
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import re
 from html.parser import HTMLParser
@@ -855,6 +856,11 @@ class FailingBackend(FakeBackend):
         self.world, self.name = world, name
 
     def start(self, *args: Any, **kwargs: Any) -> dict[str, Any] | None:
+        from clarity_chat.profiles import NotFetched
+
+        model, weights = args[0], args[1]
+        if self.name == "llama.cpp" and not weights.is_file():  # LlamaCppBackend.start's stat
+            raise NotFetched(model.name, weights)
         if self.world.start_fails:
             raise RuntimeError(MADE_UP_FAILURE)
         return super().start(*args, **kwargs)
@@ -872,6 +878,10 @@ class World:
         self.call_id = ""
         self.openings = root / "openings.txt"
         self.openings.write_text("A made-up opening.\n", encoding="utf-8")
+        self.pairs = root / "local" / "pairs" / "brief.toml"  # read by `make`, by path or name
+        self.pairs.parent.mkdir(parents=True)
+        self.pairs.write_text(PAIRS, encoding="utf-8")
+        self.held = contextlib.ExitStack()  # another Clarity's lock, when a refusal takes it
 
     def load(self, repo: str, revision: str):
         return self.dated if repo == DATED_REPO else self.tokenizer
@@ -900,6 +910,11 @@ class World:
 
 
 DATED_REPO = "test/dated"
+PAIRS = (
+    'description = "Plain replies against ornate ones."\nauthor = "me"\n'
+    'messages = ["Boil an egg?", "Pack for a hike?"]\n'
+    '[[systems]]\npositive = "Reply plainly."\nnegative = "Reply ornately."\n'
+)
 
 
 # --- the ways in: each makes the fault where a person would meet it (after the steps that
@@ -909,7 +924,11 @@ DATED_REPO = "test/dated"
 
 def named(world: World, text: str) -> str:
     return text.format(
-        stem=world.log.stem, log=world.log, call=world.call_id, openings=world.openings
+        stem=world.log.stem,
+        log=world.log,
+        call=world.call_id,
+        openings=world.openings,
+        pairs=world.pairs,
     )
 
 
@@ -1018,6 +1037,17 @@ ENTRY_PATHS = {
     "/replay, page": page("resume {stem}", "replay {call}"),
     "clarity replay": shell("replay", "{log}", "{call}"),
     "batch run": shell("run", "--openings", "{openings}", "--profiles", "chat"),
+    # The docs' other ways in.
+    "new chat, --attach": shell("chat", "--profile", "chat", "--attach", "{openings}"),
+    "/resume the open chat": terminal("{stem}", "/resume {stem}"),
+    "Start the model again, page": page("resume {stem}", "resume {stem}"),
+    "/set ctx_size": terminal("{stem}", "/set ctx_size 4096"),
+    "/set ctx_size, --json": as_json("resume {stem}", "set ctx_size 4096"),
+    "/set ctx_size, page": page("resume {stem}", "set ctx_size 4096"),
+    "clarity vector make": shell("vector", "make", "{pairs}", "--profile", "chat"),
+    "/vector make": terminal(None, "/vector make brief chat"),
+    "/vector make, --json": as_json("profile text", "vector make brief chat"),
+    "/vector make, page": page("profile text", "vector make brief chat"),
 }
 
 
@@ -1133,12 +1163,131 @@ def torch_wont_import(world: World) -> str:
     return steer.torch_wont_import(OSError("a made-up library torch loads is missing"), then)
 
 
+def gguf_resized(world: World) -> str:
+    gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    with gguf.open("ab") as f:
+        f.write(b" and more")
+    return f"{gguf} changed since it was fetched"  # the rest says how: by size, or by hash
+
+
+def gguf_rewritten(world: World) -> str:
+    """Other bytes of the same size, written later: a start that sees the time hashes them."""
+    import os
+
+    gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    gguf.write_bytes(b"GGUF other weights"[: gguf.stat().st_size])
+    stat = gguf.stat()
+    os.utime(gguf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+    return f"{gguf} changed since it was fetched"
+
+
+def hashed_in_lock(world: World) -> None:
+    """The lock holds the GGUF's real sha256 (the fake fetch writes zeros)."""
+    from clarity_chat.models import sha256_file
+
+    gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    world.lock(lambda entry: entry["gguf"].update(sha256=sha256_file(gguf)))
+
+
+def gguf_touched(world: World) -> str:
+    """Its time changed, its bytes the same (a copy or `touch`)."""
+    import os
+
+    from clarity_chat.profiles import run_hint
+
+    gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    stat = gguf.stat()
+    os.utime(gguf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+    return (
+        f"{gguf} changed since it was fetched (size or modified time differs from "
+        f"local/models.lock). {run_hint('verify tiny')}"
+    )
+
+
+def pin_moved(world: World) -> str:
+    from clarity_chat.profiles import fetch_hint
+
+    world.lock(lambda entry: entry.update(revision="1" * 40))
+    return (
+        f"local/models.lock has 'tiny' with revision = \"{'1' * 40}\", but models.toml says "
+        f'revision = "0123456789abcdef0123456789abcdef01234567". {fetch_hint("tiny")}'
+    )
+
+
+def unknown_key(world: World) -> str:
+    world.profile(lambda t: 'colour = "blue"\n' + t)
+    return "unknown key colour"
+
+
+def unknown_label_set(world: World) -> str:
+    (world.root / "local" / "labels.toml").write_text(
+        '[weather]\nsunny = "Made up."\n', encoding="utf-8"
+    )
+    world.profile(lambda t: t.replace('mode = "chat"\n', 'mode = "chat"\nlabel_set = "moods"\n'))
+    return "label_set moods isn't a set in local/labels.toml. Its sets: weather."
+
+
+def missing_document(world: World) -> str:
+    world.profile(
+        lambda t: t.replace(
+            'search_method = "words"', 'search_method = "words"\nsearch = ["birds"]'
+        )
+    )
+    return "Profile chat searches birds, which isn't in your documents."
+
+
+def lock_held(world: World) -> str:
+    import os
+
+    from clarity_chat import instance
+
+    world.held.enter_context(instance.hold(world.root, "ui"))
+    return f"Clarity is already running in this project (pid {os.getpid()}, `clarity ui`"
+
+
+def weights_listed(world: World) -> None:
+    """on_transformers, with the official weights listed in the lock by size, as a fetch
+    since Clarity recorded them lists them."""
+    on_transformers(world)
+    size = len(b"made-up weights")
+    world.lock(
+        lambda entry: entry.update(weight_files=[{"file": "model.safetensors", "size": size}])
+    )
+
+
+def weights_resized(world: World) -> str:
+    weights = world.root / "models" / "tiny" / "source" / "model.safetensors"
+    with weights.open("ab") as f:
+        f.write(b" and more")
+    return f"{weights} changed since it was fetched: it has"
+
+
 def use_recommended(world: World) -> None:
     world.profile(lambda t: t.replace('mode = "chat"\n', 'mode = "chat"\nuse_recommended = true\n'))
 
 
-RESUMES = ("resume", "resume, --json", "/resume", "/resume, --json", "/resume, page")
+RESUMES = (
+    "resume", "resume, --json", "/resume", "/resume, --json", "/resume, page",
+    "/resume the open chat", "Start the model again, page",
+)  # fmt: skip
 REPLAYS = ("/replay", "/replay, --json", "/replay, page", "clarity replay")
+SIZES = ("/set ctx_size", "/set ctx_size, --json", "/set ctx_size, page")
+MAKES = ("clarity vector make", "/vector make", "/vector make, --json", "/vector make, page")
+NEW_CHATS = (
+    "new chat", "new chat, --json", "new chat, --attach", "/new", "/new, --json", "/new, page",
+    "/profile", "/profile, --json", "/profile, page",
+)  # fmt: skip
+SHELL = (
+    "new chat", "new chat, --attach", "resume", "clarity replay", "batch run",
+    "clarity vector make",
+)  # fmt: skip
+ON_LLAMA_CPP = dict.fromkeys(
+    MAKES, "make reads the model on Transformers, and refuses a llama.cpp profile first"
+)
+SIZE_READS_NO_PROFILE = dict.fromkeys(
+    SIZES, "a new size starts the chat's model; it reads no profile"
+)
+ON_TRANSFORMERS_SIZE = dict.fromkeys(SIZES, "on Transformers a new size starts nothing")
 LOGGED_PROFILE = {
     **dict.fromkeys(RESUMES, "a resume uses the profile as logged, not its file"),
     **dict.fromkeys(REPLAYS, "a replay sends the call as logged and reads no profile"),
@@ -1160,15 +1309,29 @@ TORCH_CHECKED = dict.fromkeys(
 # Each refusal: what sets the chat up before it's logged, what makes the fault, and the ways
 # in that can't meet it, each with why.
 REFUSALS: dict[str, tuple[Any, Any, dict[str, str]]] = {
-    "the model file is gone": (None, gguf_gone, {}),
-    "the official weights are gone": (on_transformers, official_weights_gone, {}),
-    "the model fails to start": (None, start_fails, {}),
-    "Transformers on a ready-made GGUF": (a_ready_made_gguf, ready_made_gguf, LOGGED_PROFILE),
-    "a profile file that isn't UTF-8": (None, not_utf8, LOGGED_PROFILE),
+    "the model file is gone": (None, gguf_gone, ON_LLAMA_CPP),
+    "the official weights are gone": (on_transformers, official_weights_gone, ON_TRANSFORMERS_SIZE),
+    "the model fails to start": (None, start_fails, ON_LLAMA_CPP),
+    "Transformers on a ready-made GGUF": (
+        a_ready_made_gguf,
+        ready_made_gguf,
+        {**LOGGED_PROFILE, **SIZE_READS_NO_PROFILE},
+    ),
+    "a profile file that isn't UTF-8": (
+        None,
+        not_utf8,
+        {**LOGGED_PROFILE, **SIZE_READS_NO_PROFILE},
+    ),
     "use_recommended with none recorded": (
         use_recommended,
         no_recommended,
-        dict.fromkeys(REPLAYS, "a replay sends the call's logged values, never the profile's"),
+        {
+            **dict.fromkeys(
+                REPLAYS, "a replay sends the call's logged values, never the profile's"
+            ),
+            **SIZE_READS_NO_PROFILE,
+            **ON_LLAMA_CPP,
+        },
     ),
     "a template that writes the date, undated": (
         None,
@@ -1176,10 +1339,74 @@ REFUSALS: dict[str, tuple[Any, Any, dict[str, str]]] = {
         {
             **dict.fromkeys(RESUMES, "a resume keeps the date its chat logged, or none"),
             **dict.fromkeys(REPLAYS, "a replay sends the call's logged prompt IDs"),
+            **dict.fromkeys(SIZES, "a new size renders nothing"),
+            **ON_LLAMA_CPP,
         },
     ),
-    "weights larger than Metal allows": (on_transformers, too_large, MEMORY_CHECKED),
-    "torch that won't import": (on_transformers, torch_wont_import, TORCH_CHECKED),
+    "weights larger than Metal allows": (
+        on_transformers,
+        too_large,
+        {**MEMORY_CHECKED, **ON_TRANSFORMERS_SIZE},
+    ),  # fmt: skip
+    "torch that won't import": (
+        on_transformers,
+        torch_wont_import,
+        {**TORCH_CHECKED, **ON_TRANSFORMERS_SIZE},
+    ),  # fmt: skip
+    # The refusals the docs promise that the table lacked, with the docs' exemptions.
+    "the model file has another size": (None, gguf_resized, ON_LLAMA_CPP),
+    "the model file's bytes changed": (None, gguf_rewritten, ON_LLAMA_CPP),
+    "the model file's time changed, its bytes the same": (
+        hashed_in_lock,
+        gguf_touched,
+        {
+            **dict.fromkeys(
+                NEW_CHATS + RESUMES, "a new chat and a resume hash it and record the new time"
+            ),
+            **dict.fromkeys(SIZES, "a restart in a chat hashes it and records the new time"),
+            **ON_LLAMA_CPP,
+        },
+    ),
+    "the lock was fetched from other pins": (None, pin_moved, ON_LLAMA_CPP),
+    "the official weights have another size": (
+        weights_listed,
+        weights_resized,
+        ON_TRANSFORMERS_SIZE,
+    ),
+    "an unknown key in the profile": (
+        None,
+        unknown_key,
+        {**LOGGED_PROFILE, **SIZE_READS_NO_PROFILE},
+    ),
+    "a label set the file doesn't have": (
+        None,
+        unknown_label_set,
+        {
+            **dict.fromkeys(RESUMES, "a resume keeps the label set its chat logged"),
+            **dict.fromkeys(REPLAYS, "a replay reads no profile"),
+            **SIZE_READS_NO_PROFILE,
+            **ON_LLAMA_CPP,
+        },
+    ),
+    "a searched document not in the library": (
+        None,
+        missing_document,
+        {
+            **dict.fromkeys(RESUMES, "a resume searches nothing until a message"),
+            **dict.fromkeys(REPLAYS, "a replay sends the call's logged prompt IDs"),
+            **SIZE_READS_NO_PROFILE,
+            **ON_LLAMA_CPP,
+        },
+    ),
+    "another Clarity holds the project": (
+        None,
+        lock_held,
+        dict.fromkeys(
+            [path for path in ENTRY_PATHS if path not in SHELL],
+            "a chat's commands run in the process that holds the lock, and the --json "
+            "starts here are driven without cli.main",
+        ),
+    ),
 }
 CASES = [
     pytest.param(refusal, path, id=f"{refusal} | {path}")
@@ -1203,7 +1430,8 @@ def test_a_refusal_holds_on_every_way_into_a_chat(
     world.write_chat()
     sentence: list[str] = []
     refused = path not in exempt
-    said = ENTRY_PATHS[path](world, lambda: sentence.append(make_fault(world)), refused)
+    with world.held:
+        said = ENTRY_PATHS[path](world, lambda: sentence.append(make_fault(world)), refused)
     assert sentence, "the way in never made the fault"
     if refused:
         assert sentence[0] in said, f"{path} said: {said}"
@@ -1215,3 +1443,136 @@ def test_each_exemption_names_a_way_in():
     """An exemption for a way in that's gone, or misspelt, would exempt nothing."""
     named = {path for _, _, exempt in REFUSALS.values() for path in exempt}
     assert sorted(named - set(ENTRY_PATHS)) == []
+
+
+# --- a refusal holds when the chat's model starts again
+
+# A new context size and a new strength on llama.cpp start the chat's model again, from
+# inside the chat. These run on the real llama.cpp backend and the fake llama-server, as
+# tests/test_steering_chat.py does, so the backend's own start checks are the real ones. The
+# chat is on the `steered` profile: llama.cpp, a made-up model file of width 8 and 4 blocks,
+# and calm.gguf at ×4.
+
+
+class RestartWorld(World):
+    """The logged chat on the real llama.cpp backend and the fake llama-server, steered."""
+
+    def session(self, root: Path | None = None, logs_dir: Path | None = None, **_: Any) -> Session:
+        from tests.test_steering_chat import backend_on
+
+        return Session(
+            self.root, backend=backend_on(self.root), logs_dir=logs_dir, tokenizer_loader=self.load
+        )
+
+    def write_chat(self) -> None:
+        session = self.session()
+        session.new_conversation("steered")
+        self.call_id = session.say("Hello there").record["call_id"]
+        assert session.conversation is not None
+        self.log = session.conversation.log.path
+        session.close()
+
+
+def vector_changed(world: World) -> str:
+    from tests.test_steering import directions, sha, write
+
+    calm = world.root / "local" / "vectors" / "calm.gguf"
+    pinned = sha(calm.read_bytes())
+    write(calm, directions(1, 2, width=8, seed=7))
+    return f"{calm} has sha256 {sha(calm.read_bytes())}, not the pinned {pinned}."
+
+
+def model_rewritten(world: World) -> str:
+    """Other bytes of the same size, written later."""
+    import os
+
+    gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    data = gguf.read_bytes()
+    gguf.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    stat = gguf.stat()
+    os.utime(gguf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+    return f"{gguf} changed since it was fetched"
+
+
+RESTARTS = {
+    "/new": terminal("{stem}", "/new"),
+    "/resume": terminal(None, "/resume {stem}"),
+    "/replay": terminal("{stem}", "/replay {call}"),
+    "/set ctx_size": terminal("{stem}", "/set ctx_size 4096"),
+    "/set ctx_size, --json": as_json("resume {stem}", "set ctx_size 4096"),
+    "/set ctx_size, page": page("resume {stem}", "set ctx_size 4096"),
+    "/set steering_scale": terminal("{stem}", "/set steering_scale 2"),
+    "/set steering_scale, --json": as_json("resume {stem}", "set steering_scale 2"),
+    "/set steering_scale, page": page("resume {stem}", "set steering_scale 2"),
+    "/sweep steering_scale": terminal("{stem}", "/sweep steering_scale 2"),
+}
+NEW_STARTS = [path for path in RESTARTS if path != "/replay"]
+RESTART_REFUSALS: dict[str, tuple[Any, dict[str, str]]] = {
+    "the model file is gone": (gguf_gone, {}),
+    "the model file has another size": (gguf_resized, {}),
+    "the model file's bytes changed": (model_rewritten, {}),
+    "the lock was fetched from other pins": (pin_moved, {}),
+    "the vector changed since the profile pinned it": (vector_changed, {}),
+}
+RESTART_CASES = [
+    pytest.param(refusal, path, id=f"{refusal} | {path}")
+    for refusal in RESTART_REFUSALS
+    for path in RESTARTS
+]
+
+
+@pytest.mark.parametrize(("refusal", "path"), RESTART_CASES)
+def test_a_refusal_holds_when_the_chat_s_model_starts_again(
+    root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys, refusal, path
+):
+    from clarity_chat import profiles
+    from tests.fake_llama import fake_llama, startup
+    from tests.test_steering import steer_root, steered
+    from tests.test_steering_llama_cpp import model_like
+
+    steer_root(root)  # fetches tiny, and writes calm.gguf
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, chat_tokenizer)
+    steered(root, backend="llama.cpp")
+    monkeypatch.setattr(profiles, "HINT_FOLDER", root)
+    world = RestartWorld(root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys)
+    world.write_chat()
+    make_fault, exempt = RESTART_REFUSALS[refusal]
+    sentence: list[str] = []
+    refused = path not in exempt
+    said = RESTARTS[path](world, lambda: sentence.append(make_fault(world)), refused)
+    assert sentence, "the way in never made the fault"
+    if refused:
+        assert sentence[0] in said, f"{path} said: {said}"
+    else:
+        assert sentence[0] not in said, f"{path} is exempt ({exempt[path]}) but said: {said}"
+
+
+def test_a_restart_records_a_touched_model_file_s_time_and_says_so(
+    root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys
+):
+    """A new size starts the model again: a model file whose time alone changed is hashed,
+    as at a new chat, its new time recorded, and the next reply says so."""
+    from clarity_chat.models import read_lock
+    from tests.fake_llama import fake_llama, startup
+    from tests.test_steering import steer_root, steered
+    from tests.test_steering_llama_cpp import model_like
+
+    steer_root(root)
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, chat_tokenizer)
+    steered(root, backend="llama.cpp")
+    world = RestartWorld(root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys)
+    hashed_in_lock(world)
+    session = world.session()
+    session.new_conversation("steered")
+    gguf_touched(world)
+    session.set_setting("ctx_size", "4096")
+    warnings = session.say("Hello there").record["warnings"]
+    gguf = root / "models" / "tiny" / "tiny-bf16.gguf"
+    assert read_lock(root)["models"]["tiny"]["gguf"]["mtime_ns"] == gguf.stat().st_mtime_ns
+    assert warnings == [
+        "The model file's modified time changed since it was fetched; its bytes still match, "
+        "so the new time is recorded in local/models.lock."
+    ]
+    session.close()
