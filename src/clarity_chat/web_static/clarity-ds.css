@@ -252,8 +252,9 @@
 .t-hc .cp, .t-hc .menu { border-width: 2px; }
 
 
-/* Tokens for the focus ring, probability shading and motion. Added only: nothing above changed.
-   Their contrast was checked in every theme and scheme when they were designed; no test repeats it. */
+/* Tokens for the focus ring, probability shading and motion. Clarity's additions: the draft's
+   tokens above are unchanged. Their contrast was checked in every theme and scheme when they were
+   designed; no test repeats it. */
 :root, .clarity {
   /* Focus ring for every focusable control. 2 px solid, in the accent: at least 5.3:1 against page, panel and dialog in every theme. */
   --focus: var(--accent);
@@ -285,11 +286,10 @@
   --shade-line-2: underline dotted 2px;
 }
 
-/* Added only. Details' second highlight, for the
-   framing line and documents Clarity put in your message: a fill in another hue than --you's,
-   with an underline so it differs by more than colour. tests/test_attach_lines.py checks every
-   theme and scheme: ink on the fill at least 4.5:1, the underline at least 3:1 on the fill
-   and on the prompt's ground (--sunken). */
+/* Details' second highlight, for the framing line and documents Clarity put in your message: a
+   fill in another hue than --you's, with an underline so it differs by more than colour.
+   tests/test_attach_lines.py checks every theme and scheme: ink on the fill at least 4.5:1, the
+   underline at least 3:1 on the fill and on the prompt's ground (--sunken). */
 :root, .clarity {
   --added: light-dark(oklch(90% 0.05 175), oklch(34% 0.05 175));
   --added-line: light-dark(oklch(48% 0.08 175), oklch(74% 0.08 175));

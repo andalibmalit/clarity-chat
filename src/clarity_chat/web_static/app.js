@@ -2059,7 +2059,7 @@ async function showPanel(name, params, opener) {
     refused.hidden = false;
   }
   $("panel").hidden = false;
-  if (!same) $("panel").scrollTop = 0; // another view starts at its top (QA, Q-b)
+  if (!same) $("panel").scrollTop = 0; // another view starts at its top
   $("branches-button").setAttribute("aria-expanded", String(name === "branches"));
   docsLinks($("panel"));
   shade();
