@@ -366,7 +366,8 @@ function loadFailed(error) {
   // above the message box if the page was drawn, else on a page of its own.
   if (error.handled) return;
   if (document.body.dataset.page === "ready") {
-    notice("!", `The page didn't finish loading: ${error.message}. Reload it to try again.`);
+    const said = error.message.replace(/\.$/, ""); // a message's own period, not two
+    notice("!", `The page didn't finish loading: ${said}. Reload it to try again.`);
     return;
   }
   document.body.dataset.page = "failed";

@@ -165,7 +165,7 @@ def crashed(name: str, error: str, message: str) -> str:
     said = shown(message[:MESSAGE_CHARACTERS]) + ("…" if len(message) > MESSAGE_CHARACTERS else "")
     return (
         f"Clarity's reader stopped on {name} with {shown(error)}{': ' + said if said else ''}"
-        f"{'' if said.endswith('.') else '.'} "
+        f"{'' if said.endswith(('.', '…')) else '.'} "
         "The file may be damaged, or the reader may have a bug: try a fresh copy, and if it "
         "stops the same way, report the error."
     )
