@@ -17,6 +17,7 @@ from clarity_chat.profiles import (
     check_label_snapshot,
     label_sets,
     labels_file_present,
+    written,
 )
 from clarity_chat.render import NOT_PINNED
 
@@ -216,14 +217,19 @@ def what_differs(record: dict[str, Any], label_set: str | None = None) -> list[d
     for d in record["settings_differ_today"]:
         if d["logged"] is None:
             text = (
-                f"The log has no {d['name']}: this chat uses {d['today']['value']!r} "
+                f"The log has no {d['name']}: this chat uses {written(d['today']['value'])} "
                 f"({d['today']['origin']})."
             )
-        else:
-            today = d["today"] or {"value": "(none)", "origin": "-"}
+        elif d["today"] is None:
             text = (
-                f"Today's files would set {d['name']} = {today['value']!r} "
-                f"({today['origin']}); this chat keeps {d['logged']['value']!r} "
+                f"Today's files don't set {d['name']}; this chat keeps "
+                f"{written(d['logged']['value'])} ({d['logged']['origin']})."
+            )
+        else:
+            today = d["today"]
+            text = (
+                f"Today's files would set {d['name']} = {written(today['value'])} "
+                f"({today['origin']}); this chat keeps {written(d['logged']['value'])} "
                 f"({d['logged']['origin']})."
             )
         items.append((text, 1))

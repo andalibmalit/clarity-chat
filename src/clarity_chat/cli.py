@@ -45,6 +45,7 @@ from clarity_chat.profiles import (
     model_files,
     set_hint_folder,
     shown,
+    written,
 )
 from clarity_chat.replay import replay_notes
 from clarity_chat.resume import render_line
@@ -219,11 +220,11 @@ def format_settings(view: dict[str, Any]) -> str:
     for name, setting in view["settings"].items():
         value = setting["value"]
         note = "  (a new seed is drawn and logged for every call)" if value == "random" else ""
-        lines.append(f"  {name:<{width}}  {value!r:<44} {setting['origin']}{note}")
+        lines.append(f"  {name:<{width}}  {written(value):<44} {setting['origin']}{note}")
     if search:  # what a message's search adds, not a setting of the call
         lines.append("search, for each message you send:")
         for name, setting in search.items():
-            lines.append(f"  {name:<{width}}  {setting['value']!r:<44} {setting['origin']}")
+            lines.append(f"  {name:<{width}}  {written(setting['value']):<44} {setting['origin']}")
     if view["steering"]:
         steering = view["steering"]
         blocks = ", ".join(str(n) for n in steering["layers"])
@@ -242,7 +243,7 @@ def format_settings(view: dict[str, Any]) -> str:
     lines.append(f"backend {view['backend']}: fixed values for its other sampling fields")
     for name, entry in view["backend_settings"].items():
         origin = "" if entry["origin"] == "backend" else f"  {entry['origin']}"
-        lines.append(f"  {name} = {entry['value']!r}{origin}")
+        lines.append(f"  {name} = {written(entry['value'])}{origin}")
     if view["eog_tokens"]:
         listed = ", ".join(f"{t['id']} {t['text']!r}" for t in view["eog_tokens"])
         lines.append(f"end-of-reply tokens (from the model file): {listed}")
@@ -252,17 +253,18 @@ def format_settings(view: dict[str, Any]) -> str:
     if recommended:
         source = recommended["source"]
         used = "used" if recommended["used"] else "not used: set use_recommended = true"
-        values = ", ".join(f"{k} {v!r}" for k, v in recommended["values"].items()) or "none"
+        values = ", ".join(f"{k} {written(v)}" for k, v in recommended["values"].items()) or "none"
         lines.append(
             f"model recommends ({source['file']}@{source['revision'][:7]}; {used}): {values}"
         )
         if recommended["not_applied"]:
-            lines.append(f"  not applied: {recommended['not_applied']}")
+            ignored = recommended["not_applied"].items()
+            lines.append(f"  not applied: {joined(f'{k} = {written(v)}' for k, v in ignored)}")
     not_applied = view["not_applied"]
     lines.append("not applied:" + ("" if not_applied else " none"))
     lines += [f"  {n['name']}: {n.get('reason', 'no reason given')}" for n in not_applied]
     ctx = view["ctx_size"]
-    lines.append(f"context {ctx['value']} tokens ({ctx['origin']}); stop {view['stop']!r}")
+    lines.append(f"context {ctx['value']} tokens ({ctx['origin']}); stop {written(view['stop'])}")
     if memory := view.get("memory"):  # measured at the start, on Metal
         lines.append(f"  {memory['text']}")
     label_set = view["label_set"]
@@ -458,7 +460,7 @@ def format_compare(result: dict[str, Any]) -> str:
         )
     for i, g in enumerate(order, 1):
         if len(groups) > 1:
-            values = ", ".join(f"{k} {v!r}" for k, v in groups[g]["settings"].items())
+            values = ", ".join(f"{k} {written(v)}" for k, v in groups[g]["settings"].items())
             lines.append(f"Group {i}: {values}")
     lines.append(
         f"The same in all: {len(result['same'])} settings, "
@@ -487,7 +489,7 @@ def format_compare(result: dict[str, Any]) -> str:
         lines.append(f"Seed {pair['seed']}: {pair['a']} and {pair['b']} {where}.")
     again = result["again"]
     if again:
-        now = ", ".join(f"{k} {v!r}" for k, v in again["now"].items())
+        now = ", ".join(f"{k} {written(v)}" for k, v in again["now"].items())
         noun = "seed" if len(again["seeds"]) == 1 else "seeds"
         seeds = ", ".join(str(seed) for seed in again["seeds"])
         lines.append(f"/regen same makes {noun} {seeds} again{f' at {now}' if now else ''}.")
@@ -771,7 +773,7 @@ def format_resume(result: dict[str, Any]) -> str:
     if not differ:
         lines.append("Nothing Clarity checks differs from when this chat was written.")
     if record["chat_settings"]:
-        values = ", ".join(f"{k} = {v!r}" for k, v in record["chat_settings"].items())
+        values = ", ".join(f"{k} = {written(v)}" for k, v in record["chat_settings"].items())
         lines.append(f"Restored /set values: {values}.")
     if record["not_recorded"]:
         lines.append(
@@ -1066,9 +1068,11 @@ class ChatLoop:
             if record["name"] == "label_set" and now["value"] is None:  # no set in force
                 self.write("label_set is back to none: this chat has no label set.\n")
             elif record["value"] is None:
-                self.write(f"{record['name']} is back to {now['value']!r} ({now['origin']}).\n")
+                self.write(
+                    f"{record['name']} is back to {written(now['value'])} ({now['origin']}).\n"
+                )
             else:
-                self.write(f"{record['name']} = {record['value']!r} for this chat.\n")
+                self.write(f"{record['name']} = {written(record['value'])} for this chat.\n")
             for line in label_lines(result.get("labels", [])):  # the set's labels and definitions
                 self.write(line + "\n")
             for w in result.get("warnings", []):  # meaning without bge-m3
