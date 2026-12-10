@@ -55,6 +55,7 @@ import qa_browser as qa
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
+    from qa_session import Folder
 
 REPO = qa.REPO
 DEMO = Path("/Users/Shared/clarity-demo")
@@ -93,6 +94,14 @@ def guard() -> Any:
     sys.modules[spec.name] = module  # its dataclass looks itself up here
     spec.loader.exec_module(module)
     return module
+
+
+def read_file(path: Path, limit: int) -> str:
+    """The file at `path` as qa_browser reads a session's file (read_own): not through a
+    link at its name, and plain, with one name and at most `limit` bytes."""
+    folder = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    with qa.qa_session().Folder(path.parent, folder) as opened:
+        return qa.read_own(opened, path.name, limit)
 
 
 def own_folder(path: Path) -> None:
@@ -227,7 +236,7 @@ class Recording:
     def __init__(
         self,
         page: Page,
-        out: Path,
+        out: Folder,
         events: IO[str],
         frames: IO[str],
         expected: Any,
@@ -252,7 +261,8 @@ class Recording:
         for check() instead."""
         try:
             name = f"{self.count:06d}.png"
-            qa.new_file(self.out / "frames" / name, base64.b64decode(params["data"]))
+            with self.out.sub("frames", make=False) as folder:
+                qa.new_file(folder, name, base64.b64decode(params["data"]))
             self.frames.write(json.dumps({"t": self.now(), "file": name}) + "\n")
             self.count += 1
             self.cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
@@ -274,7 +284,7 @@ class Recording:
             raise Stop(self.broken)
         if time.monotonic() > self.run.deadline:
             raise Stop(f"the {DEADLINE_S // 60}-minute deadline passed")
-        if (why := qa.moved(self.out, self.out / "frames")) is not None:
+        if (why := qa.moved(self.out.path, self.out.path / "frames")) is not None:
             raise Stop(why)
         body = self.page.locator("body")
         if found := self.guard.hits(body.inner_text() + "\n" + body.aria_snapshot(), self.denied):
@@ -327,9 +337,10 @@ class Recording:
 def record(chap: dict[str, Any], out: Path, expected: Any, denied: Any, run: Run) -> None:
     os.mkdir(out / "frames", 0o700)
     with (
-        qa.create(out / "transcript.txt", "x") as file,
-        qa.create(out / "events.jsonl", "x") as events,
-        qa.create(out / "frames.jsonl", "x") as frames,
+        qa.qa_session().Folder.open(out) as folder,
+        qa.create(folder, "transcript.txt", "x") as file,
+        qa.create(folder, "events.jsonl", "x") as events,
+        qa.create(folder, "frames.jsonl", "x") as frames,
     ):
         log = qa.Transcript(file)
         qa.stop_on_signals()
@@ -339,11 +350,11 @@ def record(chap: dict[str, Any], out: Path, expected: Any, denied: Any, run: Run
             with qa.chrome(log) as page:
                 page.emulate_media(color_scheme="light", reduced_motion="reduce")
                 qa.load(page, started[1])
-                take = Recording(page, out, events, frames, expected, denied, run)
+                take = Recording(page, folder, events, frames, expected, denied, run)
                 take.screencast()
                 take.run(chap)
-    if expected is None:
-        qa.new_file(out / "output_ids.json", json.dumps(output_ids()) + "\n")
+        if expected is None:
+            qa.new_file(folder, "output_ids.json", json.dumps(output_ids()) + "\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -364,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         for folder in (DEMO, ROOT, DRY, TAKES):
             own_folder(folder)
-        chap = chapter(args.chapter, qa.read_own(SHOTS, 1 << 20))
+        chap = chapter(args.chapter, read_file(SHOTS, 1 << 20))
         for shot in chap["shots"]:
             steps(shot)
         if os.path.lexists(out):  # before prepare() wipes the root
@@ -373,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
             raise qa.Refused(f"only {free} GB free for {DEMO}; a run needs {FREE_GB} GB")
         expected = None
         if args.kind == "take":
-            expected = json.loads(qa.read_own(DRY / args.chapter / "output_ids.json", 1 << 24))
+            expected = json.loads(read_file(DRY / args.chapter / "output_ids.json", 1 << 24))
             # The dry pass's end check, again: a take would record the same pages.
             if found := checks.check(DRY / args.chapter, denied, noted=("transcript.txt",))[0]:
                 raise qa.Refused(f"the dry pass failed its end check ({', '.join(found)})")

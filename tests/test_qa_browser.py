@@ -27,6 +27,11 @@ def steps(tmp_path: Path, *lines: str) -> Path:
     return path
 
 
+def opened(path: Path):
+    """DIR as the driver holds it: opened once, a Folder."""
+    return qa.qa_session().Folder.open(path)
+
+
 def test_ordinary_steps_parse_as_verb_and_argument(tmp_path):
     parsed = qa.parse_steps(
         steps(
@@ -138,8 +143,8 @@ def test_a_shot_never_writes_through_a_link_planted_in_dir(tmp_path, name):
     outside = tmp_path / "outside.txt"
     outside.write_text("keep", encoding="utf-8")
     (out / name).symlink_to(outside)
-    with pytest.raises(FileExistsError):
-        qa.run_step(FakePage(), "shot", "a", out, 1)
+    with opened(out) as folder, pytest.raises(FileExistsError):
+        qa.run_step(FakePage(), "shot", "a", folder, 1)
     assert outside.read_text(encoding="utf-8") == "keep"
 
 
@@ -166,7 +171,8 @@ def test_a_dir_swapped_during_a_shot_gets_none_of_the_files_after(tmp_path, duri
 
     refused = None
     try:
-        qa.shot(Swapping(), out, "01-a")
+        with opened(out) as folder:
+            qa.shot(Swapping(), folder, "01-a")
     except qa.Refused as e:
         refused = e
     assert sorted(p.name for p in elsewhere.iterdir()) == kept
@@ -185,10 +191,11 @@ def test_a_failure_shot_into_a_moved_dir_is_skipped_and_said(tmp_path, monkeypat
     monkeypatch.setattr(qa, "page_error", lambda: MadeUpPageError)
     out, elsewhere = tmp_path / "run", tmp_path / "elsewhere"
     out.mkdir()
+    folder = opened(out)
     out.rename(elsewhere)
     out.symlink_to(elsewhere, target_is_directory=True)
-    with (tmp_path / "transcript.txt").open("w", encoding="utf-8") as file:
-        got = qa.failed(FakePage(), out, qa.Transcript(file), 1, RuntimeError("made up"))
+    with folder, (tmp_path / "transcript.txt").open("w", encoding="utf-8") as file:
+        got = qa.failed(FakePage(), folder, qa.Transcript(file), 1, RuntimeError("made up"))
     assert (got, list(elsewhere.iterdir())) == ([], [])
     assert "no failure screenshot" in (tmp_path / "transcript.txt").read_text(encoding="utf-8")
 
@@ -249,9 +256,9 @@ def test_a_stop_signal_just_after_the_session_starts_still_stops_it(tmp_path, mo
 
     real_create = qa.create
 
-    def create(path, mode):
-        opened = real_create(path, mode)
-        if path.name != "run.log":
+    def create(folder, name, mode):
+        opened = real_create(folder, name, mode)
+        if name != "run.log":
             return opened
 
         class SignalOnClose:
@@ -264,11 +271,12 @@ def test_a_stop_signal_just_after_the_session_starts_still_stops_it(tmp_path, mo
 
         return SignalOnClose()
 
+    monkeypatch.setattr(qa, "QA_DIR", tmp_path / "qa")
     monkeypatch.setattr(qa, "stop_on_signals", lambda: None)
     monkeypatch.setattr(qa, "create", create)
     monkeypatch.setattr(qa.subprocess, "Popen", lambda *args, **kwargs: Session())
     try:
-        qa.start_session(tmp_path / "root", tmp_path / "out", init=False)
+        qa.start_session(tmp_path / "qa" / "root", tmp_path / "qa" / "out", init=False)
     except SystemExit:
         pass
     assert stopped == ["terminated"]

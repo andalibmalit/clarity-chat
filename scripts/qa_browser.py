@@ -68,8 +68,10 @@ step, after 2 hours or 500 steps in all (a refused step counts), when Clarity ex
 when a step finds a link or local model entries in the root.
 The commands and the session talk only through files in DIR/session/ (NN.step, NN.reply,
 stop, ended, and run.log for the session's own output), never a port, and none of those
-files is read through a link. Before each step, a run or a session ends if DIR or
-DIR/session no longer resolves to where it did at the start (a folder swapped for a link).
+files is read through a link. A run, the session and each command open DIR once, reached
+from the checkout without following a link, and read and write its files through that
+open folder. Before each step, a run or a session ends if DIR or DIR/session no longer
+resolves to where it did at the start (moved, or swapped for a link).
 
 Not driven here; these stay on the release's by-hand list, so report them as not
 covered: a second tab and "Use it here", Enter in the terminal, a closed terminal,
@@ -105,6 +107,7 @@ from typing import IO, TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page, Route
+    from qa_session import Folder  # loaded at run time by qa_session()
 
 REPO = Path(__file__).resolve().parents[1]
 QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and what they showed
@@ -192,18 +195,31 @@ def qa_session() -> ModuleType:
     return module
 
 
-def create(path: Path, mode: str) -> IO:
-    """Open a new file at `path`, so a link planted in DIR can't send a write elsewhere and
-    nothing is replaced. Anything already there, a dangling link included, is refused first:
-    on Windows, exclusive mode alone opens through a dangling link. Exclusive mode stays, for
-    a file that appears in between."""
-    if os.path.lexists(path):
-        raise FileExistsError(errno.EEXIST, "already exists", str(path))
-    return path.open(mode) if "b" in mode else path.open(mode, encoding="utf-8")
+def reach(out: Path, make: bool) -> Folder:
+    """DIR, reached from the checkout one part at a time and made if it's missing and
+    `make` (Folder.reach): a link on the way is refused, not followed. A run, the session
+    and each command open DIR once, and read and write its files through that open folder,
+    so a folder swapped for a link later sends none of them elsewhere."""
+    session = qa_session()
+    try:
+        return session.Folder.reach(QA_DIR.parent, out, make=make)
+    except session.Refused as e:
+        raise Refused(str(e)) from e
 
 
-def new_file(path: Path, data: str | bytes) -> None:
-    with create(path, "xb" if isinstance(data, bytes) else "x") as f:
+def create(folder: Folder, name: str, mode: str) -> IO:
+    """Open a new file `name` in `folder`, made through its descriptor: anything already
+    there, a link included, is refused, so nothing is replaced or written through."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd, binary = os.open(name, flags, 0o666, dir_fd=folder.fd), "b" in mode
+    except OSError as e:  # named whole, as a path's error would be
+        raise OSError(e.errno, e.strerror, str(folder.path / name)) from None
+    return os.fdopen(fd, "wb" if binary else "w", encoding=None if binary else "utf-8")
+
+
+def new_file(folder: Folder, name: str, data: str | bytes) -> None:
+    with create(folder, name, "xb" if isinstance(data, bytes) else "x") as f:
         f.write(data)
 
 
@@ -375,24 +391,26 @@ def allowed(url: str) -> bool:
     return url.startswith((CLARITY, "data:", "blob:", "about:"))
 
 
-def shot(page: Page, out: Path, stem: str) -> list[Path]:
+def shot(page: Page, out: Folder, stem: str) -> list[Path]:
     """The screen, its text and its ARIA snapshot, as three new files in DIR. DIR is checked
     again before each write: a shot can come long after its step's check."""
-    paths = [out / f"{stem}{ext}" for ext in (".png", ".txt", ".aria.yml")]
+    names = [f"{stem}{ext}" for ext in (".png", ".txt", ".aria.yml")]
     takes = (
         lambda: page.screenshot(full_page=True),
         lambda: page.locator("body").inner_text(),
         lambda: page.locator("body").aria_snapshot(),
     )
-    for path, take in zip(paths, takes, strict=True):
+    for name, take in zip(names, takes, strict=True):
         data = take()
-        if (why := moved(out)) is not None:
-            raise Refused(f"{path.name} not written: {why}")
-        new_file(path, data)
-    return paths
+        if (why := moved(out.path)) is not None:
+            raise Refused(f"{name} not written: {why}")
+        new_file(out, name, data)
+    return [out.path / name for name in names]
 
 
-def run_step(page: Page, verb: str, arg: str, out: Path, n: int, root: Path | None = None) -> None:
+def run_step(
+    page: Page, verb: str, arg: str, out: Folder, n: int, root: Path | None = None
+) -> None:
     if root is not None:  # again before each step: Clarity reads the root while it runs
         session = qa_session()
         try:
@@ -565,7 +583,7 @@ def load(page: Page, link: str) -> None:
     page.wait_for_selector("body[data-page=ready]", timeout=WAIT_MS)
 
 
-def failed(page: Page, out: Path, log: Transcript, n: int, error: Exception) -> list[Path]:
+def failed(page: Page, out: Folder, log: Transcript, n: int, error: Exception) -> list[Path]:
     """Write why step n (0: the first load) failed, whole, and shoot the screen it left."""
     log.write(f"[qa: {f'step {n}' if n else 'the first load'} failed: {error}]\n")
     try:
@@ -576,10 +594,10 @@ def failed(page: Page, out: Path, log: Transcript, n: int, error: Exception) -> 
 
 
 def moved(*paths: Path) -> str | None:
-    """Why one of `paths`, each resolved at the start, now resolves elsewhere (a folder
-    swapped for a link, which would send the next writes outside DIR); None when none has.
-    A stopgap, checked before each step and each file of a shot: a swap between the check
-    and the write it guards still goes through."""
+    """Why one of `paths`, each resolved at the start, now resolves elsewhere (moved, or
+    swapped for a link); None when none has. Files go through the folders opened at the
+    start, so none goes through a link; this ends a run or a session, before each step and
+    each file of a shot, rather than go on writing to a folder that has moved."""
     for path in paths:
         if os.path.realpath(path) != str(path):
             return f"{path} was moved or replaced by a link"
@@ -604,31 +622,32 @@ def run_steps(
     try:
         steps = parse_steps(steps_path, root, base)
         session.prepare_root(root, init=init)
-        out.mkdir(parents=True, exist_ok=True)
-        file = create(out / "transcript.txt", "x")
     except session.Refused as e:
         raise Refused(str(e)) from e
-    except FileExistsError as e:
-        raise Refused(
-            f"{out} already holds a run's transcript.txt (or a link there): use a new DIR"
-        ) from e
-    with file:
-        log = Transcript(file)
-        log.write(f"$ clarity --root {given_root} ui\n")
-        stop_on_signals()
-        with clarity_ui(root, log) as started:
-            if started is None:
-                return 1
-            return drive(started[1], steps, out, log, root)
+    with reach(out, make=True) as folder:
+        try:
+            file = create(folder, "transcript.txt", "x")
+        except FileExistsError as e:
+            raise Refused(
+                f"{out} already holds a run's transcript.txt (or a link there): use a new DIR"
+            ) from e
+        with file:
+            log = Transcript(file)
+            log.write(f"$ clarity --root {given_root} ui\n")
+            stop_on_signals()
+            with clarity_ui(root, log) as started:
+                if started is None:
+                    return 1
+                return drive(started[1], steps, folder, log, root)
 
 
-def drive(link: str, steps: list[tuple[str, str]], out: Path, log: Transcript, root: Path) -> int:
+def drive(link: str, steps: list[tuple[str, str]], out: Folder, log: Transcript, root: Path) -> int:
     with chrome(log) as page:
         n = 0
         try:
             load(page, link)
             for n, (verb, arg) in enumerate(steps, 1):
-                if (why := moved(out)) is not None:  # no failure shot: it would go there too
+                if (why := moved(out.path)) is not None:  # no failure shot: DIR has moved
                     log.write(f"[qa: step {n} not run: {why}]\n")
                     return 1
                 log.write(f"[qa step {n}: {verb} {arg}]\n" if arg else f"[qa step {n}: {verb}]\n")
@@ -642,14 +661,15 @@ def drive(link: str, steps: list[tuple[str, str]], out: Path, log: Transcript, r
 # --- session mode: the background process ----------------------------------------------
 
 
-def read_own(path: Path, limit: int) -> str:
+def read_own(folder: Folder, name: str, limit: int) -> str:
     """A file in DIR/session/, read only if it is a plain file with one name and at most
     `limit` bytes. The session and the commands run outside the sandbox, so a link planted
     there mustn't carry a file the sandbox denies into a step, a reply or the transcript.
     (No following, and no waiting on a pipe, on macOS and Linux.)"""
+    path = folder.path / name
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        with os.fdopen(os.open(path, flags), "rb") as f:
+        with os.fdopen(os.open(name, flags, dir_fd=folder.fd), "rb") as f:
             info = os.fstat(f.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
                 raise Refused(f"{path} isn't a plain file of at most {limit} bytes, one name")
@@ -658,65 +678,72 @@ def read_own(path: Path, limit: int) -> str:
         raise Refused(f"{path} can't be read as a file of its own: {e}") from e
 
 
-def publish(path: Path, text: str) -> None:
-    """Write `path` whole, so its reader never sees half: a new file beside it, renamed into
-    place. Refused, as create() refuses, when anything is at `path` already."""
-    part = path.with_name(f"{path.name}.part")
-    new_file(part, text)
-    if os.path.lexists(path):
-        raise FileExistsError(errno.EEXIST, "already exists", str(path))
-    os.rename(part, path)
+def publish(folder: Folder, name: str, text: str) -> None:
+    """Write `name` in `folder` whole, so its reader never sees half: a new file beside it,
+    renamed into place. Refused, as create() refuses, when anything is at `name` already."""
+    part = f"{name}.part"
+    new_file(folder, part, text)
+    if folder.lstat(name) is not None:
+        raise FileExistsError(errno.EEXIST, "already exists", str(folder.path / name))
+    os.rename(part, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd)
 
 
-def run_session(root: Path, out: Path, init: bool) -> int:
+def run_session(root: Path, out_path: Path, init: bool) -> int:
     """The session, which `--session start` runs in the background: the root prepared,
     Clarity and Chrome started, then serve(). DIR/session/ended says how it ended."""
-    folder = session_folder(out)
-    session = qa_session()
-    why, code = f"it stopped on an error or a signal; see {folder / 'run.log'}", 1
-    try:
-        stop_on_signals()  # first: a signal from here on still writes `ended`
+    with reach(out_path, make=False) as out, session_folder(out) as folder:
+        session = qa_session()
+        why, code = f"it stopped on an error or a signal; see {folder.path / 'run.log'}", 1
         try:
-            session.prepare_root(root, init=init)
-            file = create(out / "transcript.txt", "x")
-        except (Refused, session.Refused, FileExistsError) as e:
-            why, code = f"refused: {e}", 2
+            stop_on_signals()  # first: a signal from here on still writes `ended`
+            try:
+                session.prepare_root(root, init=init)
+                file = create(out, "transcript.txt", "x")
+            except (Refused, session.Refused, FileExistsError) as e:
+                why, code = f"refused: {e}", 2
+                return code
+            with file:
+                log = Transcript(file)
+                log.write(f"$ clarity --root {root} ui\n")
+                with clarity_ui(root, log) as started:
+                    if started is None:
+                        why = "clarity ui didn't start; see the transcript"
+                    else:
+                        clarity, link = started
+                        with chrome(log) as page:
+                            why = serve(
+                                page, link, out, folder, log, root, lambda: clarity.poll() is None
+                            )
+                        code = 0
+                log.write(f"[qa: session ended: {why}]\n")
             return code
-        with file:
-            log = Transcript(file)
-            log.write(f"$ clarity --root {root} ui\n")
-            with clarity_ui(root, log) as started:
-                if started is None:
-                    why = "clarity ui didn't start; see the transcript"
-                else:
-                    clarity, link = started
-                    with chrome(log) as page:
-                        why = serve(page, link, out, log, root, lambda: clarity.poll() is None)
-                    code = 0
-            log.write(f"[qa: session ended: {why}]\n")
-        return code
-    finally:
-        ended = scrub(json.dumps({"reason": why, "refused": code == 2}))
-        if (gone := moved(out, folder)) is None:
-            publish(folder / ENDED, ended)
-        else:  # not through the link: to run.log, which `start` opened
-            print(f"ended not written ({gone}): {ended}", flush=True)
+        finally:
+            ended = scrub(json.dumps({"reason": why, "refused": code == 2}))
+            if (gone := moved(out.path, folder.path)) is None:
+                publish(folder, ENDED, ended)
+            else:  # it would reach no command: to run.log, which `start` opened
+                print(f"ended not written ({gone}): {ended}", flush=True)
 
 
 def serve(
-    page: Page, link: str, out: Path, log: Transcript, root: Path, running: Callable[[], bool]
+    page: Page,
+    link: str,
+    out: Folder,
+    folder: Folder,
+    log: Transcript,
+    root: Path,
+    running: Callable[[], bool],
 ) -> str:
     """The first screen as step 0, then each step DIR/session/NN.step holds, in order, each
     answered in NN.reply. Returns why the session ended."""
-    folder = out / SESSION
 
     def answer(n: int, reply: dict[str, Any]) -> str | None:
         # Scrubbed whole: no field may carry the key. JSON escapes none of its characters.
         text = scrub(json.dumps({**reply, **log.take()}, default=str))
-        if (why := moved(out, folder)) is not None:
+        if (why := moved(out.path, folder.path)) is not None:
             return f"step {n}'s reply not written: {why}"
         try:
-            publish(folder / f"{n:02d}.reply", text)
+            publish(folder, f"{n:02d}.reply", text)
         except OSError as e:
             return f"step {n}'s reply can't be written: {e}"
         return reply.get("ended")
@@ -731,17 +758,17 @@ def serve(
     began = time.monotonic(), time.time()
     n, last, ended = 1, time.monotonic(), answer(0, first)
     while ended is None:
-        if (why := moved(out, folder)) is not None:  # before anything else is read or written
+        if (why := moved(out.path, folder.path)) is not None:  # before anything else
             return why
         if max(time.monotonic() - began[0], time.time() - began[1]) > SESSION_S:
             return f"it reached its time limit of {SESSION_S / 3600:g} hours; start a new one"
-        if os.path.lexists(folder / "stop"):
+        if folder.lstat("stop") is not None:
             return "stopped"
         if not running():
             return "clarity ui exited"
         if time.monotonic() - last > IDLE_S:
             return f"no step in {IDLE_S:g} s"
-        if os.path.lexists(folder / f"{n:02d}.step"):
+        if folder.lstat(f"{n:02d}.step") is not None:
             reply = session_step(page, folder, out, log, root, n)
             if n >= MAX_STEPS:  # said in the last step's reply, so its command prints it
                 reply.setdefault(
@@ -755,12 +782,12 @@ def serve(
 
 
 def session_step(
-    page: Page, folder: Path, out: Path, log: Transcript, root: Path, n: int
+    page: Page, folder: Folder, out: Folder, log: Transcript, root: Path, n: int
 ) -> dict[str, Any]:
     """Step n: its line read and checked as a step list's lines are, run, and the screen
     shot after it. A refused step leaves the page untouched."""
     try:
-        line = read_own(folder / f"{n:02d}.step", LINE_MAX).removesuffix("\n")
+        line = read_own(folder, f"{n:02d}.step", LINE_MAX).removesuffix("\n")
         if has_control(line):
             raise Refused(f"step {n}: a step is one line, with no control character")
         if (step := parse_line(line, f"step {n}", root)) is None:
@@ -783,25 +810,30 @@ def session_step(
 # --- session mode: the commands --------------------------------------------------------
 
 
-def session_folder(out: Path) -> Path:
-    folder = out / SESSION
-    if folder.is_symlink() or not folder.is_dir():
-        raise Refused(f"{out} holds no session: start one with --session start")
+def session_folder(out: Folder) -> Folder:
+    """DIR/session/, opened without following a link."""
+    session = qa_session()
+    try:
+        folder = out.find(SESSION)
+    except session.Refused:  # a link or a file
+        folder = None
+    if folder is None:
+        raise Refused(f"{out.path} holds no session: start one with --session start")
     return folder
 
 
-def read_json(path: Path) -> dict[str, Any]:
+def read_json(folder: Folder, name: str) -> dict[str, Any]:
     try:
-        data = json.loads(read_own(path, REPLY_MAX))
+        data = json.loads(read_own(folder, name, REPLY_MAX))
     except json.JSONDecodeError as e:
-        raise Refused(f"{path} isn't a session's reply: {e}") from e
+        raise Refused(f"{folder.path / name} isn't a session's reply: {e}") from e
     if not isinstance(data, dict):
-        raise Refused(f"{path} isn't a session's reply")
+        raise Refused(f"{folder.path / name} isn't a session's reply")
     return data
 
 
 def await_files(
-    folder: Path, names: list[str], wait_s: float, alive: Callable[[], bool] = lambda: True
+    folder: Folder, names: list[str], wait_s: float, alive: Callable[[], bool] = lambda: True
 ) -> tuple[str, dict[str, Any]] | None:
     """The first of `names` to appear in `folder`, read; None after `wait_s`, or once the
     process that would write it has exited."""
@@ -809,8 +841,8 @@ def await_files(
     while True:
         last_look = time.monotonic() > deadline or not alive()
         for name in names:
-            if os.path.lexists(folder / name):
-                return name, read_json(folder / name)
+            if folder.lstat(name) is not None:
+                return name, read_json(folder, name)
         if last_look:
             return None
         time.sleep(POLL_S)
@@ -836,39 +868,40 @@ def report(label: str, reply: dict[str, Any]) -> str:
 def start_session(root: Path, out: Path, init: bool) -> int:
     """Start the session in the background, and return once it shows the first screen."""
     stop_on_signals()  # so a timeout's SIGTERM still runs the `finally` that stops it
-    out.mkdir(parents=True, exist_ok=True)
-    folder = out / SESSION
-    if os.path.lexists(out / "transcript.txt") or os.path.lexists(folder):
-        raise Refused(f"{out} already holds a run or a session: use a new DIR")
-    folder.mkdir()
+    with reach(out, make=True) as top:
+        if top.lstat("transcript.txt") is not None or top.lstat(SESSION) is not None:
+            raise Refused(f"{out} already holds a run or a session: use a new DIR")
+        os.mkdir(SESSION, dir_fd=top.fd)
+        folder = session_folder(top)
     command = [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "--out"]
     command += [str(out), "--session", "run", *(["--init"] if init else [])]
     code, child = 1, None
-    try:  # from before the session starts, so a signal just after still stops it
-        with create(folder / "run.log", "x") as output:  # the session's own output
-            child = subprocess.Popen(
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,  # not stopped with the shell that ran `start`
-            )
-        code = first_screen(folder, out, child)
-        return code
-    finally:
-        # A sandboxed command can't see or signal the detached session, so a start that
-        # fails in any way, an error included, stops it here: `stop`, then SIGTERM.
-        if code != 0 and child is not None:
-            with contextlib.suppress(OSError):  # asked already, or DIR is gone
-                new_file(folder / "stop", "")
-            child.terminate()
+    with folder:
+        try:  # from before the session starts, so a signal just after still stops it
+            with create(folder, "run.log", "x") as output:  # the session's own output
+                child = subprocess.Popen(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,  # not stopped with the shell that ran `start`
+                )
+            code = first_screen(folder, out, child)
+            return code
+        finally:
+            # A sandboxed command can't see or signal the detached session, so a start that
+            # fails in any way, an error included, stops it here: `stop`, then SIGTERM.
+            if code != 0 and child is not None:
+                with contextlib.suppress(OSError):  # asked already
+                    new_file(folder, "stop", "")
+                child.terminate()
 
 
-def first_screen(folder: Path, out: Path, child: subprocess.Popen) -> int:
+def first_screen(folder: Folder, out: Path, child: subprocess.Popen) -> int:
     """Wait for the session's first screen and print it: 0 when it loaded."""
     got = await_files(folder, ["00.reply", ENDED], START_S, alive=lambda: child.poll() is None)
     if got is None:
-        say(f"the session showed no first screen; its output is in {folder / 'run.log'}")
+        say(f"the session showed no first screen; its output is in {folder.path / 'run.log'}")
         return 1
     name, reply = got
     if name == ENDED:
@@ -883,19 +916,19 @@ def first_screen(folder: Path, out: Path, child: subprocess.Popen) -> int:
 
 def send_step(out: Path, line: str) -> int:
     """Send one step to the session in DIR and print its reply: 0 ran, 1 failed, 2 refused."""
-    folder = session_folder(out)
-    if os.path.lexists(folder / ENDED):
-        say(f"the session has ended: {read_json(folder / ENDED)['reason']}")
-        return 2
-    sent = sorted(int(m[1]) for path in folder.iterdir() if (m := STEP_FILE.fullmatch(path.name)))
-    if sent and not os.path.lexists(folder / f"{sent[-1]:02d}.reply"):
-        raise Refused(f"step {sent[-1]} hasn't finished: wait for it, or stop the session")
-    n = sent[-1] + 1 if sent else 1
-    try:
-        publish(folder / f"{n:02d}.step", line + "\n")
-    except FileExistsError as e:
-        raise Refused(f"another step is being sent ({e.filename})") from e
-    got = await_files(folder, [f"{n:02d}.reply", ENDED], STEP_S)
+    with reach(out, make=False) as top, session_folder(top) as folder:
+        if folder.lstat(ENDED) is not None:
+            say(f"the session has ended: {read_json(folder, ENDED)['reason']}")
+            return 2
+        sent = sorted(int(m[1]) for name in folder.names() if (m := STEP_FILE.fullmatch(name)))
+        if sent and folder.lstat(f"{sent[-1]:02d}.reply") is None:
+            raise Refused(f"step {sent[-1]} hasn't finished: wait for it, or stop the session")
+        n = sent[-1] + 1 if sent else 1
+        try:
+            publish(folder, f"{n:02d}.step", line + "\n")
+        except FileExistsError as e:
+            raise Refused(f"another step is being sent ({e.filename})") from e
+        got = await_files(folder, [f"{n:02d}.reply", ENDED], STEP_S)
     if got is None:
         say(f"step {n}: no reply in {STEP_S:g} s; it may still be running")
         return 1
@@ -909,10 +942,10 @@ def send_step(out: Path, line: str) -> int:
 
 def send_stop(out: Path) -> int:
     """Ask the session in DIR to stop, and wait until it has."""
-    folder = session_folder(out)
-    with contextlib.suppress(FileExistsError):  # asked already
-        new_file(folder / "stop", "")
-    got = await_files(folder, [ENDED], STOP_S)
+    with reach(out, make=False) as top, session_folder(top) as folder:
+        with contextlib.suppress(FileExistsError):  # asked already
+            new_file(folder, "stop", "")
+        got = await_files(folder, [ENDED], STOP_S)
     if got is None:
         say(f"the session didn't stop in {STOP_S:g} s")
         return 1
@@ -942,12 +975,18 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"{mode} takes no {name}")
     for name in (name for name in needs.get(args.session, []) if not given[name]):
         parser.error(f"{mode} needs {name}")
-    # QA_DIR as named, not resolved: it's already the real path unless notes or qa is a link,
-    # and a path through such a link resolves outside it, so it's refused (as qa_session.py).
-    for given in (path for path in (args.root, args.out, args.steps) if path is not None):
-        if given.resolve() == QA_DIR or not given.resolve().is_relative_to(QA_DIR):
+    # Each path is resolved once, so the path checked is the path used: a folder swapped for
+    # a link between two resolves would give another. The steps' folder resolved, their
+    # name not: steps_text refuses a link there, and reaches the folder from the checkout
+    # one part at a time, as qa_session.py does. QA_DIR as named, not resolved: it's already
+    # the real path unless notes or qa is a link, and a path through such a link resolves
+    # outside it, so it's refused (as qa_session.py).
+    root = args.root.resolve() if args.root else Path().resolve()
+    out = args.out.resolve()
+    steps = args.steps.parent.resolve() / args.steps.name if args.steps else None
+    for given, path in ((args.root, root), (args.out, out), (args.steps, steps)):
+        if given is not None and (path == QA_DIR or not path.is_relative_to(QA_DIR)):
             parser.error(f"{given} must be in a folder below {QA_DIR}")  # scratch paths only
-    root, out = (args.root or Path()).resolve(), args.out.resolve()
     try:
         if args.session == "step":
             return send_step(out, args.step)
@@ -957,14 +996,15 @@ def main(argv: list[str] | None = None) -> int:
             return start_session(root, out, args.init)
         if args.session == "run":
             return run_session(root, out, args.init)
-        # The steps' folder resolved, their name not: steps_text refuses a link there, and
-        # reaches the folder from the checkout one part at a time, as qa_session.py does.
-        steps, base = args.steps.parent.resolve() / args.steps.name, QA_DIR.parent
+        assert steps is not None  # a run of --steps needs it
         if args.dry_run:
-            return dry_run(steps, root, base)
-        return run_steps(root, out, steps, args.init, args.root, base)
+            return dry_run(steps, root, QA_DIR.parent)
+        return run_steps(root, out, steps, args.init, args.root, QA_DIR.parent)
     except Refused as e:
         parser.error(scrub(str(e)))
+    except OSError as e:  # a folder changed under the command: said, not a traceback
+        print(f"{parser.prog}: error: {scrub(str(e))}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

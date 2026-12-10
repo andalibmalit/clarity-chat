@@ -27,6 +27,11 @@ spec.loader.exec_module(demo)
 FIX = "made up for these tests"
 
 
+def opened(path: Path):
+    """The run's folder as record() holds it: opened once, a Folder."""
+    return demo.qa.qa_session().Folder.open(path)
+
+
 def test_a_missing_folder_is_made_for_its_owner_alone(tmp_path):
     demo.own_folder(tmp_path / "demo")
     assert (tmp_path / "demo").stat().st_mode & 0o777 == 0o700
@@ -280,7 +285,7 @@ def test_the_deadline_counts_from_the_run_s_first_line(started, monkeypatch, tmp
     assert demo.main(["dry", "quick-start"]) == 0
     assert getattr(seen[0], "deadline", None) == 1000.0 + demo.DEADLINE_S
     run = demo.Run(deadline=clock[0] - 1)
-    take = demo.Recording(page_showing(""), tmp_path, None, None, None, {}, run=run)
+    take = demo.Recording(page_showing(""), opened(tmp_path), None, None, None, {}, run=run)
     with pytest.raises(demo.Stop, match="deadline passed"):
         take.check()
 
@@ -293,7 +298,7 @@ def test_a_leak_marks_the_run_and_its_folder_is_deleted_however_the_run_ends(
     run = demo.Run(deadline=float("inf"))
     take = demo.Recording(
         page_showing("hello jqpublic"),
-        tmp_path,
+        opened(tmp_path),
         None,
         None,
         None,
@@ -325,7 +330,7 @@ def test_a_frame_that_fails_stops_the_run_at_its_next_check(tmp_path):
     """Playwright re-raises an error from the frame handler in its own greenlet, where it
     goes untraced; the handler keeps it, and the next check stops the run."""
     run = demo.Run(deadline=float("inf"))
-    take = demo.Recording(page_showing(""), tmp_path, None, None, None, {}, run=run)
+    take = demo.Recording(page_showing(""), opened(tmp_path), None, None, None, {}, run=run)
     take.cdp = SimpleNamespace(send=lambda *args: None)
     try:
         take.on_frame({"sessionId": 1})  # no "data"

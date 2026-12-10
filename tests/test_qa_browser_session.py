@@ -486,7 +486,7 @@ def test_a_folder_swapped_for_a_link_ends_the_session_before_its_next_step(world
     assert step(world, "click #ok") == 0
     world.swap(which)
     folder = world.elsewhere / "session" if which == "DIR" else world.elsewhere
-    qa.publish(folder / "02.step", "click #two\n")
+    (folder / "02.step").write_text("click #two\n", encoding="utf-8")
     world.ended(within=3)
     assert world.page.done[1:] == [("click", "#ok")]
     assert not os.path.lexists(folder / "02.reply")
@@ -616,7 +616,7 @@ def no_first_screen(world, monkeypatch):
 
 def unreadable_reply(world, monkeypatch):
     def refused(folder, names, wait_s, alive=lambda: True):
-        raise qa.Refused(f"{folder / names[-1]} isn't a session's reply")  # made up
+        raise qa.Refused(f"{folder.path / names[-1]} isn't a session's reply")  # made up
 
     monkeypatch.setattr(qa, "await_files", refused)
 
