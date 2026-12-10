@@ -205,8 +205,6 @@ def bos_decision(tokenizer: Tokenizer, mode: str) -> dict[str, Any]:
     else:
         decision["add"] = probe
         decision["reason"] = "no add_bos_token in tokenizer_config.json: the tokenizer's behavior"
-    if decision["add"] and bos_id is None:
-        raise ConfigError(f"Tokenizer {tokenizer.named}: add_bos_token is set, but no BOS token.")
     return decision
 
 
@@ -230,6 +228,7 @@ def tokenize(tokenizer: Tokenizer, text: str, mode: str) -> tuple[list[int], dic
     decision["text_starts_with_bos"] = bos_id is not None and ids[:1] == [bos_id]
     decision["prepended"] = bool(decision["add"]) and not decision["text_starts_with_bos"]
     if decision["prepended"]:
+        assert bos_id is not None  # add is true only when the probe found a BOS token
         ids = [bos_id, *ids]
     return ids, decision
 

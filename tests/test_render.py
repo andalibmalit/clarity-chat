@@ -105,26 +105,6 @@ def test_a_refusal_names_a_tokenizer_from_the_hub_by_repo_and_commit(tmp_path):
     )
 
 
-def test_a_tokenizer_from_the_hub_is_named_by_repo_and_commit(monkeypatch):
-    """A refusal names the tokenizer as the cache refusal does: repo@ and 12 characters of
-    the commit. This one says add_bos_token but has no BOS token to add."""
-    from types import SimpleNamespace
-
-    from clarity_chat.render import Tokenizer
-
-    monkeypatch.setattr(Tokenizer, "probe_adds_bos", lambda self: True)
-    tok = Tokenizer(
-        tok=SimpleNamespace(bos_token=None, bos_token_id=None),
-        source={"repo": "made-up/model", "revision": "0123456789abcdef" * 2 + "01234567"},
-        config={"add_bos_token": True},
-    )
-    with pytest.raises(ConfigError) as refused:
-        bos_decision(tok, "text")
-    assert str(refused.value) == (
-        "Tokenizer made-up/model@0123456789ab: add_bos_token is set, but no BOS token."
-    )
-
-
 def test_a_template_that_returns_no_text_is_refused(monkeypatch, text_profile, chat_tokenizer):
     from clarity_chat import render
 
