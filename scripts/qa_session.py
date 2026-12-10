@@ -76,6 +76,7 @@ import argparse
 import contextlib
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
@@ -716,14 +717,24 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
     """Parsed by Clarity's own parser: profiles by name, a log or conversation as an ID or a
     path inside the root, a run's openings and a vector's pairs as a file in the root, no
     --out, no control character in a mark's or note's text, and only the commands a QA pass
-    uses."""
+    uses. Where the parser would exit (on -h, or an argument it doesn't take), it's refused
+    here instead, so a run or a dry run never ends without a verdict."""
     from clarity_chat.cli import build_parser, parse_args
 
     if argv and argv[0] in LEFT_OUT:
         raise Refused(f"`clarity {argv[0]}` isn't run here: {LEFT_OUT[argv[0]]}")
     if not argv or argv[0] not in QA_COMMANDS:
         raise Refused(f"the Clarity command must be one of {sorted(QA_COMMANDS)}")
-    args = parse_args(build_parser()[0], ["--root", str(root), *argv])  # as Clarity parses
+    said = io.StringIO()  # what the parser prints before it exits
+    try:
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            args = parse_args(build_parser()[0], ["--root", str(root), *argv])  # as Clarity
+    except SystemExit as e:  # -h, or an argument it doesn't take: a run would start nothing
+        errors = [line for line in said.getvalue().splitlines() if ": error: " in line]
+        if not errors:
+            raise Refused("Clarity would print its help and stop: give a command to run") from None
+        why = errors[-1].partition(": error: ")[2]
+        raise Refused(f"Clarity's parser refuses it (exit {e.code}): {why!r}") from None
     if getattr(args, "out", None) is not None:
         raise Refused("--out isn't allowed: an export goes to the root's logs/exports/")
     if getattr(args, "profile", None) is not None and not ID.fullmatch(args.profile):
