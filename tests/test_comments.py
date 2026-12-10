@@ -377,6 +377,7 @@ def test_a_name_whose_words_only_look_like_a_code_passes(name):
         '"""Owner\'s decision (2026-11-11): only the one space after /say is dropped."""',
         '"REVISION to the snapshot (an owner step)."',
         "Ask the advisor before the close.",
+        "# Each job runs at the pin (v0.3.1, E2).",
     ],
 )
 def test_a_line_citing_a_plans_code_is_caught(line):
