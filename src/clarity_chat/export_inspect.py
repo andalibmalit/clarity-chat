@@ -66,8 +66,8 @@ TAGS = ["clarity", "not-run-by-inspect"]
 WHOLE_TEXT = "text mode: the template has no message roles"
 # Inspect's stop_reason for each stop type; any other is "unknown". A "limit" is keyed on its
 # flag, since llama-server's limit also ends a call whose context filled (`truncated`); its
-# other limits, n_indent and t_max_predict_ms, Clarity turns off. Both backends have flagged
-# every "limit" from the first commit; one with neither flag is "unknown".
+# other limits, n_indent and t_max_predict_ms, Clarity turns off. Every "limit" in a log
+# Clarity wrote, old or new, has one of the two flags; one with neither is "unknown".
 STOP_REASONS: dict[str, StopReason] = {"eos": "stop", "word": "stop"}
 LIMIT_REASONS: dict[str, StopReason] = {"length": "max_tokens", "context_full": "model_length"}
 

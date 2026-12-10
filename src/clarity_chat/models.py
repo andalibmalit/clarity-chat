@@ -65,12 +65,12 @@ SOURCE_PATTERNS = ["*.json", "*.safetensors", "*.txt", "*.jinja", "*.model"]
 # A copy of the weights in another format, such as gpt-oss's 13 GB in original/: the
 # converter reads the repo's top folder and the module folders modules.json names.
 SOURCE_SKIPPED = ["original/*"]
-# The two files the Transformers load looks for, now that it takes safetensors only.
+# The two files the Transformers load looks for (it takes safetensors only).
 LOADED_WEIGHTS = {"model.safetensors", "model.safetensors.index.json"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 CONVERTER_PYTHON = "3.13"
 # Shipped with the code that uses it, as convert_shim.py is: a root holds only what fetch
-# writes, so any root converts (-m live's scratch root had no copy).
+# writes, so any root converts.
 CONVERTER_REQUIREMENTS = Path(__file__).with_name("converter-requirements.txt")
 CONVERTER_ENV = "models/.converter"
 CONVERTER_MARKER = "clarity-requirements.sha256"  # the sha256 of what it was made by

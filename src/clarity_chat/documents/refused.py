@@ -1,4 +1,4 @@
-"""A search's refusal, carried as data and worded by each front end:
+"""A search's refusal, carried as data and worded by each front end.
 Each refusal names a way out that exists on that front end. The page names the way out
 it offers; the terminal and --json name their commands. The log keeps the page's words,
 the record every front end reads."""
@@ -125,8 +125,8 @@ class SearchRefused(ConfigError):
 
 
 def control_token_problem(part: Mapping[str, Any], tokenizer: Any) -> dict[str, Any] | None:
-    """A found part holding this model's control tokens, as a problem, or None (decision
-    12): Send refuses it, and /try says it would."""
+    """A found part holding this model's control tokens, as a problem, or None:
+    Send refuses it, and /try says it would."""
     tokens = list(dict.fromkeys(tokenizer.special_tokens_in(part["text"])))
     if not tokens:
         return None

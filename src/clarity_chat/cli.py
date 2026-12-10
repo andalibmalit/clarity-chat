@@ -709,7 +709,7 @@ def format_chats(chats: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-FLAG_WARNINGS = {  # a reply's flags in words, page and terminal, checked against the code
+FLAG_WARNINGS = {  # a reply's flags in words, page and terminal
     "special_tokens_in_content": "! text read as a single token",
     "incomplete_output_ids": "! some output token IDs are missing, so replay compares text",
     "text_differs_from_ids": "! the text differs from its token IDs",
@@ -1362,7 +1362,7 @@ def cmd_chat_json(
     first = [{"command": "profile", "args": profile}] if profile else []
     first += [{"command": "resume", "args": resume}] if resume else []
     # The raw stream, not the buffered one: the reader thread is still blocked reading when
-    # a script keeps the input open, and holding the buffered stream's lock there made
+    # a script keeps the input open, and holding the buffered stream's lock there makes
     # Python's shutdown abort ("Fatal Python error", status -6).
     stdin = getattr(sys.stdin.buffer, "raw", sys.stdin.buffer)
     chat = JsonChat(session, stdin, sys.stdout)

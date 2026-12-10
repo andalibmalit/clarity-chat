@@ -188,7 +188,8 @@ def steered_by_vector(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def conditions(call: dict[str, Any], server: dict[str, Any] | None) -> dict[str, Any]:
     """What a call was computed under: the backend, the weights, and every fact replay
     compares except Clarity's own commit and the tokenizer libraries, which can't change
-    the numbers. So two server starts that differ in anything that can share no group."""
+    the numbers. So two server starts that differ in any fact that can change the numbers
+    share no group."""
     backend = (call.get("backend") or {}).get("backend") or (server or {}).get("backend")
     model = call.get("model") or {}
     pins = ("repo", "revision") + (() if backend == "transformers" else ("gguf_sha256",))

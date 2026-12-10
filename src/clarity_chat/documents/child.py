@@ -19,7 +19,7 @@ import time
 from html.parser import HTMLParser
 from typing import Any
 
-if sys.platform != "win32":  # Windows: no memory guard until v0.7.0; the deadline holds
+if sys.platform != "win32":  # Windows: no memory guard; the deadline holds
     import resource
 
 MEMORY_EXIT = 70  # the watchdog's exit codes, which the parent turns into sentences

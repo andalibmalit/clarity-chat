@@ -62,15 +62,14 @@ from clarity_chat.profiles import (
 GIB = 1024**3
 SPARE = 5 * 10**9  # free disk left after everything setup keeps
 LLAMA_URL = "https://github.com/ggml-org/llama.cpp"
-# What each missing piece downloads and keeps, in bytes. The source: a shallow
-# fetch at the pin (its .git) and the checkout; the build: llama-server's build folder.
-# Measured on a checkout at the pin (2026-11-22: .git 41 MB, the tree 193 MB, a
-# build 148 MB), rounded up. A model keeps what it
-# downloads (the Hugging Face cache) and, for the convert route, its GGUF: bge-m3's pickle
-# is 2,271,145,830 bytes (its file on Hugging Face) and its GGUF 1,157,671,136 (models.lock),
-# plus its tokenizer. The converter's environment (torch, transformers and the rest, in
-# uv's cache and in models/.converter) is an estimate until a fresh-account run
-# measures it.
+# What each missing piece downloads and keeps, in bytes. The source: a shallow fetch at the
+# pin (its .git) and the checkout; the build: llama-server's build folder. Measured on a
+# checkout at the pin (2026-11-22: .git 41 MB, the tree 193 MB, a build 148 MB), rounded up.
+# A model keeps what it downloads (the Hugging Face cache) and, for the convert route, its
+# GGUF: bge-m3's pickle is 2,271,145,830 bytes (its file on Hugging Face) and its GGUF
+# 1,157,671,136 (models.lock), plus its tokenizer. The converter's environment (torch,
+# transformers and the rest, in uv's cache and in models/.converter) is an estimate, not
+# measured.
 SIZES: dict[str, tuple[int, int]] = {
     "source": (50 * 10**6, 250 * 10**6),
     "build": (0, 150 * 10**6),
@@ -556,10 +555,9 @@ class Setup:
         return {**env, "HOME": str(self.home)}
 
     def build(self) -> None:
-        """llama-server at the pin, with Getting started's two lines and the venv's cmake
-        Its output goes to the build folder's clarity-build.log,
-        which starts with cmake's version; a failure, or a binary that doesn't report the
-        pin, is refused naming it."""
+        """llama-server at the pin, with Getting started's two lines and the venv's cmake.
+        Its output goes to the build folder's clarity-build.log, which starts with cmake's
+        version; a failure, or a binary that doesn't report the pin, is refused naming it."""
         env, build = self.build_env(), self.source / "build"
         log, named = build / "clarity-build.log", f"{self.named}/build/clarity-build.log"
         build.mkdir(parents=True, exist_ok=True)

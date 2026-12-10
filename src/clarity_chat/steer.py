@@ -1,4 +1,4 @@
-"""One click (v0.4.9): the profile that makes a target's vector, the target's steered copy
+"""One click: the profile that makes a target's vector, the target's steered copy
 and its writer, and `/steer`, which chains a draft, its check, the save, the make, the
 profile and the open."""
 

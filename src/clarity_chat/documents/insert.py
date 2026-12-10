@@ -1,4 +1,4 @@
-"""The insertion path: every attachment, and later every search result,
+"""The insertion path: every attachment and every search result
 ends as a block of text at the start of your message. A plain function of the message, its
 attachments and the profile: it reads no file and keeps no state. Counting is passed in as
 `Room`, so this package never needs the session or the renderer."""
@@ -34,7 +34,8 @@ CLOSING_TAG = "</document>"
 PART_CLOSING_TAG = "</part>"
 
 # The sheet's words, in one place: the page, the terminal, the refusals that explain a fit,
-# and docs/reference.md use these. Each was checked against the code before it shipped.
+# and docs/reference.md use these. A changed sentence is checked against the code again before
+# it ships.
 SENTENCES = {
     "whole": "It takes up {tokens} tokens in every later prompt of this chat.",
     "excerpt": "Only the {units} you choose are sent, after a line that says they're an excerpt "
@@ -354,7 +355,9 @@ def content(
 
 
 def attribute(value: str) -> str:
-    """A value in the block's tags, escaped as v0.3.1 escapes a document's name."""
+    """A value in the block's tags (a document's name, a part's title): `&`, `<`, `>` and `"`
+    escaped as HTML, `'` left as it is. Logged turns rebuild their block with it, so a change
+    here changes every rebuilt block."""
     return escape(value, quote=True).replace("&#x27;", "'")
 
 
@@ -499,7 +502,7 @@ FOUND_COMMON: dict[str, Callable[[Any], bool]] = {
     "matched": _whole_number,
     "tokens": _whole_number,
 }
-# The rest of a `found`, by its method (v0.4.1): any other field is refused.
+# The rest of a `found`, by its method: any other field is refused.
 FOUND_BY_METHOD: dict[str, dict[str, Callable[[Any], bool]]] = {
     "words": {
         "words": _strings,
@@ -519,7 +522,7 @@ FOUND_BY_METHOD: dict[str, dict[str, Callable[[Any], bool]]] = {
     },
     "meaning": {
         "documents": _dicts({**DOCUMENT_TYPES, "vectors_sha256": lambda v: isinstance(v, str)}),
-        # One value (5.3): its setup is the hash of the rest, so a changed leaf is refused.
+        # One value: its setup is the hash of the rest, so a changed leaf is refused.
         "engine": lambda v: (
             isinstance(v, dict)
             and set(v) == {*ENGINE_FACTS, "setup"}
@@ -566,7 +569,7 @@ def checked_attachments(record: Mapping[str, Any]) -> dict[str, Any]:
         return {}
     fields = {key: record[key] for key in TURN_FIELDS}
     _typed(fields, TURN_TYPES)
-    if "found" in record:  # v0.3.2: a searched message, with or without attachments
+    if "found" in record:  # a searched message, with or without attachments (logs from v0.3.2 on)
         found = record["found"]
         if not isinstance(found, dict):
             raise TypeError("a turn's found isn't one Clarity writes")

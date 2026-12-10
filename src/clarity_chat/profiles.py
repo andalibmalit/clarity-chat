@@ -34,7 +34,7 @@ class ConfigError(Exception):
 # The project folder run_hint names. Set per run: run_command sets
 # it once it knows the root and sets it back to None when the command ends (its finally), so
 # a later command, a second run_command in one process, or a test never reads a stale one.
-# None: the hint says "in Clarity's folder", its words from before.
+# None: the hint says "in Clarity's folder".
 HINT_FOLDER: Path | None = None
 
 
@@ -519,7 +519,7 @@ FLOAT32_TINY, FLOAT32_MAX = 1.1754943508222875e-38, 3.4028234663852886e38
 # What each setting does, in one line: the one place for this text (AGENTS.md). The web
 # interface shows it under each row, and docs/reference.md's Settings table repeats it
 # (tests/test_docs.py checks they match). Checked against sources before it ships.
-# logprobs, steering_scale and samplers keep the wording the docs had before this table.
+# The logprobs, steering_scale and samplers rows use the reference's earlier wording.
 SETTING_HELP = {
     "temperature": "Lower is steadier, higher more varied. 0 always picks the likeliest token.",
     "top_p": (
@@ -1501,7 +1501,9 @@ def check_required_llama_cpp_dir(llama_cpp_dir: Path, where: str) -> None:
 
 def check_server_flags(flags: object, where: str) -> None:
     """server.toml's flags are complete and exact. Also run on a log's flags before
-    `replay --logged-flags` starts a server with them; every release required the same."""
+    `replay --logged-flags` starts a server with them. Every release has required the same
+    flags and values, so a log from any release has them. A flag outside today's allowed list
+    is still refused."""
     check_flags(flags, where)
     assert isinstance(flags, dict)
     missing = [name for name in REQUIRED_FLAGS if name not in flags]

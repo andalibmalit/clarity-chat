@@ -51,12 +51,12 @@ def read_info(root: Path) -> dict[str, Any]:
 
 
 def write_info(root: Path, info: dict[str, Any]) -> None:
-    """Replace clarity.json in one step, readable only by you (it will hold a server key)."""
+    """Replace clarity.json in one step, readable only by you: it holds a server's API key."""
     write_text_atomic(root / "local" / "clarity.json", json.dumps(info, indent=1), private=True)
 
 
 class Held:
-    """The lock, held. Records the running llama-servers (the chat's, and from v0.4.1 meaning
+    """The lock, held. Records the running llama-servers (the chat's server and meaning
     search's embedder), so the next start can stop them if this process dies without
     stopping them (kill -9, a crash, a closed laptop lid)."""
 

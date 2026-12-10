@@ -278,16 +278,20 @@ def unexplained(identical: bool, diffs: dict[str, Any]) -> bool:
 def model_for_call(
     call_model: dict[str, Any], backend: str, lock: dict[str, dict[str, Any]]
 ) -> str | None:
-    """The models.toml entry `clarity replay` runs a call on: the call's
-    own name if its lock entry has the call's file; else the first name, in sorted order,
-    whose entry has it (equal pins mean the same bytes, so the choice can't change the
-    output); else the same for an entry's earlier files; else the call's name if it's still
-    there (replay then lists the file as a difference); else None. The file is the GGUF's
-    sha256 on llama.cpp, and the official
-    weights' repo and revision on Transformers, which loads those: a convert-route and a
-    safetensors-route entry download the same folder for them. Tokenizer pins
-    aren't compared: replay loads the call's own. `lock`: each models.toml name's lock entry,
-    {} if it isn't fetched."""
+    """The models.toml entry `clarity replay` runs a call on, or None. It tries, in order:
+
+    1. The call's own name, if its lock entry has the call's file.
+    2. The first name, in sorted order, whose entry has the file. Equal pins mean the same
+       bytes, so the choice can't change the output.
+    3. Steps 1 and 2 for the entries' earlier files (llama.cpp only).
+    4. The call's name, if it's still there. Replay then lists the file as a difference.
+
+    The file is the GGUF's sha256 on llama.cpp. On Transformers, it's the official weights'
+    repo and revision, which Transformers loads: a convert-route and a safetensors-route entry
+    download the same folder for them. Tokenizer pins aren't compared: replay loads the
+    call's own.
+
+    `lock`: each models.toml name's lock entry, {} if it isn't fetched."""
     if backend == "transformers":
         wanted = (call_model.get("repo"), call_model.get("revision"))
         found = [

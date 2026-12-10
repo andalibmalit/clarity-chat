@@ -257,11 +257,11 @@ class Turn:
     seed: int | None = None
     regen_of: str | None = None  # a regenerated reply: the call ID of the first reply
     edit_of: str | None = None  # an edited message: the user turn it replaces
-    attachments: list[dict[str, Any]] = field(default_factory=list)  # a user turn's (v0.3.1)
+    attachments: list[dict[str, Any]] = field(default_factory=list)  # a user turn's
     framing: str | None = None
     framing_origin: str | None = None
     placement: str | None = None
-    found: dict[str, Any] | None = None  # a searched message's (v0.3.2)
+    found: dict[str, Any] | None = None  # a searched message's
     reasoning: str | None = None  # a reply's reasoning, on a model with a thinking format
 
     @property
@@ -334,8 +334,8 @@ class Conversation:
     log: LogFile
     ctx_size: Setting  # the context size it runs at
     ctx_base: Setting  # what `/set ctx_size` goes back to
-    # v0.4.8: the label set in force, a snapshot as logged or None, and what `/set label_set`
-    # goes back to: the set the chat started with
+    # The label set in force, a snapshot as logged or None, and what `/set label_set` goes
+    # back to: the set the chat started with
     label_set: Setting = NO_SET
     label_base: Setting = NO_SET
     turns: dict[str, Turn] = field(default_factory=dict)
@@ -354,7 +354,7 @@ class Conversation:
     # conversation, whose calls log today's models.lock.
     logged_recommended: dict[str, Any] | None = None
     pending: list[dict[str, Any]] = field(default_factory=list)  # attachments waiting
-    # The documents a message's search reads (v0.3.2): the profile's list until /search
+    # The documents a message's search reads: the profile's list until /search
     # changes it ("chat"), logged as `search` records and resumed.
     searching: list[str] = field(default_factory=list)
     searching_origin: str = "profile"
@@ -365,8 +365,8 @@ class Conversation:
     @property
     def settings(self) -> dict[str, Setting]:
         """The profile's settings, with this conversation's /set values over them. The
-        search keys and ctx_size aren't settings of a call (v0.4.4): search_values and
-        ctx_size have them."""
+        search keys and ctx_size aren't settings of a call: search_values and ctx_size have
+        them."""
         chat = {n: Setting(v, "chat") for n, v in self.chat_settings.items() if n in SETTING_NAMES}
         return {**self.profile.settings, **chat}
 
@@ -1041,16 +1041,20 @@ class Session:
             raise error from e
 
     def _restore(self, previous: Backend, error: Exception, tried: tuple) -> None:
-        """After a failed switch, restart the current conversation's model, so a bad /new or
-        /profile leaves that conversation usable. If that fails too, no conversation runs.
-        If the start that failed was the current conversation's own (`tried`: model,
-        weights, context size and steering, on the same backend), as "Start the model
-        again", a Replay or /new on the same profile after a crash make, the same start
-        would fail the same way: the conversation stays, to be tried again (on llama.cpp its
-        server stopped). A new strength that fails is another start on llama.cpp: the old
-        one runs again. On Transformers the strength isn't part of the start. If the chat's
-        own file is gone, its start would fail the same way; the file is checked before the
-        old server stops, so that server runs on, unchanged."""
+        """After a failed start, restart the current conversation's model, so a bad /new or
+        /profile leaves that conversation usable. If the restart fails too, no conversation
+        runs.
+
+        Nothing restarts when the same start would fail the same way:
+        - The start that failed was the conversation's own (`tried`: model, weights, context
+          size and steering, on the same backend), as with "Start the model again", a Replay,
+          or /new on the same profile after a crash make. The conversation stays, to be
+          tried again. On llama.cpp its server has stopped.
+        - The chat's own weights file is gone, on the same backend. The file is checked
+          before the old server stops, so that server runs on, unchanged.
+
+        A new strength that fails is another start on llama.cpp, so the old one runs again.
+        On Transformers the strength isn't part of the start."""
         conversation = self.conversation
         if conversation is None or self.model is None or self.weights is None:
             return
@@ -1974,14 +1978,20 @@ class Session:
     def set_setting(
         self, name: str, text: str, on_start: Callable[[], None] | None = None
     ) -> dict[str, Any]:
-        """Change a setting for this conversation (`text` empty: back to its base). Checked
-        like a profile, and logged as a `settings` record with every /set value. A search key
-        applies from the next message; words stops the embedder. A new
-        ctx_size starts the model again, and is the chat's only once that start worked:
-        a refused one leaves the old size running, and `on_start` is called once
-        the value's checks pass. So does a new strength on llama.cpp,
-        calling `on_start` once the vector's checks pass too, just before the old server
-        stops: a value refused before any start says none."""
+        """Change a setting for this conversation (`text` empty: back to its base). It's
+        checked like a profile, and logged as a `settings` record with every /set value.
+        What else happens depends on the setting:
+        - A search key applies from the next message. search_method words stops the embedder.
+        - A new ctx_size starts the model again. It becomes the chat's only once that start
+          works: a refused start leaves the old size running.
+        - A new strength starts the model again on llama.cpp. Transformers steers each call,
+          so it starts nothing.
+
+        `on_start` says a start is under way. On llama.cpp the backend calls it once the
+        weights file is found and the vector passes its checks, just before the old server
+        stops. On Transformers a new ctx_size calls it once the value's checks pass, since
+        nothing reloads. It isn't called for a value refused before any start, or on llama.cpp
+        when the same server runs on at the same size and steering."""
         conversation = self._require_conversation()
         if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]

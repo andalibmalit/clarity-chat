@@ -379,12 +379,16 @@ def render_template(
 
 
 def template_own_text(template: Tokenizer, profile: Profile, before: str, role: str) -> slice:
-    """Where in `before`, the text before a call's first message, is what the chat template
-    wrote of its own: less the first message's header, `before`'s longest common
-    suffix with what the template writes between a turn's end and a later message of the same
-    role, and less the BOS text at the start if the template writes it (SmolLM2's BOS text is
-    its role marker, which its template writes as a marker). Three messages, so a template
-    that requires alternating roles renders."""
+    """The slice of `before` that the chat template wrote of its own. `before` is the text
+    before a call's first message, and `role` is that message's role.
+
+    Two pieces of `before` are left out:
+    - The first message's header: `before`'s longest common suffix with what the template
+      writes between a turn's end and a later `role` message.
+    - The BOS text at the start, if the template writes it. SmolLM2's BOS text is its role
+      marker, which its template writes as a marker.
+
+    The probe renders three messages, so a template that requires alternating roles renders."""
     other = "assistant" if role == "user" else "user"
     marks = [f"Clarity{secrets.token_hex(6)}M{i}z" for i in range(3)]
     bos_mark = f"Clarity{secrets.token_hex(6)}Bz"

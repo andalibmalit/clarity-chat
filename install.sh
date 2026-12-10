@@ -21,14 +21,13 @@ set -eu
 VERSION=v0.5.2
 REPO_URL=https://github.com/andalibmalit/clarity-chat
 UV_VERSION=0.11.19
-# The sha256 of https://astral.sh/uv/0.11.19/install.sh (the owner's run, 2026-11-22).
+# The sha256 of https://astral.sh/uv/0.11.19/install.sh, as downloaded on 2026-11-22.
 UV_INSTALLER_SHA256=ef8cf0575d37cf3c72e05f153dd72a845a87a7bb9be86184d5fe931b8c426250
 # What a whole install keeps (llama.cpp and its build, the converter's environment, Gemma
 # 4 E4B, bge-m3, torch, Clarity, uv and Python), about 11 GB: setup's 10.4 GB, and about
 # 0.2 GB for uv's binary (47 MB), a uv Python 3.13 (56 MB), Clarity's packages (116 MB
 # installed, without the dev group or torch) and its files (16 MB), measured 2026-12-08.
-# Plus 5 GB to spare: 16 GB
-# (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks.
+# Plus 5 GB to spare: 16 GB (10^9 bytes, as setup counts) in df -Pk's 1024-byte blocks.
 NEED_KB=15625000
 GETTING_STARTED=$REPO_URL/blob/$VERSION/docs/getting-started.md
 # A release tag: vN.N.N, each number without a leading zero (nine digits at most)
@@ -119,19 +118,20 @@ some_names() {
 }
 
 main() {
-    # State 23: setup asks one question, so there must be a terminal to ask on. `true`, not
-    # `:`: a redirection that fails on a special builtin like `:` ends a POSIX sh (dash).
+    # Setup asks one question, so there must be a terminal to ask on. `true`, not `:`: a
+    # redirection that fails on a special builtin like `:` ends a POSIX sh (dash).
     if ! true 2>/dev/null </dev/tty; then
         refuse "The install needs a terminal to ask you one question. Paste the command into Terminal."
     fi
-    # State 1: the only platform with live tests.
+    # Apple silicon only: the one platform `clarity setup` supports, and where every live
+    # tier runs.
     system=$(uname -s)
     machine=$(uname -m)
     if [ "$system" != Darwin ] || [ "$machine" != arm64 ]; then
         refuse "Clarity's install command is for a Mac with Apple silicon; this computer is $system on $machine. To install by hand, follow \"Install by hand\" in Getting started: $GETTING_STARTED"
     fi
-    # State 7: room for the whole install, before anything is written. Not when ~/Clarity
-    # holds Clarity: setup's own check counts what is still to keep.
+    # Room for the whole install, before anything is written. Not when ~/Clarity holds
+    # Clarity: setup's own check counts what is still to keep.
     clarity="$HOME/Clarity"
     if ! is_clarity "$clarity"; then
         free_kb=$(df -Pk "$HOME" | awk 'NR == 2 { print $4 }')
@@ -142,7 +142,7 @@ main() {
             refuse "The install needs $((NEED_KB * 1024 / 1000000000)) GB free in your home folder (with 5 GB to spare); it has $((free_kb * 1024 / 1000000000)) GB free. Free some space, then paste the command again."
         fi
     fi
-    # State 3: Apple's command line tools bring git and the compiler llama.cpp's build needs.
+    # Apple's command line tools bring git and the compiler llama.cpp's build needs.
     if ! xcode-select -p >/dev/null 2>&1; then
         xcode-select --install >/dev/null 2>&1 || true
         refuse "Apple's command line tools aren't installed. Their installer has opened: click Install, then paste the command again."
@@ -182,8 +182,8 @@ main() {
             branch=$(git_in_clarity symbolic-ref --quiet --short HEAD || true)
         fi
     fi
-    # States 4 and 4b: uv, from its own installer at a pinned version, checked first. A run
-    # again in the same window finds the uv it installed before the shell profile is read.
+    # uv, from its own installer at a pinned version, checked first. A run again in the same
+    # window finds the uv it installed before the shell profile is read.
     uv=$(command -v uv || true)
     if [ -z "$uv" ] && [ -x "$HOME/.local/bin/uv" ]; then
         uv="$HOME/.local/bin/uv"

@@ -552,9 +552,10 @@ def memory_problem(
     embedder: bool = False,
     beside: tuple[int, list[dict[str, Any]]] | None = None,
 ) -> str | None:
-    """Metal only for now. Apple documents recommendedMaxWorkingSetSize as "an approximation
-    of how much memory ... this GPU device can allocate without affecting its runtime
-    performance". Other GPUs log the figures only (until the Linux release).
+    """Why the start doesn't fit in Metal's memory, or None when it fits. Metal only: other
+    GPUs log the figures only. Apple documents recommendedMaxWorkingSetSize as "an
+    approximation of how much memory ... this GPU device can allocate without affecting its
+    runtime performance".
 
     Metal's limit counts only this process's memory, so a start beside the other server
     (`beside`: its ctx_size and memory) adds that one's total on the same GPU.
@@ -580,7 +581,7 @@ def memory_problem(
         limit = f"more than {metal_limit(m)}"
         if other is None or (embedder and m["total_mib"] > m["limit_mib"]):
             # the embedder alone, with or without a chat server beside it: its 8,192 is
-            # fixed, and nothing the chat server could give up would make room (#1)
+            # fixed, and nothing the chat server could give up would make room
             return (
                 f"Meaning search's embedder needs {m['total_mib']:,.0f} MiB of GPU memory, "
                 f"{limit} {WAY_BY_WORDS[0].upper()}{WAY_BY_WORDS[1:]}"
@@ -965,8 +966,9 @@ class LlamaServer:
         return r.json()
 
     def check_props(self, props: Any) -> list[str]:
-        """Is this our server, with our model and context size, and still running? A reply
-        of another shape is a problem too, named, so the start stops the server."""
+        """Is this the server Clarity started, with its model and context size, and still
+        running? A reply of another shape is a problem too, named, so the start stops the
+        server."""
         problems = []
         if self.proc is None or self.proc.poll() is not None:
             problems.append("the llama-server process Clarity started isn't running")

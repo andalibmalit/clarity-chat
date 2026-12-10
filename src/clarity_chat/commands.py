@@ -96,7 +96,7 @@ class Commands:
         self.cancelled_upload: str | None = None  # the page's Cancel, by its upload ID
         self.preread: dict[str, documents.Document] = {}  # --attach files, read before a start
         self.busy = threading.Lock()  # held while a command runs: one at a time
-        self.cancel_event: threading.Event | None = None  # the running command's
+        self.cancel_event: threading.Event | None = None  # the running command's cancel event
         self.running: str | None = None  # the running command's name
         # The page's queued commands that a cancel can stop, in order, each with the cancel
         # it will run with: the page shows Stop from the press, so a Stop pressed while one
@@ -114,8 +114,8 @@ class Commands:
         self.starting = False  # a model start is under way (from the status events)
         self.step: str | None = None  # /steer's step: draft, check, save, make, profile, open
         self.written: str | None = None  # the reply whose turn record is logged
-        # Paths only from the command line (--profile, --resume), which you type. Commands
-        # will also come from the browser (v0.3.0), so they take names and IDs.
+        # Paths only from the command line (--profile, --resume), which you type. The browser
+        # sends commands too, so they take names and IDs.
         self.paths = False
         # Random, made for this start: a page that reads another value from its port isn't
         # talking to this Clarity (another program took the port after it stopped).
@@ -610,8 +610,8 @@ NUMBER = re.compile(r"[0-9]{1,9}")  # int() refuses over 4,300 digits; 9 is plen
 
 def attach_args(args: str) -> tuple[str, str | None, int, int, bool]:
     """The path (or upload ID), the range and `check`: the path is everything before an
-    optional `pages A-B` or `lines A-B` and `check`. Split from the right,
-    with no pattern that can backtrack: a long run of spaces once froze every thread."""
+    optional `pages A-B` or `lines A-B` and `check`. Split from the right, with no pattern
+    that can backtrack, so a long run of spaces can't freeze every thread."""
     source, check = args, False
     parts = source.rsplit(None, 1)
     if len(parts) == 2 and parts[1] == "check":

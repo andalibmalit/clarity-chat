@@ -639,9 +639,9 @@ def links_in(folder: Folder) -> None:
 
 
 def no_local_models(root: Folder | Path) -> None:
-    """Clarity merges the root's local/models.toml and local/models.lock (v0.4.0), which this
-    driver doesn't rewrite: a lock entry there could point Clarity at any file. Neither may
-    exist, as a file or a link."""
+    """Clarity merges the root's local/models.toml and local/models.lock, which this driver
+    doesn't rewrite: a lock entry there could point Clarity at any file. Neither may exist, as
+    a file or a link."""
     with opened(root) as top:
         local = top.find("local")
         if local is None:
@@ -656,9 +656,8 @@ def no_local_models(root: Folder | Path) -> None:
 
 
 def left_server(root: Folder | Path) -> None:
-    """Clarity stops a server (and from v0.4.1 an embedder) a crashed run recorded in
-    local/clarity.json, outside the sandbox. The agent can write that file, so the driver
-    won't run on a record."""
+    """Clarity stops a server or an embedder a crashed run recorded in local/clarity.json,
+    outside the sandbox. The agent can write that file, so the driver won't run on a record."""
     with opened(root) as top:
         path = top.path / "local" / "clarity.json"
         local = top.find("local")

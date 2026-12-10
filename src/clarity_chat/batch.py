@@ -308,7 +308,7 @@ def run_batch(
                     block = blocks[i, name]
                     outcome = session.say(opening, seed=Setting(seed, "run"), block=block)
                 except (ContextError, BackendError, ConfigError) as e:
-                    # a search refusal in a run's words, its commands (#6b)
+                    # a search refusal in a run's words, its commands
                     is_search = isinstance(e, SearchRefused)
                     said = e.terminal if is_search else str(e)
                     raise RunError(f"{where.capitalize()}: {said}") from e

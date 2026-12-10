@@ -1,8 +1,8 @@
 # `clarity setup`'s fetch and build on a Mac with Apple silicon, the only platform setup
-# supports (v0.4.2 E1): llama.cpp's source fetched at server.toml's pin into a temporary
-# folder and llama-server built from it with the setup group's cmake (the `setup` tier).
-# No model and no torch. It runs only when what setup depends on changes. The runner has
-# Xcode and Homebrew, so it isn't a fresh Mac (the plan's "What nobody tests").
+# supports: llama.cpp's source fetched at server.toml's pin into a temporary folder and
+# llama-server built from it with the setup group's cmake (the `setup` tier). No model and
+# no torch. It runs only when what setup depends on changes. The runner has Xcode and
+# Homebrew, so it isn't a fresh Mac.
 name: setup
 
 on:
