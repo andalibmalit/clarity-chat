@@ -169,14 +169,14 @@ Every merged contribution of any kind counts: code, docs, design, testing, resea
 
 ## Reviews
 
-A release is a closed list the maintainer can judge in one sitting. Its plan names the review points:
+A release is a closed list the maintainer can judge in one sitting. Its review points are:
 - After each group that later items build on
 - After any item that changes record fields, resume or old-log behaviour
 - A whole-branch review before the release is used
 
 An extra review is due when the diff since the last one passes about 400 source lines. Review fixes don't count: the fix review reads them.
 
-Each plan sets an estimate. When an item lands over 1.5 times its estimate and at least 100 lines over, or the running total passes the estimate, the next review reads that diff for bloat first. Size alone doesn't cut a feature or stop a build.
+Each release has an estimate of its size in source lines. When an item lands over 1.5 times its estimate and at least 100 lines over, or the running total passes the estimate, the next review reads that diff for bloat first. Size alone doesn't cut a feature or stop a build.
 
 Reviews check the diff against the plan and look for these kinds of bloat:
 - Code no item asked for

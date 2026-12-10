@@ -423,7 +423,7 @@ def test_ui_writes_a_private_redirect_file_opens_it_and_deletes_it_on_first_use(
         secret = link.split("#key=", 1)[1]
         headers = {"Authorization": f"Bearer {secret}", "Sec-Fetch-Site": "same-origin"}
         url = f"http://127.0.0.1:{port}/view/thread"
-        # Plain HTTP to 127.0.0.1: no CA bundle (the sandbox blocks reading one), no proxy.
+        # Plain HTTP to 127.0.0.1, as Clarity's own calls make it: no CA bundle to read, no proxy.
         response = httpx.get(url, headers=headers, verify=False, trust_env=False)
         assert response.status_code == 200
         assert path.exists()  # kept until the page it opened connects
