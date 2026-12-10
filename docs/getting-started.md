@@ -127,7 +127,7 @@ Install by hand on Linux or an Intel Mac, or to make your own build. These steps
 
 You need:
 - [uv](https://docs.astral.sh/uv/), CMake and a C++ compiler
-- About 2 GB of disk for llama.cpp, SmolLM2 and the converter's own Python environment. The OLMo 3 models used later take about 58 GB more, and the Llama 3.1 8B models about 64 GB. Making a steering vector on Gemma 4 E4B needs Google's official weights: a 16.0 GB download, with no converted file beside it. `clarity vector make` reads them ([Make a steering vector](guides.md#make-a-steering-vector)).
+- About 2 GB of disk for llama.cpp, SmolLM2 and the converter's own Python environment. The OLMo 3 models used later take about 58 GB more, and the Llama 3.1 8B models about 64 GB. Making a steering vector on Gemma 4 E4B needs Google's official weights: a 16.0 GB download, with no converted file beside it ([Make a steering vector](guides.md#make-a-steering-vector)).
 - A GPU that llama.cpp supports. `server.toml` puts every layer on the GPU, and Clarity stops if the model lands on the CPU instead. To run on the CPU, set `n-gpu-layers = 0` in `server.toml`.
 
 Clarity's live tests have run on Apple silicon (Metal), and CI runs the SmolLM2 live tests on a Linux CPU build. Its offline tests run on macOS and Linux. Native Windows comes later: the [roadmap](../ROADMAP.md) plans it for v0.7.0. Until then, run Clarity under WSL2, as on Linux.
@@ -233,7 +233,7 @@ It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fet
    [stop eos · 4 tokens · 0.1 s · seed 42 · context 27 of 8,192 · call-e32b57a3e5e4]
    ```
 
-   Here the conversation uses 27 of the context's 8,192 tokens, and the seed is 42, the default. [Settings](reference.md#settings) says what each setting does.
+   [Settings](reference.md#settings) says what the seed, the context size and each other setting do.
 
 3. See exactly what the model got:
 
@@ -250,7 +250,7 @@ It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fet
    [1, 9690, 198, 2683, 359, 253, 5356, 11173, 30, 2, 198, 1, 4093, 198, 28120, 905, 17, 2, 198, 1, 520, 9531, 198]
    ```
 
-   This is the prompt text after the chat template ran, the BOS decision, and the token IDs that were sent. Here the chat template wrote the start token itself, so Clarity added none. `/prompt repr` shows the same text with every space and newline visible.
+   This is the prompt text after the chat template ran, the BOS decision, and the token IDs that were sent. The start token came from the chat template: in chat mode, Clarity never adds one. `/prompt repr` shows the same text with every space and newline visible.
 
 4. See every setting and where it came from:
 

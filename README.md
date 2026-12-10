@@ -38,7 +38,7 @@ A reply, and under it why it stopped:
 
 **Details** shows exactly what the model got, with the text the chat template wrote highlighted:
 
-![The Details panel beside the chat: the prompt with its chat template markers highlighted, 30 tokens starting with a start token, then a summary of why the reply stopped, its length, the model, the profile and the call ID, and a Replay button.](docs/images/details.png)
+![The Details panel beside the chat: the prompt with its chat template markers highlighted, and 30 tokens starting with a start token. Then a summary of why the reply stopped, its length, the model, the profile and the call ID, and a Replay button.](docs/images/details.png)
 
 **Settings** for one chat, each value with where it comes from:
 

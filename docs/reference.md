@@ -125,7 +125,7 @@ Replay can take three more things from the call's record:
 Replay refuses these calls:
 
 - A call that was stopped or failed, since it has no whole reply to compare. A stopped call "was cancelled, so its reply is incomplete". One stopped before its reply, or that failed, "has no reply to compare with".
-- A call from an edited log. Replay refuses it before the model runs when its `message_spans`, `prompt_text` or `bos` isn't one Clarity writes, or when it's a chat-mode call with stop strings, which Clarity never sends: "Call CALL_ID can't be replayed: its stop isn't one Clarity writes."
+- A call from an edited log. Replay refuses it before the model runs when its `message_spans`, `prompt_text` or `bos` isn't one Clarity writes. It also refuses a chat-mode call with stop strings, since Clarity never sends them: "Call CALL_ID can't be replayed: its stop isn't one Clarity writes."
 
 ### `clarity mark`
 
@@ -799,7 +799,7 @@ Where Clarity can't read the limit, because torch isn't installed or won't impor
 
 Where Clarity can't read either, as on Windows, the line says so and that no row is marked.
 
-A profile is fetched when the lock (`local/models.lock` or `models.lock`) has an entry for its model that matches the model's entry in `models.toml`, and its weights are on disk: the GGUF at its fetched size, or the official weights for Transformers. [`clarity verify`](#clarity-verify) says more about one that isn't. A GGUF whose time alone changed counts as fetched: it isn't hashed here.
+A profile is fetched when two things hold. The lock (`local/models.lock` or `models.lock`) has an entry for its model that matches the model's entry in `models.toml`. And its weights are on disk: the GGUF at its fetched size, or the official weights for Transformers. [`clarity verify`](#clarity-verify) says more about one that isn't. A GGUF whose time alone changed counts as fetched: it isn't hashed here.
 
 `/profiles` reads the profile's file, its model entry and the weights' file facts only. A refusal that needs the model's tokenizer or the server comes when a conversation starts.
 
@@ -1040,7 +1040,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | `attach` | `attached`, `pending`, `free`, `left` and `already_in_chat`; alone, `pending`; with `check`, `check`. [`attach` result](#attach-result) |
 | `detach` | `detached` and `pending`, as SUMMARYs |
 | `search` | `searching`, `origin`, `method` and `warnings`. [`search` result](#search-result) |
-| `try` | `found`, as a searched message's turn holds it ([Log records](#log-records)); `refused`: the sentence a message that found these parts would be refused with (a part holding this model's control token), worded as the [`error` event](#error-event)'s `message`, or null; and `closest`: when a meaning search matched nothing, the best part's similarity, else null |
+| `try` | `found`, as a searched message's turn holds it ([Log records](#log-records)). `refused`: the sentence a message that found these parts would be refused with (a part holding this model's control token), worded as the [`error` event](#error-event)'s `message`, or null. `closest`: when a meaning search matched nothing, the best part's similarity, else null |
 | `documents` | Alone: `documents` and `folder` (the library's absolute path, for showing; it's never logged), as `clarity document list --json` gives them. With `add`: `added` (the manifest), `written` (the paths, relative to the project) and `replaced` (whether it replaced a document of that name), after a `reading` and a `writing` event (`folder`, `replacing`). |
 | `quit` | `quit` (true), and `dropped` when attachments were waiting: they aren't kept, since an attachment is logged only with its message |
 | `profile`, `new` | `conversation_id`, `profile`, `model`, `mode` and `warnings`; `dropped` when attachments were waiting in the chat it replaced: each one's record without its `text`, plus `n`; `search_not_kept`, a sentence, when that chat's own search list (set with `/search`) isn't the new chat's |
@@ -1163,7 +1163,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
 
 Plain `/branches` returns `head` and `forks`. With `all`, it returns `head`, `ends` and `marked`:
 
-- Each of `ends` has `turn_id` and `call_id` (its newest reply's), `text`, `turns` (on its path, priming left out), `marked` (how many of those replies are marked), `seed`, `steering_scale`, `from`, `continued` (false when the end is the reply its fork made) and `current` (the end the head is on).
+- Each of `ends` has `turn_id` and `call_id` (its newest reply's), `text`, `turns` (on its path, priming left out), `marked` (how many of those replies are marked), `seed`, `steering_scale` and `from`. It also has `continued`, false when the end is the reply its fork made, and `current`, the end the head is on.
 - `from` is the deepest fork on the path: `kind`, `k` and `n` ("2 of 4"), and the seed of the reply it made. `kind` is `reply`, a regenerated reply, or `edit`, a message beside another, edited or sent after `/undo`. `from` is null on a path with no fork.
 - Each of `marked` has `turn_id`, `call_id`, `text`, `marks` (each `mark_id` and `label`), `notes` (each `note_id` and `text`, as `history` gives them), `from` and `current` (on the path to head).
 
@@ -2122,7 +2122,7 @@ A text-mode prompt has three parts, in this order:
   - Entities are decoded.
 - **Text:** anything else, such as plain text, Markdown or code. It's read as UTF-8, exactly as decoded. A leading byte-order mark is removed and recorded. Clarity refuses a file with a NUL byte, or one that isn't UTF-8.
 
-**File names:** Clarity refuses a file name that's empty or over 255 characters, or that holds any of these: a control character, a line or paragraph separator, a text-direction control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) or a lone surrogate. The rule covers an upload's name, the file name at the end of an `/attach` or `--attach` path, and file names in a log, which `/resume` and `clarity export` refuse.
+**File names:** Clarity refuses a file name that's empty or over 255 characters. It also refuses one that holds a control character, a line or paragraph separator, a text-direction control (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) or a lone surrogate. The rule covers an upload's name, the file name at the end of an `/attach` or `--attach` path, and file names in a log, which `/resume` and `clarity export` refuse.
 
 A **line** is text split on `\n` only, each keeping its `\n`, so excerpts join back into the whole text and a CRLF file keeps its `\r`. A PDF's units are its pages, counted from the file's first page, not its printed page numbers.
 
@@ -2427,7 +2427,7 @@ Qwen3 8B's, Qwen3 8B Base's and OLMo 3 7B Think's profiles are the other way rou
 | `gemma-4-e4b`: Gemma 4 E4B, a Q4_0 file from llama.cpp's ggml-org. Its weights differ from the official ones by more than Q4_0's rounding, so it isn't `gemma-4-e4b-official` quantized | Apache 2.0, not gated | `gemma-4-E4B-it-Q4_0.gguf`, 4.59 GB, kept in the Hugging Face cache | `gemma-4-e4b`: thinking off, the model's recommended settings; `gemma-4-e4b-think`: the same with thinking on and `max_tokens` 4,096 |
 | `gemma-4-e4b-official`: Google's own Gemma 4 E4B weights, fetched as they are, for the Transformers backend and `clarity vector make`. They aren't converted: llama.cpp's converter can't read Gemma 4's tokenizer config at the pin. Its tokenizer revision is `gemma-4-e4b`'s, so both render the same prompt | Apache 2.0, not gated | no GGUF: the 16.0 GB download, kept in the Hugging Face cache | `gemma-4-e4b-official`: `gemma-4-e4b`'s prompt and settings, on the Transformers backend on MPS; `gemma-4-e4b-official-think`: `gemma-4-e4b-think`'s |
 | `gpt-oss-20b`: OpenAI's gpt-oss-20b, converted from the weights OpenAI released: the experts in 4-bit MXFP4, as released; the attention weights, token embeddings and output layer in bf16; and the norms, biases, router and attention sinks in F32. It runs on llama.cpp only: the Transformers backend loads bf16 weights | Apache 2.0, not gated | `gpt-oss-20b-MXFP4.gguf`, 13.8 GB, from a 13.8 GB download | `gpt-oss-20b`: reasoning effort medium, a fixed date, and OpenAI's recommended temperature 1.0 and top_p 1.0 |
-| `qwen3-8b`: Qwen3 8B, Alibaba's post-trained model, with a thinking switch that its template reads, `enable_thinking`. With the key unset, thinking is on | Apache 2.0, not gated | `qwen3-8b-bf16.gguf`, converted from the official bf16 weights | `qwen3-8b` on Transformers and `qwen3-8b-llamacpp` on llama.cpp: thinking off, with the model card's settings for thinking off (temperature 0.7, top_p 0.8, top_k 20, min_p 0) written out, since the model's `generation_config.json` holds thinking on's; `qwen3-8b-think` and `qwen3-8b-think-llamacpp`: thinking on, with the model card's settings for it (temperature 0.6, top_p 0.95, top_k 20, min_p 0) and `max_tokens` 4,096 |
+| `qwen3-8b`: Qwen3 8B, Alibaba's post-trained model, with a thinking switch that its template reads, `enable_thinking`. With the key unset, thinking is on | Apache 2.0, not gated | `qwen3-8b-bf16.gguf`, converted from the official bf16 weights | `qwen3-8b` on Transformers and `qwen3-8b-llamacpp` on llama.cpp: thinking off, with the model card's settings for thinking off (temperature 0.7, top_p 0.8, top_k 20, min_p 0) written out, since the model's `generation_config.json` holds thinking on's. `qwen3-8b-think` and `qwen3-8b-think-llamacpp`: thinking on, with the model card's settings for it (temperature 0.6, top_p 0.95, top_k 20, min_p 0) and `max_tokens` 4,096 |
 | `qwen3-8b-base`: Qwen3 8B Base, pretrained only, not tuned for chat | Apache 2.0, not gated | `qwen3-8b-base-bf16.gguf`, converted from the official bf16 weights | `qwen3-8b-base` on Transformers and `qwen3-8b-base-llamacpp` on llama.cpp: plain text, as `llama-3.1-8b-base` is, with the post-trained model's settings for thinking off, so it samples as `qwen3-8b` does; its own file asks for greedy decoding (`do_sample` false) |
 
 ### Memory each model takes
@@ -3096,7 +3096,7 @@ Then comes one line per call that produced a reply, `"type": "call"`, in log ord
 - **Settings:** `settings` (each with its value and origin), `n_ctx` and `flags`, as logged
 - **Message spans:** `message_spans`, as in [the call record](#a-calls-message-spans). A call logged before v0.2.1 has none, so the export works them out with the profile and tokenizers as logged. It checks that the result rebuilds the logged prompt exactly. If it can't, the field is `{"unavailable": REASON}`, never a guess. The field is unavailable too for a `tokenizer_revision` that isn't a commit hash, since tokenizers are read from the Hugging Face cache only by commit. A template that writes the date renders the call's logged `template.date`, so the check holds on any day. A call on such a template logged without one gets `unavailable`, with the reason "the chat template writes the date, and the call was logged before Clarity pinned it".
 - **Attachments:** `attachments`, each document attached on the call's path: `turn_id` (its message), `name`, `how`, `range`, `sha256`, `extracted_sha256`, and `tokens`, where its block sits in `prompt_ids` (null when the message spans are unavailable). The text itself is in `prompt_text`.
-- **Found parts:** `found`, each searched message on the call's path: `turn_id`, `method`, `words` (the words searched for; not for a meaning search), `documents` (each `name` and `build_id` searched), and `parts`, each part search added: `id`, `sha256`, `score` and `tokens`, where its `<part>` block sits in `prompt_ids` (null when the message spans are unavailable). Empty when nothing on the path was searched.
+- **Found parts:** `found`, each searched message on the call's path: `turn_id`, `method`, `words` (the words searched for; not for a meaning search), `documents` (each `name` and `build_id` searched), and `parts`. `parts` holds each part search added: `id`, `sha256`, `score` and `tokens`, where its `<part>` block sits in `prompt_ids` (null when the message spans are unavailable). Empty when nothing on the path was searched.
 - **Marks and notes:** `marks` (`label`, `origin`, `time`) and `notes` (`text`, `origin`, `time`), as they are now, after any `unmark` or replaced note
 - **Model:** `model`, its pins: `name`, `repo`, `revision`, `route`, `gguf_sha256` and `gguf_path` (null for a `safetensors`-route model)
 - **Probabilities:** `logprobs`, if the call logged them
@@ -3202,7 +3202,7 @@ The table says, for each Clarity fact Inspect can't carry, where this export put
 | Token usage | `ModelOutput.usage` | left out: prompt caching makes "input tokens" ambiguous; `tokens_evaluated` is in the row |
 | Who made the call | `ModelEvent`s, `revision`, `solver`, `task_file` | no events; `revision`, `solver` and `task_file` empty; the model, task, tags and `inspect_note` say Clarity made the calls |
 
-The Info tab's `inspect_note` says Clarity made the calls, why the generate config is empty, that running the log again in Inspect won't reproduce them, where the template's text and the exact characters are, and that `mark` is a label, not a measurement.
+The Info tab's `inspect_note` says Clarity made the calls, why the generate config is empty, and that running the log again in Inspect won't reproduce them. It also says where the template's text and the exact characters are, and that `mark` is a label, not a measurement.
 
 ## Steering vectors
 
@@ -3411,7 +3411,7 @@ While the model reads, the terminal prints the number of prompts and pairs, the 
 
 Agreement is a hint, not a guarantee. In one study (Llama 2 7B Chat, 36 multiple-choice datasets, one block), datasets whose pairs' differences pointed more nearly the way of their average steered better (Braun et al., [arXiv 2505.22637](https://arxiv.org/abs/2505.22637)). The readout gives facts about the pairs, not a score: there's no threshold and no "works".
 
-Making a vector again isn't promised to give the same file, but in v0.4.5's tests it did: a remake of the same pairs on the same profile and device gave the same vector bit for bit, for SmolLM2 on the CPU and on MPS and for OLMo 3 7B Instruct on MPS.
+Making a vector again isn't promised to give the same file, but in v0.4.5's tests it did. A remake of the same pairs on the same profile and device gave the same vector bit for bit, for SmolLM2 on the CPU and on MPS and for OLMo 3 7B Instruct on MPS.
 
 #### The vector's record
 
@@ -3448,7 +3448,7 @@ A call's `flags` list marks anything to look at. After the reply, and in a repla
 | `incomplete_output_ids` | llama-server sent fewer output IDs than it generated (a token ended mid-character). Replay then compares text instead of IDs. |
 | `text_differs_from_ids` | The returned text differs from the decoded output IDs; the decoded text is logged as `decoded_output_text`. [`text_differs_from_ids` in detail](#text_differs_from_ids-in-detail) |
 | `unplaced_output` | Part of a thinking model's reply is neither reasoning nor answer, such as a tool call. It is in `output_spans`, as `other`, and not in the turn or a later prompt. |
-| `reply_not_split` | On a tokenizer whose `<think>` and `</think>` are plain text, the prompt's messages couldn't be placed (the call's `message_spans` is `unavailable`; see [Log records](#log-records)), so Clarity couldn't tell whether the text after the prompt's last message left a `<think>` open, which would put the reply's start in reasoning. The reply stays one text, with no `thinking_format`. |
+| `reply_not_split` | On a tokenizer whose `<think>` and `</think>` are plain text, the prompt's messages couldn't be placed (the call's `message_spans` is `unavailable`; see [Log records](#log-records)). As a result, Clarity couldn't tell whether the text after the prompt's last message left a `<think>` open, which would put the reply's start in reasoning. The reply stays one text, with no `thinking_format`. |
 | `split_differs` | On a replay only: the output IDs match the call's, but the replay splits them into reasoning and answer differently, so its `output_spans` differ from the call's. [`split_differs` in detail](#split_differs-in-detail) |
 | `control_tokens_in_output` | The reply's IDs hold a control token before its end token: on a model with no thinking format, where its text doesn't show it, or in text mode, where it may be a thinking format's marker. |
 | `check_failed:NAME` | A check after the call failed. See below. |
