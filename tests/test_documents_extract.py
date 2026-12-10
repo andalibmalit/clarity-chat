@@ -110,6 +110,16 @@ def test_html_by_each_rule_of_version_2():
     }
 
 
+def test_the_html_rules_version_a_read_logs_is_the_reference_s():
+    """The version a read logs is the one docs/reference.md lists the rules as."""
+    import re
+
+    doc = extract(b"<p>Made-up text.</p>", "page.html")
+    text = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
+    said = re.findall(r"by version (\d+) of Clarity's rules", text)
+    assert said == [str(doc.extractor["version"])]
+
+
 # --- PDF
 
 

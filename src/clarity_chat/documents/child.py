@@ -103,7 +103,9 @@ def utf8(data: bytes, name: str) -> tuple[str, bool]:
 SAVE_AS = "Save it as PDF or as UTF-8 text and use that copy."
 
 
-# HTML, version 2 of Clarity's rules, as docs/reference.md lists them.
+# Clarity's HTML rules, as docs/reference.md lists them. A read logs their version, and a
+# change to what they make is a new one.
+HTML_RULES = 2
 HTML_SPACE = " \t\n\r\f"  # HTML's whitespace: a no-break space is kept, as text
 # title, not head: a page may omit </head> (valid HTML5), and head holds no other text.
 HTML_SKIPPED = {"title", "script", "style", "template", "noscript"}
@@ -116,7 +118,7 @@ HTML_BLOCKS = {
 
 
 class HtmlText(HTMLParser):
-    """Text by Clarity's HTML rules, version 2: skipped elements leave nothing; each block
+    """Text by Clarity's HTML rules (HTML_RULES): skipped elements leave nothing; each block
     element ends a paragraph (a blank line), `br` a line; h1 to h6 become Markdown headings,
     so a saved web page gets paragraphs and titled parts; whitespace
     collapses to one space inside a line, which is then stripped, and empty lines are
@@ -240,7 +242,11 @@ def extract(kind: str, data: bytes, name: str) -> dict:
     else:
         if kind == "html":
             # html.parser is Python's own, and has changed between releases: say which ran.
-            extractor = {"name": "clarity-html", "version": 2, "python": platform.python_version()}
+            extractor = {
+                "name": "clarity-html",
+                "version": HTML_RULES,
+                "python": platform.python_version(),
+            }
             text = html_text(data, name)
         else:
             text, bom = utf8(data, name)

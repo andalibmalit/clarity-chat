@@ -24,8 +24,8 @@ TOKENIZER = "porter unicode61"
 WEIGHTS = {"title": 2, "text": 1}
 CONSIDERED = 8  # the best matches the budget fill considers
 LEFT_OUT_LISTED = 50
-# Version 1 of the common English words a message's search drops: words that carry
-# no subject. Changing the list is a new version, logged on every turn.
+# The common English words a message's search drops: words that carry no subject.
+# Changing the list is a new COMMON_WORDS_VERSION, logged on every turn.
 COMMON_WORDS = frozenset(
     """
     a about above after again against all also am an and any are as at be because been

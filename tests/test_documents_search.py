@@ -214,8 +214,26 @@ def test_reference_lists_the_common_words_exactly():
     from pathlib import Path
 
     from clarity_chat.documents import COMMON_WORDS
+    from clarity_chat.documents.search import COMMON_WORDS_VERSION
 
     text = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
-    line = next(t for t in text.splitlines() if t.startswith("**Common words, version 1**"))
-    listed = line.split(": ", 1)[1].rstrip(".").split(", ")
+    lines = [t for t in text.splitlines() if t.startswith("**Common words, version ")]
+    assert len(lines) == 1, lines
+    assert lines[0].startswith(f"**Common words, version {COMMON_WORDS_VERSION}**"), lines[0][:40]
+    listed = lines[0].split(": ", 1)[1].rstrip(".").split(", ")
     assert listed == sorted(COMMON_WORDS)
+
+
+# Each version of the common words, as the sha256 of the list sorted and joined by spaces.
+# A search logs the version, so a changed list needs a new version and a new line here.
+COMMON_WORDS_SHA256 = {1: "111b736578099491d6d80c8e1eea906aa9583e9244de2f3ee234971ee628df5f"}
+
+
+def test_a_changed_list_of_common_words_is_a_new_version():
+    import hashlib
+
+    from clarity_chat.documents import COMMON_WORDS
+    from clarity_chat.documents.search import COMMON_WORDS_VERSION
+
+    digest = hashlib.sha256(" ".join(sorted(COMMON_WORDS)).encode()).hexdigest()
+    assert digest == COMMON_WORDS_SHA256.get(COMMON_WORDS_VERSION)
