@@ -1,0 +1,39 @@
+# The areas a commit's subject starts with: "Labels: a mark outside the set warns".
+# A subject can name several, joined by ", ": "Tests, labels: …". Case doesn't matter.
+# One area per line: the word, then what it covers. CONTRIBUTING.md's Commit messages section
+# has the rules; scripts/commit_message.py reads this list.
+
+# What a user meets
+prompt        the token IDs Clarity builds: chat templates, tokenization, BOS
+settings      sampler settings, their defaults and recommended values
+profiles      profile files and their keys
+models        models.toml, models.lock, fetch, verify and conversion
+server        llama-server: its build, flags, start and the checks on its replies
+transformers  the Transformers backend
+chat          the terminal chat and its commands
+page          the web interface
+thinking      thinking models and their reasoning
+compare       compare, sweep and regen
+labels        label sets and marks
+batch         batch runs and blind tests
+documents     attached documents and document search
+steering      steering vectors, pairs and steered calls
+logs          log records, and reading older logs
+replay        replaying a logged call
+resume        resuming a conversation
+export        export, and export for Inspect
+library       the Python library
+scripting     scripting a chat with --json
+setup         install.sh and clarity setup
+help          help, and the settings table's explanations
+messages      the wording of messages and refusals across the product
+
+# What a contributor meets
+tests         the tests and their fixtures
+docs          the README, the docs and the changelog
+ci            the CI workflows
+qa            the QA drivers
+demo          the demo recorder and the demo video
+dependencies  pinned versions: llama.cpp, Python packages and actions
+release       version numbers, release headings and tags
+contributing  CONTRIBUTING.md, AGENTS.md, agents, hooks and the commit message rules

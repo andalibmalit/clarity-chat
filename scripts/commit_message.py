@@ -1,0 +1,262 @@
+"""Check commit messages against CONTRIBUTING.md's rules (Commit messages).
+
+    python3 scripts/commit_message.py MESSAGE_FILE
+    python3 scripts/commit_message.py --range BASE HEAD --new-branch-base REF
+
+With a file, as the commit-msg hook runs it, it checks that message against the files staged
+for the commit. With --range, as CI runs it, it checks each commit HEAD has that BASE lacks,
+other than merges. A BASE of all zeros (a branch's first push) or one this clone lacks (after a
+force push) is replaced by REF, the default branch. Either way, only commits made after the one
+that added this file are checked, so the history from before the rules isn't refused.
+
+It checks what a script can: the subject's area and length; a body beyond the Checks block, and
+a changelog line or the reason for none, when a commit changes src/; references and role words
+that only a private plan uses, by their shape; and the trailers. Whether the body says why is
+left to a reviewer. It prints each problem and exits 1, or exits 0.
+
+It uses only Python's standard library and runs on Python 3.9, the python3 macOS ships.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+CHECKER = "scripts/commit_message.py"
+AREAS_FILE = Path(__file__).with_name("commit_areas.txt")
+RULES = "CONTRIBUTING.md's Commit messages section has the rules."
+MAX_SUBJECT = 72
+
+# git writes these lines into the message file for the writer; they aren't part of the message.
+SCISSORS = "# ------------------------ >8 ------------------------"
+
+# A reference to a private plan, by shapes that real prose rarely takes. Each was tried on the
+# docs, the README and the last 300 messages, and a shape that hit an honest line was left out:
+# a checklist's numbered item, a search's numbered rule, a blind test's numbered question, the
+# verb "finding" before a count, a Mac's chip or a quantization in brackets. Missing a label is
+# better than refusing an honest message.
+CODE = r"(?![QFLM][0-9])[A-Z][0-9]{1,2}[a-z]?\b"  # a letter and a number, but not Q8, F16, L2, M2
+REFERENCES = [
+    (r"(?:^|[\s(`'\"])notes/", "a path into a private notes folder"),
+    (
+        r"(?i:\b(?:decisions?|rulings?|mutations?|musts?|shoulds?|coulds?)\s+#?[0-9]+[a-z]?\b)",
+        "a numbered entry from a plan or a review",
+    ),
+    (r"\b(?:States?|Findings?)\s+#?[0-9]+[a-z]?\b", "a numbered entry from a plan or a review"),
+    (r"(?i:\bsprint\s+rules?\s+[0-9]+)", "a numbered entry from a plan or a review"),
+    (r"\bv[0-9]+\.[0-9]+\.[0-9]+(?:'s)?,?\s+" + CODE, "a release plan's item code"),
+    (r"\(" + CODE + r"(?:[,;:]\s[^)]*)?\)", "a release plan's item code"),
+]
+# A private role word, and the public words to use instead.
+ROLES = [
+    (r"(?i:\bthe\s+owner\b)", "the maintainer"),
+    (r"(?i:\bmain\s+session\b)", "the AI-assisted build"),
+    (r"(?i:\badvisors?\b)", "a review"),
+]
+# An AI tool as a co-author: Anthropic's no-reply address, or a tool's name as the value's first
+# word. A person named Claude, or one at a company's address, isn't matched.
+TOOLS = "claude code|codex|chatgpt|gemini|copilot|cursor|opencode|aider|antigravity"
+CO_AUTHOR = re.compile(
+    rf"(?im)^co-authored-by:\s*(?:(?:{TOOLS})(?:[^a-z]|$)|.*<noreply@anthropic\.com>)"
+)
+SESSION_LINK = re.compile(r"(?im)^claude-session:\s*https?://claude\.ai/")
+ASSISTED_BY = re.compile(r"(?m)^Assisted-by:.*$")
+ASSISTED_BY_FORM = re.compile(r"Assisted-by: [^:]+:[a-z0-9][a-z0-9.-]+")
+NO_CHANGELOG = re.compile(r"(?m)^No changelog line:[ \t]*\S")
+TRAILER = re.compile(r"[A-Za-z][A-Za-z-]*: \S")
+
+
+def read_areas(path: Path = AREAS_FILE) -> set[str]:
+    """The areas: the first word of each line that isn't blank or a comment."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {line.split()[0] for line in lines if line.strip() and not line.startswith("#")}
+
+
+def cleaned(text: str) -> str:
+    """The message as git will store it: without the comment lines git adds, or the diff that
+    `git commit -v` shows below its scissors line."""
+    kept = []
+    for line in text.splitlines():
+        if line == SCISSORS:
+            break
+        if not line.startswith("#"):
+            kept.append(line)
+    return "\n".join(kept).strip("\n") + "\n"
+
+
+def label_problems(text: str) -> list[str]:
+    """Each private reference or role word the text holds, found by its shape."""
+    found = []
+    for pattern, what in REFERENCES:
+        for match in re.finditer(pattern, text):
+            found.append(f"{what}: {match.group(0).strip()!r}. Use only public references.")
+    for pattern, public in ROLES:
+        for match in re.finditer(pattern, text):
+            word = " ".join(match.group(0).split())
+            found.append(f"a private role word: {word!r}. Say {public!r}.")
+    return found
+
+
+def body_paragraphs(lines: Sequence[str]) -> list[str]:
+    """The body's paragraphs that say something: not the Checks block, the No changelog line,
+    or the trailers that end a message."""
+    paragraphs = []
+    for paragraph in "\n".join(lines).split("\n\n"):
+        rows = [row for row in paragraph.splitlines() if row.strip()]
+        rows = [row for row in rows if not row.startswith("No changelog line:")]
+        if rows and not rows[0].startswith("Checks:"):
+            paragraphs.append(rows)
+    if paragraphs and all(TRAILER.match(row) for row in paragraphs[-1]):
+        paragraphs.pop()
+    return ["\n".join(rows) for rows in paragraphs]
+
+
+def subject_problems(subject: str, areas: set[str]) -> list[str]:
+    """The subject: an area, or several joined by ", ", then a colon and the change, in 72
+    characters at most."""
+    found = []
+    if len(subject) > MAX_SUBJECT:
+        found.append(
+            f"the subject is {len(subject)} characters; keep it to {MAX_SUBJECT} or fewer."
+        )
+    head, colon, change = subject.partition(": ")
+    if not colon or not change.strip():
+        found.append(
+            "the subject starts with an area from scripts/commit_areas.txt, then a colon: "
+            "'Labels: a mark outside the set warns'."
+        )
+        return found
+    unknown = [area for area in head.split(", ") if area.strip().lower() not in areas]
+    if unknown:
+        found.append(
+            f"the subject's area {', '.join(map(repr, unknown))} isn't one of the areas in "
+            "scripts/commit_areas.txt. Use one of those, or add it there."
+        )
+    return found
+
+
+def problems(message: str, files: Sequence[str], areas: set[str]) -> list[str]:
+    """Each rule the message breaks, for a commit that changes FILES."""
+    lines = message.strip("\n").splitlines()
+    if not lines:
+        return []  # git refuses an empty message itself
+    subject = lines[0]
+    found = []
+    # Merges and reverts write their own subjects, from other commits.
+    own_subject = not subject.startswith(("Merge ", "Revert "))
+    if own_subject:
+        found += subject_problems(subject, areas)
+    if own_subject and any(path.startswith("src/") for path in files):
+        if not body_paragraphs(lines[1:]):
+            found.append(
+                "a commit that changes src/ says why in its body, beyond the Checks block."
+            )
+        if "CHANGELOG.md" not in files and not NO_CHANGELOG.search(message):
+            found.append(
+                "a commit that changes src/ edits its line in CHANGELOG.md, or carries a line "
+                "'No changelog line: REASON'."
+            )
+    found += label_problems(message)
+    if CO_AUTHOR.search(message):
+        found.append(
+            "the message credits an AI tool as a co-author. Remove the Co-authored-by line; "
+            "the Assisted-by trailer discloses the tool."
+        )
+    if SESSION_LINK.search(message):
+        found.append("the message carries a Claude-Session link. Remove that line.")
+    for line in ASSISTED_BY.findall(message):
+        if not ASSISTED_BY_FORM.fullmatch(line.rstrip()):
+            found.append(
+                f"{line.strip()!r} names no model: write 'Assisted-by: TOOL:MODEL', such as "
+                "'Assisted-by: Claude Code:claude-opus-5-5'."
+            )
+    return found
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, encoding="utf-8", check=True
+    ).stdout
+
+
+def exists(repo: Path, commit: str) -> bool:
+    probe = subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=repo, capture_output=True
+    )
+    return probe.returncode == 0
+
+
+def adopting_commit(repo: Path, head: str) -> str | None:
+    """The commit that added this checker, in HEAD's history, or None if HEAD has none."""
+    added = git(repo, "log", "--diff-filter=A", "--format=%H", head, "--", CHECKER).split()
+    return added[-1] if added else None
+
+
+def commits_to_check(base: str, head: str, new_branch_base: str, repo: Path) -> list[str]:
+    """The commits CI checks, oldest first: those HEAD has and BASE lacks, other than merges,
+    made after the checker was added."""
+    adopt = adopting_commit(repo, head)
+    if adopt is None:
+        return []
+    if set(base) == {"0"} or not exists(repo, base):
+        print(f"commit_message: no commit {base[:12]} here; checking what {new_branch_base} lacks.")
+        if not exists(repo, new_branch_base):
+            raise SystemExit(f"commit_message: {new_branch_base} isn't a commit here.")
+        base = new_branch_base
+    after = set(git(repo, "rev-list", "--ancestry-path", f"{adopt}..{head}").split())
+    pushed = git(repo, "rev-list", "--no-merges", "--reverse", head, f"^{base}").split()
+    return [commit for commit in pushed if commit in after]
+
+
+def check_range(base: str, head: str, new_branch_base: str) -> int:
+    repo = Path.cwd()
+    areas = read_areas()
+    failed = 0
+    for commit in commits_to_check(base, head, new_branch_base, repo):
+        message = git(repo, "log", "-1", "--format=%B", commit)
+        files = git(
+            repo, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", commit
+        )
+        found = problems(message, files.split("\0")[:-1], areas)
+        if found:
+            failed += 1
+            print(f"{commit[:12]} {message.splitlines()[0]}")
+            for problem in found:
+                print(f"  - {problem}")
+    if failed:
+        print(f"{failed} commit(s) break the rules. {RULES}")
+    return 1 if failed else 0
+
+
+def check_file(path: str) -> int:
+    with open(path, encoding="utf-8") as stream:
+        message = cleaned(stream.read())
+    files = git(Path.cwd(), "diff", "-z", "--cached", "--name-only").split("\0")[:-1]
+    found = problems(message, files, read_areas())
+    for problem in found:
+        print(f"commit-msg: {problem}", file=sys.stderr)
+    if found:
+        print(f"commit-msg: {RULES}", file=sys.stderr)
+    return 1 if found else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check commit messages against CONTRIBUTING.md.")
+    parser.add_argument("message_file", nargs="?", help="a commit message file, from the hook")
+    parser.add_argument("--range", nargs=2, metavar=("BASE", "HEAD"))
+    parser.add_argument("--new-branch-base", default="origin/main", metavar="REF")
+    args = parser.parse_args(argv)
+    if args.range:
+        return check_range(args.range[0], args.range[1], args.new_branch_base)
+    if args.message_file:
+        return check_file(args.message_file)
+    parser.error("give a message file, or --range BASE HEAD")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

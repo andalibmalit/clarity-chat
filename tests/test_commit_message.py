@@ -1,0 +1,372 @@
+"""The commit message checker, scripts/commit_message.py: CONTRIBUTING.md's rules for a commit
+message, on made-up messages. The commit-msg hook runs it on one message, and CI on each commit a
+push or a pull request adds. Only commits after the one that added the checker are held to the
+rules, so the history before it isn't refused."""
+
+from __future__ import annotations
+
+import ast
+import importlib.util
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import REPO
+
+spec = importlib.util.spec_from_file_location(
+    "commit_message", REPO / "scripts" / "commit_message.py"
+)
+assert spec and spec.loader
+cm = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cm)
+
+AREAS = cm.read_areas()
+WHY = "A made-up reason: the reply lost its last token, so a count was short."
+TRAILER = "Assisted-by: Claude Code:claude-opus-5-5"
+CHECKS = "Checks:\nruff, ruff format, ty: clean\npytest: 12 passed"
+
+
+def message(subject: str, *paragraphs: str) -> str:
+    return "\n\n".join([subject, *paragraphs]) + "\n"
+
+
+def found(text: str, files: tuple[str, ...] = ("docs/guides.md",)) -> list[str]:
+    return cm.problems(text, list(files), AREAS)
+
+
+def test_a_message_that_follows_every_rule_passes():
+    text = message("Labels: a mark outside the set is made with a warning", WHY, CHECKS, TRAILER)
+    assert found(text, ("src/clarity_chat/keep.py", "CHANGELOG.md")) == []
+
+
+# The subject starts with an area, in 72 characters or fewer.
+
+
+def test_the_areas_file_lists_one_lowercase_word_per_area():
+    assert {"labels", "tests", "docs", "page", "chat", "contributing"} <= AREAS
+    assert all(area.isalpha() and area.islower() for area in AREAS), sorted(AREAS)
+
+
+def test_a_subject_without_an_area_is_refused():
+    problems = found(message("A mark outside the set is made with a warning", WHY))
+    assert any("area" in p for p in problems), problems
+
+
+def test_a_subject_with_an_unknown_area_is_refused_and_the_area_named():
+    problems = found(message("Colour: replies are shown in blue", WHY))
+    assert any("Colour" in p for p in problems), problems
+
+
+def test_a_test_commit_puts_its_area_second_and_both_are_checked():
+    assert found(message("Tests, labels: a mark outside the set warns, red", WHY)) == []
+    problems = found(message("Tests, colour: replies are blue, red", WHY))
+    assert any("colour" in p for p in problems), problems
+
+
+def test_an_area_is_read_whatever_its_case():
+    assert found(message("DOCS: the guide names the area list", WHY)) == []
+
+
+def test_a_subject_over_72_characters_is_refused_with_its_length():
+    subject = "Docs: " + "a" * 67
+    assert len(subject) == 73
+    problems = found(message(subject, WHY))
+    assert any("73" in p for p in problems), problems
+    assert found(message(subject[:-1], WHY)) == []
+
+
+def test_merge_and_revert_subjects_are_left_alone():
+    long = 'Revert "Docs: the guide names the area list, and a second clause to pass 72"'
+    assert found(message(long, "This reverts commit 0123456789ab.")) == []
+    assert (
+        found(message("Merge branch 'made-up' into sprint", ""), ("src/clarity_chat/keep.py",))
+        == []
+    )
+
+
+# The body: a commit that changes src/ has one beyond its Checks block.
+
+
+def test_a_src_commit_with_only_checks_and_a_trailer_is_refused():
+    text = message("Labels: a mark warns", CHECKS, TRAILER)
+    problems = found(text, ("src/clarity_chat/keep.py", "CHANGELOG.md"))
+    assert any("why" in p for p in problems), problems
+
+
+def test_a_src_commit_whose_only_other_line_is_no_changelog_line_is_refused():
+    text = message(
+        "Labels: a mark warns", "No changelog line: a rename inside one module.", CHECKS, TRAILER
+    )
+    problems = found(text, ("src/clarity_chat/keep.py",))
+    assert any("why" in p for p in problems), problems
+
+
+def test_a_commit_outside_src_needs_no_body():
+    assert found(message("Docs: one heading reworded"), ("docs/guides.md",)) == []
+
+
+# The changelog: a commit that changes src/ edits CHANGELOG.md or says why not.
+
+
+def test_a_src_commit_without_a_changelog_line_is_refused():
+    problems = found(message("Labels: a mark warns", WHY, TRAILER), ("src/clarity_chat/keep.py",))
+    assert any("CHANGELOG.md" in p for p in problems), problems
+
+
+def test_a_src_commit_that_says_why_it_has_no_changelog_line_passes():
+    text = message("Labels: a mark warns", WHY, "No changelog line: a rename inside one module.")
+    assert found(text, ("src/clarity_chat/keep.py",)) == []
+
+
+def test_no_changelog_line_needs_a_reason():
+    text = message("Labels: a mark warns", WHY, "No changelog line:")
+    problems = found(text, ("src/clarity_chat/keep.py",))
+    assert any("CHANGELOG.md" in p for p in problems), problems
+
+
+def test_a_changelog_edit_outside_src_needs_nothing_more():
+    assert found(message("Tests: a made-up case"), ("tests/test_keep.py",)) == []
+
+
+# Only public references. The shapes are kept narrow, so an honest message isn't refused.
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "As notes/plans/made-up.md says, the mark warns.",
+        "See (notes/research/made-up.md).",
+        "This is decision 17 of the plan.",
+        "It answers Decisions 4 and 5.",
+        "Fixes should 3 from the review.",
+        "Fixes must 2 and could 4.",
+        "Ruling 43 said so.",
+        "As Finding 6 found.",
+        "Mutation 12 survived.",
+        "The install script's State 3 comment.",
+        "Under sprint rule 13, it waits.",
+        "This builds v0.4.7 K1.",
+        "This builds v0.4.7's K1 fully.",
+        "As planned (K1).",
+        "As planned (K1, the second half).",
+        "As planned (v0.3.1, E2).",
+    ],
+)
+def test_a_private_reference_is_refused(line):
+    problems = found(message("Docs: a made-up change", line))
+    assert problems, line
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Measured on an M2 Max with 32 GB.",
+        "The Q8 file (Q8) loads, as does the F16 one (F16).",
+        "Its word rule 1 and input rule 1 stay.",
+        "The release checklist's item 7 says so.",
+        "After finding 3 matches, the search stops.",
+        "A random state 42 gives the same draw.",
+        "It states 3 things.",
+        "The user asks Question 399? in the made-up text.",
+        "Gemma 4 E4B and v0.5.2 E4B load.",
+        "The drivers refuse a C1 control character.",
+        "The embed tier's T1 to T8 hold.",
+        "The builders write the same tokenizer files.",
+        "The checkpoint's weights load.",
+        "The fix review reads them.",
+        "It reads local/documents/notes/manifest.json.",
+        "The maintainer decides; a review reads it.",
+    ],
+)
+def test_an_honest_line_that_looks_like_a_label_passes(line):
+    assert found(message("Docs: a made-up change", line)) == []
+
+
+def test_the_docs_and_readme_have_no_label_or_role_word_shape():
+    """The shapes are tried on the public prose, which a test already keeps free of labels: a
+    hit here is a shape that would refuse an honest message."""
+    paths = [
+        "README.md",
+        "CONTRIBUTING.md",
+        "ROADMAP.md",
+        "CHANGELOG.md",
+        *(str(p.relative_to(REPO)) for p in sorted((REPO / "docs").rglob("*.md"))),
+    ]
+    hits = {path: cm.label_problems((REPO / path).read_text(encoding="utf-8")) for path in paths}
+    assert {path: shapes for path, shapes in hits.items() if shapes} == {}
+
+
+# Public words for private roles.
+
+
+@pytest.mark.parametrize(
+    ("line", "public"),
+    [
+        ("As the owner asked.", "the maintainer"),
+        ("As the\nowner asked, on a wrapped line.", "the maintainer"),
+        ("The main session ran it.", "the AI-assisted build"),
+        ("An advisor read it.", "a review"),
+    ],
+)
+def test_a_private_role_word_is_refused_with_the_public_one(line, public):
+    problems = found(message("Docs: a made-up change", line))
+    assert any(public in p for p in problems), problems
+
+
+# The trailers: Assisted-by names a model; no AI co-author; no session link.
+
+
+def test_an_assisted_by_trailer_without_a_model_is_refused():
+    problems = found(message("Docs: a made-up change", "Assisted-by: Claude Code"))
+    assert any("Assisted-by" in p for p in problems), problems
+
+
+def test_an_ai_tool_as_co_author_is_refused():
+    for line in (
+        "Co-authored-by: Claude <noreply@anthropic.com>",
+        "Co-Authored-By: Copilot <x@example.com>",
+    ):
+        problems = found(message("Docs: a made-up change", line))
+        assert any("co-author" in p for p in problems), (line, problems)
+
+
+def test_a_person_named_like_a_tool_may_co_author():
+    assert (
+        found(message("Docs: a made-up change", "Co-authored-by: Claude Smith <cs@example.com>"))
+        == []
+    )
+
+
+def test_a_session_link_is_refused():
+    problems = found(
+        message("Docs: a made-up change", "Claude-Session: https://claude.ai/code/made-up")
+    )
+    assert any("session" in p.lower() for p in problems), problems
+
+
+# What git hands the hook: its comment lines, and everything below the scissors line, are dropped.
+
+
+def test_git_s_comment_lines_and_the_diff_below_the_scissors_are_not_read():
+    text = (
+        "Docs: a made-up change\n\n"
+        "# Please enter the commit message. As the owner asked.\n"
+        "# ------------------------ >8 ------------------------\n"
+        "diff --git a/notes/made-up.md b/notes/made-up.md\n"
+    )
+    assert cm.cleaned(text).strip() == "Docs: a made-up change"
+
+
+def test_the_checker_runs_on_the_python_macos_ships():
+    """The hook runs it with the system's python3, which is 3.9 on a Mac without another one."""
+    source = (REPO / "scripts" / "commit_message.py").read_text(encoding="utf-8")
+    ast.parse(source, feature_version=(3, 9))
+    assert "tomllib" not in source and "clarity_chat" not in source
+
+
+# Which commits CI checks: those after the one that added the checker, in the pushed range.
+
+ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Made Up",
+    "GIT_AUTHOR_EMAIL": "made-up@example.com",
+    "GIT_COMMITTER_NAME": "Made Up",
+    "GIT_COMMITTER_EMAIL": "made-up@example.com",
+}
+
+
+def git(repo: Path, *args: str, stdin: str | None = None) -> str:
+    out = subprocess.run(
+        ["git", *args], cwd=repo, input=stdin, capture_output=True, text=True, env=ENV, check=True
+    )
+    return out.stdout.strip()
+
+
+def commit(repo: Path, text: str, files: dict[str, str], parents: tuple[str, ...] = ()) -> str:
+    """A commit made with git's plumbing, which runs no hook, on top of PARENTS."""
+    for path, content in files.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(content, encoding="utf-8")
+        git(repo, "add", path)
+    tree = git(repo, "write-tree")
+    flags = [flag for parent in parents for flag in ("-p", parent)]
+    return git(repo, "commit-tree", tree, *flags, stdin=text)
+
+
+@pytest.fixture
+def history(tmp_path: Path) -> dict[str, str]:
+    """old (no area, before the checker) -> adopt (adds it, no area either) -> good -> bad, with
+    a side branch from old that a merge brings in after bad."""
+    repo = tmp_path
+    git(repo, "init", "-q", "-b", "main")
+    old = commit(repo, "an old subject with no area\n", {"src/a.py": "1\n"})
+    git(repo, "update-ref", "refs/heads/main", old)
+    adopt = commit(repo, "adopt the checker\n", {cm.CHECKER: "# made-up\n"}, (old,))
+    good = commit(repo, message("Docs: a made-up change"), {"docs/a.md": "a\n"}, (adopt,))
+    bad = commit(repo, message("no area here"), {"docs/b.md": "b\n"}, (good,))
+    git(repo, "read-tree", old)
+    side = commit(repo, "a side commit from before, with no area\n", {"docs/c.md": "c\n"}, (old,))
+    git(repo, "read-tree", bad)
+    merged = commit(repo, "Merge a made-up side branch\n", {"docs/c.md": "c\n"}, (bad, side))
+    return {
+        "repo": str(repo),
+        "old": old,
+        "adopt": adopt,
+        "good": good,
+        "bad": bad,
+        "side": side,
+        "merged": merged,
+    }
+
+
+def test_ci_checks_only_the_commits_after_the_checker_was_added(history):
+    repo = Path(history["repo"])
+    checked = cm.commits_to_check(history["old"], history["merged"], "main", repo)
+    assert checked == [history["good"], history["bad"]]
+
+
+def test_a_range_that_starts_after_the_checker_checks_only_its_own_commits(history):
+    repo = Path(history["repo"])
+    assert cm.commits_to_check(history["good"], history["merged"], "main", repo) == [history["bad"]]
+
+
+@pytest.mark.parametrize("base", ["0" * 40, "1" * 40])
+def test_a_first_push_or_an_unknown_base_checks_what_the_default_branch_lacks(history, base):
+    repo = Path(history["repo"])
+    assert cm.commits_to_check(base, history["merged"], "main", repo) == [
+        history["good"],
+        history["bad"],
+    ]
+
+
+def test_a_range_from_before_the_checker_checks_nothing(history):
+    repo = Path(history["repo"])
+    assert cm.commits_to_check(history["old"], history["side"], "main", repo) == []
+
+
+def test_ci_reports_each_refused_commit_and_fails(history, monkeypatch, capsys):
+    monkeypatch.chdir(history["repo"])
+    status = cm.main(["--range", history["old"], history["merged"], "--new-branch-base", "main"])
+    out = capsys.readouterr().out
+    assert status == 1
+    assert history["bad"][:12] in out and "no area here" in out
+    assert history["good"][:12] not in out and history["old"][:12] not in out
+
+
+def test_the_hook_reads_the_staged_files(tmp_path, monkeypatch, capsys):
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.py").write_text("1\n", encoding="utf-8")
+    git(tmp_path, "add", "src/a.py")
+    path = tmp_path / "COMMIT_EDITMSG"
+    path.write_text(message("Labels: a mark warns", WHY), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert cm.main([str(path)]) == 1
+    assert "CHANGELOG.md" in capsys.readouterr().err
+    (tmp_path / "CHANGELOG.md").write_text("- a line\n", encoding="utf-8")
+    git(tmp_path, "add", "CHANGELOG.md")
+    assert cm.main([str(path)]) == 0

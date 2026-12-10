@@ -91,6 +91,7 @@ EXCLUDED = {
     "uv.lock": "generated: its package names aren't Clarity's words",
     "models.lock": "generated: its model names aren't Clarity's words",
     "tests/fixtures/olmo3-instruct/tokenizer.json": "a tokenizer's vocabulary, which holds words the patterns refuse",
+    "tests/test_commit_message.py": "made-up commit messages that cite labels, which the commit message checker must refuse",
 }
 THIS = "tests/test_comments.py"
 # Home folders the tests and docs use: made-up users, and macOS's folder that every user shares.
@@ -153,6 +154,10 @@ KEPT = {
     # The ignore rule that keeps a local notes folder out of the repository.
     ".gitignore": {
         "notes/",
+    },
+    # The commit message checker's pattern for a path into a notes folder, which it refuses.
+    "scripts/commit_message.py": {
+        """(r"(?:^|[\\s(`'\\"])notes/", "a path into a private notes folder"),""",
     },
     # The contributing guide says how releases are planned and reviewed, in public.
     "CONTRIBUTING.md": {
