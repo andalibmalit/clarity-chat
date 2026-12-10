@@ -1897,23 +1897,24 @@ COMMANDS: dict[str, Command] = {
     ),
     "regen": Command(
         "/regen [N | same]",
-        "N more replies to your last message (default 1; next seeds up), each a new branch; "
-        "same: again with its seeds, under the current settings",
+        "N more replies to your last message, each a new branch. N is 1 if left out, and the "
+        "replies take the next seeds up. same: your last message again, with the seeds its "
+        "replies already used, under the current settings",
         _regen,
         cancellable=True,
     ),
     "sweep": Command(
         "/sweep NAME [VALUE …]",
         "your last message again at each value of one setting, with the same seeds, then "
-        "back where you were; with no values, steering_scale tries 0, half, the current "
-        "strength and 1.5 times it",
+        "back where you were. With no values, steering_scale tries 0, half the current "
+        "strength, the current strength and 1.5 times it",
         _sweep,
         cancellable=True,
     ),
     "keep": Command(
         "/keep steering_scale [check]",
-        "write this chat's strength into its profile in local/profiles/ (the terminal shows "
-        "the line that changes and asks first); check: show it, write nothing",
+        "write this chat's strength into its profile in local/profiles/. The terminal shows "
+        "the line that changes and asks first. check: show it, write nothing",
         _keep,
     ),
     "edit": Command(
@@ -1924,15 +1925,15 @@ COMMANDS: dict[str, Command] = {
     ),
     "attach": Command(
         "/attach [PATH [pages|lines A-B] [check]]",
-        "attach a file to your next message, whole or a range; check: count it, attach nothing; "
-        "alone: list what's waiting",
+        "attach a file to your next message, whole or a range. check: count it, attach "
+        "nothing. With no arguments: list what's waiting",
         _attach,
         cancellable=True,  # /cancel stops the reading
     ),
     "detach": Command("/detach [N]", "remove waiting attachment N, or all of them", _detach),
     "search": Command(
         "/search [NAME … | none]",
-        "the documents this chat searches for each message; names: search these from now on; "
+        "the documents this chat searches for each message. names: search these from now on. "
         "none: search nothing",
         _search,
     ),
@@ -1970,8 +1971,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "mark": Command(
         "/mark [CALL_ID] [LABEL]",
-        "label the current reply or the call named (for example landed; default interesting; "
-        "a label outside the label set is still marked, with a warning)",
+        "give the current reply or the call named a label, such as landed. The default is "
+        "interesting. A label outside the label set is still marked, with a warning",
         _annotate("mark"),
     ),
     "unmark": Command(
@@ -2013,7 +2014,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "pairs": Command(
         "/pairs [NAME [PROFILE]]",
-        "the pairs files in local/pairs/; NAME: check one; PROFILE: each prompt as that "
+        "the pairs files in local/pairs/. NAME: check one. PROFILE: each prompt as that "
         "profile would send it",
         _pairs,
         needs_conversation=False,
@@ -2029,7 +2030,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "steer": Command(
         "/steer NAME DRAFTER TARGET",
-        "then a description on the next lines: a model writes pairs, Clarity makes a vector "
+        "then a description on the next lines. A model writes pairs, Clarity makes a vector "
         "and opens a steered chat",
         _steer,
         needs_conversation=False,
