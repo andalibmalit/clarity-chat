@@ -92,12 +92,15 @@ def portable_path(text: str, root: Path, resolve: bool = True) -> str:
     return path.as_posix()
 
 
+NO_GENERATION_CONFIG = "no such file"  # the lock's note for a model without the file
+
+
 def recommended_settings(source_dir: Path, repo: str, revision: str) -> dict[str, Any]:
     """The model's own recommended sampling settings, from its generation_config.json."""
     path = source_dir / "generation_config.json"
     source = {"file": "generation_config.json", "repo": repo, "revision": revision}
     if not path.is_file():
-        return {"source": source, "values": {}, "not_applied": {}, "notes": ["no such file"]}
+        return {"source": source, "values": {}, "not_applied": {}, "notes": [NO_GENERATION_CONFIG]}
     return map_generation_config(json.loads(read_text(path)), source)
 
 

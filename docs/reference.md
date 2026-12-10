@@ -536,7 +536,7 @@ Without probabilities, it says why. Under `--json`, it returns the [`probs` resu
 Shows every setting, with its value and origin. It also shows:
 
 - The fixed values sent for the backend's other fields
-- The model's recommended values
+- The model's recommended values, with the lock's notes on them, such as greedy decoding where `do_sample` is false, or a model without a `generation_config.json`
 - What wasn't applied
 - The context size and, on a Mac's GPU, the GPU memory the model measured at that size
 - The stop strings
@@ -2041,7 +2041,7 @@ All profiles:
 | `model` | yes | A model name from `models.toml` or `local/models.toml`. |
 | `description` | no | One line saying what the profile is for, shown by `/profiles` and `clarity chats`. It's logged with the profile's file, like every key. |
 | `settings` | no | A table of [settings](#settings). Unset ones come from `defaults.toml`. |
-| `use_recommended` | no | `true` fills unset settings from the model's `generation_config.json` before `defaults.toml`, and logs their origin as `model` ([Settings](#settings)). Default `false`. |
+| `use_recommended` | no | `true` fills unset settings from the model's `generation_config.json` before `defaults.toml`, and logs their origin as `model` ([Settings](#settings)). A model without that file recommends nothing, so its settings keep origin `default`, and `/settings` says it has no file. Default `false`. |
 | `device` | no | Transformers backend only: `"mps"` (default), `"cpu"` or `"cuda"`. [The `device` key](#the-device-key) |
 | `ctx_size` | no | The context size in tokens, explained in [Settings](#settings). Default: `ctx-size` in `server.toml`. |
 | `label_set` | no | A [label set](#label-sets)'s name, explained in [Settings](#settings). Default: none. |

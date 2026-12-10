@@ -33,7 +33,7 @@ from clarity_chat.commands import (
     way_out,
 )
 from clarity_chat.logs import torn_message
-from clarity_chat.models import gb, mark_words, marked
+from clarity_chat.models import NO_GENERATION_CONFIG, gb, mark_words, marked
 from clarity_chat.profiles import (
     NAME_RULE,
     ConfigError,
@@ -252,7 +252,14 @@ def format_settings(view: dict[str, Any]) -> str:
     elif view["backend"] == "llama.cpp":
         lines.append("end-of-reply tokens: not found in llama-server's startup log")
     recommended = view["recommended"]
-    if recommended:
+    notes = recommended.get("notes", []) if recommended else []
+    if recommended and NO_GENERATION_CONFIG in notes:
+        source = recommended["source"]
+        lines.append(
+            f"model recommends nothing: there's no {source['file']} at {source['revision'][:7]}"
+            + (", so use_recommended = true changes no setting" if recommended["used"] else "")
+        )
+    elif recommended:
         source = recommended["source"]
         used = "used" if recommended["used"] else "not used: set use_recommended = true"
         values = ", ".join(f"{k} {written(v)}" for k, v in recommended["values"].items()) or "none"
@@ -262,6 +269,7 @@ def format_settings(view: dict[str, Any]) -> str:
         if recommended["not_applied"]:
             ignored = recommended["not_applied"].items()
             lines.append(f"  not applied: {joined(f'{k} = {written(v)}' for k, v in ignored)}")
+        lines += [f"  note: {note}" for note in notes]
     not_applied = view["not_applied"]
     lines.append("not applied:" + ("" if not_applied else " none"))
     lines += [f"  {n['name']}: {n.get('reason', 'no reason given')}" for n in not_applied]
