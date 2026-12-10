@@ -516,6 +516,10 @@ SETTING_RANGES: dict[str, tuple[str, float | None, float | None, str]] = {
 # and below it reads 0 or a subnormal (which std::stof refuses), above it inf.
 FLOAT32_TINY, FLOAT32_MAX = 1.1754943508222875e-38, 3.4028234663852886e38
 
+# What a token is: max_tokens' help and Details' note under a shaded reply both say it, so
+# max_tokens' row in tests/teaching_checked.toml checks both.
+TOKEN_GLOSS = "a short piece of text, often a word or part of one"
+
 # What each setting does, in one line: the one place for this text (AGENTS.md). The web
 # interface shows it under each row, and docs/reference.md's Settings table repeats it
 # (tests/test_docs.py checks they match). Checked against sources before it ships:
@@ -529,8 +533,7 @@ SETTING_HELP = {
     "min_p": "Drops tokens less than this fraction as likely as the top one. 0 is off.",
     "top_k": "Picks only from the k likeliest tokens. 0 is off.",
     "max_tokens": (
-        "The most tokens a reply can have (a token is a short piece of text, often a word or "
-        "part of one). It can stop sooner."
+        f"The most tokens a reply can have (a token is {TOKEN_GLOSS}). It can stop sooner."
     ),
     "seed": (
         "The same seed, settings and conversation give the same reply on the same computer and "

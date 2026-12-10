@@ -16,7 +16,7 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TemperatureLogitsWarper",
     "src/clarity_chat/backends/transformers_hf.py:157-163",
-    "src/clarity_chat/profiles.py:669-683",
+    "src/clarity_chat/profiles.py:672-686",
 ]
 checked = 2026-12-10
 
@@ -113,7 +113,7 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L348-L389",
     "src/clarity_chat/backends/llama_cpp.py:174",
     "src/clarity_chat/profiles.py:117-136",
-    "src/clarity_chat/profiles.py:669-683",
+    "src/clarity_chat/profiles.py:672-686",
     "src/clarity_chat/backends/transformers_hf.py:227-241",
 ]
 checked = 2026-12-10
@@ -123,7 +123,7 @@ text = "0 is off. N records, for each token of the reply, its log-probability an
 sources = [
     "src/clarity_chat/backends/transformers_hf.py:173",
     "src/clarity_chat/backends/transformers_hf.py:193-210",
-    "src/clarity_chat/profiles.py:662-665",
+    "src/clarity_chat/profiles.py:665-668",
 ]
 checked = 2026-12-10
 
@@ -154,7 +154,7 @@ sources = [
     "src/clarity_chat/documents/search.py:222-255",
     "src/clarity_chat/documents/embedder.py:231",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L1951",
-    "src/clarity_chat/profiles.py:732",
+    "src/clarity_chat/profiles.py:735",
 ]
 checked = 2026-12-10
 
@@ -183,7 +183,7 @@ text = "The label set this chat offers when you mark a reply: a named list of la
 sources = [
     "src/clarity_chat/profiles.py:326",
     "src/clarity_chat/profiles.py:364-416",
-    "src/clarity_chat/web.py:1143-1146",
+    "src/clarity_chat/web.py:1144-1147",
     "src/clarity_chat/session.py:3076-3088",
 ]
 checked = 2026-12-10

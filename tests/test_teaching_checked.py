@@ -20,6 +20,11 @@ TABLE = "tests/teaching_checked.toml"
 REPO_LINE = re.compile(r"(?P<path>[^:\s]+):(?P<first>[0-9]+)(-(?P<last>[0-9]+))?")
 
 
+def tracked_files() -> set[str]:
+    out = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True)
+    return set(out.stdout.splitlines())
+
+
 def rows() -> dict:
     return tomllib.loads((REPO / TABLE).read_text(encoding="utf-8"))
 
@@ -52,11 +57,7 @@ def test_every_row_names_a_setting():
 
 
 def test_every_row_has_its_text_sources_and_date():
-    tracked = set(
-        subprocess.run(
-            ["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True
-        ).stdout.splitlines()
-    )
+    tracked = tracked_files()
     wrong = []
     for name, row in rows().items():
         if set(row) != {"text", "sources", "checked"}:
@@ -77,3 +78,22 @@ def test_every_row_has_its_text_sources_and_date():
             if int(where["last"] or where["first"]) > lines:
                 wrong.append(f"{name}: {source!r} is past the file's {lines} lines")
     assert not wrong, f"{TABLE}'s rows:\n" + "\n".join(wrong)
+
+
+def test_no_other_source_file_copies_the_token_gloss():
+    """max_tokens' help says what a token is, and Details' note under a shaded reply says it
+    too. Both take the words from profiles.TOKEN_GLOSS, so max_tokens' row checks them once."""
+    said = re.search(r"\(a token is (.+?)\)", SETTING_HELP["max_tokens"])
+    assert said, "max_tokens' help no longer says what a token is"
+    gloss = said[1]
+    copies = [
+        path
+        for path in tracked_files()
+        if path.startswith("src/")
+        and path != "src/clarity_chat/profiles.py"
+        and gloss in (REPO / path).read_text(encoding="utf-8", errors="replace")
+    ]
+    assert not copies, (
+        f"These files copy max_tokens' token gloss ({gloss!r}); use profiles.TOKEN_GLOSS: "
+        + ", ".join(copies)
+    )
