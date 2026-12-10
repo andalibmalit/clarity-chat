@@ -1565,7 +1565,7 @@ def test_a_restart_records_a_touched_model_file_s_time_and_says_so(
     root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys
 ):
     """A new size starts the model again: a model file whose time alone changed is hashed,
-    as at a new chat, its new time recorded, and the next reply says so."""
+    as at a new chat, its new time recorded, and the next reply says so, once."""
     from clarity_chat.models import read_lock
     from tests.fake_llama import fake_llama, startup
     from tests.test_steering import steer_root, steered
@@ -1588,4 +1588,5 @@ def test_a_restart_records_a_touched_model_file_s_time_and_says_so(
         "The model file's modified time changed since it was fetched; its bytes still match, "
         "so the new time is recorded in local/models.lock."
     ]
+    assert session.say("And again").record["warnings"] == []  # said once
     session.close()

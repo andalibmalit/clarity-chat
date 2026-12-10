@@ -249,6 +249,54 @@ def test_a_restart_refused_for_a_moved_pin_leaves_the_model_running(chat, root):
     assert not chat.session.backend.stopped
 
 
+# --- a failed start brings the chat's own model back ----------------------------------------
+
+
+@pytest.fixture
+def hf_fails(chat, root, tiny_tokenizer, monkeypatch):
+    """The chat, in a session that picks each profile's backend, with a Transformers
+    profile on the same model whose start fails: /profile to it brings the chat's llama.cpp
+    model back."""
+    from clarity_chat.backends import transformers_hf
+    from clarity_chat.session import Session
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("out of memory")
+
+    monkeypatch.setattr(transformers_hf.TransformersBackend, "start", fails)
+    steered(root, "hf")
+    session = Session(root, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    c = Commands(session)
+    c.run("resume", log_of(chat).stem, quiet)
+    yield c
+    session.close()
+
+
+def test_a_restore_after_the_model_file_changed_is_refused_and_ends_the_chat(hf_fails, root):
+    """Bringing the chat's model back checks its file as any start in a chat does: other
+    bytes are refused with the fetch hint, after the first failure, and no chat runs."""
+    written_in_place(root)
+    error = raised(lambda: hf_fails.run("profile", "hf", quiet))
+    assert isinstance(error, BackendError), f"not refused: {error!r}"
+    assert "tiny didn't start (RuntimeError: out of memory)." in str(error)
+    assert "Restarting tiny for the current conversation failed too" in str(error)
+    assert f"{gguf(root)} changed since it was fetched: its sha256 isn't the one in" in str(error)
+    assert hf_fails.session.conversation is None
+
+
+def test_a_restore_after_a_touch_goes_on_and_the_next_reply_says_so(hf_fails, root):
+    """A touched file is hashed, its new time recorded, and the chat goes on: the next
+    reply carries the line, and the one after doesn't."""
+    touched(root)
+    error = raised(lambda: hf_fails.run("profile", "hf", quiet))
+    assert "tiny didn't start" in str(error)
+    assert hf_fails.session.conversation is not None
+    assert read_lock(root)["models"]["tiny"]["gguf"]["mtime_ns"] == gguf(root).stat().st_mtime_ns
+    said = say(hf_fails, "Hello again")["warnings"]
+    assert any("modified time changed" in line for line in said), said
+    assert say(hf_fails, "And again")["warnings"] == []
+
+
 # --- a fetch by rename: the server reads its old file ---------------------------------------
 
 
