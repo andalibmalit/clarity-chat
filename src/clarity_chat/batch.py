@@ -28,7 +28,15 @@ from clarity_chat.backends import BackendError
 from clarity_chat.files import read_text, sha256_text, write_text_atomic
 from clarity_chat.logs import LogFile, client_git, machine
 from clarity_chat.models import portable_path
-from clarity_chat.profiles import SEARCH_METHOD, SEED_MAX, ConfigError, Setting, joined, today
+from clarity_chat.profiles import (
+    SEARCH_METHOD,
+    SEED_MAX,
+    ConfigError,
+    Setting,
+    joined,
+    shown,
+    today,
+)
 from clarity_chat.render import build_prompt
 from clarity_chat.session import (
     ContextError,
@@ -131,7 +139,7 @@ def check_run(
         same = [name for name, f in zip(profile_names, files, strict=True) if f == twice]
         if len(set(same)) == 1:
             times = "twice" if len(same) == 2 else f"{len(same)} times"
-            raise ConfigError(f"{same[0]} is named {times}. Name each profile once.")
+            raise ConfigError(f"{shown(same[0])} is named {times}. Name each profile once.")
         raise ConfigError(f"{joined(same)} are the same file. Name each profile once.")
     max_tokens = {
         name: p.profile.settings["max_tokens"].value
@@ -256,12 +264,12 @@ def run_batch(
     replies: dict[tuple[int, str, int], Reply] = {}
     # Searched once per opening and profile, and the same block sent with every seed.
     blocks: dict[tuple[int, str], dict[str, Any]] = {}
-    shown: set[str] = set()
+    warned: set[str] = set()
     started: set[tuple[str, str | None, str, int, tuple | None]] = set()  # what this run has loaded
 
     def warn(message: str) -> None:
-        if message not in shown:  # each warning once; they never contain reply text
-            shown.add(message)
+        if message not in warned:  # each warning once; they never contain reply text
+            warned.add(message)
             write(f"\n! {message}\n")
 
     write(f"Run {run_id}: {total} calls.\n")
