@@ -430,3 +430,17 @@ def test_a_runs_files_are_readable_only_by_you(batch):
     if os.name != "nt":
         for path in (blind, run_dir / "key.json", run_dir / "calls.jsonl"):
             assert path.stat().st_mode & 0o777 == 0o600, path.name
+
+
+def test_a_profile_named_twice_shows_a_control_character_escaped(batch, fetched_root):
+    """A path can hold any character; the refusal writes a control or invisible one as
+    \\u202e, as other names in a sentence are written."""
+    profiles = fetched_root / "profiles"
+    (profiles / "te‮xt.toml").write_text(
+        (profiles / "text.toml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    path = f"{profiles.as_posix()}/te‮xt.toml"
+    with pytest.raises(ConfigError) as refused:
+        batch(profile_names=(path, path))
+    escaped = f"{profiles.as_posix()}/te\\u202ext.toml"
+    assert str(refused.value) == f"{escaped} is named twice. Name each profile once."
