@@ -190,7 +190,13 @@ def test_profiles_with_different_max_tokens_are_refused_before_any_call(batch, f
 def test_a_profile_listed_twice_is_refused(batch):
     with pytest.raises(ConfigError) as refused:
         batch(profile_names=("text", "text2", "text"))
-    assert str(refused.value) == "text and text are the same file. Name each profile once."
+    assert str(refused.value) == "text is named twice. Name each profile once."
+
+
+def test_a_profile_listed_three_times_says_how_many(batch):
+    with pytest.raises(ConfigError) as refused:
+        batch(profile_names=("text", "text", "text2", "text"))
+    assert str(refused.value) == "text is named 3 times. Name each profile once."
 
 
 def test_an_opening_too_long_for_the_context_is_refused_before_any_call(batch, fetched_root):
