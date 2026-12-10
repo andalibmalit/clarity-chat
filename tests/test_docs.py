@@ -279,6 +279,8 @@ def test_the_readmes_dois_are_citation_cffs():
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     concept = re.search(r"^doi: (\S+)$", cff, re.M)
     assert concept, "CITATION.cff has no top-level doi"
+    all_versions = re.findall(r"^\s+value: (\S+)\n\s+description: \"All versions", cff, re.M)
+    assert all_versions == [concept[1]], "CFF's top-level doi isn't its all-versions DOI"
     every = set(re.findall(r"^\s+value: (10\.\S+)$", cff, re.M)) | {concept[1]}
     zenodo = r"10\.5281/zenodo\.\d+"
     assert set(re.findall(zenodo, readme)) <= every
