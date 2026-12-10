@@ -1,7 +1,7 @@
 """Drive `clarity` in a real terminal for a QA pass, and save what it printed.
 
     uv run --project REPO python REPO/scripts/qa_session.py --root ROOT --out FILE \
-        [--steps STEPS] [--init] -- CLARITY_ARGS...
+        [--steps STEPS] [--init] [--dry-run] -- CLARITY_ARGS...
 
 Runs `clarity --root ROOT CLARITY_ARGS` in a pseudo-terminal (macOS and Linux), types
 each line of STEPS once the output has gone quiet (a model still loading counts as
@@ -10,7 +10,10 @@ everything printed to FILE, exiting with Clarity's status. A step line `<ctrl-c>
 Ctrl-C; `<ctrl-c after S>` sends it S seconds after the step before it was typed,
 without waiting for quiet (to cancel a reply while it streams); `<wait N>` waits N more
 seconds; lines starting with `#` are skipped. Clarity runs in ROOT, so relative paths in
-CLARITY_ARGS are relative to ROOT.
+CLARITY_ARGS are relative to ROOT. `--dry-run` judges CLARITY_ARGS and every step as a run
+would, prints each one's verdict, with what to do instead of a refused one, and starts
+nothing: run it on a brief's steps before its QA pass. Clarity's commands that a run
+leaves out are in LEFT_OUT, each with its reason.
 
 You allowlist this script to run outside the sandbox, which blocks pseudo-terminals
 and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bge-m3
@@ -112,6 +115,7 @@ SHARED = re.compile(r"\.\./\.\./blobs/([0-9a-f]{2})/(\1[0-9a-f]{62})")  # huggin
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
 NAMES = {"pairs", "vector", "steer"}  # each word is a name (names_only)
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
+AS_ID = "(letters, digits, - and _)"  # what ID matches, said in a refusal
 QUIET_S = 2.0  # output silent this long means the program is waiting for input
 STEP_TIMEOUT_S = 600.0
 
@@ -723,7 +727,7 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
     if getattr(args, "out", None) is not None:
         raise Refused("--out isn't allowed: an export goes to the root's logs/exports/")
     if getattr(args, "profile", None) is not None and not ID.fullmatch(args.profile):
-        raise Refused(f"--profile takes a profile name here, not {args.profile!r}")
+        raise Refused(f"--profile takes a profile name here {AS_ID}, not {args.profile!r}")
     for name in ("resume", "conversation"):  # an ID, or a path
         value = getattr(args, name, None)
         if value is not None and not (ID.fullmatch(str(value)) or inside(root, str(value))):
@@ -741,7 +745,7 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
     if args.command == "run":  # it reads --openings; --profiles also takes paths in Clarity
         for name in args.profiles:
             if not ID.fullmatch(name):
-                raise Refused(f"--profiles takes profile names here, not {name!r}")
+                raise Refused(f"--profiles takes profile names here {AS_ID}, not {name!r}")
         openings = str(args.openings)
         if problem := path_problem(root, openings, {openings}):
             raise Refused(f"run --openings {problem}")
@@ -811,7 +815,7 @@ def path_problem(root: Path, value: str, readings: set[str]) -> str | None:
                     return f"{value!r} has a '..': name the file from the scratch root without one"
                 resolved = (path if path.is_absolute() else root / path).resolve()
                 if not resolved.is_relative_to(base):
-                    return f"{value!r} is outside the scratch root {root}"
+                    return f"{value!r} is outside the scratch root {root}: copy it into the root"
                 if resolved.is_file() and resolved.stat().st_nlink > 1:
                     return f"{value!r} has a second name (a hard link); use a plain file"
     except RuntimeError:  # ~name of no such user
@@ -850,18 +854,53 @@ def parse_steps(
     no step names a file outside the root. They're read with Folder.read, so not through a
     link at their name nor from a file with a second name; with `base`, their folder is
     reached from it one part at a time (Folder.reach), so not through a link above them."""
+    steps = []
+    for where, line in step_lines(path, base):
+        check_step(where, line, json_mode, root)
+        steps.append(line)
+    return steps
+
+
+def step_lines(path: Path, base: Path | None) -> list[tuple[str, str]]:
+    """Each step of the file with its place, `PATH:LINE`: blank lines and comments left out."""
     try:
         with Folder.reach(base, path.parent, make=False) if base else Folder.open(path.parent) as f:
             text = f.read(path.name)
     except OSError as e:
         raise Refused(f"{path} can't be read as the steps: {e}") from e
-    steps = []
-    for n, line in enumerate(text.split("\n"), 1):
-        if not line or line.startswith("#"):
-            continue
-        check_step(f"{path}:{n}", line, json_mode, root)
-        steps.append(line)
-    return steps
+    lines = enumerate(text.split("\n"), 1)
+    return [(f"{path}:{n}", line) for n, line in lines if line and not line.startswith("#")]
+
+
+def dry_run(root: Path, argv: list[str], path: Path | None, base: Path | None) -> int:
+    """Judge Clarity's arguments and each step as a run would, and print a verdict for each:
+    0 when nothing is refused, else 2. It starts nothing and writes nothing; the root's own
+    checks (its models, links and server.toml) wait for the run. With the arguments refused,
+    the steps are judged as JSON when `--json`, or a prefix of it, is among them."""
+    command = ""
+    shown = " ".join(a if a.isprintable() else repr(a) for a in argv)  # no escape sequence
+    try:
+        json_mode = bool(getattr(check_clarity_args(root, argv), "json", False))
+        print(f"allowed  clarity {shown}")
+    except Refused as e:
+        json_mode = any(len(a) > 2 and "--json".startswith(a) for a in argv)
+        print(f"refused  clarity {shown}: {e}")
+        command = "the Clarity command and "
+    try:
+        lines = step_lines(path, base) if path else []
+    except Refused as e:
+        print(f"refused  {e}")
+        return 2
+    refused = 0
+    for where, line in lines:
+        try:
+            check_step(where, line, json_mode, root)
+            print(f"allowed  {where}  {line}")
+        except Refused as e:
+            print(f"refused  {e}")
+            refused += 1
+    print(f"Refused: {command}{refused} of {len(lines)} steps; nothing was started.")
+    return 2 if command or refused else 0
 
 
 def check_step(where: str, line: str, json_mode: bool, root: Path | None) -> None:
@@ -869,12 +908,15 @@ def check_step(where: str, line: str, json_mode: bool, root: Path | None) -> Non
     line editor acts on them (Ctrl-A moves to the start of the line), so a step could become
     another command. No line over STEP_MAX_BYTES: Clarity might get less than was judged."""
     if len(line.encode("utf-8", "surrogatepass")) > STEP_MAX_BYTES:
-        raise Refused(f"{where}: a step over {STEP_MAX_BYTES} bytes")
+        raise Refused(f"{where}: a step over {STEP_MAX_BYTES} bytes; shorten it")
     if has_control(line):
         raise Refused(f"{where}: a control character; use <ctrl-c> for Ctrl-C")
     if line.startswith("<") and line != "<ctrl-c>":
         if not re.fullmatch(r"<(wait|ctrl-c after) [0-9]+(\.[0-9]+)?>", line):
-            raise Refused(f"{where}: unknown step {line!r}")
+            raise Refused(
+                f"{where}: unknown step {line!r}; the driver's own steps are <ctrl-c>, "
+                "<ctrl-c after S> and <wait N>"
+            )
     elif json_mode:
         check_json_step(where, line, root)
     elif line.startswith("/"):
@@ -899,11 +941,13 @@ def check_command(where: str, line: str, root: Path | None) -> None:
     while True:  # each round is shorter, so it ends
         name, arg = split_command(line)
         if any(unicodedata.category(c) == "Cf" for c in name):  # a zero-width space hides it
-            raise Refused(f"{where}: a format character in the command's name")
+            raise Refused(
+                f"{where}: a format character in the command's name; type the name plainly"
+            )
         if name in NAMED and arg.strip() and not ID.fullmatch(arg.strip()):
-            raise Refused(f"{where}: /{name} takes a name or ID here, not {arg!r}")
+            raise Refused(f"{where}: /{name} takes a name or ID here {AS_ID}, not {arg!r}")
         if name in NAMES and not names_only(name, arg):
-            raise Refused(f"{where}: /{name} takes names here, not {arg!r}")
+            raise Refused(f"{where}: /{name} takes names here {AS_ID}, not {arg!r}")
         if attaches(name):
             check_attach_step(where, arg, root)
         if adds_documents(name):
@@ -954,13 +998,13 @@ def check_json_step(where: str, line: str, root: Path | None = None) -> None:
     if step["command"] in NAMES:
         arg = step.get("args", "")
         if not isinstance(arg, str) or not names_only(step["command"], arg):
-            raise Refused(f"{where}: {step['command']} takes names here, not {arg!r}")
+            raise Refused(f"{where}: {step['command']} takes names here {AS_ID}, not {arg!r}")
         return
     if step["command"] not in NAMED:
         return
     arg = step.get("args", "")
     if not isinstance(arg, str) or (arg.strip() and not ID.fullmatch(arg.strip())):
-        raise Refused(f"{where}: {step['command']} takes a name or ID here, not {arg!r}")
+        raise Refused(f"{where}: {step['command']} takes a name or ID here {AS_ID}, not {arg!r}")
 
 
 def names_only(name: str, arg: str) -> bool:
@@ -1004,6 +1048,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--steps", type=Path)
     parser.add_argument("--init", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("clarity_args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     clarity_args = [a for a in args.clarity_args if a != "--"]
@@ -1018,6 +1063,8 @@ def main() -> int:
     root = args.root.resolve()
     out = args.out.parent.resolve() / args.out.name
     steps_file = args.steps.parent.resolve() / args.steps.name if args.steps else None
+    if args.dry_run:
+        return dry_run(root, clarity_args, steps_file, QA_DIR.parent)
     try:
         clarity = check_clarity_args(root, clarity_args)
         json_mode = bool(getattr(clarity, "json", False))  # parsed: --js counts too

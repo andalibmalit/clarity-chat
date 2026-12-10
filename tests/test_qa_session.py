@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import shutil
+import sys
 import tomllib
 from pathlib import Path
 
@@ -1158,3 +1159,95 @@ def test_a_command_left_out_is_refused_with_its_reason(tmp_path):
     with pytest.raises(qa.Refused) as e:
         qa.check_clarity_args(tmp_path, ["verify"])
     assert left["verify"] in str(e.value)
+
+
+def dry_steps(tmp_path: Path, lines: list[str]) -> Path:
+    path = tmp_path / "notes" / "qa" / "steps.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_a_dry_run_gives_each_step_its_verdict_and_starts_nothing(tmp_path, capsys, monkeypatch):
+    root = tmp_path / "notes" / "qa" / "root"
+    (root / "local").mkdir(parents=True)
+    (root / "local" / "brief.txt").write_text("Made-up text.", encoding="utf-8")
+    steps = dry_steps(
+        tmp_path,
+        [
+            "# a comment",
+            "Why do wrens sing?",
+            "/attach local/brief.txt",
+            "/attach ../outside.txt",
+            "<wait 2>",
+            "<sleep 2>",
+            "x" * 1001,
+            "/profile smol-chat",
+        ],
+    )
+    for name in ("prepare_root", "open_transcript"):
+        monkeypatch.setattr(qa, name, lambda *a, **k: pytest.fail("a dry run starts nothing"))
+    dry_run = getattr(qa, "dry_run", lambda *a: None)
+    code = dry_run(root, ["chat", "--profile", "smol-chat"], steps, tmp_path)
+    lines = capsys.readouterr().out.splitlines()
+    verdicts = [
+        "allowed",
+        "allowed",
+        "allowed",
+        "refused",
+        "allowed",
+        "refused",
+        "refused",
+        "allowed",
+    ]
+    assert [line.split()[0] for line in lines[:-1]] == verdicts
+    assert lines[0] == "allowed  clarity chat --profile smol-chat"
+    assert lines[2] == f"allowed  {steps}:3  /attach local/brief.txt"
+    assert code == 2
+    assert lines[3].startswith(f"refused  {steps}:4: ") and "without one" in lines[3]
+    assert lines[5].startswith(f"refused  {steps}:6: ") and "<wait N>" in lines[5]
+    assert lines[6].startswith(f"refused  {steps}:7: ") and "shorten it" in lines[6]
+    assert lines[-1] == "Refused: 3 of 7 steps; nothing was started."
+
+
+def test_a_dry_run_of_a_brief_with_nothing_refused_exits_0(tmp_path, capsys):
+    root = tmp_path / "notes" / "qa" / "root"
+    steps = dry_steps(tmp_path, ["Hello.", "<ctrl-c after 1>", '{"command": "chats"}'])
+    dry_run = getattr(qa, "dry_run", lambda *a: None)
+    assert dry_run(root, ["chat", "--json"], steps, tmp_path) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[-1] == "Refused: 0 of 3 steps; nothing was started."
+
+
+def test_a_dry_run_judges_the_steps_even_when_the_command_is_refused(tmp_path, capsys):
+    steps = dry_steps(tmp_path, ['{"command": "attach", "args": "/etc/hosts"}'])
+    dry_run = getattr(qa, "dry_run", lambda *a: None)
+    assert dry_run(tmp_path / "notes" / "qa" / "r", ["fetch", "--json"], steps, tmp_path) == 2
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("refused  clarity fetch --json:") and "downloads" in out[0]
+    assert out[1].startswith("refused") and "outside the scratch root" in out[1]
+    assert out[2] == "Refused: the Clarity command and 1 of 1 steps; nothing was started."
+
+
+def test_dry_run_takes_a_run_s_command_line_and_writes_nothing(tmp_path, capsys, monkeypatch):
+    qa_dir = (tmp_path / "notes" / "qa").resolve()
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    steps = dry_steps(tmp_path, ["Hello."])
+    root, out = qa_dir / "root", qa_dir / "out.txt"
+    argv = ["--root", root, "--out", out, "--steps", steps, "--dry-run", "--", "chat"]
+    monkeypatch.setattr(sys, "argv", ["qa_session.py", *map(str, argv)])
+    try:
+        code = qa.main()
+    except SystemExit as e:
+        code = f"exit {e.code}"
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[-1].startswith("Refused: 0 of 1 steps")
+    assert sorted(p.name for p in qa_dir.iterdir()) == ["steps.txt"]
+
+
+def test_a_dry_run_shows_a_control_character_escaped(tmp_path, capsys):
+    steps = dry_steps(tmp_path, ["Hello."])
+    argv = ["note", "logs/x.jsonl", "abc", "a\x1b[2Jb"]
+    getattr(qa, "dry_run", lambda *a: None)(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "'a\\x1b[2Jb'" in out
