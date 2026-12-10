@@ -1,0 +1,70 @@
+# When a release tag is pushed, this pastes the README's install command on a Mac with
+# Apple silicon and checks that Clarity installs and starts. It answers "n" to setup's one
+# question, so it does NOT download or build the models and llama.cpp (about 10 GB, more
+# than the runner can hold). It checks:
+# - the README's install command names this tag;
+# - the install checks the Mac, installs uv, puts this tag in ~/Clarity and installs
+#   Clarity's packages, up to setup's question;
+# - after "n", setup stops with nothing downloaded;
+# - ~/Clarity is at this tag, and `clarity --help` runs there.
+# The runner has Xcode and Homebrew, so it isn't a fresh Mac; a release that changes
+# install.sh or setup still gets the paste on a fresh macOS account.
+name: install-check
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  install-macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned to commit SHAs (a tag can be moved); Dependabot updates them.
+      # The checkout is only for README.md and the tag's commit: the install itself fetches
+      # the tag from GitHub.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The install refuses with less than 16 GB free, before it writes anything. GitHub's
+      # runner table lists 14 GB of SSD, but a measured macos-latest runner had about
+      # 170 GiB free on its data volume (actions/runner-images#15265, November 2026). If the
+      # paste stops there, this line shows why.
+      - run: df -h "$HOME"
+      - name: The README's install command names this tag
+        run: |
+          grep -m 1 '^curl .*/install.sh | sh$' README.md > install-command
+          cat install-command
+          grep -qF "/${GITHUB_REF_NAME}/install.sh" install-command
+      # install.sh asks on /dev/tty, so `script` gives it a terminal. Its input is "n" for
+      # setup's question, then held open. After setup stops, install.sh starts the web
+      # interface; this check doesn't need it, so the step stops it, and the sleep that
+      # held the input open, so nothing is left for the step to wait on.
+      - name: Paste the install command and answer "n" to setup's question
+        run: |
+          (printf 'n\n'; sleep 1800) | script -q install.log sh -c "$(cat install-command)" &
+          install=$!
+          stopped='Setup stopped. Nothing was downloaded.'
+          for _ in $(seq 120); do
+            grep -qF "$stopped" install.log && break
+            kill -0 "$install" 2> /dev/null || break  # the install ended
+            sleep 5
+          done
+          pkill -f 'clarity ui' || true
+          kill "$install" 2> /dev/null || true
+          pkill -f 'sleep 1800' || true
+          tail -n 30 install.log
+          if ! grep -qF "$stopped" install.log; then
+            echo "The install didn't reach setup's question, or setup didn't stop after \"n\"."
+            exit 1
+          fi
+      - name: ~/Clarity is at this tag, and Clarity starts
+        run: |
+          test "$(git -C "$HOME/Clarity" rev-parse HEAD)" = "$(git rev-parse HEAD)"
+          uv=$(command -v uv || echo "$HOME/.local/bin/uv")
+          cd "$HOME/Clarity"
+          "$uv" run --locked --no-dev clarity --help
