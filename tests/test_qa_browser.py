@@ -411,3 +411,14 @@ def test_width_and_height_each_keep_the_other(tmp_path):
         qa.run_step(page, verb, arg, tmp_path, 1)
         sizes.append((page.viewport_size["width"], page.viewport_size["height"]))
     assert sizes == [(1280, 364), (390, 364), (390, 257)]
+
+
+def test_the_driver_s_constants_match_what_they_copy():
+    """The address, the longest step line and the longest wait, each from the code it
+    follows: Clarity's port, qa_session.py's limit and server.toml's model start."""
+    from clarity_chat import web
+    from clarity_chat.profiles import load_server_config
+
+    assert qa.CLARITY == f"http://127.0.0.1:{web.PORT}/"
+    assert qa.LINE_MAX == qa.qa_session().STEP_MAX_BYTES
+    assert qa.WAIT_MS / 1000 >= load_server_config(REPO).startup_timeout_s

@@ -440,3 +440,9 @@ def test_a_shot_name_that_could_leave_the_take_folder_is_refused():
     text = shots().replace('"first-reply"', '"../first-reply"')
     with pytest.raises(demo.qa.Refused, match="'../first-reply' isn't a shot name"):
         demo.chapter("quick-start", text)
+
+
+def test_the_models_are_build_py_s():
+    from tests.test_demo_video_build import build
+
+    assert demo.MODELS == build.MODELS
