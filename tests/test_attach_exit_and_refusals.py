@@ -401,6 +401,17 @@ def test_stopped_counting_and_the_empty_send_with_chips_are_in_sentences(chat):
     assert "Type a message to send with {names}." in reference
 
 
+def test_the_empty_send_escapes_a_waiting_name_s_control_character(chat):
+    """A resumed chat's waiting attachments keep the names its log holds, unchecked, so the
+    refusal writes a control character in one as \\x1b."""
+    session, _ = chat
+    session.attach(doc("Waiting.\n", "w.md"))
+    session.conversation.pending[0]["name"] = "w\x1b.md"
+    with pytest.raises(ConfigError) as refused:
+        Commands(session).run("say", "", quiet)
+    assert str(refused.value) == "Type a message to send with w\\x1b.md."
+
+
 # --- --attach reads ~ as the home folder, as /attach does
 
 

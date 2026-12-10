@@ -362,3 +362,16 @@ def test_nothing_to_search_for_with_no_words_at_all():
     assert format_found(found) == (
         "Nothing to search for: your message holds only common words and single letters or digits."
     )
+
+
+def test_a_control_token_s_text_is_escaped_in_the_refusal():
+    """A special token's text comes from the model's tokenizer; the refusal writes a
+    control character in it as \\x1b, on the page and in the log."""
+    from clarity_chat.documents.refused import problem_words
+
+    problem = {"document": "odd", "state": "control_tokens", "tokens": ["<x>\x1b"],
+               "ordinal": 1, "title": "", "page": None}  # fmt: skip
+    said = problem_words(problem, terminal=False, where="chat", at_send=False)
+    assert said.startswith(
+        "Part 1 of odd holds <x>\\x1b, which this model reads as a control token, not text."
+    ), said
