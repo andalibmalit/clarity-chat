@@ -302,7 +302,7 @@ def test_the_terminal_s_settings_show_the_set_and_its_labels(text_chat):
     assert "\nlabel_set none (default)\n" in format_settings(settings_view(session)) + "\n"
     assert setting(session, "label_set weather") is None
     shown = format_settings(settings_view(session)) + "\n"
-    assert "\nlabel_set 'weather' (chat)\n" + WEATHER_LINES in shown, shown
+    assert '\nlabel_set "weather" (chat)\n' + WEATHER_LINES in shown, shown
 
 
 def test_a_reset_with_nothing_chosen_is_today_s_refusal(text_chat):
