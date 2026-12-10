@@ -1229,6 +1229,21 @@ def test_a_dry_run_judges_the_steps_even_when_the_command_is_refused(tmp_path, c
     assert out[2] == "Refused: the Clarity command and 1 of 1 steps; nothing was started."
 
 
+@pytest.mark.parametrize("argv", [["chat", "-h"], ["chat", "--no-such-flag"]])
+def test_a_dry_run_refuses_a_command_that_stops_clarity_s_parser(tmp_path, capsys, argv):
+    """Clarity's parser exits on -h or a flag it doesn't know. The dry run still gives the
+    command and each step a verdict, and exits 2."""
+    steps = dry_steps(tmp_path, ["Hello."])
+    try:
+        code = qa.dry_run(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
+    except SystemExit as e:
+        code = f"exit {e.code}"
+    out = capsys.readouterr().out.splitlines()
+    assert code == 2
+    assert out[0].startswith(f"refused  clarity {' '.join(argv)}: ")
+    assert out[-1] == "Refused: the Clarity command and 0 of 1 steps; nothing was started."
+
+
 def test_dry_run_takes_a_run_s_command_line_and_writes_nothing(tmp_path, capsys, monkeypatch):
     qa_dir = (tmp_path / "notes" / "qa").resolve()
     monkeypatch.setattr(qa, "QA_DIR", qa_dir)
