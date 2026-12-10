@@ -268,3 +268,23 @@ def test_the_readmes_bibtex_agrees_with_citation_cff():
         assert bib["version"] == top("version")
     assert bib["doi"] == top("doi")
     assert bib["doi"].startswith("10.5281/"), "Zenodo's DOIs start 10.5281/"
+
+
+def test_the_readmes_dois_are_citation_cffs():
+    """The README gives the DOI in its badge, its citation sentence and its BibTeX. Each is
+    one CITATION.cff lists, and the badge and the sentence that says it covers all versions
+    give the all-versions DOI, CFF's top-level `doi`. A release's DOI there would have readers
+    cite one version as all of them."""
+    cff = (REPO / "CITATION.cff").read_text(encoding="utf-8")
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    concept = re.search(r"^doi: (\S+)$", cff, re.M)
+    assert concept, "CITATION.cff has no top-level doi"
+    every = set(re.findall(r"^\s+value: (10\.\S+)$", cff, re.M)) | {concept[1]}
+    zenodo = r"10\.5281/zenodo\.\d+"
+    assert set(re.findall(zenodo, readme)) <= every
+    badge = readme.split("\n", 3)[2]  # the line under the title
+    assert badge.startswith("[![DOI]"), badge
+    assert set(re.findall(zenodo, badge)) == {concept[1]}, badge
+    sentences = re.split(r"(?<=\.) ", readme)
+    (sentence,) = [s for s in sentences if "covers all versions" in s and re.search(zenodo, s)]
+    assert re.findall(zenodo, sentence) == [concept[1]] * 2, sentence
