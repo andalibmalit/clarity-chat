@@ -606,12 +606,22 @@ WRONG = {
     "table key": (
         TABLE + 'colour = "red"\n',
         IN_X,
-        "unknown key 'colour' in a [[models]] table.",
+        "unknown key colour in a [[models]] table.",
+    ),
+    "table keys": (
+        TABLE + 'shade = 1\ncolour = "red"\n',
+        IN_X,
+        "unknown keys colour and shade in a [[models]] table.",
     ),
     "file key": (
         'colour = "red"\n' + TABLE,
         "",
-        "unknown key 'colour'. The file holds [[models]] tables only.",
+        "unknown key colour. The file holds [[models]] tables only.",
+    ),
+    "file keys": (
+        'shade = 1\ncolour = "red"\n' + TABLE,
+        "",
+        "unknown keys colour and shade. The file holds [[models]] tables only.",
     ),
     "models not tables": ("models = [1]\n", "", "the file holds [[models]] tables only."),
     "no family": (
@@ -665,7 +675,12 @@ WRONG = {
         f'family "y", entry "{SMOL}"',
         f"model {SMOL!r} is listed twice.",
     ),
-    "entry key": (TABLE + ENTRY + 'weights = "x"\n', IN_SMOL, "unknown key 'weights'."),
+    "entry key": (TABLE + ENTRY + 'weights = "x"\n', IN_SMOL, "unknown key weights."),
+    "entry keys": (
+        TABLE + ENTRY + 'weights = "x"\nbias = 1\n',
+        IN_SMOL,
+        "unknown keys bias and weights.",
+    ),
     "checkpoint not a string": (
         TABLE + ENTRY + "checkpoint = 1\n",
         IN_SMOL,
