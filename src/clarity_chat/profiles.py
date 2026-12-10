@@ -616,7 +616,7 @@ def load_defaults(root: Path) -> dict[str, Any]:
     values = check_settings_table(read_toml(path), str(path))
     missing = [name for name in SETTING_NAMES if name not in values]
     if missing:
-        raise ConfigError(f"{path}: missing a neutral value for {missing}.")
+        raise ConfigError(f"{path}: missing a neutral value for {joined(missing)}.")
     return values
 
 

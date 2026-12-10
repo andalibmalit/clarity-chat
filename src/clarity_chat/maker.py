@@ -31,7 +31,14 @@ from clarity_chat.files import (
     write_text_atomic,
 )
 from clarity_chat.logs import client_git, now_utc
-from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError, Profile, load_profile, shown
+from clarity_chat.profiles import (
+    SAFETENSORS_ROUTE,
+    ConfigError,
+    Profile,
+    joined,
+    load_profile,
+    shown,
+)
 from clarity_chat.render import library_versions, render_chat, tokenize
 from clarity_chat.session import Prepared, Session, model_config
 
@@ -272,8 +279,9 @@ def parse_pairs(data: bytes | str, path: Path) -> Pairs:
 
     def unknown(table: dict, allowed: tuple[str, ...], where: str) -> None:
         if extra := sorted(set(table) - set(allowed)):
+            keys = "key" if len(extra) == 1 else "keys"
             raise ConfigError(
-                f"{name}: unknown keys {extra} {where}. Allowed there: {', '.join(allowed)}."
+                f"{name}: unknown {keys} {joined(extra)} {where}. Allowed there: {joined(allowed)}."
             )
 
     def needed(key: str, where: str = "") -> NoReturn:
