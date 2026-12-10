@@ -206,8 +206,8 @@ def test_a_searching_chat_s_sheet_and_check_fold_the_budget_in(root, chat_tokeni
         for line in lines
     )  # fmt: skip
     assert SENTENCES["filled_in_search"] == (
-        "Clarity filled in {units} 1 to {last}: the largest start it found that leaves at "
-        "least {max_tokens} for a reply and {budget} for the parts search can add to your next "
+        "Clarity filled in {units} 1 to {last}. That's the largest start it found that leaves "
+        "at least {max_tokens} for a reply and {budget} for the parts search can add to your next "
         "message ({origin})."
     )
     assert SENTENCES["left_search"] == (

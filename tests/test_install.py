@@ -550,7 +550,7 @@ def test_a_commit_with_no_release_tag_is_refused(bench, tags):
     refused(
         done,
         "~/Clarity holds Clarity at a commit with no release tag, so the install leaves it "
-        'alone: it may be your own work. To move it yourself, follow "Move to a new release" '
+        'alone. It may be your own work. To move it yourself, follow "Move to a new release" '
         f"in Getting started: {GITHUB}/blob/{version()}/docs/getting-started.md"
         "#move-to-a-new-release",
     )
@@ -566,8 +566,8 @@ def test_an_install_newer_than_the_command_is_refused(bench):
     done = bench.run()
     refused(
         done,
-        f"~/Clarity holds Clarity v9.9.9, which is newer than this command's {version()}, and "
-        "the install doesn't move it back. Paste the newest release's command.",
+        f"~/Clarity holds Clarity v9.9.9, which is newer than this command's {version()}. "
+        "The install doesn't move it back. Paste the newest release's command.",
     )
     untouched(bench)
 
@@ -688,8 +688,8 @@ def test_a_lock_check_that_can_t_tell_is_refused(bench):
         done,
         "The install couldn't tell if Clarity is running from ~/Clarity: its Python in "
         "~/Clarity/.venv stopped with status 1. ~/Clarity is still at v0.0.1. Quit Clarity "
-        "if it's running. If it isn't, delete ~/Clarity/.venv, then paste the command again: "
-        "it makes .venv again with setup's packages, torch included. If you had added the "
+        "if it's running. If it isn't, delete ~/Clarity/.venv, then paste the command again. "
+        "The install makes .venv again with setup's packages, torch included. If you had added the "
         "inspect extra, add it back after with: uv sync --directory ~/Clarity --locked "
         "--inexact --no-dev --extra inspect.",
     )

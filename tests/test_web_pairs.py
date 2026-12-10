@@ -561,10 +561,10 @@ def ready(part: str) -> str:
 
 LEAD = (
     "Describe how you want replies to change. Clarity asks a model on your computer to write "
-    "example pairs, checks them, makes a steering vector from them and opens a chat steered "
-    "with it. It saves the pairs in local/pairs/, the vector in local/vectors/ and the steered "
-    "profile in local/profiles/; the draft chat stays in Chats. When it's done, Read the pairs "
-    "opens the pairs."
+    "example pairs and checks them. It then makes a steering vector from them and opens a chat "
+    "steered with it. It saves the pairs in local/pairs/, the vector in local/vectors/ and the "
+    "steered profile in local/profiles/. The draft chat stays in Chats. When it's done, Read "
+    "the pairs opens the pairs."
 )
 PLAN_LINE = "Makes local/pairs/{name}.toml, a vector on hf-chat, and the profile {name}-chat."
 
@@ -1019,7 +1019,7 @@ def test_done_is_said_once_and_the_steered_profile_is_marked(steer_page):
         "description. Read the pairs:" in done
     )
     assert (
-        "To see the difference, send a message, then choose Off (0) under steering_scale in "
+        "To see the difference, send a message. Then choose Off (0) under steering_scale in "
         "Settings, open Replies under the reply, and press Make beside “Again with the same "
         "seed”." in done
     ), "the notice names controls the page doesn't show"

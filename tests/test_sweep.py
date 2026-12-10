@@ -350,7 +350,7 @@ def test_strength_with_no_values_on_a_profile_with_no_vector_says_why(root, tiny
     refused = raised(lambda: c.run("sweep", "steering_scale", quiet))
     assert isinstance(refused, ConfigError), f"not refused: {refused!r}"
     assert str(refused) == (
-        "This chat's profile has no [steering] vector, so it has no strength to try: add a "
+        "This chat's profile has no [steering] vector, so it has no strength to try. Add a "
         "[steering] table to a profile in local/profiles/, then start a chat on it."
     ), repr(refused)
     assert (len(backend.calls), log_bytes(c)) == (calls, logged)
@@ -364,7 +364,7 @@ def test_strength_0_in_the_chat_and_the_profile_says_to_give_the_values(root, ti
     refused = raised(lambda: c.run("sweep", "steering_scale", quiet))
     assert str(refused) == (
         "The strength is 0 in this chat and its profile, so there's none to try values "
-        "around: give the values to try, as in /sweep steering_scale 2 4."
+        "around. Give the values to try, as in /sweep steering_scale 2 4."
     ), repr(refused)
     assert len(backend.calls) == calls
 

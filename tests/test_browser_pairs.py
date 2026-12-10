@@ -1238,7 +1238,7 @@ def test_steer_waits_when_name_names_a_saved_pairs_file(steer_clarity, page):
 
 WHERE = (
     "The draft is the last reply in your open chat: Back to the chat shows it. To fix it "
-    "yourself, copy it into “Write or edit pairs yourself” below, then save it, and use Make "
+    "yourself, copy it into “Write or edit pairs yourself” below. Save it, then use Make "
     "under it."
 )
 

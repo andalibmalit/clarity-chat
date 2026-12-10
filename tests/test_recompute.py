@@ -71,6 +71,17 @@ def stand_in(
 PINS = {"revision": "a" * 40}
 
 
+def test_the_report_says_how_it_recomputed_and_what_a_changed_top_choice_means():
+    from clarity_chat.recompute import HOW
+
+    assert HOW == (
+        "Recomputed step by step with the cache, as generation ran: the prompt all at once, "
+        "then one reply token at a time. A changed top choice means that, at that step, the "
+        "model's first choice now isn't the one it had when the call was logged. The reply's "
+        "own token was sampled, so it isn't always the top choice."
+    )
+
+
 def test_the_module_imports_without_torch():
     code = "import sys; sys.modules['torch'] = None; import clarity_chat.recompute"
     subprocess.run([sys.executable, "-c", code], check=True)

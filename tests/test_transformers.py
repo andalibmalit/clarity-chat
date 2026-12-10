@@ -321,7 +321,7 @@ def test_an_mps_start_that_can_t_find_its_weight_files_is_refused_before_anythin
         return
     assert (str(refused.value), loads) == (
         f"Clarity can't find made-up-7b's weight files in {tmp_path} (model.safetensors, or "
-        "the files its index names), so it can't check their size against Metal's "
+        "the files its index names). It can't check their size against Metal's "
         "recommended maximum or load them.",
         [],
     )

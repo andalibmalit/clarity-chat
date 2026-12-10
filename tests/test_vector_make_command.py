@@ -466,8 +466,8 @@ def test_a_read_refusal_writes_nothing_and_frees_the_model(scratch, chat_tokeniz
     c, _ = mixed(scratch, chat_tokenizer)
     try:
         assert refusal(c, "make swapped hf-chat") == (
-            "At block 1 the pairs' differences add up to zero, so there's no direction to add; "
-            "check for a pair written twice with its sides swapped."
+            "At block 1 the pairs' differences add up to zero, so there's no direction to add. "
+            "Check for a pair written twice with its sides swapped."
         )
         assert transformers_model(c) is None
         assert c.run("state", "", quiet)["model"] == "none"

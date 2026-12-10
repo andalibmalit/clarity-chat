@@ -121,7 +121,7 @@ def test_the_readout_line_by_line(project, chat_tokenizer, capsys):
         for b in record["readout"]["blocks"]
     ]
     expected = [
-        f"Made {GGUF} from 8 pairs in S s; its record, {RECORD}, holds the pairs file, every "
+        f"Made {GGUF} from 8 pairs in S s. Its record, {RECORD}, holds the pairs file, every "
         "prompt as the model read it, and the numbers below.",
         "Pairs: 2 system pairs × 2 messages × 2 openings.",
         '"Plain replies against ornate ones." Written by me, as the pairs file says.',
@@ -146,7 +146,7 @@ def test_the_readout_line_by_line(project, chat_tokenizer, capsys):
         f'sha256 = "{digest}"',
         "layers = [2]",
     ]
-    assert re.sub(r" in \d+ s;", " in S s;", out).splitlines() == expected
+    assert re.sub(r" in \d+ s\.", " in S s.", out).splitlines() == expected
     # Transformers' own "Loading weights" bar shares stderr, as it does for a chat.
     assert [line for line in err.split("\n") if line and "\r" not in line] == [
         "Reading 16 prompts (8 pairs) with tiny on cpu…",
@@ -590,9 +590,9 @@ def test_the_longest_vector_name_makes_and_one_byte_more_is_refused_before_the_m
         finally:
             session.close()
         assert str(outcome) == (
-            f"The vector's file name, brief-{over}.gguf, is {size} bytes, more than make "
-            "takes (218): it writes the file first under a name up to 37 bytes longer, and "
-            "a file system takes 255. Rename the pairs file or the profile."
+            f"The vector's file name, brief-{over}.gguf, is {size} bytes, and make takes at "
+            "most 218. It first writes the file under a name up to 37 bytes longer, and a "
+            "file system takes 255 bytes. Rename the pairs file or the profile."
         ), f"not refused: {outcome!r}"
         assert not list((project / "local" / "vectors").glob(f"*{over}*"))
 

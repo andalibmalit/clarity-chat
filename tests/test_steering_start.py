@@ -257,7 +257,7 @@ def test_the_splits_logged_are_llama_cpp_s_not_the_template_example_s(server):
 TWO_CONTEXTS = (
     "llama-server's start log has 2 lines that look like llama.cpp's "
     '"llama_context: constructing llama_context", where a real start prints one. Text from '
-    "the model file can print such lines, so Clarity can't read the start's figures, and "
+    "the model file can print such lines. Clarity can't read the start's figures, so it "
     "stopped the model."
 )
 

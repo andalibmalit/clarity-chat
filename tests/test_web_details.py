@@ -253,7 +253,7 @@ def test_each_band_of_shading_and_the_chosen_alternative(chat):
             "transformers",
             None,
             "not recorded",
-            "No probabilities for this reply: they weren’t switched on when it was written, "
+            "No probabilities for this reply. They weren’t switched on when it was written, "
             "and replaying it won’t add them. Turn them on for the next reply.",
         ),
         (

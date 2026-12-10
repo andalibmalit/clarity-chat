@@ -392,8 +392,8 @@ def test_the_shipped_pairs_sentence_and_the_plain_one():
     note = steer().weights_note
     assert note("gemma-4-e4b-official", "gemma-4-e4b") == (
         "The vector was made on Google's official weights and is added to the Q4_0 file this "
-        "chat runs. In one test the two followed it alike on the first token; compare replies "
-        "to see how it does here."
+        "chat runs. One test looked at the first token only, and there the two followed it "
+        "alike. Compare replies to see how it does here."
     )
     assert note("made-up-a", "made-up-b") == (
         "The vector was made on made-up-a's weights and is added to made-up-b; nobody has "

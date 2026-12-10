@@ -417,14 +417,14 @@ def test_the_notice_says_first_when_every_profile_is_marked(frame):
     frame["memory_bytes"] = GB8
     found = {key: model(frame, key) for key in ("qwen3-8b", "gemma-4-e4b")}
     assert found["qwen3-8b"]["notice"]["lead"] == (
-        "Every profile here is larger than this computer's memory, so it may not start even "
+        "Every profile here is larger than this computer's memory. They might not start, even "
         "once fetched."
     )
     assert found["gemma-4-e4b"]["notice"]["lead"] is None  # its Q4_0 profiles (4.6 GB) fit
     frame["gpu_limit_bytes"] = GPU
     assert model(frame, "qwen3-8b")["notice"]["lead"] == (
-        "Every profile here is larger than Metal's recommended maximum for this Mac's GPU, "
-        "so Clarity won't start it on the GPU, even once fetched."
+        "Every profile here is larger than Metal's recommended maximum for this Mac's GPU. "
+        "Clarity won't start any of them on the GPU, even once fetched."
     )
     fragment = screen(menu(frame), "pk-m3")
     parts = [

@@ -390,9 +390,9 @@ LONG = "b" * 220  # 233 bytes as LONG-hf-chat.gguf, past make's 218
         ("save", "A pairs file can't be named save, the word that saves one."),
         (
             LONG,
-            f"The vector's file name, {LONG}-hf-chat.gguf, is 233 bytes, more than make takes "
-            "(218): it writes the file first under a name up to 37 bytes longer, and a file "
-            "system takes 255. Rename the pairs file or the profile.",
+            f"The vector's file name, {LONG}-hf-chat.gguf, is 233 bytes, and make takes at most "
+            "218. It first writes the file under a name up to 37 bytes longer, and a file "
+            "system takes 255 bytes. Rename the pairs file or the profile.",
         ),
     ],
     ids=["save", "too long"],

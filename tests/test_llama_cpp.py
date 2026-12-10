@@ -869,8 +869,8 @@ def two_servers(monkeypatch, root):  # conftest's no_running_servers empties RUN
 
 BOTH = (
     "Meaning search's embedder needs 1,800 MiB of GPU memory and the chat model 9,000 MiB at "
-    "ctx_size {ctx}: together 10,800 MiB, more than Metal's recommended maximum for this GPU, "
-    "10,700 MiB. Use a smaller chat model or a lower ctx_size. Or search by words: set "
+    "ctx_size {ctx}. Together that's 10,800 MiB, more than Metal's recommended maximum for "
+    "this GPU, 10,700 MiB. Use a smaller chat model or a lower ctx_size. Or search by words: set "
     'search_method to "words".'
 )
 
@@ -996,6 +996,26 @@ def test_a_start_at_another_commit_says_how_to_move_to_it(root, monkeypatch, sys
     assert str(refused.value) == (
         f"{config.llama_cpp_dir} is at {'0' * 40}, but server.toml pins "
         f"{config.llama_cpp_commit}. {then}"
+    )
+    assert server.proc is None
+
+
+def test_a_checkout_git_can_t_read_is_refused_before_a_start(root, monkeypatch):
+    """With no commit to read, the start can't check the checkout against the pin, and
+    says how to put it right."""
+    from clarity_chat.backends import llama_cpp
+    from clarity_chat.profiles import ConfigError, load_server_config
+
+    config = load_server_config(root)
+    monkeypatch.setattr(llama_cpp, "llama_config_files", lambda: [])
+    monkeypatch.setattr(llama_cpp, "git_state", lambda d: {"error": "not a git checkout"})
+    server = llama_cpp.LlamaServer(config, root / "model.gguf", root / "logs")
+    with pytest.raises(ConfigError) as refused:
+        server.start()
+    assert str(refused.value) == (
+        f"{config.llama_cpp_dir} has no commit git can read (not a git checkout), so Clarity "
+        "can't check it against the commit server.toml pins, "
+        f"{config.llama_cpp_commit}. Check out that commit there and rebuild."
     )
     assert server.proc is None
 

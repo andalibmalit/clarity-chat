@@ -121,8 +121,8 @@ def test_two_pairs_that_swap_sides_are_refused(model):
     with pytest.raises(ConfigError) as e:
         read_blocks(model, prompts([(a, b), (b, a)]), lambda k, total: None)
     assert str(e.value) == (
-        "At block 1 the pairs' differences add up to zero, so there's no direction to add; "
-        "check for a pair written twice with its sides swapped."
+        "At block 1 the pairs' differences add up to zero, so there's no direction to add. "
+        "Check for a pair written twice with its sides swapped."
     )
 
 

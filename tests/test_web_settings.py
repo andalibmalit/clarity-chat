@@ -262,7 +262,7 @@ def test_the_seed_row_says_which_replies_it_seeds(chat):
     r = row(panel(client), "seed")
     assert (
         "Used for the next message you send or edit. Regenerate and More replies take the "
-        "next seed up instead; to run a reply again with its own seed, use Replay in Details."
+        "next seed up instead. To run a reply again with its own seed, use Replay in Details."
     ) in r
 
 

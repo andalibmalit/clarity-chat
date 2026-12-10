@@ -269,7 +269,11 @@ def test_the_header_says_what_it_holds_and_how_to_check_it(make):
     assert header["format_version"] == 1
     assert header["conversation_id"] == session.conversation.conversation_id
     assert header["note"] == RECOMPUTE_NOTE
-    assert "clarity_chat.recompute.check" in RECOMPUTE_NOTE
+    assert RECOMPUTE_NOTE == (
+        "Recomputing these calls under other conditions can give different numbers. Sometimes "
+        "the difference is tiny, and sometimes it's enough to change the likeliest token. Run "
+        "`clarity_chat.recompute.check` with your loaded model first. It lists what differs."
+    )
     assert {"version", "commit"} <= set(header["clarity"])
 
 

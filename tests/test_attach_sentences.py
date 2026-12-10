@@ -30,8 +30,8 @@ NEW = {
     "whole": "It takes up {tokens} tokens in every later prompt of this chat.",
     "left": "That leaves {left} tokens for your messages and the replies.",
     "reply_share": "Each later reply can use up to {max_tokens} of them (your max_tokens).",
-    "filled_in": "Clarity filled in {units} 1 to {last}: the largest start it found that "
-    "leaves at least {max_tokens}.",
+    "filled_in": "Clarity filled in {units} 1 to {last}. That's the largest start it found "
+    "that leaves at least {max_tokens}.",
     "at_most": "At most {units} 1 to {last} fit, leaving {left}.",
     "longer_chat": "For a longer chat, attach fewer {units}.",
     "pdf_pages": "Pages are counted from the file's first page, not the numbers printed on them.",
@@ -50,8 +50,8 @@ NEW = {
     "attachments_caption": "Your message's line counts each attachment as it cost when it was "
     "attached: its block and the blank line after it (not highlighted here). The first "
     "attachment in a message also counts the framing line then in use and its blank line. A "
-    "later change to the framing line, or an edit that leaves an attachment out, doesn't "
-    "recount them; this table shows what each span holds.",
+    "later change to the framing line doesn't recount them, and neither does an edit that "
+    "leaves an attachment out. This table shows what each span holds.",
     "highlight_added": "Highlighted: the framing line, documents and parts Clarity put in your "
     "messages.",
     "too_long": "It's {over} tokens too long.",
@@ -170,8 +170,8 @@ def test_the_suggested_range_says_what_it_buys(make):
         "use up to 16 of them (your max_tokens)."
     ) in notes
     assert (
-        f"Clarity filled in lines 1 to {pre['range'][1]}: the largest start it found that "
-        "leaves at least 16."
+        f"Clarity filled in lines 1 to {pre['range'][1]}. That's the largest start it found "
+        "that leaves at least 16."
     ) in notes
     assert f"At most lines 1 to {start['range'][1]} fit, leaving {start['left']:,}." in notes
     assert "For a longer chat, attach fewer lines." in notes

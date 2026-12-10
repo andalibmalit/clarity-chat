@@ -210,6 +210,16 @@ def test_the_sheet_says_where_the_file_is_and_what_it_holds(chat):
     assert "It replaced the earlier export of this chat." not in fragment
     assert "Readable only by you (on Mac and Linux)." in fragment
     assert (
+        "One file with every reply in this chat, including replies on branches you went back "
+        "from. It holds the exact tokens that went in and came out, where each message sits in "
+        "them, the settings, your marks and notes, and what computed each reply." in fragment
+    )
+    assert (
+        "Recomputing these replies under other conditions, such as different hardware or "
+        "software, can give slightly different numbers. Sometimes that's enough to change the "
+        "likeliest token. Run Clarity’s recompute check first. It lists what differs." in fragment
+    )
+    assert (
         "Left out: 1 call that produced no reply. Replays aren’t exported: they re-ran replies "
         "already here." in fragment
     )

@@ -222,7 +222,7 @@ def question(
     that says llama.cpp's move, if it moves. With the converter in the sizes, it says its
     share is an estimate."""
     estimate = (
-        " (of which 0.5 GB and 1.2 GB, for the tools that convert a model to GGUF, are an estimate)"
+        " Of those, 0.5 GB and 1.2 GB are estimates, for the tools that convert a model to GGUF."
         if converter
         else ""
     )
@@ -232,7 +232,7 @@ def question(
         "on a 32 GB Mac, the only size Clarity has been tested on.\n"
         f"{move + chr(10) if move else ''}"
         f"Setup will download about {download / 1e9:.1f} GB and keep about {keep / 1e9:.1f} GB "
-        f"in {folder} and your Hugging Face and uv caches{estimate}. Free: 212.0 GB. "
+        f"in {folder} and your Hugging Face and uv caches.{estimate} Free: 212.0 GB. "
         "Continue? [Y/n] "
     )
 

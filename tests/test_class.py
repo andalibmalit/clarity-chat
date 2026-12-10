@@ -485,8 +485,8 @@ TERMINAL_ONLY = {
         ),
         "the page sends /sweep with no setting but steering_scale",
     ),
-    "The strength is 0 in this chat and its profile, so there's none to try values around: "
-    "give the values to try, as in /sweep steering_scale 2 4.": (
+    "The strength is 0 in this chat and its profile, so there's none to try values around. "
+    "Give the values to try, as in /sweep steering_scale 2 4.": (
         "Try strengths waits, and says why, when the strength is 0 in the chat and the profile"
     ),
     "Usage: /edit [--drop N]... TEXT": "the page's Edit sends no empty text",

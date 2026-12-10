@@ -158,7 +158,11 @@ def test_a_gated_repo_without_access_is_refused_with_what_to_do(
     message = capsys.readouterr().err
     repo = "test/ready-GGUF" if refused == "weights" else "test/ready"
     assert f"https://huggingface.co/{repo}" in message
-    assert "licence" in message and "hf auth login" in message
+    assert (
+        f"{repo} is gated: Hugging Face gives its files only to accounts with access. Accept its "
+        f"licence at https://huggingface.co/{repo} and wait until access is granted. Then run "
+        "`uv run hf auth login` (again, if your login has expired), and fetch again."
+    ) in message
     assert "ready" not in models.read_lock(root)["models"]
     # Clarity passes no token: huggingface_hub finds the login itself (in both cases, the
     # weights' download and the tokenizer's).
@@ -1189,7 +1193,11 @@ def test_a_conversion_unlike_the_shipped_one_is_said(tmp_path, monkeypatch, caps
     shipped_conversion(tmp_path, "1" * 64)
     converting(tmp_path, monkeypatch)
     out = capsys.readouterr().out
-    said = DIFFERS.format(new=CONVERTED[:12]) + " in models.lock (111111111111)"
+    said = DIFFERS.format(new=CONVERTED[:12]) + (
+        " in models.lock (111111111111). Both were converted from the same revision at the same "
+        "llama.cpp commit. Compare the two entries' converter records to look for what else "
+        "differed."
+    )
     assert said in out, out
     lock = json.loads((tmp_path / "local" / "models.lock").read_text("utf-8"))
     assert lock["models"]["smollm2-135m-instruct"]["gguf"]["sha256"] == CONVERTED
@@ -1583,3 +1591,7 @@ def test_a_convert_fetch_refuses_a_llama_cpp_folder_whose_git_can_t_be_read(
         models.fetch_convert(root, model, server)
     assert repo_around[:12] not in str(refused.value)
     assert "not a git checkout of its own" in str(refused.value)
+    assert str(refused.value).endswith(
+        "), so Clarity can't check it against the commit server.toml pins, "
+        f"{server.llama_cpp_commit}. Check out that commit there and rebuild."
+    )
