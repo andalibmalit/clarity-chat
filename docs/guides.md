@@ -206,7 +206,7 @@ To see how likely each token of a reply was, see [See a reply's token probabilit
 
 **For one profile,** set `ctx_size = 32768` at the top of the profile. Other profiles keep `ctx-size` from `server.toml`. Starting a conversation with a profile of another size restarts llama-server at that size, and `/settings` shows the size and where it came from.
 
-**For every profile,** edit `[flags]` in `server.toml`. The next `clarity` command uses the new values, and every call logs them. A chat that is already running keeps the flags it started with, even if `/profile` restarts its server, so quit and start it again.
+**For every profile,** edit `[flags]` in `server.toml`. The next `clarity` command uses the new values, and every call logs them. A chat that is already running keeps the flags it started with, even if `/profile` restarts its server or `/resume` opens another conversation, so quit and start it again. `clarity chat --resume` in a new terminal takes the new flags.
 
 `clarity replay` runs a call at the context size it was logged with. `/replay` in a chat refuses a call logged at another size, because it would restart the chat's server at that size. To replay it there, set the chat to the call's size first, as the refusal says (`/set ctx_size 4096`, or that size in **Settings**), then replay.
 
@@ -891,7 +891,7 @@ Clarity's errors say what to do. These entries add context where a message can't
 
 **`A llama.cpp config file … would apply settings before any flag.`** llama.cpp reads `/etc/llama.cpp/config.ini` and `~/.config/llama.cpp/config.ini` before its flags. Remove or rename them.
 
-**`llama-server inherits … from your environment.`** A `GGML_*` or `LLAMA_*` variable is set in your shell. Some change how llama.cpp computes, so unset them unless you mean to keep them. Clarity removes `LLAMA_ARG_*` variables itself, since they act as flags.
+**`llama-server inherits … from your environment.`** A `GGML_*` or `LLAMA_*` variable is set in your shell. The server starts with it, and its `server_start` record logs each one with its value, in `env_llama_ggml_kept`. Some change how llama.cpp computes, so unset them unless you mean to keep them. Clarity removes `LLAMA_ARG_*` variables itself, since they act as flags.
 
 **`PyTorch inherits … from your environment.`** The same, for `PYTORCH_*` or `TORCH_*` variables on the Transformers backend.
 

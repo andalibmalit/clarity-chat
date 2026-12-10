@@ -328,7 +328,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - The facts replay compares (server build, flags, machine, libraries)
 - Whether the current reply's prompt still renders to the same token IDs with today's template and libraries, a check `/switch` runs again for the reply it goes to
 
-Some things can only be today's: the model's `models.toml` entry, `server.toml`'s flags other than the context size, the llama.cpp build and the libraries. Each is compared with the log and listed when it differs.
+Some things can only be today's: the model's `models.toml` entry, `server.toml`'s flags other than the context size, the llama.cpp build and the libraries. Each is compared with the log and listed when it differs. Clarity reads `server.toml` once, when it starts. So `clarity chat --resume` takes the file's flags as they are now, and `/resume` in a running chat takes the flags that chat started with.
 - The conversation continues where the latest `turn` or `head` record says. A message whose call never finished means the turn before it.
 - v0.1.0 logged neither `/undo` nor a failed call's move back, so for its logs that place is a guess. Clarity says that the log is from v0.1.0 and that it continues after the last reply.
 - Every turn's parent is an earlier turn in the same log, or none for a message of yours at the top of the chat (its first, an edit of that, or one sent after undoing back to the start), and a chat's current turn is always one its log holds.
