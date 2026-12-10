@@ -91,10 +91,10 @@ tokenizer_repo = "Qwen/Qwen3-8B-Base"
 tokenizer_revision = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
 
 [gemma-4-e4b]
-# The first chat model `clarity setup` fetches (v0.4.2; Apache 2.0, not gated): llama.cpp's
+# The first chat model `clarity setup` fetches (Apache 2.0, not gated): llama.cpp's
 # ggml-org's Q4_0 file of Gemma 4 E4B, with Google's own tokenizer and chat template. Its
 # weights differ from the official ones by more than Q4_0's rounding (measured 2026-11-26),
-# so it isn't gemma-4-e4b-official quantised. On a Mac it uses about 3.3 GB of GPU memory
+# so it isn't gemma-4-e4b-official quantized. On a Mac it uses about 3.3 GB of GPU memory
 # and keeps about 2.3 GB of input embeddings in host memory (measured at the pin,
 # 2026-11-22).
 route = "gguf"
@@ -121,9 +121,9 @@ tokenizer_revision = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"
 [gpt-oss-20b]
 # OpenAI's gpt-oss-20b (Apache 2.0, not gated), converted from the weights OpenAI released:
 # the experts stay in MXFP4, as released; the attention weights, token embeddings and output
-# layer are bf16; the norms, biases, router and attention sinks are F32. The tokenizer and chat template are OpenAI's. It runs on llama.cpp only: the
-# Transformers backend loads bf16 weights. The fetch downloads 13.8 GB and writes a
-# 13.8 GB GGUF.
+# layer are bf16; the norms, biases, router and attention sinks are F32. The tokenizer and
+# chat template are OpenAI's. It runs on llama.cpp only: the Transformers backend loads bf16
+# weights. The fetch downloads 13.8 GB and writes a 13.8 GB GGUF.
 route = "convert"
 repo = "openai/gpt-oss-20b"
 revision = "6cee5e81ee83917806bbde320786a8fb61efebee"
