@@ -17,7 +17,8 @@ fails, since it checked less than it says.
 
 Run it with `uv run pytest -m pagefuzz` (needs `uv sync --group browser`, and Chrome on the
 Mac). Each sequence starts on a reloaded page in a new chat. By default it runs 30 sequences
-of up to 11 actions with a fixed seed, which test_page_fuzz_coverage checks runs every rule.
+of up to 11 actions with a fixed seed. test_page_fuzz_coverage checks, against a model of the
+page, that this runs every rule.
 The long run, `--hypothesis-profile=pagefuzz-long`, runs 100 sequences of up to 29 actions
 from a fresh seed. Hypothesis keeps its failing sequences in clarity-pagefuzz under that
 run's temporary folder, and the next long run with the same folder tries them first.
