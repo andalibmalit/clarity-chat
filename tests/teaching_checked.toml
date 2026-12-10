@@ -9,6 +9,54 @@
 #            its line or lines ("src/clarity_chat/session.py:1664" or "…:271-286")
 #   checked  the date of the check
 
+[temperature]
+sha256 = "5b9d51e410914ba4"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L266-L291",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
+    "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TemperatureLogitsWarper",
+    "src/clarity_chat/backends/transformers_hf.py:157-163",
+    "src/clarity_chat/profiles.py:669-683",
+]
+checked = 2026-12-10
+
+[top_p]
+sha256 = "4f1bbd3a9dc4eb03"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L1556-L1610",
+    "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TopPLogitsWarper",
+    "src/clarity_chat/backends/transformers_hf.py:165",
+]
+checked = 2026-12-10
+
+[min_p]
+sha256 = "5a53e407f8ef56e0"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L1756-L1781",
+    "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.MinPLogitsWarper",
+    "src/clarity_chat/backends/transformers_hf.py:166-167",
+]
+checked = 2026-12-10
+
+[top_k]
+sha256 = "307ede3c30d57c55"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L322-L338",
+    "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TopKLogitsWarper",
+    "src/clarity_chat/backends/transformers_hf.py:164",
+]
+checked = 2026-12-10
+
+[max_tokens]
+sha256 = "51e7427eceff4fc5"
+sources = [
+    "src/clarity_chat/backends/llama_cpp.py:173",
+    "src/clarity_chat/backends/transformers_hf.py:160",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L2258-L2259",
+    "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/blob/12fd25f77366fa6b3b4b768ec3050bf629380bac/tokenizer.json",
+]
+checked = 2026-12-10
+
 [seed]
 sha256 = "d36441901d631164"
 sources = [
@@ -19,10 +67,123 @@ sources = [
 ]
 checked = 2026-12-09
 
+[repeat_penalty]
+sha256 = "1730b80752a37d7e"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2892-L2954",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
+    "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.RepetitionPenaltyLogitsProcessor",
+    "src/clarity_chat/backends/transformers_hf.py:168",
+    "src/clarity_chat/backends/llama_cpp.py:168-169",
+]
+checked = 2026-12-10
+
+[repeat_last_n]
+sha256 = "107561325ff6afb2"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2858-L2910",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
+    "defaults.toml:11",
+    "src/clarity_chat/backends/transformers_hf.py:227-260",
+    "src/clarity_chat/web_templates/settings.html:27",
+]
+checked = 2026-12-10
+
+[presence_penalty]
+sha256 = "879ba58183499aa4"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2923-L2954",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
+    "src/clarity_chat/backends/transformers_hf.py:243-251",
+]
+checked = 2026-12-10
+
+[frequency_penalty]
+sha256 = "afc901a073f3112e"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2892-L2954",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
+    "src/clarity_chat/backends/transformers_hf.py:243-251",
+]
+checked = 2026-12-10
+
+[samplers]
+sha256 = "8a8d2d7b6221a193"
+sources = [
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L348-L389",
+    "src/clarity_chat/backends/llama_cpp.py:174",
+    "src/clarity_chat/profiles.py:117-136",
+    "src/clarity_chat/profiles.py:669-683",
+    "src/clarity_chat/backends/transformers_hf.py:227-241",
+]
+checked = 2026-12-10
+
+[logprobs]
+sha256 = "92dc2ac4550ca62d"
+sources = [
+    "src/clarity_chat/backends/transformers_hf.py:173",
+    "src/clarity_chat/backends/transformers_hf.py:193-210",
+    "src/clarity_chat/profiles.py:662-665",
+]
+checked = 2026-12-10
+
+[steering_scale]
+sha256 = "6a61c6f39b47c84f"
+sources = [
+    "src/clarity_chat/steering.py:567",
+    "src/clarity_chat/steering.py:582",
+    "src/clarity_chat/backends/llama_cpp.py:140-152",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L2071",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-adapter.cpp#L24-L30",
+]
+checked = 2026-12-10
+
 [search_method]
 sha256 = "4f5c7cefd620517c"
 sources = [
     "src/clarity_chat/documents/search.py:145-146",
     "src/clarity_chat/documents/search.py:231",
+]
+checked = 2026-12-10
+
+[min_similarity]
+sha256 = "eba8f75013edf4fa"
+sources = [
+    "src/clarity_chat/session.py:1218-1223",
+    "src/clarity_chat/session.py:1300",
+    "src/clarity_chat/documents/search.py:222-255",
+    "src/clarity_chat/documents/embedder.py:231",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L1951",
+    "src/clarity_chat/profiles.py:732",
+]
+checked = 2026-12-10
+
+[budget]
+sha256 = "0356517e75eea1df"
+sources = [
+    "src/clarity_chat/documents/insert.py:658-715",
+    "src/clarity_chat/session.py:1217-1234",
+]
+checked = 2026-12-10
+
+[ctx_size]
+sha256 = "83462d4d45983fbb"
+sources = [
+    "src/clarity_chat/session.py:239-246",
+    "src/clarity_chat/session.py:2218-2232",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L2191-L2195",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-kv-cache.cpp#L233-L234",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-model.cpp#L3496-L3505",
+    "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-kv-cache-iswa.cpp#L69-L80",
+]
+checked = 2026-12-10
+
+[label_set]
+sha256 = "d814fd8e534cfa53"
+sources = [
+    "src/clarity_chat/profiles.py:326",
+    "src/clarity_chat/profiles.py:364-416",
+    "src/clarity_chat/web.py:1143-1146",
+    "src/clarity_chat/session.py:3076-3088",
 ]
 checked = 2026-12-10

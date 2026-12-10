@@ -125,6 +125,8 @@ Update the docs in the same commit as the change. Each kind of text goes in thes
 
 Comments and docstrings explain the code as it is. They don't cite plans, reviews or private notes. `tests/test_comments.py` fails on a line that does.
 
+Each setting's help text is checked against its sources before it ships. `tests/teaching_checked.toml` has a row for each text: its hash, its sources and the date of the check. `tests/test_teaching_checked.py` fails when a help text has no row for its words as they read. When it fails, check the sentence against its sources, then update the row's `sha256`, `sources` and `checked` date.
+
 ## Open a pull request
 
 1. Before a large change, open an issue to discuss it, so your work fits the plan.
