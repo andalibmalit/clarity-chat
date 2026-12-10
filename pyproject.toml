@@ -70,8 +70,12 @@ extend-exclude = ["vendor", "models", "logs", "runs"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ANN", "PLW1514", "BLE001", "S110", "S112", "RUF100"]
 # ANN: every function in src/ has type hints (ty checks them). Any is allowed for JSON data.
-# BLE001, S110, S112: an error is never swallowed by accident. A catch of every exception, or
-# one that only passes or continues, carries `# noqa` with the reason on its line.
+# E722, BLE001, S110, S112: an error is never swallowed by accident. E722 flags a bare
+# `except:`, and BLE001 a catch of Exception or BaseException, unless the catch re-raises;
+# such a catch carries `# noqa` with the reason on its line. S110 and S112 flag a bare catch,
+# or one of Exception or BaseException, that only passes or continues. A typed catch that
+# only passes or continues (`except OSError: pass`) isn't flagged: check-typed-exception is
+# off, so review, not lint, finds those.
 # RUF100: a `# noqa` that suppresses nothing fails, so the reasons left are all live.
 ignore = ["ANN401"]
 # PLW1514 (open() without an explicit encoding) is a preview rule: enable just that one.
