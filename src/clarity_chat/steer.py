@@ -79,8 +79,8 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                 # It could be the maker: choosing another without it would be a silent fallback.
                 raise ConfigError(
                     f"Clarity can't tell which profile makes {target.name}'s vector, because "
-                    f"{path.relative_to(root).as_posix()} can't be read: {e} Fix it, or move it "
-                    "out of its folder."
+                    f"{shown(path.relative_to(root).as_posix())} can't be read: "
+                    f"{str(e).rstrip('.')}. Fix it, or move it out of its folder."
                 ) from e
             if profile.backend == "transformers" and profile.steering is None:
                 if wanted is not None and prompt(profile) == wanted:
