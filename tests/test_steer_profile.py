@@ -222,6 +222,19 @@ def test_a_maker_s_path_shows_a_control_character_escaped():
     ), said
 
 
+def test_the_one_maker_to_move_shows_a_control_character_escaped():
+    """Beside a shipped maker, the refusal names your one file to move; that name is
+    escaped too."""
+    from clarity_chat.steer import too_many_makers
+
+    said = too_many_makers("calm", ["local/profiles/a\u202e.toml", "profiles/b.toml"])
+    assert said == (
+        "Two profiles can make calm's vector: local/profiles/a\\u202e.toml and profiles/b.toml "
+        "both read the same prompt as calm. Clarity needs exactly one, so move "
+        "local/profiles/a\\u202e.toml out of its folder."
+    )
+
+
 def test_three_makers_none_shipped_are_told_to_keep_one(tmp_path):
     root = qa_shaped(tmp_path)
     shipped_copy = root / "profiles" / "smol-chat-hf.toml"
