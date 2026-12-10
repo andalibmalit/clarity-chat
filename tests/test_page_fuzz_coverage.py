@@ -155,6 +155,16 @@ class ErrorOnLoad(ModelPage):
             listener(types.SimpleNamespace(type="error", text="The thread failed to draw"))
 
 
+class ErrorOnSend(ModelPage):
+    """A page that logs a console error each time a message is sent."""
+
+    def click(self, selector: str, force: bool = False) -> None:
+        super().click(selector, force)
+        if selector == "#send":
+            for listener in self.listeners.get("console", []):
+                listener(types.SimpleNamespace(type="error", text="The send failed"))
+
+
 def fake_backend() -> types.SimpleNamespace:
     return types.SimpleNamespace(replies=[], gate=None, piece_delay=0.0, fail_with=None)
 
@@ -188,6 +198,18 @@ def test_an_error_while_a_sequence_starts_is_that_sequence_s():
 def test_an_error_after_a_sequence_s_last_check_fails_that_sequence():
     """An error logged after the last step's checks, by a late redraw say, fails the
     sequence at its end, not the next one at its start."""
-    machine = fuzz.PageMachine(ModelPage(), fake_backend(), ["a late redraw failed"])
+    errors: list[str] = []
+    machine = fuzz.PageMachine(ModelPage(), fake_backend(), errors)
+    machine.no_console_error()  # the last step's checks pass
+    errors.append("a late redraw failed")
     with pytest.raises(AssertionError, match="a late redraw failed"):
         machine.teardown()
+
+
+def test_a_step_s_console_error_is_reported_by_its_own_check():
+    """The step's console check reports the error, not the end-of-sequence check, which
+    Hypothesis also runs after a failure: the report names the check that failed."""
+    with pytest.raises(AssertionError) as failure:
+        run(ErrorOnSend())
+    assert "errors after the last step" not in str(failure.value)
+    assert "The send failed" in str(failure.value)

@@ -130,8 +130,14 @@ class PageMachine(RuleBasedStateMachine):
         self.expected: list[list[Any]] = []
         self.chats: list[str] = []  # log IDs of this sequence's chats that have a message
         self.sent = 0
+        self.checked = False  # the last step's checks passed
 
     # --- helpers
+
+    def step(self, rule: str) -> None:
+        """A rule starts: counted, and not yet checked."""
+        fired[rule] += 1
+        self.checked = False
 
     def command(self, name: str) -> dict[str, Any]:
         answer = self.page.evaluate("(name) => clarity.command(name)", name)
@@ -187,6 +193,7 @@ class PageMachine(RuleBasedStateMachine):
         """A reloaded page in a new chat, with no reply held: a sequence before this one,
         even one that failed, leaves nothing behind. Errors are cleared before the reload, so
         one the page logs while it loads fails this sequence."""
+        self.checked = False
         self.idle()
         self.backend.gate, self.backend.piece_delay, self.backend.fail_with = None, 0.0, None
         self.errors.clear()
@@ -196,14 +203,16 @@ class PageMachine(RuleBasedStateMachine):
         self.state = self.command("state")
 
     def teardown(self) -> None:
-        """An error logged after the last step's checks fails this sequence, not the next."""
-        assert not self.errors, f"errors after the last step: {self.errors}"
+        """An error logged after the last step's checks fails this sequence, not the next.
+        Hypothesis runs this after a failed step too: then the step's own failure stands."""
+        if self.checked:
+            assert not self.errors, f"errors after the last step: {self.errors}"
 
     # --- the rules
 
     @rule(text=st.sampled_from(MESSAGES))
     def send(self, text: str) -> None:
-        fired["send"] += 1
+        self.step("send")
         self.next_reply()
         head = self.state["head"]
         say(self.page, text)
@@ -211,7 +220,7 @@ class PageMachine(RuleBasedStateMachine):
 
     @rule(text=st.sampled_from(MESSAGES))
     def stop_while_sending(self, text: str) -> None:
-        fired["stop_while_sending"] += 1
+        self.step("stop_while_sending")
         self.next_reply(HELD)
         gate = self.hold()
         try:
@@ -223,7 +232,7 @@ class PageMachine(RuleBasedStateMachine):
     @precondition(lambda self: last_reply(self.state))
     @rule()
     def regenerate(self) -> None:
-        fired["regenerate"] += 1
+        self.step("regenerate")
         self.next_reply()
         head = self.state["head"]
         self.page.click(".reply.last [data-action=regen]")
@@ -232,7 +241,7 @@ class PageMachine(RuleBasedStateMachine):
     @precondition(lambda self: last_reply(self.state))
     @rule()
     def stop_while_regenerating(self) -> None:
-        fired["stop_while_regenerating"] += 1
+        self.step("stop_while_regenerating")
         self.next_reply(HELD)
         gate = self.hold()
         try:
@@ -243,7 +252,7 @@ class PageMachine(RuleBasedStateMachine):
 
     @rule(mid_reply=st.booleans(), text=st.sampled_from(MESSAGES))
     def reload(self, mid_reply: bool, text: str) -> None:
-        fired["reload"] += 1
+        self.step("reload")
         if not mid_reply:
             self.page.reload()
             self.page.wait_for_selector("body[data-page=ready]")
@@ -261,7 +270,7 @@ class PageMachine(RuleBasedStateMachine):
 
     @rule(change=st.none() | st.sampled_from(CHANGES))
     def settings(self, change: tuple[str, str] | None) -> None:
-        fired["settings"] += 1
+        self.step("settings")
         self.page.click("#composer-row [data-action=settings]")
         self.page.wait_for_selector("#panel:not([hidden]) [data-setting=temperature]")
         if change is not None:
@@ -279,7 +288,7 @@ class PageMachine(RuleBasedStateMachine):
     @precondition(lambda self: any(row[3] is not None for row in self.expected))
     @rule(which=st.integers(0, 3))
     def details(self, which: int) -> None:
-        fired["details"] += 1
+        self.step("details")
         replies = [row[0] for row in self.expected if row[3] is not None]  # with controls
         turn = replies[which % len(replies)]
         # An earlier reply's Details shows on hover: force skips the wait for it to show.
@@ -290,7 +299,7 @@ class PageMachine(RuleBasedStateMachine):
     @precondition(lambda self: any(turn["role"] == "user" for turn in self.state["turns"]))
     @rule()
     def start_a_new_chat(self) -> None:
-        fired["start_a_new_chat"] += 1
+        self.step("start_a_new_chat")
         if self.state["log_id"] not in self.chats:
             self.chats.append(self.state["log_id"])
         self.new_chat()
@@ -298,7 +307,7 @@ class PageMachine(RuleBasedStateMachine):
     @precondition(lambda self: any(chat != self.state["log_id"] for chat in self.chats))
     @rule(which=st.integers(0, 3))
     def switch_back(self, which: int) -> None:
-        fired["switch_back"] += 1
+        self.step("switch_back")
         others = [chat for chat in self.chats if chat != self.state["log_id"]]
         log_id = others[which % len(others)]
         self.page.click("#chats-handle")
@@ -336,6 +345,7 @@ class PageMachine(RuleBasedStateMachine):
     @invariant()
     def no_console_error(self) -> None:
         assert self.errors == []
+        self.checked = True  # the last check, in name order
 
 
 def test_page_actions_in_any_order_keep_the_thread_true(clarity, page):  # noqa: F811
