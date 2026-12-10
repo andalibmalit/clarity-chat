@@ -6,9 +6,12 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
+from hypothesis import HealthCheck, settings
+from hypothesis.database import DirectoryBasedExampleDatabase
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # unit tests must never reach the network
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
@@ -17,6 +20,20 @@ from clarity_chat.render import Tokenizer
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
+
+# The page-fuzz tier's long run, `pytest -m pagefuzz --hypothesis-profile=pagefuzz-long`: longer
+# sequences from a fresh seed. Registered here, as Hypothesis loads the profile before it
+# imports a test file. The failing sequences are kept under the temporary folder, and the next
+# long run tries them first.
+settings.register_profile(
+    "pagefuzz-long",
+    max_examples=100,
+    stateful_step_count=30,
+    derandomize=False,
+    database=DirectoryBasedExampleDatabase(Path(tempfile.gettempdir()) / "clarity-pagefuzz"),
+    deadline=None,
+    suppress_health_check=list(HealthCheck),
+)
 
 TEXT_PROFILE = """\
 backend = "llama.cpp"

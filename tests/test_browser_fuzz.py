@@ -16,9 +16,10 @@ documents, edits, marks, steering, sweeps or a second tab. A run in which a rule
 fails, since it checked less than it says.
 
 Run it with `uv run pytest -m pagefuzz` (needs `uv sync --group browser`, and Chrome on the
-Mac). By default it runs a few short sequences with a fixed seed. PAGEFUZZ_EXAMPLES=N runs N
-longer ones from a fresh seed, for a long run; Hypothesis keeps the ones that failed in
-clarity-pagefuzz under the temporary folder and tries them first next time.
+Mac). By default it runs 4 sequences of 12 steps with a fixed seed. The long run,
+`--hypothesis-profile=pagefuzz-long`, runs 100 sequences of 30 steps from a fresh seed;
+PAGEFUZZ_EXAMPLES=N runs N of them instead. Hypothesis keeps the long run's failing sequences
+in clarity-pagefuzz under the temporary folder, and tries them first next time.
 
 A failure prints the shortest sequence that breaks a check: make it a named browser test,
 committed red before its fix.
@@ -27,16 +28,13 @@ committed red before its fix.
 from __future__ import annotations
 
 import os
-import tempfile
 import threading
 from collections import Counter
-from pathlib import Path
 from typing import Any
 
 import pytest
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
-from hypothesis.database import DirectoryBasedExampleDatabase
 from hypothesis.stateful import (
     RuleBasedStateMachine,
     initialize,
@@ -51,17 +49,24 @@ from tests.test_browser import chat_on, clarity, say, until  # noqa: F401 (clari
 
 pytestmark = pytest.mark.pagefuzz
 
-LONG_RUN = int(os.environ.get("PAGEFUZZ_EXAMPLES", "0"))
-RUNS = settings(
-    max_examples=LONG_RUN or 4,
-    stateful_step_count=30 if LONG_RUN else 12,
-    derandomize=not LONG_RUN,  # a default run is the same sequences each time
-    database=DirectoryBasedExampleDatabase(Path(tempfile.gettempdir()) / "clarity-pagefuzz")
-    if LONG_RUN
-    else None,
+SHORT = settings(
+    max_examples=4,
+    stateful_step_count=12,
+    derandomize=True,  # a default run is the same sequences each time
+    database=None,
     deadline=None,  # a step waits on the page
     suppress_health_check=list(HealthCheck),
 )
+
+
+def runs() -> settings:
+    """The short run, unless the long run's profile is loaded (conftest.py has it) or
+    PAGEFUZZ_EXAMPLES is set, which runs that many of the long run's sequences."""
+    long = settings.get_profile("pagefuzz-long")
+    if examples := int(os.environ.get("PAGEFUZZ_EXAMPLES", "0")):
+        return settings(long, max_examples=examples)
+    return long if settings.get_current_profile_name() == "pagefuzz-long" else SHORT
+
 
 # Made-up messages; one has markup and an ampersand, which the page must show as text.
 MESSAGES = ("Hi", "Two short words", "Is <b>this</b> bold & plain?", "Again, please.")
@@ -351,6 +356,6 @@ def test_page_actions_in_any_order_keep_the_thread_true(clarity, page):  # noqa:
         def __init__(self) -> None:
             super().__init__(page, backend, errors)
 
-    run_state_machine_as_test(Run, settings=RUNS)
+    run_state_machine_as_test(Run, settings=runs())
     never = [name for name in RULES if not fired[name]]
     assert not never, f"rules that never ran: {never}"

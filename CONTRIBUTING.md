@@ -66,7 +66,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 | `uv run pytest -m hf` | The `hf` extra and the fetched SmolLM2. One test also uses OLMo 3 Instruct, if fetched. The Gemma tests (`-k gemma`) need `gemma-4-e4b-official` fetched, and `gemma-4-e4b` for one of them. | About 16 GB free for the Gemma tests, which load about 16 GB on MPS. |
 | `uv run pytest -m measure -v -s` | The built llama-server and OLMo 3 Instruct fetched. | — |
 | `uv run pytest -m browser` | `uv sync --group browser`, and Chrome on the Mac. | — |
-| `uv run pytest -m pagefuzz` | As `-m browser`. `PAGEFUZZ_EXAMPLES=N` runs N longer sequences. | — |
+| `uv run pytest -m pagefuzz` | As `-m browser`. Add `--hypothesis-profile=pagefuzz-long` for the long run. | — |
 | `uv run pytest -m embed -v -s` | The built llama-server, bge-m3 fetched and the `hf` extra (`uv sync --extra hf`). The fetch (`uv run clarity fetch bge-m3`) is a 2.27 GB download, and keeps about 3.4 GB, since the download stays in the Hugging Face cache. | — |
 | `uv run pytest -m setup -v -s` | Network to GitHub, `uv sync --group setup`, and about 5 minutes. | — |
 | `CLARITY_GATE_ROOT=ROOT GATE_MODEL=NAME HF_HOME=HF uv run pytest -m gate -v -s` | A scratch project root, made as [Set up the gate tier's root](#set-up-the-gate-tiers-root) says. [What each tier covers](#what-each-tier-covers) says what the gate checks. | — |
@@ -95,7 +95,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 - **`-m browser`:** the web interface in a real browser: its secret, a page on another port, the live tab, a reply joined after a reload
   - CI uses Playwright's Chromium. It runs the tier again in WebKit on macOS and Firefox on Linux, allowed to fail, with the counts in the job summary.
   - To run those locally, run `uv run playwright install webkit firefox`, then add `--browser webkit` or `--browser firefox`.
-- **`-m pagefuzz`:** on trial. Hypothesis picks sequences of page actions (send, Stop, Regenerate, reload, Settings, Details, a new chat and back) and checks after each step that the page logged no error and that the thread on screen is the server's: each turn's text and each reply's count. A failure prints the shortest sequence. Set `PAGEFUZZ_EXAMPLES` for a long run; Hypothesis keeps its failing sequences under the temporary folder. CI doesn't run it.
+- **`-m pagefuzz`:** on trial. Hypothesis picks sequences of page actions (send, Stop, Regenerate, reload, Settings, Details, a new chat and back) and checks after each step that the page logged no error and that the thread on screen is the server's: each turn's text and each reply's count. A failure prints the shortest sequence. By default it runs 4 sequences of 12 steps with a fixed seed. The long run, `--hypothesis-profile=pagefuzz-long`, runs 100 sequences of 30 steps from a fresh seed, or `PAGEFUZZ_EXAMPLES=N` of them, and keeps its failing sequences under the temporary folder. CI doesn't run it.
 - **`-m embed`:** that bge-m3's vectors come back bit-identical on Metal, from a few tokens to 8,192, and match the source model's. Without the `hf` extra, the reference test skips.
 - **`-m setup`:** `clarity setup`'s own steps for real, into a temporary folder. llama.cpp's source is fetched from GitHub at an earlier pin, moved to the pin, and `llama-server` built from it, reporting the pin.
   - It also moves a shallow clone of the public release before the newest to the newest, with `install.sh` and GitHub's real tags.

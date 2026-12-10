@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import re
 import sys
+import tempfile
 import tomllib
+from pathlib import Path
 
 import pytest
+from hypothesis import settings
+from hypothesis.database import DirectoryBasedExampleDatabase
+from hypothesis.errors import InvalidArgument
 
 from tests.conftest import MODEL_TIERS, REPO
 
@@ -18,6 +23,20 @@ def test_the_tiers_that_keep_the_real_gpu_limit_are_the_tiers_addopts_leaves_out
     addopts = pytest_options["tool"]["pytest"]["ini_options"]["addopts"]
     left_out = set(re.findall(r"not (\w+)", addopts))
     assert left_out - {"browser", "pagefuzz"} == MODEL_TIERS
+
+
+def test_the_long_page_fuzz_run_has_its_profile():
+    """`pytest -m pagefuzz --hypothesis-profile=pagefuzz-long` is the long run: with no such
+    profile, pytest stops before it starts. Its failing sequences are kept under the temporary
+    folder, never in the repo."""
+    try:
+        long = settings.get_profile("pagefuzz-long")
+    except InvalidArgument:
+        long = None
+    assert long is not None, "no pagefuzz-long profile"
+    assert long.stateful_step_count > 12 and not long.derandomize
+    assert isinstance(long.database, DirectoryBasedExampleDatabase)
+    assert Path(long.database.path).is_relative_to(tempfile.gettempdir())
 
 
 def test_an_offline_test_reads_no_metal_limit(monkeypatch):
