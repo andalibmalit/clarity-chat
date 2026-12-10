@@ -1,0 +1,136 @@
+"""A test waits on a condition, not for a fixed time.
+
+A fixed pause (`page.wait_for_timeout`, `time.sleep`, `asyncio.sleep`) is too short on a slow
+machine and wasted time on a fast one. Its one honest use is to show that nothing happens: a late
+answer doesn't redraw, a second read doesn't start. A pause that does that says so in a comment
+on its own line. KEPT lists the pauses that had no such comment when this test was written: it
+may only shrink. The tests are parsed, so a pause inside a string (a made-up slow program's
+source) isn't a pause.
+"""
+
+from __future__ import annotations
+
+import ast
+import io
+import tokenize
+from collections import Counter
+
+from tests.conftest import REPO
+
+TOOL_COMMENTS = ("noqa", "type:", "ty:", "fmt:", "pragma")
+
+# (file, call) for each unexplained pause, as it reads in the file; a call written twice is
+# listed twice.
+KEPT = [
+    ("tests/fakes.py", "time.sleep(self.piece_delay)"),
+    ("tests/test_browser.py", "second.wait_for_timeout(4000)"),
+    ("tests/test_browser.py", "page.wait_for_timeout(6000)"),
+    ("tests/test_browser.py", "time.sleep(0.6)"),
+    ("tests/test_browser.py", "time.sleep(seconds)"),
+    ("tests/test_browser.py", "page.wait_for_timeout(50)"),
+    ("tests/test_browser.py", "page.wait_for_timeout(50)"),
+    ("tests/test_browser.py", "time.sleep(0.05)"),
+    ("tests/test_browser_attach.py", "page.wait_for_timeout(500)"),
+    ("tests/test_browser_attach_sheet_edges.py", "page.wait_for_timeout(100)"),
+    ("tests/test_browser_controls_respond.py", "page.wait_for_timeout(100)"),
+    ("tests/test_browser_controls_respond.py", "page.wait_for_timeout(100)"),
+    ("tests/test_browser_inspect.py", "page.wait_for_timeout(1500)"),
+    ("tests/test_browser_inspect.py", "page.wait_for_timeout(1000)"),
+    ("tests/test_browser_inspect.py", "page.wait_for_timeout(2000)"),
+    ("tests/test_browser_inspect.py", "page.wait_for_timeout(1000)"),
+    ("tests/test_browser_inspect.py", "time.sleep(0.1)"),
+    ("tests/test_browser_inspect_export.py", "page.wait_for_timeout(2000)"),
+    ("tests/test_browser_inspect_export.py", "page.wait_for_timeout(1500)"),
+    ("tests/test_browser_inspect_export.py", "page.wait_for_timeout(2000)"),
+    ("tests/test_browser_pairs.py", "time.sleep(0.05)"),
+    ("tests/test_browser_picker.py", "page.wait_for_timeout(50)"),
+    ("tests/test_browser_settings_context.py", "time.sleep(seconds)"),
+    ("tests/test_commands_attach.py", "time.sleep(0.01)"),
+    ("tests/test_json_chat.py", "time.sleep(0.01)"),
+    ("tests/test_json_chat.py", "time.sleep(0.01)"),
+    ("tests/test_measure.py", "time.sleep(0.5)"),
+    ("tests/test_qa_browser_session.py", "time.sleep(self.world.goto_s)"),
+    ("tests/test_qa_browser_session.py", "time.sleep(ms / 1000)"),
+    ("tests/test_qa_browser_session.py", "time.sleep(0.1)"),
+    ("tests/test_qa_browser_session.py", "time.sleep(0.2)"),
+    ("tests/test_web.py", "asyncio.sleep(0.1)"),
+    ("tests/test_web.py", "asyncio.sleep(0.1)"),
+    ("tests/test_web_pairs.py", "time.sleep(self.pace)"),
+    ("tests/test_web_pairs.py", "time.sleep(0.05)"),
+    ("tests/test_web_settings_context.py", "time.sleep(1.0)"),
+]
+
+
+def is_pause(call: ast.Call) -> bool:
+    f = call.func
+    if isinstance(f, ast.Attribute):
+        if f.attr == "wait_for_timeout":
+            return True
+        return (
+            f.attr == "sleep"
+            and isinstance(f.value, ast.Name)
+            and f.value.id in ("time", "asyncio")
+        )
+    return isinstance(f, ast.Name) and f.id == "sleep"  # from time import sleep
+
+
+def unexplained(source: str) -> list[tuple[int, str]]:
+    """Each pause in `source` with no comment of its own on its lines: (line, call)."""
+    reasons = {
+        token.start[0]
+        for token in tokenize.generate_tokens(io.StringIO(source).readline)
+        if token.type == tokenize.COMMENT
+        and not token.string.lstrip("# ").startswith(TOOL_COMMENTS)
+    }
+    return sorted(
+        (node.lineno, " ".join((ast.get_source_segment(source, node) or "").split()))
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and is_pause(node)
+        and not reasons & set(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    )
+
+
+def test_a_pause_counts_only_as_a_call_and_only_without_a_reason():
+    source = (
+        "import asyncio, time\n"
+        "from time import sleep\n"
+        "async def f(page):\n"
+        '    code = "import time; time.sleep(60)"  # a slow program\'s text, not a pause\n'
+        "    page.wait_for_timeout(500)  # shows nothing happens: no second read\n"
+        "    page.wait_for_timeout(\n"
+        "        500,  # a reason on any line of the call\n"
+        "    )\n"
+        "    time.sleep(0.1)\n"
+        "    sleep(0.1)  # noqa: E501\n"
+        "    await asyncio.sleep(0.1)\n"
+    )
+    assert unexplained(source) == [
+        (9, "time.sleep(0.1)"),
+        (10, "sleep(0.1)"),
+        (11, "asyncio.sleep(0.1)"),
+    ]
+
+
+def test_no_new_fixed_pause_without_a_reason():
+    found: Counter[tuple[str, str]] = Counter()
+    where: dict[tuple[str, str], list[int]] = {}
+    for path in sorted((REPO / "tests").rglob("*.py")):
+        name = path.relative_to(REPO).as_posix()
+        for line, call in unexplained(path.read_text(encoding="utf-8")):
+            found[name, call] += 1
+            where.setdefault((name, call), []).append(line)
+    kept = Counter(KEPT)
+    new = [
+        f"{name}:{', '.join(map(str, where[name, call]))}: {call}" for name, call in found - kept
+    ]
+    gone = [f"{name}: {call}" for name, call in kept - found]
+    assert new == [], (
+        "A fixed pause with no reason. Wait on the condition instead (an element, an event, "
+        "a request). A pause can only show that nothing happens; if that's its job, say so in "
+        "a comment on its line:\n" + "\n".join(new)
+    )
+    assert gone == [], (
+        "KEPT lists a pause that is gone or now has its reason: take it off the list.\n"
+        + "\n".join(gone)
+    )
