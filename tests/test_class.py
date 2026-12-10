@@ -947,7 +947,11 @@ def terminal(resume: str | None, line: str):
 
 
 def as_json(*commands: str):
-    """A `--json` chat: the first command opens it, the last one meets the fault."""
+    """A `--json` chat: the first command opens it, the last one meets the fault.
+
+    The first command is the start (`clarity chat --json --profile` or `--resume`), which
+    JsonChat knows by identity, so `starts` holds the very dict that `execute` gets.
+    """
 
     def run(world: World, plant) -> str:
         import io
@@ -956,12 +960,17 @@ def as_json(*commands: str):
 
         out = io.StringIO()
         chat = JsonChat(world.session(), io.BytesIO(), out)
-        sent = [named(world, c).split(" ", 1) for c in commands]
-        chat.starts = [{"command": sent[0][0], "args": sent[0][1]}]
-        for name, args in sent[:-1]:
-            chat.execute({"command": name, "args": args})
+        sent = []
+        for c in commands:
+            name, args = named(world, c).split(" ", 1)
+            sent.append({"command": name, "args": args})
+        chat.starts = [sent[0]]
+        for c in sent[:-1]:
+            chat.execute(c)
         plant()
-        chat.execute({"command": sent[-1][0], "args": sent[-1][1]})
+        chat.execute(sent[-1])
+        if len(sent) == 1:
+            assert chat.failed, "a start that fails ends the session"
         events = [json.loads(line) for line in out.getvalue().splitlines()]
         return "\n".join(e["message"] for e in events if e["event"] == "error")
 
