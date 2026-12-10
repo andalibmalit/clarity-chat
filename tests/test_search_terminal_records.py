@@ -188,3 +188,7 @@ def test_every_error_type_is_in_the_reference_s_table():
     listed = set(re.findall(r"`(\w+)`", row))
     assert raised_types() - listed == set()
     assert {"SearchRefused", "DocumentRefused"} <= listed
+    # And each type the row names is one --json can send: a raised type, or one of the two
+    # that json_chat sends itself (a ContextError it catches, an InputError for a bad line).
+    named = set(re.findall(r"`([A-Z]\w*)`", row))
+    assert named - (raised_types() | {"ContextError", "InputError"}) == set()
