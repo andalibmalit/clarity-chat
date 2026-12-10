@@ -22,6 +22,7 @@ spec.loader.exec_module(qa)
 
 def steps(tmp_path: Path, *lines: str) -> Path:
     path = tmp_path / "steps.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -457,3 +458,52 @@ def test_a_run_reads_the_steps_at_their_own_name_not_a_link_s_target(tmp_path, m
     ]
     assert qa.main([str(a) for a in argv]) == 0
     assert [path.name for path in given] == ["steps.txt"]
+
+
+def test_a_dry_run_gives_each_step_its_verdict(tmp_path, capsys):
+    root = tmp_path / "qa" / "root"
+    root.mkdir(parents=True)
+    (root / "brief.txt").write_text("Made-up text.", encoding="utf-8")
+    lines = ["# a comment", "", "click text=Send", "press Meta+v", "upload input :: brief.txt"]
+    path = steps(tmp_path / "qa", *lines, "upload input :: ../x.txt", "sleep 3600", "shot one")
+    dry_run = getattr(qa, "dry_run", lambda *a: None)
+    assert dry_run(path, root) == 2
+    out = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in out[:-1]] == [
+        *("allowed", "refused", "allowed", "refused", "refused", "allowed")
+    ]
+    assert out[0] == f"allowed  {path}:3  click text=Send"
+    assert out[1].startswith(f"refused  {path}:4: press takes a key name")
+    assert out[3].startswith(f"refused  {path}:6: upload takes a file in the scratch root")
+    assert out[-1] == "Refused: 3 of 6 steps; nothing was started."
+
+
+def test_a_dry_run_shows_a_control_character_escaped(tmp_path, capsys):
+    path = steps(tmp_path, "type a\x1b[2Jb")
+    getattr(qa, "dry_run", lambda *a: None)(path, tmp_path)
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "'type a\\x1b[2Jb'" in out
+
+
+def test_dry_run_takes_a_run_s_command_line_and_starts_nothing(tmp_path, monkeypatch, capsys):
+    qa_dir = tmp_path / "qa"
+    path = steps(qa_dir / "briefs", "reload")
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "run_steps", lambda *a: pytest.fail("a dry run starts nothing"))
+    argv = ["--root", qa_dir / "root", "--out", qa_dir / "out", "--steps", path, "--init"]
+    try:
+        code = qa.main([*map(str, argv), "--dry-run"])
+    except SystemExit as e:
+        code = f"exit {e.code}"
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "Refused: 0 of 1 steps; nothing was started."
+    assert sorted(p.name for p in qa_dir.iterdir()) == ["briefs"]
+
+
+def test_dry_run_judges_a_run_s_steps_not_a_session(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(qa, "QA_DIR", tmp_path / "qa")
+    argv = ["--root", tmp_path / "qa" / "root", "--out", tmp_path / "qa" / "out"]
+    with pytest.raises(SystemExit) as caught:
+        qa.main([*map(str, argv), "--session", "start", "--dry-run"])
+    assert caught.value.code == 2
+    assert "--session start takes no --dry-run" in capsys.readouterr().err

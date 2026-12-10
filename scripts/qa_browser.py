@@ -1,7 +1,7 @@
 """Drive Clarity's web interface in a real browser for a QA pass, and save what it showed.
 
     uv run --project REPO --group browser python REPO/scripts/qa_browser.py \
-        --root ROOT --out DIR --steps STEPS [--init]
+        --root ROOT --out DIR --steps STEPS [--init] [--dry-run]
     ... qa_browser.py --root ROOT --out DIR --session start [--init]
     ... qa_browser.py --out DIR --session step 'STEP'
     ... qa_browser.py --out DIR --session stop
@@ -36,7 +36,9 @@ never the redirect file Clarity writes, which the agent could overwrite first.
     height PIXELS           resize the window to that height, keeping its width;
                             each side is 100 to 4000 pixels
 
-Lines starting with `#` are skipped. Everything happens through the page, as a user's
+Lines starting with `#` are skipped. `--dry-run` judges each line of STEPS as a run would,
+prints each one's verdict, with what to do instead of a refused one, and starts nothing:
+run it on a brief's steps before its QA pass. Everything happens through the page, as a user's
 clicks and keys: no script runs in it, and the web interface takes no file paths. The
 browser may load only Clarity (http://127.0.0.1:8765/) and data:, blob: and about: URLs;
 no file: URL. Any other request is aborted and written to the transcript as
@@ -249,6 +251,30 @@ def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | No
     if verb == "reload" and arg:
         raise Refused(f"{where}: reload takes nothing")
     return verb, arg
+
+
+def dry_run(path: Path, root: Path) -> int:
+    """Judge each line of the steps file as a run would, and print a verdict for each: 0
+    when nothing is refused, else 2. It starts nothing and writes nothing; the root's own
+    checks wait for the run."""
+    try:
+        lines = read_own(path, STEPS_MAX).splitlines()
+    except Refused as e:
+        print(f"refused  {e}")
+        return 2
+    steps = refused = 0
+    for n, line in enumerate(lines, 1):
+        try:
+            if parse_line(line, f"{path}:{n}", root) is None:
+                continue
+            shown = line.strip() if line.isprintable() else repr(line.strip())  # no escapes
+            print(f"allowed  {path}:{n}  {shown}")
+        except Refused as e:
+            print(f"refused  {e}")
+            refused += 1
+        steps += 1
+    print(f"Refused: {refused} of {steps} steps; nothing was started.")
+    return 2 if refused else 0
 
 
 def upload_file(where: str, arg: str, root: Path | None) -> Path:
@@ -856,6 +882,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--steps", type=Path)
     parser.add_argument("--init", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--session", choices=("start", "step", "stop", "run"))
     parser.add_argument("step", nargs="?", help="with --session step: one step line")
     args = parser.parse_args(argv)
@@ -864,7 +891,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--session step needs a step, and only it takes one")
     needs = {None: ["--root", "--steps"], "start": ["--root"], "run": ["--root"]}
     takes = needs.get(args.session, []) + (["--init"] if args.session in needs else [])
+    takes += ["--dry-run"] if args.session is None else []  # it judges a run's steps
     given = {"--root": args.root, "--steps": args.steps, "--init": args.init}
+    given["--dry-run"] = args.dry_run
     for name in (name for name, value in given.items() if value and name not in takes):
         parser.error(f"{mode} takes no {name}")
     for name in (name for name in needs.get(args.session, []) if not given[name]):
@@ -885,6 +914,8 @@ def main(argv: list[str] | None = None) -> int:
             return run_session(root, out, args.init)
         # The steps' folder resolved, their name not: read_own refuses a link there.
         steps = args.steps.parent.resolve() / args.steps.name
+        if args.dry_run:
+            return dry_run(steps, root)
         return run_steps(root, out, steps, args.init, args.root)
     except Refused as e:
         parser.error(scrub(str(e)))
