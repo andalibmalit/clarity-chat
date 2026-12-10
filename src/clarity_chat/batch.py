@@ -129,6 +129,9 @@ def check_run(
     twice = next((f for f in files if files.count(f) > 1), None)
     if twice is not None:
         same = [name for name, f in zip(profile_names, files, strict=True) if f == twice]
+        if len(set(same)) == 1:
+            times = "twice" if len(same) == 2 else f"{len(same)} times"
+            raise ConfigError(f"{same[0]} is named {times}. Name each profile once.")
         raise ConfigError(f"{joined(same)} are the same file. Name each profile once.")
     max_tokens = {
         name: p.profile.settings["max_tokens"].value
