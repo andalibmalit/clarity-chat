@@ -21,7 +21,6 @@ from clarity_chat.profiles import (
 )
 from clarity_chat.render import NOT_PINNED
 
-FORMATS = ("harmony", "gemma4", "think_tags")  # the thinking formats Clarity writes
 KINDS = (thinking.MARKER, thinking.REASONING, thinking.ANSWER, thinking.OTHER)
 
 
@@ -125,7 +124,7 @@ def check_split(call: dict[str, Any]) -> None:
     Details) indexes the spans and counts their IDs."""
     if "thinking_format" in call or "output_spans" in call:
         spans = call.get("output_spans")
-        if call.get("thinking_format") not in FORMATS:
+        if call.get("thinking_format") not in thinking.FORMATS:
             raise TypeError(f"call {call['call_id']}'s thinking_format isn't one Clarity writes")
         n = len(call.get("output_ids") or [])
         if not (isinstance(spans, list) and all(map(is_span, spans)) and thinking.covers(spans, n)):

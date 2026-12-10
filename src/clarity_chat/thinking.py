@@ -24,14 +24,15 @@ GEMMA = {"open": "<|channel>", "close": "<channel|>"}
 HARMONY_MORE = ("<|endoftext|>",)  # ends a gpt-oss reply on llama.cpp, as `<|return|>` does
 GEMMA_ENDS = ("<turn|>", "<eos>", "<|tool_response>")  # what ends a Gemma 4 reply
 THOUGHT = "thought\n"  # a Gemma block of reasoning starts with this label
-THINK_TAGS = "think_tags"
+HARMONY_FORMAT, GEMMA4_FORMAT, THINK_TAGS = "harmony", "gemma4", "think_tags"
+FORMATS = (HARMONY_FORMAT, GEMMA4_FORMAT, THINK_TAGS)  # each Format.name: a call's thinking_format
 OPEN, CLOSE = "<think>", "</think>"
 TAG_ENDS = ("<|im_end|>", "<|endoftext|>")  # end a Qwen3 or OLMo 3 reply, as the EOS does
 
 
 @dataclass(frozen=True)
 class Format:
-    name: str  # "harmony", "gemma4" or "think_tags"
+    name: str  # one of FORMATS
     ids: dict[str, int]  # each marker's ID, by the names above; think_tags: each tag's, if one
     ends: frozenset[int]  # end tokens beyond `ids`: markers, as the reply ends
     special: frozenset[int]  # every special token's ID
@@ -43,8 +44,8 @@ def format_of(tokenizer: Any) -> Format | None:
     special = {t.content: i for i, t in tokenizer.tok.added_tokens_decoder.items() if t.special}
     optional = {"constrain": "<|constrain|>", "call": "<|call|>"}
     for name, needed, more, ends in (
-        ("harmony", {**HARMONY, **HARMONY_ENDS}, optional, HARMONY_MORE),
-        ("gemma4", GEMMA, {}, GEMMA_ENDS),
+        (HARMONY_FORMAT, {**HARMONY, **HARMONY_ENDS}, optional, HARMONY_MORE),
+        (GEMMA4_FORMAT, GEMMA, {}, GEMMA_ENDS),
     ):
         if all(text in special for text in needed.values()):
             ids = {
@@ -138,7 +139,7 @@ class Labeller:
     def __init__(self, fmt: Format, decode: Callable[[list[int]], str]) -> None:
         self.fmt, self.decode = fmt, decode
         self.markers = frozenset(fmt.ids.values()) | fmt.ends
-        self.where = "outside" if fmt.name == "harmony" else "answer"
+        self.where = "outside" if fmt.name == HARMONY_FORMAT else "answer"
         self.kind = OTHER  # the open message's or block's kind
         self.held: list[int] = []  # harmony: the header's IDs; gemma4: a block's first IDs
         self.stray = False  # after a special token that isn't a marker, up to the next special
@@ -146,7 +147,7 @@ class Labeller:
     def feed(self, token: int) -> list[str]:
         if token in self.fmt.special:
             self.stray = token not in self.markers
-        if self.fmt.name == "harmony":
+        if self.fmt.name == HARMONY_FORMAT:
             return [OTHER] if self.stray else [self._harmony(token)]
         if self.stray:
             return [*self.finish(), OTHER]
