@@ -1266,3 +1266,21 @@ def test_a_dry_run_shows_a_control_character_escaped(tmp_path, capsys):
     getattr(qa, "dry_run", lambda *a: None)(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
     out = capsys.readouterr().out
     assert "\x1b" not in out and "'a\\x1b[2Jb'" in out
+
+
+def test_a_dry_run_shows_an_allowed_step_s_control_character_escaped(tmp_path, capsys):
+    steps = dry_steps(tmp_path, ["Hello ‮olleh."])
+    qa.dry_run(tmp_path / "notes" / "qa" / "r", ["chat"], steps, tmp_path)
+    out = capsys.readouterr().out
+    assert "‮" not in out and "'Hello \\u202eolleh.'" in out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["chat", "--resume", "/elsewhere/x\x1b[2J"], ["replay", "/elsewhere/x\x1b[2J.jsonl", "c1"]],
+)
+def test_a_refused_id_or_log_is_shown_escaped(tmp_path, capsys, argv):
+    steps = dry_steps(tmp_path, ["Hello."])
+    qa.dry_run(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
+    out = capsys.readouterr().out
+    assert "inside" in out and "\x1b" not in out

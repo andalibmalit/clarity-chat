@@ -742,10 +742,10 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
     for name in ("resume", "conversation"):  # an ID, or a path
         value = getattr(args, name, None)
         if value is not None and not (ID.fullmatch(str(value)) or inside(root, str(value))):
-            raise Refused(f"{value} must be an ID or a path inside {root}")
+            raise Refused(f"{value!r} must be an ID or a path inside {root}")
     log = getattr(args, "log", None)  # replay's, mark's and note's LOG: always a path
     if log is not None and not inside(root, str(log)):
-        raise Refused(f"{log} must be a path inside {root}")
+        raise Refused(f"{log!r} must be a path inside {root}")
     attach = getattr(args, "attach", None)  # `chat --attach FILE`, once or more
     for value in [attach] if isinstance(attach, (str, Path)) else attach or []:
         if (problem := attach_problem(root, str(value))) is not None:
@@ -906,7 +906,7 @@ def dry_run(root: Path, argv: list[str], path: Path | None, base: Path | None) -
     for where, line in lines:
         try:
             check_step(where, line, json_mode, root)
-            print(f"allowed  {where}  {line}")
+            print(f"allowed  {where}  {line if line.isprintable() else repr(line)}")
         except Refused as e:
             print(f"refused  {e}")
             refused += 1
