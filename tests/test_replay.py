@@ -363,7 +363,7 @@ def test_end_tokens_an_older_log_lacks_are_listed_as_not_recorded():
 @pytest.mark.parametrize(
     ("change", "error"),
     [
-        ({"no-context-shift": None}, "must set ['no-context-shift']"),
+        ({"no-context-shift": None}, "must set no-context-shift explicitly"),
         ({"cache-reuse": 256}, "cache-reuse must be 0"),
         ({"parallel": 4}, "parallel must be 1"),
         ({"log-verbosity": 0}, "log-verbosity must be"),

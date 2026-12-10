@@ -319,8 +319,8 @@ def test_check_returns_the_blocks_to_steer(tmp_path):
         ({}, {}, [0], "Block 0 can't be steered: llama.cpp's control-vector loader"),
         ({}, {}, [99], "Block 99 doesn't exist: this model has 4 blocks, and blocks 1 to 3"),
         ({}, {}, [-1], "Block -1 doesn't exist"),
-        ({}, {}, [2], "Block 2 isn't in"),
-        ({}, {}, [1, 1], "lists a block twice"),
+        ({}, {}, [2], "it has blocks 1 and 3."),
+        ({}, {}, [1, 1], "layers lists a block twice: 1 and 1."),
         ({}, {}, [], "layers must be a list"),
         ({}, {}, "1", "layers must be a list"),
         ({}, {}, [True], "layers must be a list"),
@@ -598,7 +598,10 @@ def test_layers_picks_blocks_from_the_file(session):
     ("kwargs", "message"),
     [
         ({"steering": 'sha256 = "00"'}, "[steering] needs file"),
-        ({"steering": 'file = "local/vectors/calm.gguf"\nscale = 2'}, "unknown keys ['scale']"),
+        (
+            {"steering": 'file = "local/vectors/calm.gguf"\nscale = 2'},
+            "unknown keys scale in [steering]. Allowed: file, sha256 and layers.",
+        ),
         ({"steering": "file = 3"}, "[steering] needs file"),
         ({"steering": 'file = "local/vectors/calm.gguf"\nsha256 = 5'}, "sha256 must be"),
         ({"steering": 'file = "/etc/hosts"\nsha256 = "00"'}, "outside the project folder"),

@@ -129,6 +129,44 @@ def test_start_warnings_name_what_you_can_act_on():
     assert "GGML_X" in text
 
 
+def test_the_inherited_variables_are_named_in_words():
+    assert start_warnings({"dirty": False}, {"GGML_X": "1", "LLAMA_Y": "2"}) == [
+        "llama-server inherits GGML_X and LLAMA_Y from your environment. Some GGML_*/LLAMA_* "
+        "variables change how it computes; the values are logged. Unset them unless you mean "
+        "to keep them."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("found", "message"),
+    [
+        (
+            ["/made/up/config.ini"],
+            "A llama.cpp config file /made/up/config.ini would apply settings before any flag. "
+            "Remove or rename it.",
+        ),
+        (
+            ["/made/up/one.ini", "/made/up/two.ini"],
+            "llama.cpp config files /made/up/one.ini and /made/up/two.ini would apply settings "
+            "before any flag. Remove or rename them.",
+        ),
+    ],
+)
+def test_a_llama_cpp_config_file_stops_the_start_by_name(monkeypatch, root, found, message):
+    from pathlib import Path
+
+    from clarity_chat.backends import llama_cpp
+    from clarity_chat.profiles import ConfigError, load_server_config
+
+    monkeypatch.setattr(llama_cpp, "llama_config_files", lambda: [Path(p) for p in found])
+    server = llama_cpp.LlamaServer(
+        load_server_config(root), root / "model.gguf", root / "logs", None
+    )
+    with pytest.raises(ConfigError) as refused:
+        server.start()
+    assert str(refused.value) == message
+
+
 def test_a_server_built_from_another_commit_is_an_error(monkeypatch, root):
     from clarity_chat.profiles import ConfigError, load_server_config
 

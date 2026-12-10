@@ -178,14 +178,19 @@ def test_profiles_with_different_max_tokens_are_refused_before_any_call(batch, f
     (fetched_root / "profiles" / "long.toml").write_text(
         TEXT_PROFILE.replace("max_tokens = 16", "max_tokens = 32"), encoding="utf-8"
     )
-    with pytest.raises(ConfigError, match="max_tokens differ"):
+    with pytest.raises(ConfigError) as refused:
         batch(profile_names=("text", "long"))
+    assert str(refused.value) == (
+        "The profiles' max_tokens differ: text 16 and long 32. Reply length would give the "
+        "setup away. Give them the same max_tokens."
+    )
     assert not (fetched_root / "runs").exists()
 
 
 def test_a_profile_listed_twice_is_refused(batch):
-    with pytest.raises(ConfigError, match="twice"):
-        batch(profile_names=("text", "text"))
+    with pytest.raises(ConfigError) as refused:
+        batch(profile_names=("text", "text2", "text"))
+    assert str(refused.value) == "text and text are the same file. Name each profile once."
 
 
 def test_an_opening_too_long_for_the_context_is_refused_before_any_call(batch, fetched_root):
@@ -305,8 +310,30 @@ def test_a_byte_order_mark_is_not_sent():
 
 
 def test_the_same_profile_by_name_and_by_path_is_refused(batch, fetched_root):
-    with pytest.raises(ConfigError, match="twice"):
-        batch(profile_names=("text", str(fetched_root / "profiles" / "text.toml")))
+    path = str(fetched_root / "profiles" / "text.toml")
+    with pytest.raises(ConfigError) as refused:
+        batch(profile_names=("text", path))
+    assert str(refused.value) == f"text and {path} are the same file. Name each profile once."
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("one\n---\n---\ntwo", "Opening 2 of 3 is empty."),
+        ("---\none\n---\n", "Openings 1 and 3 of 3 are empty."),
+    ],
+)
+def test_empty_openings_are_named_in_words(text, message):
+    with pytest.raises(ConfigError) as refused:
+        split_openings(text)
+    assert str(refused.value).startswith(message + " Each '---' line separates two openings")
+
+
+def test_a_failed_check_stops_the_run_naming_each_check(batch):
+    two = ["check_failed:prompt_echo", "check_failed:n_ctx"]
+    with pytest.raises(RunError) as stopped:
+        batch(setup=lambda b: setattr(b, "result_flags", two))
+    assert str(stopped.value).endswith(") failed: check_failed:prompt_echo and check_failed:n_ctx.")
 
 
 def test_profiles_with_one_name_but_different_max_tokens_are_refused(batch, fetched_root):

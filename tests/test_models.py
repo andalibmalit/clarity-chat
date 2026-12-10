@@ -346,7 +346,8 @@ def test_a_gguf_entry_takes_no_weights_key(root):
         GGUF_MODEL.format(sha256=WEIGHTS_SHA256) + 'weights = "pytorch_model.bin"\n',
         encoding="utf-8",
     )
-    with pytest.raises(ConfigError, match="needs exactly the keys"):
+    # the keys in words: "a, b and c", not a Python list
+    with pytest.raises(ConfigError, match=r"needs exactly the keys \w+(, \w+)* and \w+\.$"):
         load_models(root)
 
 

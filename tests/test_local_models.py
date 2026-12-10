@@ -221,8 +221,13 @@ def test_use_recommended_names_your_lock(mine, chat_tokenizer):
 
 
 def test_a_name_in_neither_file_names_both(mine, chat_tokenizer):
-    with pytest.raises(ConfigError, match=r"isn't in models\.toml or local/models\.toml"):
+    with pytest.raises(ConfigError) as refused:
         cli.cmd_fetch(mine, "nowhere")
+    names = sorted(load_models(mine))
+    assert str(refused.value) == (
+        "'nowhere' isn't in models.toml or local/models.toml. "
+        f"Known: {', '.join(names[:-1])} and {names[-1]}."
+    )
     (mine / "profiles" / "lost.toml").write_text(
         CHAT_PROFILE.replace('"tiny"', '"nowhere"'), "utf-8"
     )

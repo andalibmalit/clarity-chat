@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 import pytest
@@ -55,7 +56,9 @@ def test_temperature_zero_is_greedy_with_the_warpers_off():
 
 def test_a_different_sampler_order_and_missing_penalties_are_not_applied():
     names = {entry["name"]: entry for entry in not_applied(SETTINGS)}
-    assert "['temperature', 'top_k', 'top_p', 'min_p']" in names["samplers"]["reason"]
+    assert names["samplers"]["reason"] == (
+        "Transformers applies samplers in a fixed order: temperature, top_k, top_p and min_p"
+    )
     assert set(names) == {"samplers", "presence_penalty", "frequency_penalty", "repeat_last_n"}
     in_order = {**SETTINGS, "samplers": ["temperature", "top_k", "top_p", "min_p"]}
     assert "samplers" not in {e["name"] for e in not_applied(in_order)}
@@ -650,6 +653,20 @@ def test_a_full_checkpoint_loads_with_nothing_left_unloaded(tmp_path, chat_token
     backend, record = started(saved(tmp_path / "m", tiny_llama(), chat_tokenizer))
     backend.close()
     assert record is not None and record.get("weights_not_loaded") == []
+
+
+def test_the_inherited_torch_variables_are_named_in_words(tmp_path, chat_tokenizer, monkeypatch):
+    for name in [k for k in os.environ if k.startswith(("PYTORCH_", "TORCH_"))]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("PYTORCH_MADE_UP_ONE", "1")
+    monkeypatch.setenv("TORCH_MADE_UP_TWO", "2")
+    backend, record = started(saved(tmp_path / "m", tiny_llama(), chat_tokenizer))
+    backend.close()
+    assert record is not None
+    assert (
+        "PyTorch inherits PYTORCH_MADE_UP_ONE and TORCH_MADE_UP_TWO from your environment. "
+        "Some PYTORCH_* variables change how MPS computes; unset them for comparable results."
+    ) in record["warnings"], record["warnings"]
 
 
 def test_a_tensor_the_model_doesnt_use_is_logged_not_refused(tmp_path, chat_tokenizer):

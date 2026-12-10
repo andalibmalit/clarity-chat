@@ -340,7 +340,7 @@ def test_a_replay_with_other_steering_than_the_chat_can_run_says_to_resume_its_c
         "no-vector": "",
     }
     expected = (
-        f"Call {call['call_id']} was steered with {CALM}, blocks [1, 2], which this chat's "
+        f"Call {call['call_id']} was steered with {CALM}, blocks 1 and 2, which this chat's "
         "model can't run. Resume its conversation to replay it there."
     )  # the page shows it too, so it names no terminal command (tests/test_class.py checks that)
     for name, table in tables.items():

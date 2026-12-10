@@ -466,7 +466,7 @@ def test_both_start_warnings_together(fetched_root, chat_tokenizer):
     write(fetched_root, "both", PIN + CHAT_TOML + '\n[template_kwargs]\ngreting = "hey"\n')
     warnings = start(session_on(fetched_root, chat_tokenizer), "both").warnings
     assert NO_DATE in warnings
-    assert any("never reads template_kwargs ['greting']" in w for w in warnings), warnings
+    assert any("never reads template_kwargs greting," in w for w in warnings), warnings
 
 
 # --- a chat logged before the pin

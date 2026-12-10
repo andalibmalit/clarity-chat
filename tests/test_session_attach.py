@@ -290,7 +290,10 @@ def test_a_control_token_in_an_attachment_is_named_on_the_call(chat):
         "tokens": ["</s>"],
         "attachments": [{"index": 0, "name": "notes.md", "tokens": ["</s>"]}],
     }
-    assert any("notes.md" in w and "</s>" in w for w in outcome.warnings)
+    assert (
+        "notes.md contains </s>: the tokenizer reads each of these as a single token, not as "
+        "text. It's sent as it is."
+    ) in outcome.warnings
 
 
 # --- new chats, resume, old and broken logs

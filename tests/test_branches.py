@@ -504,7 +504,7 @@ def test_settings_a_backend_cannot_apply_are_flagged_and_warned(make_session):
     ]
     outcome = session.say("Hi")
     assert "not_applied" in outcome.record["flags"]
-    assert any("['presence_penalty']" in w for w in outcome.warnings)
+    assert any("can't apply presence_penalty as set," in w for w in outcome.warnings)
 
 
 def test_a_review_mark_after_a_torn_line_says_so(make_session, monkeypatch, capsys):

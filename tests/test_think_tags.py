@@ -493,7 +493,7 @@ def test_a_resumed_chat_logged_unsplit_keeps_its_turns_and_splits_new_replies(
 # --- tags in your text
 
 WARNING = (
-    "Your message contains ['<think>']: the tokenizer reads each of these as a single token, "
+    "Your message contains <think>: the tokenizer reads each of these as a single token, "
     "not as text. The prompt's token IDs, in the call's details, show them."
 )
 

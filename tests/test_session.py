@@ -301,7 +301,12 @@ def test_set_changes_a_setting_for_this_chat_and_logs_it(make_session):
     [
         ("temperature", "hot", "temperature must be"),
         ("ctx_size", "0", "ctx_size must be a positive integer"),  # a chat key (v0.4.4)
-        ("samplers", "top_k bogus", "unknown sampler names"),
+        (
+            "samplers",
+            "top_k bogus",
+            "unknown sampler names bogus. Known: penalties, top_k, top_p, min_p and temperature.",
+        ),
+        ("samplers", "top_k top_k", "samplers lists a name twice: top_k and top_k."),
         ("top_p", "", "isn't set in this chat"),
         ("foo", "", "unknown setting 'foo'"),
     ],
@@ -312,6 +317,18 @@ def test_set_checks_values_like_a_profile(make_session, name, text, message):
         session.set_setting(name, text)
     assert session.conversation.chat_settings == {}
     assert records(session, "settings") == []
+
+
+def test_set_names_the_settings_it_knows_in_words(make_session):
+    from clarity_chat.profiles import CHAT_KEYS, SETTING_NAMES
+
+    session, _ = make_session()
+    names = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
+    with pytest.raises(ConfigError) as refused:
+        session.set_setting("foo", "")
+    assert str(refused.value) == (
+        f"/set: unknown setting 'foo'. Known: {', '.join(names[:-1])} and {names[-1]}."
+    )
 
 
 def test_set_keeps_the_sampler_rule(make_session):

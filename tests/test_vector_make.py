@@ -423,7 +423,7 @@ def test_the_profiles_warnings_print_before_the_read(root, chat_tokenizer, capsy
     with pytest.raises(Started):
         make(session, root / "brief.toml", "hf-chat")
     assert capsys.readouterr().err.splitlines() == [
-        "The chat template never reads template_kwargs ['greting'], so they change nothing. "
+        "The chat template never reads template_kwargs greting, so they change nothing. "
         "Check their names against the template: the prompt shows its output.",
         "Reading 16 prompts (8 pairs) with tiny on cpu…",
     ]

@@ -590,6 +590,16 @@ def test_a_run_whose_records_dont_agree_is_refused_as_unreadable(run, edit):
     assert not (run_dir / "inspect").exists()
 
 
+def test_a_conversation_key_json_names_but_the_log_lacks_is_named_in_words(run):
+    session, run_dir = run
+    records = records_of(run_dir)
+    gone = next(r["conversation_id"] for r in records if r["type"] == "conversation")
+    rewrite(run_dir, [r for r in records if r.get("conversation_id") != gone])
+    with pytest.raises(ConfigError) as e:
+        export_run(session, run_dir)
+    assert f"key.json names conversations it doesn't hold: {gone})" in str(e.value)
+
+
 DEEP = "x = " + "[" * 2000 + "]" * 2000  # tomllib raises RecursionError here
 
 

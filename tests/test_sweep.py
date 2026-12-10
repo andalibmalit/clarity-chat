@@ -24,7 +24,7 @@ from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import COMMANDS, Commands, model_starts
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import read_records
-from clarity_chat.profiles import ConfigError
+from clarity_chat.profiles import SETTING_NAMES, ConfigError
 from clarity_chat.session import ContextError
 from tests.fake_llama import fake_llama, startup
 from tests.fakes import FakeBackend
@@ -41,6 +41,8 @@ from tests.test_steering_chat import (
 )
 from tests.test_steering_llama_cpp import model_like
 
+KNOWN = [n for n in SETTING_NAMES if n != "seed"]
+SWEEP_KNOWN = f"{', '.join(KNOWN[:-1])} and {KNOWN[-1]}"
 NO_SWEEP = "no /sweep command"
 RESULT = {"name", "values", "from_reply", "setting"}
 STOPPED = RESULT | {"stopped", "server_stopped"}
@@ -202,7 +204,7 @@ def test_two_seeds_are_made_again_at_each_value(root, tiny_tokenizer):
         ("search_method words", "search_method"),
         ("min_similarity 0.5", "min_similarity"),
         ("budget 100", "budget"),
-        ("wobble 1", "/sweep: unknown setting 'wobble'."),
+        ("wobble 1", f"/sweep: unknown setting 'wobble'. Known: {SWEEP_KNOWN}."),
     ],
 )
 def test_a_bad_value_or_a_setting_it_leaves_out_makes_nothing(root, tiny_tokenizer, args, words):

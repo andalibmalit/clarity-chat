@@ -94,7 +94,7 @@ def test_a_template_kwarg_the_template_never_reads_is_a_logged_warning(
     backend = FakeBackend(["ok"], tokenizer=chat_tokenizer)
     session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     conversation = session.new_conversation("typo")
-    assert "never reads template_kwargs ['greting']" in conversation.warnings[0]
+    assert "never reads template_kwargs greting," in conversation.warnings[0]
     first = next(read_records(conversation.log.path))
     assert first["warnings"] == conversation.warnings
 

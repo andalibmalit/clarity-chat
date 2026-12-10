@@ -80,7 +80,7 @@ def test_a_gap_the_file_fills_is_refused_and_one_it_doesnt_is_accepted(session):
     assert refusal(session, name) == (
         "On llama.cpp, layers must take in every block of local/vectors/three.gguf between "
         "its first and last: llama-server adds a vector to one unbroken range. layers is "
-        "[1, 3], and the file also has [2]."
+        "1 and 3, and the file also has 2."
     )
     _, table = vector(root, "ends.gguf", blocks=(1, 3))
     name = steered(root, "no-gap", table + "\nlayers = [1, 3]", backend="llama.cpp")

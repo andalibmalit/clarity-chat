@@ -5,6 +5,10 @@ import os
 import pytest
 
 from clarity_chat.profiles import (
+    DOCUMENTS_KEYS,
+    PROFILE_KEYS_COMMON,
+    PROFILE_KEYS_TEXT,
+    SETTING_NAMES,
     ConfigError,
     load_defaults,
     load_models,
@@ -63,9 +67,16 @@ def test_a_description_must_be_one_line_of_text(root, value):
         load_profile(root, "described", load_defaults(root))
 
 
+def said(names) -> str:
+    """Names as a sentence lists them: "a, b and c"."""
+    names = list(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def test_unknown_setting_name_is_rejected(root):
     write_profile(root, "typo", BASE + "[settings]\ntemprature = 0.5\n")
-    with pytest.raises(ConfigError, match="unknown setting 'temprature'"):
+    known = said(SETTING_NAMES)
+    with pytest.raises(ConfigError, match=f"unknown setting 'temprature'. Known: {known}.$"):
         load_profile(root, "typo", load_defaults(root))
 
 
@@ -198,15 +209,30 @@ def test_server_config_refuses_flags_outside_the_allowed_list(root, line):
         load_server_config(root)
 
 
+def test_server_config_names_its_keys_in_words(root):
+    path = root / "server.toml"
+    text = path.read_text(encoding="utf-8")
+    keys = "flags, llama_cpp_commit, llama_cpp_dir and startup_timeout_s"
+    path.write_text("bogus = 1\n" + text, encoding="utf-8")
+    with pytest.raises(ConfigError) as refused:
+        load_server_config(root)
+    assert str(refused.value) == f"{path}: needs exactly the keys {keys}; unknown: bogus."
+    path.write_text(text.replace("startup_timeout_s = 300\n", ""), encoding="utf-8")
+    with pytest.raises(ConfigError) as refused:
+        load_server_config(root)
+    assert str(refused.value) == f"{path}: needs exactly the keys {keys}; unknown: none."
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
         ('flash-attn = "on"', 'flash-attn = "auto"', "explicit"),
         ('fit = "off"', 'fit = "on"', "fit must be"),
         ("parallel = 1", "parallel = 2", "parallel must be"),
-        ("ctx-size = 8192\n", "", "must set"),
+        ("ctx-size = 8192\n", "", "must set ctx-size explicitly"),
         ("log-verbosity = 4 ", "log-verbosity = 3 ", "at least 4"),
-        ("cache-ram = 0", "cache-ram = false", "need a value"),  # False == 0 in Python
+        # False == 0 in Python
+        ("cache-ram = 0", "cache-ram = false", "give cache-ram a value, not true or false"),
         ("threads = 8\n", "threads = false\n", "positive integer"),
         ('n-gpu-layers = "all"', "n-gpu-layers = -1", "explicit"),
         # false would leave the flag out, so llama.cpp's default would decide
@@ -359,3 +385,24 @@ def test_a_typed_setting_nested_too_deeply_is_refused():
     except Exception as e:
         got = e
     assert isinstance(got, ConfigError), f"not refused: {got!r}"
+
+
+def test_unknown_profile_keys_are_named_in_words(root):
+    write_profile(root, "odd", BASE + "bogus = 1\nzany = 2\n")
+    allowed = said(sorted(PROFILE_KEYS_COMMON | PROFILE_KEYS_TEXT))
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "odd", load_defaults(root))
+    assert str(refused.value).endswith(
+        f"unknown keys bogus and zany for a text-mode profile. Allowed: {allowed}."
+    )
+
+
+def test_unknown_documents_keys_are_named_in_words(root):
+    from tests.conftest import CHAT_PROFILE
+
+    write_profile(root, "odd", CHAT_PROFILE + "\n[documents]\nbogus = 1\nzany = 2\n")
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "odd", load_defaults(root))
+    assert str(refused.value).endswith(
+        f"[documents] has unknown keys bogus and zany. Allowed: {said(sorted(DOCUMENTS_KEYS))}."
+    )
