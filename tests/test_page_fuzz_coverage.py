@@ -1,4 +1,5 @@
-"""The page-fuzz test's default run, offline: does its fixed seed run every rule?
+"""The page-fuzz test's own workings, offline: does its default run's fixed seed run every
+rule, and does each sequence keep the console errors that belong to it?
 
 The page-fuzz tier (`pytest -m pagefuzz`, in test_browser_fuzz.py) fails when a rule never
 ran. Hypothesis turns a random set of rules off in each sequence, and the rules have
@@ -18,6 +19,8 @@ import itertools
 import types
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from tests import test_browser_fuzz as fuzz
 
@@ -142,13 +145,41 @@ class ModelPage:
         return {"result": results[name]()}
 
 
+class ErrorOnLoad(ModelPage):
+    """A page that logs a console error each time it loads."""
+
+    def reload(self) -> None:
+        for listener in self.listeners.get("console", []):
+            listener(types.SimpleNamespace(type="error", text="The thread failed to draw"))
+
+
+def fake_backend() -> types.SimpleNamespace:
+    return types.SimpleNamespace(replies=[], gate=None, piece_delay=0.0, fail_with=None)
+
+
 def run(page: ModelPage) -> None:
-    backend = types.SimpleNamespace(replies=[], gate=None, piece_delay=0.0, fail_with=None)
     fuzz.test_page_actions_in_any_order_keep_the_thread_true(
-        ("", Path("/redirect.html"), backend), page
+        ("", Path("/redirect.html"), fake_backend()), page
     )
 
 
 def test_the_default_page_fuzz_run_runs_every_rule():
     """Its fixed seed, at the default profile's size, runs each rule at least once."""
     run(ModelPage())  # the test fails a run with "rules that never ran: [...]"
+
+
+def test_an_error_while_a_sequence_starts_is_that_sequence_s():
+    """Each sequence starts by reloading the page. An error logged while it loads stays for
+    the sequence's console check; only errors from before the reload are cleared."""
+    page, errors = ErrorOnLoad(), ["from the sequence before"]
+    page.on("console", lambda message: errors.append(message.text))
+    fuzz.PageMachine(page, fake_backend(), errors).start()
+    assert errors == ["The thread failed to draw"]
+
+
+def test_an_error_after_a_sequence_s_last_check_fails_that_sequence():
+    """An error logged after the last step's checks, by a late redraw say, fails the
+    sequence at its end, not the next one at its start."""
+    machine = fuzz.PageMachine(ModelPage(), fake_backend(), ["a late redraw failed"])
+    with pytest.raises(AssertionError, match="a late redraw failed"):
+        machine.teardown()

@@ -181,14 +181,19 @@ class PageMachine(RuleBasedStateMachine):
     @initialize()
     def start(self) -> None:
         """A reloaded page in a new chat, with no reply held: a sequence before this one,
-        even one that failed, leaves nothing behind."""
+        even one that failed, leaves nothing behind. Errors are cleared before the reload, so
+        one the page logs while it loads fails this sequence."""
         self.idle()
         self.backend.gate, self.backend.piece_delay, self.backend.fail_with = None, 0.0, None
+        self.errors.clear()
         self.page.reload()
         self.page.wait_for_selector("body[data-page=ready]")
-        self.errors.clear()
         self.new_chat()
         self.state = self.command("state")
+
+    def teardown(self) -> None:
+        """An error logged after the last step's checks fails this sequence, not the next."""
+        assert not self.errors, f"errors after the last step: {self.errors}"
 
     # --- the rules
 
