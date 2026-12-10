@@ -91,6 +91,7 @@ class FakeSession:
     """qa_session.py with a scratch root that needs no model; the root checks are real."""
 
     Refused = real_session.Refused
+    Folder = real_session.Folder
     no_links = staticmethod(real_session.no_links)
     no_local_models = staticmethod(real_session.no_local_models)
     check_cache = staticmethod(real_session.check_cache)

@@ -279,8 +279,10 @@ def started(*args, **kwargs):
 
 
 class FakeSession:
-    class Refused(Exception):
-        pass
+    """qa_session.py with a scratch root that needs no model; the steps are read for real."""
+
+    Refused = qa.qa_session().Refused
+    Folder = qa.qa_session().Folder
 
     @staticmethod
     def prepare_root(root, init=False):
@@ -460,6 +462,32 @@ def test_a_dry_run_does_not_read_the_steps_through_a_link_at_their_folder(tmp_pa
     out = capsys.readouterr().out
     assert "allowed" not in out
     assert code == 2
+
+
+def test_with_a_base_the_steps_are_not_read_through_a_link_above_their_folder(tmp_path, capsys):
+    outside = tmp_path / "outside"
+    (outside / "briefs").mkdir(parents=True)
+    (outside / "briefs" / "steps.txt").write_text("reload\n", encoding="utf-8")
+    (tmp_path / "qa").mkdir()
+    (tmp_path / "qa" / "link").symlink_to(outside, target_is_directory=True)
+    path = tmp_path / "qa" / "link" / "briefs" / "steps.txt"
+    with pytest.raises(qa.Refused):
+        qa.parse_steps(path, tmp_path, tmp_path)
+    assert qa.dry_run(path, tmp_path, tmp_path) == 2
+    assert "allowed" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("dry", [False, True])
+def test_a_run_reaches_the_steps_from_the_checkout(tmp_path, monkeypatch, dry):
+    qa_dir = tmp_path / "qa"
+    path = steps(qa_dir / "briefs", "reload")
+    given = []
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "run_steps", lambda *a: given.append(a[-1]) or 0)
+    monkeypatch.setattr(qa, "dry_run", lambda *a: given.append(a[-1]) or 0)
+    argv = ["--root", qa_dir / "root", "--out", qa_dir / "out", "--steps", path]
+    assert qa.main([*map(str, argv), *(["--dry-run"] if dry else [])]) == 0
+    assert given == [tmp_path]
 
 
 def test_a_run_reads_the_steps_at_their_own_name_not_a_link_s_target(tmp_path, monkeypatch):

@@ -129,7 +129,6 @@ STOP_S = STEP_S + 60  # a step still running, then Clarity's 30 s to stop
 POLL_S = 0.1
 LINE_MAX = 1000  # bytes in a step line, as qa_session.py allows
 REPLY_MAX = 1_000_000
-STEPS_MAX = 1 << 20  # bytes in a steps file, as qa_session.py reads one
 UPLOAD_MAX = 50 * 1024 * 1024 - 1  # Playwright refuses a file of 50 MiB or more
 STEP_FILE = re.compile(r"([0-9]{2,})\.step")
 KEY_TEXT = re.compile(r"#key=[A-Za-z0-9_-]+")  # the link's secret, as web.py makes it
@@ -183,7 +182,8 @@ class Transcript:
 
 @functools.cache
 def qa_session() -> ModuleType:
-    """scripts/qa_session.py, for its scratch root (prepare_root) and its attachment rule."""
+    """scripts/qa_session.py, for its scratch root (prepare_root), its attachment rule and
+    its reads that follow no link (Folder)."""
     spec = importlib.util.spec_from_file_location("qa_session", REPO / "scripts" / "qa_session.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
@@ -214,11 +214,33 @@ def fill_parts(arg: str) -> tuple[str, str] | None:
     return selector, text[1:]
 
 
-def parse_steps(path: Path, root: Path | None = None) -> list[tuple[str, str]]:
-    """The steps as (verb, argument), all checked before anything starts. The file is read
-    as read_own reads one: not through a link at its name, and not with a second name."""
-    lines = enumerate(read_own(path, STEPS_MAX).splitlines(), 1)
+def parse_steps(
+    path: Path, root: Path | None = None, base: Path | None = None
+) -> list[tuple[str, str]]:
+    """The steps as (verb, argument), all checked before anything starts, read as
+    steps_text reads them."""
+    lines = enumerate(steps_text(path, base).splitlines(), 1)
     return [step for n, line in lines if (step := parse_line(line, f"{path}:{n}", root))]
+
+
+def steps_text(path: Path, base: Path | None) -> str:
+    """The steps file, read as qa_session.py reads one (Folder.read): a plain file with one
+    name, not reached through a link at its name or its folder. With `base`, its folder is
+    reached from there one part at a time (Folder.reach), so not through a link above it
+    either."""
+    session = qa_session()
+    try:
+        folder = (
+            session.Folder.reach(base, path.parent, make=False)
+            if base
+            else session.Folder.open(path.parent)
+        )
+        with folder:
+            return folder.read(path.name)
+    except session.Refused as e:
+        raise Refused(str(e)) from e
+    except OSError as e:
+        raise Refused(f"{path} can't be read as the steps: {e}") from e
 
 
 def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | None:
@@ -253,12 +275,12 @@ def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | No
     return verb, arg
 
 
-def dry_run(path: Path, root: Path) -> int:
+def dry_run(path: Path, root: Path, base: Path | None = None) -> int:
     """Judge each line of the steps file as a run would, and print a verdict for each: 0
     when nothing is refused, else 2. It starts nothing and writes nothing; the root's own
     checks wait for the run."""
     try:
-        lines = read_own(path, STEPS_MAX).splitlines()
+        lines = steps_text(path, base).splitlines()
     except Refused as e:
         print(f"refused  {e}")
         return 2
@@ -553,11 +575,13 @@ def stop_on_signals() -> None:
             signal.signal(signum, stop)
 
 
-def run_steps(root: Path, out: Path, steps_path: Path, init: bool, given_root: Path) -> int:
+def run_steps(
+    root: Path, out: Path, steps_path: Path, init: bool, given_root: Path, base: Path
+) -> int:
     """Step-list mode: every step checked, then Clarity and Chrome started and the steps run."""
     session = qa_session()
     try:
-        steps = parse_steps(steps_path, root)
+        steps = parse_steps(steps_path, root, base)
         session.prepare_root(root, init=init)
         out.mkdir(parents=True, exist_ok=True)
         file = create(out / "transcript.txt", "x")
@@ -598,10 +622,9 @@ def drive(link: str, steps: list[tuple[str, str]], out: Path, log: Transcript, r
 
 
 def read_own(path: Path, limit: int) -> str:
-    """A file in DIR/session/, or the steps file, read only if it is a plain file with one
-    name and at most `limit` bytes. The session and the commands run outside the sandbox, so
-    a link planted there mustn't carry a file the sandbox denies into a step, a reply or the
-    transcript.
+    """A file in DIR/session/, read only if it is a plain file with one name and at most
+    `limit` bytes. The session and the commands run outside the sandbox, so a link planted
+    there mustn't carry a file the sandbox denies into a step, a reply or the transcript.
     (No following, and no waiting on a pipe, on macOS and Linux.)"""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
@@ -912,11 +935,12 @@ def main(argv: list[str] | None = None) -> int:
             return start_session(root, out, args.init)
         if args.session == "run":
             return run_session(root, out, args.init)
-        # The steps' folder resolved, their name not: read_own refuses a link there.
-        steps = args.steps.parent.resolve() / args.steps.name
+        # The steps' folder resolved, their name not: steps_text refuses a link there, and
+        # reaches the folder from the checkout one part at a time, as qa_session.py does.
+        steps, base = args.steps.parent.resolve() / args.steps.name, qa_dir.parent
         if args.dry_run:
-            return dry_run(steps, root)
-        return run_steps(root, out, steps, args.init, args.root)
+            return dry_run(steps, root, base)
+        return run_steps(root, out, steps, args.init, args.root, base)
     except Refused as e:
         parser.error(scrub(str(e)))
 
