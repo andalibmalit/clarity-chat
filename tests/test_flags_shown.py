@@ -1,26 +1,121 @@
-"""Every flag Clarity puts on a record is shown on the page, not only on the terminal.
+"""Every flag Clarity puts on a record is said in words, the same on the page and the
+terminal.
 
-The terminal names any flag it has no words for ("! flags: NAME"); the page shows a flag
-only through FLAG_WARNINGS, FLAG_DETAILS, or a fact that reads it by name. So a new flag
-in `src/` must be in one of the tables or in HANDLED below, with where the page shows it.
+The page's facts line (and a replay's result) and the terminal's lines after a reply both
+read a flag's words from FLAG_WARNINGS, FLAG_DETAILS, or a fact that reads the flag by name.
+So a new flag in `src/` must be in one of the tables or in HANDLED below, with the words
+both surfaces say for it. The terminal names a flag it has no words for ("! flags: NAME"):
+one from a later version, say.
 """
 
 from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
+SETTINGS = {"max_tokens": {"value": 16, "origin": "profile"}}
+REASONED = [{"kind": "reasoning", "tokens": [0, 3], "text": "Hm."}]
 
-HANDLED = {  # flag (or a prefix ending in ":"): where the page shows it
-    "cancelled": "the facts line: stopped by you",
-    "length": "the facts line: stopped at the token limit",
-    "empty_reply": "the facts line, or the box under a reply with only reasoning",
-    "context_full": "the facts line: the context is full",
-    "not_applied": "the facts line counts the call's not_applied entries",
-    "check_failed:": "the facts line: N checks failed, by name",
-    "split_differs": "the note under a replay's result",
+HANDLED = {  # a flag (or a prefix ending in ":"), as on a record: the words for it
+    "length": ({}, "stopped at the token limit (max_tokens 16)"),
+    "context_full": ({}, "stopped: the context is full"),
+    "cancelled": ({"cancelled_during": "reply"}, "stopped by you during the reply"),
+    "empty_reply": ({}, "empty reply (nothing, or only blank space)"),
+    "not_applied": (
+        {"not_applied": [{"name": "presence_penalty", "affects_output": True}]},
+        "! 1 setting not applied",
+    ),
+    "check_failed:": ({}, "! 1 check failed: prompt_echo"),
 }
+MORE = {  # the same flags in their other forms
+    "cancelled before the reply started": (
+        "cancelled",
+        {"cancelled_during": "prompt"},
+        "stopped by you before the reply started",
+    ),
+    "a cancel in a log from before cancelled_during": ("cancelled", {}, "stopped by you"),
+    "a replay that splits the reply differently": (
+        "split_differs",
+        {},
+        "! The output IDs match, but the replay splits them into reasoning and answer "
+        "differently from the call. Its prompt_text or message_spans may have been edited.",
+    ),
+    "an empty reply with reasoning, at its end": (
+        "empty_reply",
+        {"output_spans": REASONED},
+        "! The reply ended without an answer.",
+    ),
+    "an empty reply with reasoning, at the limit": (
+        "empty_reply",
+        {"output_spans": REASONED, "flags": ["length", "empty_reply"]},
+        "! The reply stopped at the token limit before its answer began.",
+    ),
+}
+
+
+def worded() -> dict[str, tuple[dict[str, Any], str]]:
+    """Each flag's case: a call record that has it, and the words it should get."""
+    from clarity_chat.cli import FLAG_DETAILS, FLAG_WARNINGS
+
+    cases: dict[str, tuple[dict[str, Any], str]] = {
+        flag: ({"flags": [flag]}, text) for flag, text in FLAG_WARNINGS.items()
+    }
+    cases |= {flag: ({"flags": [flag]}, text) for flag, text in FLAG_DETAILS.items()}
+    for flag, (fields, text) in HANDLED.items():
+        name = flag + "prompt_echo" if flag.endswith(":") else flag
+        cases[flag] = ({"flags": [name], **fields}, text)
+    for case, (flag, fields, text) in MORE.items():
+        cases[case] = ({"flags": [flag], **fields}, text)
+    return cases
+
+
+@pytest.mark.parametrize("case", sorted(worded()))
+def test_the_page_and_the_terminal_say_each_flag_in_the_same_words(case):
+    """In a replay's result on the page, and on the terminal after a reply or in a
+    replay's result: the facts line's words, never "! flags: NAME"."""
+    from clarity_chat import web
+    from clarity_chat.cli import flag_lines
+
+    call, text = worded()[case]
+    page = web.replay_facts(call, {"settings": SETTINGS})
+    shown = page["plain"].split(" · ") + page["warn"]
+    assert text in shown, f"the page said {shown}"
+    lines = flag_lines({**call, "settings": SETTINGS})
+    said = text if text.startswith("! ") else f"! {text}"
+    assert said in lines, f"the terminal said {lines}"
+    assert not [line for line in lines if line.startswith("! flags:")], lines
+
+
+def test_a_reply_with_reasoning_is_never_called_an_empty_reply():
+    """The live facts line leaves it to the box under the reply; a replay's result on
+    either surface says the box's sentence instead."""
+    from clarity_chat import web
+    from clarity_chat.cli import flag_lines
+
+    call = {"flags": ["empty_reply"], "output_spans": REASONED}
+    empty = "empty reply (nothing, or only blank space)"
+    assert empty not in web.replay_facts(call, {"settings": SETTINGS})["plain"]
+    assert f"! {empty}" not in flag_lines(call)
+
+
+def test_a_live_reply_with_reasoning_says_why_it_has_no_answer_once():
+    """The call's warning says it in full on the terminal; its flag adds nothing."""
+    from clarity_chat.cli import flag_lines
+    from clarity_chat.session import NO_ANSWER
+
+    for sentence in NO_ANSWER:
+        call = {"flags": ["empty_reply"], "output_spans": REASONED, "warnings": [sentence]}
+        assert flag_lines(call) == []
+
+
+def test_a_flag_with_no_words_is_named():
+    from clarity_chat.cli import flag_lines
+
+    assert flag_lines({"flags": ["made_up"]}) == ["! flags: made_up"]
 
 
 def flag_literals(node: ast.AST) -> list[str]:

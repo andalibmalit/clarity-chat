@@ -31,6 +31,19 @@ def test_message_streams_the_reply_and_a_status_line(loop):
     assert "context 44 of 8,192" in text  # 36 prompt tokens (one per byte) + 7 reply + end
 
 
+def test_a_replay_says_its_flags_in_the_page_s_words(loop):
+    """The replay ran with the call's settings, so its token limit is the call's."""
+    chat, output, backend = loop
+    backend.replies = [" one two three four five six seven eight nine ten eleven twelve" * 2] * 2
+    chat.handle("Hi")
+    assert "! stopped at the token limit (max_tokens 16)" in "".join(output)
+    output.clear()
+    chat.handle("/replay")
+    text = "".join(output)
+    assert "! stopped at the token limit (max_tokens 16)" in text
+    assert "! flags:" not in text
+
+
 def test_prompt_shows_text_ids_and_count(loop):
     chat, output, backend = loop
     chat.handle("Hi")
