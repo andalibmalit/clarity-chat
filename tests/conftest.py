@@ -38,8 +38,8 @@ settings.register_profile(
     suppress_health_check=list(HealthCheck),
 )
 # `pytest -m pagefuzz --hypothesis-profile=pagefuzz-long`: longer sequences from a fresh seed.
-# The failing sequences are kept under the temporary folder, and the next long run tries them
-# first.
+# The failing sequences are kept under that run's temporary folder (which differs between the
+# sandbox, a shell and a wrapper), and the next long run with the same folder tries them first.
 settings.register_profile(
     "pagefuzz-long",
     max_examples=100,

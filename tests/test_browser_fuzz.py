@@ -19,9 +19,8 @@ Run it with `uv run pytest -m pagefuzz` (needs `uv sync --group browser`, and Ch
 Mac). Each sequence starts on a reloaded page in a new chat. By default it runs 30 sequences
 of up to 11 actions with a fixed seed, which test_page_fuzz_coverage checks runs every rule.
 The long run, `--hypothesis-profile=pagefuzz-long`, runs 100 sequences of up to 29 actions
-from a fresh seed.
-Hypothesis keeps the long run's failing sequences in clarity-pagefuzz under the temporary
-folder, and tries them first next time.
+from a fresh seed. Hypothesis keeps its failing sequences in clarity-pagefuzz under that
+run's temporary folder, and the next long run with the same folder tries them first.
 
 A failure prints the shortest sequence that breaks a check: make it a named browser test,
 committed red before its fix.
@@ -60,7 +59,7 @@ def runs() -> settings:
 
 # Made-up messages; one has markup and an ampersand, which the page must show as text.
 MESSAGES = ("Hi", "Two short words", "Is <b>this</b> bold & plain?", "Again, please.")
-# The long profile has temperature 0.6 and top_p 0.95: each of these is a change.
+# Each differs from the long profile's value: temperature 0.6, top_p 0.95.
 CHANGES = (("temperature", "0.3"), ("temperature", "1.2"), ("top_p", "0.8"))
 # A held reply stops after its first piece, "H": text arrived, so a Stop keeps a reply.
 HELD = "Held part way, then stopped."
@@ -80,23 +79,28 @@ fired: Counter[str] = Counter()
 
 # The thread's rows on screen: [turn ID, role, text, count]. A reply with controls always
 # has a Replies button on the last reply, and on an earlier one when it has more than one
-# reply; the button shows the count only when it's more than 1. A reply without controls
-# (no call ID) has no count.
+# reply; the button shows the count only when it's more than 1. A last reply without the
+# button shows as such, not as a count of 1. A reply without controls (no call ID) has no
+# count.
 SCREEN = """() => [...document.querySelectorAll("#thread li.turn[data-turn]")].map((li) => {
   const user = li.classList.contains("user");
-  const n = li.querySelector(":scope > .tb [data-action=replies] .n");
+  const button = li.querySelector(":scope > .tb [data-action=replies]");
+  const count = button
+    ? Number(button.querySelector(".n")?.textContent ?? 1)
+    : li.classList.contains("last") ? "no Replies button" : 1;
   return [
     li.dataset.turn,
     user ? "user" : "assistant",
     li.querySelector(":scope > .msg")?.textContent ?? null,
-    user || !li.dataset.call ? null : Number(n ? n.textContent : 1),
+    user || !li.dataset.call ? null : count,
   ];
 })"""
 
 
 def server_rows(state: dict[str, Any], forks: list[dict[str, Any]]) -> list[list[Any]]:
     """The rows the screen should show, from the server's /state and /branches: a reply's
-    count is the number of replies at its fork, 1 where there's no fork."""
+    count is the number of replies at its fork, 1 where there's no fork. It follows
+    `web.versions`, which gives the page its counts; a change there changes this."""
     options = {fork["at"]: [o["turn_id"] for o in fork["options"]] for fork in forks}
     rows, parent = [], None
     for turn in state["turns"]:
