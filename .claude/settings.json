@@ -4,8 +4,7 @@
     "deny": [
       "Read(/logs/**)",
       "Read(/runs/**)",
-      "Read(/local/documents/**)",
-      "Read(./notes/experiments/**)"
+      "Read(/local/documents/**)"
     ]
   },
   "sandbox": {
@@ -13,8 +12,7 @@
       "denyRead": [
         "./logs",
         "./runs",
-        "./local/documents",
-        "./notes/experiments"
+        "./local/documents"
       ]
     }
   }
