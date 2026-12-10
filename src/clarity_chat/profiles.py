@@ -325,7 +325,8 @@ def read_toml(path: Path) -> dict:
 
 LABELS_FILE = Path("local") / "labels.toml"  # the user's label sets; Clarity only reads it
 LABELS_MAX = 64 * 1024  # bytes, checked before the file is parsed
-ID_BYTES = 6  # the random part of a call, turn, mark or note ID (logs.new_id), in bytes
+# The random part, in bytes, of every ID logs.new_id makes but a conversation's or a run's.
+ID_BYTES = 6
 CALL_ID = re.compile(rf"call-[0-9a-f]{{{2 * ID_BYTES}}}")
 # One rule for a set's name and a label: the documents'.
 LABEL_RULE = (
