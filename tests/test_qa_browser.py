@@ -291,6 +291,7 @@ class FakeSession:
 
     Refused = qa.qa_session().Refused
     Folder = qa.qa_session().Folder
+    has_control = staticmethod(qa.qa_session().has_control)
 
     @staticmethod
     def prepare_root(root, init=False):

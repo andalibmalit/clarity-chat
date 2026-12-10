@@ -92,6 +92,7 @@ class FakeSession:
 
     Refused = real_session.Refused
     Folder = real_session.Folder
+    has_control = staticmethod(real_session.has_control)
     no_links = staticmethod(real_session.no_links)
     no_local_models = staticmethod(real_session.no_local_models)
     check_cache = staticmethod(real_session.check_cache)
