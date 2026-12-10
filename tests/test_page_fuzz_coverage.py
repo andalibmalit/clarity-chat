@@ -15,12 +15,14 @@ not, has a call ID, and a chat has a log ID from its first message.
 
 from __future__ import annotations
 
+import inspect
 import itertools
 import types
 from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis.stateful import RULE_MARKER
 
 from tests import test_browser_fuzz as fuzz
 
@@ -164,8 +166,14 @@ def run(page: ModelPage) -> None:
 
 
 def test_the_default_page_fuzz_run_runs_every_rule():
-    """Its fixed seed, at the default profile's size, runs each rule at least once."""
-    run(ModelPage())  # the test fails a run with "rules that never ran: [...]"
+    """Its fixed seed, at the default profile's size, runs each rule the machine has at least
+    once on the model page. Checked here as well as by the test itself, so the check can't go
+    with a change to that test."""
+    assert fuzz.runs().derandomize, "the default run's seed isn't fixed"
+    rules = {name for name, f in inspect.getmembers(fuzz.PageMachine) if hasattr(f, RULE_MARKER)}
+    assert rules == set(fuzz.RULES), "each rule is in RULES, and counted"
+    run(ModelPage())
+    assert [name for name in fuzz.RULES if not fuzz.fired[name]] == []
 
 
 def test_an_error_while_a_sequence_starts_is_that_sequence_s():
