@@ -214,9 +214,9 @@ Some flags are required, some values are fixed, and some flags are refused; see 
 
 ## Fix a chat that doesn't fit
 
-In a running chat, three refusals have a way out in the chat itself: in **Settings**, or with `/set` in the terminal. The chat keeps its turns, and the change is logged with origin `chat`.
+In a running chat, three refusals have a way out in the chat itself: in **Settings**, or with `/set` in the terminal. The chat keeps its turns. A change that works is logged as a [`settings` record](reference.md#the-settings-record), and `/settings` shows a value you set with origin `chat`. The next call's `n_ctx` gives a new context size, and the next message's `found` gives a new search method.
 
-**Your message doesn't fit the context.** Nothing was sent, and your message is back in the box. The refusal ends "or raise ctx_size". Choose a larger size under Context in **Settings**, or type `/set ctx_size 16384`, then send again. A size larger than the model was trained on is refused.
+**Your message doesn't fit the context.** Nothing was sent, and your message is back in the box. The refusal names its ways out, among them raising `ctx_size`. Choose a larger size under Context in **Settings**, or type `/set ctx_size 16384`, then send again. A size larger than the model was trained on is refused.
 
 **Meaning search's model doesn't fit beside the chat model.** bge-m3 runs on a second llama-server, and on a Mac the two together can need more than Metal's recommended maximum for the GPU. The refusal ends with its way out, `set search_method to "words"`. Choose words under Documents in **Settings**, or type `/set search_method words`, then send again. This chat searches by words from then on. When the refusal also names a lower `ctx_size`, a smaller context can make room instead.
 

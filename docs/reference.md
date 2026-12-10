@@ -2325,7 +2325,7 @@ A log-probability is the natural log of the probability the model gave the token
 
 ### Search keys
 
-`search_method`, `min_similarity` and `budget` are search keys. A profile sets them in its `[documents]` table, not in `[settings]`, and a chat changes them with `/set`. They change what a message's search adds, not the call, so a call's `settings` doesn't hold them. Instead, the message's `found` logs each value with its origin: `default`, `profile` or `chat`. A text-mode chat refuses them, as it refuses search.
+`search_method`, `min_similarity` and `budget` are search keys. A profile sets them in its `[documents]` table, not in `[settings]`, and a chat changes them with `/set`. They change what a message's search adds, not the call, so a call's `settings` doesn't hold them. Instead, the message's `found` logs them: `method`, `budget` with `budget_origin`, and on a meaning search `min_similarity` with `min_similarity_origin`. Each origin is `default`, `profile` or `chat`. A text-mode chat refuses them, as it refuses search.
 
 ### The `label_set` setting
 
