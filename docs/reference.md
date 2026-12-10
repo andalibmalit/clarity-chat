@@ -956,7 +956,7 @@ Input is UTF-8, whatever the console's encoding. A line that isn't is an `InputE
 | `writing` | `/documents add` is about to write the document's folder | `folder` (relative to the project) and `replacing` (whether a document of that name is there) |
 | `record` | a record is appended to the log | `record`: exactly what was written. Record events are the log, in order. |
 | `result` | a command finished | `command`, `id`, and `result`: what the command returns. It may repeat records already sent as `record` events. See [Command results](#command-results). |
-| `error` | a command failed, or a line wasn't a command | `command` and `id` (for a command), `type` (`ConfigError`, `DocumentRefused`, `DoesntFit`, `Stale`, `Unreadable`, `SearchRefused`, `NotFetched`, `ContextError`, `BackendError`, `CancelledBeforeReply` or `InputError`) and `message`; for a `SearchRefused`, `problems`. [`error` event](#error-event) |
+| `error` | a command failed, or a line wasn't a command | `command` and `id` (for a command), `type` and `message`; for a `SearchRefused`, `problems`. [`error` event](#error-event) |
 
 #### `text` event
 
