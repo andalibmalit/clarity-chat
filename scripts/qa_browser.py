@@ -127,6 +127,7 @@ STOP_S = STEP_S + 60  # a step still running, then Clarity's 30 s to stop
 POLL_S = 0.1
 LINE_MAX = 1000  # bytes in a step line, as qa_session.py allows
 REPLY_MAX = 1_000_000
+STEPS_MAX = 1 << 20  # bytes in a steps file, as qa_session.py reads one
 UPLOAD_MAX = 50 * 1024 * 1024 - 1  # Playwright refuses a file of 50 MiB or more
 STEP_FILE = re.compile(r"([0-9]{2,})\.step")
 KEY_TEXT = re.compile(r"#key=[A-Za-z0-9_-]+")  # the link's secret, as web.py makes it
@@ -212,8 +213,9 @@ def fill_parts(arg: str) -> tuple[str, str] | None:
 
 
 def parse_steps(path: Path, root: Path | None = None) -> list[tuple[str, str]]:
-    """The steps as (verb, argument), all checked before anything starts."""
-    lines = enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+    """The steps as (verb, argument), all checked before anything starts. The file is read
+    as read_own reads one: not through a link at its name, and not with a second name."""
+    lines = enumerate(read_own(path, STEPS_MAX).splitlines(), 1)
     return [step for n, line in lines if (step := parse_line(line, f"{path}:{n}", root))]
 
 
@@ -570,9 +572,10 @@ def drive(link: str, steps: list[tuple[str, str]], out: Path, log: Transcript, r
 
 
 def read_own(path: Path, limit: int) -> str:
-    """A file in DIR/session/, read only if it is a plain file with one name and at most
-    `limit` bytes. The session and the commands run outside the sandbox, so a link planted
-    there mustn't carry a file the sandbox denies into a step, a reply or the transcript.
+    """A file in DIR/session/, or the steps file, read only if it is a plain file with one
+    name and at most `limit` bytes. The session and the commands run outside the sandbox, so
+    a link planted there mustn't carry a file the sandbox denies into a step, a reply or the
+    transcript.
     (No following, and no waiting on a pipe, on macOS and Linux.)"""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
@@ -880,7 +883,9 @@ def main(argv: list[str] | None = None) -> int:
             return start_session(root, out, args.init)
         if args.session == "run":
             return run_session(root, out, args.init)
-        return run_steps(root, out, args.steps.resolve(), args.init, args.root)
+        # The steps' folder resolved, their name not: read_own refuses a link there.
+        steps = args.steps.parent.resolve() / args.steps.name
+        return run_steps(root, out, steps, args.init, args.root)
     except Refused as e:
         parser.error(scrub(str(e)))
 
