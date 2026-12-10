@@ -150,6 +150,18 @@ def test_a_call_after_the_model_file_changed_in_place_stops_the_model_and_logs_n
     assert "so Clarity stopped the model. Nothing was sent. Start the model again" in str(error)
 
 
+def test_a_message_refused_for_the_model_file_keeps_its_attachments_waiting(chat, root):
+    """Nothing was sent, so the attachments wait for the message sent again. The made-up
+    model reads text, which can't attach, so one waits as attach leaves it: the refusal
+    comes before say reads it."""
+    pending = [{"name": "notes.md", "unit": "line", "first": 1, "last": 2}]
+    chat.session.conversation.pending = list(pending)
+    sentence = written_in_place(root)
+    events: list[dict[str, Any]] = []
+    refused_and_stopped(chat, lambda: CALLS["a message"](chat, events.append), sentence, events)
+    assert chat.session.conversation.pending == pending
+
+
 def test_new_replies_after_the_model_file_changed_in_place_stop_before_the_first(chat, root):
     """/regen 3, as Compare's Add a seed asks: the first is refused, as a first reply's
     failure is, and the rest aren't tried."""
