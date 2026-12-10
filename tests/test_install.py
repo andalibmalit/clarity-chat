@@ -1,9 +1,10 @@
 """The install command, install.sh, run as `curl … | sh` runs it: piped into sh,
 with stub commands on PATH that record their arguments, their environment and where their
 standard input comes from. /dev/tty is swapped, in the copy each test pipes, for a file that
-stands for the terminal (or a path that can't be opened, for no terminal), since a sandbox
-has no pseudo-terminals to give. HOME is a temporary folder; nothing is downloaded and
-nothing touches the real home folder. The real run on a fresh Mac is done by hand, not here.
+stands for the terminal (or a path that can't be opened, for no terminal), since a test may
+run where no terminal can be opened, as in CI or an AI agent's sandbox. HOME is a temporary
+folder; nothing is downloaded and nothing touches the real home folder. The real run on a
+fresh Mac is done by hand, not here.
 """
 
 from __future__ import annotations

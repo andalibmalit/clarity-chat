@@ -78,8 +78,12 @@ covered: a second tab and "Use it here", Enter in the terminal, a closed termina
 opening by the printed link, Safari and Firefox, the file Download saves, and what Copy
 put on the clipboard (a click on Copy may still write to your real clipboard).
 
-You allowlist this script to run outside the sandbox (which hides the GPU and
-can't launch Chrome), so the root, DIR and STEPS must be in folders below notes/qa/.
+An AI agent's shell can be confined to a restricted environment, its sandbox, such as
+Claude Code's sandbox, which limits the files it reads and writes, hides the GPU and can't
+launch Chrome. This driver is meant to run outside that sandbox: an agent starts it, and
+the user allows (allowlists) its command past the sandbox. Here "the sandbox" means that
+environment. So the driver refuses what would carry the agent past its limits, and
+the root, DIR and STEPS must be in folders below notes/qa/.
 """
 
 from __future__ import annotations

@@ -1492,8 +1492,9 @@ REQUIRE_LLAMA_CPP_DIR = "CLARITY_REQUIRE_LLAMA_CPP_DIR"
 
 def check_required_llama_cpp_dir(llama_cpp_dir: Path, where: str) -> None:
     """With CLARITY_REQUIRE_LLAMA_CPP_DIR set, llama_cpp_dir must be that folder. The QA
-    drivers set it: they check server.toml, then start Clarity outside the sandbox, and a
-    file rewritten in between would choose the llama-server Clarity runs."""
+    drivers set it: they check server.toml, then start Clarity outside the agent's sandbox
+    (the drivers' docstrings say what that is), and a file rewritten in between would
+    choose the llama-server Clarity runs."""
     required = os.environ.get(REQUIRE_LLAMA_CPP_DIR)
     if required is None:
         return

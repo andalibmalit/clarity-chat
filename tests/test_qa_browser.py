@@ -1,5 +1,5 @@
 """The browser QA driver's checks: its steps are parsed and refused before anything runs,
-and its paths must be scratch paths (it runs outside the sandbox). Playwright isn't
+and its paths must be scratch paths (it runs outside the agent's sandbox). Playwright isn't
 needed here; the driver imports it only to drive."""
 
 from __future__ import annotations

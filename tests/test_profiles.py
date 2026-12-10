@@ -362,7 +362,7 @@ REQUIRE = "CLARITY_REQUIRE_LLAMA_CPP_DIR"
 def test_server_config_refuses_a_llama_cpp_dir_the_environment_doesn_t_allow(
     root, tmp_path_factory, monkeypatch
 ):
-    """The QA drivers run Clarity outside the sandbox and check server.toml first; an agent
+    """The QA drivers run Clarity outside the agent's sandbox and check server.toml first; an agent
     could rewrite it between the check and Clarity's read, and Clarity runs
     `llama_cpp_dir`/build/bin/llama-server. The variable names the one folder allowed."""
     allowed = tmp_path_factory.mktemp("checkout") / "vendor" / "llama.cpp"

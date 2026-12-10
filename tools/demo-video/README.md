@@ -1,8 +1,8 @@
 # The demo video's tools
 
-These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, and captions as an SRT file beside it. `walkthrough.md` serves the maintainer's review of the page, control by control. For each page control, it holds a screenshot from the dry pass, its time in the video, the step that used it, and a line for the maintainer's answer. It's written by hand at the end of a release, when its reviews, test tiers and [release checklist](../../CONTRIBUTING.md#release-checklist) run before the tag. Users never run these; their packages never enter Clarity's dependencies.
+These make Clarity's demo video: chapter clips of at most about 2.5 minutes, the full video with chapter marks, and captions as an SRT file beside it. `walkthrough.md` is a review of the page, control by control. For each page control, it holds a screenshot from the dry pass, its time in the video, the step that used it, and a line for the reviewer's answer. It's written by hand at the end of a release, when its reviews, test tiers and [release checklist](../../CONTRIBUTING.md#release-checklist) run before the tag. Users never run these; their packages never enter Clarity's dependencies.
 
-Everything here runs on the CPU, inside Claude Code's sandbox, which runs an AI assistant's shell commands with limited file and network access. The one script that drives Chrome, `scripts/demo_record.py`, runs outside it. Outputs go to `tools/demo-video/out/`, which git ignores; recordings go to `/Users/Shared/clarity-demo/`.
+Everything here runs on the CPU and can run inside an AI agent's sandbox: a restricted environment for the agent's shell commands, with limited file and network access, such as Claude Code's sandbox. The one script that drives Chrome, `scripts/demo_record.py`, is meant to run outside it. Outputs go to `tools/demo-video/out/`, which git ignores; recordings go to `/Users/Shared/clarity-demo/`.
 
 ## Make the video
 
@@ -47,7 +47,7 @@ The recorder runs the same check over the page as it runs, and over the take's t
 
 ## scripts/demo_record.py
 
-Sync first, inside the sandbox, then run the recorder alone, outside it, with the checkout's absolute path for `REPO`:
+Sync first, then run the recorder as a command of its own, outside the agent's sandbox, with the checkout's absolute path for `REPO`:
 
 ```
 uv sync --extra hf --group browser
@@ -55,7 +55,7 @@ uv run --project REPO --no-sync python REPO/scripts/demo_record.py dry CHAPTER
 uv run --project REPO --no-sync python REPO/scripts/demo_record.py take CHAPTER
 ```
 
-The sandbox's allowlist matches a command's text exactly, so the paths are absolute: a relative `scripts/demo_record.py` would run whatever file has that path under the caller's folder. `--no-sync` runs the environment as the sync left it.
+An allowlist that lets a command past the sandbox matches the command's text exactly, so the paths are absolute: a relative `scripts/demo_record.py` would run whatever file has that path under the caller's folder. `--no-sync` runs the environment as the sync left it.
 
 One chapter a run. The recorder refuses:
 - a chapter or shot whose name isn't a to z, 0 to 9 and hyphens

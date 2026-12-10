@@ -1,5 +1,5 @@
 """The terminal QA driver's guard on `clarity run`, `mark` and `note`. The driver runs Clarity
-outside the sandbox, so `run --openings FILE` must name
+outside the agent's sandbox, so `run --openings FILE` must name
 a file in the scratch root, judged as `document add`'s FILE is; `--profiles` takes names
 only, as `chat --profile` does; a mark's or note's log must be inside the root, as replay's
 is; and a mark's label and a note's text may hold no control character, as a step may not."""

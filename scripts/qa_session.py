@@ -15,8 +15,12 @@ would, prints each one's verdict, with what to do instead of a refused one, and 
 nothing: run it on a brief's steps before its QA pass. Clarity's commands that a run
 leaves out are in LEFT_OUT, each with its reason.
 
-You allowlist this script to run outside the sandbox, which blocks pseudo-terminals
-and hides the GPU, so it keeps Clarity to the scratch root and to SmolLM2 and bge-m3
+An AI agent's shell can be confined to a restricted environment, its sandbox, such as
+Claude Code's sandbox, which limits the files it reads and writes, blocks pseudo-terminals
+and hides the GPU. This driver is meant to run outside that sandbox: an agent starts it,
+and the user allows (allowlists) its command past the sandbox. Here "the sandbox" means
+that environment. So the driver refuses what would carry the agent past its limits, and
+keeps Clarity to the scratch root and to SmolLM2 and bge-m3
 (meaning search's embedder), plus Gemma 4 E4B and gpt-oss-20b if this checkout has fetched
 them, as the run starts. Every run rewrites the root's models.toml, models.lock,
 shortlist.toml and profiles from this checkout, listing those models only (Clarity loads

@@ -1,11 +1,14 @@
 """Record one chapter of the demo video from Clarity's web interface: the page's frames and
-when each shot starts, for tools/demo-video/assemble.py. Run it alone, outside the sandbox,
-after `uv sync --extra hf --group browser`:
+when each shot starts, for tools/demo-video/assemble.py. Run it as a command of its own,
+outside an agent's sandbox (below), after `uv sync --extra hf --group browser`:
 
     uv run --project REPO --no-sync python REPO/scripts/demo_record.py dry CHAPTER
     uv run --project REPO --no-sync python REPO/scripts/demo_record.py take CHAPTER
 
-REPO is the checkout's absolute path. The sandbox's allowlist matches the command's text,
+REPO is the checkout's absolute path. An AI agent's shell can be confined to a restricted
+environment, its sandbox, such as Claude Code's sandbox, which limits the files it reads and
+writes. The recorder drives Chrome, so it is meant to run outside that sandbox, with its
+command allowed (allowlisted) past it by the user. The allowlist matches the command's text,
 so a relative path would run whatever scripts/demo_record.py the caller's folder holds.
 
 Reads tools/demo-video/out/shots.json (build.py writes it) and refuses a chapter or shot

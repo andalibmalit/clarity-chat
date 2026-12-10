@@ -1,5 +1,5 @@
 """The terminal QA driver's guard on attachments. The driver runs Clarity
-outside the sandbox, so an attachment path outside the scratch root would let a QA step read
+outside the agent's sandbox, so an attachment path outside the scratch root would let a QA step read
 a file the sandbox denies into a transcript the agent reads. Every reading of the path is
 judged: as typed, with `~` expanded, and with a trailing `check`, `pages A-B` or `lines A-B`
 removed, each resolved from the root with links followed."""

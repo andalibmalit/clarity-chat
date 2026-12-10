@@ -1,9 +1,8 @@
-"""The browser QA driver's `upload` step: it gives the page only a file
-under the scratch root. The driver reads the file outside the sandbox, so a path or link
-outside the root would carry a file the sandbox denies into the page, the log and the
-transcript. The path is judged when the steps are read and again when the step runs, with
-links followed. End to end it needs the page's `/upload` route; this is the
-guard alone."""
+"""The browser QA driver's `upload` step: it gives the page only a file under the scratch root.
+The driver reads the file outside the agent's sandbox, so a path or link outside the root would
+carry a file the sandbox denies into the page, the log and the transcript. The path is judged
+when the steps are read and again when the step runs, with links followed. End to end it needs
+the page's `/upload` route; this is the guard alone."""
 
 from __future__ import annotations
 

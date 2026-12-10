@@ -1,5 +1,5 @@
-"""The QA driver's limits. It runs Clarity outside the sandbox, on the GPU, for a QA agent,
-so it must keep it to its scratch root and to SmolLM2, bge-m3 and the fetched Gemma 4 E4B and
+"""The QA driver's limits. It runs Clarity outside the agent's sandbox, on the GPU, for a QA
+agent, so it must keep it to its scratch root and to SmolLM2, bge-m3 and the fetched Gemma 4 E4B and
 gpt-oss-20b whatever the agent's steps say."""
 
 from __future__ import annotations

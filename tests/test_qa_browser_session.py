@@ -1,10 +1,9 @@
-"""The browser QA driver's session mode: start a session once, send one step per
-command and read that step's shot before choosing the next, then stop. Offline: Clarity and
-Chrome are fakes, and the session runs in a thread where `--session start` would put it in
-the background. The driver runs outside the sandbox, so the refusals and limits of step-list
-mode hold here too, and nothing in DIR/session/ is read through a link. Clarity's process is
-a fake too, but its output goes through the driver's own `clarity_ui`, which takes the link
-from it."""
+"""The browser QA driver's session mode: start a session once, send one step per command and
+read that step's shot before choosing the next, then stop. Offline: Clarity and Chrome are
+fakes, and the session runs in a thread where `--session start` would put it in the background.
+The driver runs outside the agent's sandbox, so the refusals and limits of step-list mode hold
+here too, and nothing in DIR/session/ is read through a link. Clarity's process is a fake too,
+but its output goes through the driver's own `clarity_ui`, which takes the link from it."""
 
 from __future__ import annotations
 

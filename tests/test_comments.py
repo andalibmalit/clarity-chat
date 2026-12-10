@@ -170,7 +170,7 @@ KEPT = {
         "- **The input (input rule 1):** a part's input is its title, a blank line, then its text; the text alone when it has no title. The message's input is the message as you typed it.",
     },
     "scripts/qa_browser.py": {
-        "can't launch Chrome), so the root, DIR and STEPS must be in folders below notes/qa/.",
+        "the root, DIR and STEPS must be in folders below notes/qa/.",
     },
     "scripts/qa_session.py": {
         "from notes/ the same way, and the file is read without following a link, and refused if it",

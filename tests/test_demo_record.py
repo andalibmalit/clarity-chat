@@ -178,7 +178,7 @@ def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
 
 
 def test_a_chapter_name_that_could_leave_the_demo_folder_is_refused():
-    """The name names DRY/NAME and TAKES/NAME, and the sandbox can write shots.json."""
+    """The name names DRY/NAME and TAKES/NAME, and an agent in its sandbox can write shots.json."""
     planted = shots().replace('"quick-start"', '"../../elsewhere"')
     with pytest.raises(demo.qa.Refused, match="isn't a chapter name"):
         demo.chapter("../../elsewhere", planted)
