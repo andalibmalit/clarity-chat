@@ -717,6 +717,22 @@ def test_an_unexpected_error_inside_a_command_ends_the_session(server, monkeypat
     assert command(client, "state").json().get("stopped")  # every command after it too
 
 
+def test_an_unexpected_error_prints_its_traceback(server, monkeypatch, capsys):
+    """As in --json: the page has the error's sentence, and the terminal that started Clarity
+    keeps the traceback for a bug report."""
+    client, session, app = server
+    command(client, "profile", "text")
+
+    def made_up_crash(*args, **kwargs):
+        raise RuntimeError("made-up crash")
+
+    monkeypatch.setattr(app.state.worker.commands.session, "history", made_up_crash)
+    command(client, "history")
+    err = capsys.readouterr().err
+    assert "Traceback (most recent call last):" in err, f"stderr: {err!r}"
+    assert "in made_up_crash" in err and err.rstrip().endswith("RuntimeError: made-up crash")
+
+
 def test_a_takeover_closes_the_old_tabs_stream(server):
     client, _, _ = server
     command(client, "state", tab="tab-1")

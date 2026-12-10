@@ -201,3 +201,50 @@ def test_a_planted_flag_in_each_form_is_found():
         'flags.append("length")\n'
     )
     assert unshown(flags_added(planted)) == ["five", "four", "one", "six", "three:", "two"]
+
+
+def test_spans_that_fail_with_an_error_flag_the_call(fetched_root, chat_tokenizer, monkeypatch):
+    """The call goes on without its spans, as it must, and its reason is on the record; the
+    flag lets a search on flags find it, and both surfaces say so after the reply."""
+    from clarity_chat import render, web
+    from clarity_chat.cli import FLAG_DETAILS, flag_lines
+    from clarity_chat.session import Session
+    from tests.fakes import FakeBackend
+
+    session = Session(
+        fetched_root,
+        backend=FakeBackend([" Hello!"], tokenizer=chat_tokenizer),
+        tokenizer_loader=lambda r, v: chat_tokenizer,
+    )
+    session.new_conversation("chat")
+
+    def made_up_bug(*args, **kwargs):
+        raise RuntimeError("made-up span bug")
+
+    monkeypatch.setattr(render, "_chat_parts", made_up_bug)
+    record = session.say("Hi").record
+    assert record["message_spans"] == {"unavailable": "RuntimeError: made-up span bug"}
+    assert record["flags"] == ["message_spans_failed"]
+    words = FLAG_DETAILS.get("message_spans_failed")
+    assert {"text": words, "details": True} in web.facts_line(record, False)["warn"]
+    assert flag_lines(record) == [f"{words}: RuntimeError: made-up span bug"]
+
+
+def test_spans_unavailable_for_a_known_reason_aren_t_flagged(
+    fetched_root, chat_tokenizer, monkeypatch
+):
+    """A tokenizer whose offsets leave gaps is a known limit, said in Details: not a failure."""
+    from clarity_chat import render
+    from clarity_chat.session import Session
+    from tests.fakes import FakeBackend
+
+    session = Session(
+        fetched_root,
+        backend=FakeBackend([" Hello!"], tokenizer=chat_tokenizer),
+        tokenizer_loader=lambda r, v: chat_tokenizer,
+    )
+    session.new_conversation("chat")
+    monkeypatch.setattr(render, "_chat_parts", lambda *a, **k: "made-up known reason")
+    record = session.say("Hi").record
+    assert record["message_spans"] == {"unavailable": "made-up known reason"}
+    assert record["flags"] == []

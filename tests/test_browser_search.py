@@ -194,3 +194,23 @@ def test_a_long_searching_list_opens_inside_a_short_window(clarity, page, fetche
     page.click("#search-button")
     page.wait_for_selector("#search-menu:not([hidden])")
     fits_above(page, "#search-menu")
+
+
+def test_a_chooser_whose_read_fails_says_so_and_shows_the_list_read_last(
+    clarity,  # noqa: F811
+    page,
+    fetched_root,
+):
+    redirect, _ = clarity
+    searching_chat(page, redirect, fetched_root)
+    page.route(
+        "**/view/picker?*", lambda route: route.fulfill(status=500, body="A made-up refusal.")
+    )
+    page.click("#search-button")
+    page.wait_for_selector("#search-menu:not([hidden])")
+    said = page.text_content("#search-menu .pk-reading")
+    assert (
+        said
+        == "The documents couldn't be read again, so this is the list read last: A made-up refusal."
+    )
+    assert "glossary" in page.inner_text("#search-menu")

@@ -81,6 +81,12 @@ def served(root: Path, session: Session):
 
 
 def open_clarity(page, redirect: Path) -> None:
+    go_to(page, redirect)
+    page.wait_for_selector("body[data-page=ready]")
+
+
+def go_to(page, redirect: Path) -> None:
+    """Open the redirect file, without waiting for the page to be ready."""
     browser = page.context.browser
     if browser is not None and browser.browser_type.name == "webkit":
         # Playwright's WebKit driver asserts in _WKPage._onTargetCreated on the redirect
@@ -93,7 +99,6 @@ def open_clarity(page, redirect: Path) -> None:
         page.goto(html.unescape(link[1]))
     else:
         page.goto(redirect.as_uri())
-    page.wait_for_selector("body[data-page=ready]")
 
 
 def test_the_link_opens_the_page_and_leaves_the_address_bar(clarity, page):

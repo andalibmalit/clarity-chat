@@ -197,6 +197,20 @@ def test_two_makers_are_refused_by_name(tmp_path):
     ), "the refusal lets you move a shipped profile"
 
 
+def test_a_profile_that_can_t_be_read_stops_the_maker_search_by_name(tmp_path):
+    """An unreadable profile could be the maker, or a second one: Clarity can't tell which
+    profile makes the vector without it, so it says which file and why, not pick another."""
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    write(root / "local" / "profiles" / "my-smol.toml", hf.replace("seed = 42", 'seed = "42"'))
+    reason = refusal(lambda: load(root, "my-smol"))
+    assert refusal(lambda: find(root, "smol-chat")) == (
+        "Clarity can't tell which profile makes smol-chat's vector, because "
+        f"local/profiles/my-smol.toml can't be read: {reason} Fix it, or move it out of its "
+        "folder."
+    )
+
+
 def test_three_makers_are_all_named_and_the_shipped_one_stays(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")

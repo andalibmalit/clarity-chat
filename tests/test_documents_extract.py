@@ -165,10 +165,10 @@ def test_a_pdf_with_no_text_at_all_is_refused():
     "data",
     [b"%PDF-1.4\nnot a pdf at all", make_pdf(["Made-up page."])[:120], b"%PDF-" + bytes(500)],
 )
-def test_a_broken_pdf_is_refused_with_the_error_s_type(data):
+def test_a_broken_pdf_is_refused_with_the_reader_s_error(data):
     sentence = refused(data, "broken.pdf")  # what to do
-    assert sentence.startswith("Clarity couldn't read broken.pdf (")
-    assert sentence.endswith("). The file may be damaged: save a fresh copy and use that.")
+    assert sentence.startswith("Clarity's reader stopped on broken.pdf with ")
+    assert sentence.endswith(REPORT)
 
 
 def test_a_real_pdf_reads_to_its_known_text():
@@ -210,6 +210,43 @@ def stub(monkeypatch, code: str) -> None:
     """The child replaced by `code`, run with the real child's own interpreter and flags
     (the real command's prefix), so a test of `-I` tests the command that ships."""
     monkeypatch.setattr(reading, "CHILD", [*reading.CHILD[:-2], "-c", code])
+
+
+REPORT = (
+    ". The file may be damaged, or the reader may have a bug: try a fresh copy, and if it "
+    "stops the same way, report the error."
+)
+
+
+def crashing(error: str) -> str:
+    """A child whose reader raises `error`, as a bug in it would."""
+    return (
+        "import clarity_chat.documents.child as c\n"
+        f"def bad(kind, data, name):\n    raise {error}\n"
+        "c.extract = bad\nc.main()\n"
+    )
+
+
+def test_a_reader_that_fails_gives_its_error_and_doesn_t_only_blame_the_file(monkeypatch):
+    """The reader's own bug fails the same way a damaged file does, so the sentence keeps the
+    error's message for a report and names both causes."""
+    stub(monkeypatch, crashing("KeyError('made-up internal error')"))
+    assert refused(b"Made-up line.\n", "notes.txt") == (
+        "Clarity's reader stopped on notes.txt with KeyError: 'made-up internal error'" + REPORT
+    )
+
+
+def test_a_reader_s_error_message_is_escaped_and_cut(monkeypatch):
+    """The message can come from the file's own bytes: it prints nothing raw, and a long one
+    is cut."""
+    stub(monkeypatch, crashing("ValueError('made-up \\x1b[31m' + 'x' * 500)"))
+    sentence = refused(b"Made-up line.\n", "notes.txt")
+    assert sentence == (
+        "Clarity's reader stopped on notes.txt with ValueError: made-up \\x1b[31m"
+        + "x" * (200 - len("made-up \x1b[31m"))
+        + "…"
+        + REPORT
+    )
 
 
 def gone(pid: int) -> bool:

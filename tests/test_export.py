@@ -220,6 +220,47 @@ def test_derived_spans_match_the_logged_ones(make):
     assert [row["message_spans"] for row in rows] == logged
 
 
+def test_spans_the_export_couldn_t_work_out_are_said_on_screen(make, fetched_root, monkeypatch):
+    """The reason is in the file's row; the terminal and the page's export sheet say it too,
+    so nobody finds out in a notebook."""
+    from clarity_chat import export, web
+
+    session, _ = make([" Hello!"])
+    session.new_conversation("text")
+    call_id = session.say("Hi").record["call_id"]
+    log = session.conversation.log.path
+    without_spans(log)
+
+    def missing(*args, **kwargs):
+        raise OSError("made-up: no tokenizer in the cache")
+
+    monkeypatch.setattr(export, "logged_template", missing)
+    result = export_log(session, log)
+    said = (
+        f"Call {call_id} has no message_spans in the export: OSError: made-up: no tokenizer in "
+        "the cache."
+    )
+    assert said in cli.format_export(result).splitlines()
+    sheet = web.templates.get_template("export.html").render(**web.export_sheet({"result": result}))
+    assert said.replace("'", "&#39;") in sheet
+
+
+def test_two_calls_with_one_reason_share_a_line(make, monkeypatch):
+    from clarity_chat import export
+
+    session, _ = make([" Hello!", " Again."])
+    session.new_conversation("text")
+    ids = [session.say(text).record["call_id"] for text in ("Hi", "More")]
+    log = session.conversation.log.path
+    without_spans(log)
+    monkeypatch.setattr(export, "logged_template", lambda *a, **k: 1 / 0)
+    lines = cli.format_export(export_log(session, log)).splitlines()
+    assert (
+        f"Calls {ids[0]} and {ids[1]} have no message_spans in the export: ZeroDivisionError: "
+        "division by zero."
+    ) in lines
+
+
 def test_a_dated_template_logged_before_its_date_was_pinned_has_no_spans(fetched_root, tmp_path):
     template = (
         "Today is {{ strftime_now('%Y-%m-%d') }}.\n"

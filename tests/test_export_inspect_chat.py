@@ -719,12 +719,19 @@ def test_a_template_that_can_t_be_rendered_gets_no_system_message_and_says_why(
 
     # raising=False: if the name goes, OLMo 3's box comes back and the roles fail
     monkeypatch.setattr(export_inspect, "logged_template", missing, raising=False)
-    export_chat(session, log)
+    result = export_chat(session, log)
     [sample] = read(session.logs_dir / "exports" / f"{log.stem}.eval").samples
     assert [m.role for m in sample.messages] == ["user", "assistant"]
     assert sample.metadata.get("template_own_text") == {
         "unavailable": "OSError: no tokenizer in the cache"
     }
+    # and on screen, not only in the file
+    call_id = sample.metadata["call_id"]
+    said = (
+        f"Call {call_id}'s sample has no system message for the text its template wrote of "
+        "its own: OSError: no tokenizer in the cache."
+    )
+    assert said in cli.format_export(result).splitlines()
 
 
 def test_a_call_logged_before_the_date_was_pinned_says_so_not_the_send_advice(
