@@ -194,6 +194,20 @@ def test_the_sentence_names_the_replies_that_reused_the_first_seeds(
     assert lead(page(client, compared)) == f"{sentence}, so each row differs only in temperature."
 
 
+def test_the_sentence_names_three_settings_in_words(chat):
+    """Three settings changed together, then /regen same: "a, b and c"."""
+    client, session = chat
+    session.backend.replies = [" Two."]
+    for setting in ("temperature 0.9", "top_k 20", "top_p 0.8"):
+        result(client, "set", setting)
+    result(client, "regen", "same")
+    compared = result(client, "compare")
+    assert lead(page(client, compared)) == (
+        "Reply 2 reused the seed of reply 1, so each row differs only in temperature, top_k "
+        "and top_p."
+    )
+
+
 def test_no_sentence_when_a_cell_is_missing_or_the_prompts_differ(chat):
     """0.9 has no reply at seed 43, so no sentence; once it has one, the sentence; then one
     reply's prompt differs, and the rows don't differ only in temperature."""

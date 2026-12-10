@@ -460,6 +460,34 @@ def test_a_failed_move_names_the_logs_already_moved(run, monkeypatch):
     assert sorted(p.name for p in folder.iterdir()) == ["1-chat.eval", "2-text.eval"]
 
 
+def test_three_logs_already_moved_are_named_in_words(tmp_path, monkeypatch):
+    """Three or more logs moved before a failed one are listed as "a, b and c"."""
+    folder = tmp_path / "inspect"
+    names = ["1-a.eval", "2-b.eval", "3-c.eval", "4-d.eval"]
+    real = os.replace
+
+    def last_fails(source, target, *args, **kwargs):
+        if Path(target) == folder / "4-d.eval":
+            raise PermissionError(13, "Permission denied")
+        return real(source, target, *args, **kwargs)
+
+    from inspect_ai.log import EvalLog
+
+    log = EvalLog.model_construct()  # write_privately hands it to `write`, which ignores it
+    monkeypatch.setattr(export_inspect.os, "replace", last_fails)
+    with pytest.raises(ConfigError) as e:
+        export_inspect.write_privately(
+            lambda log, path: Path(path).write_text("made up", encoding="utf-8"),
+            [(log, folder / name) for name in names],
+            folder,
+        )
+    assert str(e.value) == (
+        f"Can't write the export to {folder / '4-d.eval'}: Permission denied. "
+        "1-a.eval, 2-b.eval and 3-c.eval were already written, so export again to bring the "
+        "logs back in step."
+    )
+
+
 def mkdir_on_a_file(path: Path) -> str:
     """The OS's own words for making a folder where a file is, as the export does: macOS
     says "File exists", Windows "Cannot create a file when that file already exists" (CI

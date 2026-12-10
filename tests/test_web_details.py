@@ -466,6 +466,9 @@ def test_a_change_s_ids_stay_plain_and_its_amounts_have_separators():
         "server · n_ctx 8,192 → 4,096",
     ]
     assert web.changed_words({"seed": 1234, "max_tokens": 2048}) == "seed 1234 and max_tokens 2,048"
+    assert web.changed_words({"temperature": 0.9, "top_k": 20, "steering_scale": 0.5}) == (
+        "temperature 0.9, top_k 20 and strength 0.5"
+    )
     assert web.setting_words("seed", 931002756) == "seed 931002756"
 
 
