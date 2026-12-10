@@ -20,6 +20,7 @@ Two headings are Clarity's own, used when they apply:
 - For contributors: ruff now flags an `except` that catches everything, or that passes or continues in silence, and a test refuses an empty `catch` in the page's script; each one kept says why in a comment. Another test refuses a new fixed pause in the tests (a sleep, or a wait on nothing) unless a comment says what it shows.
 
 ### Fixed
+- A control character in a name now shows as `\x1b` in three messages, as in other quoted names since 0.4.8: a found part's control-token text, the attachments waiting in a resumed chat, and the profiles that can make one vector. They showed it raw on the page and in `--json`, and the control-token refusal also in the call's logged error, which now holds the escaped text. Older logs read as before.
 - Details no longer says no Transformers profile ships with Clarity when a llama.cpp reply has no probabilities. It names two that do, qwen3-8b and gemma-4-e4b-official, and links the guide on using one.
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.
 
