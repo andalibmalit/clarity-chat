@@ -1,15 +1,16 @@
 """Comments and docstrings explain the code as it is; they don't cite plans, reviews or notes.
 
 Each test reads one folder's tracked text files, or one file at the root, and fails on a line that
-looks like a citation of the maintainer's planning records: a numbered entry ("decision 17", "State 10a"), an
-item code in brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review stage ("the fix
-review") or run ("QA 3"), "the owner", or a path into the private notes folder. KEPT lists the lines
-that match a pattern but cite nothing: real paths, PDF encryption versions, Clarity's own numbered
-terms (a search's word rule 1, the embed tier's T1 to T8, which tests/test_embed.py defines), and
-strings that a test or a user matches, which change only with that test. This file holds the
-patterns themselves, so it isn't read. A file's name is held to the same patterns, with its
-underscores read as spaces and as hyphens, and to SHORT_CODE, since a name has no spaces: "cut1" or
-"c2" is a stage's code, where a line would say "cut 1".
+looks like a citation of the maintainer's planning records: a numbered entry ("decision 17", "State
+10a"), an item code in brackets ("(K1)") or in a sentence ("P2 sends", "T3:"), a review stage ("the
+fix review") or run ("QA 3"), "the owner", or a path into the private notes folder. KEPT lists the
+lines that match a pattern but cite nothing: real paths, the contributing guide's account of how
+releases are reviewed, PDF encryption versions, Clarity's own numbered terms (a search's word rule
+1, the embed tier's T1 to T8, which tests/test_embed.py defines), and strings that a test or a user
+matches, which change only with that test. This file holds the patterns themselves, so it isn't
+read. A file's name is held to the same patterns, with its underscores read as spaces and as
+hyphens, and to SHORT_CODE, since a name has no spaces: "cut1" or "c2" is a stage's code, where a
+line would say "cut 1".
 """
 
 # ruff: noqa: E501 (the patterns and KEPT's lines are verbatim text)
@@ -110,6 +111,16 @@ FOLDERS = [
 THIS = "tests/test_comments.py"
 
 KEPT = {
+    ".gitignore": {
+        "notes/",
+    },
+    # The contributing guide says how releases are planned and reviewed, in public.
+    "CONTRIBUTING.md": {
+        "Clarity is built with AI assistance: the maintainer sets the plans' direction and reads the review findings. From v0.2.3 to 0.8.0, the releases are built back to back:",
+        "- A whole-branch review before the release is used",
+        "An extra review is due when the diff since the last one passes about 400 source lines. Review fixes don't count: the fix review reads them.",
+        "1. Copy the steps in `scripts/screenshots/` under `notes/qa/`. The driver reads steps only from under `notes/qa/`.",
+    },
     "docs/reference.md": {
         "- **The words (word rule 1):** your message, its accents composed (Unicode NFC, so a decomposed accent that has a composed form stays in its word, as FTS5 reads it; a combining mark with no composed form, such as U+0302 on `x`, splits the word, while FTS5 keeps it whole), split into runs of letters and digits (so `_` and punctuation split words), lowercased. One-character words, the common words below, and repeats are dropped; the turn records the words searched for and the words dropped.",
         "- **The input (input rule 1):** a part's input is its title, a blank line, then its text; the text alone when it has no title. The message's input is the message as you typed it.",

@@ -59,7 +59,7 @@ dev = [
     "shellcheck-py==0.11.0.1",  # pinned: tests/test_install.py runs ShellCheck 0.11.0 on install.sh
     "ty==0.0.99",  # pinned: ty is pre-1.0 and its checks change between releases
 ]
-setup = [  # clarity setup builds llama-server with this cmake, run by its path (v0.4.2 A2)
+setup = [  # clarity setup builds llama-server with this cmake, run by its path
     "cmake==4.4.5",  # pinned: the build tool can change the binary
 ]
 
@@ -116,7 +116,7 @@ markers = [
     "embed: needs the fetched bge-m3, the embedding model for meaning search",
     "browser: the web UI in a real browser (Playwright; `uv sync --group browser`)",
     "pagefuzz: generated sequences of page actions in a real browser (Playwright; `uv sync --group browser`)",
-    "gate: a first model's gate (v0.4.2 A0); needs CLARITY_GATE_ROOT and GATE_MODEL",
+    "gate: a first model's gate, with CLARITY_GATE_ROOT and GATE_MODEL set; with neither, the shipped gemma-4-e4b's check",
     "setup: clarity setup's steps for real, into a temporary folder; needs network to GitHub",
     "gptoss: needs the fetched gpt-oss-20b",
     "gemma: needs setup's gemma-4-e4b, for its thinking profile",

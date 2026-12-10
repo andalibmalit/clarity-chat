@@ -27,5 +27,5 @@ dist/
 # Claude Code: personal settings stay out of git
 .claude/settings.local.json
 
-# The demo video's outputs (tools/demo-video): cards, voice, clips; publishing is the owner's
+# The demo video's outputs (tools/demo-video): cards, voice, clips; the maintainer publishes them
 tools/demo-video/out/
