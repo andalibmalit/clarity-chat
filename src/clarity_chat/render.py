@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat.files import read_text, sha256_text
-from clarity_chat.profiles import COMMIT_RE, ConfigError, Profile, run_hint, written
+from clarity_chat.profiles import COMMIT_RE, ConfigError, Profile, joined, run_hint, written
 
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")  # no "PyTorch was not found" banner
 
@@ -254,11 +254,13 @@ def chat_template_source(template: Tokenizer, profile: Profile) -> dict[str, Any
     """Where the chat template came from, logged with every call: the repo and commit (or
     folder), the kwargs, and the template's sha256."""
     text = template.tok.chat_template
+    where = f"Profile {profile.name}: {template.named}"
+    fix = "Set template_repo to a repo that has one."
+    if isinstance(text, dict):  # Transformers keeps several templates by name
+        named = joined(sorted(text))
+        raise ConfigError(f"{where} has {len(text)} named chat templates ({named}), not one. {fix}")
     if not isinstance(text, str) or not text:
-        raise ConfigError(
-            f"Profile {profile.name}: {template.named} has no single chat template "
-            f"(found {type(text).__name__}). Set template_repo to a repo that has one."
-        )
+        raise ConfigError(f"{where} has no chat template. {fix}")
     return {**template.source, "kwargs": profile.template_kwargs, "sha256": sha256_text(text)}
 
 
