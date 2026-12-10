@@ -1,16 +1,16 @@
 # Each setting's help text (SETTING_HELP in src/clarity_chat/profiles.py), as it was checked
-# against its sources. tests/test_teaching_checked.py fails when a help text has no row with its
-# hash, so a reworded sentence is checked again before it ships.
+# against its sources. tests/test_teaching_checked.py fails when a help text doesn't match its
+# row's text, so a reworded sentence is checked again before it ships.
 #
 # One table per setting:
-#   sha256   the first 16 hex characters of the sha256 of the help text's UTF-8 bytes
+#   text     the help text, word for word, as it was checked
 #   sources  what the text was checked against: a public URL (a library's docs, a paper, a
 #            model card, or llama.cpp's code at the pinned commit), or a file in this repo and
 #            its line or lines ("src/clarity_chat/session.py:1664" or "…:271-286")
 #   checked  the date of the check
 
 [temperature]
-sha256 = "5b9d51e410914ba4"
+text = "Lower is steadier, higher more varied. 0 always picks the likeliest token."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L266-L291",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
@@ -21,7 +21,7 @@ sources = [
 checked = 2026-12-10
 
 [top_p]
-sha256 = "4f1bbd3a9dc4eb03"
+text = "Picks only from the fewest likeliest tokens whose chances add up to this share. 1 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L1556-L1610",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TopPLogitsWarper",
@@ -30,7 +30,7 @@ sources = [
 checked = 2026-12-10
 
 [min_p]
-sha256 = "5a53e407f8ef56e0"
+text = "Drops tokens less than this fraction as likely as the top one. 0 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L1756-L1781",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.MinPLogitsWarper",
@@ -39,7 +39,7 @@ sources = [
 checked = 2026-12-10
 
 [top_k]
-sha256 = "307ede3c30d57c55"
+text = "Picks only from the k likeliest tokens. 0 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L322-L338",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TopKLogitsWarper",
@@ -48,7 +48,7 @@ sources = [
 checked = 2026-12-10
 
 [max_tokens]
-sha256 = "51e7427eceff4fc5"
+text = "The most tokens a reply can have (a token is a short piece of text, often a word or part of one). It can stop sooner."
 sources = [
     "src/clarity_chat/backends/llama_cpp.py:173",
     "src/clarity_chat/backends/transformers_hf.py:160",
@@ -58,7 +58,7 @@ sources = [
 checked = 2026-12-10
 
 [seed]
-sha256 = "d36441901d631164"
+text = "The same seed, settings and conversation give the same reply on the same computer and software. Used for the next message you send or edit. Regenerate and More replies take the next seed up instead. To run a reply again with its own seed, use Replay in Details. At temperature 0 nothing is random, so the seed changes nothing."
 sources = [
     "src/clarity_chat/session.py:1664",
     "src/clarity_chat/backends/transformers_hf.py:157",
@@ -68,7 +68,7 @@ sources = [
 checked = 2026-12-09
 
 [repeat_penalty]
-sha256 = "1730b80752a37d7e"
+text = "Makes tokens already used less likely, counting the prompt as well as the reply so far. On Transformers it looks at everything; on llama.cpp only the last tokens set by repeat_last_n. 1 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2892-L2954",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
@@ -79,7 +79,7 @@ sources = [
 checked = 2026-12-10
 
 [repeat_last_n]
-sha256 = "107561325ff6afb2"
+text = "How many of the latest tokens, prompt included, the penalties look at (64 by default). 0 turns all three penalties off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2858-L2910",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
@@ -90,7 +90,7 @@ sources = [
 checked = 2026-12-10
 
 [presence_penalty]
-sha256 = "879ba58183499aa4"
+text = "Lowers the chance of every token that appeared in the last repeat_last_n tokens, by the same amount however often it appeared. 0 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2923-L2954",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
@@ -99,7 +99,7 @@ sources = [
 checked = 2026-12-10
 
 [frequency_penalty]
-sha256 = "afc901a073f3112e"
+text = "Lowers a token’s chance more for each time it appeared in the last repeat_last_n tokens. 0 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2892-L2954",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
@@ -108,7 +108,7 @@ sources = [
 checked = 2026-12-10
 
 [samplers]
-sha256 = "8a8d2d7b6221a193"
+text = "The samplers that run, in order. A sampler not listed doesn’t run."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L348-L389",
     "src/clarity_chat/backends/llama_cpp.py:174",
@@ -119,7 +119,7 @@ sources = [
 checked = 2026-12-10
 
 [logprobs]
-sha256 = "92dc2ac4550ca62d"
+text = "0 is off. N records, for each token of the reply, its log-probability and the N likeliest tokens with theirs."
 sources = [
     "src/clarity_chat/backends/transformers_hf.py:173",
     "src/clarity_chat/backends/transformers_hf.py:193-210",
@@ -128,7 +128,7 @@ sources = [
 checked = 2026-12-10
 
 [steering_scale]
-sha256 = "6a61c6f39b47c84f"
+text = "Strength: the profile’s vector is multiplied by it before it’s added."
 sources = [
     "src/clarity_chat/steering.py:567",
     "src/clarity_chat/steering.py:582",
@@ -139,7 +139,7 @@ sources = [
 checked = 2026-12-10
 
 [search_method]
-sha256 = "4f5c7cefd620517c"
+text = "How search picks the parts of your documents to add to a message. By meaning, search picks the parts closest in meaning to your message. By words, it picks the parts that share a word with your message."
 sources = [
     "src/clarity_chat/documents/search.py:145-146",
     "src/clarity_chat/documents/search.py:231",
@@ -147,7 +147,7 @@ sources = [
 checked = 2026-12-10
 
 [min_similarity]
-sha256 = "eba8f75013edf4fa"
+text = "For meaning search: the lowest similarity, from -1 to 1, a part can have and still be added. Lower adds more parts, some less related."
 sources = [
     "src/clarity_chat/session.py:1218-1223",
     "src/clarity_chat/session.py:1300",
@@ -159,7 +159,7 @@ sources = [
 checked = 2026-12-10
 
 [budget]
-sha256 = "0356517e75eea1df"
+text = "The most tokens search may add to a message, shared by every document this chat searches."
 sources = [
     "src/clarity_chat/documents/insert.py:658-715",
     "src/clarity_chat/session.py:1217-1234",
@@ -167,7 +167,7 @@ sources = [
 checked = 2026-12-10
 
 [ctx_size]
-sha256 = "83462d4d45983fbb"
+text = "The context size in tokens: the prompt and the reply together must fit in it. A larger context usually takes more memory."
 sources = [
     "src/clarity_chat/session.py:239-246",
     "src/clarity_chat/session.py:2218-2232",
@@ -179,7 +179,7 @@ sources = [
 checked = 2026-12-10
 
 [label_set]
-sha256 = "d814fd8e534cfa53"
+text = "The label set this chat offers when you mark a reply: a named list of labels, each with a one-line definition, from local/labels.toml."
 sources = [
     "src/clarity_chat/profiles.py:326",
     "src/clarity_chat/profiles.py:364-416",
