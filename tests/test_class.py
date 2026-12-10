@@ -9,6 +9,9 @@ adds its rows.
 - Accepted and logged means resumable, exportable, replayable: for each command that
   writes a record, a scripted chat resumes with an identical render, exports, and replays
   each completed call Identical.
+- A refusal holds on every way into a chat: each refusal in REFUSALS gives its one sentence on
+  every way in (ENTRY_PATHS: a new chat, /profile, resume, replay and a batch run, in the
+  terminal, `--json` and the page), unless the table exempts the pair and says why.
 
 Made-up text only.
 """
@@ -34,6 +37,7 @@ from clarity_chat.export_inspect import export_chat
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
+from tests.conftest import fake_fetch
 from tests.fakes import FakeBackend, FakeEmbedder
 from tests.test_embedder import Untouchable
 from tests.test_session_attach import doc
@@ -827,3 +831,363 @@ def test_found_has_the_shapes_table_s_keys():
         "sqlite-fts5",
         sqlite3.sqlite_version,
     )
+
+
+# --- a refusal holds on every way into a chat
+
+# A refusal that holds on one way into a chat and not on another is a class of its own: a
+# fix lands on the path it was found on, and the others keep the old behaviour. Each way in
+# (ENTRY_PATHS) is driven as a person would: the command line through cli.main, a chat's
+# commands through the terminal's loop, `--json` and the page. Each refusal (REFUSALS)
+# makes its fault in a project with one logged chat, on the `chat` profile, and gives the
+# one sentence every way in must say.
+
+MADE_UP_FAILURE = "a made-up failure at start"
+
+
+class FailingBackend(FakeBackend):
+    """The fake, as the backend the logged chat used, whose start can fail as a model's can."""
+
+    def __init__(self, world: World, name: str) -> None:
+        super().__init__([f" R{i}." for i in range(20)], tokenizer=world.tokenizer)
+        self.world, self.name = world, name
+
+    def start(self, *args: Any, **kwargs: Any) -> dict[str, Any] | None:
+        if self.world.start_fails:
+            raise RuntimeError(MADE_UP_FAILURE)
+        return super().start(*args, **kwargs)
+
+
+class World:
+    """A project with one logged chat on the `chat` profile, its log and its call."""
+
+    def __init__(self, root: Path, tokenizer, dated, monkeypatch, capsys) -> None:
+        self.root, self.tokenizer, self.dated = root, tokenizer, dated
+        self.monkeypatch, self.capsys = monkeypatch, capsys
+        self.backend_name = "llama.cpp"
+        self.start_fails = False
+        self.log = Path()
+        self.call_id = ""
+        self.openings = root / "openings.txt"
+        self.openings.write_text("A made-up opening.\n", encoding="utf-8")
+
+    def load(self, repo: str, revision: str):
+        return self.dated if repo == DATED_REPO else self.tokenizer
+
+    def session(self, root: Path | None = None, logs_dir: Path | None = None, **_: Any) -> Session:
+        backend = FailingBackend(self, self.backend_name)
+        return Session(self.root, backend=backend, logs_dir=logs_dir, tokenizer_loader=self.load)
+
+    def write_chat(self) -> None:
+        session = self.session()
+        session.new_conversation("chat")
+        self.call_id = session.say("Hello there").record["call_id"]
+        assert session.conversation is not None
+        self.log = session.conversation.log.path
+        session.close()
+
+    def profile(self, change) -> None:
+        path = self.root / "profiles" / "chat.toml"
+        path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+
+    def lock(self, change) -> None:
+        path = self.root / "local" / "models.lock"
+        lock = json.loads(path.read_text(encoding="utf-8"))
+        change(lock["models"]["tiny"])
+        path.write_text(json.dumps(lock, indent=2), encoding="utf-8")
+
+
+DATED_REPO = "test/dated"
+
+
+# --- the ways in: each makes the fault where a person would meet it (after the steps that
+# come first), then returns what it said. In each command, {stem}, {log} and {call} name the
+# logged chat, and {openings} a file of openings.
+
+
+def named(world: World, text: str) -> str:
+    return text.format(
+        stem=world.log.stem, log=world.log, call=world.call_id, openings=world.openings
+    )
+
+
+def shell(*args: str):
+    """A `clarity` command, from cli.main: it fails, and says why on stderr."""
+
+    def run(world: World, plant) -> str:
+        from clarity_chat import cli
+
+        plant()
+        world.monkeypatch.setattr(cli, "Session", world.session)
+        status = cli.main(["--root", str(world.root), *(named(world, a) for a in args)])
+        said = world.capsys.readouterr()
+        assert status == 1, said
+        return said.err
+
+    return run
+
+
+def terminal(resume: str | None, line: str):
+    """A chat in the terminal on the `text` profile, or resuming the logged chat; then `line`."""
+
+    def run(world: World, plant) -> str:
+        from clarity_chat.cli import ChatLoop
+
+        written: list[str] = []
+        chat = ChatLoop(
+            world.session(), "text", lambda _: "", written.append, resume and named(world, resume)
+        )
+        chat.start()
+        written.clear()
+        plant()
+        chat.handle(named(world, line))
+        return "".join(written)
+
+    return run
+
+
+def as_json(*commands: str):
+    """A `--json` chat: the first command opens it, the last one meets the fault."""
+
+    def run(world: World, plant) -> str:
+        import io
+
+        from clarity_chat.json_chat import JsonChat
+
+        out = io.StringIO()
+        chat = JsonChat(world.session(), io.BytesIO(), out)
+        sent = [named(world, c).split(" ", 1) for c in commands]
+        chat.starts = [{"command": sent[0][0], "args": sent[0][1]}]
+        for name, args in sent[:-1]:
+            chat.execute({"command": name, "args": args})
+        plant()
+        chat.execute({"command": sent[-1][0], "args": sent[-1][1]})
+        events = [json.loads(line) for line in out.getvalue().splitlines()]
+        return "\n".join(e["message"] for e in events if e["event"] == "error")
+
+    return run
+
+
+def page(*commands: str):
+    """The page's commands, in order; the last one meets the fault, and the session runs on."""
+
+    def run(world: World, plant) -> str:
+        app = web.make_app(world.session(), SECRET.encode(), port=PORT)
+        with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+            for c in commands[:-1]:
+                assert "result" in command(client, *named(world, c).split(" ", 1)).json()
+            plant()
+            answer = command(client, *named(world, commands[-1]).split(" ", 1)).json()
+            assert command(client, "state").json().get("result"), "the session stopped"
+        return str(answer.get("error"))
+
+    return run
+
+
+ENTRY_PATHS = {
+    "new chat": shell("chat", "--profile", "chat"),
+    "new chat, --json": as_json("profile chat"),
+    "/profile": terminal(None, "/profile chat"),
+    "/profile, --json": as_json("profile text", "profile chat"),
+    "/profile, page": page("profile text", "profile chat"),
+    "resume": shell("chat", "--resume", "{stem}"),
+    "resume, --json": as_json("resume {stem}"),
+    "/resume, page": page("resume {stem}"),
+    "/replay": terminal("{stem}", "/replay {call}"),
+    "/replay, --json": as_json("resume {stem}", "replay {call}"),
+    "/replay, page": page("resume {stem}", "replay {call}"),
+    "clarity replay": shell("replay", "{log}", "{call}"),
+    "batch run": shell("run", "--openings", "{openings}", "--profiles", "chat"),
+}
+
+
+# --- the refusals: each sets the chat up (before it's logged), then makes its fault and
+# returns the sentence every way in must give
+
+
+def on_transformers(world: World) -> None:
+    """The `chat` profile on the Transformers backend, its official weights fetched."""
+    world.backend_name = "transformers"
+    world.profile(lambda t: t.replace('backend = "llama.cpp"', 'backend = "transformers"'))
+    source = world.root / "models" / "tiny" / "source"
+    source.mkdir(parents=True)
+    (source / "config.json").write_text("{}", encoding="utf-8")
+    (source / "model.safetensors").write_bytes(b"made-up weights")
+    world.lock(lambda entry: entry.update(source_dir="models/tiny/source"))
+
+
+def gguf_gone(world: World) -> str:
+    from clarity_chat.profiles import NotFetched
+
+    gguf = world.root / "models" / "tiny" / "tiny-bf16.gguf"
+    gguf.unlink()
+    return str(NotFetched("tiny", gguf))
+
+
+def official_weights_gone(world: World) -> str:
+    from clarity_chat.profiles import NotFetched
+
+    config = world.root / "models" / "tiny" / "source" / "config.json"
+    config.unlink()
+    return str(NotFetched("tiny", config))
+
+
+def start_fails(world: World) -> str:
+    world.start_fails = True
+    return f"tiny didn't start (RuntimeError: {MADE_UP_FAILURE})."
+
+
+READY_GGUF = f"""
+[ready]
+route = "gguf"
+repo = "test/ready-gguf"
+revision = "{"1" * 40}"
+file = "ready.gguf"
+sha256 = "{"0" * 64}"
+tokenizer_repo = "test/ready"
+tokenizer_revision = "{"2" * 40}"
+"""
+
+
+def a_ready_made_gguf(world: World) -> None:
+    """A ready-made GGUF in models.toml, which a running session reads only at its start."""
+    with (world.root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(READY_GGUF)
+
+
+def ready_made_gguf(world: World) -> str:
+    from clarity_chat.models import no_bf16
+
+    world.profile(
+        lambda t: t.replace('model = "tiny"', 'model = "ready"').replace(
+            'backend = "llama.cpp"', 'backend = "transformers"'
+        )
+    )
+    return f"Profile chat: {no_bf16('ready', 'gguf', None)}"
+
+
+def not_utf8(world: World) -> str:
+    path = world.root / "profiles" / "chat.toml"
+    path.write_bytes(b'mode = "chat"\n# \xff\n')
+    return f"{path} can't be read (not UTF-8 text)."
+
+
+def no_recommended(world: World) -> str:
+    from clarity_chat.models import model_files
+    from clarity_chat.profiles import fetch_hint
+
+    world.lock(lambda entry: entry.pop("recommended"))
+    lock = model_files(world.root, "tiny")[1]
+    return f"{lock} has no recommended settings for tiny. {fetch_hint('tiny')}"
+
+
+def undated_template(world: World) -> str:
+    from clarity_chat.render import undated
+
+    pin = f'template_repo = "{DATED_REPO}"\ntemplate_revision = "{"2" * 40}"\n'
+    world.profile(lambda t: t.replace('mode = "chat"\n', f'mode = "chat"\n{pin}'))
+    return undated("chat")
+
+
+def too_large(world: World) -> str:
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+
+    world.monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    world.monkeypatch.setattr(transformers_hf, "metal_limit", lambda: 1)
+    refusal = transformers_hf.memory_refusal("tiny", len(b"made-up weights"))
+    assert refusal
+    return refusal
+
+
+def torch_wont_import(world: World) -> str:
+    from clarity_chat import steer
+    from clarity_chat.backends import transformers_hf
+
+    def broken() -> int:
+        raise OSError("a made-up library torch loads is missing")
+
+    world.monkeypatch.setattr(steer, "torch_installed", lambda: True)
+    world.monkeypatch.setattr(transformers_hf, "metal_limit", broken)
+    then = "quit Clarity and run this in Clarity's folder, then start Clarity again"
+    return steer.torch_wont_import(OSError("a made-up library torch loads is missing"), then)
+
+
+def use_recommended(world: World) -> None:
+    world.profile(lambda t: t.replace('mode = "chat"\n', 'mode = "chat"\nuse_recommended = true\n'))
+
+
+RESUMES = ("resume", "resume, --json", "/resume, page")
+REPLAYS = ("/replay", "/replay, --json", "/replay, page", "clarity replay")
+# A replay goes by the call, not by a profile, so these two are the Transformers backend's
+# own start's checks there; the fake stands in for that start.
+BACKEND_CHECKS = dict.fromkeys(REPLAYS, "the Transformers backend's start checks it on a replay")
+
+# Each refusal: what sets the chat up before it's logged, what makes the fault, and the ways
+# in that can't meet it, each with why.
+REFUSALS: dict[str, tuple[Any, Any, dict[str, str]]] = {
+    "the model file is gone": (None, gguf_gone, {}),
+    "the official weights are gone": (on_transformers, official_weights_gone, {}),
+    "the model fails to start": (None, start_fails, {}),
+    "Transformers on a ready-made GGUF": (
+        a_ready_made_gguf,
+        ready_made_gguf,
+        dict.fromkeys(
+            RESUMES + REPLAYS, "no chat on such a profile starts, so none is logged to go back to"
+        ),
+    ),
+    "a profile file that isn't UTF-8": (
+        None,
+        not_utf8,
+        {
+            **dict.fromkeys(RESUMES, "a resume uses the profile as logged, not its file"),
+            **dict.fromkeys(REPLAYS, "a replay sends the call as logged and reads no profile"),
+        },
+    ),
+    "use_recommended with none recorded": (
+        use_recommended,
+        no_recommended,
+        dict.fromkeys(REPLAYS, "a replay sends the call's logged values, never the profile's"),
+    ),
+    "a template that writes the date, undated": (
+        None,
+        undated_template,
+        {
+            **dict.fromkeys(RESUMES, "a resume keeps the date its chat logged, or none"),
+            **dict.fromkeys(REPLAYS, "a replay sends the call's logged prompt IDs"),
+        },
+    ),
+    "weights larger than Metal allows": (on_transformers, too_large, BACKEND_CHECKS),
+    "torch that won't import": (on_transformers, torch_wont_import, BACKEND_CHECKS),
+}
+CASES = [
+    pytest.param(refusal, path, id=f"{refusal} | {path}")
+    for refusal in REFUSALS
+    for path in ENTRY_PATHS
+    if path not in REFUSALS[refusal][2]
+]
+
+
+@pytest.mark.parametrize(("refusal", "path"), CASES)
+def test_a_refusal_holds_on_every_way_into_a_chat(
+    root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys, refusal, path
+):
+    from clarity_chat import profiles
+
+    fake_fetch(root)
+    monkeypatch.setattr(profiles, "HINT_FOLDER", root)  # each way in, as `clarity` runs it
+    world = World(root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys)
+    before, make_fault, _ = REFUSALS[refusal]
+    if before is not None:
+        before(world)
+    world.write_chat()
+    sentence: list[str] = []
+    said = ENTRY_PATHS[path](world, lambda: sentence.append(make_fault(world)))
+    assert sentence, "the way in never made the fault"
+    assert sentence[0] in said, f"{path} said: {said}"
+
+
+def test_each_exemption_names_a_way_in():
+    """An exemption for a way in that's gone, or misspelt, would exempt nothing."""
+    named = {path for _, _, exempt in REFUSALS.values() for path in exempt}
+    assert sorted(named - set(ENTRY_PATHS)) == []
