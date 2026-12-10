@@ -16,8 +16,10 @@ documents, edits, marks, steering, sweeps or a second tab. A run in which a rule
 fails, since it checked less than it says.
 
 Run it with `uv run pytest -m pagefuzz` (needs `uv sync --group browser`, and Chrome on the
-Mac). By default it runs 4 sequences of 12 steps with a fixed seed. The long run,
-`--hypothesis-profile=pagefuzz-long`, runs 100 sequences of 30 steps from a fresh seed.
+Mac). Each sequence starts on a reloaded page in a new chat. By default it runs 30 sequences
+of up to 11 actions with a fixed seed, which test_page_fuzz_coverage checks runs every rule.
+The long run, `--hypothesis-profile=pagefuzz-long`, runs 100 sequences of up to 29 actions
+from a fresh seed.
 Hypothesis keeps the long run's failing sequences in clarity-pagefuzz under the temporary
 folder, and tries them first next time.
 

@@ -25,10 +25,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # Hypothesis loads a profile before it imports a test file. Neither is loaded by default, so
 # every other Hypothesis test keeps its defaults; the page-fuzz test runs "pagefuzz" unless
 # "pagefuzz-long" is loaded.
-# `pytest -m pagefuzz`: the same few short sequences each time, with nothing kept.
+# `pytest -m pagefuzz`: the same short sequences each time, with nothing kept. Hypothesis turns
+# some rules off in each sequence, so a run needs enough of them to run every rule; with this
+# fixed seed, 30 do (test_page_fuzz_coverage checks it).
 settings.register_profile(
     "pagefuzz",
-    max_examples=4,
+    max_examples=30,
     stateful_step_count=12,
     derandomize=True,
     database=None,
