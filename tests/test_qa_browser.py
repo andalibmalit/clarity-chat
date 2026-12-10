@@ -538,6 +538,70 @@ def test_a_session_start_through_a_link_at_the_scratch_folder_writes_nothing_the
     assert started == []
 
 
+@pytest.mark.parametrize("mode", ["start", "step", "stop"])
+def test_a_folder_above_dir_swapped_for_a_link_after_the_check_isnt_followed(
+    tmp_path, monkeypatch, capsys, mode
+):
+    """main checks DIR, then the command works in it. A folder above DIR swapped for a link
+    in between mustn't carry the command's reads and writes to the link's target. Here the
+    swap lands just after the check; a real one races it."""
+    qa_dir, elsewhere = tmp_path / "qa", tmp_path / "elsewhere"
+    above, out = qa_dir / "a", qa_dir / "a" / "run1"
+    above.mkdir(parents=True)
+    if mode != "start":  # a session in DIR, and an ended one in the link's target
+        (out / "session").mkdir(parents=True)
+        (elsewhere / "run1" / "session").mkdir(parents=True)
+        ended = '{"reason": "made-up outside reason", "refused": false}'
+        (elsewhere / "run1" / "session" / "ended").write_text(ended, encoding="utf-8")
+    elsewhere.mkdir(exist_ok=True)
+    before = sorted(str(p.relative_to(elsewhere)) for p in elsewhere.rglob("*"))
+    checked, real = out.resolve(), Path.is_relative_to
+
+    def swap_after_the_check(self, other):
+        result = real(self, other)
+        if self == checked and not above.is_symlink():
+            above.rename(tmp_path / "moved")
+            above.symlink_to(elsewhere, target_is_directory=True)
+        return result
+
+    def popen(*args, **kwargs):
+        raise qa.Refused("a stand-in: nothing starts here")
+
+    monkeypatch.setattr(Path, "is_relative_to", swap_after_the_check)
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "stop_on_signals", lambda: None)
+    monkeypatch.setattr(qa.subprocess, "Popen", popen)
+    argv = ["--out", out, "--session", mode]
+    argv += ["--root", qa_dir / "root"] if mode == "start" else []
+    argv += ["click #ok"] if mode == "step" else []
+    try:
+        code = qa.main([str(a) for a in argv])
+    except SystemExit as e:
+        code = e.code
+    assert above.is_symlink()  # the swap happened
+    assert sorted(str(p.relative_to(elsewhere)) for p in elsewhere.rglob("*")) == before
+    assert "made-up outside reason" not in "".join(capsys.readouterr())
+    assert code == 2
+
+
+def test_an_os_error_in_a_command_is_said_without_a_traceback(tmp_path, monkeypatch, capsys):
+    """A folder that changes under a command can raise an OSError anywhere in it."""
+    qa_dir = tmp_path / "qa"
+    (qa_dir / "run1" / "session").mkdir(parents=True)
+
+    def send_step(*args):
+        raise FileNotFoundError(2, "made up: the folder went away", "session")
+
+    monkeypatch.setattr(qa, "QA_DIR", qa_dir)
+    monkeypatch.setattr(qa, "send_step", send_step)
+    try:
+        code = qa.main(["--out", str(qa_dir / "run1"), "--session", "step", "click #ok"])
+    except OSError as e:
+        code = e
+    assert code == 1
+    assert "made up: the folder went away" in capsys.readouterr().err
+
+
 def test_a_run_reads_the_steps_at_their_own_name_not_a_link_s_target(tmp_path, monkeypatch):
     qa_dir = tmp_path / "qa"
     (qa_dir / "briefs").mkdir(parents=True)
