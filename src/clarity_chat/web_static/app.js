@@ -2357,7 +2357,13 @@ function newWithoutAChat() {
 // there); its line says the strength being tried. This page hears the end from the answer.
 
 function strengthWords(value) {
-  // A strength as Python writes it, so the page's words match the log and /set: 2.0, 0.375.
+  // A strength as Python's repr writes it, so the page's words match the log and /set: 2.0,
+  // 0.375, 1e-05, 1e+16. Both write the shortest digits that read back the same; Python
+  // switches to an exponent below 1e-4 or from 1e16 on, with at least two digits after e.
+  const [digits, exponent] = value.toExponential().split("e");
+  const e = Number(exponent);
+  if (e < -4 || e >= 16) return `${digits}e${e < 0 ? "-" : "+"}${String(Math.abs(e)).padStart(2, "0")}`;
+  if (Object.is(value, -0)) return "-0.0";
   return Number.isInteger(value) ? value.toFixed(1) : String(value);
 }
 
