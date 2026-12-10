@@ -310,6 +310,20 @@ def test_a_call_after_a_fetch_runs_on_the_old_file_and_logs_its_sha256(chat, roo
     assert not chat.session.backend.stopped
 
 
+def test_a_call_after_a_write_in_place_and_then_a_fetch_stops_the_model(chat, root):
+    """A `cp` over the file changes the bytes the server reads. A fetch after it puts a new
+    file at the path, but the server still reads the written one: the call is refused, and
+    Start the model again runs the fetched file."""
+    sentence = written_in_place(root)
+    new = fetched_again(root)
+    events: list[dict[str, Any]] = []
+    refused_and_stopped(
+        chat, lambda: chat.run("say", "Hello again", events.append), sentence, events
+    )
+    chat.run("resume", log_of(chat).stem, quiet)
+    assert say(chat, "Hello again")["model"]["gguf_sha256"] == new
+
+
 @pytest.mark.parametrize("command", ["ctx_size 4096", "steering_scale 2"])
 def test_a_restart_after_a_fetch_logs_the_new_file_s_sha256(chat, root, command):
     """A new size or strength starts the fetched file, and the next call logs its sha256."""
