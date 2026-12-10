@@ -3,10 +3,11 @@
 A fixed pause (`page.wait_for_timeout`, `time.sleep`, `asyncio.sleep`, or `.wait` on a
 `threading.Event()` made for it, which nothing sets) is too short on a slow machine and wasted
 time on a fast one. Its one honest use is to show that nothing happens: a late answer doesn't
-redraw, a second read doesn't start. A pause that does that says so in a comment on its own
-line. KEPT lists the pauses that had no such comment when this test was written: it may only
-shrink. The tests are parsed, so a pause inside a string (a made-up slow program's source)
-isn't a pause.
+redraw, a second read doesn't start. A pause that does that says so in a comment on one of the
+call's lines. An empty comment, or one for a tool, isn't a reason. The test sees whether the
+comment is there, not whether it is true. KEPT lists the pauses that had no such comment when
+this test was written: it may only shrink. The tests are parsed, so a pause inside a string (a
+made-up slow program's source) isn't a pause.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from collections import Counter
 
 from tests.conftest import REPO
 
-TOOL_COMMENTS = ("noqa", "type:", "ty:", "fmt:", "pragma")
+TOOL_COMMENTS = ("noqa", "type:", "ty:", "pyright:", "fmt:", "pragma")
 
 # (file, call) for each unexplained pause, as it reads in the file; a call written twice is
 # listed twice.
@@ -104,25 +105,29 @@ def is_pause(call: ast.Call) -> bool:
 
 
 def pauses(source: str) -> list[tuple[int, str, bool]]:
-    """Each pause in `source`: (line, call, whether it has a reason). Not written yet."""
-    return []
-
-
-def unexplained(source: str) -> list[tuple[int, str]]:
-    """Each pause in `source` with no comment of its own on its lines: (line, call)."""
+    """Each pause in `source`: (line, call, whether a comment of its own on its lines gives a
+    reason)."""
     reasons = {
         token.start[0]
         for token in tokenize.generate_tokens(io.StringIO(source).readline)
         if token.type == tokenize.COMMENT
-        and not token.string.lstrip("# ").startswith(TOOL_COMMENTS)
+        and (text := token.string.lstrip("# "))
+        and not text.startswith(TOOL_COMMENTS)
     }
     return sorted(
-        (node.lineno, " ".join((ast.get_source_segment(source, node) or "").split()))
+        (
+            node.lineno,
+            " ".join((ast.get_source_segment(source, node) or "").split()),
+            bool(reasons & set(range(node.lineno, (node.end_lineno or node.lineno) + 1))),
+        )
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and is_pause(node)
-        and not reasons & set(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+        if isinstance(node, ast.Call) and is_pause(node)
     )
+
+
+def unexplained(source: str) -> list[tuple[int, str]]:
+    """Each pause in `source` with no reason: (line, call)."""
+    return [(line, call) for line, call, explained in pauses(source) if not explained]
 
 
 def test_a_pause_counts_only_as_a_call_and_only_without_a_reason():
@@ -177,7 +182,7 @@ def test_no_new_fixed_pause_without_a_reason():
     assert new == [], (
         "A fixed pause with no reason. Wait on the condition instead (an element, an event, "
         "a request). A pause can only show that nothing happens; if that's its job, say so in "
-        "a comment on its line:\n" + "\n".join(new)
+        "a comment on one of the call's lines:\n" + "\n".join(new)
     )
     assert gone == [], (
         "KEPT lists a pause that is gone or now has its reason: take it off the list.\n"
