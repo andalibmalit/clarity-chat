@@ -83,7 +83,9 @@ SESSION_LINK = re.compile(r"(?im)^claude-session:\s*https?://claude\.ai/")
 ASSISTED_BY = re.compile(r"(?im)^Assisted-by:.*$")
 ASSISTED_BY_FORM = re.compile(r"(?i:Assisted-by): [^:]+:\S+")
 NO_CHANGELOG = re.compile(r"(?m)^No changelog line:[ \t]*\S")
-TRAILER = re.compile(r"[A-Za-z][A-Za-z-]*: \S")
+# A trailer's key joins words with hyphens, as git's own do (Assisted-by, Signed-off-by), so a
+# why paragraph of "Before: ..." and "After: ..." lines isn't taken for trailers.
+TRAILER = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)+: \S")
 
 
 def read_areas(path: Path = AREAS_FILE) -> set[str]:
@@ -252,9 +254,7 @@ def check_range(base: str, head: str, new_branch_base: str) -> int:
     failed = 0
     for commit in commits_to_check(base, head, new_branch_base, repo):
         message = git(repo, "log", "-1", "--format=%B", commit)
-        files = git(
-            repo, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--root", commit
-        )
+        files = git(repo, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", commit)
         found = problems(message, files.split("\0")[:-1], areas, pushed=True)
         if found:
             failed += 1

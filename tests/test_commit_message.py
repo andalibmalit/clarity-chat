@@ -116,6 +116,23 @@ def test_a_src_commit_whose_only_other_line_is_no_changelog_line_is_refused():
     assert any("why" in p for p in problems), problems
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Before: a typo passed silently.\nAfter: the mark warns.",
+        "Fixes: the reply lost a token.",
+    ],
+)
+def test_a_why_paragraph_shaped_like_trailers_is_a_body(body):
+    """Only keys joined by hyphens, as git's own trailers are (Assisted-by, Signed-off-by), make a
+    paragraph a block of trailers."""
+    for text in (
+        message("Labels: a mark warns", body),
+        message("Labels: a mark warns", body, CHECKS),
+    ):
+        assert found(text, ("src/clarity_chat/keep.py", "CHANGELOG.md")) == [], text
+
+
 def test_a_commit_outside_src_needs_no_body():
     assert found(message("Docs: one heading reworded"), ("docs/guides.md",)) == []
 
