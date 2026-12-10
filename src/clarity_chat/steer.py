@@ -105,7 +105,7 @@ def too_many_makers(target: str, paths: list[str]) -> str:
     yours = [path for path in paths if path not in shipped]
     if len(shipped) == 1:
         move = (
-            f"{yours[0]} out of its folder"
+            f"{shown(yours[0])} out of its folder"
             if len(yours) == 1
             else f"{listed(yours)} out of their folder"
         )
