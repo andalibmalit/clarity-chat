@@ -898,15 +898,25 @@ def source_weights(root: Path, entry: dict[str, Any]) -> Path:
     return path
 
 
+def check_size(root: Path, entry: dict[str, Any], path: Path) -> None:
+    """Refuse a GGUF of another size than the lock's: only a fetch mends it."""
+    size, name = path.stat().st_size, entry["name"]
+    if size != entry["gguf"]["size"]:
+        raise ConfigError(
+            f"{path} changed since it was fetched: it has {size:,} bytes, and "
+            f"{model_files(root, name)[1]} says {entry['gguf']['size']:,}. {fetch_hint(name)}"
+        )
+
+
 def check_weights_quick(root: Path, entry: dict[str, Any]) -> Path:
     """Size and modified time against models.lock (a full re-hash is `clarity verify`)."""
     path = weights_path(root, entry)
     if not path.is_file():
         raise NotFetched(entry["name"], path)
-    stat = path.stat()
-    if stat.st_size != entry["gguf"]["size"] or stat.st_mtime_ns != entry["gguf"]["mtime_ns"]:
+    check_size(root, entry, path)
+    if path.stat().st_mtime_ns != entry["gguf"]["mtime_ns"]:
         raise ConfigError(
-            f"{path} changed since it was fetched (size or modified time differs from "
+            f"{path} changed since it was fetched (its modified time differs from "
             f"{model_files(root, entry['name'])[1]}). {run_hint('verify ' + entry['name'])}"
         )
     return path
@@ -927,12 +937,7 @@ def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path
     if not path.is_file():
         raise NotFetched(name, path)
     lock = model_files(root, name)[1]
-    size = path.stat().st_size
-    if size != entry["gguf"]["size"]:
-        raise ConfigError(
-            f"{path} changed since it was fetched: it has {size:,} bytes, and {lock} says "
-            f"{entry['gguf']['size']:,}. {fetch_hint(name)}"
-        )
+    check_size(root, entry, path)
     if path.stat().st_mtime_ns == entry["gguf"]["mtime_ns"]:
         return path, None
     if not verify_gguf(root, entry, lock)[0]:

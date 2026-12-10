@@ -133,7 +133,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
   - If the bytes match, they record the new time in `local/models.lock` and go on. One line says the file's modified time changed, its bytes still match, and the new time is recorded. After a restart in a chat, the next reply shows that line, and its call logs it. If the bytes don't match, they refuse with the fetch hint, as they do at once for another size.
   - A restart in a chat also reads the lock entry again, so a moved pin is refused there too. A GGUF can change while a chat runs (`clarity fetch` in another terminal, or a copy over it), and the next call must not log the old file's sha256. A refused restart leaves the model running as it was.
   - A re-hash is the stronger check, so this isn't a fallback.
-  - Replay and a batch run keep the refusal, since neither should write the lock partway.
+  - Replay and a batch run keep the refusal for a changed time, and send you to `clarity verify`, since neither should write the lock partway. For another size they give the fetch hint, as a start does: verify would only confirm it.
   - The profile listing and setup's "fetched" check the size only, and never hash or write. Listing every profile mustn't take a minute per model, or change a file.
 - A running server is kept for the next profile only if its file is the same: same path, inode, size and modification time. `fetch` replaces a file by rename, which changes the inode, so a model fetched again while its server runs restarts the server. A file overwritten in place could keep all four and isn't covered.
 - A ready-made GGUF takes its tokenizer from the model it was made from, and the check after each call shows whether the two agree.

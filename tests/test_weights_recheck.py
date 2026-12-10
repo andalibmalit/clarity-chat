@@ -155,7 +155,7 @@ def test_replay_and_a_batch_run_refuse_as_before(
     touched(weights)
     lock = (fetched_root / LOCAL_LOCK).read_bytes()
     no_hashing(monkeypatch)
-    today = r"changed since it was fetched \(size or modified time differs .*verify tiny"
+    today = r"changed since it was fetched \(its modified time differs .*verify tiny"
     with pytest.raises(ConfigError, match=today):
         session_on(fetched_root, tiny_tokenizer).replay(log, call_id)
     with pytest.raises(ConfigError, match=today):

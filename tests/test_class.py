@@ -1204,7 +1204,7 @@ def gguf_touched(world: World) -> str:
     stat = gguf.stat()
     os.utime(gguf, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
     return (
-        f"{gguf} changed since it was fetched (size or modified time differs from "
+        f"{gguf} changed since it was fetched (its modified time differs from "
         f"local/models.lock). {run_hint('verify tiny')}"
     )
 
