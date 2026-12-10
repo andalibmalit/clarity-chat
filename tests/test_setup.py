@@ -210,6 +210,13 @@ def test_too_little_disk_is_refused_before_the_question(root):
     assert run.calls == [] and says.asked == []
 
 
+# The question's sentence for the converter's share of the sizes, as Getting started gives it.
+ESTIMATE = (
+    "Those figures hold estimates for the tools that convert a model to GGUF: 0.5 GB of the "
+    "download and 1.2 GB of what's kept."
+)
+
+
 def question(
     download: int,
     keep: int,
@@ -221,11 +228,7 @@ def question(
     """Setup's one question, on a Mac with `memory` GB (MAC's by default), with the line
     that says llama.cpp's move, if it moves. With the converter in the sizes, it says its
     share is an estimate."""
-    estimate = (
-        " Of those, 0.5 GB and 1.2 GB are estimates, for the tools that convert a model to GGUF."
-        if converter
-        else ""
-    )
+    estimate = f" {ESTIMATE}" if converter else ""
     return (
         f"This Mac has {memory} GB of memory. The first model and the search model together "
         "used about 4.4 GB of GPU memory and about 3.2 GB of other memory. That was measured "
@@ -235,6 +238,13 @@ def question(
         f"in {folder} and your Hugging Face and uv caches.{estimate} Free: 212.0 GB. "
         "Continue? [Y/n] "
     )
+
+
+def test_getting_started_gives_the_question_s_estimate_sentence():
+    from tests.conftest import REPO
+
+    doc = (REPO / "docs" / "getting-started.md").read_text(encoding="utf-8")
+    assert ESTIMATE in doc
 
 
 def test_the_question_adds_up_what_is_missing(root):
