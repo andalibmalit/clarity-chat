@@ -2899,7 +2899,7 @@ Written for every call, including failed and cancelled ones. Its fields fall int
 - `profile`
 - `settings`: each with its origin
 - `seed_drawn`
-- `recommended`: with `use_recommended`, the model's values the settings came from. A resumed conversation keeps the logged ones, so it needs the lock's recommended values only for a setting its log lacks.
+- `recommended`: with `use_recommended`, the model's values the settings came from. A resumed conversation keeps the logged ones, so it needs the lock's recommended values only for a setting its log lacks, or when it made no call to log them.
 - `model`: the entry in `models.toml` or `local/models.toml`, plus the GGUF's sha256 and path as `gguf_sha256` and `gguf_path`, which a `safetensors`-route model has none of. It also has `converted_with`: the lock entry's `llama_cpp` and its `converter` record without `packages`. That record holds `requirements_sha256` for a model converted by v0.4.6 or later.
 - `template`: repo, commit, kwargs and sha256, and `date`, the date the template wrote, only when it wrote one
 - `libraries`: the `transformers`, `tokenizers` and `jinja2` versions

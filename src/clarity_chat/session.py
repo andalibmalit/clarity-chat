@@ -741,8 +741,9 @@ class Session:
         chat's numbers need, short of the weights. `loads=False` skips the memory check a
         start makes, for a caller that neither loads a model nor stands for one that would
         (`document try`). new_chat and /pairs keep the check: /new and a make would refuse.
-        `logged_settings` (a resume): the settings its log holds. A use_recommended profile
-        then needs the lock's recommended values only for a setting the log lacks."""
+        `logged_settings` (a resume whose calls logged the recommended values): the settings
+        its log holds. A use_recommended profile then needs the lock's recommended values
+        only for a setting the log lacks."""
         profile = load_profile(self.root, profile_name, self.defaults, logged)
         if profile.model not in self.models:
             raise ConfigError(
@@ -2856,12 +2857,23 @@ class Session:
         state = rebuild(records, str(path))
         start = state.start
         logged_profile = start["profile"]
+        # The recommended values the chat's settings came from, as its calls logged them.
+        # Failed calls too: a chat whose only call failed still logged them. A chat with no
+        # call logged none, so a use_recommended profile needs the lock's, as a new chat does.
+        logged_recommended = next(
+            (
+                r["recommended"]
+                for r in reversed(records)
+                if r.get("type") == "call" and r.get("recommended")
+            ),
+            None,
+        )
         prepared = self.prepare(
             logged_profile["name"],
             logged=logged_profile,
             recheck=True,
             refuse_undated=False,
-            logged_settings=start["settings"],
+            logged_settings=start["settings"] if logged_recommended else None,
         )
         date = start.get("template_date")  # "today" as the chat took it; untrusted
         if date is not None and not is_date(date):
@@ -2922,16 +2934,7 @@ class Session:
             label_set=label_set,
             label_base=label_base,
             resumed=True,
-            # The settings are the logged ones, so their source is too.
-            # Failed calls too: a chat whose only call failed still logged them.
-            logged_recommended=next(
-                (
-                    r["recommended"]
-                    for r in reversed(records)
-                    if r.get("type") == "call" and r.get("recommended")
-                ),
-                None,
-            ),
+            logged_recommended=logged_recommended,  # the logged settings' source
         )
         text_mode = prepared.profile.mode != "chat"  # no documents
         if text_mode and state.searching:
