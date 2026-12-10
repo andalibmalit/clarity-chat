@@ -149,7 +149,7 @@ class World:
 
     def __init__(self, qa_dir):
         self.root, self.out = qa_dir / "root", qa_dir / "run1"
-        self.elsewhere = qa_dir.parent / "elsewhere"  # outside notes/qa, and the sandbox's limits
+        self.elsewhere = qa_dir.parent / "elsewhere"  # outside local/qa, and the sandbox's limits
         self.children = []
         self.page = None
         self.clarity_exited = False

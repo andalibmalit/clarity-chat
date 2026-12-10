@@ -90,7 +90,7 @@ def repo(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def root(repo: Path) -> Path:
-    scratch = repo / "scratch"  # reached from the checkout, as notes/qa's roots are
+    scratch = repo / "scratch"  # reached from the checkout, as local/qa's roots are
     qa.prepare_root(scratch, repo, init=True)
     return scratch
 
@@ -569,7 +569,7 @@ def outcome(call) -> object:
 
 
 def test_a_parent_of_the_root_that_is_a_link_is_refused_and_nothing_goes_through_it(tmp_path, repo):
-    """The driver checks that the root is below notes/qa with links followed, then prepares
+    """The driver checks that the root is below local/qa with links followed, then prepares
     it. A parent swapped for a link in between mustn't receive mkdir, an unlink of a profiles,
     models or prompts link, or any write, wherever it leads."""
     outside = tmp_path / "outside"
@@ -1127,16 +1127,16 @@ def test_a_link_planted_at_a_file_the_root_gets_is_replaced_not_written_through(
 def test_a_root_with_dot_dot_after_a_link_is_refused_not_prepared_elsewhere(repo):
     """After a link, `..` names one folder by text and another on disk. Folder.reach mustn't
     walk the text (abspath): it would prepare the checkout's own local/, while main's check
-    and Clarity, with links followed, saw notes/qa/local."""
-    qa_dir = repo / "notes" / "qa"
+    and Clarity, with links followed, saw local/qa/local."""
+    qa_dir = repo / "local" / "qa"
     (qa_dir / "t" / "1" / "2" / "3").mkdir(parents=True)
     (qa_dir / "s").mkdir()
     (qa_dir / "s" / "a").symlink_to(qa_dir / "t" / "1" / "2" / "3")
     given = qa_dir / "s" / "a" / ".." / ".." / ".." / ".." / "local"
-    assert given.resolve() == qa_dir / "local"  # inside notes/qa, as main checks
+    assert given.resolve() == qa_dir / "local"  # inside local/qa, as main checks
     got = outcome(lambda: qa.prepare_root(given, repo, init=True))
     assert isinstance(got, qa.Refused), got
-    assert not (repo / "local").exists()
+    assert [p.name for p in (repo / "local").iterdir()] == ["qa"]  # the text's folder: untouched
     assert not (qa_dir / "local").exists()
 
 
@@ -1222,14 +1222,14 @@ def test_a_command_left_out_is_refused_with_its_reason(tmp_path):
 
 
 def dry_steps(tmp_path: Path, lines: list[str]) -> Path:
-    path = tmp_path / "notes" / "qa" / "steps.txt"
+    path = tmp_path / "local" / "qa" / "steps.txt"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
 def test_a_dry_run_gives_each_step_its_verdict_and_starts_nothing(tmp_path, capsys, monkeypatch):
-    root = tmp_path / "notes" / "qa" / "root"
+    root = tmp_path / "local" / "qa" / "root"
     (root / "local").mkdir(parents=True)
     (root / "local" / "brief.txt").write_text("Made-up text.", encoding="utf-8")
     steps = dry_steps(
@@ -1271,7 +1271,7 @@ def test_a_dry_run_gives_each_step_its_verdict_and_starts_nothing(tmp_path, caps
 
 
 def test_a_dry_run_of_a_brief_with_nothing_refused_exits_0(tmp_path, capsys):
-    root = tmp_path / "notes" / "qa" / "root"
+    root = tmp_path / "local" / "qa" / "root"
     steps = dry_steps(tmp_path, ["Hello.", "<ctrl-c after 1>", '{"command": "chats"}'])
     dry_run = getattr(qa, "dry_run", lambda *a: None)
     assert dry_run(root, ["chat", "--json"], steps, tmp_path) == 0
@@ -1282,7 +1282,7 @@ def test_a_dry_run_of_a_brief_with_nothing_refused_exits_0(tmp_path, capsys):
 def test_a_dry_run_judges_the_steps_even_when_the_command_is_refused(tmp_path, capsys):
     steps = dry_steps(tmp_path, ['{"command": "attach", "args": "/etc/hosts"}'])
     dry_run = getattr(qa, "dry_run", lambda *a: None)
-    assert dry_run(tmp_path / "notes" / "qa" / "r", ["fetch", "--json"], steps, tmp_path) == 2
+    assert dry_run(tmp_path / "local" / "qa" / "r", ["fetch", "--json"], steps, tmp_path) == 2
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith("refused  clarity fetch --json:") and "downloads" in out[0]
     assert out[1].startswith("refused") and "outside the scratch root" in out[1]
@@ -1295,7 +1295,7 @@ def test_a_dry_run_refuses_a_command_that_stops_clarity_s_parser(tmp_path, capsy
     command and each step a verdict, and exits 2."""
     steps = dry_steps(tmp_path, ["Hello."])
     try:
-        code = qa.dry_run(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
+        code = qa.dry_run(tmp_path / "local" / "qa" / "r", argv, steps, tmp_path)
     except SystemExit as e:
         code = f"exit {e.code}"
     out = capsys.readouterr().out.splitlines()
@@ -1305,7 +1305,7 @@ def test_a_dry_run_refuses_a_command_that_stops_clarity_s_parser(tmp_path, capsy
 
 
 def test_dry_run_takes_a_run_s_command_line_and_writes_nothing(tmp_path, capsys, monkeypatch):
-    qa_dir = (tmp_path / "notes" / "qa").resolve()
+    qa_dir = (tmp_path / "local" / "qa").resolve()
     monkeypatch.setattr(qa, "QA_DIR", qa_dir)
     steps = dry_steps(tmp_path, ["Hello."])
     root, out = qa_dir / "root", qa_dir / "out.txt"
@@ -1323,14 +1323,14 @@ def test_dry_run_takes_a_run_s_command_line_and_writes_nothing(tmp_path, capsys,
 def test_a_dry_run_shows_a_control_character_escaped(tmp_path, capsys):
     steps = dry_steps(tmp_path, ["Hello."])
     argv = ["note", "logs/x.jsonl", "abc", "a\x1b[2Jb"]
-    getattr(qa, "dry_run", lambda *a: None)(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
+    getattr(qa, "dry_run", lambda *a: None)(tmp_path / "local" / "qa" / "r", argv, steps, tmp_path)
     out = capsys.readouterr().out
     assert "\x1b" not in out and "'a\\x1b[2Jb'" in out
 
 
 def test_a_dry_run_shows_an_allowed_step_s_control_character_escaped(tmp_path, capsys):
     steps = dry_steps(tmp_path, ["Hello ‮olleh."])
-    qa.dry_run(tmp_path / "notes" / "qa" / "r", ["chat"], steps, tmp_path)
+    qa.dry_run(tmp_path / "local" / "qa" / "r", ["chat"], steps, tmp_path)
     out = capsys.readouterr().out
     assert "‮" not in out and "'Hello \\u202eolleh.'" in out
 
@@ -1341,7 +1341,7 @@ def test_a_dry_run_shows_an_allowed_step_s_control_character_escaped(tmp_path, c
 )
 def test_a_refused_id_or_log_is_shown_escaped(tmp_path, capsys, argv):
     steps = dry_steps(tmp_path, ["Hello."])
-    qa.dry_run(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
+    qa.dry_run(tmp_path / "local" / "qa" / "r", argv, steps, tmp_path)
     out = capsys.readouterr().out
     assert "inside" in out and "\x1b" not in out
     assert "Path(" not in out  # the path as text, not as Python's repr of a Path

@@ -19,8 +19,9 @@ An AI agent's shell can be confined to a restricted environment, its sandbox, su
 Claude Code's sandbox, which limits the files it reads and writes, blocks pseudo-terminals
 and hides the GPU. This driver is meant to run outside that sandbox: an agent starts it,
 and the user allows (allowlists) its command past the sandbox. Here "the sandbox" means
-that environment. So the driver refuses what would carry the agent past its limits, and
-keeps Clarity to the scratch root and to SmolLM2 and bge-m3
+that environment. So the driver refuses what would carry the agent past its limits. ROOT,
+FILE and STEPS must be below local/qa/ in this checkout, a folder git ignores and Clarity
+doesn't read, and the driver keeps Clarity to the scratch root and to SmolLM2 and bge-m3
 (meaning search's embedder), plus Gemma 4 E4B and gpt-oss-20b if this checkout has fetched
 them, as the run starts. Every run rewrites the root's models.toml, models.lock,
 shortlist.toml and profiles from this checkout, listing those models only (Clarity loads
@@ -67,7 +68,7 @@ typed; a step over 1,000 bytes is refused. The rewritten files aren't checked ag
 for models.lock's source_dirs: a change to them after the start, by hand or by a step, can
 name any model file, which llama-server reads outside the sandbox; of a file that isn't a
 GGUF, it prints only the first four bytes, to its log. The steps file's folder is reached
-from notes/ the same way, and the file is read without following a link, and refused if it
+from local/ the same way, and the file is read without following a link, and refused if it
 has a second name. The transcript's folder is reached the same way and the transcript made
 new: an earlier file or a link at its place is unlinked first. `--init` also resets
 server.toml. Arguments are parsed with Clarity's own parser and steps with its
@@ -97,7 +98,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, Self
 
 REPO = Path(__file__).resolve().parents[1]
-QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and transcripts
+QA_DIR = REPO / "local" / "qa"  # git ignores local/; scratch roots, steps and transcripts
 QA_COMMANDS = {"chat", "chats", "replay", "export", "document", "run", "mark", "note", "vector"}
 LEFT_OUT = {  # Clarity's other commands, refused with the reason
     "fetch": "it downloads from Hugging Face; a run has the models this checkout has fetched",

@@ -217,7 +217,7 @@ A release is done when every item is checked.
 
 ### Take the README's screenshots
 
-1. Copy the steps in `scripts/screenshots/` under `notes/qa/`. The driver reads steps only from under `notes/qa/`.
+1. Copy the steps in `scripts/screenshots/` under `local/qa/`. The driver reads steps only from under `local/qa/`.
 2. Run them through `scripts/qa_browser.py`, with SmolLM2 and made-up chats.
 3. Read each image before it's staged. None may show a home path, a user or host name, the chip, the macOS version or a memory figure.
 

@@ -149,9 +149,6 @@ def read(part: str) -> list[str]:
 # Each top-level folder, and each file at the root, as one test.
 PARTS = sorted({p.split("/")[0] for p in tracked_files() if not excluded(p)})
 
-# The QA drivers (scripts/qa_session.py, scripts/qa_browser.py) read steps only from below
-# notes/qa/, so the lines that say so, in the drivers, their tests and the contributing guide,
-# name that folder until the drivers take a public one.
 KEPT = {
     # The ignore rule that keeps a local notes folder out of the repository.
     ".gitignore": {
@@ -162,18 +159,10 @@ KEPT = {
         "Clarity is built with AI assistance: the maintainer sets the plans' direction and reads the review findings. From v0.2.3 to 0.8.0, the releases are built back to back:",
         "- A whole-branch review before the release is used",
         "An extra review is due when the diff since the last one passes about 400 source lines. Review fixes don't count: the fix review reads them.",
-        # The QA drivers' folder, as KEPT's comment says.
-        "1. Copy the steps in `scripts/screenshots/` under `notes/qa/`. The driver reads steps only from under `notes/qa/`.",
     },
     "docs/reference.md": {
         "- **The words (word rule 1):** your message, its accents composed (Unicode NFC, so a decomposed accent that has a composed form stays in its word, as FTS5 reads it; a combining mark with no composed form, such as U+0302 on `x`, splits the word, while FTS5 keeps it whole), split into runs of letters and digits (so `_` and punctuation split words), lowercased. One-character words, the common words below, and repeats are dropped; the turn records the words searched for and the words dropped.",
         "- **The input (input rule 1):** a part's input is its title, a blank line, then its text; the text alone when it has no title. The message's input is the message as you typed it.",
-    },
-    "scripts/qa_browser.py": {
-        "the root, DIR and STEPS must be in folders below notes/qa/.",
-    },
-    "scripts/qa_session.py": {
-        "from notes/ the same way, and the file is read without following a link, and refused if it",
     },
     "src/clarity_chat/documents/embedder.py": {
         '"""A part\'s input, rule 1: its title, a blank line, then its text; the text',
@@ -206,22 +195,6 @@ KEPT = {
     },
     "tests/test_meaning_terminal.py": {
         'said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/.\\n"',
-    },
-    "tests/test_qa_browser_session.py": {
-        'self.elsewhere = qa_dir.parent / "elsewhere"  # outside notes/qa, and the sandbox\'s limits',
-    },
-    "tests/test_qa_session.py": {
-        '"""The driver checks that the root is below notes/qa with links followed, then prepares',
-        'and Clarity, with links followed, saw notes/qa/local."""',
-        'assert given.resolve() == qa_dir / "local"  # inside notes/qa, as main checks',
-        'scratch = repo / "scratch"  # reached from the checkout, as notes/qa\'s roots are',
-    },
-    "tests/test_qa_session_paths.py": {
-        '"""A hard link may be a file outside notes/qa, as read_own refuses in qa_browser."""',
-        '"""A made-up notes/qa, so main\'s scratch-path check passes."""',
-        '"""`..` after a link is the checkout\'s local/ by text and notes/qa/local on disk.',
-        "and the transcript and the steps are reached from notes/, the QA folder's parent, one folder at",
-        "def check_clarity_args(root, argv):  # after the notes/qa check, before the read",
     },
     "tests/test_session_attach.py": {
         'assert "Made-up line." in prompt.text and "Question 399?" in prompt.text',

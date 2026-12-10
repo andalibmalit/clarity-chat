@@ -328,8 +328,27 @@ def test_dir_holding_a_link_or_a_run_is_refused_before_clarity_starts(
         assert not outside.exists()
 
 
+@pytest.mark.parametrize(("folder", "accepted"), [("local", True), ("notes", False)])
+def test_scratch_paths_go_below_the_checkout_s_local_qa(monkeypatch, folder, accepted):
+    """The scratch folder is fixed in code: local/qa/, which git ignores and Clarity never
+    reads. A path below the folder the drivers used before, qa in a local notes folder, is
+    refused. The dry run is faked, so nothing is read or made."""
+    got = []
+    monkeypatch.setattr(qa, "dry_run", lambda steps, root, base: got.append((root, base)) or 0)
+    qa_dir = qa.REPO / folder / "qa"
+    argv = ["--root", qa_dir / "r", "--out", qa_dir / "o", "--steps", qa_dir / "s.txt"]
+    try:
+        code = qa.main([*map(str, argv), "--dry-run"])
+    except SystemExit as e:
+        code = f"exit {e.code}"
+    if accepted:
+        assert code == 0 and got == [(qa_dir / "r", qa.REPO / "local")], (code, got)
+    else:
+        assert code == "exit 2" and got == [], (code, got)
+
+
 @pytest.mark.parametrize("which", ["--root", "--out", "--steps"])
-def test_each_path_must_be_below_notes_qa(tmp_path, monkeypatch, which):
+def test_each_path_must_be_below_the_qa_folder(tmp_path, monkeypatch, which):
     qa_dir = tmp_path / "qa"
     qa_dir.mkdir()
     paths = {"--root": qa_dir / "root", "--out": qa_dir / "out", "--steps": steps(qa_dir, "reload")}

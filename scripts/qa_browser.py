@@ -83,7 +83,8 @@ Claude Code's sandbox, which limits the files it reads and writes, hides the GPU
 launch Chrome. This driver is meant to run outside that sandbox: an agent starts it, and
 the user allows (allowlists) its command past the sandbox. Here "the sandbox" means that
 environment. So the driver refuses what would carry the agent past its limits, and
-the root, DIR and STEPS must be in folders below notes/qa/.
+the root, DIR and STEPS must be in folders below local/qa/ in this checkout, a folder git
+ignores and Clarity doesn't read.
 """
 
 from __future__ import annotations
@@ -113,7 +114,7 @@ if TYPE_CHECKING:
     from qa_session import Folder  # loaded at run time by qa_session()
 
 REPO = Path(__file__).resolve().parents[1]
-QA_DIR = REPO / "notes" / "qa"  # local-only; scratch roots, steps and what they showed
+QA_DIR = REPO / "local" / "qa"  # git ignores local/; scratch roots, steps, what they showed
 CLARITY = "http://127.0.0.1:8765/"  # web.PORT
 VERBS = {
     *("click", "fill", "upload", "type", "press", "wait", "gone"),
@@ -975,7 +976,7 @@ def main(argv: list[str] | None = None) -> int:
     # a link between two resolves would give another. The steps' folder resolved, their
     # name not: steps_text refuses a link there, and reaches the folder from the checkout
     # one part at a time, as qa_session.py does. QA_DIR as named, not resolved: it's already
-    # the real path unless notes or qa is a link, and a path through such a link resolves
+    # the real path unless local or qa is a link, and a path through such a link resolves
     # outside it, so it's refused (as qa_session.py).
     root = args.root.resolve() if args.root else Path().resolve()
     out = args.out.resolve()

@@ -1,5 +1,5 @@
 """The paths main() takes. Each folder is resolved once and that one path used from then on,
-and the transcript and the steps are reached from notes/, the QA folder's parent, one folder at
+and the transcript and the steps are reached from local/, the QA folder's parent, one folder at
 a time, without following a link. The terminal is faked, so Clarity never starts."""
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ def home(tmp_path, monkeypatch):
 
 @pytest.fixture
 def qa_dir(tmp_path: Path, monkeypatch) -> Path:
-    """A made-up notes/qa, so main's scratch-path check passes."""
-    folder = tmp_path / "notes" / "qa"
+    """A made-up local/qa, so main's scratch-path check passes."""
+    folder = tmp_path / "local" / "qa"
     folder.mkdir(parents=True)
     monkeypatch.setattr(qa, "QA_DIR", folder)
     return folder
@@ -53,10 +53,26 @@ def run_main(monkeypatch, *argv: str) -> object:
     return outcome(qa.main)
 
 
+@pytest.mark.parametrize(("folder", "accepted"), [("local", True), ("notes", False)])
+def test_scratch_paths_go_below_the_checkout_s_local_qa(monkeypatch, folder, accepted):
+    """The scratch folder is fixed in code: local/qa/, which git ignores and Clarity never
+    reads. A path below the folder the drivers used before, qa in a local notes folder, is
+    refused. The dry run is faked, so nothing is read or made."""
+    got = []
+    monkeypatch.setattr(qa, "dry_run", lambda root, argv, steps, base: got.append((root, base)))
+    qa_dir = qa.REPO / folder / "qa"
+    argv = ["--root", str(qa_dir / "r"), "--out", str(qa_dir / "o.txt"), "--dry-run", "--", "chat"]
+    raised = run_main(monkeypatch, *argv)
+    if accepted:
+        assert raised is None and got == [(qa_dir / "r", qa.REPO / "local")], (raised, got)
+    else:
+        assert isinstance(raised, SystemExit) and raised.code == 2 and got == [], (raised, got)
+
+
 def test_main_gives_one_resolved_root_to_the_check_prepare_root_clarity_and_chdir(
     qa_dir, monkeypatch
 ):
-    """`..` after a link is the checkout's local/ by text and notes/qa/local on disk.
+    """`..` after a link is the checkout's local/ by text and local/qa/local on disk.
     main checked the resolved path, then passed the text on, and only Clarity's --root and
     the chdir got the resolved one."""
     (qa_dir / "t" / "1" / "2" / "3").mkdir(parents=True)
@@ -165,7 +181,7 @@ def test_a_steps_file_that_is_a_link_is_refused(tmp_path):
 
 @pytest.mark.skipif(not hasattr(os, "link"), reason="no hard links")
 def test_a_steps_file_with_a_second_name_is_refused(tmp_path):
-    """A hard link may be a file outside notes/qa, as read_own refuses in qa_browser."""
+    """A hard link may be a file outside local/qa, as read_own refuses in qa_browser."""
     (tmp_path / "away.txt").write_text("made-up steps\n", encoding="utf-8")
     os.link(tmp_path / "away.txt", tmp_path / "steps.txt")
     got = outcome(lambda: qa.parse_steps(tmp_path / "steps.txt", json_mode=False))
@@ -184,7 +200,7 @@ def test_the_steps_folder_swapped_for_a_link_after_the_check_is_refused(
     (qa_dir / "st" / "in" / "steps.txt").write_text("hello\n", encoding="utf-8")
     real_check = qa.check_clarity_args
 
-    def check_clarity_args(root, argv):  # after the notes/qa check, before the read
+    def check_clarity_args(root, argv):  # after the local/qa check, before the read
         shutil.rmtree(qa_dir / "st")
         (qa_dir / "st").symlink_to(away)
         return real_check(root, argv)
