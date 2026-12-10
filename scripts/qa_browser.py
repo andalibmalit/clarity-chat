@@ -334,13 +334,16 @@ def upload_payload(path: Path, root: Path) -> dict[str, Any]:
     """The file an upload step gives the page, as the bytes the driver read. Given a path,
     Playwright would open it itself, outside the sandbox, following a link planted there
     since upload_file's check. Read without following a link, at its name or at any folder
-    from the root down (Folder.reach), or waiting on a pipe, as a plain file with one name,
-    under Playwright's limit for bytes."""
+    from the checkout down (Folder.reach), or waiting on a pipe, as a plain file with one
+    name, under Playwright's limit for bytes."""
     session = qa_session()
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    # Inside the root as main resolved it: upload_file resolves the root again, through a
+    # link planted at it since. From the checkout, so the root is one of the folders walked.
+    if not path.is_relative_to(root):
+        raise Refused(f"{path} must be inside the scratch root, {root}")
     try:
-        # From the root's parent, so the root itself is one of the folders walked.
-        with session.Folder.reach(root.resolve().parent, path.parent, make=False) as folder:
+        with session.Folder.reach(QA_DIR.parent, path.parent, make=False) as folder:
             fd = os.open(path.name, flags, dir_fd=folder.fd)
         with os.fdopen(fd, "rb") as f:
             info = os.fstat(f.fileno())
