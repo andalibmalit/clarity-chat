@@ -92,6 +92,19 @@ def test_config_and_tokenizer_disagreeing_is_an_error(tmp_path, config_add, adds
     )
 
 
+def test_a_refusal_names_a_tokenizer_from_the_hub_by_repo_and_commit(tmp_path):
+    """Every tokenizer a user loads comes from the Hugging Face cache, so a refusal names it
+    as the cache refusal does: repo@ and the commit's first 12 characters."""
+    tok = build_tokenizer(tmp_path, True, False)
+    tok.source = {"repo": "made-up/model", "revision": "0123456789abcdef" * 2 + "01234567"}
+    with pytest.raises(ConfigError) as refused:
+        bos_decision(tok, "text")
+    assert str(refused.value) == (
+        "Tokenizer made-up/model@0123456789ab: tokenizer_config.json says add_bos_token = true, "
+        "but the tokenizer doesn't add BOS. Can't decide BOS handling safely."
+    )
+
+
 def test_a_tokenizer_from_the_hub_is_named_by_repo_and_commit(monkeypatch):
     """A refusal names the tokenizer as the cache refusal does: repo@ and 12 characters of
     the commit. This one says add_bos_token but has no BOS token to add."""
