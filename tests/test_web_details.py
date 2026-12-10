@@ -181,7 +181,7 @@ def test_recorded_probabilities_shade_the_reply_token_by_token(chat):
     probs = result(client, "probs", call["call_id"])
     fragment = details(client, call["call_id"])
     assert "2 likeliest per token" in fragment
-    assert "Shading is per token: a word, part of a word, or punctuation." in fragment
+    assert "Shading is per token: a short piece of text, often a word or part of one." in fragment
     # The shaded reply: its tokens' pieces, in order, make the reply (the end token aside).
     shaded = fragment.split('<div class="msg shaded"')[1].split("</div>")[0]
     pieces = re.findall(
