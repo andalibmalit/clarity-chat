@@ -583,7 +583,7 @@ def test_a_dry_run_shows_a_control_character_escaped(tmp_path, capsys):
     assert "\x1b" not in out and out.startswith(f"refused  {path}:1: ")
 
 
-@pytest.mark.parametrize("line", ["type a\x1b[2Jb", "fill #message :: a\x07b"])
+@pytest.mark.parametrize("line", ["type a\x1b[2Jb", "fill #message :: a\x07b", "type a\x9b2Jb"])
 def test_a_step_list_refuses_a_control_character_as_a_session_step_does(tmp_path, line):
     """A run types the step and writes it to the transcript, so an escape sequence there
     would reach a terminal."""

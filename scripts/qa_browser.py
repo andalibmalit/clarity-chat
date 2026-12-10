@@ -97,6 +97,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
@@ -243,11 +244,18 @@ def steps_text(path: Path, base: Path | None) -> str:
         raise Refused(f"{path} can't be read as the steps: {e}") from e
 
 
+def has_control(text: str) -> bool:
+    """Whether `text` holds a control character, C1 included, or a line or paragraph
+    separator: qa_session.py's rule for a session's step, kept here since qa_session()
+    loads that module again each time."""
+    return any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in text)
+
+
 def parse_line(line: str, where: str, root: Path | None) -> tuple[str, str] | None:
     """One step line as (verb, argument), or None for a blank line or a comment."""
     if not line.strip() or line.startswith("#"):
         return None
-    if re.search(r"[\x00-\x1f\x7f]", line):  # a run types it and writes it to the transcript
+    if has_control(line):  # a run types it and writes it to the transcript
         raise Refused(f"{where}: a step is one line, with no control character")
     verb, _, arg = line.strip().partition(" ")
     if verb not in VERBS:
@@ -753,7 +761,7 @@ def session_step(
     shot after it. A refused step leaves the page untouched."""
     try:
         line = read_own(folder / f"{n:02d}.step", LINE_MAX).removesuffix("\n")
-        if re.search(r"[\x00-\x1f\x7f]", line):
+        if has_control(line):
             raise Refused(f"step {n}: a step is one line, with no control character")
         if (step := parse_line(line, f"step {n}", root)) is None:
             raise Refused(f"step {n}: a blank line or a comment isn't a step")

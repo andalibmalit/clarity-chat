@@ -745,7 +745,7 @@ def check_clarity_args(root: Path, argv: list[str]) -> argparse.Namespace:
             raise Refused(f"{value!r} must be an ID or a path inside {root}")
     log = getattr(args, "log", None)  # replay's, mark's and note's LOG: always a path
     if log is not None and not inside(root, str(log)):
-        raise Refused(f"{log!r} must be a path inside {root}")
+        raise Refused(f"{str(log)!r} must be a path inside {root}")
     attach = getattr(args, "attach", None)  # `chat --attach FILE`, once or more
     for value in [attach] if isinstance(attach, (str, Path)) else attach or []:
         if (problem := attach_problem(root, str(value))) is not None:

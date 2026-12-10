@@ -272,7 +272,15 @@ def test_a_step_runs_a_failing_step_leaves_the_session_up_and_stop_ends_it(world
 
 
 @pytest.mark.parametrize(
-    "line", ["goto https://example.com", "eval document.title", "press Meta+v", "sleep 3600", ""]
+    "line",
+    [
+        "goto https://example.com",
+        "eval document.title",
+        "press Meta+v",
+        "sleep 3600",
+        "",
+        "type \x9b2J",
+    ],
 )
 def test_a_step_outside_the_language_is_refused_and_the_session_stays_up(world, capsys, line):
     assert start(world) == 0

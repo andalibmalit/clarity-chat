@@ -1344,3 +1344,4 @@ def test_a_refused_id_or_log_is_shown_escaped(tmp_path, capsys, argv):
     qa.dry_run(tmp_path / "notes" / "qa" / "r", argv, steps, tmp_path)
     out = capsys.readouterr().out
     assert "inside" in out and "\x1b" not in out
+    assert "Path(" not in out  # the path as text, not as Python's repr of a Path
