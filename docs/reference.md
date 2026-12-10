@@ -1800,7 +1800,7 @@ Focus opens on the chat's profile, else the first that's fetched. The keys work 
 
 A model's screen lists its profiles under their checkpoints, then yours under "Yours". It says once the values every profile shares, after "All of these:", each as a tag, as the rows show them. The date NDIF last listed the model goes on each checkpoint's heading, or under the model's name when there's no heading. Each row leads with the description, then the name, the values that differ, and the size with the mark beside it.
 
-When some of the model isn't fetched, the screen gives the line to fetch each checkpoint (or each weights) that isn't here, then says to open the list again. When some of the model is here, it leaves out a line whose missing profiles are all larger than Metal's limit, since a start refuses them fetched too. When none of it is here and every profile is marked, the screen says that first.
+When some of the model isn't fetched, the screen gives the line to fetch each checkpoint (or each weights) that isn't here, then says to open the list again. When some of the model is here, it leaves out a line whose missing profiles are all larger than Metal's limit, since a start refuses them fetched too. When none of it is here and every profile is marked, the screen first says that every profile here is too large for this computer.
 
 #### The settings count and the context figure
 
@@ -1884,7 +1884,7 @@ A refused export shows the sentence with **Try again**.
 #### The one-click form
 
 The view leads with one click, `/steer`. It has these controls:
-- A box for the description.
+- A box for the description
 - **Draft with**: the chat-mode profiles that load, a steered one marked "· steered". It leaves out a name `/steer` can't take: one with whitespace, which it would read as two words, or one that isn't a profile name, such as `.hidden`.
 - "Steers TARGET as NAME.", with **Change**, which opens **Name** and the profiles to steer (the unsteered ones)
 
@@ -2280,7 +2280,7 @@ The attach sheet's "Search it", the Searching chooser, a reply's "From documents
 
 ## Settings
 
-Settings use the same names on every backend. A chat changes them with the [`/set` command](#set-command) or [the Settings panel](#the-settings-panel). Each resolved value records its origin, one of these origins:
+Settings use the same names on every backend. A chat changes them with the [`/set` command](#set-command) or [the Settings panel](#the-settings-panel). Each resolved value records its origin. The origins are these:
 - `profile`: from the profile
 - `model`: from [`use_recommended`](#profile-keys)
 - `default`: from `defaults.toml`
@@ -2541,7 +2541,7 @@ These values are fixed:
 - One slot (`parallel = 1`)
 - No prompt cache
 - No context shift
-- `fit = "off"`.
+- `fit = "off"`
 
 Unless `n-gpu-layers` is 0, Clarity stops if llama.cpp puts the model on the CPU.
 
@@ -2751,7 +2751,7 @@ Written at the start of each conversation. It has these main fields:
 - `warnings`: shown at the start and on resume. A warning says one of these things:
   - The GGUF's modified time changed and its bytes still match, so the new time was recorded.
   - A `template_kwargs` key the template never reads
-  - A `template_date` on a chat template that writes no date.
+  - A `template_date` on a chat template that writes no date
 - `ctx_size`: value and origin, `profile` or `server.toml`
 - `template_date`: the date the chat template is given, `"today"` as the chat took it. Absent when the profile has none.
 - `earlier_reasoning`: on a thinking model in chat mode, what its chat template does with an earlier reply's reasoning in a plain chat. It's `"dropped"`, `"kept"`, or `{"unknown": reason}` when the template refuses the made-up messages Clarity tries it with. See [Earlier reasoning](design.md#earlier-reasoning).
@@ -2851,7 +2851,7 @@ Development builds of v0.3.2 also wrote a `framing` record (`/framing`, cut befo
 
 ### The `settings` record
 
-Written for each `/set`. It has these fields:
+Written for each `/set` that takes effect. A refused one writes none. It has these fields:
 - `name`
 - `value`: null means back to the profile's, or to a search key's, `ctx_size`'s or `label_set`'s base.
 - `chat_settings`: every value set in this chat so far, search keys, `ctx_size` and `label_set` included

@@ -233,7 +233,7 @@ It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fet
    [stop eos · 4 tokens · 0.1 s · seed 42 · context 27 of 8,192 · call-e32b57a3e5e4]
    ```
 
-   Here the conversation uses 27 of the context's 8,192 tokens. The seed fixes the random choices in sampling, so the reply can be replayed.
+   Here the conversation uses 27 of the context's 8,192 tokens, and the seed is 42, the default. [Settings](reference.md#settings) says what each setting does.
 
 3. See exactly what the model got:
 
