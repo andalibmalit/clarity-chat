@@ -16,6 +16,8 @@ from typing import Any
 
 import pytest
 
+from tests.test_meaning import raised
+
 SRC = Path(__file__).resolve().parents[1] / "src"
 SETTINGS = {"max_tokens": {"value": 16, "origin": "profile"}}
 REASONED = [{"kind": "reasoning", "tokens": [0, 3], "text": "Hm."}]
@@ -38,6 +40,11 @@ MORE = {  # the same flags in their other forms
         "stopped by you before the reply started",
     ),
     "a cancel in a log from before cancelled_during": ("cancelled", {}, "stopped by you"),
+    "a reply stopped during its reasoning": (
+        "cancelled",
+        {"cancelled_during": "reply", "flags": ["cancelled", "empty_reply"]},
+        "stopped by you during the reply",
+    ),
     "a replay that splits the reply differently": (
         "split_differs",
         {},
@@ -110,6 +117,35 @@ def test_a_live_reply_with_reasoning_says_why_it_has_no_answer_once():
     for sentence in NO_ANSWER:
         call = {"flags": ["empty_reply"], "output_spans": REASONED, "warnings": [sentence]}
         assert flag_lines(call) == []
+
+
+def test_a_reply_stopped_during_its_reasoning_isn_t_said_to_have_ended():
+    """You stopped it: the page's box is off for a cancel, and the terminal says only that."""
+    from clarity_chat import web
+    from clarity_chat.cli import flag_lines
+
+    call = {
+        "flags": ["cancelled", "empty_reply"],
+        "cancelled_during": "reply",
+        "output_spans": REASONED,
+        "settings": SETTINGS,
+    }
+    assert flag_lines(call) == ["! stopped by you during the reply"]
+    assert web.replay_facts(call, {"settings": SETTINGS})["warn"] == []
+
+
+@pytest.mark.parametrize("during", ["made up", ["reply"]])
+def test_a_cancel_at_a_point_this_version_doesn_t_know_reads_as_an_old_log_s(during):
+    """A later version's cancelled_during, or a hand edit (logs are untrusted): the flag is
+    still said, and the page draws the chat."""
+    from clarity_chat import web
+    from clarity_chat.cli import flag_lines
+
+    call = {"flags": ["cancelled"], "cancelled_during": during, "settings": SETTINGS}
+    assert raised(lambda: flag_lines(call)) is None
+    assert flag_lines(call) == ["! stopped by you"]
+    assert raised(lambda: web.facts_line(call, False)) is None
+    assert web.facts_line(call, False)["plain"] == "stopped by you"
 
 
 def test_a_flag_with_no_words_is_named():
