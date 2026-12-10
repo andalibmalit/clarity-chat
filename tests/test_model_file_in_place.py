@@ -294,6 +294,19 @@ def test_a_restart_refused_for_a_moved_pin_leaves_the_model_running(chat, root):
     assert not chat.session.backend.stopped
 
 
+def test_a_restart_refused_for_a_moved_pin_after_a_touch_says_why_the_model_stopped(chat, root):
+    """The pin's refusal comes before the file is hashed, so the touch can't be told from a
+    write: the model stops, and the refusal says it's for the file, not the pin."""
+    said = touched(root)
+    entry = read_lock(root)["models"]["tiny"]
+    entry["revision"] = "1" * 40
+    write_lock_entry(root, "tiny", entry)
+    refused = str(raised(lambda: chat.run("set", "ctx_size 4096", quiet)))
+    assert "clarity fetch tiny" in refused
+    assert f"{said} isn't the one it started with. llama-server reads the file" in refused
+    assert chat.session.backend.stopped
+
+
 # --- a failed start brings the chat's own model back ----------------------------------------
 
 
