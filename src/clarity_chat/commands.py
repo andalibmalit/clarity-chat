@@ -44,6 +44,7 @@ from clarity_chat.profiles import (
     ConfigError,
     Setting,
     check_setting,
+    joined,
     label_sets,
     labels_file_present,
     parse_setting,
@@ -1602,11 +1603,6 @@ def search_not_kept(chosen: list[str] | None, now: list[str]) -> dict[str, str]:
     names = joined(chosen) if chosen else "none"
     searched = joined(now) if now else "no documents"
     return {"search_not_kept": SENTENCES["search_not_kept"].format(names=names, searched=searched)}
-
-
-def joined(names: list[str], last: str = "and") -> str:
-    """Names in a sentence: "a", "a and b", "a, b and c" (the page's too)."""
-    return f"{', '.join(names[:-1])} {last} {names[-1]}" if len(names) > 1 else "".join(names)
 
 
 def waiting(c: Commands) -> list[dict[str, Any]]:

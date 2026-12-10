@@ -15,6 +15,7 @@ import stat
 import string
 import sys
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 from datetime import date
 from pathlib import Path
@@ -202,6 +203,51 @@ def shown(text: str) -> str:
     writes them (\\x1b, \\u202e), so whatever reached it can't send the terminal escape
     sequences or show reversed."""
     return text if text.isprintable() else repr(text)[1:-1]
+
+
+def joined(items: Iterable[object], last: str = "and") -> str:
+    """Items in a sentence: "a", "a and b", "a, b and c" (the page's too). Each item is
+    turned into text through shown(), so a name read from a file prints nothing raw. An
+    empty iterable gives "", and the caller says what none means there."""
+    names = [shown(str(item)) for item in items]
+    return f"{', '.join(names[:-1])} {last} {names[-1]}" if len(names) > 1 else "".join(names)
+
+
+BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
+ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t"}
+
+
+def written(value: object) -> str:
+    """A value as a person writes it in a profile, which is TOML: true and false, numbers as
+    Python writes them (2.0, 1e-05), a string in double quotes, [a, b] and { k = v }, and
+    none where nothing is set. A string keeps its printable text; a newline, a tab, a quote
+    and a backslash take TOML's escapes, and any other control or invisible character is
+    written as \\uXXXX, so nothing reaches the terminal raw."""
+    if value is None:
+        return "none"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return '"' + "".join(map(escaped, value)) + '"'
+    if isinstance(value, list | tuple):
+        return "[" + ", ".join(map(written, value)) + "]"
+    if isinstance(value, dict):
+        pairs = [
+            f"{k if BARE_KEY.fullmatch(str(k)) else written(str(k))} = {written(v)}"
+            for k, v in value.items()
+        ]
+        return "{ " + ", ".join(pairs) + " }" if pairs else "{}"
+    return shown(str(value))
+
+
+def escaped(c: str) -> str:
+    if c in ESCAPES:
+        return ESCAPES[c]
+    if c.isprintable():
+        return c
+    return f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"
 
 
 def library_name_problem(name: object) -> str | None:

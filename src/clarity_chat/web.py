@@ -69,7 +69,6 @@ from clarity_chat.commands import (
     Commands,
     earlier_reasoning_line,
     is_profile_name,
-    joined,
     model_starts,
     setting_text,
 )
@@ -103,6 +102,7 @@ from clarity_chat.profiles import (
     SETTING_HELP,
     SETTING_RANGES,
     ConfigError,
+    joined,
     run_line,
     run_where,
 )
