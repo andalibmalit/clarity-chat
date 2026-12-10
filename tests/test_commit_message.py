@@ -55,9 +55,21 @@ def test_a_subject_without_an_area_is_refused():
     assert any("area" in p for p in problems), problems
 
 
-def test_a_subject_with_an_unknown_area_is_refused_and_the_area_named():
-    problems = found(message("Colour: replies are shown in blue", WHY))
-    assert any("Colour" in p for p in problems), problems
+def test_a_subject_with_an_unknown_area_is_refused_and_the_areas_listed():
+    """The refusal names the unknown word and lists every area on one line, so the writer
+    needn't open the file."""
+    [problem] = found(message("Colour: replies are shown in blue", WHY))
+    assert "'Colour'" in problem
+    assert ", ".join(sorted(AREAS)) in problem
+    assert "\n" not in problem and "did you mean" not in problem
+
+
+@pytest.mark.parametrize(
+    ("area", "meant"), [("Test", "tests"), ("Doc", "docs"), ("Model", "models"), ("Pages", "page")]
+)
+def test_an_area_in_the_wrong_number_is_refused_with_the_one_meant(area, meant):
+    [problem] = found(message(f"{area}: a made-up change", WHY))
+    assert f"did you mean '{meant}'?" in problem
 
 
 def test_a_test_commit_puts_its_area_second_and_both_are_checked():
@@ -144,7 +156,7 @@ def test_a_changelog_edit_outside_src_needs_nothing_more():
         "Fixes should 3 from the review.",
         "Fixes must 2 and could 4.",
         "Ruling 43 said so.",
-        "As Finding 6 found.",
+        "As Findings 6 and 7 found.",
         "Mutation 12 survived.",
         "The install script's State 3 comment.",
         "Under sprint rule 13, it waits.",
@@ -179,6 +191,13 @@ def test_a_private_reference_is_refused(line):
         "The fix review reads them.",
         "It reads local/documents/notes/manifest.json.",
         "The maintainer decides; a review reads it.",
+        "Only the owner of the folder can write to it.",
+        "chown changed the owner of the models folder.",
+        "The guides use second-level headings (H2).",
+        "Since v0.5.2 H2 headings start each section.",
+        "Finding 3 matches in one file was slow.",
+        "A larger batch could 2x the speed.",
+        "The sampler makes decision 2 of 3.",
     ],
 )
 def test_an_honest_line_that_looks_like_a_label_passes(line):
@@ -214,6 +233,17 @@ def test_the_docs_and_readme_have_no_label_or_role_word_shape():
 def test_a_private_role_word_is_refused_with_the_public_one(line, public):
     problems = found(message("Docs: a made-up change", line))
     assert any(public in p for p in problems), problems
+
+
+REWORD = (
+    "If this is ordinary prose, reword it, for example 'the folder's owner' or 'the third match'."
+)
+
+
+@pytest.mark.parametrize("line", ["As the owner asked.", "This builds v0.4.7 K1."])
+def test_a_reference_or_role_refusal_says_how_to_reword_ordinary_prose(line):
+    [problem] = found(message("Docs: a made-up change", line))
+    assert problem.endswith(REWORD), problem
 
 
 # The trailers: Assisted-by names a model; no AI co-author; no session link.

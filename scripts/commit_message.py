@@ -30,6 +30,9 @@ from pathlib import Path
 CHECKER = "scripts/commit_message.py"
 AREAS_FILE = Path(__file__).with_name("commit_areas.txt")
 RULES = "CONTRIBUTING.md's Commit messages section has the rules."
+REWORD = (
+    "If this is ordinary prose, reword it, for example 'the folder's owner' or 'the third match'."
+)
 MAX_SUBJECT = 72
 
 # git writes these lines into the message file for the writer; they aren't part of the message.
@@ -37,24 +40,34 @@ SCISSORS = "# ------------------------ >8 ------------------------"
 
 # A reference to a private plan, by shapes that real prose rarely takes. Each was tried on the
 # docs, the README and the last 300 messages, and a shape that hit an honest line was left out:
-# a checklist's numbered item, a search's numbered rule, a blind test's numbered question, the
-# verb "finding" before a count, a Mac's chip or a quantization in brackets. Missing a label is
-# better than refusing an honest message.
-CODE = r"(?![QFLM][0-9])[A-Z][0-9]{1,2}[a-z]?\b"  # a letter and a number, but not Q8, F16, L2, M2
+# a checklist's numbered item, a search's numbered rule, a blind test's numbered question,
+# "finding" before a count, a Mac's chip, a quantization or a heading level in brackets, a
+# modal verb before a multiple, as in "twice as fast" written with a digit and an x, and a count
+# of a number, "the second of three" in digits. Missing a label is better than refusing an
+# honest message.
+CODE = r"(?![QFLMH][0-9])[A-Z][0-9]{1,2}[a-z]?\b"  # not Q8, F16, L2, M2 or H2
+NOT_A_COUNT = r"(?!\s+of\s+[0-9])"  # a number followed by "of" and a number counts
 REFERENCES = [
     (r"(?:^|[\s(`'\"])notes/", "a path into a private notes folder"),
     (
-        r"(?i:\b(?:decisions?|rulings?|mutations?|musts?|shoulds?|coulds?)\s+#?[0-9]+[a-z]?\b)",
+        r"(?i:\b(?:decisions?|rulings?|mutations?)\s+#?[0-9]+[a-z]?\b)" + NOT_A_COUNT,
         "a numbered entry from a plan or a review",
     ),
-    (r"\b(?:States?|Findings?)\s+#?[0-9]+[a-z]?\b", "a numbered entry from a plan or a review"),
+    (
+        r"(?i:\b(?:musts?|shoulds?|coulds?)\s+#?[0-9]+\b)" + NOT_A_COUNT,
+        "a numbered entry from a plan or a review",
+    ),
+    (
+        r"\b(?:States?|Findings)\s+#?[0-9]+[a-z]?\b" + NOT_A_COUNT,
+        "a numbered entry from a plan or a review",
+    ),
     (r"(?i:\bsprint\s+rules?\s+[0-9]+)", "a numbered entry from a plan or a review"),
     (r"\bv[0-9]+\.[0-9]+\.[0-9]+(?:'s)?,?\s+" + CODE, "a release plan's item code"),
     (r"\(" + CODE + r"(?:[,;:]\s[^)]*)?\)", "a release plan's item code"),
 ]
 # A private role word, and the public words to use instead.
 ROLES = [
-    (r"(?i:\bthe\s+owner\b)", "the maintainer"),
+    (r"(?i:\bthe\s+owner\b(?!\s+of\b))", "the maintainer"),  # not a file's or a folder's owner
     (r"(?i:\bmain\s+session\b)", "the AI-assisted build"),
     (r"(?i:\badvisors?\b)", "a review"),
 ]
@@ -96,11 +109,13 @@ def label_problems(text: str) -> list[str]:
     found = []
     for pattern, what in REFERENCES:
         for match in re.finditer(pattern, text):
-            found.append(f"{what}: {match.group(0).strip()!r}. Use only public references.")
+            found.append(
+                f"{what}: {match.group(0).strip()!r}. Use only public references. {REWORD}"
+            )
     for pattern, public in ROLES:
         for match in re.finditer(pattern, text):
             word = " ".join(match.group(0).split())
-            found.append(f"a private role word: {word!r}. Say {public!r}.")
+            found.append(f"a private role word: {word!r}. Say {public!r}. {REWORD}")
     return found
 
 
@@ -126,18 +141,24 @@ def subject_problems(subject: str, areas: set[str]) -> list[str]:
         found.append(
             f"the subject is {len(subject)} characters; keep it to {MAX_SUBJECT} or fewer."
         )
+    listed = f"The areas are: {', '.join(sorted(areas))}."
     head, colon, change = subject.partition(": ")
     if not colon or not change.strip():
         found.append(
-            "the subject starts with an area from scripts/commit_areas.txt, then a colon: "
-            "'Labels: a mark outside the set warns'."
+            "the subject starts with an area, then a colon: 'Labels: a mark outside the set "
+            f"warns'. {listed}"
         )
         return found
-    unknown = [area for area in head.split(", ") if area.strip().lower() not in areas]
-    if unknown:
+    for area in head.split(", "):
+        word = area.strip().lower()
+        if word in areas:
+            continue
+        # The same word in the other number: "Test" for tests, "Pages" for page.
+        meant = [other for other in (word + "s", word[:-1]) if other in areas and word]
+        hint = f": did you mean {meant[0]!r}?" if meant else "."
         found.append(
-            f"the subject's area {', '.join(map(repr, unknown))} isn't one of the areas in "
-            "scripts/commit_areas.txt. Use one of those, or add it there."
+            f"the subject's area {area!r} isn't one of the areas{hint} {listed} Use one of "
+            "those, or propose a new one in your pull request."
         )
     return found
 

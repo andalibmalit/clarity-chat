@@ -152,7 +152,7 @@ Assisted-by: Claude Code:claude-opus-5-5
 ```
 
 Each message follows six rules:
-1. **The subject starts with an area,** then says what changes in the product's own words, in 72 characters or fewer. A commit of tests that fail until the next commit's change puts the area second and ends with "red": `Tests, labels: a mark outside the set warns, red`.
+1. **The subject starts with an area** from [`scripts/commit_areas.txt`](scripts/commit_areas.txt), then says what changes in the product's own words, in 72 characters or fewer. A commit of tests that fail until the next commit's change puts the area second and ends with "red": `Tests, labels: a mark outside the set warns, red`.
 2. **The body's first paragraph says why:** what was wrong or missing, for a user or a developer. Then it says what changed, and what the change leaves out. A reviewer asks one question of each message: could a stranger say what problem this solved?
 3. **A commit that changes `src/` edits its line in `CHANGELOG.md`,** or carries a line `No changelog line: REASON`.
 4. **Only public references:** a commit's ID with its subject, a CI run, a heading in the docs, or a GitHub issue. Never a label from a private plan, or a path into a private notes folder.
