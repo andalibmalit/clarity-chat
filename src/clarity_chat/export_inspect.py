@@ -502,7 +502,7 @@ def write_privately(
             moved.append(path.name)
     except OSError as e:
         done = (
-            f" {' and '.join(moved)} {'was' if len(moved) == 1 else 'were'} already written, "
+            f" {joined(moved)} {'was' if len(moved) == 1 else 'were'} already written, "
             "so export again to bring the logs back in step."
             if moved
             else ""

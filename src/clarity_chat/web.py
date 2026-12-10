@@ -1452,9 +1452,7 @@ def setting_words(name: str, value: Any) -> str:
 def changed_words(settings: dict[str, Any], joiner: str = " ") -> str:
     """Settings as "now at …" and the divider say them: steering's strength by that word."""
     names = {"steering_scale": "strength"}
-    return " and ".join(
-        f"{names.get(n, n)}{joiner}{value_words(v, n)}" for n, v in settings.items()
-    )
+    return joined(f"{names.get(n, n)}{joiner}{value_words(v, n)}" for n, v in settings.items())
 
 
 def numbers(ks: list[int]) -> str:
@@ -1546,7 +1544,7 @@ async def _compare(worker: Worker, params: dict[str, str | None]) -> str:
     backend = settings["backend"]
     replies, groups = compared["replies"], compared["groups"]
     differ = [n for n in (groups[0]["settings"] if len(groups) > 1 else {})]
-    names = " and ".join("strength" if n == "steering_scale" else n for n in differ)
+    names = joined("strength" if n == "steering_scale" else n for n in differ)
     order = compare_order(compared)  # by value when one number differs
     for reply in replies:
         words = [f"seed {reply['seed']}"]
