@@ -1062,7 +1062,7 @@ def gated_refusal(repo: str) -> str:
     return (
         f"{repo} is gated: Hugging Face gives its files only to accounts with access. "
         f"Accept its licence at https://huggingface.co/{repo} and wait until access is "
-        "granted, then run `uv run hf auth login` (again, if your login has expired) and fetch "
+        "granted. Then run `uv run hf auth login` (again, if your login has expired), and fetch "
         "again."
     )
 
@@ -1355,7 +1355,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
     if checkout.get("commit") is None:
         raise ConfigError(
             f"{server.llama_cpp_dir} has no commit git can read ({checkout.get('error')}), so "
-            f"it can't be checked against the {server.llama_cpp_commit} server.toml pins."
+            "Clarity can't check it against the commit server.toml pins, "
+            f"{server.llama_cpp_commit}. Check out that commit there and rebuild."
         )
     if checkout.get("commit") != server.llama_cpp_commit:
         raise ConfigError(
@@ -1468,8 +1469,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         if theirs and theirs != entry["gguf"]["sha256"]:
             print(
                 f"Note: {model.name}'s GGUF (sha256 {entry['gguf']['sha256'][:12]}) differs "
-                f"from the shipped one in models.lock ({theirs[:12]}), though both were "
-                "converted from the same revision at the same llama.cpp commit; compare the "
-                "two entries' converter records to look for what else differed."
+                f"from the shipped one in models.lock ({theirs[:12]}). Both were converted "
+                "from the same revision at the same llama.cpp commit. Compare the two entries' "
+                "converter records to look for what else differed."
             )
     return entry

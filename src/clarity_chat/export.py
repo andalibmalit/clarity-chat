@@ -23,9 +23,9 @@ from clarity_chat.session import Session, marks_and_notes
 
 FORMAT_VERSION = 1
 RECOMPUTE_NOTE = (
-    "Recomputing these calls under other conditions can give different numbers, sometimes "
-    "by a tiny amount and sometimes enough to change the likeliest token. Run "
-    "`clarity_chat.recompute.check` with your loaded model first; it lists what differs."
+    "Recomputing these calls under other conditions can give different numbers. Sometimes "
+    "the difference is tiny, and sometimes it's enough to change the likeliest token. Run "
+    "`clarity_chat.recompute.check` with your loaded model first. It lists what differs."
 )
 STEERED_NOTE = (
     " Some Transformers calls were steered; apply the same vector with "

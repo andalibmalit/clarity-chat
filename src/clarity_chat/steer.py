@@ -237,8 +237,8 @@ def weights_note(maker_model: str, target_model: str) -> str | None:
     if (maker_model, target_model) == SHIPPED_PAIR:
         return (
             "The vector was made on Google's official weights and is added to the Q4_0 file "
-            "this chat runs. In one test the two followed it alike on the first token; compare "
-            "replies to see how it does here."
+            "this chat runs. One test looked at the first token only, and there the two "
+            "followed it alike. Compare replies to see how it does here."
         )
     if maker_model == target_model:
         return None

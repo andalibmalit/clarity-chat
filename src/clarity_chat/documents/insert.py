@@ -45,8 +45,8 @@ SENTENCES = {
     "left": "That leaves {left} tokens for your messages and the replies.",
     # The part's suggested range, said with what it buys.
     "reply_share": "Each later reply can use up to {max_tokens} of them (your max_tokens).",
-    "filled_in": "Clarity filled in {units} 1 to {last}: the largest start it found that "
-    "leaves at least {max_tokens}.",
+    "filled_in": "Clarity filled in {units} 1 to {last}. That's the largest start it found "
+    "that leaves at least {max_tokens}.",
     "at_most": "At most {units} 1 to {last} fit, leaving {left}.",
     "longer_chat": "For a longer chat, attach fewer {units}.",
     "pdf_pages": "Pages are counted from the file's first page, not the numbers printed on them.",
@@ -92,8 +92,8 @@ SENTENCES = {
     "attachments_caption": "Your message's line counts each attachment as it cost when it was "
     "attached: its block and the blank line after it (not highlighted here). The first "
     "attachment in a message also counts the framing line then in use and its blank line. A "
-    "later change to the framing line, or an edit that leaves an attachment out, doesn't "
-    "recount them; this table shows what each span holds.",
+    "later change to the framing line doesn't recount them, and neither does an edit that "
+    "leaves an attachment out. This table shows what each span holds.",
     # By how much a prompt and max_tokens overrun the context.
     "too_long": "It's {over} tokens too long.",
     # ctx_size is the way out a full context names.
@@ -118,9 +118,9 @@ SENTENCES = {
     # A searching chat's numbers: the suggested start leaves the budget free too.
     "left_search": "That leaves {left} tokens for your messages, the parts search adds, and "
     "the replies.",
-    "filled_in_search": "Clarity filled in {units} 1 to {last}: the largest start it found that "
-    "leaves at least {max_tokens} for a reply and {budget} for the parts search can add to your "
-    "next message ({origin}).",
+    "filled_in_search": "Clarity filled in {units} 1 to {last}. That's the largest start it "
+    "found that leaves at least {max_tokens} for a reply and {budget} for the parts search can "
+    "add to your next message ({origin}).",
     "preselected_search": "The largest start found that leaves at least {max_tokens} tokens for "
     "a reply and {budget} for the parts search can add to your next message ({origin})",
     "budget_profile": "the profile's budget",

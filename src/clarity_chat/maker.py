@@ -431,9 +431,9 @@ def check_vector_name(gguf: Path) -> None:
     size, extra = len(gguf.name.encode()), len(temp_path(gguf, longest=True).name) - len(gguf.name)
     if size + extra > 255:
         raise ConfigError(
-            f"The vector's file name, {shown(gguf.name)}, is {size} bytes, more than make takes "
-            f"({255 - extra}): it writes the file first under a name up to {extra} bytes "
-            "longer, and a file system takes 255. Rename the pairs file or the profile."
+            f"The vector's file name, {shown(gguf.name)}, is {size} bytes, and make takes at "
+            f"most {255 - extra}. It first writes the file under a name up to {extra} bytes "
+            "longer, and a file system takes 255 bytes. Rename the pairs file or the profile."
         )
 
 
@@ -568,7 +568,7 @@ def read_blocks(
         if gap == 0:
             raise ConfigError(
                 f"At block {b} the pairs' differences add up to zero, so there's no direction "
-                "to add; check for a pair written twice with its sides swapped."
+                "to add. Check for a pair written twice with its sides swapped."
             )
         agreement = float(units[b] @ mean) / (n * gap)
         blocks[b] = Block(mean.astype(np.float32), lengths[b] / total, gap, agreement)
@@ -725,7 +725,7 @@ def readout(made: Made) -> list[str]:
     pairs, model_name = made.pairs, shown(made.model)
     n = math.prod(pairs["counts"].values())  # a crossed file's product, or a list's pairs
     return [
-        f"Made {shown(made.vector)} from {n} pairs in {round(made.seconds)} s; its record, "
+        f"Made {shown(made.vector)} from {n} pairs in {round(made.seconds)} s. Its record, "
         f"{shown(made.record)}, holds the pairs file, every prompt as the model read it, and "
         "the numbers below.",
         *about(pairs["counts"], pairs["description"], pairs["author_self_reported"]),

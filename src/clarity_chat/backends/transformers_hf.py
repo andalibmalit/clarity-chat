@@ -417,8 +417,8 @@ class TransformersBackend:
             if size is None:  # the load would fail too, and without saying memory wasn't checked
                 raise ConfigError(
                     f"Clarity can't find {model.name}'s weight files in {weights} "
-                    "(model.safetensors, or the files its index names), so it can't check "
-                    "their size against Metal's recommended maximum or load them."
+                    "(model.safetensors, or the files its index names). It can't check their "
+                    "size against Metal's recommended maximum or load them."
                 )
             if refusal := memory_refusal(model.name, size):
                 raise ConfigError(refusal)

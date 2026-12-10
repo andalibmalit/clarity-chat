@@ -412,14 +412,14 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             )
         if conversation.profile.steering is None:
             raise ConfigError(
-                "This chat's profile has no [steering] vector, so it has no strength to try: "
-                "add a [steering] table to a profile in local/profiles/, then start a chat on it."
+                "This chat's profile has no [steering] vector, so it has no strength to try. "
+                "Add a [steering] table to a profile in local/profiles/, then start a chat on it."
             )
         values = strengths(conversation)
         if not values:
             raise ConfigError(
                 "The strength is 0 in this chat and its profile, so there's none to try values "
-                "around: give the values to try, as in /sweep steering_scale 2 4."
+                "around. Give the values to try, as in /sweep steering_scale 2 4."
             )
         for value in values:  # as parse_setting checked each value typed
             check_setting(name, value, "/sweep")

@@ -608,8 +608,8 @@ def memory_line(memory: int | None, gpu_limit: int | None, torch_error: str | No
     )
     if torch:
         return (
-            f"{torch}, so it can't read Metal's recommended maximum for this Mac's GPU, and "
-            f"the marks compare with this computer's memory. {line}"
+            f"{torch}, so Clarity can't read Metal's recommended maximum for this Mac's GPU. "
+            f"The marks compare with this computer's memory instead. {line}"
         )
     return line
 

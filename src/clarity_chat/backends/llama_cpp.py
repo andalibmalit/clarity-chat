@@ -316,8 +316,8 @@ def suppress_tokens(startup_output: str) -> list[int]:
                     return ids
     raise ConfigError(
         "llama-server's startup log doesn't give this model file's whole list of banned "
-        f"tokens ({SUPPRESS_KEY}), so Clarity can't record what llama-server keeps out of "
-        "every reply, and this version of Clarity can't run the file."
+        f"tokens ({SUPPRESS_KEY}). Clarity can't record what llama-server keeps out of every "
+        "reply, so this version of Clarity can't run the file."
     )
 
 
@@ -383,7 +383,7 @@ def forged_marker(startup_output: str) -> str | None:
             return (
                 f"llama-server's start log has {count} lines that look like llama.cpp's "
                 f'"{line}", where a real start prints one. Text from the model file can print '
-                "such lines, so Clarity can't read the start's figures, and stopped the model."
+                "such lines. Clarity can't read the start's figures, so it stopped the model."
             )
     return None
 
@@ -589,8 +589,8 @@ def memory_problem(
         chat_ctx = beside[0] if embedder and beside else ctx_size
         return (
             f"Meaning search's embedder needs {mine['total_mib']:,.0f} MiB of GPU memory and "
-            f"the chat model {theirs['total_mib']:,.0f} MiB at ctx_size {chat_ctx}: together "
-            f"{total:,.0f} MiB, {limit} Use a smaller chat model or a lower ctx_size. "
+            f"the chat model {theirs['total_mib']:,.0f} MiB at ctx_size {chat_ctx}. Together "
+            f"that's {total:,.0f} MiB, {limit} Use a smaller chat model or a lower ctx_size. "
             f"{WORDS_WAY_OUT}"
         )
     return None
@@ -780,8 +780,8 @@ class LlamaServer:
         if checkout.get("commit") is None:
             raise ConfigError(
                 f"{self.config.llama_cpp_dir} has no commit git can read "
-                f"({checkout.get('error')}), so it can't be checked against the "
-                f"{self.config.llama_cpp_commit} server.toml pins. Check out that commit there "
+                f"({checkout.get('error')}), so Clarity can't check it against the commit "
+                f"server.toml pins, {self.config.llama_cpp_commit}. Check out that commit there "
                 "and rebuild."
             )
         if checkout.get("commit") != self.config.llama_cpp_commit:

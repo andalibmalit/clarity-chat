@@ -31,9 +31,9 @@ TORCH_FACTS = (
 )
 HOW = (
     "Recomputed step by step with the cache, as generation ran: the prompt all at once, then "
-    "one reply token at a time. A changed top choice means the token the model now ranks "
-    "first at that step differs from the one it ranked first when the call was logged. The "
-    "reply's own token was sampled, so it isn't always the top choice."
+    "one reply token at a time. A changed top choice means that, at that step, the model's "
+    "first choice now isn't the one it had when the call was logged. The reply's own token "
+    "was sampled, so it isn't always the top choice."
 )
 
 

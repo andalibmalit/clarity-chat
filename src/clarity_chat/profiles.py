@@ -524,7 +524,7 @@ SETTING_HELP = {
     "seed": (
         "The same seed, settings and conversation give the same reply on the same computer and "
         "software. Used for the next message you send or edit. Regenerate and More replies "
-        "take the next seed up instead; to run a reply again with its own seed, use Replay in "
+        "take the next seed up instead. To run a reply again with its own seed, use Replay in "
         "Details. At temperature 0 nothing is random, so the seed changes nothing."
     ),
     "repeat_penalty": (
@@ -552,8 +552,9 @@ SETTING_HELP = {
     "steering_scale": "Strength: the profile’s vector is multiplied by it before it’s added.",
     # The search keys a chat can /set.
     "search_method": (
-        "How search picks the parts of your documents to add to a message: by meaning, the "
-        "parts closest in meaning to it, or by words, the parts that share a word with it."
+        "How search picks the parts of your documents to add to a message. By meaning, it "
+        "picks the parts closest in meaning to it. By words, it picks the parts that share a "
+        "word with it."
     ),
     "min_similarity": (
         "For meaning search: the lowest similarity, from -1 to 1, a part can have and still be "

@@ -44,8 +44,8 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
     "prompt_echo": (
         "The server’s decoding of the token IDs equals the prompt text.",
         (
-            "The server’s text for the token IDs differs from Clarity’s, so the model file and "
-            "the tokenizer may disagree, or the server didn’t send its text."
+            "The server’s text for the token IDs differs from Clarity’s. The model file and the "
+            "tokenizer may disagree, or the server didn’t send its text."
         ),
     ),
     "settings_echo": (
@@ -114,9 +114,9 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
     ),
     "steering_start": (
         (
-            "llama.cpp only, on a steered call: the server that answered was started with this "
-            "call’s vector, scale and block range, and its start log showed the vector’s blocks"
-            " in the graph."
+            "llama.cpp only, on a steered call. The server that answered was started with this "
+            "call’s vector, scale and block range. Its start log showed the vector’s blocks in "
+            "the graph."
         ),
         "The server wasn’t started with this call’s vector, scale or block range.",
     ),

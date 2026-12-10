@@ -764,8 +764,8 @@ class Setup:
         a line for llama.cpp's move and for each model fetched or converted again. With
         `estimate`, the sizes hold the converter's, which it says is an estimate."""
         converter = (
-            f" (of which {gb(SIZES['converter'][0])} GB and {gb(SIZES['converter'][1])} GB, "
-            "for the tools that convert a model to GGUF, are an estimate)"
+            f" Of those, {gb(SIZES['converter'][0])} GB and {gb(SIZES['converter'][1])} GB are "
+            "estimates, for the tools that convert a model to GGUF."
             if estimate
             else ""
         )
@@ -780,8 +780,8 @@ class Setup:
             "on.\n"
             f"{''.join(line + chr(10) for line in lines)}"
             f"Setup will download about {gb(download)} GB and keep about {gb(keep)} GB in "
-            f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches"
-            f"{converter}. Free: {gb(self.mac.free)} GB. Continue? [Y/n] "
+            f"{shell_folder(self.root, self.home)} and your Hugging Face and uv caches."
+            f"{converter} Free: {gb(self.mac.free)} GB. Continue? [Y/n] "
         )
         return answer.strip().lower() in ("", "y", "yes")
 

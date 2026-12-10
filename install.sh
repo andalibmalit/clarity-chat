@@ -161,10 +161,10 @@ main() {
         if ! printf '%s\n' "$tags" | grep -qxF "$VERSION"; then
             moving_from=$(printf '%s\n' "$tags" | highest_release)
             if [ -z "$moving_from" ]; then
-                refuse "~/Clarity holds Clarity at a commit with no release tag, so the install leaves it alone: it may be your own work. To move it yourself, follow \"Move to a new release\" in Getting started: $GETTING_STARTED#move-to-a-new-release"
+                refuse "~/Clarity holds Clarity at a commit with no release tag, so the install leaves it alone. It may be your own work. To move it yourself, follow \"Move to a new release\" in Getting started: $GETTING_STARTED#move-to-a-new-release"
             fi
             if [ "$(printf '%s\n%s\n' "$moving_from" "$VERSION" | highest_release)" = "$moving_from" ]; then
-                refuse "~/Clarity holds Clarity $moving_from, which is newer than this command's $VERSION, and the install doesn't move it back. Paste the newest release's command."
+                refuse "~/Clarity holds Clarity $moving_from, which is newer than this command's $VERSION. The install doesn't move it back. Paste the newest release's command."
             fi
             # A checkout would carry a change along or stop on it; untracked files are
             # Clarity's own folders (local/, logs/, models/), which no release tracks.
@@ -177,7 +177,7 @@ main() {
             case "$lock_status" in
                 0) ;;
                 3) refuse "Clarity is running from ~/Clarity. Quit it, then paste the command again." ;;
-                *) refuse "The install couldn't tell if Clarity is running from ~/Clarity: its Python in ~/Clarity/.venv stopped with status $lock_status. ~/Clarity is still at $moving_from. Quit Clarity if it's running. If it isn't, delete ~/Clarity/.venv, then paste the command again: it makes .venv again with setup's packages, torch included. If you had added the inspect extra, add it back after with: uv sync --directory ~/Clarity --locked --inexact --no-dev --extra inspect." ;;
+                *) refuse "The install couldn't tell if Clarity is running from ~/Clarity: its Python in ~/Clarity/.venv stopped with status $lock_status. ~/Clarity is still at $moving_from. Quit Clarity if it's running. If it isn't, delete ~/Clarity/.venv, then paste the command again. The install makes .venv again with setup's packages, torch included. If you had added the inspect extra, add it back after with: uv sync --directory ~/Clarity --locked --inexact --no-dev --extra inspect." ;;
             esac
             branch=$(git_in_clarity symbolic-ref --quiet --short HEAD || true)
         fi
