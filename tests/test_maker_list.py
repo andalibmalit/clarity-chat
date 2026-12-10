@@ -154,12 +154,11 @@ LIST_REFUSALS = {
     ),
     "a crossed key in a list file": (
         'messages = ["Boil an egg?"]\n' + TWO,
-        "{p}: unknown keys ['messages'] at the top level. Allowed there: author, description, "
-        "pair.",
+        "{p}: unknown key messages at the top level. Allowed there: author, description and pair.",
     ),
     "an unknown key in a pair": (
         TWO.replace('message = "Pack', 'colour = "red"\nmessage = "Pack'),
-        "{p}: unknown keys ['colour'] in pair 2. Allowed there: system, message, opening.",
+        "{p}: unknown key colour in pair 2. Allowed there: system, message and opening.",
     ),
     "no message": (
         TWO.replace('message = "Pack for a hike?"\n', ""),
@@ -240,7 +239,7 @@ LIST_REFUSALS = {
     "a description after the pairs": (
         TWO.replace('description = "Plain replies against ornate ones."\n', "")
         + 'description = "Plain."\n',
-        "{p}: unknown keys ['description'] in pair 2. Allowed there: system, message, opening.",
+        "{p}: unknown key description in pair 2. Allowed there: system, message and opening.",
     ),
 }
 

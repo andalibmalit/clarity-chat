@@ -40,6 +40,18 @@ def test_defaults_cover_every_setting_with_neutral_values(root):
     assert defaults["seed"] == 42
 
 
+def test_defaults_missing_settings_name_them_in_words(root):
+    path = root / "defaults.toml"
+    text = path.read_text(encoding="utf-8")
+    for line in ("top_k = 0 ", "min_p = 0.0 "):
+        assert text.count(line) == 1
+        text = text.replace(line, "# " + line)
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError) as refused:
+        load_defaults(root)
+    assert str(refused.value) == f"{path}: missing a neutral value for top_k and min_p."
+
+
 def test_a_profile_without_a_seed_gets_42_from_the_defaults(root):
     (root / "profiles" / "noseed.toml").write_text(BASE, encoding="utf-8")
     seed = load_profile(root, "noseed", load_defaults(root)).settings["seed"]

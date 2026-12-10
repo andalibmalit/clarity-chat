@@ -161,12 +161,17 @@ def test_a_file_name_that_cant_name_a_vector(tmp_path, name):
 REFUSALS = {
     "an unknown top-level key": (
         CROSSED.replace("author", 'colour = "red"\nauthor'),
-        "{p}: unknown keys ['colour'] at the top level. "
-        "Allowed there: author, description, messages, openings, systems.",
+        "{p}: unknown key colour at the top level. "
+        "Allowed there: author, description, messages, openings and systems.",
+    ),
+    "two unknown top-level keys": (
+        CROSSED.replace("author", 'shade = "dark"\ncolour = "red"\nauthor'),
+        "{p}: unknown keys colour and shade at the top level. "
+        "Allowed there: author, description, messages, openings and systems.",
     ),
     "messages written after [[systems]]": (
         HEADER + SYSTEMS + 'messages = ["Boil an egg?"]\n',
-        "{p}: unknown keys ['messages'] in system pair 2. Allowed there: positive, negative.",
+        "{p}: unknown key messages in system pair 2. Allowed there: positive and negative.",
     ),
     "no description": (
         CROSSED.replace('description = "Plain replies against ornate ones."\n', ""),
