@@ -157,7 +157,7 @@ sources = [
     { lines = "src/clarity_chat/documents/search.py:222-255", quote = 'The dot product of two vectors, which for L2-normalized ones is their similarity, from -1 to 1.' },
     { lines = "src/clarity_chat/documents/embedder.py:231", quote = '"embd_normalize": 2' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L1951",
-    { lines = "src/clarity_chat/profiles.py:735", quote = 'not -1 <= value <= 1' },
+    { lines = "src/clarity_chat/profiles.py:736", quote = 'not -1 <= value <= 1' },
 ]
 checked = 2026-12-10
 

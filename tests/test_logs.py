@@ -8,6 +8,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from clarity_chat.logs import SCHEMA_VERSION, LogFile, new_id, read_records
+from clarity_chat.profiles import CALL_ID
 
 json_values = st.recursive(
     st.none()
@@ -59,7 +60,7 @@ def test_one_record_per_line_even_with_unicode_line_separators(tmp_path):
 
 
 def test_ids():
-    assert new_id("call").startswith("call-")
+    assert CALL_ID.fullmatch(new_id("call"))  # the pattern /mark, /note and the page read
     assert new_id("call") != new_id("call")
     conversation = new_id("conversation")
     assert conversation[:8].isdigit()

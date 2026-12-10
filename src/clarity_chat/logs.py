@@ -34,7 +34,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from clarity_chat.profiles import ConfigError, one_line
+from clarity_chat.profiles import ID_BYTES, ConfigError, one_line
 
 if sys.platform != "win32":
     import fcntl
@@ -51,7 +51,7 @@ def new_id(kind: str) -> str:
     """`call-3f9a…`; conversations and runs also start with the local time, so they sort."""
     if kind in ("conversation", "run"):
         return f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
-    return f"{kind}-{secrets.token_hex(6)}"
+    return f"{kind}-{secrets.token_hex(ID_BYTES)}"
 
 
 class LogFile:
