@@ -337,8 +337,9 @@ def test_a_convert_fetch_skips_the_copy_in_original(root, monkeypatch):
 )
 def test_weights_accepts_no_other_value(root, value):
     (root / "models.toml").write_text(CONVERT_MODEL + f"weights = {value}\n", encoding="utf-8")
-    with pytest.raises(ConfigError, match='weights can only be "pytorch_model.bin", got'):
+    with pytest.raises(ConfigError) as refused:
         load_models(root)
+    assert str(refused.value).endswith(f'weights can only be "pytorch_model.bin", got {value}.')
 
 
 def test_a_gguf_entry_takes_no_weights_key(root):

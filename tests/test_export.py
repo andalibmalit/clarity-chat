@@ -12,7 +12,7 @@ import pytest
 
 from clarity_chat import cli
 from clarity_chat.documents import message_content
-from clarity_chat.export import RECOMPUTE_NOTE, export_log
+from clarity_chat.export import RECOMPUTE_NOTE, export_log, logged_steering
 from clarity_chat.logs import list_chats, read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
@@ -565,3 +565,11 @@ def test_an_export_row_s_facts_and_conditions_hold_the_build(make, tiny_tokenize
     build = rows[0]["facts"].get("build") or {}
     assert build.get("line", "").startswith("b1b770d with AppleClang"), rows[0]["facts"]
     assert header["conditions"][0]["conditions"]["build"] == build
+
+
+def test_a_logged_steering_clarity_doesnt_write_is_named_as_written():
+    """A log is untrusted: steering that isn't a table is refused, never read as unsteered,
+    and the sentence gives the value as TOML writes it."""
+    with pytest.raises(ConfigError) as refused:
+        logged_steering({"call_id": "c1", "request": {"steering": "on"}})
+    assert str(refused.value) == "Call c1's logged steering isn't one Clarity writes: \"on\"."

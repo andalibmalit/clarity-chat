@@ -1041,9 +1041,12 @@ def test_a_doctored_logged_steering_is_refused(session, change, message):
 
 def test_logged_steering_that_isnt_a_table_is_refused(session):
     path, record, _ = steered_call(session)
-    doctor(path, record["call_id"], lambda row: row["request"].update(steering=[1, 2]))
-    with pytest.raises(ConfigError, match="logged steering"):
+    doctor(path, record["call_id"], lambda row: row["request"].update(steering=["on"]))
+    with pytest.raises(ConfigError) as refused:
         session.replay(path, record["call_id"])
+    assert str(refused.value) == (
+        f"Call {record['call_id']}'s logged steering isn't one Clarity writes: [\"on\"]."
+    )
 
 
 def test_logged_steering_on_a_llama_cpp_call_reads_the_model_file_header(session):
@@ -1333,10 +1336,15 @@ def test_a_replay_whose_request_and_steering_disagree_is_refused(hf):
     backend, steer = hf
     steered_result = backend.complete(PROMPT, SETTINGS, [], steering=steer)
     plain = backend.complete(PROMPT, SETTINGS, [])
-    with pytest.raises(BackendError, match="steering"):
+    with pytest.raises(BackendError) as refused:
         backend.complete(PROMPT, SETTINGS, [], request=steered_result.request)
-    with pytest.raises(BackendError, match="steering"):
+    assert str(refused.value).startswith("The logged request has steering { file = ")
+    assert str(refused.value).endswith(" }, but the steering given was no steering.")
+    with pytest.raises(BackendError) as refused:
         backend.complete(PROMPT, SETTINGS, [], request=plain.request, steering=steer)
+    assert str(refused.value).startswith(
+        "The logged request has no steering, but the steering given was steering { file = "
+    )
     old = {k: v for k, v in plain.request.items() if k != "steering"}  # before v0.2.2
     backend.complete(PROMPT, SETTINGS, [], request=old)
 
@@ -1442,8 +1450,9 @@ def test_clarity_starts_without_numpy():
 
 def test_load_refuses_a_path_open_cant_take():
     """A notebook calls load directly, without the project's path check."""
-    with pytest.raises(ConfigError, match="Can't read the vector file"):
+    with pytest.raises(ConfigError) as refused:
         load(Path("local/vectors/a\0b.gguf"), "0" * 64)
+    assert str(refused.value).startswith("Can't read the vector file local/vectors/a\\x00b.gguf: ")
 
 
 def test_a_write_just_after_load_s_read_changes_the_identity_it_returns(monkeypatch, tmp_path):

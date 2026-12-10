@@ -10,6 +10,11 @@ from clarity_chat.profiles import (
     PROFILE_KEYS_TEXT,
     SETTING_NAMES,
     ConfigError,
+    check_chat_key,
+    check_commit,
+    check_ctx_size,
+    check_flags,
+    check_server_flags,
     load_defaults,
     load_models,
     load_profile,
@@ -88,15 +93,19 @@ def test_unknown_profile_key_is_rejected(root):
 
 def test_non_neutral_setting_needs_its_sampler(root):
     write_profile(root, "p", BASE + '[settings]\ntop_k = 40\nsamplers = ["top_p", "temperature"]\n')
-    with pytest.raises(ConfigError, match="top_k = 40 .* 'top_k' is not in samplers"):
+    with pytest.raises(ConfigError) as refused:
         load_profile(root, "p", load_defaults(root))
+    assert str(refused.value).endswith(
+        "top_k = 40 (from profile) has no effect, because top_k isn't in samplers (top_p and "
+        "temperature). Add top_k to samplers or set top_k = 0."
+    ), refused.value
 
 
 def test_penalties_sampler_covers_repeat_presence_frequency(root):
     write_profile(
         root, "p", BASE + '[settings]\npresence_penalty = 0.5\nsamplers = ["temperature"]\n'
     )
-    with pytest.raises(ConfigError, match="'penalties' is not in samplers"):
+    with pytest.raises(ConfigError, match="because penalties isn't in samplers \\(temperature\\)"):
         load_profile(root, "p", load_defaults(root))
 
 
@@ -110,6 +119,90 @@ def test_a_default_that_is_not_neutral_also_needs_its_sampler(root):
     defaults = {**load_defaults(root), "top_k": 40}
     with pytest.raises(ConfigError, match="from default"):
         resolve_settings({"samplers": ["temperature"]}, defaults, "test")
+
+
+CHAT = 'backend = "llama.cpp"\nmodel = "tiny"\nmode = "chat"\n'
+
+
+@pytest.mark.parametrize(
+    "text, said",
+    [
+        (BASE + "header = true\n", 'header must be a string or { file = "..." }, got true.'),
+        (
+            BASE.replace('mode = "text"', 'mode = "poem"'),
+            'mode must be "chat" or "text", got "poem".',
+        ),
+        (BASE.replace('mode = "text"\n', ""), 'mode must be "chat" or "text", got none.'),
+        (BASE.replace('"llama.cpp"', '"vllm"'), 'backend must be "llama.cpp" or "transformers".'),
+        (
+            BASE + 'description = ["two", "lines"]\n',
+            'description must be one line of text, got ["two", "lines"].',
+        ),
+        (
+            BASE + '[settings]\nsamplers = "top_k"\n',
+            'samplers must be a list of names, got "top_k".',
+        ),
+        (
+            BASE + '[settings]\ntemperature = "warm"\n',
+            'temperature must be a number >= 0, got "warm".',
+        ),
+        (
+            CHAT + 'priming = [{ role = "system", content = "Hi" }]\n',
+            'priming message 1 must be a table with exactly role ("user" or "assistant") and '
+            'content (a string), got { role = "system", content = "Hi" }.',
+        ),
+        (
+            BASE + "[settings]\ntop_k = 40\nsamplers = []\n",
+            "top_k = 40 (from profile) has no effect, because samplers is empty. Add top_k to "
+            "samplers or set top_k = 0.",
+        ),
+    ],
+)
+def test_a_profile_s_refusal_names_the_value_as_written(root, text, said):
+    """A value in a refusal reads as the file would write it: "text", true, none, a list or
+    a table, not Python's 'text', True, None or dict."""
+    write_profile(root, "p", text)
+    with pytest.raises(ConfigError) as refused:
+        load_profile(root, "p", load_defaults(root))
+    assert str(refused.value).endswith(said), refused.value
+
+
+@pytest.mark.parametrize(
+    "check, said",
+    [
+        (
+            lambda: check_ctx_size("big", "/set"),
+            '/set: ctx_size must be a positive integer, got "big".',
+        ),
+        (
+            lambda: check_chat_key("budget", "lots", "/set:"),
+            '/set: budget must be a positive whole number of tokens, got "lots".',
+        ),
+        (
+            lambda: check_chat_key("min_similarity", "0.5", "/set:"),
+            '/set: min_similarity must be a number from -1 to 1, got "0.5".',
+        ),
+        (
+            lambda: check_commit("main", "server.toml llama_cpp_commit"),
+            'server.toml llama_cpp_commit must be a full 40-character commit hash, got "main".',
+        ),
+        (
+            lambda: check_flags({"threads": "auto"}, "server.toml"),
+            "server.toml: flag 'threads' must be explicit, not \"auto\".",
+        ),
+    ],
+)
+def test_a_setting_s_refusal_names_the_value_as_written(check, said):
+    with pytest.raises(ConfigError) as refused:
+        check()
+    assert str(refused.value) == said
+
+
+def test_a_required_flag_s_refusal_names_both_values_as_written(root):
+    flags = {**load_server_config(root).flags, "fit": "on"}
+    with pytest.raises(ConfigError) as refused:
+        check_server_flags(flags, "server.toml")
+    assert str(refused.value) == 'server.toml: fit must be "off", got "on".'
 
 
 @pytest.mark.parametrize(

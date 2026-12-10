@@ -215,7 +215,7 @@ def test_a_safetensors_entry_takes_no_gguf_or_pickle_key(root, line):
 def test_another_route_s_sentence_names_the_three_routes(root):
     (root / "models.toml").write_text(OFFICIAL.replace("safetensors", "pickle"), "utf-8")
     with pytest.raises(
-        ConfigError, match=r'route must be "convert", "gguf" or "safetensors", got \'pickle\'\.'
+        ConfigError, match=r'route must be "convert", "gguf" or "safetensors", got "pickle"\.'
     ):
         read_models(root / "models.toml")
 
@@ -381,7 +381,7 @@ def test_a_route_changed_to_safetensors_is_a_route_change(root):
     )
     with pytest.raises(
         ConfigError,
-        match=r"with route = 'convert', but models\.toml says 'safetensors'\..*fetch tiny",
+        match=r'with route = "convert", but models\.toml says route = "safetensors"\..*fetch tiny',
     ):
         lock_entry(root, load_models(root)["tiny"])
 

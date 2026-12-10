@@ -213,7 +213,8 @@ def test_bge_m3_not_fetched_is_refused_before_any_process(root, fake):
 @pytest.mark.parametrize(
     "change, reason",
     [
-        ({"props": {"total_slots": 2}}, "2 slots, not 1"),
+        ({"props": {"total_slots": 2}}, "reports 2 slots, not 1"),
+        ({"props": {}}, "reports no slots, not 1"),
         ({"n_ctx": 4096}, "n_ctx is 4096, expected 8192"),
         ({"startup": loading(buffers=CPU_BUFFERS) + LOADED}, "put the model on the CPU"),
     ],

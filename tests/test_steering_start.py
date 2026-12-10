@@ -680,6 +680,10 @@ def test_a_replay_whose_request_and_steering_disagree_is_refused(server):
         lambda: backend.complete([1, 2], SETTINGS, [], request=request, steering=steer_with)
     )
     assert isinstance(refused, BackendError), f"not refused: {refused!r}"
+    assert str(refused).startswith("The logged request has steering { file = "), refused
+    assert "scale = 2.0" in str(refused) and ", but the steering given was steering {" in str(
+        refused
+    )
     assert len(seen["requests"]) == sent
 
 

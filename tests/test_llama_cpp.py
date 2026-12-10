@@ -221,15 +221,28 @@ def test_pinned_host_buffers_count_as_cpu(host_buffer):
         f"{PREFIX}load_tensors:   CPU_Mapped model buffer size =    56.25 MiB\n"
         f"{PREFIX}load_tensors: {host_buffer:>12} model buffer size =   256.50 MiB\n",
     )
-    problem = placement_problem({"n-gpu-layers": "all"}, device_placement(startup))
-    assert problem is not None and "put the model on the CPU" in problem
+    problem = placement_problem({"n-gpu-layers": 99}, device_placement(startup))
+    assert problem == (
+        "n-gpu-layers = 99, but llama-server put the model on the CPU. Devices: CUDA0. Model "
+        f"buffers: CPU_Mapped and {host_buffer}. Is the GPU visible to this process? A sandbox "
+        "can hide it."
+    )
 
 
 def test_model_quietly_on_cpu_is_an_error_when_gpu_layers_are_asked_for():
     placement = device_placement(STARTUP_HIDDEN_GPU)
     problem = placement_problem({"n-gpu-layers": "all"}, placement)
-    assert problem is not None and "put the model on the CPU" in problem
+    assert problem is not None
+    assert problem.startswith(
+        'n-gpu-layers = "all", but llama-server put the model on the CPU. Devices: none. '
+    ), problem
     assert placement_problem({"n-gpu-layers": 0}, placement) is None
+
+
+def test_a_seed_that_isnt_an_integer_is_named_as_written():
+    with pytest.raises(BackendError) as refused:
+        build_request([1, 2], {**SETTINGS, "seed": "random"}, [])
+    assert str(refused.value) == 'Seed must be an integer, got "random".'
 
 
 class FakeStream:
@@ -435,11 +448,11 @@ def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, bu
     "props, problem",
     [
         ([], "/props isn't a JSON object"),
-        ({"default_generation_settings": None}, "/props n_ctx is None"),
-        ({"default_generation_settings": []}, "/props n_ctx is None"),
+        ({"default_generation_settings": None}, "/props n_ctx is none,"),
+        ({"default_generation_settings": []}, "/props n_ctx is none,"),
         ({"model_path": 5}, "/props model_path is 5"),
-        ({"model_path": "/made-up\0.gguf"}, "/props model_path is '/made-up\\x00.gguf'"),
-        ({"model_path": "/made-up\ud800.gguf"}, "/props model_path is '/made-up\\ud800.gguf'"),
+        ({"model_path": "/made-up\0.gguf"}, '/props model_path is "/made-up\\u0000.gguf"'),
+        ({"model_path": "/made-up\ud800.gguf"}, '/props model_path is "/made-up\\ud800.gguf"'),
     ],
 )
 def test_a_malformed_props_names_its_problem_and_stops_the_server(

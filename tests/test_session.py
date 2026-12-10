@@ -336,7 +336,8 @@ def test_set_keeps_the_sampler_rule(make_session):
     with pytest.raises(ConfigError, match="top_p = 0.95 \\(from profile\\) has no effect"):
         session.set_setting("samplers", "temperature")  # the profile's top_p would be ignored
     session.set_setting("samplers", "top_p temperature")
-    with pytest.raises(ConfigError, match="has no effect, because 'top_k' is not in samplers"):
+    because = r"because top_k isn't in samplers \(top_p and temperature\)\. "
+    with pytest.raises(ConfigError, match="has no effect, " + because):
         session.set_setting("top_k", "40")
     assert session.conversation.chat_settings == {"samplers": ["top_p", "temperature"]}
 

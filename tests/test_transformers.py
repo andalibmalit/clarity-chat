@@ -107,8 +107,9 @@ def hf_profile(root, extra):
 def test_transformers_profiles_default_to_mps(root):
     assert hf_profile(root, "").device == "mps"
     assert hf_profile(root, 'device = "cpu"').device == "cpu"
-    with pytest.raises(ConfigError, match="device must be one of"):
+    with pytest.raises(ConfigError) as refused:
         hf_profile(root, 'device = "tpu"')
+    assert str(refused.value).endswith('device must be "mps", "cpu" or "cuda", got "tpu".')
 
 
 def test_device_is_only_for_transformers(root):

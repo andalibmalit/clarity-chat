@@ -184,8 +184,9 @@ def test_lock_sentences_name_your_files(mine):
     fetch(mine, "my-ready")
     model = loaded(mine, "my-tiny")
     edit_local_lock(mine, "my-tiny", lambda e: e.update(repo="test/other"))
-    with pytest.raises(ConfigError, match=r"local/models\.lock has 'my-tiny' with repo = "
-                       r"'test/other', but local/models\.toml says"):  # fmt: skip
+    lock_said = r"""local/models\.lock has 'my-tiny' with repo = "test/other", but """
+    toml_said = r'local/models\.toml says repo = "test/tiny"\.'
+    with pytest.raises(ConfigError, match=lock_said + toml_said):
         lock_entry(mine, model)
     edit_local_lock(mine, "my-tiny", lambda e: e.update(repo="test/tiny", recommended=[]))
     with pytest.raises(ConfigError, match=r"local/models\.lock's recommended settings"):

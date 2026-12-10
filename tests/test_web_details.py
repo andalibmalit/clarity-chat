@@ -6,6 +6,7 @@ Values on screen are checked against /prompt CALL_ID's record and its replays.
 from __future__ import annotations
 
 import html
+import json
 import re
 
 import pytest
@@ -866,3 +867,57 @@ def test_the_whole_record_shows_text_direction_controls(fetched_root, tiny_token
         fragment = details(client, call["call_id"])
     record = fragment.split('data-key="record">')[1].split("</pre>")[0]
     assert "‮" not in record and "Hel⟨U+202E⟩lo!" in record
+
+
+# Sentences a log records, as earlier versions worded them: names as Python lists and
+# values as Python writes them. Made up, in the old forms.
+OLDER_WORDINGS = [
+    "llama-server inherits ['GGML_SCHED_MAX_COPIES'] from your environment.",
+    "n-gpu-layers = 'all', but llama-server put the model on the CPU (devices [], buffers "
+    "[{'buffer': 'CPU_Mapped', 'mib': 56.25}]). Is the GPU visible to this process (a sandbox "
+    "can hide it)?",
+    "/props n_ctx is None, expected 8192",
+]
+OLDER_ERROR = (
+    "The logged request's steering None isn't the steering given ({'file': 'v.gguf', "
+    "'sha256': 'ab', 'scale': 2.0, 'layers': [3]})."
+)
+OLDER_REASON = "Transformers applies samplers in a fixed order: ['top_k', 'temperature']"
+
+
+def test_a_log_with_older_wordings_reads_as_logged(chat):
+    """A call's error and warnings, a server start's and a chat's warnings and a not-applied
+    reason are text the log keeps. Nothing parses them, so a log from before their wording
+    changed resumes, and Details shows its words as logged."""
+    client, session = chat
+    session.backend.replies = [" Hello!"]
+    first = result(client, "say", "Hi")["call"]["call_id"]
+    session.backend.fail_with = OLDER_ERROR
+    command(client, "say", "Again")
+    failed = result(client, "prompt")["call"]["call_id"]
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    lines, doctored = [], set()
+    for line in log.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record.get("call_id") == first:
+            record["warnings"] = OLDER_WORDINGS
+            record["not_applied"] = [
+                {
+                    "name": "samplers",
+                    "value": ["top_k", "temperature"],
+                    "reason": OLDER_REASON,
+                    "affects_output": True,
+                }  # fmt: skip
+            ]
+        elif record.get("type") in ("conversation", "server_start"):
+            record["warnings"] = OLDER_WORDINGS
+            doctored.add(record["type"])
+        lines.append(json.dumps(record))
+    assert doctored == {"conversation", "server_start"}, doctored
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    result(client, "resume", log.stem)
+    shown = details(client, first)
+    for words in [*OLDER_WORDINGS, OLDER_REASON]:
+        assert words in shown, words
+    assert OLDER_ERROR in details(client, failed)
