@@ -118,8 +118,12 @@ def test_another_repos_template_is_tokenized_by_the_models_tokenizer(
 
 
 def test_a_tokenizer_without_a_chat_template_is_an_error(root, tiny_tokenizer):
-    with pytest.raises(ConfigError, match="no single chat template"):
+    with pytest.raises(ConfigError) as refused:
         build_prompt(tiny_tokenizer, chat_profile(root), [("user", "u")])
+    assert str(refused.value) == (
+        f"Profile c: {tiny_tokenizer.source['path']} has no single chat template "
+        "(found NoneType). Set template_repo to a repo that has one."
+    )
 
 
 @pytest.fixture
