@@ -205,7 +205,8 @@ def test_two_makers_are_refused_by_name(tmp_path):
 def test_a_profile_that_can_t_be_read_stops_the_maker_search_by_name(tmp_path, name, said):
     """An unreadable profile could be the maker, or a second one: Clarity can't tell which
     profile makes the vector without it, so it says which file and why, not pick another.
-    A control character in its name is escaped, as in every quoted name."""
+    A control character in its name is escaped, as in every quoted name, in the reason
+    too."""
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
     write(root / "local" / "profiles" / f"{name}.toml", hf.replace("seed = 42", 'seed = "42"'))
@@ -213,8 +214,8 @@ def test_a_profile_that_can_t_be_read_stops_the_maker_search_by_name(tmp_path, n
     assert reason.endswith('got "42".')
     assert refusal(lambda: find(root, "smol-chat")) == (
         "Clarity can't tell which profile makes smol-chat's vector, because "
-        f"local/profiles/{said}.toml can't be read: {reason} Fix it, or move it out of its "
-        "folder."
+        f"local/profiles/{said}.toml can't be read: {reason.replace(name, said)} Fix it, or "
+        "move it out of its folder."
     )
 
 
