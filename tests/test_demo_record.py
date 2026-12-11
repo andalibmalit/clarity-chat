@@ -391,12 +391,103 @@ def started(tmp_path, monkeypatch):
     return SimpleNamespace(base=base, calls=calls, space=space)
 
 
-def test_a_folder_already_there_is_refused_before_the_root_is_rebuilt(started, capsys):
-    """A refused rerun mustn't wipe the root first."""
-    for folder in (started.base, started.base / "dry", started.base / "dry" / "quick-start"):
+MARKER = ".recorder-run"  # the first file a run writes in its folder
+MARKER_TEXT = "A run of scripts/demo_record.py made this folder.\n"
+
+
+def test_a_run_writes_its_marker_before_anything_else(started, monkeypatch):
+    """The marker is how a later run knows the folder is one the recorder made."""
+    seen = []
+    monkeypatch.setattr(demo, "record", lambda chap, out, *args, **run: seen.append(out))
+    assert demo.main(["dry", "quick-start"]) == 0
+    out = started.base / "dry" / "quick-start"
+    assert seen == [out]
+    assert [(p.name, p.read_text(encoding="utf-8")) for p in out.iterdir()] == [
+        (MARKER, MARKER_TEXT)
+    ]
+
+
+def test_a_rerun_deletes_the_folder_an_earlier_run_of_its_chapter_left(started, capsys):
+    """A failed chapter can run again without anyone deleting its folder by hand: a dry
+    run clears its dry folder, and a take its take folder, never the dry pass it reads."""
+    dry, take = started.base / "dry" / "quick-start", started.base / "takes" / "quick-start"
+    assert demo.main(["dry", "quick-start"]) == 0
+    (dry / "frames").mkdir()
+    (dry / "frames" / "000000.png").write_bytes(b"made up")
+    assert demo.main(["dry", "quick-start"]) == 0
+    assert sorted(p.name for p in dry.iterdir()) == [MARKER]
+    (dry / "output_ids.json").write_text("[]\n", encoding="utf-8")
+    assert demo.main(["take", "quick-start"]) == 0
+    (take / "events.jsonl").write_text("{}\n", encoding="utf-8")
+    assert demo.main(["take", "quick-start"]) == 0
+    assert sorted(p.name for p in take.iterdir()) == [MARKER]
+    assert sorted(p.name for p in dry.iterdir()) == [MARKER, "output_ids.json"]
+    assert started.calls == ["prepare", "record"] * 4
+
+
+def plant(case: str, out: Path, elsewhere: Path) -> None:
+    """A folder at `out` that a later run must not delete, made as `case` says."""
+    elsewhere.mkdir()
+    (elsewhere / MARKER).write_text(MARKER_TEXT, encoding="utf-8")
+    if case == "the folder is a link":
+        out.symlink_to(elsewhere)
+        return
+    out.mkdir(mode=0o700)
+    marker = out / MARKER
+    if case == "no marker":
+        pass
+    elif case == "the marker is a link":
+        marker.symlink_to(elsewhere / MARKER)
+    elif case == "the marker is a folder":
+        marker.mkdir()
+    elif case == "the marker has a second name":
+        os.link(elsewhere / MARKER, marker)
+    elif case == "the marker says something else":
+        marker.write_text("made up\n", encoding="utf-8")
+    elif case == "a link inside":
+        marker.write_text(MARKER_TEXT, encoding="utf-8")
+        (out / "frames").mkdir()
+        (out / "frames" / "000000.png").symlink_to(elsewhere / MARKER)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no marker",
+        "the marker is a link",
+        "the marker is a folder",
+        "the marker has a second name",
+        "the marker says something else",
+        "a link inside",
+        "the folder is a link",
+    ],
+)
+def test_a_folder_the_recorder_may_not_clear_is_refused_before_the_root_is_rebuilt(
+    started, tmp_path, capsys, case
+):
+    """Only a folder with the recorder's marker, as a plain file of one name, and no link in
+    it or on its path, is cleared. Anything else stops the run, before the root is wiped,
+    with one line naming the folder for the maintainer to delete by hand."""
+    for folder in (started.base, started.base / "dry"):
         folder.mkdir(mode=0o700)
+    out, elsewhere = started.base / "dry" / "quick-start", tmp_path / "elsewhere"
+    plant(case, out, elsewhere)
+    before = sorted(str(p) for p in [*out.rglob("*"), *elsewhere.rglob("*")])
     assert demo.main(["dry", "quick-start"]) == 2
-    assert "is there already; delete it first" in capsys.readouterr().err
+    named = [line for line in capsys.readouterr().err.splitlines() if str(out) in line]
+    assert len(named) == 1 and named[0].endswith("delete it by hand"), named
+    assert started.calls == []
+    assert os.path.lexists(out) and (elsewhere / MARKER).read_text(encoding="utf-8") == MARKER_TEXT
+    assert sorted(str(p) for p in [*out.rglob("*"), *elsewhere.rglob("*")]) == before
+
+
+@pytest.mark.parametrize("extra", [["--out", "/tmp/x"], ["/tmp/x"], ["--root=/tmp/x"]])
+def test_no_argument_names_a_folder(started, extra):
+    """A run's folder is always DRY/CHAPTER or TAKES/CHAPTER under the fixed demo folder:
+    the command takes the kind and the chapter, nothing else."""
+    with pytest.raises(SystemExit) as stopped:
+        demo.main(["dry", "quick-start", *extra])
+    assert stopped.value.code == 2
     assert started.calls == []
 
 
