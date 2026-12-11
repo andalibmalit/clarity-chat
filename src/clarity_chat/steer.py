@@ -52,8 +52,11 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     """The one unsteered Transformers chat profile that reads the same prompt as `target`,
     in profiles/ or local/profiles/. A profile that doesn't load stops the search, since it
     could be the maker. A target that is itself such a profile is its own maker, whatever
-    else reads its prompt."""
-    if target.backend == "transformers" and target.steering is None and target.mode == "chat":
+    else reads its prompt. A text-mode target is refused first, since no profile reads its
+    prompt."""
+    if target.mode != "chat":
+        raise ConfigError(f"{target.name} is in text mode; one click steers a chat-mode profile.")
+    if target.backend == "transformers" and target.steering is None:
         return target
     models = load_models(root)
 
