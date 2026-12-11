@@ -52,7 +52,6 @@ import sys
 import time
 import tomllib
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
@@ -176,32 +175,6 @@ def own_texts(own: Path, folder: Path) -> dict[str, str]:
         return {name: here.read(name) for name in sorted(here.names())}
 
 
-def toml_value(value: Any) -> str:
-    """A shortlist.toml value written back: text, true or false, a date, or a table of these."""
-    if isinstance(value, dict):
-        return "{ " + ", ".join(f"{k} = {toml_value(v)}" for k, v in value.items()) + " }"
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, (str, bool)):
-        return json.dumps(value)  # a JSON string is a TOML basic string
-    raise qa.Refused(f"shortlist.toml has a value the recorder can't copy: {value!r}")
-
-
-def shortlist(text: str) -> bytes:
-    """The shipped shortlist.toml with only the demo's models, since Clarity refuses one that
-    names a model its models.toml doesn't have. A model left with no entry is dropped."""
-    tables = []
-    for model in tomllib.loads(text)["models"]:
-        entries = [e for e in model.get("entries", []) if e["model"] in MODELS]
-        if entries:
-            rows = [(k, v) for k, v in model.items() if k != "entries"]
-            tables.append("[[models]]\n" + "".join(f"{k} = {toml_value(v)}\n" for k, v in rows))
-            for e in entries:
-                rows = "".join(f"{k} = {toml_value(v)}\n" for k, v in e.items())
-                tables.append("[[models.entries]]\n" + rows)
-    return "\n".join(tables).encode()
-
-
 def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Path = OWN) -> None:
     """The demo's root, base/root, rebuilt but for its weights, each checked by hash."""
     from clarity_chat.files import sha256_file
@@ -224,7 +197,7 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
             for m in MODELS
         )
         top.write("models.toml", "\n".join(tables).encode())
-        top.write("shortlist.toml", shortlist((repo / "shortlist.toml").read_text("utf-8")))
+        top.write("shortlist.toml", session.shortlist_for(repo, set(MODELS)))
         entries = {}
         for m in MODELS:
             gguf = lock["models"][m]["gguf"]
