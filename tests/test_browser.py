@@ -492,7 +492,9 @@ def test_a_failed_message_comes_back_to_the_box(clarity, page):
     assert page.text_content("#thread [data-failed] [role=alert]") == "! Failed: A made-up failure."
     assert page.is_visible("#thread [data-failed] [data-action=details]")
     assert page.input_value("#message") == "Hi there"
-    assert page.locator("text=Try again").count() == 0
+    # No Try again button: the message is back in the box to send again. (The hidden page
+    # for a failed load says "Reload the page to try again.", which text= would match.)
+    assert page.get_by_role("button", name="Try again").count() == 0
 
 
 def test_a_failed_regenerate_offers_try_again(clarity, page):
