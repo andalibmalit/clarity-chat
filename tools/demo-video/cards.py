@@ -64,8 +64,9 @@ def parse(text: str) -> list[tuple[str, str]]:
 
 
 def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
-    """Greedy at spaces. A word wider than the card breaks where a terminal would if it's
-    code, and is refused if it's text: a clipped word would show something else."""
+    """Greedy at spaces. A word wider than the card is refused if it's text: a clipped word
+    would show something else. If it's code, it breaks after its last slash that fits, so a
+    link keeps its parts whole, and where no slash fits, where a terminal would."""
     lines: list[str] = []
     line = ""
     for word in text.split(" "):
@@ -80,6 +81,7 @@ def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
             if font != "code":
                 raise ValueError(f"{word!r} is wider than the card")
             cut = max(n for n in range(1, len(word) + 1) if measure(word[:n], font) <= width)
+            cut = word.rfind("/", 0, cut) + 1 or cut
             lines.append(word[:cut])
             word = word[cut:]
         line = word
