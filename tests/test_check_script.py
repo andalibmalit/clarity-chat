@@ -315,3 +315,16 @@ def test_it_says_to_run_it_with_bash_under_another_shell(clarity: Path):
     assert out.returncode == 1
     assert "run it with bash" in out.stderr, out.stdout + out.stderr
     assert "isn't Clarity's root" not in out.stdout + out.stderr
+
+
+def test_it_names_each_step_as_it_starts(clarity: Path):
+    """A step's own output is kept until it fails, so without these lines a run is silent for
+    minutes, and a first run, fetching the hf extra's packages for ty, looks stuck."""
+    out = check(clarity)
+    assert out.stdout.splitlines()[:5] == [
+        "ruff check...",
+        "ruff format --check...",
+        "ty check...",
+        "ty check (win32)...",
+        "pytest...",
+    ], out.stdout

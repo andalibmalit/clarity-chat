@@ -28,9 +28,10 @@ start_tree=$(git write-tree) || exit 1
 out=$(mktemp "${TMPDIR:-/tmp}/clarity-check.XXXXXX") || exit 1
 trap 'rm -f "$out"' EXIT
 
-step() {  # NAME COMMAND...: run it, keep its output, and stop if it fails
+step() {  # NAME COMMAND...: name it, run it, keep its output, and stop if it fails
   local name=$1
   shift
+  echo "$name..."
   if ! "$@" > "$out" 2>&1; then
     cat "$out"
     printf '\nFAILED: %s\n' "$name"
@@ -47,6 +48,7 @@ step "ty check (win32)" uv run --isolated --extra hf --extra inspect ty check --
 
 # pytest exits 0 when every test passed and 1 when some failed. Anything else (interrupted, a
 # usage or internal error, no tests) means it didn't finish, and nothing is recorded.
+echo "pytest..."
 uv run pytest -q -n 8 --dist loadfile > "$out" 2>&1
 tests=$?
 if (( tests > 1 )); then

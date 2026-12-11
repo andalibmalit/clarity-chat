@@ -22,7 +22,7 @@ Before every commit, run the checks CI runs: ruff's lint and format checks, ty, 
 scripts/check.sh
 ```
 
-The script runs `uv run ruff check`, `uv run ruff format --check` and `uv run ty check`, and stops at the first that fails. ty runs again as on Windows, both times in a fresh environment with the extras CI installs. Then the script runs the offline tests in parallel, `uv run pytest -n 8 --dist loadfile`, in about two minutes instead of six. Its last lines give HEAD, the tree it checked and the pass count, for a commit message's Checks line. When the run saw exactly the staged files and pytest counted no error, such as a module that fails to import, it records their tree in the git directory as `clarity-checked-tree`, for a local pre-commit hook to compare with the commit's tree.
+The script runs `uv run ruff check`, `uv run ruff format --check` and `uv run ty check`, and stops at the first that fails. ty runs again as on Windows, both times in a fresh environment with the extras CI installs. Then the script runs the offline tests in parallel, `uv run pytest -n 8 --dist loadfile`, in about two minutes instead of six. It names each step as it starts; the first run downloads the hf extra's packages, PyTorch among them, for ty. Its last lines give HEAD, the tree it checked and the pass count, for a commit message's Checks line. When the run saw exactly the staged files and pytest counted no error, such as a module that fails to import, it records their tree in the git directory as `clarity-checked-tree`, for a local pre-commit hook to compare with the commit's tree.
 
 CI runs the same checks, with ty once and the tests serially. The live tiers run serially too, because they share one server, GPU or model.
 
