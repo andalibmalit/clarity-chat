@@ -6,7 +6,7 @@ Everything here runs on the CPU and can run inside an AI agent's sandbox: a rest
 
 ## Make the video
 
-1. `build.py` writes `out/shots.json`: the chapters, their models, each shot's step lines and narration.
+1. `build.py` writes `out/shots.json`: the chapters, their models, each shot's step lines and narration, and the sha256 of `build.py` and of each file the steps were made from. The recorder refuses a `shots.json` older than any of them: run `build.py` again after a change.
 2. A dry pass records each chapter's call output token IDs and one screenshot per action.
 3. The narration is written from those replies, each sentence with its source.
 4. The voice, then the recording, which stops when a call's output token IDs differ from the dry pass's.

@@ -4,7 +4,8 @@ runs, the narration with a source for each sentence, and the coverage table.
     uv run --no-project --python 3.12 tools/demo-video/build.py
 
 writes tools/demo-video/out/shots.json, which scripts/demo_record.py reads. Standard library
-only, and Python 3.12, like the other tools here.
+only, and Python 3.12, like the other tools here. shots.json records the sha256 of this file
+and of each file the steps were made from, and the recorder refuses it once one has changed.
 
 A shot is page steps (the QA driver's grammar: scripts/qa_browser.py) or a card (cards.py
 draws its text). A page shot with no steps isn't written yet, and the recorder refuses its
@@ -13,6 +14,7 @@ chapter: steps are written against the shipped page at the release's close.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import tomllib
@@ -25,6 +27,16 @@ HERE = REPO / "tools" / "demo-video"
 OUT = HERE / "out"
 NOT_SHOWN = "not shown: "  # a coverage row's value, then why
 PENDING = "pending: "  # a row a docs change added before its shot: the recorder refuses it
+# What the steps were made from: each file's path in the checkout and its sha256, or None for
+# one looked for and not found. Filled as the chapters are built, at import.
+INPUTS: dict[str, str | None] = {}
+
+
+def read_input(path: Path) -> str:
+    """The text of `path`, a file of the checkout, recorded in INPUTS."""
+    data = path.read_bytes()
+    INPUTS[path.relative_to(REPO).as_posix()] = hashlib.sha256(data).hexdigest()
+    return data.decode("utf-8")
 
 
 @dataclass(frozen=True)
@@ -67,14 +79,17 @@ Step = str | tuple[str, str]  # a step line, or one and the label of the cut its
 
 def install_command(repo: Path = REPO) -> str:
     """Getting started's install line, quoted on the install card, never run here."""
-    text = (repo / "docs" / "getting-started.md").read_text(encoding="utf-8")
+    text = read_input(repo / "docs" / "getting-started.md")
     return next(line for line in text.splitlines() if "install.sh | sh" in line)
 
 
 def profile_file(name: str) -> Path:
     """A profile the demo's root holds: the demo's own (tools/demo-video/root), else shipped."""
     own = HERE / "root" / "profiles" / f"{name}.toml"
-    return own if own.is_file() else REPO / "profiles" / f"{name}.toml"
+    if own.is_file():
+        return own
+    INPUTS.setdefault(own.relative_to(REPO).as_posix(), None)  # one added later shadows it
+    return REPO / "profiles" / f"{name}.toml"
 
 
 def page(name: str, *steps: Step, narration: tuple[Line, ...] = ()) -> Shot:
@@ -86,8 +101,8 @@ def page(name: str, *steps: Step, narration: tuple[Line, ...] = ()) -> Shot:
 
 def family(profile: str) -> str:
     """The picker's key for a profile's model: its family in shortlist.toml, else the model."""
-    model = tomllib.loads(profile_file(profile).read_text(encoding="utf-8"))["model"]
-    shortlist = tomllib.loads((REPO / "shortlist.toml").read_text(encoding="utf-8"))
+    model = tomllib.loads(read_input(profile_file(profile)))["model"]
+    shortlist = tomllib.loads(read_input(REPO / "shortlist.toml"))
     for entry in shortlist["models"]:
         if any(e["model"] == model for e in entry.get("entries", [])):
             return entry.get("family") or model
@@ -1584,7 +1599,13 @@ def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
         ]
         out.append({**asdict(c), "models": list(c.models), "profiles": list(c.profiles)})
         out[-1]["shots"] = shots
-    return {"chapters": out, "pending": pending_rows()}
+    this = Path(__file__).resolve()
+    built = {this.relative_to(REPO).as_posix(): hashlib.sha256(this.read_bytes()).hexdigest()}
+    return {
+        "chapters": out,
+        "pending": pending_rows(),
+        "inputs": built | dict(sorted(INPUTS.items())),
+    }
 
 
 def main() -> int:

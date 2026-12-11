@@ -11,7 +11,8 @@ writes. The recorder drives Chrome, so it is meant to run outside that sandbox, 
 command allowed (allowlisted) past it by the user. The allowlist matches the command's text,
 so a relative path would run whatever scripts/demo_record.py the caller's folder holds.
 
-Reads tools/demo-video/out/shots.json (build.py writes it) and refuses a chapter or shot
+Reads tools/demo-video/out/shots.json (build.py writes it) and refuses one older than
+build.py or a file it made the steps from (it records their sha256), a chapter or shot
 name that isn't a to z, 0 to 9 and hyphens, a chapter while a docs row is pending or a
 page shot has no steps, a run's folder that is already there and not one it may clear
 (below), a take whose dry pass fails the guard's end check, and a run with less than
@@ -49,6 +50,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import hashlib
 import importlib.util
 import json
 import os
@@ -87,6 +89,9 @@ NO_FILL = re.compile(r"\b(endpoint|url|api|key|token|secret|password)\b", re.IGN
 # text suffix: the guard's end check reads only the run's own text.
 MARKER = ".recorder-run"
 MARKER_TEXT = "A run of scripts/demo_record.py made this folder.\n"
+BUILD = "tools/demo-video/build.py"  # the first input shots.json records: build.py itself
+STALE = "shots.json is older than build.py; run build.py"
+A_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")  # one part of an input's path: no . or ..
 
 
 @dataclass
@@ -174,6 +179,29 @@ def clear(out: Path, *, delete: bool = True) -> None:
         refuse("this system can't delete a folder without following links")
     if delete:
         shutil.rmtree(out)
+
+
+def current(shots: dict[str, Any]) -> None:
+    """Refuse a shots.json older than what build.py made it from: its `inputs` map each
+    file's path in the checkout to the sha256 build.py read, or None for one it looked for
+    and didn't find. A missing record, a changed or gone file, or one there now that wasn't,
+    is refused in one line. The recorder never runs build.py itself."""
+    inputs = shots.get("inputs")
+    if not isinstance(inputs, dict) or BUILD not in inputs:
+        raise qa.Refused(STALE)
+    for name, digest in inputs.items():
+        parts = name.split("/")
+        if not all(A_PART.fullmatch(part) for part in parts):
+            raise qa.Refused(f"shots.json names an input outside the checkout: {name!r}")
+        path = REPO.joinpath(*parts)
+        if not os.path.lexists(path):
+            if digest is not None:
+                raise qa.Refused(STALE)
+        elif (
+            digest is None
+            or hashlib.sha256(read_file(path, 1 << 20).encode("utf-8")).hexdigest() != digest
+        ):
+            raise qa.Refused(STALE)
 
 
 def chapter(name: str, text: str) -> dict[str, Any]:
@@ -484,7 +512,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         for folder in (DEMO, ROOT, DRY, TAKES):
             own_folder(folder)
-        chap = chapter(args.chapter, read_file(SHOTS, 1 << 20))
+        text = read_file(SHOTS, 1 << 20)
+        current(json.loads(text))
+        chap = chapter(args.chapter, text)
         for shot in chap["shots"]:
             steps(shot, OWN)  # the root is rebuilt from OWN only after this check
         if os.path.lexists(out):  # refused before prepare() wipes the root

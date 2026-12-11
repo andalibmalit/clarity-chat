@@ -11,6 +11,7 @@ import re
 import sys
 import tomllib
 from pathlib import Path
+from unittest.mock import ANY
 
 from clarity_chat.profiles import SETTING_HELP
 
@@ -335,6 +336,7 @@ def test_shots_json_holds_each_chapter_shot_step_cut_and_line():
             }
         ],
         "pending": build.pending_rows(),  # the table's own; test_a_pending_row_… checks them
+        "inputs": ANY,  # test_shots_json_records_the_sha256_… checks them
     }
 
 
@@ -353,12 +355,28 @@ def test_shots_json_records_the_sha256_of_build_py_and_of_each_file_its_steps_re
     inputs = build.shots_json().get("inputs", {})
     assert inputs.get("tools/demo-video/build.py") == sha256(REPO / "tools/demo-video/build.py")
     assert "shortlist.toml" in inputs and "docs/getting-started.md" in inputs
-    for c in build.CHAPTERS:
-        for name in c.profiles:
-            assert build.profile_file(name).relative_to(REPO).as_posix() in inputs, name
+    # A pick reads its profile for the picker's key, then waits for its intro; a profile
+    # the chapter makes on the page (plain-smol-chat-hf) has no file to read.
+    picked = {
+        m.group(1)
+        for c in build.CHAPTERS
+        for s in c.shots
+        for line in s.steps
+        if (m := re.search(r'\.intro \.pname:text-is\("([^"]+)"\)', line))
+    }
+    assert picked, "the chapters pick profiles"
+    for name in picked - {"plain-smol-chat-hf"}:
+        assert build.profile_file(name).relative_to(REPO).as_posix() in inputs, name
     for name, digest in inputs.items():
         path = REPO / name
         assert (digest is None and not path.exists()) or digest == sha256(path), name
+
+
+def test_the_recorder_accepts_the_shots_json_build_py_writes(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, "OUT", tmp_path / "out")
+    assert build.main() == 0
+    written = json.loads((tmp_path / "out" / "shots.json").read_text(encoding="utf-8"))
+    demo.current(written)  # refuses, as a run would, if it finds the record stale
 
 
 def sha256(path: Path) -> str:
