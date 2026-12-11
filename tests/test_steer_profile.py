@@ -243,10 +243,14 @@ GEMMA_TOKENIZER = (
 
 
 def your_models(root: Path, entries: dict[str, str]) -> Path:
-    """local/models.toml with `entries`, each a name and its keys, all with Gemma's tokenizer."""
+    """local/models.toml with `entries`, each a name and its keys, with Gemma's tokenizer
+    where the keys give none."""
     write(
         root / "local" / "models.toml",
-        "".join(f"[{name}]\n{keys}{GEMMA_TOKENIZER}\n" for name, keys in entries.items()),
+        "".join(
+            f"[{name}]\n{keys}{'' if 'tokenizer_repo' in keys else GEMMA_TOKENIZER}\n"
+            for name, keys in entries.items()
+        ),
     )
     return root
 
@@ -268,6 +272,36 @@ def test_the_model_whose_repo_is_the_target_s_tokenizer_is_named_first(tmp_path)
         },
     )
     assert refusal(lambda: find(root, "gemma-4-e4b")) == one_twin("my-gemma-official")
+
+
+OTHER_REVISION = "0" * 40
+LOOKALIKES = {
+    # Another ready-made GGUF: the Transformers backend refuses it too.
+    "gemma-q8": (
+        f'route = "gguf"\nrepo = "made-up/gemma-4-E4B-it-GGUF"\nrevision = "{"1" * 40}"\n'
+        f'file = "gemma-q8.gguf"\nsha256 = "{"2" * 64}"\nquantization = "Q8_0"\n'
+    ),
+    # Weights the backend loads, from another repo than the tokenizer's.
+    "gemma-tuned": weights("made-up/gemma-4-e4b-tuned"),
+    # The tokenizer's own repo at another revision, whose tokenizer may differ.
+    "gemma-old": weights("google/gemma-4-E4B-it", OTHER_REVISION)
+    + f'tokenizer_repo = "google/gemma-4-E4B-it"\ntokenizer_revision = "{OTHER_REVISION}"\n',
+}
+
+
+@pytest.mark.parametrize(
+    ("official", "named"), [(True, "gemma-4-e4b-official"), (False, "gemma-tuned")]
+)
+def test_the_twin_has_the_same_tokenizer_revision_and_weights_the_backend_loads(
+    tmp_path, official, named
+):
+    """Each lookalike breaks one rule of the lookup. With gemma-4-e4b-official listed, the
+    tokenizer's own repo comes first; without it, the one model left that keeps every rule."""
+    root = without_official_profiles(shipped(tmp_path))
+    if not official:
+        without_official_entry(root)
+    your_models(root, LOOKALIKES)
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == one_twin(named)
 
 
 def test_every_model_that_qualifies_alike_is_named(tmp_path):
