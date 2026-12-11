@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -302,3 +303,15 @@ def test_tests_that_error_record_nothing(clarity: Path, summary: str):
     assert "NOT recorded: pytest counted an error" in out.stdout, out.stdout
     assert not record(clarity).exists(), out.stdout
     assert out.stdout.splitlines()[-1] == f"pytest FAILED: {summary}"
+
+
+def test_it_says_to_run_it_with_bash_under_another_shell(clarity: Path):
+    """Under dash, Debian's and Ubuntu's sh, `sh scripts/check.sh` would fail on bash's syntax
+    and then say the folder isn't Clarity's root. CI's runners and macOS have dash."""
+    dash = shutil.which("dash")
+    if dash is None:
+        pytest.skip("no dash on this system")
+    out = subprocess.run([dash, str(SCRIPT)], cwd=clarity, env=ENV, capture_output=True, text=True)
+    assert out.returncode == 1
+    assert "run it with bash" in out.stderr, out.stdout + out.stderr
+    assert "isn't Clarity's root" not in out.stdout + out.stderr
