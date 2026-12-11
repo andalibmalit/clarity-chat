@@ -425,6 +425,65 @@ def test_a_rerun_deletes_the_folder_an_earlier_run_of_its_chapter_left(started, 
     assert started.calls == ["prepare", "record"] * 4
 
 
+def test_a_rerun_says_which_folder_it_deleted(started, capsys):
+    """A deletion is shown: one line names the folder, and only a run that deleted one
+    prints it."""
+    dry = started.base / "dry" / "quick-start"
+    assert demo.main(["dry", "quick-start"]) == 0
+    assert "deleted" not in capsys.readouterr().err
+    assert demo.main(["dry", "quick-start"]) == 0
+    err = capsys.readouterr().err.splitlines()
+    assert [line for line in err if "deleted" in line] == [
+        f"demo: deleted {dry}, which an earlier run of this chapter left"
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind, refusal",
+    [
+        ("dry", "too little space"),
+        ("dry", "the root can't be rebuilt"),
+        ("take", "too little space"),
+        ("take", "the dry pass has no output IDs"),
+        ("take", "the dry pass fails its end check"),
+        ("take", "the root can't be rebuilt"),
+    ],
+)
+def test_a_refused_rerun_leaves_the_earlier_run_s_folder_as_it_was(
+    started, monkeypatch, capsys, kind, refusal
+):
+    """The earlier run's folder is deleted only once nothing else can refuse the run, so a
+    refused rerun keeps the dry pass or take it would have replaced."""
+    dry, take = started.base / "dry" / "quick-start", started.base / "takes" / "quick-start"
+    assert demo.main(["dry", "quick-start"]) == 0
+    (dry / "output_ids.json").write_text("[]\n", encoding="utf-8")
+    assert demo.main(["take", "quick-start"]) == 0
+    (take / "events.jsonl").write_text("{}\n", encoding="utf-8")
+
+    def files():
+        folders = [folder for folder in (dry, take) if folder.is_dir()]
+        return {p.relative_to(started.base): p.read_bytes() for f in folders for p in f.iterdir()}
+
+    if refusal == "too little space":
+        started.space.free = 19 * 10**9
+    elif refusal == "the root can't be rebuilt":
+
+        def refuse(chap):
+            raise demo.qa.Refused("a made-up refusal")
+
+        monkeypatch.setattr(demo, "prepare", refuse)
+    elif refusal == "the dry pass has no output IDs":
+        (dry / "output_ids.json").unlink()
+    else:
+        (dry / "001-install.txt").write_text("by jqpublic\n", encoding="utf-8")
+    before = files()
+    capsys.readouterr()
+    assert demo.main([kind, "quick-start"]) == 2
+    after = files()
+    assert after == before
+    assert "deleted" not in capsys.readouterr().err
+
+
 def plant(case: str, out: Path, elsewhere: Path) -> None:
     """A folder at `out` that a later run must not delete, made as `case` says."""
     elsewhere.mkdir()
