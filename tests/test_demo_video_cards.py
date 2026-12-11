@@ -109,6 +109,7 @@ def test_the_title_card_names_the_commit_and_says_when_the_tree_was_dirty():
 
 def test_a_cut_card_says_what_was_cut_and_how_long_it_ran():
     assert cards.cut_text("model start", 41.6) == "Cut\nmodel start: 42 seconds left out"
+    assert cards.cut_text("model start", 1.2) == "Cut\nmodel start: 1 second left out"
 
 
 class FakeFont:
