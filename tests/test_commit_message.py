@@ -421,9 +421,38 @@ def test_a_first_push_or_an_unknown_base_checks_what_the_default_branch_lacks(hi
     ]
 
 
-def test_a_range_from_before_the_checker_checks_nothing(history):
+def test_a_range_from_before_the_checker_checks_nothing_and_says_so(history, capsys):
     repo = Path(history["repo"])
     assert cm.commits_to_check(history["old"], history["side"], "main", repo) == []
+    out = capsys.readouterr().out
+    assert "no commit that added scripts/commit_message.py" in out and out.count("\n") == 1, out
+
+
+@pytest.mark.parametrize("base", ["0" * 40, "1" * 40])
+def test_a_forced_push_to_the_default_branch_checks_every_commit_since_the_checker(history, base):
+    """The default branch then already holds HEAD, so what it lacks is nothing."""
+    repo = Path(history["repo"])
+    git(repo, "update-ref", "refs/heads/main", history["merged"])
+    assert cm.commits_to_check(base, history["merged"], "main", repo) == [
+        history["good"],
+        history["bad"],
+    ]
+
+
+def test_ci_says_how_many_commits_it_checked_when_all_pass(history, monkeypatch, capsys):
+    monkeypatch.chdir(history["repo"])
+    assert cm.main(["--range", history["old"], history["good"], "--new-branch-base", "main"]) == 0
+    assert "1 commit(s) checked" in capsys.readouterr().out
+
+
+def test_ci_prints_a_refused_subject_escaped(history, monkeypatch, capsys):
+    """A subject could carry a terminal escape, or text the runner reads as a command."""
+    repo = Path(history["repo"])
+    odd = commit(repo, "no area \x1b[31m here\n", {"docs/a.md": "b\n"}, (history["good"],))
+    monkeypatch.chdir(repo)
+    assert cm.main(["--range", history["good"], odd, "--new-branch-base", "main"]) == 1
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\\x1b[31m" in out, out
 
 
 def test_ci_reports_each_refused_commit_and_fails(history, monkeypatch, capsys):

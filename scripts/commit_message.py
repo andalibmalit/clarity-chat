@@ -230,6 +230,13 @@ def exists(repo: Path, commit: str) -> bool:
     return probe.returncode == 0
 
 
+def is_ancestor(repo: Path, commit: str, of: str) -> bool:
+    probe = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", commit, of], cwd=repo, capture_output=True
+    )
+    return probe.returncode == 0
+
+
 def adopting_commit(repo: Path, head: str) -> str | None:
     """The commit that added this checker, in HEAD's history, or None if HEAD has none."""
     added = git(repo, "log", "--diff-filter=A", "--format=%H", head, "--", CHECKER).split()
@@ -241,12 +248,27 @@ def commits_to_check(base: str, head: str, new_branch_base: str, repo: Path) -> 
     made after the checker was added."""
     adopt = adopting_commit(repo, head)
     if adopt is None:
+        print(
+            f"commit_message: {head[:12]}'s history has no commit that added {CHECKER}, so "
+            "none of its commits is held to the rules."
+        )
         return []
     if set(base) == {"0"} or not exists(repo, base):
-        print(f"commit_message: no commit {base[:12]} here; checking what {new_branch_base} lacks.")
         if not exists(repo, new_branch_base):
             raise SystemExit(f"commit_message: {new_branch_base} isn't a commit here.")
-        base = new_branch_base
+        if is_ancestor(repo, head, new_branch_base):
+            # A forced push to the default branch: it already holds HEAD, so it lacks nothing.
+            print(
+                f"commit_message: no commit {base[:12]} here, and {new_branch_base} holds "
+                f"{head[:12]}; checking every commit since the checker was added."
+            )
+            base = adopt
+        else:
+            print(
+                f"commit_message: no commit {base[:12]} here; checking what {new_branch_base} "
+                "lacks."
+            )
+            base = new_branch_base
     after = set(git(repo, "rev-list", "--ancestry-path", f"{adopt}..{head}").split())
     pushed = git(repo, "rev-list", "--no-merges", "--reverse", head, f"^{base}").split()
     return [commit for commit in pushed if commit in after]
@@ -256,17 +278,21 @@ def check_range(base: str, head: str, new_branch_base: str) -> int:
     repo = Path.cwd()
     areas = read_areas()
     failed = 0
-    for commit in commits_to_check(base, head, new_branch_base, repo):
+    commits = commits_to_check(base, head, new_branch_base, repo)
+    for commit in commits:
         message = git(repo, "log", "-1", "--format=%B", commit)
         files = git(repo, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", commit)
         found = problems(message, files.split("\0")[:-1], areas, pushed=True)
         if found:
             failed += 1
-            print(f"{commit[:12]} {message.splitlines()[0]}")
+            # repr, so a subject's terminal escape or runner command is printed, not acted on.
+            print(f"{commit[:12]} {message.splitlines()[0]!r}")
             for problem in found:
                 print(f"  - {problem}")
     if failed:
         print(f"{failed} commit(s) break the rules. {RULES}")
+    else:
+        print(f"commit_message: {len(commits)} commit(s) checked; each follows the rules.")
     return 1 if failed else 0
 
 
