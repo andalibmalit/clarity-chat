@@ -330,13 +330,49 @@ def test_a_target_whose_weights_transformers_refuses_is_not_told_to_copy_it_onto
     )
 
 
+GPT_OSS_WHY = (
+    "gpt-oss-20b runs on llama.cpp only: its official weights are MXFP4, which its converted "
+    "file keeps, and the Transformers backend loads bf16 weights."
+)
+
+
+@pytest.mark.parametrize(
+    ("arch", "said"),
+    [
+        (
+            "gpt-oss",
+            "Steering hasn't been checked on llama.cpp architecture 'gpt-oss'; it runs on llama, "
+            "olmo2, gemma4 and qwen3. Ask for it to be added.",
+        ),
+        ("llama", None),  # the advice, as without the file
+    ],
+)
+def test_a_target_file_steering_can_t_run_on_is_refused_before_any_advice(tmp_path, arch, said):
+    """No maker can help a file whose architecture steering hasn't been checked on: the vector
+    would be refused against it. A file of a checked architecture gets the advice as before."""
+    from clarity_chat.models import write_lock_entry
+    from tests.test_model_file import model
+
+    root = shipped(tmp_path)
+    (root / "models").mkdir()
+    path = model(root / "models" / "gpt-oss-20b.gguf", arch=arch)
+    entry = tomllib.loads((root / "models.toml").read_text(encoding="utf-8"))["gpt-oss-20b"]
+    stat_ = path.stat()
+    gguf = {"path": "models/gpt-oss-20b.gguf", "size": stat_.st_size, "mtime_ns": stat_.st_mtime_ns}
+    write_lock_entry(root, "gpt-oss-20b", {**entry, "gguf": gguf})
+    said = said or none_loads("gpt-oss-20b", GPT_OSS_WHY)
+    assert refusal(lambda: find(root, "gpt-oss-20b")) == said
+
+
 def none_loads(name: str, why: str) -> str:
     """The refusal for a target whose model the Transformers backend refuses, where no listed
     model has its tokenizer with weights the backend loads. Profile and model share a name."""
     return (
         f"No unsteered Transformers chat profile reads the same prompt as {name}, so Clarity "
         f"can't make its vector. {why} No model in models.toml or local/models.toml has "
-        f"{name}'s tokenizer with weights the Transformers backend loads. If such weights exist, "
+        f"{name}'s tokenizer with weights the Transformers backend loads. Steering runs on "
+        "models whose config.json has model_type llama, olmo3, gemma4 or qwen3. If such weights "
+        "exist, "
         f"give local/models.toml an entry for them with {name}'s tokenizer_repo and "
         f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new name, "
         'with backend = "transformers", that model and no [steering] table.'

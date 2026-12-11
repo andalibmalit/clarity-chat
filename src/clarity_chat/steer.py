@@ -90,17 +90,17 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                 if wanted is not None and prompt(profile) == wanted:
                     found.append((path.relative_to(root).as_posix(), profile))
     if not found:
-        raise ConfigError(no_maker(target, models))
+        raise ConfigError(no_maker(root, target, models))
     if len(found) > 1:
         raise ConfigError(too_many_makers(target.name, sorted(path for path, _ in found)))
     return found[0][1]
 
 
-def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
+def no_maker(root: Path, target: Profile, models: dict[str, ModelEntry]) -> str:
     """The refusal when no profile can make `target`'s vector, with how to make one. When the
     Transformers backend would refuse the target's model, a copy on it can't be the maker, so
     the copy goes on a model the backend loads with the same tokenizer, which reads the same
-    prompt."""
+    prompt. A target file steering hasn't been checked on is refused first: no maker helps."""
     from clarity_chat.models import no_bf16_weights, no_bf16_why
 
     name = target.name
@@ -109,6 +109,9 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
         "can't make its vector."
     )
     model = models.get(target.model)
+    if model is not None and target.backend == "llama.cpp":
+        if refused := unchecked_file(root, model):
+            return refused
     why = None if model is None else no_bf16_why(model.name, model.route, model.quantization)
     if model is None or why is None:
         return (
@@ -124,9 +127,10 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
     if not loads:
         return (
             f"{lead} {why} No model in models.toml or local/models.toml has {model.name}'s "
-            "tokenizer with weights the Transformers backend loads. If such weights exist, give "
-            f"local/models.toml an entry for them with {model.name}'s tokenizer_repo and "
-            f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new "
+            "tokenizer with weights the Transformers backend loads. Steering runs on models whose "
+            f"config.json has model_type {listed(steering.MODEL_TYPES, 'or')}. If such weights "
+            f"exist, give local/models.toml an entry for them with {model.name}'s tokenizer_repo "
+            f"and tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new "
             'name, with backend = "transformers", that model and no [steering] table.'
         )
     # A model from the tokenizer's own repo is most likely the target's own weights; a fine-tune
@@ -145,6 +149,23 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
         f"weights. To make one, copy {name}'s profile into local/profiles/ under a new name, "
         f'with backend = "transformers", model = "{twins[0]}" and no [steering] table.'
     )
+
+
+def unchecked_file(root: Path, model: ModelEntry) -> str | None:
+    """The refusal `file_config` gives for the model's GGUF, when it's on disk and steering
+    hasn't been checked on its architecture. None when it isn't there or can't be read: the
+    steps after the maker say so."""
+    from clarity_chat.models import lock_entry, weights_path
+
+    try:
+        facts = steering.model_file(weights_path(root, lock_entry(root, model)))
+    except ConfigError:
+        return None
+    try:
+        steering.file_config(facts, None)
+    except ConfigError as e:
+        return str(e)
+    return None
 
 
 def too_many_makers(target: str, paths: list[str]) -> str:
