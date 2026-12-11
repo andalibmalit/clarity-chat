@@ -175,6 +175,21 @@ def own_texts(own: Path, folder: Path) -> dict[str, str]:
         return {name: here.read(name) for name in sorted(here.names())}
 
 
+def own_text(own: Path, path: Path) -> str | None:
+    """The file at `path` below `own`, as text; None if it or a folder on the way isn't
+    there. Read as Folder.read reads one: a plain UTF-8 file with one name, never through
+    a link, and neither `own` nor a folder on the way may be a link."""
+    if os.path.realpath(own) != os.path.abspath(own):
+        raise qa.Refused(f"{own} must name its folder without a link")
+    with contextlib.ExitStack() as stack:
+        here = stack.enter_context(qa.qa_session().Folder.open(own))
+        for part in path.parent.parts:
+            if (found := here.find(part)) is None:  # find refuses a link
+                return None
+            here = stack.enter_context(found)
+        return None if here.lstat(path.name) is None else here.read(path.name)
+
+
 def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Path = OWN) -> None:
     """The demo's root, base/root, rebuilt but for its weights, each checked by hash."""
     from clarity_chat.files import sha256_file
@@ -185,6 +200,11 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
     shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
     if missing := [m for m in MODELS if m not in lock["models"]]:
         raise qa.Refused(f"{', '.join(missing)} not fetched: run uv run clarity fetch NAME")
+    for name in chap["profiles"]:
+        if not qa.NAME.fullmatch(name):
+            raise qa.Refused(f"{name!r} isn't a profile name")
+    # The demo's own files, read before the root is wiped: a refusal keeps the last root.
+    mine = {name: own_text(own, Path("profiles", f"{name}.toml")) for name in chap["profiles"]}
     with session.Folder.reach(base, base / "root") as top:
         session.no_links(top)
         session.left_server(top)  # a crashed run's server record stays until someone checks it
@@ -217,13 +237,9 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
             "models.lock", (json.dumps({**lock, "models": entries}, indent=2) + "\n").encode()
         )
         with top.sub("profiles") as profiles:
-            for name in chap["profiles"]:
-                if not qa.NAME.fullmatch(name):
-                    raise qa.Refused(f"{name!r} isn't a profile name")
-                mine = own / "profiles" / f"{name}.toml"
-                profiles.write(
-                    f"{name}.toml", mine if mine.is_file() else repo / "profiles" / f"{name}.toml"
-                )
+            for name, text in mine.items():
+                shipped_profile = repo / "profiles" / f"{name}.toml"
+                profiles.write(f"{name}.toml", shipped_profile if text is None else text.encode())
         with top.sub(DOCUMENTS) as documents:
             for name, text in own_texts(own, DOCUMENTS).items():
                 documents.write(name, text.encode())
