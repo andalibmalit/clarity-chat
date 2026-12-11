@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -503,6 +504,29 @@ def test_a_leak_marks_the_run_and_its_folder_is_deleted_however_the_run_ends(
             pass
         assert not out.exists(), f"the folder stayed after {ending!r}"
         assert f"{out} is deleted" in capsys.readouterr().err
+
+
+def test_a_chapter_with_no_shots_plays_through_the_recording_s_run_method(tmp_path):
+    """record() plays a chapter with Recording.run, so nothing set on a recording may hide
+    that method: an attribute of the same name made every chapter fail before its first
+    shot."""
+    events = io.StringIO()
+    take = demo.Recording(
+        page_showing(""), opened(tmp_path), events, None, None, {}, run=demo.Run(float("inf"))
+    )
+    assert callable(take.run), f"Recording.run is hidden by {take.run!r}"
+    take.run({"shots": []})
+    assert [json.loads(line)["event"] for line in events.getvalue().splitlines()] == ["end"]
+
+
+def test_no_attribute_of_a_recording_hides_one_of_its_methods(tmp_path):
+    """The same check for every method: an attribute that __init__ sets with a method's name
+    hides the method from every caller."""
+    take = demo.Recording(
+        page_showing(""), opened(tmp_path), None, None, None, {}, run=demo.Run(0.0)
+    )
+    methods = {name for name, value in vars(demo.Recording).items() if callable(value)}
+    assert sorted(methods & set(vars(take))) == []
 
 
 def test_a_frame_that_fails_stops_the_run_at_its_next_check(tmp_path):
