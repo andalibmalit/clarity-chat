@@ -351,20 +351,22 @@ def upload_file(where: str, arg: str, root: Path | None) -> Path:
     return path
 
 
-def upload_payload(path: Path, root: Path) -> dict[str, Any]:
+def upload_payload(path: Path, root: Path, base: Path | None = None) -> dict[str, Any]:
     """The file an upload step gives the page, as the bytes the driver read. Given a path,
     Playwright would open it itself, outside the sandbox, following a link planted there
     since upload_file's check. Read without following a link, at its name or at any folder
-    from the checkout down (Folder.reach), or waiting on a pipe, as a plain file with one
-    name, under Playwright's limit for bytes."""
+    from `base` down (Folder.reach), or waiting on a pipe, as a plain file with one name,
+    under Playwright's limit for bytes. `base` is the checkout unless the caller's root is
+    elsewhere, as the demo recorder's is."""
     session = qa_session()
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     # Inside the root as main resolved it: upload_file resolves the root again, through a
-    # link planted at it since. From the checkout, so the root is one of the folders walked.
+    # link planted at it since. From the base, so the root is one of the folders walked.
     if not path.is_relative_to(root):
         raise Refused(f"{path} must be inside the scratch root, {root}")
     try:
-        with session.Folder.reach(QA_DIR.parent, path.parent, make=False) as folder:
+        start = QA_DIR.parent if base is None else base
+        with session.Folder.reach(start, path.parent, make=False) as folder:
             fd = os.open(path.name, flags, dir_fd=folder.fd)
         with os.fdopen(fd, "rb") as f:
             info = os.fstat(f.fileno())
@@ -406,7 +408,13 @@ def shot(page: Page, out: Folder, stem: str) -> list[Path]:
 
 
 def run_step(
-    page: Page, verb: str, arg: str, out: Folder, n: int, root: Path | None = None
+    page: Page,
+    verb: str,
+    arg: str,
+    out: Folder,
+    n: int,
+    root: Path | None = None,
+    base: Path | None = None,  # where an upload's walk starts: upload_payload's
 ) -> None:
     if root is not None:  # again before each step: Clarity reads the root while it runs
         session = qa_session()
@@ -426,7 +434,7 @@ def run_step(
         selector = arg.partition(" ::")[0]
         path = upload_file(f"step {n}", arg, root)
         assert root is not None  # upload_file refuses an upload without one
-        page.set_input_files(selector, upload_payload(path, root))
+        page.set_input_files(selector, upload_payload(path, root, base))
     elif verb == "type":
         page.keyboard.type(arg)
     elif verb == "press":

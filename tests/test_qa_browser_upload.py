@@ -211,3 +211,45 @@ def test_an_upload_over_the_limit_is_refused(root, monkeypatch):
     except qa.Refused as e:
         got = e
     assert isinstance(got, qa.Refused) and page.files == [], (got, page.files)
+
+
+# --- where the walk to the upload starts: the checkout, or a base the caller names ---------
+
+
+def notes_root(folder: Path) -> Path:
+    root = folder / "root"
+    (root / "docs").mkdir(parents=True)
+    (root / "docs" / "notes.md").write_text("made-up notes\n", encoding="utf-8")
+    return root
+
+
+def test_by_default_an_upload_is_walked_to_from_the_checkout(root, tmp_path_factory):
+    """The QA driver's own runs: a root below the checkout gives its file, and a root
+    elsewhere is refused, as before the caller could name a base."""
+    (root / "docs" / "away.md").unlink()
+    page = FakePage()
+    qa.run_step(page, "upload", "#attach-file :: docs/notes.md", root.parent, 1, root=root)
+    assert [files["buffer"] for _, files in page.files] == [b"made-up notes\n"]
+    elsewhere = notes_root(tmp_path_factory.mktemp("elsewhere"))
+    with pytest.raises(qa.Refused, match="must be inside"):
+        qa.run_step(page, "upload", "#attach-file :: docs/notes.md", elsewhere, 1, root=elsewhere)
+    assert len(page.files) == 1
+
+
+def test_an_upload_is_walked_to_from_a_base_outside_the_checkout(tmp_path_factory):
+    """The demo recorder's root is outside the checkout: it names the folder above it."""
+    base = tmp_path_factory.mktemp("demo")
+    root = notes_root(base)
+    page = FakePage()
+    qa.run_step(page, "upload", "#attach-file :: docs/notes.md", base, 1, root=root, base=base)
+    assert [files["buffer"] for _, files in page.files] == [b"made-up notes\n"]
+
+
+def test_an_upload_in_a_root_that_escapes_its_base_is_refused(tmp_path_factory):
+    """The walk starts at the base: a root that isn't below it is refused, not opened."""
+    base = tmp_path_factory.mktemp("demo")
+    root = notes_root(tmp_path_factory.mktemp("other"))
+    with pytest.raises(qa.Refused, match="must be inside"):
+        qa.upload_payload(root / "docs" / "notes.md", root, base=base)
+    with pytest.raises(qa.Refused, match="must be inside"):
+        qa.upload_payload(root / "docs" / ".." / ".." / ".." / "x.md", root, base=root)
