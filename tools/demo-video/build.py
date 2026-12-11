@@ -1014,7 +1014,7 @@ CHAPTERS = (
                         cue="parts",
                     ),
                     Line(
-                        "These notes, and the river and birds in them, are made up for the demo.",
+                        "These notes were written for the demo, and the river in them is invented.",
                         "screen",
                         cue="parts",
                     ),
@@ -1216,9 +1216,11 @@ CHAPTERS = (
                         "screen",
                         cue="columns",
                     ),
+                    # The real reason, which none of the replies gives: Iowa State University
+                    # Extension, https://yardandgarden.extension.iastate.edu/how-to/science-behind-fall-color
                     Line(
-                        "The replies are wrong about why leaves change colour; compare only their "
-                        "length.",
+                        "None of the replies gives the real reason leaves change colour, so "
+                        "compare only their length.",
                         "screen",
                         cue="columns",
                     ),
@@ -1420,7 +1422,7 @@ CHAPTERS = (
                         cue="reply",
                     ),
                     Line(
-                        "Parts of it are garbled, since SmolLM2 is a tiny model.",
+                        "Parts of it are garbled: words repeat.",
                         "screen",
                         cue="reply",
                     ),
