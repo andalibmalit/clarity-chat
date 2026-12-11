@@ -2,4 +2,4 @@
 [length]
 brief = "Answers in a sentence or two."
 rambles = "Goes on past the answer."
-cut_off = "Stops mid-sentence at the token limit."
+cut_off = "Stopped at the token limit."
