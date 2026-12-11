@@ -385,6 +385,10 @@ CHAPTERS = (
                 "click #panel details.checks > summary",
                 Cue("checks"),
                 "sleep 4",
+                # A click on the row does nothing but scroll it into view: it's below the fold.
+                'click #panel ul.checks li:has-text("prompt_echo")',
+                Cue("echo"),
+                "sleep 2",
                 Cue("close"),
                 CLOSE,
                 narration=(
@@ -398,7 +402,7 @@ CHAPTERS = (
                         "every setting it sent that the server reports came back as sent, and no "
                         "prompt tokens came from a cache.",
                         "docs/reference.md#call-flags",
-                        cue="checks",
+                        cue="echo",
                     ),
                 ),
             ),
@@ -1202,7 +1206,7 @@ CHAPTERS = (
                     ),
                     Line(
                         "Each column differs only in strength, and here the replies get shorter "
-                        "as it rises: 128 tokens at 0, 46 at 1.5.",
+                        "as it rises, down to 46 tokens at 1.5.",
                         "screen",
                         cue="columns",
                     ),
@@ -1339,6 +1343,9 @@ CHAPTERS = (
                 "click #pairs-save",
                 'wait #pairs-said:has-text("local/pairs/brief.toml")',
                 "wait #pairs-reads",
+                # The page scrolls to what the model reads; a click on the saved line waits for
+                # that to stop and does nothing but scroll the line back into view.
+                "click #pairs-said",
                 Cue("saved"),
                 "sleep 4",
                 narration=(
