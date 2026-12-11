@@ -195,7 +195,7 @@ def test_a_line_cued_on_a_cut_s_step_starts_with_its_card(tmp_path):
 def test_a_cut_under_a_second_has_no_card_and_its_page_plays_through(tmp_path):
     """A model already loaded starts in a fraction of a second: a card saying "0 seconds
     left out" would stand in for a page that hardly changed."""
-    made, events = cued([10.0, 10.2, 12.4], cue=1, cut=(10.2, 10.9))
+    made, events = cued([10.0, 10.2, 12.4], cue=2, cut=(10.2, 10.9))
     frames = [(10.0, Path("before.jpg")), (10.5, Path("during.jpg")), (11.0, Path("after.jpg"))]
     plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
     assert plan.cut_cards == []
@@ -204,6 +204,15 @@ def test_a_cut_under_a_second_has_no_card_and_its_page_plays_through(tmp_path):
         Path("during.jpg"),
         Path("after.jpg"),
     ]
+
+
+@pytest.mark.parametrize("cut", [(10.2, 10.9), (10.2, 10.4)])
+def test_a_cut_a_line_is_cued_on_keeps_its_card_however_short(tmp_path, cut):
+    """A line cued on a cut's step can say the video cuts there, so the card must show."""
+    made, events = cued([10.0, 10.2, 12.4], cue=1, cut=cut)
+    frames = [(10.0, Path("before.jpg")), (10.5, Path("during.jpg")), (11.0, Path("after.jpg"))]
+    plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
+    assert plan.cut_cards == [("x", pytest.approx(cut[1] - cut[0]), tmp_path / "page-cut-0.png")]
 
 
 def chapter() -> dict:
