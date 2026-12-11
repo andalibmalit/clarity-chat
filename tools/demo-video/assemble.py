@@ -136,9 +136,10 @@ def ffconcat(stills: list[Still]) -> str:
     return "\n".join([*lines, f"file {quoted(stills[-1].path)}"]) + "\n"
 
 
-def encode(listing: Path, voice: list[tuple[Path, float]], out: Path) -> list[str]:
+def encode(listing: Path, voice: list[tuple[Path, float]], out: Path, seconds: float) -> list[str]:
     """The ffmpeg command for one chapter: the stills at 30 fps and each line at its time,
-    with no metadata and nothing that varies run to run."""
+    with no metadata and nothing that varies run to run. `-t` ends it at the planned length:
+    ffmpeg 8.1 holds the list's repeated last file for the still before it."""
     inputs = [x for wav, _ in voice for x in ("-i", str(wav))]
     delays = ";".join(
         f"[{n}]adelay={round(at * 1000)}:all=1[a{n}]" for n, (_, at) in enumerate(voice, 1)
@@ -152,7 +153,7 @@ def encode(listing: Path, voice: list[tuple[Path, float]], out: Path) -> list[st
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
         "-map_metadata", "-1", "-map_chapters", "-1",
         "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
-        str(out),
+        "-t", f"{seconds:.3f}", str(out),
     ]  # fmt: skip
 
 
@@ -264,7 +265,7 @@ def main(argv: list[str]) -> int:
             cards.render(cards.cut_text(label, seconds), path)
         listing = video / f"{c['name']}.ffconcat"
         listing.write_text(ffconcat(plan.stills), encoding="utf-8")
-        run(encode(listing, plan.voice, video / f"{c['name']}.mp4"))
+        run(encode(listing, plan.voice, video / f"{c['name']}.mp4", plan.seconds))
         checked(video / f"{c['name']}.mp4", plan.seconds)
         (video / f"{c['name']}.srt").write_text(srt(plan.captions), encoding="utf-8")
         (video / f"{c['name']}.json").write_text(

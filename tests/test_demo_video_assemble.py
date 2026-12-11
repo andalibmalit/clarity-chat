@@ -87,7 +87,7 @@ def test_the_concat_list_gives_each_still_its_duration_and_repeats_the_last():
 
 def test_the_encode_keeps_no_metadata_and_places_each_line_at_its_time():
     command = asm.encode(
-        Path("list.txt"), [(Path("a.wav"), 3.5), (Path("b.wav"), 6.25)], Path("o.mp4")
+        Path("list.txt"), [(Path("a.wav"), 3.5), (Path("b.wav"), 6.25)], Path("o.mp4"), 12.3456
     )
     joined = " ".join(command)
     assert command[0] == str(asm.FFMPEG)
@@ -96,6 +96,13 @@ def test_the_encode_keeps_no_metadata_and_places_each_line_at_its_time():
     assert "[a1][a2]amix=inputs=2:normalize=0[a]" in joined
     assert "-c:v libx264 -pix_fmt yuv420p" in joined and "-c:a aac" in joined
     assert command[-1] == "o.mp4"
+
+
+def test_the_encode_ends_the_clip_at_its_planned_length():
+    """ffmpeg 8.1 holds the concat list's repeated last file for the still before it, so
+    the clip runs one still long unless -t ends it at the planned length."""
+    command = asm.encode(Path("list.txt"), [(Path("a.wav"), 0.5)], Path("o.mp4"), 95.0304)
+    assert command[-3:] == ["-t", "95.030", "o.mp4"]
 
 
 def test_captions_are_an_srt_from_the_lines_times():
