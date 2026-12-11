@@ -45,6 +45,13 @@ def test_page_stills_refuse_a_shot_that_starts_before_any_frame():
         asm.page_stills(FRAMES[1:], 0.0, 2.0, [])
 
 
+def test_a_held_frame_before_any_frame_is_refused_not_taken_from_the_end():
+    """A line at the very start of a shot with no frame yet holds nothing: the frame before
+    it would be the take's last."""
+    with pytest.raises(ValueError, match="no frame at 0.00 s"):
+        asm.page_plan(FRAMES[1:], 0.0, 0.0, [], [0.0], [1.0])
+
+
 def held(stills: list) -> list[tuple[str, float]]:
     return [(s.path.name, round(s.seconds, 6)) for s in stills]
 
