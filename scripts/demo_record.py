@@ -303,7 +303,7 @@ class Recording:
         self.expected = expected  # the dry pass's output token IDs; None in the dry pass
         self.guard, self.start = guard(), time.monotonic()
         self.denied, self.count, self.actions = denied, 0, 0
-        self.run, self.broken = run, ""
+        self.shared, self.broken = run, ""  # not self.run, which would hide run()
 
     def now(self) -> float:
         return time.monotonic() - self.start
@@ -338,13 +338,13 @@ class Recording:
     def check(self) -> None:
         if self.broken:
             raise Stop(self.broken)
-        if time.monotonic() > self.run.deadline:
+        if time.monotonic() > self.shared.deadline:
             raise Stop(f"the {DEADLINE_S // 60}-minute deadline passed")
         if (why := qa.moved(self.out.path, self.out.path / "frames")) is not None:
             raise Stop(why)
         body = self.page.locator("body")
         if found := self.guard.hits(body.inner_text() + "\n" + body.aria_snapshot(), self.denied):
-            self.run.leaked = True  # main() deletes the folder however the run ends
+            self.shared.leaked = True  # main() deletes the folder however the run ends
             raise Leak(f"the page showed {', '.join(found)}")
         if self.expected is not None:
             compare(output_ids(), self.expected)
