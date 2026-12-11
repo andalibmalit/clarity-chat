@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tests.conftest import REPO
 
-SCRIPT = REPO / "scripts" / "check.sh"
+SCRIPT = REPO / "scripts/check.sh"
 WORKFLOW = REPO / ".github" / "workflows" / "tests.yml"
 # The tests job's `uv run` steps that aren't checks, each with why the script leaves it out.
 NOT_CHECKS = {
