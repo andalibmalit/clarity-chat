@@ -495,8 +495,8 @@ CHAPTERS = (
                 'wait #steer-go[aria-disabled="false"]',
                 "sleep 3",
                 "click #steer-go",
-                (
-                    'wait #steer-steps [data-step="make"][data-state="running"]',
+                (  # true from the make's start on, so a wait between checks can't miss it
+                    'wait #steer-steps [data-step="make"]:not([data-state="waiting"])',
                     "model start, draft",
                 ),
                 ('wait .intro .pname:text-is("plain-smol-chat-hf")', "vector make, model start"),
