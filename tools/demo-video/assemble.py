@@ -8,7 +8,8 @@ reads the takes in /Users/Shared/clarity-demo/takes/CHAPTER/ (frames.jsonl, even
 the frames), out/cards/ and out/voice/, and writes out/video/. ffmpeg keeps no metadata
 (`-map_metadata -1`, bitexact), and ffprobe checks each file before it counts. Every still
 is a PNG, frames and cards alike: the concat demuxer takes one codec. A cut event in
-events.jsonl gives its start `t`, `end` and `label`.
+events.jsonl gives its start `t`, `end` and `label`. Every take must come from one commit
+with no uncommitted changes, as its commit.json says, with its title card drawn after it.
 """
 
 from __future__ import annotations
@@ -221,6 +222,37 @@ def checked(path: Path, seconds: float) -> None:
         raise SystemExit(f"assemble: {path.name}: " + "; ".join(problems))
 
 
+def at_commits(named: dict[str, str | None]) -> str:
+    """Which names are at which commit, as "a and b at 0123456789ab, c at fefefefefefe"."""
+    by: dict[str | None, list[str]] = {}
+    for name, commit in named.items():
+        by.setdefault(commit, []).append(name)
+    return ", ".join(f"{' and '.join(names)} at {(c or 'none')[:12]}" for c, names in by.items())
+
+
+def commit_problems(chosen: list[dict[str, Any]]) -> tuple[str | None, list[str]]:
+    """The one commit the chosen takes were recorded at, from each take's commit.json, and
+    what stops them: a take with no commit.json, one recorded with uncommitted changes,
+    takes from different commits, and a title card drawn before its take, which would
+    name another commit."""
+    problems, commits = [], {}
+    for c in chosen:
+        name, path = c["name"], TAKES / c["name"] / "commit.json"
+        if not path.is_file():
+            problems.append(f"{name}'s take has no commit.json; record it again")
+            continue
+        state = json.loads(path.read_text(encoding="utf-8"))
+        commits[name] = state["commit"]
+        if state["dirty"] is not False:
+            problems.append(f"{name}'s take was recorded with uncommitted changes")
+        title = OUT / "cards" / name / "title.png"
+        if not title.is_file() or title.stat().st_mtime_ns < path.stat().st_mtime_ns:
+            problems.append(f"{name}'s title card was drawn before its take; run cards.py {name}")
+    if len(set(commits.values())) > 1:
+        problems.append(f"the takes are from different commits: {at_commits(commits)}")
+    return (next(iter(commits.values())) if commits else None), problems
+
+
 def checks() -> Any:
     """guard.py, beside this file, as the module the checks run from."""
     import guard
@@ -251,6 +283,11 @@ def main(argv: list[str]) -> int:
         print(f"assemble: {line}", file=sys.stderr)
     if found:
         return 2
+    commit, problems = commit_problems(chosen)
+    for line in problems:
+        print(f"assemble: {line}", file=sys.stderr)
+    if problems:
+        return 2
     import cards  # Pillow, for the cut cards
 
     video = OUT / "video"
@@ -271,7 +308,14 @@ def main(argv: list[str]) -> int:
         checked(video / f"{c['name']}.mp4", plan.seconds)
         (video / f"{c['name']}.srt").write_text(srt(plan.captions), encoding="utf-8")
         (video / f"{c['name']}.json").write_text(
-            json.dumps({"seconds": plan.seconds, "starts": plan.starts, "captions": plan.captions}),
+            json.dumps(
+                {
+                    "seconds": plan.seconds,
+                    "starts": plan.starts,
+                    "captions": plan.captions,
+                    "commit": commit,
+                }
+            ),
             encoding="utf-8",
         )
     return full(chapters, video)
@@ -284,6 +328,14 @@ def full(chapters: list[dict[str, Any]], video: Path) -> int:
     if len(done) < len(chapters):
         return 0
     parts = [json.loads((video / f"{c['name']}.json").read_text("utf-8")) for c in done]
+    commits = {c["name"]: p.get("commit") for c, p in zip(done, parts, strict=True)}
+    if len(set(commits.values())) > 1:
+        print(
+            f"assemble: the clips are from different commits: {at_commits(commits)};"
+            " assemble them again",
+            file=sys.stderr,
+        )
+        return 2
     (video / "full.ffconcat").write_text(
         "ffconcat version 1.0\n" + "".join(f"file '{c['name']}.mp4'\n" for c in done), "utf-8"
     )

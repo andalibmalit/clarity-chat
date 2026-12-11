@@ -6,13 +6,15 @@ the cut cards the assembler asks for, drawn in the page's own IBM Plex fonts.
 writes tools/demo-video/out/cards/CHAPTER/SHOT.png at the recorder's viewport size. A card's
 first line is its title, and each line after it a paragraph; a line in backticks is code, in
 the mono font, and consecutive code lines are one block, as a command and its output are in
-a terminal. Pillow is imported only to draw, so the tests read the layout without it.
+a terminal. The title card names the commit the chapter's take was recorded at, from its
+commit.json in /Users/Shared/clarity-demo/takes/CHAPTER/; a chapter with no take yet gets
+no title card, and a line says so. Pillow is imported only to draw, so the tests read the
+layout without it.
 """
 
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,6 +26,7 @@ REPO = Path(__file__).resolve().parents[2]
 HERE = REPO / "tools" / "demo-video"
 OUT = HERE / "out"
 SHOTS = OUT / "shots.json"
+TAKES = Path("/Users/Shared/clarity-demo/takes")
 
 WIDTH, HEIGHT, MARGIN = 1280, 900, 96  # the recorder's viewport, so cards and frames match
 GAP = 24  # between paragraphs
@@ -134,15 +137,14 @@ def load_fonts(image_font: Any) -> dict[str, Any]:
     return fonts
 
 
-def commit() -> tuple[str, bool]:
-    """HEAD and whether the tree has changes, as the title card shows them."""
-
-    def git(*args: str) -> str:
-        return subprocess.run(
-            ["/usr/bin/git", "-C", str(REPO), *args], capture_output=True, text=True, check=True
-        ).stdout.strip()
-
-    return git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
+def take_commit(chapter: str) -> tuple[str, bool] | None:
+    """The commit the chapter's take was recorded at and whether the checkout had changes,
+    from the recorder's commit.json; None before the take."""
+    path = TAKES / chapter / "commit.json"
+    if not path.is_file():
+        return None
+    state = json.loads(path.read_text(encoding="utf-8"))
+    return state["commit"], state["dirty"]
 
 
 def render(text: str, path: Path) -> None:
@@ -166,10 +168,12 @@ def main(argv: list[str]) -> int:
         print(f"cards: {name} has no text yet", file=sys.stderr)
     if empty:
         return 2
-    head, dirty = commit()
     for c in chosen:
         where = OUT / "cards" / c["name"]
-        render(title_text(c["title"], head, dirty), where / "title.png")
+        if (state := take_commit(c["name"])) is None:
+            print(f"cards: {c['name']} has no take yet, so no title card", file=sys.stderr)
+        else:
+            render(title_text(c["title"], *state), where / "title.png")
         for s in c["shots"]:
             if s.get("card"):
                 render(s["card"], where / f"{s['name']}.png")

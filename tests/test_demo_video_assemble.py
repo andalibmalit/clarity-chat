@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -184,29 +185,112 @@ def test_main_skips_a_take_s_transcript_which_never_reaches_the_video(
 ):
     """Clarity's output in transcript.txt was noted when the take was recorded; the
     assembler reads only what it draws, so a hit there doesn't stop the video."""
+    takes = assembling(tmp_path, monkeypatch, {"made-up": CLEAN})
+    (takes / "made-up" / "transcript.txt").write_text("started by jqpublic\n", encoding="utf-8")
+    with pytest.raises(Reached, match="frames.jsonl"):
+        asm.main(["made-up"])
+    assert "transcript" not in capsys.readouterr().err
+
+
+class Reached(Exception):
+    """main() passed its checks and read a take's frames."""
+
+
+def assembling(tmp_path, monkeypatch, takes: dict[str, dict | None]) -> Path:
+    """main()'s inputs in tmp_path: a chapter and take for each name, with its commit.json
+    (or none) and a title card drawn after the take. Reading frames raises Reached."""
     out = tmp_path / "out"
+    chapters = [{**chapter(), "name": name} for name in takes]
     out.mkdir()
-    (out / "shots.json").write_text(json.dumps({"chapters": [chapter()]}), encoding="utf-8")
-    take = tmp_path / "takes" / "made-up"
-    take.mkdir(parents=True)
-    (take / "events.jsonl").write_text('{"t": 0, "label": "the reply"}\n', encoding="utf-8")
-    (take / "transcript.txt").write_text("started by jqpublic\n", encoding="utf-8")
-    for name, value in (("OUT", out), ("SHOTS", out / "shots.json"), ("TAKES", take.parent)):
+    (out / "shots.json").write_text(json.dumps({"chapters": chapters}), encoding="utf-8")
+    for name, state in takes.items():
+        take = tmp_path / "takes" / name
+        take.mkdir(parents=True)
+        (take / "events.jsonl").write_text("", encoding="utf-8")
+        if state is not None:
+            (take / "commit.json").write_text(json.dumps(state), encoding="utf-8")
+        title = out / "cards" / name / "title.png"
+        title.parent.mkdir(parents=True)
+        title.write_bytes(b"made up")
+        os.utime(title, (2_000_000_000, 2_000_000_000))  # drawn after the take
+    for name, value in (("OUT", out), ("SHOTS", out / "shots.json"), ("TAKES", tmp_path / "takes")):
         monkeypatch.setattr(asm, name, value)
     guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
-    monkeypatch.setattr(
-        guard, "terms", lambda: guard.Denied(anywhere={"jqpublic": "the user name"})
-    )
+    monkeypatch.setattr(guard, "terms", lambda: guard.Denied(anywhere={"jqpublic": "user"}))
     monkeypatch.setattr(asm, "checks", lambda: guard)
     monkeypatch.setitem(sys.modules, "cards", object())
-
-    class Reached(Exception):
-        pass
 
     def reached(path):
         raise Reached(path.name)
 
     monkeypatch.setattr(asm, "lines", reached)
-    with pytest.raises(Reached, match="frames.jsonl"):
-        asm.main(["made-up"])
-    assert "transcript" not in capsys.readouterr().err
+    return tmp_path / "takes"
+
+
+def code(argv: list[str]) -> int | None:
+    """main()'s exit code, or None when it got as far as a take's frames."""
+    try:
+        return asm.main(argv)
+    except Reached:
+        return None
+
+
+CLEAN = {"commit": "0123456789abcdef", "dirty": False}  # made up
+
+
+def test_main_reads_the_frames_of_takes_from_one_clean_commit(tmp_path, monkeypatch):
+    assembling(tmp_path, monkeypatch, {"made-up": CLEAN, "other": CLEAN})
+    assert code([]) is None
+
+
+def test_main_refuses_a_take_with_no_commit_or_with_uncommitted_changes(
+    tmp_path, monkeypatch, capsys
+):
+    """The title card names the take's commit, and a dirty tree's code isn't that commit's."""
+    assembling(tmp_path, monkeypatch, {"made-up": None, "other": {**CLEAN, "dirty": True}})
+    assert code([]) == 2
+    err = capsys.readouterr().err
+    assert "assemble: made-up's take has no commit.json; record it again" in err
+    assert "assemble: other's take was recorded with uncommitted changes" in err
+
+
+def test_main_refuses_takes_from_different_commits(tmp_path, monkeypatch, capsys):
+    assembling(tmp_path, monkeypatch, {"made-up": CLEAN, "other": {**CLEAN, "commit": "fe" * 20}})
+    assert code([]) == 2
+    assert (
+        "assemble: the takes are from different commits: made-up at 0123456789ab, "
+        "other at fefefefefefe" in capsys.readouterr().err
+    )
+
+
+def test_main_refuses_a_title_card_drawn_before_its_take(tmp_path, monkeypatch, capsys):
+    """A take recorded again after cards.py ran would show the earlier take's commit."""
+    takes = assembling(tmp_path, monkeypatch, {"made-up": CLEAN})
+    os.utime(takes / "made-up" / "commit.json", (2_000_000_100, 2_000_000_100))
+    assert code([]) == 2
+    assert (
+        "assemble: made-up's title card was drawn before its take; run cards.py made-up"
+        in capsys.readouterr().err
+    )
+
+
+def test_the_full_video_refuses_clips_from_different_commits(tmp_path, monkeypatch, capsys):
+    """A clip assembled from an earlier take stays in out/video until it's made again."""
+    chapters = [{**chapter(), "name": name} for name in ("made-up", "other")]
+    for c, commit in zip(chapters, ("0123456789abcdef", "fe" * 20), strict=True):
+        clip = {"seconds": 1.0, "starts": {}, "captions": [], "commit": commit}
+        (tmp_path / f"{c['name']}.json").write_text(json.dumps(clip), encoding="utf-8")
+
+    def ffmpeg(command):
+        raise Reached(command[0])
+
+    monkeypatch.setattr(asm, "run", ffmpeg)
+    try:
+        result = asm.full(chapters, tmp_path)
+    except Reached:
+        result = None  # it joined them
+    assert result == 2
+    assert (
+        "assemble: the clips are from different commits: made-up at 0123456789ab, "
+        "other at fefefefefefe; assemble them again" in capsys.readouterr().err
+    )

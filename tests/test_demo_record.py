@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -393,11 +394,13 @@ def started(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, "record", lambda *args, **run: calls.append("record"))
     space = SimpleNamespace(free=100 * 10**9)
     monkeypatch.setattr(demo.shutil, "disk_usage", lambda path: space)
+    monkeypatch.setattr(demo, "checkout_state", lambda: dict(STATE))
     return SimpleNamespace(base=base, calls=calls, space=space)
 
 
 MARKER = ".recorder-run"  # the first file a run writes in its folder
 MARKER_TEXT = "A run of scripts/demo_record.py made this folder.\n"
+STATE = {"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": False}  # made up
 
 
 def test_a_run_writes_its_marker_before_anything_else(started, monkeypatch):
@@ -407,9 +410,59 @@ def test_a_run_writes_its_marker_before_anything_else(started, monkeypatch):
     assert demo.main(["dry", "quick-start"]) == 0
     out = started.base / "dry" / "quick-start"
     assert seen == [out]
-    assert [(p.name, p.read_text(encoding="utf-8")) for p in out.iterdir()] == [
-        (MARKER, MARKER_TEXT)
+    assert sorted((p.name, p.read_text(encoding="utf-8")) for p in out.iterdir()) == [
+        (MARKER, MARKER_TEXT),
+        ("commit.json", json.dumps(STATE) + "\n"),
     ]
+
+
+def test_a_run_s_folder_names_the_commit_and_whether_the_checkout_had_changes(started, monkeypatch):
+    """The title card names the commit, and the assembler refuses takes from different
+    commits or with uncommitted changes."""
+    monkeypatch.setattr(demo, "checkout_state", lambda: {"commit": "abc", "dirty": True})
+    assert demo.main(["dry", "quick-start"]) == 0
+    out = started.base / "dry" / "quick-start"
+    files = {p.name: p.read_text(encoding="utf-8") for p in out.iterdir()}
+    assert json.loads(files.get("commit.json", "null")) == {"commit": "abc", "dirty": True}
+
+
+def test_a_run_whose_checkout_git_can_t_read_is_refused_before_the_root_is_rebuilt(
+    started, monkeypatch, capsys
+):
+    def unread():
+        raise demo.qa.Refused("git couldn't read the checkout's commit: made up")
+
+    monkeypatch.setattr(demo, "checkout_state", unread)
+    assert demo.main(["dry", "quick-start"]) == 2
+    assert "git couldn't read the checkout's commit" in capsys.readouterr().err
+    assert started.calls == []
+
+
+def git(folder: Path, *args: str) -> str:
+    """git in a made-up checkout, with no hook, signing or user setting of the machine's."""
+    return subprocess.run(
+        ["/usr/bin/git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@t.invalid",
+         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+
+
+def test_the_checkout_state_is_its_head_and_whether_a_tracked_file_changed(tmp_path):
+    """As Clarity's own records count a checkout's changes: an untracked file isn't one."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "a.txt").write_text("a", encoding="utf-8")
+    git(tmp_path, "add", "a.txt")
+    git(tmp_path, "commit", "-q", "-m", "a")
+    head = git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "new.txt").write_text("untracked", encoding="utf-8")
+    assert demo.checkout_state(tmp_path) == {"commit": head, "dirty": False}
+    (tmp_path / "a.txt").write_text("b", encoding="utf-8")
+    assert demo.checkout_state(tmp_path) == {"commit": head, "dirty": True}
+
+
+def test_a_checkout_git_can_t_read_is_refused_with_git_s_reason(tmp_path):
+    with pytest.raises(demo.qa.Refused, match="git couldn't read .*gone"):
+        demo.checkout_state(tmp_path / "gone")
 
 
 def test_a_rerun_deletes_the_folder_an_earlier_run_of_its_chapter_left(started, capsys):
@@ -420,13 +473,13 @@ def test_a_rerun_deletes_the_folder_an_earlier_run_of_its_chapter_left(started, 
     (dry / "frames").mkdir()
     (dry / "frames" / "000000.png").write_bytes(b"made up")
     assert demo.main(["dry", "quick-start"]) == 0
-    assert sorted(p.name for p in dry.iterdir()) == [MARKER]
+    assert sorted(p.name for p in dry.iterdir()) == [MARKER, "commit.json"]
     (dry / "output_ids.json").write_text("[]\n", encoding="utf-8")
     assert demo.main(["take", "quick-start"]) == 0
     (take / "events.jsonl").write_text("{}\n", encoding="utf-8")
     assert demo.main(["take", "quick-start"]) == 0
-    assert sorted(p.name for p in take.iterdir()) == [MARKER]
-    assert sorted(p.name for p in dry.iterdir()) == [MARKER, "output_ids.json"]
+    assert sorted(p.name for p in take.iterdir()) == [MARKER, "commit.json"]
+    assert sorted(p.name for p in dry.iterdir()) == [MARKER, "commit.json", "output_ids.json"]
     assert started.calls == ["prepare", "record"] * 4
 
 

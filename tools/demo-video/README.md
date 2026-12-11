@@ -80,7 +80,7 @@ A run does three things:
 
 A run's first file in its folder, `dry/CHAPTER/` or `takes/CHAPTER/`, is a marker, `.recorder-run`. So a chapter that failed can run again: the next run of the same kind and chapter deletes the folder, and prints a line naming it, once nothing else can refuse the run. It does so only when the marker is a plain file of yours, with one name and the recorder's text, and no link is in the folder or on its path. Anything else stops the run before the root is rebuilt, with one line naming the folder, for you to delete by hand. A take clears its own folder, never the dry pass it compares against.
 
-The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs. A take writes `takes/CHAPTER/`, and stops when a call's output token IDs differ from the dry pass's.
+The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs. Each run's folder holds `commit.json`: the checkout's commit, and whether a tracked file had changes, as Clarity's own records count them. A take writes `takes/CHAPTER/`, and stops when a call's output token IDs differ from the dry pass's.
 
 The page's text goes through the guard each second and after each action. A hit deletes the folder however the run then ends. If the delete fails, the recorder says it failed, and the folder is yours to delete.
 
@@ -96,7 +96,7 @@ The recorder never clicks Copy or Download, and never fills an endpoint or key f
 uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/cards.py [CHAPTER ...]
 ```
 
-Draws each chapter's title card and its card shots into `out/cards/CHAPTER/`, at the recorder's 1280 by 900, in the page's own IBM Plex fonts and light theme. A card's first line is its title; a line in backticks is code. The title card names the commit, and says when the tree had changes. A cut card says what was cut and how long it ran. A word too wide for the card, a card too tall, a card with no text yet, or a font Pillow can't read stops the run.
+Draws each chapter's title card and its card shots into `out/cards/CHAPTER/`, at the recorder's 1280 by 900, in the page's own IBM Plex fonts and light theme. A card's first line is its title; a line in backticks is code. The title card names the commit the chapter's take was recorded at, from the take's `commit.json`, and says when a tracked file had changes. A chapter with no take yet gets no title card, and a line says so. A cut card says what was cut and how long it ran. A word too wide for the card, a card too tall, a card with no text yet, or a font Pillow can't read stops the run.
 
 ## tts.py
 

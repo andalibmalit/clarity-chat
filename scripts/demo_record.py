@@ -25,7 +25,9 @@ step lines, in that driver's grammar, while Chrome's screencast saves the page's
 never the screen.
 
 `dry` writes /Users/Shared/clarity-demo/dry/CHAPTER/: the frames, a screenshot with its
-text after each action, and each call's output token IDs. `take` writes
+text after each action, and each call's output token IDs. Each run's folder holds
+commit.json, the checkout's commit and whether a tracked file had changed, which the
+title card names. `take` writes
 /Users/Shared/clarity-demo/takes/CHAPTER/ and stops when a call's output token IDs differ
 from the dry pass's.
 
@@ -340,6 +342,22 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         session.check_server_toml(top, repo, True)
 
 
+def checkout_state(repo: Path = REPO) -> dict[str, Any]:
+    """The checkout's commit, and whether a tracked file has changed, as Clarity's own
+    records count a checkout's changes. A run's commit.json holds it for the title card."""
+
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["/usr/bin/git", "-C", str(repo), *args], capture_output=True, text=True
+        )
+        if done.returncode != 0:
+            raise qa.Refused(f"git couldn't read {repo}'s commit: {done.stderr.strip()}")
+        return done.stdout.strip()
+
+    head = git("rev-parse", "HEAD")
+    return {"commit": head, "dirty": bool(git("status", "--porcelain", "--untracked-files=no"))}
+
+
 def output_ids(root: Path = ROOT) -> list[list[int]]:
     """Each call's output token IDs in the root's chat logs, in the order the calls ended. A
     line still being written is read on the next look."""
@@ -517,6 +535,7 @@ def main(argv: list[str] | None = None) -> int:
         chap = chapter(args.chapter, text)
         for shot in chap["shots"]:
             steps(shot, OWN)  # the root is rebuilt from OWN only after this check
+        state = checkout_state()
         if os.path.lexists(out):  # refused before prepare() wipes the root
             clear(out, delete=False)
         if (free := shutil.disk_usage(DEMO).free // 10**9) < FREE_GB:
@@ -536,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
         os.mkdir(out, 0o700)
         with qa.qa_session().Folder.open(out) as folder:  # first, before anything else
             qa.new_file(folder, MARKER, MARKER_TEXT)
+            qa.new_file(folder, "commit.json", json.dumps(state) + "\n")
     except FileExistsError:
         print(f"demo: {out} is there already; delete it first", file=sys.stderr)
         return 2

@@ -145,10 +145,21 @@ def shots(tmp_path: Path, cli_text: str) -> Path:
     return path
 
 
+def take(tmp_path: Path, state: dict | None) -> Path:
+    """The takes folder, with made-up-chapter's take and its commit.json, or none."""
+    takes = tmp_path / "takes"
+    (takes / "made-up").mkdir(parents=True)
+    if state is not None:
+        (takes / "made-up" / "commit.json").write_text(json.dumps(state), encoding="utf-8")
+    return takes
+
+
 def test_main_draws_each_chapters_title_card_and_its_card_shots(tmp_path, monkeypatch):
+    """The title card names the commit the take was recorded at, from its commit.json."""
     drawn = []
     monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
-    monkeypatch.setattr(cards, "commit", lambda: ("0123456789abcdef", False))
+    state = {"commit": "0123456789abcdef", "dirty": False}
+    monkeypatch.setattr(cards, "TAKES", take(tmp_path, state))
     monkeypatch.setattr(cards, "OUT", tmp_path / "out")
     monkeypatch.setattr(cards, "SHOTS", shots(tmp_path, "Commands\n`clarity --help`"))
     assert cards.main([]) == 0
@@ -160,10 +171,22 @@ def test_main_draws_each_chapters_title_card_and_its_card_shots(tmp_path, monkey
     ]
 
 
+def test_main_draws_no_title_card_for_a_chapter_with_no_take_yet(tmp_path, monkeypatch, capsys):
+    """Its card shots can be read before the take; the title card would name a guess."""
+    drawn = []
+    monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
+    monkeypatch.setattr(cards, "TAKES", take(tmp_path, None))
+    monkeypatch.setattr(cards, "OUT", tmp_path / "out")
+    monkeypatch.setattr(cards, "SHOTS", shots(tmp_path, "Commands\n`clarity --help`"))
+    assert cards.main([]) == 0
+    assert [path.name for _, path in drawn] == ["intro.png", "cli.png"]
+    assert "cards: made-up has no take yet, so no title card" in capsys.readouterr().err
+
+
 def test_main_refuses_a_card_with_no_text_yet(tmp_path, monkeypatch, capsys):
     drawn = []
     monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
-    monkeypatch.setattr(cards, "commit", lambda: ("0123456789abcdef", False))
+    monkeypatch.setattr(cards, "TAKES", take(tmp_path, None))
     monkeypatch.setattr(cards, "OUT", tmp_path / "out")
     monkeypatch.setattr(cards, "SHOTS", shots(tmp_path, ""))
     assert cards.main([]) == 2
