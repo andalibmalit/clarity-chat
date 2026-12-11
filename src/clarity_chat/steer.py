@@ -21,10 +21,12 @@ from clarity_chat.files import NotPlain, local_path, write_new
 from clarity_chat.maker import toml_string
 from clarity_chat.profiles import (
     ConfigError,
+    ModelEntry,
     NotFetched,
     Profile,
     SteeringTable,
     differences,
+    fetch_hint,
     load_defaults,
     load_models,
     load_profile,
@@ -86,15 +88,52 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                 if wanted is not None and prompt(profile) == wanted:
                     found.append((path.relative_to(root).as_posix(), profile))
     if not found:
-        raise ConfigError(
-            f"No unsteered Transformers chat profile reads the same prompt as {target.name}, "
-            f"so Clarity can't make its vector. To make one, copy {target.name}'s profile into "
-            'local/profiles/ under a new name, with backend = "transformers" and no [steering] '
-            "table."
-        )
+        raise ConfigError(no_maker(target, models))
     if len(found) > 1:
         raise ConfigError(too_many_makers(target.name, sorted(path for path, _ in found)))
     return found[0][1]
+
+
+def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
+    """The refusal when no profile can make `target`'s vector, with how to make one. A copy on
+    Transformers can't load a ready-made GGUF, so for one the copy goes on a model with the
+    official weights and the same tokenizer, which reads the same prompt."""
+    from clarity_chat.models import no_bf16_weights
+
+    name = target.name
+    lead = (
+        f"No unsteered Transformers chat profile reads the same prompt as {name}, so Clarity "
+        "can't make its vector."
+    )
+    model = models.get(target.model)
+    if model is None or model.route != "gguf":
+        return (
+            f"{lead} To make one, copy {name}'s profile into local/profiles/ under a new name, "
+            'with backend = "transformers" and no [steering] table.'
+        )
+    gguf = f"{name} is a ready-made GGUF, which the Transformers backend doesn't load"
+    tokenizer = (model.tokenizer_repo, model.tokenizer_revision)
+    official = [
+        m.name
+        for m in models.values()
+        if (m.tokenizer_repo, m.tokenizer_revision) == tokenizer and no_bf16_weights(m) is None
+    ]
+    if not official:
+        return (
+            f"{lead} {gguf}, and no model in models.toml or local/models.toml has official "
+            f"weights with its tokenizer. To add one, give local/models.toml an entry for the "
+            f"official weights with {name}'s tokenizer_repo and tokenizer_revision. Then copy "
+            f"{name}'s profile into local/profiles/ under a new name, with "
+            'backend = "transformers", that model and no [steering] table.'
+        )
+    twin = official[0]  # models.toml's before yours
+    hint = fetch_hint(twin)
+    return (
+        f"{lead} {gguf}, but {twin} has official weights and the same tokenizer. To make one, "
+        f"copy {name}'s profile into local/profiles/ under a new name, with "
+        f'backend = "transformers", model = "{twin}" and no [steering] table. If {twin} isn\'t '
+        f"on this computer yet, {hint[0].lower()}{hint[1:]}"
+    )
 
 
 def too_many_makers(target: str, paths: list[str]) -> str:
