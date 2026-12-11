@@ -734,7 +734,52 @@ def test_each_dependabot_update_prefixes_its_subjects_with_an_area():
         prefix = re.search(r'\n    commit-message:\n      prefix: "([^"]+)"\n', entry)
         assert prefix, entry
         assert prefix.group(1).lower() in AREAS
-        # Dependabot adds the colon after a prefix that ends in a letter. Its longest subject, a
-        # grouped update, fits in 72.
-        subject = f"{prefix.group(1)}: bump the actions group across 1 directory with 10 updates"
-        assert cm.subject_problems(subject, AREAS) == []
+        # Dependabot adds the colon after a prefix that ends in a letter. CI holds its subjects
+        # to the area rule but not the length rule.
+        subject = f"{prefix.group(1)}: {DEPENDABOT_SUBJECT}"
+        assert cm.subject_problems(subject, AREAS, length=False) == []
+
+
+DEPENDABOT_SUBJECT = "Bump actions/checkout from 5.1.0 to 7.0.1 in the actions group"
+
+
+def bot_commit(repo: Path, author: str, subject: str, parent: str) -> str:
+    """A commit by AUTHOR, as Dependabot's are, made with plumbing."""
+    (repo / "uv.lock").write_text(subject + "\n", encoding="utf-8")
+    git(repo, "add", "uv.lock")
+    tree = git(repo, "write-tree")
+    env = {**ENV, "GIT_AUTHOR_NAME": author, "GIT_AUTHOR_EMAIL": "made-up@example.com"}
+    return subprocess.run(
+        ["git", "commit-tree", tree, "-p", parent],
+        cwd=repo,
+        input=subject + "\n",
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize(
+    ("author", "subject", "refused"),
+    [
+        ("dependabot[bot]", f"Dependencies: {DEPENDABOT_SUBJECT}", None),
+        ("Made Up", f"Dependencies: {DEPENDABOT_SUBJECT}", "characters"),
+        ("dependabot", f"Dependencies: {DEPENDABOT_SUBJECT}", "characters"),
+        ("dependabot[bot]", DEPENDABOT_SUBJECT, "area"),
+    ],
+)
+def test_ci_skips_only_the_length_rule_for_dependabot(
+    history, monkeypatch, capsys, author, subject, refused
+):
+    """Dependabot writes its own subjects, with the version numbers in them, so a long one can't
+    be shortened; its area comes from dependabot.yml, so that rule still holds."""
+    repo = Path(history["repo"])
+    bump = bot_commit(repo, author, subject, history["good"])
+    monkeypatch.chdir(repo)
+    status = cm.main(["--range", history["good"], bump, "--new-branch-base", "main"])
+    out = capsys.readouterr().out
+    if refused is None:
+        assert status == 0, out
+    else:
+        assert status == 1 and refused in out, out

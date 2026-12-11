@@ -159,7 +159,9 @@ Each message follows six rules:
 5. **Public words for roles:** the maintainer, a review, the release plan, the AI-assisted build.
 6. **The `Assisted-by: TOOL:MODEL` trailer names the tool and the model,** as [Credit](#credit) says.
 
-`scripts/commit_message.py` checks each rule a script can; whether the body says why is for a reviewer. Only commits made after the checker was added are held to the rules, so older messages stay as they are. A branch forked before then isn't checked at all; rebase it onto the default branch to have its commits checked. CI's `commit-messages` job runs it on each commit a push or a pull request adds. To fix a message it refuses, reword it with `git rebase -i` and push with `--force-with-lease`. A pull request's title follows the subject rule too, since a squash merge makes it the subject. To have git run it on each message before the commit is made, install the hook from the top of the work tree. The line works in a worktree too, and replaces any commit-msg hook already there:
+`scripts/commit_message.py` checks each rule a script can; whether the body says why is for a reviewer. Only commits made after the checker was added are held to the rules, so older messages stay as they are. A branch forked before then isn't checked at all; rebase it onto the default branch to have its commits checked. CI's `commit-messages` job runs it on each commit a push or a pull request adds. It holds Dependabot's commits to every rule but the subject's length, since Dependabot writes its subjects with version numbers in them; `.github/dependabot.yml` gives them the Dependencies area.
+
+To fix a message it refuses, reword it with `git rebase -i` and push with `--force-with-lease`. A pull request's title follows the subject rule too, since a squash merge makes it the subject. To have git run it on each message before the commit is made, install the hook from the top of the work tree. The line works in a worktree too, and replaces any commit-msg hook already there:
 
 ```
 cp scripts/hooks/commit-msg "$(git rev-parse --git-path hooks)/" && chmod +x "$(git rev-parse --git-path hooks)/commit-msg"

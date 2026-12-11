@@ -88,6 +88,10 @@ NO_CHANGELOG = re.compile(r"(?m)^No changelog line:[ \t]*\S")
 TRAILER = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)+: \S")
 
 
+# The author name Dependabot's commits carry.
+DEPENDABOT = "dependabot[bot]"
+
+
 def read_areas(path: Path = AREAS_FILE) -> set[str]:
     """The areas: the first word of each line that isn't blank or a comment."""
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -139,11 +143,11 @@ def body_paragraphs(lines: Sequence[str]) -> list[str]:
     return ["\n".join(rows) for rows in paragraphs]
 
 
-def subject_problems(subject: str, areas: set[str]) -> list[str]:
+def subject_problems(subject: str, areas: set[str], length: bool = True) -> list[str]:
     """The subject: an area, or several joined by ", ", then a colon and the change, in 72
-    characters at most."""
+    characters at most, unless LENGTH is False."""
     found = []
-    if len(subject) > MAX_SUBJECT:
+    if length and len(subject) > MAX_SUBJECT:
         found.append(
             f"the subject is {len(subject)} characters; keep it to {MAX_SUBJECT} or fewer."
         )
@@ -170,10 +174,14 @@ def subject_problems(subject: str, areas: set[str]) -> list[str]:
 
 
 def problems(
-    message: str, files: Sequence[str], areas: set[str], pushed: bool = False
+    message: str,
+    files: Sequence[str],
+    areas: set[str],
+    pushed: bool = False,
+    author: str = "",
 ) -> list[str]:
-    """Each rule the message breaks, for a commit that changes FILES. PUSHED is CI's check of a
-    pushed commit, rather than the hook's of one being made."""
+    """Each rule the message breaks, for a commit by AUTHOR that changes FILES. PUSHED is CI's
+    check of a pushed commit, rather than the hook's of one being made."""
     lines = message.strip("\n").splitlines()
     if not lines:
         return []  # git refuses an empty message itself
@@ -189,7 +197,9 @@ def problems(
     # Merges and reverts write their own subjects, from other commits.
     own_subject = not fixup and not subject.startswith(("Merge ", "Revert "))
     if own_subject:
-        found += subject_problems(subject, areas)
+        # Dependabot writes its own subjects, versions and all, so a long one can't be shortened;
+        # dependabot.yml gives its area.
+        found += subject_problems(subject, areas, length=author != DEPENDABOT)
     if own_subject and any(path.startswith("src/") for path in files):
         if not body_paragraphs(lines[1:]):
             found.append(
@@ -281,8 +291,9 @@ def check_range(base: str, head: str, new_branch_base: str) -> int:
     commits = commits_to_check(base, head, new_branch_base, repo)
     for commit in commits:
         message = git(repo, "log", "-1", "--format=%B", commit)
+        author = git(repo, "log", "-1", "--format=%an", commit).strip()
         files = git(repo, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", commit)
-        found = problems(message, files.split("\0")[:-1], areas, pushed=True)
+        found = problems(message, files.split("\0")[:-1], areas, pushed=True, author=author)
         if found:
             failed += 1
             # repr, so a subject's terminal escape or runner command is printed, not acted on.
