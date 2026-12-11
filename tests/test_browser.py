@@ -1192,6 +1192,33 @@ def test_settings_change_a_value_go_back_and_a_refusal(clarity, page):
     assert page.evaluate("document.activeElement.dataset.action") == "settings"
 
 
+def test_a_refusal_goes_once_its_box_holds_another_value(clarity, page):
+    """A refusal's sentence names the value refused, so it stays only while the box holds that
+    value. Typing another takes it away until that one is sent. A reply's end draws the panel
+    again with the value in use in the box, and the sentence goes with the refused value."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    open_settings(page)
+    page.fill("#set-top_p", "1.5")
+    page.press("#set-top_p", "Enter")
+    page.wait_for_selector("[data-setting=top_p] .refused:not([hidden])")
+    page.fill("#set-top_p", "1.6")  # typed, not yet sent
+    assert page.is_hidden("[data-setting=top_p] .refused"), "the sentence names 1.5"
+    assert page.is_hidden("[data-setting=top_p] .note")
+    assert page.get_attribute("#set-top_p", "aria-invalid") is None
+    page.press("#set-top_p", "Enter")
+    page.wait_for_selector("[data-setting=top_p] .refused:not([hidden])")
+    assert page.text_content("[data-setting=top_p] .refused") == (
+        "top_p must be a number from 0 to 1, got 1.6."
+    )
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    settled(page)
+    assert page.input_value("#set-top_p") == "0.95"
+    assert page.is_hidden("[data-setting=top_p] .refused"), "the sentence names 1.6"
+    assert page.is_hidden("[data-setting=top_p] .note")
+
+
 def test_a_value_refused_as_settings_closes_shows_as_a_notice(clarity, page):
     """Escape with a value typed and not sent sends it as the panel closes. A refusal can't
     show under its row, which is hidden, so it shows above the message box."""
