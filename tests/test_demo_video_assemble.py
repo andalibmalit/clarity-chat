@@ -80,6 +80,43 @@ def test_a_line_whose_step_comes_after_the_line_before_it_starts_with_its_step()
     assert round(length, 6) == 6.5
 
 
+def test_a_hold_keeps_the_frame_before_its_step_until_the_lines_before_it_end():
+    """A cue no line names, such as one on the step that closes a panel, holds the page
+    there, so the last line about the panel doesn't play over the page behind it."""
+    stills, at, length = asm.page_plan(FRAMES, 0.0, 5.0, [], [0.0], [3.0], holds=[2.5])
+    assert held(stills) == [
+        ("f0.jpg", 1.5),
+        ("f1.jpg", 1.0),
+        ("f2.jpg", 1.9),  # 0.5 to the hold, 0.9 more until the line ends and GAP, 0.5 after
+        ("f3.jpg", 1.0),
+        ("f4.jpg", 1.0),
+    ]
+    assert at == [0.5]
+    assert round(length, 6) == 6.4
+
+
+def test_a_chapter_plan_holds_at_a_cue_no_line_names(tmp_path):
+    shot = {
+        "name": "page",
+        "cues": {"close": 1},
+        "narration": [{"text": "A panel.", "source": "screen", "cue": None}],
+    }
+    events = [
+        {"t": 10.0, "event": "shot", "shot": "page"},
+        {"t": 10.0, "event": "step", "shot": "page", "n": 0},
+        {"t": 11.0, "event": "step", "shot": "page", "n": 1},
+        {"t": 12.0, "event": "end"},
+    ]
+    frames = [(10.0, Path("f10.jpg")), (11.5, Path("f11.jpg"))]
+    plan = asm.chapter_plan(
+        {**chapter(), "shots": [shot]}, frames, events, {"page-1": 3.0}, tmp_path, tmp_path
+    )
+    assert plan.stills[1:] == [
+        Still(Path("f10.jpg"), 4.4),  # LEAD, 1.0 to the close, held to 3.9, 0.5 after
+        Still(Path("f11.jpg"), 0.5),
+    ]
+
+
 def test_a_chapter_plan_refuses_a_take_with_no_step_a_cue_names(tmp_path):
     shot = {
         "name": "page",

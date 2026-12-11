@@ -91,13 +91,16 @@ def page_plan(
     cuts: list[tuple[float, float, Path]],
     anchors: list[float],
     durations: list[float],
+    holds: list[float] | None = None,
 ) -> tuple[list[Still], list[float], float]:
     """A page shot's stills, when each line starts, and its length, all from the shot's
     start in the clip. Each line has an anchor, the take's time of the step it plays from:
     the page plays to it, and the frame there holds until the line before has ended and
     GAP passed (LEAD for the first line), so a line plays over the screen it describes.
-    After the last line the page plays on, its last still held until that line ends and
-    TAIL passes."""
+    A hold, the time of a step no line plays from, keeps its frame in the same way until
+    the lines before it have ended, then the page plays on; at the same time as an anchor
+    it comes after that line. After the last line the page plays on, its last still held
+    until that line ends and TAIL passes."""
     times = [t for t, _ in frames]
     stills: list[Still] = []
 
@@ -107,21 +110,33 @@ def page_plan(
         else:
             stills.append(Still(path, seconds))
 
+    # Each stop: its time, and the line that starts there, or None for a hold.
+    stops = sorted(
+        [(x, n) for n, x in enumerate(anchors)] + [(x, None) for x in holds or []],
+        key=lambda stop: (stop[0], stop[1] is None),
+    )
     at: list[float] = []
     t, ready = 0.0, LEAD  # the clip's time from the shot's start; when a line may start
-    for n, (a, b) in enumerate(itertools.pairwise([start, *anchors, end])):
-        for s in page_stills(frames, a, b, cuts) if b > a else []:
+
+    def play(a: float, b: float) -> float:
+        shown = page_stills(frames, a, b, cuts) if b > a else []
+        for s in shown:
             show(s.path, s.seconds)
-            t += s.seconds
-        if n == len(anchors):
-            break
+        return sum(s.seconds for s in shown)
+
+    a = start
+    for b, line in stops:
+        t += play(a, b)
+        a = b
         if any(c0 < b < c1 for c0, c1, _ in cuts):
-            raise ValueError(f"line {n + 1}'s step starts {b:.2f} s in, inside a cut")
-        if ready > t:
+            raise ValueError(f"a step starts {b:.2f} s in, inside a cut")
+        if (line is not None or at) and ready > t:  # a hold before any line holds nothing
             show(frames[bisect.bisect_right(times, b) - 1][1], ready - t)
             t = ready
-        at.append(t)
-        ready = t + durations[n] + GAP
+        if line is not None:
+            at.append(t)
+            ready = t + durations[line] + GAP
+    t += play(a, end)
     if at and (over := at[-1] + durations[-1] + TAIL - t) > 0:
         stills[-1] = Still(stills[-1].path, stills[-1].seconds + over)
         t += over
@@ -174,8 +189,16 @@ def chapter_plan(
                         f"which cue {cue!r} names"
                     )
                 anchors.append(start if step is None else steps[step])
+            named = {line.get("cue") for line in narration}
+            holds = []
+            for cue, step in shot.get("cues", {}).items():
+                if cue not in named:
+                    if step not in steps:
+                        raise ValueError(f"{shot['name']}: the take has no step {step}, "
+                                         f"which cue {cue!r} names")  # fmt: skip
+                    holds.append(steps[step])
             stills, at, length = page_plan(
-                frames, start, end, cuts, anchors, [durations[k] for k in keys]
+                frames, start, end, cuts, anchors, [durations[k] for k in keys], holds
             )
         for key, line, x in zip(keys, narration, at, strict=True):
             plan.voice.append((voice / f"{key}.wav", t + x))

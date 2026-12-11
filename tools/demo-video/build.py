@@ -65,8 +65,9 @@ class Shot:
 class Cue:
     """Among a page shot's steps, a name for the step after it, which a narration line can
     play from. The assembler holds the frame before that step until the lines before it
-    end, so a line plays over the screen it describes. Not a step: the recorder never sees
-    it."""
+    end, so a line plays over the screen it describes. A cue no line names holds the page
+    the same way: on a step that closes a panel, it keeps the panel up until the lines
+    about it end. Not a step: the recorder never sees it."""
 
     name: str
 
