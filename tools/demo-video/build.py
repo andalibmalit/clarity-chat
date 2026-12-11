@@ -1678,6 +1678,9 @@ CHAPTERS = (
                     ),
                 ),
             ),
+            # Silent: held for a card's shortest time. A courtesy, since Kokoro-82M's licence,
+            # Apache-2.0, asks no credit for the audio it makes.
+            card("credits", "Credits\nVoice: Kokoro-82M (Apache-2.0)"),
         ),
     ),
 )

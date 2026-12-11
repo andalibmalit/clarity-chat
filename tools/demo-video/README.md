@@ -22,7 +22,7 @@ A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a 
 
 Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.
 
-A narration line plays from its shot's start, or from a step its `cue` names. A `Cue("name")` among a page shot's steps names the step after it. The assembler holds the frame before that step until the lines before it end, so the line plays over the screen it describes. A cue no line names holds the page the same way, so a panel stays up until the lines about it end. A test refuses a cue the shot doesn't have, and lines whose cues come out of step order.
+A narration line plays from its shot's start, or from a step its `cue` names. A `Cue("name")` among a page shot's steps names the step after it. The assembler holds the frame before that step until the lines before it end, so the line plays over the screen it describes. A cue no line names holds the page the same way, so a panel stays up until the lines about it end. A test refuses a cue the shot doesn't have, and lines whose cues come out of step order. Every shot has narration but the last, a credits card held for a card's shortest time.
 
 The documents chapter uploads `root/documents/kitchen-notes.md` and `root/documents/wendle-river-birds.md`. Both were written for the demo, with no outside source: the river, its birds and the kitchen are made up. They are short and plain, so a word search and a meaning search each find a part on camera.
 

@@ -623,6 +623,14 @@ def test_the_launcher_card_quotes_what_setups_launcher_step_prints(tmp_path, mon
 
 
 def test_every_shot_has_narration():
-    """The voice refuses a chapter with no narration, and a silent shot is a gap in it."""
+    """The voice refuses a chapter with no narration, and a silent shot is a gap in it. The
+    closing credits card alone is silent."""
     silent = [f"{c.name}/{s.name}" for c in build.CHAPTERS for s in c.shots if not s.narration]
-    assert silent == []
+    assert silent == ["around/credits"]
+
+
+def test_the_last_card_credits_the_voice():
+    """Kokoro-82M's licence, Apache-2.0, asks no credit for its audio: this one is a courtesy."""
+    last = build.CHAPTERS[-1].shots[-1]
+    assert last.card is not None, "the video ends on a card"
+    assert last.card.splitlines()[-1] == "Voice: Kokoro-82M (Apache-2.0)"
