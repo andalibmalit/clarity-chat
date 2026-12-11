@@ -50,8 +50,9 @@ def test_every_branch_end_newest_first_says_where_it_came_from(chat):
     positions = [fragment.index(f'data-turn="{end["turn_id"]}"') for end in ends]
     assert positions == sorted(positions)  # in /branches all's order, newest first
     labels = {
-        ("edit", True): "From your edited message · seed {seed}",
-        ("edit", False): "From your edited message · seed {seed}",
+        # The original message and its edit alike: neither end says which one was edited.
+        ("edit", True): "From your message {k} of {n} · seed {seed}",
+        ("edit", False): "From your message {k} of {n} · seed {seed}",
         ("reply", True): "From reply {k} of {n} · seed {seed}",
         ("reply", False): "Reply {k} of {n} · seed {seed}, not continued",
     }
