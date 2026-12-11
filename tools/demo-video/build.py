@@ -532,9 +532,10 @@ CHAPTERS = (
                 "change",
                 *pick("smol-chat", SETS, first=True),
                 *say("Write one line about rain."),
-                Cue("settings"),
                 SETTINGS,
                 "wait #panel-title",
+                Cue("panel"),
+                "sleep 2",  # the panel at 0.6: the fill comes 20 ms after it's drawn
                 Cue("fill"),
                 "fill #set-temperature :: 1.2",
                 "press Enter",
@@ -545,7 +546,7 @@ CHAPTERS = (
                     Line(
                         "Settings shows each value the next reply uses, and where it came from.",
                         "docs/reference.md#the-settings-panel",
-                        cue="settings",
+                        cue="panel",
                     ),
                     Line("Here, temperature goes from 0.6 to 1.2.", "screen", cue="fill"),
                     Line(
@@ -693,14 +694,16 @@ CHAPTERS = (
                 "edit",
                 *pick("gemma-4-e4b", THREAD, first=True),
                 *say("Suggest a name for a grey cat.", cue="send"),
-                Cue("edit"),
                 'click .turn.user [data-action="edit"]',
                 "fill #edit-text :: Suggest a name for a black cat.",
+                Cue("edit"),
+                "sleep 2",  # the edit box: the steps from Edit to the send take 0.1 s
                 'click .editbox button[type="submit"]',
                 Cue("resent"),
                 "gone #stop",
                 REPLY_DONE,
                 f'wait {VERSION}:text-is("2 / 2")',
+                f"click {VERSION}",  # a click on the count does nothing but scroll it into view
                 Cue("version"),
                 "sleep 3",
                 narration=(
@@ -880,10 +883,11 @@ CHAPTERS = (
                 *pick("smol-chat-hf", REPLIES),
                 SETTINGS,
                 "wait #panel-title",
-                Cue("logprobs"),
                 "fill #set-logprobs :: 5",
                 "press Enter",
                 'wait .srow[data-setting="logprobs"].changed',
+                Cue("logprobs"),
+                "sleep 2",
                 CLOSE,
                 *say("Name a colour for a front door."),
                 Cue("reply"),
@@ -1022,6 +1026,7 @@ CHAPTERS = (
                 *say("Which bird digs its nest into the riverbank?"),
                 'click .reply.last .found [data-action="found"]',
                 "wait .reply.last .found .parts .part",
+                "click .reply.last .found .words",  # does nothing but scroll it into view
                 Cue("parts"),
                 "sleep 5",
                 narration=(
