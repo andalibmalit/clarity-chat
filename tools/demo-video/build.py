@@ -1275,8 +1275,10 @@ CHAPTERS = (
             card(
                 "launcher",
                 "The launcher\n"
-                "Clarity.command, on your Desktop\n"
-                "Setup writes it. Double-click it to start Clarity.",
+                "Setup writes Clarity.command on your Desktop, and says so:\n"
+                "`Made Clarity.command on your Desktop: double-click it to start Clarity.`\n"
+                "Run setup again, and it checks the launcher too:\n"
+                "`Clarity.command on your Desktop: already done.`",
                 narration=(
                     Line(
                         "Setup also writes a launcher, Clarity.command, on your Desktop.",
@@ -1285,6 +1287,10 @@ CHAPTERS = (
                     Line(
                         "Next time, double-click it to start Clarity.",
                         "docs/getting-started.md#install-with-one-command",
+                    ),
+                    Line(
+                        "Run setup again, and it skips each step that's already done.",
+                        "docs/reference.md#clarity-setup",
                     ),
                 ),
             ),

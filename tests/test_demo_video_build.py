@@ -474,3 +474,30 @@ def test_the_blind_tests_profiles_share_max_tokens_as_clarity_run_requires():
         for name in blind.profiles
     }
     assert len(set(limits.values())) == 1, limits
+
+
+def test_the_launcher_card_quotes_what_setups_launcher_step_prints(tmp_path, monkeypatch):
+    """The card shows setup's output, not a paraphrase: its launcher step, run twice on a
+    made-up Desktop, prints each code line the card has, in order."""
+    from clarity_chat.setup import Setup
+
+    monkeypatch.delenv("CLARITY_REQUIRE_LLAMA_CPP_DIR", raising=False)
+    (tmp_path / "server.toml").write_bytes((REPO / "server.toml").read_bytes())
+    (tmp_path / "Desktop").mkdir()
+    said: list[str] = []
+    setup = Setup(
+        tmp_path,
+        None,  # ty: ignore[invalid-argument-type]
+        None,  # ty: ignore[invalid-argument-type]
+        input,
+        said.append,
+        home=tmp_path,
+        desktop=tmp_path / "Desktop",
+        uv="/Users/made-up/.local/bin/uv",
+        cmake="cmake",
+    )
+    setup.launcher()
+    setup.launcher()
+    text = next(s.card for s in build.CHAPTERS[-1].shots if s.name == "launcher") or ""
+    code = [line.strip()[1:-1] for line in text.splitlines() if line.strip().startswith("`")]
+    assert code == said
