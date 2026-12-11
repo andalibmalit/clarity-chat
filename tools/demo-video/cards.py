@@ -92,8 +92,9 @@ def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
             if font != "code":
                 raise ValueError(f"{word!r} is wider than the card")
             cut = max(n for n in range(1, len(word) + 1) if measure(word[:n], font) <= width)
-            scheme = word.find("://")  # no break inside it, nor after a lone first slash
-            cut = word.rfind("/", scheme + 3 if scheme >= 0 else 1, cut) + 1 or cut
+            scheme = word.find("://")  # no break inside it, nor after a path's first slash
+            start = scheme + 3 if scheme >= 0 else word.find("/") + 1
+            cut = word.rfind("/", start, cut) + 1 or cut
             lines.append(word[:cut])
             word = word[cut:]
         line = word
