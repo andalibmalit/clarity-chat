@@ -207,22 +207,81 @@ def test_a_ready_made_gguf_target_is_told_to_copy_it_onto_the_official_weights(t
     backend = "transformers", would only meet a second refusal. The model with the official
     weights and the same tokenizer reads the same prompt, so the copy goes on it."""
     root = without_official_profiles(shipped(tmp_path))
-    assert refusal(lambda: find(root, "gemma-4-e4b")) == (
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == one_twin("gemma-4-e4b-official"), (
+        "no fetch line: Steer gives it, after its memory check, once the copy exists"
+    )
+
+
+def one_twin(twin: str) -> str:
+    """The refusal for gemma-4-e4b where `twin` is the one model to copy its profile onto."""
+    return (
         "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
-        f"Clarity can't make its vector. {GGUF_WHY} gemma-4-e4b-official has the same "
-        "tokenizer, and the Transformers backend loads its weights. To make one, copy "
-        "gemma-4-e4b's "
-        'profile into local/profiles/ under a new name, with backend = "transformers", '
-        'model = "gemma-4-e4b-official" and no [steering] table.'
-    ), "no fetch line: Steer gives it, after its memory check, once the copy exists"
+        f"Clarity can't make its vector. {GGUF_WHY} {twin} has the same tokenizer, and the "
+        "Transformers backend loads its weights. To make one, copy gemma-4-e4b's profile into "
+        'local/profiles/ under a new name, with backend = "transformers", '
+        f'model = "{twin}" and no [steering] table.'
+    )
 
 
-def test_a_ready_made_gguf_target_with_no_official_weights_listed_says_so(tmp_path):
-    root = without_official_profiles(shipped(tmp_path))
+def without_official_entry(root: Path) -> Path:
+    """The root with no gemma-4-e4b-official in models.toml."""
     models = (root / "models.toml").read_text(encoding="utf-8")
     start, end = models.index("[gemma-4-e4b-official]"), models.index("[gpt-oss-20b]")
     write(root / "models.toml", models[:start] + models[end:])
+    return root
+
+
+def test_a_ready_made_gguf_target_with_no_official_weights_listed_says_so(tmp_path):
+    root = without_official_entry(without_official_profiles(shipped(tmp_path)))
     assert refusal(lambda: find(root, "gemma-4-e4b")) == none_loads("gemma-4-e4b", GGUF_WHY)
+
+
+GEMMA_TOKENIZER = (
+    'tokenizer_repo = "google/gemma-4-E4B-it"\n'
+    'tokenizer_revision = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"\n'
+)
+
+
+def your_models(root: Path, entries: dict[str, str]) -> Path:
+    """local/models.toml with `entries`, each a name and its keys, all with Gemma's tokenizer."""
+    write(
+        root / "local" / "models.toml",
+        "".join(f"[{name}]\n{keys}{GEMMA_TOKENIZER}\n" for name, keys in entries.items()),
+    )
+    return root
+
+
+def weights(repo: str, revision: str = "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c") -> str:
+    """A safetensors entry's keys, which the Transformers backend loads."""
+    return f'route = "safetensors"\nrepo = "{repo}"\nrevision = "{revision}"\n'
+
+
+def test_the_model_whose_repo_is_the_target_s_tokenizer_is_named_first(tmp_path):
+    """A fine-tune with Gemma's tokenizer is listed first, but the model whose repo holds that
+    tokenizer is the one gemma-4-e4b's file was made from."""
+    root = without_official_entry(without_official_profiles(shipped(tmp_path)))
+    your_models(
+        root,
+        {
+            "gemma-tuned": weights("made-up/gemma-4-e4b-tuned"),
+            "my-gemma-official": weights("google/gemma-4-E4B-it"),
+        },
+    )
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == one_twin("my-gemma-official")
+
+
+def test_every_model_that_qualifies_alike_is_named(tmp_path):
+    root = your_models(
+        without_official_profiles(shipped(tmp_path)),
+        {"gemma-copy": weights("google/gemma-4-E4B-it")},
+    )
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == (
+        "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
+        f"Clarity can't make its vector. {GGUF_WHY} gemma-4-e4b-official and gemma-copy have "
+        "the same tokenizer, and the Transformers backend loads their weights. To make one, "
+        "copy gemma-4-e4b's profile into local/profiles/ under a new name, with "
+        'backend = "transformers", model set to one of them and no [steering] table.'
+    )
 
 
 def test_a_target_whose_weights_transformers_refuses_is_not_told_to_copy_it_onto_them(tmp_path):

@@ -117,7 +117,7 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
         )
     tokenizer = (model.tokenizer_repo, model.tokenizer_revision)
     loads = [
-        m.name
+        m
         for m in models.values()
         if (m.tokenizer_repo, m.tokenizer_revision) == tokenizer and no_bf16_weights(m) is None
     ]
@@ -129,13 +129,21 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
             f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new "
             'name, with backend = "transformers", that model and no [steering] table.'
         )
-    twin = loads[0]  # models.toml's before yours
+    # A model from the tokenizer's own repo is most likely the target's own weights; a fine-tune
+    # or a base model with the same tokenizer is named only when no such model is listed.
+    twins = [m.name for m in loads if m.repo == model.tokenizer_repo] or [m.name for m in loads]
     # No fetch line: once the copy exists, Steer gives the fetch after its memory check.
+    if len(twins) > 1:  # in models.toml's order, then yours
+        return (
+            f"{lead} {why} {listed(twins)} have the same tokenizer, and the Transformers backend "
+            f"loads their weights. To make one, copy {name}'s profile into local/profiles/ under "
+            'a new name, with backend = "transformers", model set to one of them and no '
+            "[steering] table."
+        )
     return (
-        f"{lead} {why} {twin} has the same tokenizer, and the Transformers backend loads its "
-        "weights. "
-        f"To make one, copy {name}'s profile into local/profiles/ under a new name, with "
-        f'backend = "transformers", model = "{twin}" and no [steering] table.'
+        f"{lead} {why} {twins[0]} has the same tokenizer, and the Transformers backend loads its "
+        f"weights. To make one, copy {name}'s profile into local/profiles/ under a new name, "
+        f'with backend = "transformers", model = "{twins[0]}" and no [steering] table.'
     )
 
 
