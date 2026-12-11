@@ -140,6 +140,16 @@ def test_main_writes_a_wav_per_line_and_each_lines_duration(tmp_path, monkeypatc
     assert durations == {"shot1-1": 1.5, "shot1-2": 2.0}
 
 
+def test_main_records_the_text_each_clip_was_voiced_from(tmp_path, monkeypatch):
+    """The assembler checks it, so a line changed since won't play its old voice."""
+    run(tmp_path, monkeypatch, chapter([["The GGUF loads.", "Bye."]]))
+    assert tts.main([]) == 0
+    where = tmp_path / "out" / "voice" / "made-up"
+    assert sorted(p.name for p in where.iterdir()) == ["durations.json", "texts.json"]
+    texts = json.loads((where / "texts.json").read_text(encoding="utf-8"))
+    assert texts == {"shot1-1": "The GGUF loads.", "shot1-2": "Bye."}
+
+
 def test_main_refuses_a_chapter_with_no_narration_yet(tmp_path, monkeypatch, capsys):
     written = run(tmp_path, monkeypatch, chapter([[], []]))
     assert tts.main([]) == 2

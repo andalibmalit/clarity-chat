@@ -372,6 +372,13 @@ def test_main_skips_a_take_s_transcript_which_never_reaches_the_video(
     assert "transcript" not in capsys.readouterr().err
 
 
+def voiced(out: Path, name: str, texts: dict[str, str]) -> None:
+    """The texts tts.py voiced the chapter's clips from."""
+    voice = out / "voice" / name
+    voice.mkdir(parents=True, exist_ok=True)
+    (voice / "texts.json").write_text(json.dumps(texts), encoding="utf-8")
+
+
 class Reached(Exception):
     """main() passed its checks and read a take's frames."""
 
@@ -393,6 +400,7 @@ def assembling(tmp_path, monkeypatch, takes: dict[str, dict | None]) -> Path:
         title.parent.mkdir(parents=True)
         title.write_bytes(b"made up")
         os.utime(title, (2_000_000_000, 2_000_000_000))  # drawn after the take
+        voiced(out, name, {"intro-1": "A card.", "page-1": "A page."})
     for name, value in (("OUT", out), ("SHOTS", out / "shots.json"), ("TAKES", tmp_path / "takes")):
         monkeypatch.setattr(asm, name, value)
     guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
@@ -434,7 +442,7 @@ def test_main_refuses_a_take_with_no_step_a_cue_names(tmp_path, monkeypatch, cap
     shots = {"chapters": [{**chapter(), "shots": [shot]}]}
     (tmp_path / "out" / "shots.json").write_text(json.dumps(shots), encoding="utf-8")
     voice = tmp_path / "out" / "voice" / "made-up"
-    voice.mkdir(parents=True)
+    voiced(tmp_path / "out", "made-up", {"page-1": "Enter sends it."})
     (voice / "durations.json").write_text(json.dumps({"page-1": 1.0}), encoding="utf-8")
     read = {
         "frames.jsonl": [{"t": 10.0, "file": "f10.jpg"}],
@@ -448,6 +456,17 @@ def test_main_refuses_a_take_with_no_step_a_cue_names(tmp_path, monkeypatch, cap
     assert capsys.readouterr().err.splitlines()[-1] == (
         "assemble: made-up: page line 1: the take has no step 1, which cue 'enter' names"
     )
+
+
+def test_main_refuses_a_voice_clip_voiced_from_other_text(tmp_path, monkeypatch, capsys):
+    """A line changed since tts.py ran would play its old voice under its new caption."""
+    assembling(tmp_path, monkeypatch, {"made-up": CLEAN, "other": CLEAN})
+    voiced(tmp_path / "out", "made-up", {"intro-1": "A card.", "page-1": "An old page."})
+    (tmp_path / "out" / "voice" / "other" / "texts.json").unlink()
+    assert code([]) == 2
+    err = capsys.readouterr().err
+    assert "assemble: made-up's page-1 was voiced from other text; run tts.py made-up" in err
+    assert "assemble: other's voice has no texts.json; run tts.py other" in err
 
 
 def test_main_refuses_a_take_with_no_commit_or_with_uncommitted_changes(
