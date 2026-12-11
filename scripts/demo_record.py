@@ -205,6 +205,7 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
             raise qa.Refused(f"{name!r} isn't a profile name")
     # The demo's own files, read before the root is wiped: a refusal keeps the last root.
     mine = {name: own_text(own, Path("profiles", f"{name}.toml")) for name in chap["profiles"]}
+    labels = own_text(own, LABELS)
     with session.Folder.reach(base, base / "root") as top:
         session.no_links(top)
         session.left_server(top)  # a crashed run's server record stays until someone checks it
@@ -243,7 +244,7 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         with top.sub(DOCUMENTS) as documents:
             for name, text in own_texts(own, DOCUMENTS).items():
                 documents.write(name, text.encode())
-        if (labels := own_texts(own, LABELS.parent).get(LABELS.name)) is not None:
+        if labels is not None:
             with top.sub(LABELS.parent) as local:
                 local.write(LABELS.name, labels.encode())
         session.check_server_toml(top, repo, True)
