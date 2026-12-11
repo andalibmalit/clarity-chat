@@ -1754,7 +1754,7 @@ While a reply is written, the controls wait: "Changes wait until this reply is d
 ### The Branches panel
 
 `branches` is the Branches panel, from `/branches all`.
-- It lists every branch end, newest first. Each is headed by where its branch left the rest: "From reply 2 of 4 · seed 43", "From your edited message · seed 42", or "Reply 4 of 4 · seed 45, not continued".
+- It lists every branch end, newest first. Each is headed by where its branch left the rest: "From reply 2 of 4 · seed 43", "From your message 1 of 2 · seed 42", or "Reply 4 of 4 · seed 45, not continued".
 - Each end gives its last reply's text, its length in turns and how many replies on it are marked.
 - With **Marked only** on (a filter in the page), it lists the marked replies, with their labels, note and branch.
 - **Show this reply** sends `/switch`. For a marked reply, the page then scrolls to it and outlines it.

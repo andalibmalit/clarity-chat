@@ -2367,16 +2367,13 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
 
 
 def branch_source(source: dict[str, Any] | None) -> str:
-    """Where a branch left the rest: a reply ("reply 2 of 4 · seed 43") or your edited
-    message ("your edited message · seed 42")."""
+    """Where a branch left the rest: a reply ("reply 2 of 4 · seed 43") or a message beside
+    another ("your message 1 of 2 · seed 42"). Either message may be the edited one, or one
+    sent after going back, so the words don't say which."""
     if source is None:
         return ""
-    what = (
-        "your edited message"
-        if source["kind"] == "edit"
-        else f"reply {source['k']} of {source['n']}"
-    )
-    return f"{what} · seed {source['seed']}"
+    what = "your message" if source["kind"] == "edit" else "reply"
+    return f"{what} {source['k']} of {source['n']} · seed {source['seed']}"
 
 
 def end_label(end: dict[str, Any]) -> str:
