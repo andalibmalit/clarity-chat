@@ -36,6 +36,7 @@ FFMPEG, FFPROBE = Path.home() / "homebrew/bin/ffmpeg", Path.home() / "homebrew/b
 TITLE_SECONDS, CUT_SECONDS, CARD_SECONDS = 3.0, 2.5, 3.0
 LEAD, GAP, TAIL = 0.5, 0.4, 0.5  # silence before a shot's first line, between lines, after
 SETTLE = 0.3  # after a cued step starts: its result's frame lands 10 to 70 ms after
+SHORTEST_CUT = 1.0  # a shorter cut gets no card: its page plays through
 TAGS = {"major_brand", "minor_version", "compatible_brands", "encoder"}
 STREAM_TAGS = {"language", "handler_name"}  # the mp4 muxer's own, on every stream
 
@@ -177,7 +178,11 @@ def chapter_plan(
             end = next(x for x in ends if x > start)
             cuts = []
             for n, e in enumerate(
-                e for e in events if e["event"] == "cut" and start <= e["t"] < end
+                e
+                for e in events
+                if e["event"] == "cut"
+                and start <= e["t"] < end
+                and e["end"] - e["t"] >= SHORTEST_CUT
             ):
                 path = cards / f"{shot['name']}-cut-{n}.png"
                 plan.cut_cards.append((e["label"], e["end"] - e["t"], path))
