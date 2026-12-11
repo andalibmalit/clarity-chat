@@ -4,6 +4,7 @@ shots.json the recorder reads. The docs and chapters here are made up."""
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -344,6 +345,24 @@ def test_main_writes_shots_json_in_out(tmp_path, monkeypatch):
     assert path.is_file()
     written = json.loads(path.read_text(encoding="utf-8"))
     assert written == build.shots_json()
+
+
+def test_shots_json_records_the_sha256_of_build_py_and_of_each_file_its_steps_read():
+    """The recorder rehashes these before a run, so a shots.json older than its sources is
+    refused. A file the build looked for and didn't find is recorded as null."""
+    inputs = build.shots_json().get("inputs", {})
+    assert inputs.get("tools/demo-video/build.py") == sha256(REPO / "tools/demo-video/build.py")
+    assert "shortlist.toml" in inputs and "docs/getting-started.md" in inputs
+    for c in build.CHAPTERS:
+        for name in c.profiles:
+            assert build.profile_file(name).relative_to(REPO).as_posix() in inputs, name
+    for name, digest in inputs.items():
+        path = REPO / name
+        assert (digest is None and not path.exists()) or digest == sha256(path), name
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 FIX = (

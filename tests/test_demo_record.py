@@ -51,7 +51,11 @@ def test_a_link_or_a_folder_others_can_read_is_refused(tmp_path):
         demo.own_folder(tmp_path / "link")
 
 
-def shots(pending=None, steps=("click #send",)) -> str:
+BUILD = "tools/demo-video/build.py"
+BUILT = {BUILD: hashlib.sha256((REPO / BUILD).read_bytes()).hexdigest()}  # as build.py records
+
+
+def shots(pending=None, steps=("click #send",), inputs: dict | None = BUILT) -> str:
     chapter = {
         "name": "quick-start",
         "profiles": ["gemma-4-e4b"],
@@ -60,7 +64,8 @@ def shots(pending=None, steps=("click #send",)) -> str:
             {"name": "first-reply", "steps": list(steps), "cuts": {}},
         ],
     }
-    return json.dumps({"chapters": [chapter], "pending": pending or {}})
+    record = {} if inputs is None else {"inputs": inputs}
+    return json.dumps({"chapters": [chapter], "pending": pending or {}, **record})
 
 
 def test_a_chapter_is_refused_while_a_docs_row_waits_or_a_shot_has_no_steps():
@@ -573,6 +578,39 @@ def test_a_run_is_refused_with_less_than_20_gb_free(started, capsys):
     started.space.free = 20 * 10**9
     assert demo.main(["dry", "quick-start"]) == 0
     assert started.calls == ["prepare", "record"]
+
+
+STALE = "demo: shots.json is older than build.py; run build.py\n"
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        None,  # written before shots.json recorded its inputs
+        {},
+        {BUILD: "0" * 64},
+        {**BUILT, "shortlist.toml": "0" * 64},
+        {**BUILT, "profiles/no-such-profile.toml": "0" * 64},  # read then, gone now
+        {**BUILT, "shortlist.toml": None},  # missing then, there now
+    ],
+)
+def test_a_shots_json_older_than_what_build_py_made_it_from_is_refused(started, inputs, capsys):
+    """build.py records the sha256 of itself and of each file it read; the recorder
+    rehashes them before a run and never runs build.py itself."""
+    (started.base.parent / "shots.json").write_text(shots(inputs=inputs), encoding="utf-8")
+    assert demo.main(["dry", "quick-start"]) == 2
+    assert capsys.readouterr().err.endswith(STALE)
+    assert started.calls == []
+
+
+@pytest.mark.parametrize("name", ["../outside.toml", "/etc/hosts", "a//b", "./build.py"])
+def test_an_input_named_outside_the_checkout_is_refused(started, name, capsys):
+    (started.base.parent / "shots.json").write_text(
+        shots(inputs={**BUILT, name: "0" * 64}), encoding="utf-8"
+    )
+    assert demo.main(["dry", "quick-start"]) == 2
+    assert f"shots.json names an input outside the checkout: {name!r}" in capsys.readouterr().err
+    assert started.calls == []
 
 
 def test_an_upload_is_judged_before_the_root_holds_it(started, monkeypatch, tmp_path, capsys):
