@@ -68,6 +68,7 @@ A run does three things:
 1. It rebuilds the demo's root in `/Users/Shared/clarity-demo/root/`:
    - gemma-4-e4b, SmolLM2 and bge-m3, each copy checked by hash
    - the chapter's profiles, and `shortlist.toml` with only the demo's models
+   - the files in `root/documents/` here, which the documents chapter uploads
    - empty logs
 
    The weights' copy, about 6 GB in `root/models/`, stays until you delete it. A run keeps a copy whose hash matches.

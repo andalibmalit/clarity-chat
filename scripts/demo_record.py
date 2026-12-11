@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import importlib.util
 import json
 import os
@@ -66,6 +67,7 @@ DEMO = Path("/Users/Shared/clarity-demo")
 ROOT, DRY, TAKES = DEMO / "root", DEMO / "dry", DEMO / "takes"
 SHOTS = REPO / "tools" / "demo-video" / "out" / "shots.json"
 OWN = REPO / "tools" / "demo-video" / "root"  # the demo's own profiles, over the shipped ones
+DOCUMENTS = Path("documents")  # below OWN and the root: the files the documents chapter uploads
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")  # as build.py's MODELS
 DEADLINE_S = 8 * 60
 FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of their own
@@ -157,6 +159,22 @@ def steps(shot: dict[str, Any]) -> list[tuple[str, str]]:
     return out
 
 
+def own_texts(own: Path, folder: Path) -> dict[str, str]:
+    """The files of the folder `folder` below `own`, by name, as text; none if it isn't
+    there. Each is read as Folder.read reads one: a plain UTF-8 file with one name, never
+    through a link. Neither `own` nor the folder may be or hold a link, and the folder
+    holds files only."""
+    if os.path.realpath(own) != os.path.abspath(own):
+        raise qa.Refused(f"{own} must name its folder without a link")
+    with contextlib.ExitStack() as stack:
+        here = stack.enter_context(qa.qa_session().Folder.open(own))
+        for part in folder.parts:
+            if (found := here.find(part)) is None:  # find refuses a link
+                return {}
+            here = stack.enter_context(found)
+        return {name: here.read(name) for name in sorted(here.names())}
+
+
 def toml_value(value: Any) -> str:
     """A shortlist.toml value written back: text, true or false, a date, or a table of these."""
     if isinstance(value, dict):
@@ -232,6 +250,9 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
                 profiles.write(
                     f"{name}.toml", mine if mine.is_file() else repo / "profiles" / f"{name}.toml"
                 )
+        with top.sub(DOCUMENTS) as documents:
+            for name, text in own_texts(own, DOCUMENTS).items():
+                documents.write(name, text.encode())
         session.check_server_toml(top, repo, True)
 
 

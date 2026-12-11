@@ -141,6 +141,7 @@ def checkout(tmp_path: Path) -> Path:
         }
         models[name] = {"name": name, "gguf": gguf}
     (fake / "models.lock").write_text(json.dumps({"models": models}), encoding="utf-8")
+    (tmp_path / "own").mkdir()  # the demo's own files, as tools/demo-video/root is
     return fake
 
 
@@ -148,7 +149,7 @@ def test_the_demo_root_is_rebuilt_with_its_own_weights_profiles_and_no_old_logs(
     base, own = tmp_path / "demo", tmp_path / "own"
     (base / "root" / "logs").mkdir(parents=True)
     (base / "root" / "logs" / "old.jsonl").write_text(call("0", [1]), encoding="utf-8")
-    (own / "profiles").mkdir(parents=True)
+    (own / "profiles").mkdir()
     (own / "profiles" / "brief-limit.toml").write_text(f"# {FIX}\n", encoding="utf-8")
     chap = {"profiles": ["gemma-4-e4b", "brief-limit"]}
     demo.prepare(chap, checkout, base, own)
@@ -184,6 +185,46 @@ def test_clarity_reads_the_profiles_of_a_root_the_recorder_built(tmp_path, check
         ("gemma-4-e4b", None),
         ("smol-chat", None),
     ]
+
+
+def test_the_demo_documents_are_copied_into_the_root(tmp_path, checkout):
+    """The documents chapter uploads them, and an upload takes only a file in the root."""
+    own = tmp_path / "own"
+    (own / "documents").mkdir()
+    for name in ("a.md", "b.md"):
+        (own / "documents" / name).write_text(f"# {name}\n\n{FIX}\n", encoding="utf-8")
+    (tmp_path / "demo").mkdir()
+    demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
+    copied = tmp_path / "demo" / "root" / "documents"
+    assert {p.name: p.read_text(encoding="utf-8") for p in copied.glob("*")} == {
+        "a.md": f"# a.md\n\n{FIX}\n",
+        "b.md": f"# b.md\n\n{FIX}\n",
+    }
+
+
+@pytest.mark.parametrize("planted", ["link", "folder link", "subfolder", "hard link"])
+def test_a_demo_document_that_isnt_a_plain_file_of_its_folder_is_refused(
+    tmp_path, checkout, planted
+):
+    """Copy files only, and none from outside the demo's own folder."""
+    own, outside = tmp_path / "own", tmp_path / "outside"
+    outside.mkdir()
+    (outside / "private.md").write_text(f"# {FIX}\n", encoding="utf-8")
+    docs = own / "documents"
+    docs.mkdir()
+    if planted == "link":
+        (docs / "a.md").symlink_to(outside / "private.md")
+    elif planted == "folder link":
+        shutil.rmtree(docs)
+        docs.symlink_to(outside)
+    elif planted == "subfolder":
+        (docs / "inner").mkdir()
+    else:
+        os.link(outside / "private.md", docs / "a.md")
+    (tmp_path / "demo").mkdir()
+    with pytest.raises((demo.qa.Refused, demo.qa.qa_session().Refused)):
+        demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
+    assert not (tmp_path / "demo" / "root" / "documents" / "a.md").exists()
 
 
 def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
