@@ -159,7 +159,7 @@ Each message follows six rules:
 5. **Public words for roles:** the maintainer, a review, the release plan, the AI-assisted build.
 6. **The `Assisted-by: TOOL:MODEL` trailer names the tool and the model,** as [Credit](#credit) says.
 
-`scripts/commit_message.py` checks what a script can: the subject's area, from the list in `scripts/commit_areas.txt`, and its length; a body and a changelog line, or the reason for none, in a commit that changes `src/`; the shapes that private references and role words take; and the trailers. Whether the body says why is for a reviewer to judge. Only commits made after the checker was added are held to the rules, so older messages stay as they are. CI's `commit-messages` job runs it on each commit a push or a pull request adds. To have git run it on each message before the commit is made, install the hook from the top of the work tree. The line works in a worktree too, and replaces any commit-msg hook already there:
+`scripts/commit_message.py` checks each rule a script can; whether the body says why is for a reviewer. Only commits made after the checker was added are held to the rules, so older messages stay as they are. CI's `commit-messages` job runs it on each commit a push or a pull request adds. To fix a message it refuses, reword it with `git rebase -i` and push with `--force-with-lease`. A pull request's title follows the subject rule too, since a squash merge makes it the subject. To have git run it on each message before the commit is made, install the hook from the top of the work tree. The line works in a worktree too, and replaces any commit-msg hook already there:
 
 ```
 cp scripts/hooks/commit-msg "$(git rev-parse --git-path hooks)/"
@@ -171,13 +171,15 @@ Messages carry no Conventional Commits type, such as `feat:` or `fix:`. Those ty
 
 ## Reading the history
 
-Messages written before these rules may cite labels from the maintainer's release plans, which aren't in the repository. A label takes one of a few shapes: an item's code, a letter and a number; a review's finding, or a should or a must, with its number; a numbered decision or question; or a name for the maintainer or for one of the AI-assisted build's agents. Read such a label as "a part of that release's plan".
+Messages written before these rules may cite labels from the maintainer's release plans, which aren't in the repository. A label takes one of a few shapes: an item's code, a letter and a number; a review's finding, or a should or a must, with its number; a numbered decision, question, state, item, ruling, batch or cut; or a name for the maintainer or for one of the AI-assisted build's agents. A path into a notes folder, or a `Refs:` trailer, points into the same plans. Read such a label as "a part of that release's plan".
 
-Each release's changes for its users are in [`CHANGELOG.md`](CHANGELOG.md), and [`ROADMAP.md`](ROADMAP.md)'s Released list says what each release was for. A commit that changes what users see edits the changelog, so this lists the commits behind a release's changes:
+Each release's changes for its users are in [`CHANGELOG.md`](CHANGELOG.md), and [`ROADMAP.md`](ROADMAP.md)'s Released list says what each release was for. This lists the commits that wrote a release's changelog lines:
 
 ```
 git log v0.5.1..v0.5.2 -- CHANGELOG.md
 ```
+
+Not every commit that changed the code wrote one: a commit of failing tests often carried the line for the fix after it. `git log v0.5.1..v0.5.2 -- src` lists every commit that changed the code.
 
 ## Add a backend
 
