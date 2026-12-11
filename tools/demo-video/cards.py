@@ -64,9 +64,11 @@ def parse(text: str) -> list[tuple[str, str]]:
 
 
 def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
-    """Greedy at spaces. A word wider than the card is refused if it's text: a clipped word
-    would show something else. If it's code, it breaks after its last slash that fits, so a
-    link keeps its parts whole, and where no slash fits, where a terminal would."""
+    """Greedy at spaces; a command wraps before its last option instead, when that keeps
+    the option and its arguments on one line. A word wider than the card is refused if it's
+    text: a clipped word would show something else. If it's code, it breaks after its last
+    slash that fits, so a link keeps its parts whole, and where no slash fits, where a
+    terminal would."""
     lines: list[str] = []
     line = ""
     for word in text.split(" "):
@@ -75,6 +77,13 @@ def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
             line = joined
             continue
         if line:
+            words = line.split(" ")
+            option = max((n for n, w in enumerate(words) if n and w.startswith("-")), default=0)
+            moved = " ".join([*words[option:], word])
+            if font == "code" and option and measure(moved, font) <= width:
+                lines.append(" ".join(words[:option]))
+                line = moved
+                continue
             lines.append(line)
             line = ""
         while measure(word, font) > width:
