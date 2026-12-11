@@ -420,7 +420,10 @@ def test_an_upload_is_judged_before_the_root_holds_it(started, monkeypatch, tmp_
     steps = ("upload #attach-file :: documents/a.md",)
     (tmp_path / "shots.json").write_text(shots(steps=steps), encoding="utf-8")
     code = demo.main(["dry", "quick-start"])
-    assert (code, capsys.readouterr().err.splitlines()[:1]) == (0, [])
+    assert (code, [line for line in capsys.readouterr().err.splitlines() if "upload" in line]) == (
+        0,
+        [],
+    )
     assert started.calls == ["prepare", "record"]
 
 

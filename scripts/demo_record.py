@@ -143,12 +143,14 @@ def chapter(name: str, text: str) -> dict[str, Any]:
     raise qa.Refused(f"shots.json has no chapter {name!r}")
 
 
-def steps(shot: dict[str, Any]) -> list[tuple[str, str]]:
-    """The shot's steps as qa_browser parses them, with the recorder's own refusals."""
+def steps(shot: dict[str, Any], root: Path | None = None) -> list[tuple[str, str]]:
+    """The shot's steps as qa_browser parses them, with the recorder's own refusals. An
+    upload's file is judged in `root`: the demo's root (the default) as a run reads it, or
+    the demo's own folder before prepare() copies from it."""
     out = []
     for n, line in enumerate(shot["steps"]):
         where = f"{shot['name']} step {n}"
-        step = qa.parse_line(line, where, ROOT)
+        step = qa.parse_line(line, where, ROOT if root is None else root)
         if step is None:
             continue
         verb, arg = step
@@ -431,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
             own_folder(folder)
         chap = chapter(args.chapter, read_file(SHOTS, 1 << 20))
         for shot in chap["shots"]:
-            steps(shot)
+            steps(shot, OWN)  # the root is rebuilt from OWN only after this check
         if os.path.lexists(out):  # before prepare() wipes the root
             raise FileExistsError(out)
         if (free := shutil.disk_usage(DEMO).free // 10**9) < FREE_GB:
