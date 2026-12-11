@@ -1406,6 +1406,10 @@ CHAPTERS = (
                 "A blind test\n"
                 "`uv run clarity run --openings openings.txt --profiles brief-system "
                 "brief-vector`\n"
+                "`Run 20261211-122914-cfbbae: 6 calls.`\n"
+                "`6/6`\n"  # the count redraws on one line, as the placements card's does
+                "`Done. Share …/runs/20261211-122914-cfbbae/blind.md.`\n"
+                "`Keep …/runs/20261211-122914-cfbbae/key.json closed until rating is done.`\n"
                 "Every profile answers every opening. Raters read blind.md; key.json says "
                 "which profile wrote each reply.",
                 narration=(
@@ -1432,9 +1436,14 @@ CHAPTERS = (
             card(
                 "rate",
                 "Label replies after the fact\n"
-                "`uv run clarity mark runs/RUN_ID/calls.jsonl CALL_ID brief`\n"
-                '`uv run clarity note runs/RUN_ID/calls.jsonl CALL_ID "Short, but drops the '
-                'why."`\n'
+                "`uv run clarity mark runs/20261211-122914-cfbbae/calls.jsonl "
+                "call-5408b3ff2803 brief`\n"
+                "`Marked call-5408b3ff2803 brief (turn-07087a55b483) in "
+                "runs/20261211-122914-cfbbae/calls.jsonl.`\n"
+                "`uv run clarity note runs/20261211-122914-cfbbae/calls.jsonl call-5408b3ff2803 "
+                '"Short, but the why is muddled."`\n'
+                "`Noted call-5408b3ff2803 (turn-07087a55b483) in "
+                "runs/20261211-122914-cfbbae/calls.jsonl.`\n"
                 "The call ID comes from key.json.",
                 narration=(
                     Line(
@@ -1488,9 +1497,13 @@ CHAPTERS = (
             card(
                 "inspect",
                 "Inspect's viewer\n"
-                "`uv sync --extra inspect`\n"
-                "`uv run clarity export runs/RUN_ID --format inspect`\n"
-                "`uv run inspect view --log-dir runs/RUN_ID/inspect`\n"
+                "Once: uv sync --extra inspect\n"
+                "`uv run clarity export runs/20261211-122914-cfbbae --format inspect`\n"
+                "`Wrote 2 Inspect logs to …/runs/20261211-122914-cfbbae/inspect/: "
+                "1-brief-system.eval (3 calls), 2-brief-vector.eval (3 calls).`\n"
+                "`Inspect didn't make these calls: running them again in Inspect won't send "
+                "the same prompts. Each sample's metadata holds what the model got.`\n"
+                "`uv run inspect view --log-dir runs/20261211-122914-cfbbae/inspect`\n"
                 "Every profile's reply to one opening, side by side.",
                 narration=(
                     Line(

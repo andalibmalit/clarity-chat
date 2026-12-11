@@ -634,3 +634,17 @@ def test_the_last_card_credits_the_voice():
     last = build.CHAPTERS[-1].shots[-1]
     assert last.card is not None, "the video ends on a card"
     assert last.card.splitlines()[-1] == "Voice: Kokoro-82M (Apache-2.0)"
+
+
+def test_no_card_quotes_a_placeholder_for_a_real_id():
+    """A card's commands are the ones that ran, with the IDs they ran with, so their output
+    under them is that run's."""
+    found = [
+        f"{c.name}/{s.name}: {word}"
+        for c in build.CHAPTERS
+        for s in c.shots
+        if s.card
+        for word in ("RUN_ID", "CALL_ID")
+        if word in s.card
+    ]
+    assert found == []
