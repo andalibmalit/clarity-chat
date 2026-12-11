@@ -410,6 +410,20 @@ def test_a_run_is_refused_with_less_than_20_gb_free(started, capsys):
     assert started.calls == ["prepare", "record"]
 
 
+def test_an_upload_is_judged_before_the_root_holds_it(started, monkeypatch, tmp_path, capsys):
+    """Before the run, an upload's file is judged in the demo's own folder, which prepare()
+    copies from: the root is wiped and rebuilt only after this check."""
+    own = tmp_path / "own"
+    (own / "documents").mkdir(parents=True)
+    (own / "documents" / "a.md").write_text(f"# {FIX}\n", encoding="utf-8")
+    monkeypatch.setattr(demo, "OWN", own)
+    steps = ("upload #attach-file :: documents/a.md",)
+    (tmp_path / "shots.json").write_text(shots(steps=steps), encoding="utf-8")
+    code = demo.main(["dry", "quick-start"])
+    assert (code, capsys.readouterr().err.splitlines()[:1]) == (0, [])
+    assert started.calls == ["prepare", "record"]
+
+
 def page_showing(text):
     """A stand-in page whose body reads TEXT, as Recording.check() reads it."""
     body = SimpleNamespace(inner_text=lambda: text, aria_snapshot=lambda: "")
