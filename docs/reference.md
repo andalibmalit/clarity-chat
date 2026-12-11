@@ -1696,7 +1696,7 @@ Each row shows the setting's value, its origin and its line. Temperature, top_p 
 | **Off (0)** | the profile's `logprobs` is 0 |
 | **Back to X (origin)** | any other row |
 
-A row sends [`/set NAME VALUE`](#set-command) when a slider is released, or on Enter in a box or leaving it. **Back to** and **Off** send `/set NAME` (or `/set steering_scale 0`). A refused value stays in its box with the backend's sentence under its row, until the box holds another value: one you type, or the value in use, which the panel shows again when it's next drawn, as at a reply's end. The page refuses an empty box ("Type a value; an empty box changes nothing.") and sends nothing, since `/set NAME` would put the setting back.
+A row sends [`/set NAME VALUE`](#set-command) when a slider is released, or on Enter in a box or leaving it. **Back to** and **Off** send `/set NAME` (or `/set steering_scale 0`). A refused value keeps the backend's sentence under its row until you type in its box again. The page refuses an empty box ("Type a value; an empty box changes nothing.") and sends nothing, since `/set NAME` would put the setting back.
 
 Amounts of 1,000 or more that the page writes itself have separators ("Back to 1,500 (default)"). A box keeps the plain number, and so does an ID, such as a seed or a token ID, so it can be copied.
 

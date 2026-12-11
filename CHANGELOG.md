@@ -107,7 +107,7 @@ Two headings are Clarity's own, used when they apply:
 - Details' note under a shaded reply said a token is a word, part of a word, or punctuation. Spaces and newlines are tokens too, so it now says a token is a short piece of text, often a word or part of one, as `max_tokens`' help does.
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.
 - The design notes now say the same call on the same machine and build gives the same output because Clarity sends every call's seed, even a random one, and logs it. Before, they said the seed is always fixed, but a profile can set `seed = "random"`, which draws a new seed for each call.
-- A refused value's sentence in Settings stayed under its row after the box changed. Typing 1.6 over a refused 1.5 left "got 1.5" beside 1.6, and after the next reply the box showed the value in use while the sentence still named the refused one. The sentence now goes once the box holds another value.
+- A refused value's sentence in Settings stayed under its row while you typed another value in its box: typing 1.6 over a refused 1.5 left "got 1.5" beside 1.6. The sentence now goes when you type in its box.
 
 ## [0.5.2] - 2026-12-09
 

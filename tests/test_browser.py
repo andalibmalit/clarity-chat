@@ -1192,10 +1192,9 @@ def test_settings_change_a_value_go_back_and_a_refusal(clarity, page):
     assert page.evaluate("document.activeElement.dataset.action") == "settings"
 
 
-def test_a_refusal_goes_once_its_box_holds_another_value(clarity, page):
-    """A refusal's sentence names the value refused, so it stays only while the box holds that
-    value. Typing another takes it away until that one is sent. A reply's end draws the panel
-    again with the value in use in the box, and the sentence goes with the refused value."""
+def test_a_refusal_goes_when_you_type_in_its_box(clarity, page):
+    """A refusal's sentence names the value refused, so typing another in its box takes it away
+    until that one is sent."""
     _, redirect, _ = clarity
     chat_on(page, redirect)
     open_settings(page)
@@ -1211,12 +1210,6 @@ def test_a_refusal_goes_once_its_box_holds_another_value(clarity, page):
     assert page.text_content("[data-setting=top_p] .refused") == (
         "top_p must be a number from 0 to 1, got 1.6."
     )
-    say(page, "Hi")
-    page.wait_for_selector(".reply.last .tb")
-    settled(page)
-    assert page.input_value("#set-top_p") == "0.95"
-    assert page.is_hidden("[data-setting=top_p] .refused"), "the sentence names 1.6"
-    assert page.is_hidden("[data-setting=top_p] .note")
 
 
 def test_a_value_refused_as_settings_closes_shows_as_a_notice(clarity, page):

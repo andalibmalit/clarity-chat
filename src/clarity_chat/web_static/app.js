@@ -2079,11 +2079,7 @@ async function showPanel(name, params, opener) {
     note.hidden = false;
   }
   const row = clarity.rowRefused && $("panel").querySelector(`.srow[data-setting="${clarity.rowRefused.name}"]`);
-  const box = row && clarity.rowRefused.box && $(clarity.rowRefused.box);
-  // Kept on redraws while its box holds the value refused. A redraw shows the value in use
-  // in a box once it's sent, so the sentence, which names the value refused, goes with it.
-  if (box && box.value !== clarity.rowRefused.typed) clarity.rowRefused = null;
-  else if (name === "settings" && row) showRefusal(row, clarity.rowRefused.sentence);
+  if (name === "settings" && row) showRefusal(row, clarity.rowRefused.sentence); // kept on redraws
   const refused = $("panel").querySelector(".refused");
   if (panelOf.refusal && refused) {
     refused.textContent = panelOf.refusal;
@@ -2167,12 +2163,11 @@ function clearRefusal(row) {
 }
 
 function refuseRow(row, box, sentence) {
-  // A refusal shows its sentence under its row, and a box keeps what you typed. Both stay
-  // until the box holds another value: typed, sent, or the value in use drawn again.
-  const typed = box && box.tagName === "INPUT" ? { box: box.id, typed: box.value } : {};
-  clarity.rowRefused = { name: row.dataset.setting, sentence, ...typed };
+  // A refusal shows its sentence under its row, kept until the next change or until you type
+  // in its box, and a box keeps what you typed.
+  clarity.rowRefused = { name: row.dataset.setting, sentence };
   showRefusal(row, sentence);
-  if (typed.box) box.setAttribute("aria-invalid", "true");
+  if (box && box.tagName === "INPUT") box.setAttribute("aria-invalid", "true");
   const slider = row.querySelector('input[type="range"]');
   if (slider) slider.value = slider.getAttribute("value");
 }
