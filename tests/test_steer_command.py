@@ -186,6 +186,11 @@ REFUSALS = {
         None,
         "text is in text mode; a draft needs a chat-mode profile.",
     ),
+    "a text-mode target": (
+        "brief drafter text\nPlain.",
+        None,
+        "text is in text mode; one click steers a chat-mode profile.",
+    ),
     "the drafter not fetched": (
         "brief far chat\nPlain.",
         add_small,
