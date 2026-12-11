@@ -196,8 +196,8 @@ CHAPTERS = (
                 f"Install\n`{install_command()}`\nFrom the docs, not run here.",
                 narration=(
                     Line(
-                        "Getting started gives one command that installs Clarity, sets it up and "
-                        "opens it in your browser.",
+                        "On a Mac with Apple silicon, Getting started gives one command that "
+                        "installs Clarity, sets it up and opens it in your browser.",
                         "docs/getting-started.md#install-with-one-command",
                     ),
                     Line("This video quotes it, and doesn't run it.", "screen"),
@@ -259,8 +259,8 @@ CHAPTERS = (
                         "docs/guides.md#replay-a-call",
                     ),
                     Line(
-                        "On the same machine and build, the same call gives the same reply, "
-                        "because the seed is always fixed.",
+                        "On the same machine and build, the same call gives the same reply: "
+                        "Clarity sends every call's seed, even a random one, and logs it.",
                         "docs/design.md#determinism-and-replay",
                     ),
                 ),
@@ -324,11 +324,13 @@ CHAPTERS = (
                 "sleep 4",
                 CLOSE,
                 narration=(
-                    Line("The checks run after every call.", "docs/reference.md#call-flags"),
+                    Line(
+                        "The checks run after each finished call.", "docs/reference.md#call-flags"
+                    ),
                     Line(
                         "Among them: the server's decoding of the IDs equals the prompt text, "
-                        "every value sent came back unchanged, and no prompt tokens came from a "
-                        "cache.",
+                        "every setting it sent came back as sent, and no prompt tokens came from "
+                        "a cache.",
                         "docs/reference.md#call-flags",
                     ),
                 ),
@@ -352,7 +354,7 @@ CHAPTERS = (
                     ),
                     Line(
                         "Text shows it, highlighted: You are a helpful AI assistant named "
-                        "SmolLM, trained by Hugging Face.",
+                        "SmolLM, trained by Hugging Face",
                         "screen",
                     ),
                     Line("So the same message makes a prompt of 37 tokens, not 27.", "screen"),
@@ -367,8 +369,8 @@ CHAPTERS = (
                 CLOSE,
                 narration=(
                     Line(
-                        "Gemma's profile takes the model's own recommended settings for every "
-                        "setting it leaves out.",
+                        "Gemma's profile takes the model's own recommended sampling settings for "
+                        "the ones it leaves out.",
                         "docs/guides.md#use-a-models-recommended-settings",
                     ),
                     Line(
@@ -511,7 +513,7 @@ CHAPTERS = (
                     ),
                     Line(
                         "Clarity checks what differs since the chat was written; here, nothing "
-                        "does.",
+                        "it checks differs.",
                         "docs/reference.md#after-a-resume",
                     ),
                 ),
@@ -833,7 +835,8 @@ CHAPTERS = (
                     ),
                     Line(
                         "For each message you send, Clarity adds the parts closest in meaning, "
-                        "found with a second local model, bge-m3.",
+                        "up to a limit and above a minimum similarity, found with a second local "
+                        "model, bge-m3.",
                         "docs/guides.md#search-your-documents",
                     ),
                     Line(
@@ -961,7 +964,7 @@ CHAPTERS = (
                     Line("The video cuts the drafting and the make, and marks both.", "screen"),
                     Line(
                         "Read the pairs: the vector carries whatever their two sides differ in, "
-                        "pair after pair, and these differ in length as well as in lists.",
+                        "pair after pair, so check that they differ only in what you meant.",
                         "docs/guides.md#make-a-steering-vector",
                     ),
                 ),
@@ -1198,7 +1201,7 @@ CHAPTERS = (
                         "docs/guides.md#browse-a-run-in-inspects-viewer",
                     ),
                     Line(
-                        "inspect score can add a score beside your marks, and keeps it.",
+                        "inspect score can add a score beside your marks, and keeps the marks.",
                         "docs/guides.md#score-a-run-in-inspect",
                     ),
                 ),
