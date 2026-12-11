@@ -489,6 +489,21 @@ def test_a_git_that_doesn_t_answer_is_refused(tmp_path, monkeypatch):
         demo.checkout_state(tmp_path)
 
 
+def test_a_commit_that_isn_t_40_hex_digits_is_refused(tmp_path, monkeypatch):
+    """The title card prints the commit, so nothing else git might print reaches it."""
+    co = armed(tmp_path)
+    run = subprocess.run
+
+    def answers(args, **kw):
+        if "rev-parse" in args:
+            return subprocess.CompletedProcess(args, 0, f"{co.head}\nmade up\n", "")
+        return run(args, **kw)
+
+    monkeypatch.setattr(demo.subprocess, "run", answers)
+    with pytest.raises(demo.qa.Refused, match="isn't a commit of 40 hex digits"):
+        demo.checkout_state(co.repo)
+
+
 def armed(tmp_path: Path) -> SimpleNamespace:
     """A made-up checkout with one commit, and a program beside it that leaves a marker when
     anything runs it. Each test below names the program in one place a checkout can."""
