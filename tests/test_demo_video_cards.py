@@ -150,6 +150,7 @@ def test_a_cut_card_says_what_was_cut_and_how_long_it_ran():
     assert cards.cut_text("model start", 41.6) == "Cut\nmodel start: 42 seconds left out"
     assert cards.cut_text("model start", 1.2) == "Cut\nmodel start: 1 second left out"
     assert cards.cut_text("vector make", 0.3) == "Cut\nvector make: under a second left out"
+    assert cards.cut_text("vector make", 0.7) == "Cut\nvector make: under a second left out"
 
 
 class FakeFont:
