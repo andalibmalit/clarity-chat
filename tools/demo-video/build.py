@@ -130,6 +130,7 @@ CLOSE = 'click #panel [data-action="panel-close"]'  # Details, Settings or Branc
 # Each chapter's profiles: the root holds these alone, so pick() reads them.
 QUICK = ("gemma-4-e4b",)
 EXACT = ("smol-chat", "smol-blank", "smol-text", "gemma-4-e4b", "gemma-4-e4b-think")
+SETS = ("smol-chat",)
 
 CHAPTERS = (
     Chapter(
@@ -211,17 +212,70 @@ CHAPTERS = (
     Chapter(
         "settings",
         "Settings for this chat",
-        GEMMA,
-        ("gemma-4-e4b",),
-        "gemma-4-e4b fetched.",
+        SMOL,
+        SETS,
+        "SmolLM2 fetched.",
         (
-            page("change"),
-            page("refusal"),
-            page("changed-count"),
-            page("resume"),
-            page("context-size"),
-            page("does-not-fit"),
-            page("call-flags"),
+            page(
+                "change",
+                *pick("smol-chat", SETS),
+                *say("Write one line about rain."),
+                SETTINGS,
+                "wait #panel-title",
+                "fill #set-temperature :: 1.2",
+                "press Enter",
+                'wait .srow[data-setting="temperature"].changed',
+                "sleep 3",
+            ),
+            page(
+                "refusal",
+                "fill #set-top_p :: 1.5",
+                "press Enter",
+                'wait .srow[data-setting="top_p"] .refused:not([hidden])',
+                "sleep 4",
+            ),
+            page(
+                "changed-count",
+                CLOSE,
+                'wait .setbtn .ch:has-text("1 changed")',
+                "sleep 2",
+                *say("Write one line about snow."),
+                "sleep 2",
+            ),
+            page(
+                "resume",
+                "click #clarity-button",
+                "click #new-chat",
+                'wait .intro .pname:text-is("smol-chat")',
+                "click #chats-handle",
+                "click #drawer .crow[data-resume]:not([aria-current])",
+                "wait .resume .line",
+                "sleep 4",
+            ),
+            page(
+                "context-size",
+                SETTINGS,
+                "wait #panel-title",
+                'click [data-set="ctx_size 4096"]',
+                ('wait [data-set="ctx_size 4096"][aria-pressed="true"]', "model start"),
+                "sleep 3",
+            ),
+            page(
+                "does-not-fit",
+                'click [data-set="ctx_size 16384"]',
+                'wait .srow[data-setting="ctx_size"] .refused:not([hidden])',
+                "sleep 4",
+            ),
+            page(
+                "call-flags",
+                "fill #set-max_tokens :: 8",
+                "press Enter",
+                'wait .srow[data-setting="max_tokens"].changed',
+                CLOSE,
+                *say("Tell me about the moon."),
+                'wait .reply.last .facts [data-action="settings"]',
+                "sleep 4",
+            ),
         ),
     ),
     Chapter(
