@@ -178,7 +178,7 @@ def test_a_cued_line_plays_over_the_page_once_its_step_s_result_has_settled(tmp_
 
 
 @pytest.mark.parametrize("comes", ["step", "cut", "end"])
-def test_a_cued_line_never_plays_over_the_next_step_s_page(tmp_path, comes):
+def test_a_cued_line_starts_over_the_page_before_the_next_step(tmp_path, comes):
     """A cue on an action, with the next step, a cut or the shot's end 30 ms on: the line
     plays over the page as it is when that comes, not 0.3 s on."""
     cut = (10.23, 11.5) if comes == "cut" else None
