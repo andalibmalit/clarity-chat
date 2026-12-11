@@ -15,6 +15,7 @@ layout without it.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ FONTS = {
 # The page's light theme (clarity-ds.css's --paper, --ink and --muted), in sRGB.
 COLOURS = {"paper": "#f8f3e6", "ink": "#0e1218", "muted": "#4f565e"}
 INK = {"title": "ink", "text": "muted", "code": "ink"}
+OPTION = re.compile(r"-[-A-Za-z]")  # "-1.0" is a value
 
 Measure = Callable[[str, str], float]  # (text, font kind) -> width in pixels
 
@@ -78,7 +80,7 @@ def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
             continue
         if line:
             words = line.split(" ")
-            option = max((n for n, w in enumerate(words) if n and w.startswith("-")), default=0)
+            option = max((n for n, w in enumerate(words) if n and OPTION.match(w)), default=0)
             moved = " ".join([*words[option:], word])
             if font == "code" and option and measure(moved, font) <= width:
                 lines.append(" ".join(words[:option]))
