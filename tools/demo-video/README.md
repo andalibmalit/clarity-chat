@@ -62,7 +62,7 @@ An allowlist that lets a command past the sandbox matches the command's text exa
 One chapter a run. The recorder refuses:
 - a chapter or shot whose name isn't a to z, 0 to 9 and hyphens
 - a chapter with a coverage row pending, or a page shot with no steps
-- a run's folder that is already there (delete it first)
+- a run's folder that is already there, unless an earlier run of the same chapter left it (below)
 - a take whose dry pass fails the guard's end check
 - a run with less than 20 GB free
 
@@ -77,6 +77,8 @@ A run does three things:
    The weights' copy, about 6 GB in `root/models/`, stays until you delete it. A run keeps a copy whose hash matches.
 2. It starts `clarity ui` and Chrome through the QA driver's guards.
 3. It runs each shot's steps while Chrome's screencast saves the page's frames.
+
+A run's first file in its folder, `dry/CHAPTER/` or `takes/CHAPTER/`, is a marker, `.recorder-run`. So a chapter that failed can run again: the next run of the same kind and chapter deletes the folder before it rebuilds the root. It does so only when the marker is a plain file of yours, with one name and the recorder's text, and no link is in the folder or on its path. Anything else stops the run with one line naming the folder, for you to delete by hand. A take clears its own folder, never the dry pass it compares against.
 
 The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs. A take writes `takes/CHAPTER/`, and stops when a call's output token IDs differ from the dry pass's.
 

@@ -481,6 +481,20 @@ def test_a_folder_the_recorder_may_not_clear_is_refused_before_the_root_is_rebui
     assert sorted(str(p) for p in [*out.rglob("*"), *elsewhere.rglob("*")]) == before
 
 
+def test_only_a_chapter_s_folder_in_dry_or_takes_is_ever_cleared(started):
+    """main() clears only the folder it computed, but clear() holds the rule itself: a
+    folder elsewhere is refused even when it holds the recorder's marker."""
+    base = started.base
+    for path in (base / "root", base / "elsewhere" / "quick-start", base / "dry" / "a" / "b"):
+        path.mkdir(parents=True, mode=0o700)
+        (path / MARKER).write_text(MARKER_TEXT, encoding="utf-8")
+        with pytest.raises(demo.qa.Refused, match="isn't a chapter's folder"):
+            demo.clear(path)
+        assert (path / MARKER).is_file()
+    with pytest.raises(demo.qa.Refused, match="isn't a chapter's folder"):
+        demo.clear(base / "dry" / "..")
+
+
 @pytest.mark.parametrize("extra", [["--out", "/tmp/x"], ["/tmp/x"], ["--root=/tmp/x"]])
 def test_no_argument_names_a_folder(started, extra):
     """A run's folder is always DRY/CHAPTER or TAKES/CHAPTER under the fixed demo folder:

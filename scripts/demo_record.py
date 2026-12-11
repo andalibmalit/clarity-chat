@@ -13,8 +13,9 @@ so a relative path would run whatever scripts/demo_record.py the caller's folder
 
 Reads tools/demo-video/out/shots.json (build.py writes it) and refuses a chapter or shot
 name that isn't a to z, 0 to 9 and hyphens, a chapter while a docs row is pending or a
-page shot has no steps, a run's folder that is already there (delete it first), a take
-whose dry pass fails the guard's end check, and a run with less than FREE_GB free. Then
+page shot has no steps, a run's folder that is already there and not one it may clear
+(below), a take whose dry pass fails the guard's end check, and a run with less than
+FREE_GB free. Then
 rebuilds the demo's root, /Users/Shared/clarity-demo/root, from the checkout: the three
 models below with their shortlist entries, the chapter's profiles, the documents its upload
 steps name, the demo's label sets and server.toml; its logs start empty each run. Then
@@ -26,6 +27,11 @@ never the screen.
 text after each action, and each call's output token IDs. `take` writes
 /Users/Shared/clarity-demo/takes/CHAPTER/ and stops when a call's output token IDs differ
 from the dry pass's.
+
+A run's first file in its folder is a marker, `.recorder-run`. A later run of the same
+kind and chapter deletes that folder before it starts, but only when the marker is a plain
+file of yours with one name and the recorder's text, and no link is in the folder or on
+its path. Anything else is refused, naming the folder for you to delete by hand.
 
 Each second and after each action the page's text goes through tools/demo-video/guard.py;
 a hit deletes the folder, however the run then ends. At the end the guard reads the
@@ -54,7 +60,7 @@ import time
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any, NoReturn
 
 import qa_browser as qa
 
@@ -76,6 +82,10 @@ DOCUMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\.(md|txt)")  # a document's name
 A_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # a chapter's or shot's name, as files
 NO_CLICK = re.compile(r"\b(copy|download)\b", re.IGNORECASE)
 NO_FILL = re.compile(r"\b(endpoint|url|api|key|token|secret|password)\b", re.IGNORECASE)
+# The first file a run writes in its folder, so a later run of the chapter may clear it. No
+# text suffix: the guard's end check reads only the run's own text.
+MARKER = ".recorder-run"
+MARKER_TEXT = "A run of scripts/demo_record.py made this folder.\n"
 
 
 @dataclass
@@ -122,6 +132,45 @@ def own_folder(path: Path) -> None:
     info = os.lstat(path)
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise qa.Refused(f"{path} must be a folder of yours, not a link, that only you can read")
+
+
+def clear(out: Path) -> None:
+    """Delete `out`, the folder an earlier run of this chapter left, so the chapter can run
+    again. Only DRY/CHAPTER or TAKES/CHAPTER, a folder of yours with no link on its path or
+    in it, whose MARKER is a plain file of yours with one name that holds MARKER_TEXT.
+    Anything else is refused in one line naming the folder, for you to delete by hand."""
+
+    def refuse(why: str) -> NoReturn:
+        raise qa.Refused(f"{out} is there, but {why}; delete it by hand")
+
+    def unreadable(error: OSError) -> NoReturn:
+        refuse(f"a folder in it can't be read ({error.strerror})")
+
+    if out.parent not in (DRY, TAKES) or not A_NAME.fullmatch(out.name):
+        refuse(f"it isn't a chapter's folder in {DRY} or {TAKES}")
+    if os.path.realpath(out) != os.path.abspath(out):
+        refuse("a link is on its path")
+    info = os.lstat(out)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        refuse("it isn't a folder of yours")
+    for where, folders, files in os.walk(out, onerror=unreadable):
+        if any(os.path.islink(os.path.join(where, name)) for name in folders + files):
+            refuse("it holds a link")
+    try:
+        marker = os.lstat(out / MARKER)
+    except FileNotFoundError:
+        refuse("it has no marker from a run of the recorder")
+    if not stat.S_ISREG(marker.st_mode) or marker.st_nlink != 1 or marker.st_uid != os.getuid():
+        refuse("its marker isn't a plain file of yours with one name")
+    try:
+        text = read_file(out / MARKER, len(MARKER_TEXT))
+    except (qa.Refused, qa.qa_session().Refused, OSError, UnicodeDecodeError):
+        text = None
+    if text != MARKER_TEXT:
+        refuse("its marker isn't the recorder's")
+    if not shutil.rmtree.avoids_symlink_attacks:  # it would follow a link made after the walk
+        refuse("this system can't delete a folder without following links")
+    shutil.rmtree(out)
 
 
 def chapter(name: str, text: str) -> dict[str, Any]:
@@ -436,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
         for shot in chap["shots"]:
             steps(shot, OWN)  # the root is rebuilt from OWN only after this check
         if os.path.lexists(out):  # before prepare() wipes the root
-            raise FileExistsError(out)
+            clear(out)
         if (free := shutil.disk_usage(DEMO).free // 10**9) < FREE_GB:
             raise qa.Refused(f"only {free} GB free for {DEMO}; a run needs {FREE_GB} GB")
         expected = None
@@ -447,6 +496,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise qa.Refused(f"the dry pass failed its end check ({', '.join(found)})")
         prepare(chap)
         os.mkdir(out, 0o700)
+        with qa.qa_session().Folder.open(out) as folder:  # first, before anything else
+            qa.new_file(folder, MARKER, MARKER_TEXT)
     except FileExistsError:
         print(f"demo: {out} is there already; delete it first", file=sys.stderr)
         return 2
