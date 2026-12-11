@@ -28,7 +28,7 @@ Clarity writes files only visibly. Shipped files stay read-only; the user's own 
 
 ## How to work
 - Don't open files in `logs/`, `runs/` or `local/documents/` unless the user asks; they hold private conversations and documents. Tests use made-up text.
-- State your assumptions in your summary, and ask before decisions that are hard to undo. Run the checks above after your last edit and before every commit, the failing-test commit included, and quote their output in your summary; any edit after them, even a line wrap, means running them again.
+- State your assumptions in your summary, and ask before decisions that are hard to undo. Run `scripts/check.sh` after your last edit and before every commit, the failing-test commit included, and quote its output in your summary; any edit after it, even a line wrap, means running it again.
 - For documented behaviour (record fields, refusals, command results and events, replay, resume, reading old logs), write the test first and see it fail on its own assertion; your summary quotes the failure. For tests written with their code, stash the source change, run the new tests, and quote the ones that fail. A bug fix starts with a failing test, committed before the fix; a fix commit that changes a test from that commit says what changed and why.
 - An offline test never skips in CI. A test that needs a model or torch goes on a live tier.
 - Before `-m olmo`, `-m llama`, `-m hf`, `-m gptoss` or `-m qwen` (each loads 13 to 20 GB), check that no model is loaded and that free memory covers the tier's figure in `CONTRIBUTING.md`'s Test table; otherwise ask. Run a tier with its command in that table. A tier needs the GPU, and the browser tier needs Chrome.
