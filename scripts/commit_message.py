@@ -91,18 +91,22 @@ TRAILER = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)+: \S")
 def read_areas(path: Path = AREAS_FILE) -> set[str]:
     """The areas: the first word of each line that isn't blank or a comment."""
     lines = path.read_text(encoding="utf-8").splitlines()
-    return {line.split()[0] for line in lines if line.strip() and not line.startswith("#")}
+    return {line.split()[0] for line in lines if line.strip() and not line.lstrip().startswith("#")}
 
 
 def cleaned(text: str) -> str:
-    """The message as git will store it: without the comment lines git adds, or the diff that
-    `git commit -v` shows below its scissors line."""
+    """The message as git will store it: without the comment lines git adds, the diff that
+    `git commit -v` shows below its scissors line, or trailing spaces.
+
+    Only the hook's message file is cleaned. The hook can't tell a comment line git added from
+    a "#" line given with -m or -F, which git keeps, so it drops both. CI reads the stored
+    message, so it checks every line of it, a "#" line included."""
     kept = []
     for line in text.splitlines():
         if line == SCISSORS:
             break
         if not line.startswith("#"):
-            kept.append(line)
+            kept.append(line.rstrip())
     return "\n".join(kept).strip("\n") + "\n"
 
 
@@ -273,7 +277,8 @@ def staged(repo: Path, *against: str) -> list[str]:
 
 def check_file(path: str) -> int:
     repo = Path.cwd()
-    with open(path, encoding="utf-8") as stream:
+    # git takes a message that isn't UTF-8; read it as public_leaks.py does, bad bytes replaced.
+    with open(path, encoding="utf-8", errors="replace") as stream:
         message = cleaned(stream.read())
     areas = read_areas()
     found = problems(message, staged(repo), areas)

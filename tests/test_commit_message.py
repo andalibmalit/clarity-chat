@@ -320,6 +320,23 @@ def test_git_s_comment_lines_and_the_diff_below_the_scissors_are_not_read():
     assert cm.cleaned(text).strip() == "Docs: a made-up change"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "   \nDocs: a made-up change\n",
+        "Docs: " + "a" * 66 + " \n",
+    ],
+)
+def test_trailing_spaces_and_a_blank_first_line_are_dropped_as_git_drops_them(text):
+    assert found(cm.cleaned(text)) == []
+
+
+def test_an_indented_comment_in_the_areas_file_is_not_an_area(tmp_path):
+    path = tmp_path / "areas.txt"
+    path.write_text("  # a made-up comment\nlabels  marks and label sets\n", encoding="utf-8")
+    assert cm.read_areas(path) == {"labels"}
+
+
 def test_the_checker_runs_on_the_python_macos_ships():
     """The hook runs it with the system's python3, which is 3.9 on a Mac without another one."""
     source = (REPO / "scripts" / "commit_message.py").read_text(encoding="utf-8")
@@ -577,6 +594,33 @@ def test_the_hook_runs_the_checker_isolated_from_files_beside_it(tmp_path):
     )
     done = git_commit(repo, message("Docs: a made-up change", TRAILER))
     assert done.returncode == 0, done.stderr
+
+
+def test_the_hook_reads_a_message_that_isnt_utf_8(tmp_path):
+    """git itself takes such a message, so the checker reads it as public_leaks.py does, with
+    each bad byte replaced, rather than ending in a traceback."""
+    repo = hooked_repo(tmp_path)
+    path = repo / "message.txt"
+    path.write_bytes(b"Docs: a caf\xe9 made-up change\n")
+    run = subprocess.run(
+        ["python3", "-I", cm.CHECKER, str(path)], cwd=repo, capture_output=True, text=True, env=ENV
+    )
+    assert (run.returncode, run.stderr) == (0, "")
+
+
+def test_ci_reads_a_stored_line_that_starts_with_a_hash(history, monkeypatch, capsys):
+    """git keeps a # line in a message given with -m or -F, so CI checks the stored message
+    whole."""
+    repo = Path(history["repo"])
+    hashed = commit(
+        repo,
+        message("Docs: a made-up change", f"#12 was it. {PRIVATE_ROLES[0][0]}"),
+        {"docs/a.md": "b\n"},
+        (history["good"],),
+    )
+    monkeypatch.chdir(repo)
+    assert cm.main(["--range", history["good"], hashed, "--new-branch-base", "main"]) == 1
+    assert "the maintainer" in capsys.readouterr().out
 
 
 def test_ci_refuses_a_fixup_that_wasnt_squashed(history, monkeypatch, capsys):
