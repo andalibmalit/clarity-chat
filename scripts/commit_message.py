@@ -309,14 +309,16 @@ def check_file(path: str) -> int:
     areas = read_areas()
     found = problems(message, staged(repo), areas)
     # An amend that keeps its subject stages only what it changes again, so read the commit it
-    # makes in whole: what the index changes from HEAD's parent. This can only drop a refusal.
+    # makes in whole: what the index changes from HEAD's parent. A refusal stands only if both
+    # reads make it, so a new commit that reuses HEAD's subject gains none.
     if found and exists(repo, "HEAD"):
         if message.splitlines()[0] == git(repo, "log", "-1", "--format=%s").strip():
             if exists(repo, "HEAD^"):
                 parent = "HEAD^"
             else:
                 parent = git(repo, "hash-object", "-t", "tree", os.devnull).strip()
-            found = problems(message, staged(repo, parent), areas)
+            again = problems(message, staged(repo, parent), areas)
+            found = [problem for problem in found if problem in again]
     for problem in found:
         print(f"commit-msg: {problem}", file=sys.stderr)
     if found:

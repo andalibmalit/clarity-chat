@@ -3,7 +3,7 @@
 # It only runs the checker: scripts/commit_message.py, which uses Python's standard library.
 # Install it from the top of the work tree, a worktree's included; it replaces any commit-msg
 # hook already there:
-#   cp scripts/hooks/commit-msg "$(git rev-parse --git-path hooks)/"
+#   cp scripts/hooks/commit-msg "$(git rev-parse --git-path hooks)/" && chmod +x "$(git rev-parse --git-path hooks)/commit-msg"
 # git runs it from the top of the work tree, with the message file's path as $1.
 checker=scripts/commit_message.py
 if [ ! -f "$checker" ]; then

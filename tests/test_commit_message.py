@@ -606,6 +606,23 @@ def test_the_hook_reads_an_amend_as_the_whole_commit(tmp_path):
     assert done.returncode == 1 and "CHANGELOG.md" in done.stderr
 
 
+def test_the_hooks_second_read_of_a_reused_subject_adds_no_refusal(tmp_path):
+    """A commit that reuses HEAD's subject is read again in whole, as an amend; that read may
+    drop a refusal but never add one."""
+    repo = hooked_repo(tmp_path)
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("1\n", encoding="utf-8")
+    (repo / "CHANGELOG.md").write_text("- a line\n", encoding="utf-8")
+    git(repo, "add", "src/a.py", "CHANGELOG.md")
+    first = git_commit(repo, message("Labels: a mark warns", WHY, TRAILER))
+    assert first.returncode == 0, first.stderr
+    (repo / "docs" / "b.md").write_text("b\n", encoding="utf-8")
+    git(repo, "add", "docs/b.md")
+    done = git_commit(repo, message("Labels: a mark warns", "Assisted-by: Claude Code"))
+    assert done.returncode == 1 and "names no model" in done.stderr, done.stderr
+    assert "src/" not in done.stderr, done.stderr
+
+
 @pytest.mark.parametrize("kind", ["fixup", "squash", "amend"])
 def test_the_hook_lets_a_fixup_through(tmp_path, kind):
     """git commit --fixup and --squash write their own subjects, to be squashed before a push."""
@@ -674,6 +691,19 @@ def test_the_hook_in_a_checkout_without_the_checker_says_so_and_lets_the_commit_
 def test_the_hook_is_executable_and_contributing_gives_its_install_line():
     assert os.access(HOOK, os.X_OK)
     assert f"#   {install_line()}\n" in HOOK.read_text(encoding="utf-8")
+
+
+def test_the_install_line_makes_a_hook_already_there_executable(tmp_path):
+    """cp keeps the mode of a file it overwrites, and git skips a hook that isn't executable."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    old = Path(git(tmp_path, "rev-parse", "--git-path", "hooks/commit-msg"))
+    old = old if old.is_absolute() else tmp_path / old
+    old.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    old.chmod(0o644)
+    (tmp_path / "scripts" / "hooks").mkdir(parents=True)
+    (tmp_path / "scripts/hooks/commit-msg").write_bytes(HOOK.read_bytes())
+    subprocess.run(["sh", "-c", install_line()], cwd=tmp_path, check=True, env=ENV)
+    assert old.read_bytes() == HOOK.read_bytes() and os.access(old, os.X_OK)
 
 
 def test_the_install_line_works_in_a_worktree(tmp_path):
