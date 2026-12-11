@@ -134,7 +134,8 @@ def title_text(title: str, commit: str, dirty: bool) -> str:
 
 def cut_text(label: str, seconds: float) -> str:
     n = round(seconds)
-    return f"Cut\n{label}: {n} {'second' if n == 1 else 'seconds'} left out"
+    length = "under a second" if n == 0 else f"{n} {'second' if n == 1 else 'seconds'}"
+    return f"Cut\n{label}: {length} left out"
 
 
 def load_fonts(image_font: Any) -> dict[str, Any]:

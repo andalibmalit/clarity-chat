@@ -36,7 +36,7 @@ FFMPEG, FFPROBE = Path.home() / "homebrew/bin/ffmpeg", Path.home() / "homebrew/b
 TITLE_SECONDS, CUT_SECONDS, CARD_SECONDS = 3.0, 2.5, 3.0
 LEAD, GAP, TAIL = 0.5, 0.4, 0.5  # silence before a shot's first line, between lines, after
 SETTLE = 0.3  # after a cued step starts: its result's frame lands 10 to 70 ms after
-SHORTEST_CUT = 1.0  # a shorter cut gets no card: its page plays through
+SHORTEST_CUT = 1.0  # a shorter cut gets no card, unless a line is cued on its step
 TAGS = {"major_brand", "minor_version", "compatible_brands", "encoder"}
 STREAM_TAGS = {"language", "handler_name"}  # the mp4 muxer's own, on every stream
 
@@ -176,20 +176,25 @@ def chapter_plan(
         else:
             start = starts[shot["name"]]
             end = next(x for x in ends if x > start)
+            steps = {
+                e["n"]: e["t"] for e in events if e["event"] == "step" and e["shot"] == shot["name"]
+            }
+            cued = {steps.get(shot["cues"][line["cue"]]) for line in narration if line.get("cue")}
+            cued.discard(None)
             cuts = []
             for n, e in enumerate(
                 e
                 for e in events
                 if e["event"] == "cut"
                 and start <= e["t"] < end
-                and e["end"] - e["t"] >= SHORTEST_CUT
+                and (
+                    e["end"] - e["t"] >= SHORTEST_CUT
+                    or max((y for y in steps.values() if y <= e["t"]), default=None) in cued
+                )
             ):
                 path = cards / f"{shot['name']}-cut-{n}.png"
                 plan.cut_cards.append((e["label"], e["end"] - e["t"], path))
                 cuts.append((e["t"], e["end"], path))
-            steps = {
-                e["n"]: e["t"] for e in events if e["event"] == "step" and e["shot"] == shot["name"]
-            }
             anchors = []
             for n, line in enumerate(narration, 1):
                 cue = line.get("cue")
