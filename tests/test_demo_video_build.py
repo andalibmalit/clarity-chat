@@ -327,6 +327,44 @@ def test_a_line_s_cue_must_be_one_its_shot_has_in_step_order():
     ]
 
 
+def test_lines_that_share_a_cue_share_a_page_that_has_settled():
+    """Lines that play from one step hold the page there for all but the last. Held on an
+    action, it's the page before that action's result; held on a pause, or on the step
+    after a wait, the result is in."""
+    shot = build.page(
+        "later",
+        "click #a",
+        build.Cue("press"),
+        "press Enter",
+        "wait #reply",
+        build.Cue("shown"),
+        "click #details",
+        "wait #panel",
+        build.Cue("read"),
+        "sleep 2",
+        narration=(
+            build.Line("One.", "screen"),
+            build.Line("Two.", "screen"),
+            build.Line("Three.", "screen", cue="press"),
+            build.Line("Four.", "screen", cue="press"),
+            build.Line("Five.", "screen", cue="shown"),
+            build.Line("Six.", "screen", cue="shown"),
+            build.Line("Seven.", "screen", cue="read"),
+            build.Line("Eight.", "screen", cue="read"),
+        ),
+    )
+    opening = build.page(  # a chapter's first screen is the picker the page opened
+        "first", "click #b", narration=(build.Line("A.", "screen"), build.Line("B.", "screen"))
+    )
+    made = build.Chapter(**{**chapter().__dict__, "shots": (opening, shot)})
+    assert build.cue_problems((made,)) == [
+        "made-up/later line 2: plays from the shot's start, as line 1 does, so line 1 holds "
+        "the page before the result of step 0 (click #a); cue a pause or the step after a wait",
+        "made-up/later line 4: plays from cue 'press', as line 3 does, so line 3 holds the "
+        "page before the result of step 1 (press Enter); cue a pause or the step after a wait",
+    ]
+
+
 def test_every_shipped_line_plays_from_a_cue_its_shot_has():
     assert build.cue_problems() == []
 
