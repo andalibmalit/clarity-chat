@@ -68,7 +68,7 @@ A run does three things:
 1. It rebuilds the demo's root in `/Users/Shared/clarity-demo/root/`:
    - gemma-4-e4b, SmolLM2 and bge-m3, each copy checked by hash
    - the chapter's profiles, and `shortlist.toml` with only the demo's models
-   - the files in `root/documents/` here, which the documents chapter uploads
+   - the files in `root/documents/` here that the chapter's upload steps name, each `documents/NAME`, and no other file there
    - `root/local/labels.toml` here, the label sets the brief chapter marks with
    - empty logs
 

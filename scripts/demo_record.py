@@ -16,7 +16,8 @@ name that isn't a to z, 0 to 9 and hyphens, a chapter while a docs row is pendin
 page shot has no steps, a run's folder that is already there (delete it first), a take
 whose dry pass fails the guard's end check, and a run with less than FREE_GB free. Then
 rebuilds the demo's root, /Users/Shared/clarity-demo/root, from the checkout: the three
-models below, the chapter's profiles and server.toml; its logs start empty each run. Then
+models below with their shortlist entries, the chapter's profiles, the documents its upload
+steps name, the demo's label sets and server.toml; its logs start empty each run. Then
 starts `clarity ui` and Chrome through scripts/qa_browser.py's guards and runs each shot's
 step lines, in that driver's grammar, while Chrome's screencast saves the page's frames:
 never the screen.
@@ -71,6 +72,7 @@ LABELS = Path("local", "labels.toml")  # below OWN and the root: the demo's labe
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")  # as build.py's MODELS
 DEADLINE_S = 8 * 60
 FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of their own
+DOCUMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\.(md|txt)")  # a document's name, one part
 A_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # a chapter's or shot's name, as files
 NO_CLICK = re.compile(r"\b(copy|download)\b", re.IGNORECASE)
 NO_FILL = re.compile(r"\b(endpoint|url|api|key|token|secret|password)\b", re.IGNORECASE)
@@ -159,20 +161,21 @@ def steps(shot: dict[str, Any]) -> list[tuple[str, str]]:
     return out
 
 
-def own_texts(own: Path, folder: Path) -> dict[str, str]:
-    """The files of the folder `folder` below `own`, by name, as text; none if it isn't
-    there. Each is read as Folder.read reads one: a plain UTF-8 file with one name, never
-    through a link. Neither `own` nor the folder may be or hold a link, and the folder
-    holds files only."""
-    if os.path.realpath(own) != os.path.abspath(own):
-        raise qa.Refused(f"{own} must name its folder without a link")
-    with contextlib.ExitStack() as stack:
-        here = stack.enter_context(qa.qa_session().Folder.open(own))
-        for part in folder.parts:
-            if (found := here.find(part)) is None:  # find refuses a link
-                return {}
-            here = stack.enter_context(found)
-        return {name: here.read(name) for name in sorted(here.names())}
+def uploads(chap: dict[str, Any]) -> list[str]:
+    """The names of the documents the chapter's upload steps give the page, each
+    documents/NAME: prepare copies only these, so a stray file there stops no chapter."""
+    names = []
+    for shot in chap.get("shots", []):
+        for line in shot.get("steps", []):
+            verb, _, arg = line.strip().partition(" ")
+            if verb != "upload":
+                continue
+            value = (qa.fill_parts(arg) or ("", ""))[1]
+            name = value.removeprefix(f"{DOCUMENTS}/")
+            if name == value or not DOCUMENT.fullmatch(name):
+                raise qa.Refused(f"{shot['name']}: the recorder uploads only documents/NAME")
+            names.append(name)
+    return sorted(set(names))
 
 
 def own_text(own: Path, path: Path) -> str | None:
@@ -206,6 +209,11 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
     # The demo's own files, read before the root is wiped: a refusal keeps the last root.
     mine = {name: own_text(own, Path("profiles", f"{name}.toml")) for name in chap["profiles"]}
     labels = own_text(own, LABELS)
+    texts = {}
+    for name in uploads(chap):
+        if (text := own_text(own, DOCUMENTS / name)) is None:
+            raise qa.Refused(f"{DOCUMENTS / name} isn't in {own}")
+        texts[name] = text
     with session.Folder.reach(base, base / "root") as top:
         session.no_links(top)
         session.left_server(top)  # a crashed run's server record stays until someone checks it
@@ -242,7 +250,7 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
                 shipped_profile = repo / "profiles" / f"{name}.toml"
                 profiles.write(f"{name}.toml", shipped_profile if text is None else text.encode())
         with top.sub(DOCUMENTS) as documents:
-            for name, text in own_texts(own, DOCUMENTS).items():
+            for name, text in texts.items():
                 documents.write(name, text.encode())
         if labels is not None:
             with top.sub(LABELS.parent) as local:
