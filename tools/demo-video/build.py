@@ -346,7 +346,7 @@ CHAPTERS = (
                 'click .reply.last .pop [data-action="mark"]',
                 "wait .reply.last .bm.marked",
                 'click .reply.last .pop [data-action="note-edit"]',
-                "fill .reply.last .pop [data-note] textarea :: Short, and it rhymes.",
+                "fill .reply.last .pop [data-note] textarea :: First choice.",
                 'click .reply.last .pop [data-note] button[type="submit"]',
                 "wait .reply.last .bm.noted",
                 "sleep 3",
