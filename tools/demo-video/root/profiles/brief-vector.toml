@@ -1,6 +1,10 @@
 # The demo video's experiment: a vector that steers toward brief replies. The brief chapter
 # makes it on the pairs page from local/pairs/brief.toml, read by smol-chat-hf; the make is
 # deterministic on the CPU, so its hash is fixed here.
+# To remake it after a change to the pairs, the maker, torch or transformers: run
+# `clarity vector make brief smol-chat-hf` in a root with the brief chapter's profiles
+# and pairs, and copy sha256 from the [steering] lines it prints. Made at commit eec6936c,
+# with torch 2.15.0 and transformers 5.22.2.
 description = "SmolLM2 135M steered toward brief replies by the brief vector"
 backend = "llama.cpp"
 model = "smollm2-135m-instruct"
