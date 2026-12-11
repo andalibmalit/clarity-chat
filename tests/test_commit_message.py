@@ -28,6 +28,60 @@ WHY = "A made-up reason: the reply lost its last token, so a count was short."
 TRAILER = "Assisted-by: Claude Code:claude-opus-5-5"
 CHECKS = "Checks:\nruff, ruff format, ty: clean\npytest: 12 passed"
 
+# Made-up lines for the label and role word shapes. They look like what tests/test_comments.py
+# refuses in a tracked file, so it keeps these lines by their text, and a real label anywhere
+# else in this file is still caught.
+NOTES_PATH = "notes/made-up.md"
+PRIVATE_REFERENCES = [
+    "As notes/plans/made-up.md says, the mark warns.",
+    "See (notes/research/made-up.md).",
+    "This is decision 17 of the plan.",
+    "It answers Decisions 4 and 5.",
+    "Fixes should 3 from the review.",
+    "Fixes must 2 and could 4.",
+    "Ruling 43 said so.",
+    "As Findings 6 and 7 found.",
+    "Mutation 12 survived.",
+    "The install script's State 3 comment.",
+    "Under sprint rule 13, it waits.",
+    "This builds v0.4.7 K1.",
+    "This builds v0.4.7's K1 fully.",
+    "As planned (K1).",
+    "As planned (K1, the second half).",
+    "As planned (v0.3.1, E2).",
+]
+HONEST_LINES = [
+    "Measured on an M2 Max with 32 GB.",
+    "The Q8 file (Q8) loads, as does the F16 one (F16).",
+    "Its word rule 1 and input rule 1 stay.",
+    "The release checklist's item 7 says so.",
+    "After finding 3 matches, the search stops.",
+    "A random state 42 gives the same draw.",
+    "It states 3 things.",
+    "The user asks Question 399? in the made-up text.",
+    "Gemma 4 E4B and v0.5.2 E4B load.",
+    "The drivers refuse a C1 control character.",
+    "The embed tier's T1 to T8 hold.",
+    "The builders write the same tokenizer files.",
+    "The checkpoint's weights load.",
+    "The fix review reads them.",
+    "It reads local/documents/notes/manifest.json.",
+    "The maintainer decides; a review reads it.",
+    "Only the owner of the folder can write to it.",
+    "chown changed the owner of the models folder.",
+    "The guides use second-level headings (H2).",
+    "Since v0.5.2 H2 headings start each section.",
+    "Finding 3 matches in one file was slow.",
+    "A larger batch could 2x the speed.",
+    "The sampler makes decision 2 of 3.",
+]
+PRIVATE_ROLES = [
+    ("As the owner asked.", "the maintainer"),
+    ("As the\nowner asked, on a wrapped line.", "the maintainer"),
+    ("The main session ran it.", "the AI-assisted build"),
+    ("An advisor read it.", "a review"),
+]
+
 
 def message(subject: str, *paragraphs: str) -> str:
     return "\n\n".join([subject, *paragraphs]) + "\n"
@@ -163,60 +217,13 @@ def test_a_changelog_edit_outside_src_needs_nothing_more():
 # Only public references. The shapes are kept narrow, so an honest message isn't refused.
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "As notes/plans/made-up.md says, the mark warns.",
-        "See (notes/research/made-up.md).",
-        "This is decision 17 of the plan.",
-        "It answers Decisions 4 and 5.",
-        "Fixes should 3 from the review.",
-        "Fixes must 2 and could 4.",
-        "Ruling 43 said so.",
-        "As Findings 6 and 7 found.",
-        "Mutation 12 survived.",
-        "The install script's State 3 comment.",
-        "Under sprint rule 13, it waits.",
-        "This builds v0.4.7 K1.",
-        "This builds v0.4.7's K1 fully.",
-        "As planned (K1).",
-        "As planned (K1, the second half).",
-        "As planned (v0.3.1, E2).",
-    ],
-)
+@pytest.mark.parametrize("line", PRIVATE_REFERENCES)
 def test_a_private_reference_is_refused(line):
     problems = found(message("Docs: a made-up change", line))
     assert problems, line
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "Measured on an M2 Max with 32 GB.",
-        "The Q8 file (Q8) loads, as does the F16 one (F16).",
-        "Its word rule 1 and input rule 1 stay.",
-        "The release checklist's item 7 says so.",
-        "After finding 3 matches, the search stops.",
-        "A random state 42 gives the same draw.",
-        "It states 3 things.",
-        "The user asks Question 399? in the made-up text.",
-        "Gemma 4 E4B and v0.5.2 E4B load.",
-        "The drivers refuse a C1 control character.",
-        "The embed tier's T1 to T8 hold.",
-        "The builders write the same tokenizer files.",
-        "The checkpoint's weights load.",
-        "The fix review reads them.",
-        "It reads local/documents/notes/manifest.json.",
-        "The maintainer decides; a review reads it.",
-        "Only the owner of the folder can write to it.",
-        "chown changed the owner of the models folder.",
-        "The guides use second-level headings (H2).",
-        "Since v0.5.2 H2 headings start each section.",
-        "Finding 3 matches in one file was slow.",
-        "A larger batch could 2x the speed.",
-        "The sampler makes decision 2 of 3.",
-    ],
-)
+@pytest.mark.parametrize("line", HONEST_LINES)
 def test_an_honest_line_that_looks_like_a_label_passes(line):
     assert found(message("Docs: a made-up change", line)) == []
 
@@ -238,15 +245,7 @@ def test_the_docs_and_readme_have_no_label_or_role_word_shape():
 # Public words for private roles.
 
 
-@pytest.mark.parametrize(
-    ("line", "public"),
-    [
-        ("As the owner asked.", "the maintainer"),
-        ("As the\nowner asked, on a wrapped line.", "the maintainer"),
-        ("The main session ran it.", "the AI-assisted build"),
-        ("An advisor read it.", "a review"),
-    ],
-)
+@pytest.mark.parametrize(("line", "public"), PRIVATE_ROLES)
 def test_a_private_role_word_is_refused_with_the_public_one(line, public):
     problems = found(message("Docs: a made-up change", line))
     assert any(public in p for p in problems), problems
@@ -257,10 +256,10 @@ REWORD = (
 )
 
 
-@pytest.mark.parametrize("line", ["As the owner asked.", "This builds v0.4.7 K1."])
+@pytest.mark.parametrize("line", PRIVATE_REFERENCES + [line for line, _ in PRIVATE_ROLES])
 def test_a_reference_or_role_refusal_says_how_to_reword_ordinary_prose(line):
-    [problem] = found(message("Docs: a made-up change", line))
-    assert problem.endswith(REWORD), problem
+    problems = found(message("Docs: a made-up change", line))
+    assert problems and all(p.endswith(REWORD) for p in problems), problems
 
 
 # The trailers: Assisted-by names a model; no AI co-author; no session link.
@@ -314,9 +313,9 @@ def test_a_session_link_is_refused():
 def test_git_s_comment_lines_and_the_diff_below_the_scissors_are_not_read():
     text = (
         "Docs: a made-up change\n\n"
-        "# Please enter the commit message. As the owner asked.\n"
+        f"# Please enter the commit message. {PRIVATE_ROLES[0][0]}\n"
         "# ------------------------ >8 ------------------------\n"
-        "diff --git a/notes/made-up.md b/notes/made-up.md\n"
+        f"diff --git a/{NOTES_PATH} b/{NOTES_PATH}\n"
     )
     assert cm.cleaned(text).strip() == "Docs: a made-up change"
 
