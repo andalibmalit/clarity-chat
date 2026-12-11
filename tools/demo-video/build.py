@@ -135,6 +135,8 @@ THREAD = ("gemma-4-e4b",)
 VERSION = '.turn.user .msgbar .n > span[aria-hidden="true"]'  # "2 / 2": your message's versions
 REPLIES = ("smol-chat", "smol-chat-hf")
 REPLIES_OPEN = 'click .reply.last .tb [data-action="replies"]'  # the replies pop-out
+STEER = ("gemma-4-e4b", "smol-chat-hf")  # the drafter, and the profile one click steers
+USE_15 = '#compare [data-action="use-strength"][data-args="steering_scale 1.5"]'
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -406,16 +408,65 @@ CHAPTERS = (
     Chapter(
         "steering",
         "Steering vectors",
-        SMOL,
-        ("smol-chat-hf", "smol-chat"),
-        "SmolLM2's official weights; local/pairs/brief.toml.",
+        GEMMA + SMOL,
+        STEER,
+        "gemma-4-e4b and SmolLM2 fetched, with SmolLM2's official weights for the Transformers"
+        " backend, which makes the vector on the CPU.",
         (
-            page("pairs-page"),
-            page("make"),
-            page("strength"),
-            page("off"),
-            page("negative"),
-            page("steered-facts"),
+            page(
+                "steer",
+                "click #clarity-button",
+                'click #clarity-menu [data-action="steer"]',
+                "fill #steer-text :: Short, plain replies: a sentence or two, no lists.",
+                "click #steer-change > summary",
+                "fill #steer-name :: plain",
+                'click [data-action="steer-target"][data-pick="smol-chat-hf"]',
+                'wait #steer-go[aria-disabled="false"]',
+                "sleep 3",
+                "click #steer-go",
+                (
+                    'wait #steer-steps [data-step="make"][data-state="running"]',
+                    "model start, draft",
+                ),
+                ('wait .intro .pname:text-is("plain-smol-chat-hf")', "vector make, model start"),
+                "sleep 3",
+            ),
+            page(
+                "steered-facts",
+                *say("Why do leaves change colour in autumn?"),
+                'wait .reply.last .facts:has-text("steered ×1.0")',
+                "sleep 4",
+            ),
+            page(
+                "strength",
+                SETTINGS,
+                "wait #panel-title",
+                'click .srow[data-setting="steering_scale"] [data-action="try-strengths"]',
+                f"wait {USE_15}",  # its column's reply is written
+                "gone #stop",  # and the sweep is back at the chat's strength
+                "sleep 6",
+                f"click {USE_15}",
+                'wait #compare [data-action="save-strength"]',
+                'click #compare [data-action="save-strength"]',
+                "wait #keep-save",
+                "sleep 3",
+                "click #keep-save",
+                'wait #compare:has-text("Saved to")',
+                "sleep 3",
+                "click #compare-back",
+            ),
+            page(
+                "negative",
+                SETTINGS,
+                "wait #panel-title",
+                "fill #set-steering_scale :: -1.0",
+                "press Enter",
+                'wait .srow[data-setting="steering_scale"].changed',
+                CLOSE,
+                *say("What makes a good name for a boat?"),
+                'wait .reply.last .facts:has-text("steered ×-1.0")',
+                "sleep 4",
+            ),
         ),
     ),
     Chapter(
@@ -482,9 +533,9 @@ COVERAGE: dict[str, str] = {
     "guides: Replay a call": "quick-start/replay",
     "guides: Script a chat": "around/cli",
     "guides: Use the Transformers backend": "replies/probabilities",
-    "guides: Steer a model in one click": pending("v0.4.9"),
+    "guides: Steer a model in one click": "steering/steer",
     "guides: Write pairs on the page": pending("v0.4.9"),
-    "guides: Make a steering vector": "steering/make",
+    "guides: Make a steering vector": "steering/steer",
     "guides: Steer a chat with a vector": "steering/strength",
     "guides: Find a strength": "steering/strength",
     "guides: Keep a strength": "steering/strength",
@@ -507,7 +558,7 @@ COVERAGE: dict[str, str] = {
     "command: clarity document add": "documents/library",
     "command: clarity document list": "documents/library",
     "command: clarity document try": "around/cli",
-    "command: clarity vector make": "steering/make",
+    "command: clarity vector make": "steering/steer",
     "chat: /help": "around/cli",
     "chat: /say": "around/cli",
     "chat: /prompt": "quick-start/details",
@@ -515,8 +566,8 @@ COVERAGE: dict[str, str] = {
     "chat: /settings": "settings/change",
     "chat: /set": "settings/change",
     "chat: /regen": "replies/regenerate",
-    "chat: /sweep": pending("v0.5.2"),
-    "chat: /keep": pending("v0.5.2"),
+    "chat: /sweep": "steering/strength",
+    "chat: /keep": "steering/strength",
     "chat: /edit": "thread/edit",
     "chat: /attach": "documents/attach",
     "chat: /detach": "documents/attach",
@@ -539,7 +590,7 @@ COVERAGE: dict[str, str] = {
     "chat: /profiles": "quick-start/first-reply",
     "chat: /pairs": pending("v0.4.9"),
     "chat: /vector": pending("v0.4.9"),
-    "chat: /steer": pending("v0.4.9"),
+    "chat: /steer": "steering/steer",
     "chat: /new": "thread/chats-drawer",
     "chat: /profile": "quick-start/first-reply",
     "chat: /state": "around/cli",
@@ -565,7 +616,7 @@ COVERAGE: dict[str, str] = {
     "page: The Chats drawer": "thread/chats-drawer",
     "page: The title menu": "thread/title-menu",
     "page: The export sheet": "blind-test/notebook",
-    "page: Steer a model": pending("v0.4.9"),
+    "page: Steer a model": "steering/steer",
     "page: The Clarity menu": "around/about",
     "page: Appearance": "around/appearance",
     "page: The keyboard": "around/keyboard",
