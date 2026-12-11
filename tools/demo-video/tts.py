@@ -1,14 +1,17 @@
 """The demo video's voice: each narration line in shots.json as a wav file, in Kokoro's
 `am_michael` voice at speed 1.0, with the line's duration for the assembler.
 
-    uv run --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 \\
+    uv run --offline --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 \\
+        --with "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \\
         tools/demo-video/tts.py [CHAPTER ...]
 
 writes tools/demo-video/out/voice/CHAPTER/SHOT-N.wav and durations.json. Kokoro's files come
-from one pinned snapshot in the Hugging Face cache, and nothing here downloads: fetching them
-and spaCy's `en_core_web_sm` are yours to do. The captions keep the written text; only the
-voice reads the spoken form.
-"""
+from one pinned snapshot in the Hugging Face cache, and nothing here downloads: uv's
+--offline refuses a package missing from its cache, and spaCy's model comes from its pinned
+wheel, so misaki never fetches it. Fetching the files and warming uv's cache are yours to do
+(the README's one line). The captions keep the written text; only the voice reads the
+spoken form.
+"""  # noqa: E501 (the command quotes the wheel's URL whole)
 
 from __future__ import annotations
 
@@ -27,7 +30,8 @@ OUT = HERE / "out"
 SHOTS = OUT / "shots.json"
 
 REPO_ID = "hexgrad/Kokoro-82M"
-REVISION = ""  # the snapshot you fetched; set it once the files are fetched
+# main on 2025-04-10, the commit `hf download --revision` fetches
+REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 VOICE, SPEED, RATE = "am_michael", 1.0, 24_000
 FILES = ("config.json", "kokoro-v1_0.pth", f"voices/{VOICE}.pt")
 
@@ -83,8 +87,8 @@ def jobs(chapter: dict[str, Any]) -> list[tuple[str, str]]:
 
 def speak(texts: list[str], files: dict[str, Path]) -> list[Any]:
     """Kokoro's audio for each text, from the pinned files only."""
-    # This API was checked against Kokoro's main branch, not the v0.9.4 tag. Unknown until a
-    # first run: whether v0.9.4 has it, and whether misaki loads or downloads en_core_web_sm.
+    # Checked against kokoro 0.9.4's own code: given these paths, KModel and KPipeline call
+    # no hf_hub_download, and misaki 0.9.4 loads en_core_web_sm when it's installed.
     os.environ["HF_HUB_OFFLINE"] = "1"  # a file not in the snapshot stops the run
     import numpy as np
     from kokoro import KModel, KPipeline
