@@ -6,7 +6,8 @@ then the full video with a chapter mark for each.
 
 reads the takes in /Users/Shared/clarity-demo/takes/CHAPTER/ (frames.jsonl, events.jsonl and
 the frames), out/cards/ and out/voice/, and writes out/video/. ffmpeg keeps no metadata
-(`-map_metadata -1`, bitexact), and ffprobe checks each file before it counts. Every still
+(`-map_metadata -1`, bitexact) but the full video's chapter marks, which it takes from a
+chapter file with no other tag, and ffprobe checks each file before it counts. Every still
 is a PNG, frames and cards alike: the concat demuxer takes one codec. A cut event in
 events.jsonl gives its start `t`, `end` and `label`; a step event gives a step's start `t`
 and its number `n` in the shot list, which a narration line's cue names. Every take must
@@ -254,8 +255,11 @@ def srt(captions: list[Caption]) -> str:
     )
 
 
-def probe_problems(probe: dict[str, Any], seconds: float) -> list[str]:
-    """What's out of place in ffprobe's JSON for a file meant to be `seconds` long."""
+def probe_problems(
+    probe: dict[str, Any], seconds: float, titles: list[str] | None = None
+) -> list[str]:
+    """What's out of place in ffprobe's JSON for a file meant to be `seconds` long, and for
+    the full video, with a chapter mark titled for each chapter."""
     problems = [
         f"a tag ffmpeg was told to drop: {tag}"
         for tag in probe["format"].get("tags", {})
@@ -271,6 +275,10 @@ def probe_problems(probe: dict[str, Any], seconds: float) -> list[str]:
     ]
     if kinds != ["video h264 1280x900", "audio aac"]:
         problems.append(f"streams: {', '.join(kinds)}")
+    marks = [c.get("tags", {}).get("title", "") for c in probe.get("chapters", [])]
+    if titles is not None and marks != titles:
+        said = ", ".join(map(repr, marks)) or "none"
+        problems.append(f"chapter titles {said}, not {', '.join(map(repr, titles))}")
     return problems
 
 
@@ -296,10 +304,10 @@ def lines(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def checked(path: Path, seconds: float) -> None:
+def checked(path: Path, seconds: float, titles: list[str] | None = None) -> None:
     probe = json.loads(run([str(FFPROBE), "-v", "error", "-show_format", "-show_streams",
-                            "-of", "json", str(path)]))  # fmt: skip
-    problems = probe_problems(probe, seconds)
+                            "-show_chapters", "-of", "json", str(path)]))  # fmt: skip
+    problems = probe_problems(probe, seconds, titles)
     if problems:
         path.unlink()
         raise SystemExit(f"assemble: {path.name}: " + "; ".join(problems))
@@ -430,9 +438,9 @@ def full(chapters: list[dict[str, Any]], video: Path) -> int:
     (video / "full.ffmetadata").write_text(ffmetadata(marks), encoding="utf-8")
     run([str(FFMPEG), "-y", "-v", "error", "-f", "concat", "-safe", "0",
          "-i", str(video / "full.ffconcat"), "-i", str(video / "full.ffmetadata"),
-         "-map", "0", "-map_metadata", "-1", "-map_chapters", "1", "-c", "copy",
+         "-map", "0", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy",
          "-fflags", "+bitexact", str(video / "clarity-demo.mp4")])  # fmt: skip
-    checked(video / "clarity-demo.mp4", sum(p["seconds"] for p in parts))
+    checked(video / "clarity-demo.mp4", sum(p["seconds"] for p in parts), [t for t, _ in marks])
     captions, t = [], 0.0
     for p in parts:
         captions += shifted([tuple(x) for x in p["captions"]], t)
