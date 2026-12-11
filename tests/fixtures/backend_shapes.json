@@ -1,7 +1,11 @@
 {
  "llama.cpp": {
   "cancelled": {
-   "checks": {},
+   "checks": {
+    "model_file": [
+     "ok"
+    ]
+   },
    "fields": {
     "backend": "dict",
     "backend_settings": "dict",
@@ -154,6 +158,9 @@
   },
   "eos": {
    "checks": {
+    "model_file": [
+     "ok"
+    ],
     "n_ctx": [
      "asked",
      "ok",
@@ -408,6 +415,9 @@
   },
   "limit": {
    "checks": {
+    "model_file": [
+     "ok"
+    ],
     "n_ctx": [
      "asked",
      "ok",
@@ -664,6 +674,9 @@
   },
   "word": {
    "checks": {
+    "model_file": [
+     "ok"
+    ],
     "n_ctx": [
      "asked",
      "ok",
