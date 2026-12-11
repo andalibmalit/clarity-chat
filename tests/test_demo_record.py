@@ -480,6 +480,20 @@ def test_each_git_call_has_a_time_limit_and_no_terminal_to_wait_on(tmp_path, mon
     ] * len(seen)
 
 
+def test_each_git_call_fetches_no_missing_object_on_any_git(tmp_path, monkeypatch):
+    """A fetch would run the checkout's remote's program. GIT_NO_LAZY_FETCH turns it off on
+    git 2.44 and later and is ignored before, where the flag of the same name is refused."""
+    co = armed(tmp_path)
+    seen, run = [], subprocess.run
+    monkeypatch.setattr(
+        demo.subprocess, "run", lambda *a, **kw: seen.append((a, kw)) or run(*a, **kw)
+    )
+    demo.checkout_state(co.repo)
+    assert seen
+    assert [kw["env"].get("GIT_NO_LAZY_FETCH") for _, kw in seen] == ["1"] * len(seen)
+    assert not [a for a, _ in seen if "--no-lazy-fetch" in a[0]]
+
+
 def test_a_git_that_doesn_t_answer_is_refused(tmp_path, monkeypatch):
     def waits(args, **kw):
         raise subprocess.TimeoutExpired(args, kw.get("timeout") or 0)

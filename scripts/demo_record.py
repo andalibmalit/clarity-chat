@@ -350,20 +350,22 @@ def checkout_state(repo: Path = REPO) -> dict[str, Any]:
     records count a checkout's changes. A run's commit.json holds it for the title card.
 
     The recorder runs outside the sandbox, so git must run no program the checkout names.
-    The flags turn off the fsmonitor program, hooks, the index write and a fetch of a missing
-    object. git reads only the checkout's own config, with no GIT_* variable. A git folder
-    elsewhere or a submodule, each with a config of its own, is refused. A filter driver can
-    then come only from .git/config."""
+    The flags turn off the fsmonitor program, hooks and the index write, and
+    GIT_NO_LAZY_FETCH a fetch of a missing object. git 2.44 and later read that variable and
+    older git ignores it, where the --no-lazy-fetch flag would be refused. git reads only the
+    checkout's own config, with no other GIT_* variable. A git folder elsewhere or a
+    submodule, each with a config of its own, is refused. A filter driver can then come only
+    from .git/config."""
 
     def git(*args: str) -> str:
         try:
             done = subprocess.run(
-                ["/usr/bin/git", "-C", str(repo), "--no-optional-locks", "--no-lazy-fetch",
+                ["/usr/bin/git", "-C", str(repo), "--no-optional-locks",
                  "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
                 capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30, env={
                     "PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C",
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-                    "GIT_TERMINAL_PROMPT": "0",
+                    "GIT_TERMINAL_PROMPT": "0", "GIT_NO_LAZY_FETCH": "1",
                 },
             )  # fmt: skip
         except subprocess.TimeoutExpired as e:
