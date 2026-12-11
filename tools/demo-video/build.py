@@ -421,9 +421,9 @@ CHAPTERS = (
                 CLOSE,
                 narration=(
                     Line(
-                        "This profile has no system message, and its description says what "
-                        "follows: the chat template writes its own.",
-                        "screen",
+                        "This profile was made for the demo: a copy of smol-chat with its system "
+                        "message left out, so the chat template writes its own.",
+                        "docs/guides.md#write-a-profile",
                     ),
                     Line(
                         'Text shows it, highlighted: "You are a helpful AI assistant named '
