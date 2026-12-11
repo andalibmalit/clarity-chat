@@ -376,6 +376,23 @@ def commit_problems(chosen: list[dict[str, Any]]) -> tuple[str | None, list[str]
     return (next(iter(commits.values())) if commits else None), problems
 
 
+def voice_problems(chosen: list[dict[str, Any]]) -> list[str]:
+    """Each chosen chapter whose voice wasn't made from its lines as they are now, by the
+    texts.json tts.py writes: a clip from an older line would play under the new caption."""
+    problems = []
+    for c in chosen:
+        name, path = c["name"], OUT / "voice" / c["name"] / "texts.json"
+        if not path.is_file():
+            problems.append(f"{name}'s voice has no texts.json; run tts.py {name}")
+            continue
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        for shot in c["shots"]:
+            for n, line in enumerate(shot.get("narration", []), 1):
+                if texts.get(key := f"{shot['name']}-{n}") != line["text"]:
+                    problems.append(f"{name}'s {key} was voiced from other text; run tts.py {name}")
+    return problems
+
+
 def checks() -> Any:
     """guard.py, beside this file, as the module the checks run from."""
     import guard
@@ -407,6 +424,7 @@ def main(argv: list[str]) -> int:
     if found:
         return 2
     commit, problems = commit_problems(chosen)
+    problems += voice_problems(chosen)
     for line in problems:
         print(f"assemble: {line}", file=sys.stderr)
     if problems:

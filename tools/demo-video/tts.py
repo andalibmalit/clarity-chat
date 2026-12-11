@@ -5,7 +5,8 @@
         --with "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \\
         tools/demo-video/tts.py [CHAPTER ...]
 
-writes tools/demo-video/out/voice/CHAPTER/SHOT-N.wav and durations.json. Kokoro's files come
+writes tools/demo-video/out/voice/CHAPTER/SHOT-N.wav, durations.json, and texts.json with
+the line each clip was voiced from, which the assembler checks. Kokoro's files come
 from one pinned snapshot in the Hugging Face cache, and nothing here downloads: uv's
 --offline refuses a package missing from its cache, and spaCy's model comes from its pinned
 wheel, so misaki never fetches it. Fetching the files and warming uv's cache are yours to do
@@ -83,9 +84,14 @@ def files() -> dict[str, Path]:
 
 
 def jobs(chapter: dict[str, Any]) -> list[tuple[str, str]]:
-    """(SHOT-N, spoken text) for each narration line, N counting from 1 in its shot."""
+    """(SHOT-N, spoken text) for each narration line."""
+    return [(key, spoken(text)) for key, text in written(chapter)]
+
+
+def written(chapter: dict[str, Any]) -> list[tuple[str, str]]:
+    """(SHOT-N, the line as written) for each narration line, N counting from 1 in its shot."""
     return [
-        (f"{shot['name']}-{n}", spoken(line["text"]))
+        (f"{shot['name']}-{n}", line["text"])
         for shot in chapter["shots"]
         for n, line in enumerate(shot.get("narration", []), 1)
     ]
@@ -123,8 +129,8 @@ def write_wav(path: Path, audio: Any) -> None:
 
 def main(argv: list[str]) -> int:
     """Voices the named chapters, or all; refuses a chapter with no narration yet."""
-    chapters = json.loads(SHOTS.read_text(encoding="utf-8"))["chapters"]
-    work = {c["name"]: jobs(c) for c in chapters if not argv or c["name"] in argv}
+    chapters = {c["name"]: c for c in json.loads(SHOTS.read_text(encoding="utf-8"))["chapters"]}
+    work = {name: jobs(c) for name, c in chapters.items() if not argv or name in argv}
     empty = [name for name, todo in work.items() if not todo]
     for name in empty:
         print(f"tts: {name} has no narration yet", file=sys.stderr)
@@ -140,6 +146,8 @@ def main(argv: list[str]) -> int:
     for name, seconds in durations.items():
         path = OUT / "voice" / name / "durations.json"
         path.write_text(json.dumps(seconds, indent=2) + "\n", encoding="utf-8")
+        texts = json.dumps(dict(written(chapters[name])), indent=2)
+        (path.parent / "texts.json").write_text(texts + "\n", encoding="utf-8")
     return 0
 
 

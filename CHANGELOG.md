@@ -81,6 +81,7 @@ Two headings are Clarity's own, used when they apply:
 - For contributors: a long link or path on a demo video card no longer leaves "https://" or a lone "/" on a line of its own.
 - For contributors: the demo video's assembler refuses a line held before the take's first frame, where it showed the take's last frame.
 - For contributors: the demo video's thread chapter ends with the pointer off the Clarity button, so the button isn't shown hovered.
+- For contributors: the demo video's voice, `tts.py`, writes the text it voiced each line from to `texts.json`, and the assembler refuses a chapter whose `texts.json` is missing or differs from a line in `shots.json`. A line changed since its voice was made played the old voice, at the old length, under the new caption.
 - For contributors: a demo video cut that a narration line is cued on keeps its card however short, so a line that names the cut stays true; a cut under half a second reads "under a second".
 - For contributors: the demo video's README says most of the birds in its river notes are real species; only the river and a few birds are made up.
 - For contributors: the demo video's README says the build check refuses narration lines that share a step other than a pause.
