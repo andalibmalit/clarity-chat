@@ -189,6 +189,13 @@ def test_no_maker_is_refused(tmp_path):
     )
 
 
+# The Transformers backend's own sentence for Gemma's GGUF, as a start on it says.
+GGUF_WHY = (
+    'gemma-4-e4b is a ready-made GGUF (route = "gguf"), and the Transformers backend needs the '
+    "official weights."
+)
+
+
 def without_official_profiles(root: Path) -> Path:
     """The shipped root with no profile on gemma-4-e4b-official: Gemma's GGUF has no maker."""
     for name in ("gemma-4-e4b-official", "gemma-4-e4b-official-think"):
@@ -204,11 +211,11 @@ def test_a_ready_made_gguf_target_is_told_to_copy_it_onto_the_official_weights(t
     hint = fetch_hint("gemma-4-e4b-official")
     assert refusal(lambda: find(root, "gemma-4-e4b")) == (
         "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
-        "Clarity can't make its vector. gemma-4-e4b is a ready-made GGUF, which the "
-        "Transformers backend doesn't load, but gemma-4-e4b-official has official weights and "
-        "the same tokenizer. To make one, copy gemma-4-e4b's profile into local/profiles/ under "
-        'a new name, with backend = "transformers", model = "gemma-4-e4b-official" and no '
-        "[steering] table. If gemma-4-e4b-official isn't on this computer yet, "
+        f"Clarity can't make its vector. {GGUF_WHY} gemma-4-e4b-official has the same "
+        "tokenizer and weights the Transformers backend loads. To make one, copy gemma-4-e4b's "
+        'profile into local/profiles/ under a new name, with backend = "transformers", '
+        'model = "gemma-4-e4b-official" and no [steering] table. If gemma-4-e4b-official '
+        "isn't on this computer yet, "
         f"{hint[0].lower()}{hint[1:]}"
     )
 
@@ -218,14 +225,31 @@ def test_a_ready_made_gguf_target_with_no_official_weights_listed_says_so(tmp_pa
     models = (root / "models.toml").read_text(encoding="utf-8")
     start, end = models.index("[gemma-4-e4b-official]"), models.index("[gpt-oss-20b]")
     write(root / "models.toml", models[:start] + models[end:])
-    assert refusal(lambda: find(root, "gemma-4-e4b")) == (
-        "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
-        "Clarity can't make its vector. gemma-4-e4b is a ready-made GGUF, which the "
-        "Transformers backend doesn't load, and no model in models.toml or local/models.toml "
-        "has official weights with its tokenizer. To add one, give local/models.toml an entry "
-        "for the official weights with gemma-4-e4b's tokenizer_repo and tokenizer_revision. "
-        "Then copy gemma-4-e4b's profile into local/profiles/ under a new name, with "
-        'backend = "transformers", that model and no [steering] table.'
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == none_loads("gemma-4-e4b", GGUF_WHY)
+
+
+def test_a_target_whose_weights_transformers_refuses_is_not_told_to_copy_it_onto_them(tmp_path):
+    """gpt-oss-20b's official weights are MXFP4, which the Transformers backend refuses, and no
+    listed model has its tokenizer with weights the backend loads. The advice is chosen by the
+    backend's own check, not by route: gpt-oss-20b is on the convert route."""
+    root = shipped(tmp_path)
+    assert refusal(lambda: find(root, "gpt-oss-20b")) == none_loads(
+        "gpt-oss-20b",
+        "gpt-oss-20b runs on llama.cpp only: its official weights are MXFP4, which its "
+        "converted file keeps, and the Transformers backend loads bf16 weights.",
+    )
+
+
+def none_loads(name: str, why: str) -> str:
+    """The refusal for a target whose model the Transformers backend refuses, where no listed
+    model has its tokenizer and weights the backend loads. Profile and model share a name."""
+    return (
+        f"No unsteered Transformers chat profile reads the same prompt as {name}, so Clarity "
+        f"can't make its vector. {why} No model in models.toml or local/models.toml has "
+        f"{name}'s tokenizer and weights the Transformers backend loads. If such weights exist, "
+        f"give local/models.toml an entry for them with {name}'s tokenizer_repo and "
+        f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new name, "
+        'with backend = "transformers", that model and no [steering] table.'
     )
 
 
