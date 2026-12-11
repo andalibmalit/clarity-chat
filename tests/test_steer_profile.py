@@ -19,6 +19,7 @@ from clarity_chat import files
 from clarity_chat.profiles import (
     ConfigError,
     SteeringTable,
+    fetch_hint,
     load_defaults,
     load_profile,
     read_models,
@@ -185,6 +186,46 @@ def test_no_maker_is_refused(tmp_path):
         "No unsteered Transformers chat profile reads the same prompt as smol-chat, so Clarity "
         "can't make its vector. To make one, copy smol-chat's profile into local/profiles/ "
         'under a new name, with backend = "transformers" and no [steering] table.'
+    )
+
+
+def without_official_profiles(root: Path) -> Path:
+    """The shipped root with no profile on gemma-4-e4b-official: Gemma's GGUF has no maker."""
+    for name in ("gemma-4-e4b-official", "gemma-4-e4b-official-think"):
+        (root / "profiles" / f"{name}.toml").unlink()
+    return root
+
+
+def test_a_ready_made_gguf_target_is_told_to_copy_it_onto_the_official_weights(tmp_path):
+    """The Transformers backend refuses a ready-made GGUF, so the plain advice, a copy with
+    backend = "transformers", would only meet a second refusal. The model with the official
+    weights and the same tokenizer reads the same prompt, so the copy goes on it."""
+    root = without_official_profiles(shipped(tmp_path))
+    hint = fetch_hint("gemma-4-e4b-official")
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == (
+        "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
+        "Clarity can't make its vector. gemma-4-e4b is a ready-made GGUF, which the "
+        "Transformers backend doesn't load, but gemma-4-e4b-official has official weights and "
+        "the same tokenizer. To make one, copy gemma-4-e4b's profile into local/profiles/ under "
+        'a new name, with backend = "transformers", model = "gemma-4-e4b-official" and no '
+        "[steering] table. If gemma-4-e4b-official isn't on this computer yet, "
+        f"{hint[0].lower()}{hint[1:]}"
+    )
+
+
+def test_a_ready_made_gguf_target_with_no_official_weights_listed_says_so(tmp_path):
+    root = without_official_profiles(shipped(tmp_path))
+    models = (root / "models.toml").read_text(encoding="utf-8")
+    start, end = models.index("[gemma-4-e4b-official]"), models.index("[gpt-oss-20b]")
+    write(root / "models.toml", models[:start] + models[end:])
+    assert refusal(lambda: find(root, "gemma-4-e4b")) == (
+        "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
+        "Clarity can't make its vector. gemma-4-e4b is a ready-made GGUF, which the "
+        "Transformers backend doesn't load, and no model in models.toml or local/models.toml "
+        "has official weights with its tokenizer. To add one, give local/models.toml an entry "
+        "for the official weights with gemma-4-e4b's tokenizer_repo and tokenizer_revision. "
+        "Then copy gemma-4-e4b's profile into local/profiles/ under a new name, with "
+        'backend = "transformers", that model and no [steering] table.'
     )
 
 

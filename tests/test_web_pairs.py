@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -14,10 +15,11 @@ from starlette.testclient import TestClient
 
 from clarity_chat import maker, web
 from clarity_chat.backends import BackendError
+from clarity_chat.models import read_lock, write_lock_entry
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import Session
 from tests import test_steer_command
-from tests.conftest import CHAT_PROFILE
+from tests.conftest import CHAT_PROFILE, fake_fetch
 from tests.fakes import FakeBackend
 from tests.test_maker_render import PAIRS, hf_root, profile
 from tests.test_pairs_command import LIST
@@ -730,6 +732,37 @@ def test_a_refusal_before_anything_runs_shows_as_steers_problem(steer_page, monk
     line = ready(steer_part(raw_view(client).text))
     assert '<p class="warn">! No maker, made up.</p>' in line and "data-line" not in line
     assert 'data-waits="Waits until what’s listed is set up."' in line
+
+
+def test_steer_and_the_terminal_give_a_ready_made_gguf_the_same_advice(steer_page, chat_tokenizer):
+    """A target on a ready-made GGUF can't be copied onto Transformers as it is: the advice
+    names the model with the official weights, in the same words here and in the terminal."""
+    client, root, _ = steer_page
+    with (root / "models.toml").open("a", encoding="utf-8") as f:
+        f.write(
+            '\n[tiny-q]\nroute = "gguf"\nrepo = "test/tiny-gguf"\n'
+            'revision = "0123456789abcdef0123456789abcdef01234567"\nfile = "tiny-q.gguf"\n'
+            f'sha256 = "{"0" * 64}"\ntokenizer_repo = "test/tiny"\n'
+            'tokenizer_revision = "0123456789abcdef0123456789abcdef01234567"\n'
+        )
+    # Fetched, as tiny's file: the terminal says first a target it can't start.
+    fake_fetch(root, "tiny-q")
+    lock = read_lock(root)["models"]
+    file = root / lock["tiny-q"]["gguf"]["path"]
+    shutil.copyfile(root / lock["tiny"]["gguf"]["path"], file)
+    gguf = {
+        **lock["tiny-q"]["gguf"],
+        "size": file.stat().st_size,
+        "mtime_ns": file.stat().st_mtime_ns,
+    }
+    write_lock_entry(root, "tiny-q", {**lock["tiny-q"], "gguf": gguf})
+    qchat = CHAT_PROFILE.replace('model = "tiny"', 'model = "tiny-q"')
+    profile(root, "qchat", text=qchat.replace("Be brief.", "Be long."))  # hf-chat's isn't
+    c, _ = test_steer_command.chain(root, chat_tokenizer)
+    said = test_steer_command.refused(c, f"brief drafter qchat\n{DESCRIPTION}")
+    assert 'model = "tiny" and no [steering] table' in said, said
+    line = ready(steer_part(raw_view(client, target="qchat").text))
+    assert f'<p class="warn">! {said}</p>' in line, "the page's words differ from the terminal's"
 
 
 def test_a_maker_too_large_for_this_mac_says_steer_can_t_make_it(steer_page, monkeypatch):
