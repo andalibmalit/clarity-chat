@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,12 @@ WORKFLOW = REPO / ".github" / "workflows" / "tests.yml"
 NOT_CHECKS = {
     "python scripts/cpu_info.py": "it prints the runner's CPU, to help read a failure; not a check",
 }
+# Options the script adds to one of CI's checks, with why. Any other difference fails.
+SCRIPT_OPTIONS = {
+    "pytest": "-q -n 8 --dist loadfile",  # quiet, and in parallel: about 2 minutes, not 6
+}
+# uv's own options that take a value, as in `uv run --extra hf ty check`.
+UV_VALUES = {"--extra", "--group", "--no-group", "--only-group", "--with", "--python", "-p"}
 
 
 def job(workflow: str, name: str) -> str:
@@ -60,9 +67,27 @@ def ci_checks(job: str) -> tuple[list[str], list[str]]:
         found = re.fullmatch(r"uv run ([^|&;<>()$`'\"\\]+)", command)
         if not found:
             unread.append(command)
-        elif found[1].strip() not in NOT_CHECKS:
-            checks.append(found[1].strip())
+        elif without_uv_options(found[1]) not in NOT_CHECKS:
+            checks.append(without_uv_options(found[1]))
     return checks, unread
+
+
+def without_uv_options(command: str) -> str:
+    """What `uv run` runs: the command after uv's own options."""
+    words = shlex.split(command)
+    while words and words[0].startswith("-"):
+        words = words[2:] if words[0] in UV_VALUES else words[1:]
+    return " ".join(words)
+
+
+def script_checks(lines: list[str]) -> list[str]:
+    """What each `uv run` in the script's lines runs, up to a redirect."""
+    runs = []
+    for line in lines:
+        if not line.lstrip().startswith("#") and "uv run " in line:
+            command = re.split(r" [0-9]*>| *;| *&&| *\|", line.split("uv run ", 1)[1])[0]
+            runs.append(without_uv_options(command))
+    return runs
 
 
 def script_lines() -> list[str]:
@@ -76,11 +101,11 @@ def test_it_runs_each_check_cis_tests_job_runs():
     assert not unread, f"this test can't read these steps of CI's tests job: {unread}"
     # So a change to how the workflow is read can't pass by finding nothing.
     assert {"ruff check", "ruff format --check", "ty check", "pytest"} <= set(checks), checks
-    lines = script_lines()
+    runs = script_checks(script_lines())
     for check in checks:
-        # `uv run`, any options of its own (ty's fresh environment), then the check itself.
-        runs = re.compile(rf"\buv run\b.*\s{re.escape(check)}(\s|$)")
-        assert any(runs.search(line) for line in lines), f"scripts/check.sh doesn't run {check}"
+        # Exactly CI's command: ty's Windows run doesn't stand in for its own.
+        exact = f"{check} {SCRIPT_OPTIONS[check]}" if check in SCRIPT_OPTIONS else check
+        assert exact in runs, f"scripts/check.sh doesn't run {exact}: it runs {runs}"
 
 
 # A made-up job with each way a workflow step runs a command.
@@ -106,6 +131,22 @@ def test_the_drift_test_reads_every_way_a_step_runs_a_command():
     checks, unread = ci_checks(MADE_UP_JOB)
     assert checks == ["ruff check", "shellcheck install.sh", "ty check", "pytest"]
     assert unread == ["python3 scripts/made_up.py", "uv run pytest | tee made-up.log"]
+
+
+def test_a_check_counts_only_when_the_script_runs_it_exactly():
+    lines = [
+        'step "ty check (win32)" uv run --isolated --extra hf ty check --python-platform win32',
+        'step "ruff format" uv run ruff format',
+        'uv run pytest -q -n 8 --dist loadfile > "$out" 2>&1',
+        "# uv run ruff check, in a comment",
+    ]
+    runs = script_checks(lines)
+    assert runs == [
+        "ty check --python-platform win32",
+        "ruff format",
+        "pytest -q -n 8 --dist loadfile",
+    ]
+    assert "ty check" not in runs and "ruff format --check" not in runs
 
 
 def test_it_is_executable():
