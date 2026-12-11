@@ -165,6 +165,7 @@ AROUND = ("smol-chat",)
 DOCS = ("gemma-4-e4b",)
 KITCHEN = "documents/kitchen-notes.md"  # each made up for the demo; README.md names them
 BIRDS = "documents/wendle-river-birds.md"
+WORDS = '.srow[data-setting="search_method"] [data-set="search_method words"]'
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -465,6 +466,18 @@ CHAPTERS = (
                 "sleep 5",
             ),
             page(
+                "words",
+                SETTINGS,
+                "wait #panel-title",
+                f"click {WORDS}",
+                f'wait {WORDS}[aria-pressed="true"]',
+                CLOSE,
+                *say("Which bird digs its nest into the riverbank?"),
+                'click .reply.last .found [data-action="found"]',
+                "wait .reply.last .found .parts .part",
+                "sleep 5",
+            ),
+            page(
                 "library",
                 f"upload #attach-file :: {KITCHEN}",
                 "wait #attach-search",
@@ -687,7 +700,7 @@ COVERAGE: dict[str, str] = {
     "guides: Attach a document": "documents/attach",
     "guides: Search your documents": "documents/search",
     "guides: Change a document": "documents/library",
-    "guides: Compare meaning and words": "documents/search",
+    "guides: Compare meaning and words": "documents/words",
     "guides: Compare placements": "documents/placements",
     "guides: Follow branches": "thread/branches",
     "guides: Sample several replies": "replies/regenerate",

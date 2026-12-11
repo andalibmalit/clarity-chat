@@ -431,3 +431,17 @@ def test_each_upload_is_a_document_the_recorder_copies_and_the_readme_credits():
         assert path.parent == Path("documents") and (folder / path.name).is_file(), path
     for document in folder.iterdir():
         assert f"`root/documents/{document.name}`" in readme, f"README.md names {document.name}"
+
+
+def test_the_documents_chapter_shows_a_part_found_by_each_search_method():
+    """The README says a word search and a meaning search each find a part on camera. A
+    chat's documents start on meaning, so a shot that shows a found part after the chat
+    is set to words is the word search."""
+    documents = next(c for c in build.CHAPTERS if c.name == "documents")
+    steps = [step for shot in documents.shots for step in shot.steps]
+    found = "wait .reply.last .found .parts .part"
+    words = next(
+        (n for n, step in enumerate(steps) if 'data-set="search_method words"' in step), None
+    )
+    assert found in steps[:words], "a part found by meaning, before the switch to words"
+    assert words is not None and found in steps[words:], "a part found by words"
