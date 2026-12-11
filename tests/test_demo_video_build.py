@@ -8,6 +8,7 @@ import importlib.util
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 from clarity_chat.profiles import SETTING_HELP
@@ -228,6 +229,19 @@ def test_no_chapter_closes_the_picker_its_first_screen_opens():
         if first.steps[0] == "click #picker-button":
             closing.append(f"{c.name}/{first.name}")
     assert closing == []
+
+
+def test_the_steer_view_opens_on_a_target_its_root_can_make_a_vector_for():
+    """Steer's drafter and target default to gemma-4-e4b when the root holds it, else to the
+    first chat profile by name. The steering root's only Transformers profile is
+    smol-chat-hf, which makes its own vector; a default target on llama.cpp opens the view on
+    a warning about copying that profile for the Transformers backend, which can't load
+    gemma-4-e4b's GGUF file."""
+    steering = next(c for c in build.CHAPTERS if c.name == "steering")
+    names = steering.profiles
+    default = "gemma-4-e4b" if "gemma-4-e4b" in names else min(names)
+    profile = tomllib.loads(build.profile_file(default).read_text(encoding="utf-8"))
+    assert (default, profile["backend"]) == (default, "transformers")
 
 
 def test_after_a_switch_the_replies_pop_out_is_opened_again():
