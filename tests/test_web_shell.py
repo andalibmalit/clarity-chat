@@ -451,3 +451,60 @@ def test_quit_from_the_page_ends_clarity_ui(fetched_root, tiny_tokenizer):
     thread.join(10)
     assert answer["result"] == {"quit": True}
     assert not thread.is_alive()
+
+
+@pytest.mark.parametrize("how", ["Quit", "Ctrl-C"])
+def test_stopping_with_the_page_open_ends_its_event_stream_without_an_error(
+    fetched_root, tiny_tokenizer, how
+):
+    """An open event stream never ends by itself, so a stop that left it open waited for the
+    server's shutdown timeout, which cancelled it and printed a traceback in the terminal, and
+    the browser saw the stream cut off. Clarity ends the stream itself, and the terminal shows
+    nothing from the server."""
+    import http.client
+    import logging
+    import signal
+
+    port, links = free_port(), []
+    thread, servers = run_ui(
+        fetched_root, tiny_tokenizer, port, lambda path: links.append(path.read_text("utf-8"))
+    )
+    wait_until(lambda: servers and servers[0].started)
+    found = re.search(r"#key=([A-Za-z0-9_-]+)", links[0])
+    assert found
+    headers = {
+        "Authorization": f"Bearer {found.group(1)}",
+        "Origin": f"http://127.0.0.1:{port}",
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/json",
+    }
+    printed: list[str] = []
+    handler = logging.Handler()
+    handler.emit = lambda record: printed.append(record.getMessage())
+    server_log = logging.getLogger("uvicorn.error")  # set up when the server was made
+    server_log.addHandler(handler)
+    try:
+        stream = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        stream.request("GET", "/events?tab=tab-1", headers=headers)
+        events = stream.getresponse()
+        assert json.loads(events.readline()) == {"event": "hello"}
+        if how == "Quit":
+            body = json.dumps({"command": "quit", "args": "", "id": 1, "tab": "tab-1"})
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            connection.request("POST", "/command", body, headers)
+            assert json.loads(connection.getresponse().read())["result"] == {"quit": True}
+            connection.close()
+        else:
+            servers[0].handle_exit(signal.SIGINT, None)
+        try:
+            rest = [json.loads(line)["event"] for line in events.read().splitlines()]
+            ended = "complete"
+        except (http.client.IncompleteRead, OSError) as e:
+            rest, ended = [], f"cut off ({type(e).__name__})"
+        stream.close()
+        thread.join(10)
+    finally:
+        server_log.removeHandler(handler)
+    assert (printed, ended) == ([], "complete")
+    assert rest == ([] if how == "Quit" else ["stopped"])  # Ctrl-C tells the page first
+    assert not thread.is_alive()
