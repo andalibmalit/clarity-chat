@@ -1056,13 +1056,46 @@ CHAPTERS = (
         "SmolLM2 fetched, with its official weights for the Transformers backend, which makes"
         " the vector on the CPU.",
         (
-            page("system", *pick("brief-system", BRIEF, first=True), *say(SKY), "sleep 3"),
+            page(
+                "system",
+                *pick("brief-system", BRIEF, first=True),
+                *say(SKY),
+                "sleep 3",
+                narration=(
+                    Line(
+                        "Three ways to make a reply brief, each a profile: a system message, a "
+                        "token limit and a steering vector.",
+                        "screen",
+                    ),
+                    Line(
+                        "Each changes one thing from the same setup, so a difference in the "
+                        "replies comes from that one thing.",
+                        "docs/guides.md#compare-two-setups",
+                    ),
+                    Line(
+                        "First, the system message asks for brief replies. SmolLM2 still "
+                        "answers in five sentences.",
+                        "screen",
+                    ),
+                ),
+            ),
             page(
                 "limit",
                 *pick("brief-limit", BRIEF),
                 *say(SKY),
                 'wait .reply.last .facts:has-text("stopped at the token limit")',
                 "sleep 4",
+                narration=(
+                    Line(
+                        "Next, max tokens at 40: the most tokens a reply can have.",
+                        "settings:max_tokens",
+                    ),
+                    Line(
+                        "This reply stops mid-sentence, and the facts line says it stopped at "
+                        "the token limit.",
+                        "screen",
+                    ),
+                ),
             ),
             page(
                 "label",
@@ -1071,6 +1104,18 @@ CHAPTERS = (
                 'wait .reply.last .pop .ltog[data-label="cut_off"][aria-pressed="true"]',
                 "sleep 3",
                 'click .reply.last .pop [data-action="pop-close"]',
+                narration=(
+                    Line(
+                        "These profiles share a label set, length, which gives each label a "
+                        "one-line definition, so a mark means what you decided before you "
+                        "started.",
+                        "docs/guides.md#label-replies-with-your-own-labels",
+                    ),
+                    Line(
+                        'This reply gets cut_off: "Stopped at the token limit."',
+                        "screen",
+                    ),
+                ),
             ),
             page(
                 "pairs",
@@ -1085,6 +1130,23 @@ CHAPTERS = (
                 'wait #pairs-said:has-text("local/pairs/brief.toml")',
                 "wait #pairs-reads",
                 "sleep 4",
+                narration=(
+                    Line(
+                        "The third way, a steering vector, starts from pairs written on the "
+                        "page, under Steer a model.",
+                        "docs/guides.md#write-pairs-on-the-page",
+                    ),
+                    Line(
+                        "In each pair, the two sides differ only in the behaviour: here, a "
+                        "system message asking for short, plain replies against one asking for "
+                        "long, ornate ones.",
+                        "docs/guides.md#make-a-steering-vector",
+                    ),
+                    Line(
+                        "Save writes local/pairs/brief.toml exactly as typed.",
+                        "docs/guides.md#write-pairs-on-the-page",
+                    ),
+                ),
             ),
             page(
                 "vector",
@@ -1094,8 +1156,43 @@ CHAPTERS = (
                 ("wait #pairs-made", "vector make"),
                 "sleep 5",
                 "click #pairs-back",
+                narration=(
+                    Line(
+                        "What the model reads shows each pair exactly as the chosen profile "
+                        "sends it, and Make reads them on the Transformers backend.",
+                        "docs/guides.md#write-pairs-on-the-page",
+                    ),
+                    Line("The video cuts the make, and marks it.", "screen"),
+                    Line(
+                        "The readout gives each block's activation size, gap and agreement. "
+                        "Agreement is a hint, not a guarantee.",
+                        "docs/guides.md#make-a-steering-vector",
+                    ),
+                ),
             ),
-            page("steered", *pick("brief-vector", BRIEF), *say(SKY), "sleep 3"),
+            page(
+                "steered",
+                *pick("brief-vector", BRIEF),
+                *say(SKY),
+                "sleep 3",
+                narration=(
+                    Line(
+                        "brief-vector adds that vector at strength 1. Its reply runs three "
+                        "sentences, against five for the system message.",
+                        "screen",
+                    ),
+                    Line(
+                        "One reply each shows little: a fixed seed makes a reply replayable, "
+                        "not representative.",
+                        "docs/guides.md#compare-two-setups",
+                    ),
+                    Line(
+                        "A blind test over several openings and seeds says more, and it's the "
+                        "next chapter.",
+                        "docs/guides.md#compare-two-setups",
+                    ),
+                ),
+            ),
         ),
     ),
     Chapter(

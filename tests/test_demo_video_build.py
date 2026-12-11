@@ -538,3 +538,9 @@ def test_the_launcher_card_quotes_what_setups_launcher_step_prints(tmp_path, mon
     text = next(s.card for s in build.CHAPTERS[-1].shots if s.name == "launcher") or ""
     code = [line.strip()[1:-1] for line in text.splitlines() if line.strip().startswith("`")]
     assert code == said
+
+
+def test_every_shot_has_narration():
+    """The voice refuses a chapter with no narration, and a silent shot is a gap in it."""
+    silent = [f"{c.name}/{s.name}" for c in build.CHAPTERS for s in c.shots if not s.narration]
+    assert silent == []
