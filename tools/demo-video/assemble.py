@@ -35,6 +35,7 @@ FFMPEG, FFPROBE = Path.home() / "homebrew/bin/ffmpeg", Path.home() / "homebrew/b
 
 TITLE_SECONDS, CUT_SECONDS, CARD_SECONDS = 3.0, 2.5, 3.0
 LEAD, GAP, TAIL = 0.5, 0.4, 0.5  # silence before a shot's first line, between lines, after
+SETTLE = 0.3  # after a cued step starts: its result's frame lands 10 to 70 ms after
 TAGS = {"major_brand", "minor_version", "compatible_brands", "encoder"}
 STREAM_TAGS = {"language", "handler_name"}  # the mp4 muxer's own, on every stream
 
@@ -154,7 +155,10 @@ def chapter_plan(
     voice: Path,
 ) -> Plan:
     """The chapter's title card, then each shot, held long enough for its narration. A page
-    shot's line plays from its cue's step, read from the take's step events."""
+    shot's line plays from its cue's step, read from the take's step events: over the page
+    SETTLE after the step starts, or as it is when the next step or a cut comes, if sooner.
+    So a line cued on the pause after a wait plays over the result, and one cued on an
+    action plays over the page before the action's result."""
     plan = Plan(stills=[Still(cards / "title.png", TITLE_SECONDS)])
     starts = {e["shot"]: e["t"] for e in events if e["event"] == "shot"}
     ends = sorted(e["t"] for e in events if e["event"] in ("shot", "end"))
@@ -190,7 +194,13 @@ def chapter_plan(
                         f"{shot['name']} line {n}: the take has no step {step}, "
                         f"which cue {cue!r} names"
                     )
-                anchors.append(start if step is None else steps[step])
+                if step is None:
+                    anchors.append(start)
+                else:
+                    x = steps[step]  # a cut from this step on plays from its start
+                    sooner = [y for y in steps.values() if y > x] + [end]
+                    sooner += [c0 for c0, _, _ in cuts if c0 >= x]
+                    anchors.append(min(x + SETTLE, *sooner))
             named = {line.get("cue") for line in narration}
             holds = []
             for cue, step in shot.get("cues", {}).items():

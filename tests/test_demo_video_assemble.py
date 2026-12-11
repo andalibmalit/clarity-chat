@@ -179,7 +179,17 @@ def test_a_cued_line_never_plays_over_the_next_step_s_page(tmp_path, cut):
     frames.append((10.25, Path("next.jpg")))
     plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
     ((_, start),) = plan.voice
-    assert shown_at(plan.stills, start) == Path("clicked.jpg")
+    # The frame held until the line starts; with a cut there, its card follows as it does.
+    assert shown_at(plan.stills, start - 0.01) == Path("clicked.jpg")
+
+
+def test_a_line_cued_on_a_cut_s_step_starts_with_its_card(tmp_path):
+    """The recorder logs a cut at its step's start; the line about the cut plays from it."""
+    made, events = cued([10.0, 10.2, 12.4], cue=1, cut=(10.2, 12.0))
+    frames = [(10.0, Path("before.jpg")), (12.1, Path("after.jpg"))]
+    plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
+    ((_, start),) = plan.voice
+    assert shown_at(plan.stills, start) == tmp_path / "page-cut-0.png"
 
 
 def chapter() -> dict:

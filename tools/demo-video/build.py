@@ -64,10 +64,12 @@ class Shot:
 @dataclass(frozen=True)
 class Cue:
     """Among a page shot's steps, a name for the step after it, which a narration line can
-    play from. The assembler holds the frame before that step until the lines before it
-    end, so a line plays over the screen it describes. A cue no line names holds the page
-    the same way: on a step that closes a panel, it keeps the panel up until the lines
-    about it end. Not a step: the recorder never sees it."""
+    play from. The assembler holds the page 0.3 s after that step starts (or as it is when
+    the next step or a cut comes, if sooner) until the lines before it end, so a line plays
+    over the screen it describes: for a line about a result, cue the pause after the wait
+    for it. A cue no line names holds the frame before its step: on a step that closes a
+    panel, it keeps the panel up until the lines about it end. Not a step: the recorder
+    never sees it."""
 
     name: str
 
