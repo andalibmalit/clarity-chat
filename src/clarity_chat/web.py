@@ -416,6 +416,7 @@ def make_app(
     # The live tab; open streams per tab; tabs told they aren't live, which take over only
     # by POST /tab, never by reconnecting their stream.
     tabs: dict[str, Any] = {"live": None, "streams": {}, "told": set(), "seen": set()}
+    endings: set[Callable[[], None]] = set()  # one per open stream: ends it, for a stop
     reading = [False]  # an upload's body is being read (one event loop: no lock needed)
 
     def check(request: Request, post: bool = False, kind: str = "application/json") -> None:
@@ -553,10 +554,13 @@ def make_app(
         if not tabs["streams"].get(tabs["live"]) and tab not in tabs["told"]:
             tabs["live"] = tab
         loop = asyncio.get_running_loop()
-        inbox: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        inbox: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()  # None ends the stream
 
         def push(event: dict[str, Any]) -> None:  # from the worker's thread
             loop.call_soon_threadsafe(inbox.put_nowait, event)
+
+        def end() -> None:  # on the loop, as the server stops: after any event pushed before
+            loop.call_soon(inbox.put_nowait, None)
 
         live_here = tab == tabs["live"]
 
@@ -564,6 +568,7 @@ def make_app(
             # Registered here, where the finally below undoes it: a client gone before the
             # body starts never runs this, so it leaves nothing registered. Still before
             # hello, so nothing sent after hello is lost.
+            endings.add(end)
             if live_here:
                 worker.listen(push)
                 tabs["streams"][tab] = tabs["streams"].get(tab, 0) + 1
@@ -578,10 +583,13 @@ def make_app(
                     except TimeoutError:
                         yield b'{"event": "heartbeat"}\n'
                         continue
+                    if event is None:
+                        return
                     yield event_line(event)
                     if event["event"] == "not_live" and event.get("live") != tab:
                         return
             finally:
+                endings.discard(end)
                 if live_here:
                     worker.stop_listening(push)
                     tabs["streams"][tab] -= 1
@@ -644,6 +652,12 @@ def make_app(
     app.state.worker = worker
     app.state.rearm = lambda callback: first_use.__setitem__(0, callback)
     app.state.quit = lambda: None  # after a quit's answer is sent; serve() stops the server
+
+    def end_streams() -> None:
+        for end in list(endings):
+            end()
+
+    app.state.end_streams = end_streams
     return Security(app, port)
 
 
@@ -696,7 +710,7 @@ def serve(
         access_log=False,  # its lines would hold request paths; the secret is in the fragment
         log_level="warning",
         lifespan="off",
-        timeout_graceful_shutdown=2,  # an open event stream mustn't hold the exit
+        timeout_graceful_shutdown=2,  # a handler that doesn't finish mustn't hold the exit
     )
     worker: Worker = app.state.worker
 
@@ -707,6 +721,12 @@ def serve(
             # keeps trying).
             worker.emit({"event": "stopped"})
             super().handle_exit(sig, frame)
+
+        async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+            # The page's event stream never ends by itself: ended here, it closes cleanly,
+            # and the server needn't cancel it at its timeout (which prints a traceback).
+            app.state.end_streams()
+            await super().shutdown(sockets)
 
     server = Server(config)
     app.state.quit = lambda: setattr(server, "should_exit", True)
