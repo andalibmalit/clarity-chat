@@ -249,6 +249,24 @@ def test_a_demo_label_file_through_a_link_is_refused(tmp_path, checkout):
     assert not (tmp_path / "demo" / "root" / "local" / "labels.toml").exists()
 
 
+@pytest.mark.parametrize("planted", ["profile link", "folder link"])
+def test_a_demo_profile_through_a_link_is_refused(tmp_path, checkout, planted):
+    """A demo profile is copied as the documents are: never through a link, so a link
+    left in the demo's folder can't put an outside file on the page as a profile."""
+    own, outside = tmp_path / "own", tmp_path / "outside"
+    outside.mkdir()
+    (outside / "brief-limit.toml").write_text(f"# {FIX}\n", encoding="utf-8")
+    if planted == "profile link":
+        (own / "profiles").mkdir()
+        (own / "profiles" / "brief-limit.toml").symlink_to(outside / "brief-limit.toml")
+    else:
+        (own / "profiles").symlink_to(outside)
+    (tmp_path / "demo").mkdir()
+    with pytest.raises((demo.qa.Refused, demo.qa.qa_session().Refused)):
+        demo.prepare({"profiles": ["brief-limit"]}, checkout, tmp_path / "demo", own)
+    assert not (tmp_path / "demo" / "root" / "profiles" / "brief-limit.toml").exists()
+
+
 def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
     (checkout / "models" / "bge-m3" / "bge-m3.gguf").write_bytes(b"changed")
     (tmp_path / "demo").mkdir()
