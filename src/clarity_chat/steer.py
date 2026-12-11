@@ -26,7 +26,6 @@ from clarity_chat.profiles import (
     Profile,
     SteeringTable,
     differences,
-    fetch_hint,
     load_defaults,
     load_models,
     load_profile,
@@ -131,12 +130,11 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
             'name, with backend = "transformers", that model and no [steering] table.'
         )
     twin = loads[0]  # models.toml's before yours
-    hint = fetch_hint(twin)
+    # No fetch line: once the copy exists, Steer gives the fetch after its memory check.
     return (
         f"{lead} {why} {twin} has the same tokenizer and weights the Transformers backend loads. "
         f"To make one, copy {name}'s profile into local/profiles/ under a new name, with "
-        f'backend = "transformers", model = "{twin}" and no [steering] table. If {twin} isn\'t '
-        f"on this computer yet, {hint[0].lower()}{hint[1:]}"
+        f'backend = "transformers", model = "{twin}" and no [steering] table.'
     )
 
 

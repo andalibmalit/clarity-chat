@@ -19,7 +19,6 @@ from clarity_chat import files
 from clarity_chat.profiles import (
     ConfigError,
     SteeringTable,
-    fetch_hint,
     load_defaults,
     load_profile,
     read_models,
@@ -208,16 +207,13 @@ def test_a_ready_made_gguf_target_is_told_to_copy_it_onto_the_official_weights(t
     backend = "transformers", would only meet a second refusal. The model with the official
     weights and the same tokenizer reads the same prompt, so the copy goes on it."""
     root = without_official_profiles(shipped(tmp_path))
-    hint = fetch_hint("gemma-4-e4b-official")
     assert refusal(lambda: find(root, "gemma-4-e4b")) == (
         "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
         f"Clarity can't make its vector. {GGUF_WHY} gemma-4-e4b-official has the same "
         "tokenizer and weights the Transformers backend loads. To make one, copy gemma-4-e4b's "
         'profile into local/profiles/ under a new name, with backend = "transformers", '
-        'model = "gemma-4-e4b-official" and no [steering] table. If gemma-4-e4b-official '
-        "isn't on this computer yet, "
-        f"{hint[0].lower()}{hint[1:]}"
-    )
+        'model = "gemma-4-e4b-official" and no [steering] table.'
+    ), "no fetch line: Steer gives it, after its memory check, once the copy exists"
 
 
 def test_a_ready_made_gguf_target_with_no_official_weights_listed_says_so(tmp_path):
