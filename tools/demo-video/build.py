@@ -1159,8 +1159,9 @@ CHAPTERS = (
                         cue="cuts",
                     ),
                     Line(
-                        "Read the pairs: the vector carries whatever their two sides differ in, "
-                        "pair after pair, so check that they differ only in what you meant.",
+                        "Before you trust a vector, read its pairs: it carries whatever their two "
+                        "sides differ in, pair after pair, so check that they differ only in what "
+                        "you meant.",
                         "docs/guides.md#make-a-steering-vector",
                         cue="chat",
                     ),
