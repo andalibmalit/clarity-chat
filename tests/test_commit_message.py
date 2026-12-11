@@ -568,6 +568,17 @@ def test_the_hook_lets_a_fixup_through(tmp_path, kind):
     assert done.returncode == 0, done.stderr
 
 
+def test_the_hook_runs_the_checker_isolated_from_files_beside_it(tmp_path):
+    """Python puts a script's folder first on its import path, so a scripts/argparse.py would run
+    in place of the standard library's, unless the hook runs Python in isolated mode."""
+    repo = hooked_repo(tmp_path)
+    (repo / "scripts" / "argparse.py").write_text(
+        'raise SystemExit("a made-up module ran")\n', encoding="utf-8"
+    )
+    done = git_commit(repo, message("Docs: a made-up change", TRAILER))
+    assert done.returncode == 0, done.stderr
+
+
 def test_ci_refuses_a_fixup_that_wasnt_squashed(history, monkeypatch, capsys):
     repo = Path(history["repo"])
     fixup = commit(

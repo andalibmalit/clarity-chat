@@ -11,4 +11,6 @@ if [ ! -f "$checker" ]; then
     echo "commit-msg: $checker isn't in this checkout, so the message wasn't checked." >&2
     exit 0
 fi
-exec python3 "$checker" "$1"
+# -I: isolated mode, so a file beside the checker, or PYTHONPATH, can't stand in for a standard
+# library module.
+exec python3 -I "$checker" "$1"

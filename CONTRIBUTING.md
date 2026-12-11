@@ -165,7 +165,7 @@ Each message follows six rules:
 cp scripts/hooks/commit-msg "$(git rev-parse --git-path hooks)/"
 ```
 
-The hook only calls `python3 scripts/commit_message.py` on the message file. To check a message without committing, run that yourself with the file's path.
+The hook only calls `python3 -I scripts/commit_message.py` on the message file. To check a message without committing, run that yourself with the file's path.
 
 Messages carry no Conventional Commits type, such as `feat:` or `fix:`. Those types let a tool write the changelog, and this changelog is written by hand. They carry no `Refs:` or `Release:` trailer either: a tag already says which release a commit is in.
 
