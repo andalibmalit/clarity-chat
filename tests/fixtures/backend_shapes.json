@@ -933,6 +933,9 @@
  "llama.cpp gpt-oss": {
   "eos": {
    "checks": {
+    "model_file": [
+     "ok"
+    ],
     "n_ctx": [
      "asked",
      "ok",
@@ -1191,6 +1194,9 @@
  "llama.cpp think_tags": {
   "eos": {
    "checks": {
+    "model_file": [
+     "ok"
+    ],
     "n_ctx": [
      "asked",
      "ok",

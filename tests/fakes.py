@@ -227,6 +227,7 @@ class FakeBackend:
                 request=logged,
                 backend_settings=backend_settings,
                 flags=["cancelled"],
+                checks={"model_file": {"ok": True}},  # as llama.cpp checks a cancelled reply
             )
 
         cancel_after = self.cancel_after
@@ -289,6 +290,7 @@ class FakeBackend:
         checks["no_cache_reuse"] = {"ok": True, "cache_n": 0}
         checks["server_running"] = {"ok": True}
         checks["n_ctx"] = {"ok": True, "asked": self.n_ctx, "server": self.n_ctx}
+        checks["model_file"] = {"ok": True}  # last, as llama.cpp checks it
         response = {
             "content": reply,
             "has_new_line": "\n" in reply,
