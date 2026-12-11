@@ -579,10 +579,21 @@ def test_the_hook_lets_a_good_message_through(tmp_path):
     assert git(repo, "log", "-1", "--format=%s") == "Docs: a made-up change"
 
 
+def amend(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "commit", "-q", "--amend", *args], cwd=repo, capture_output=True, text=True, env=ENV
+    )
+
+
 def test_the_hook_reads_an_amend_as_the_whole_commit(tmp_path):
     """An amend that changes src/ again stages only src/, but the commit it makes still holds
-    its changelog line, so it isn't refused."""
+    its changelog line, so it isn't refused. The commit before it holds a changelog too, so the
+    hook must read the amend from that commit, not from an empty tree."""
     repo = hooked_repo(tmp_path)
+    (repo / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
+    git(repo, "add", "CHANGELOG.md")
+    first = git_commit(repo, message("Docs: a made-up change"))
+    assert first.returncode == 0, first.stderr
     (repo / "src").mkdir()
     (repo / "src" / "a.py").write_text("1\n", encoding="utf-8")
     (repo / "CHANGELOG.md").write_text("- a made-up line\n", encoding="utf-8")
@@ -591,19 +602,24 @@ def test_the_hook_reads_an_amend_as_the_whole_commit(tmp_path):
     assert done.returncode == 0, done.stderr
     (repo / "src" / "a.py").write_text("2\n", encoding="utf-8")
     git(repo, "add", "src/a.py")
-    amend = subprocess.run(
-        ["git", "commit", "-q", "--amend", "--no-edit"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        env=ENV,
-    )
-    assert amend.returncode == 0, amend.stderr
+    done = amend(repo, "--no-edit")
+    assert done.returncode == 0, done.stderr
     # A new commit with its own subject is still held to the changelog rule.
     (repo / "src" / "a.py").write_text("3\n", encoding="utf-8")
     git(repo, "add", "src/a.py")
     done = git_commit(repo, message("Labels: a second change", WHY))
     assert done.returncode == 1 and "CHANGELOG.md" in done.stderr
+    # An amend that drops the reason for no changelog line is refused: the changelog is in the
+    # commit before, not in the one the amend makes.
+    (repo / "src" / "b.py").write_text("1\n", encoding="utf-8")
+    git(repo, "add", "src/b.py")
+    reason = "No changelog line: a made-up reason."
+    done = git_commit(repo, message("Labels: a third change", WHY, reason))
+    assert done.returncode == 0, done.stderr
+    (repo / "src" / "b.py").write_text("2\n", encoding="utf-8")
+    git(repo, "add", "src/b.py")
+    done = amend(repo, "-m", message("Labels: a third change", WHY))
+    assert done.returncode == 1 and "CHANGELOG.md" in done.stderr, done.stderr
 
 
 def test_the_hooks_second_read_of_a_reused_subject_adds_no_refusal(tmp_path):
