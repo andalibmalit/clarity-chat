@@ -329,8 +329,8 @@ CHAPTERS = (
                     ),
                     Line(
                         "Among them: the server's decoding of the IDs equals the prompt text, "
-                        "every setting it sent came back as sent, and no prompt tokens came from "
-                        "a cache.",
+                        "every setting it sent that the server reports came back as sent, and no "
+                        "prompt tokens came from a cache.",
                         "docs/reference.md#call-flags",
                     ),
                 ),
@@ -907,6 +907,8 @@ CHAPTERS = (
                 "`uv run clarity run --openings questions.txt --profiles parts-first "
                 "parts-last`\n"
                 "`Run 20261211-114547-3c51d0: 4 calls.`\n"
+                # clarity run redraws its count on one line with \r, so a terminal ends on
+                # 4/4 alone (test_batch.py: test_progress_redraws_one_line)
                 "`4/4`\n"
                 "`Done. Share …/runs/20261211-114547-3c51d0/blind.md.`\n"
                 "`Keep …/runs/20261211-114547-3c51d0/key.json closed until rating is done.`",
@@ -1072,8 +1074,8 @@ CHAPTERS = (
                         "screen",
                     ),
                     Line(
-                        "Each changes one thing from the same setup, so a difference in the "
-                        "replies comes from that one thing.",
+                        "Each changes one thing from the same setup, so the profiles differ in "
+                        "only that.",
                         "docs/guides.md#compare-two-setups",
                     ),
                     Line(
@@ -1141,7 +1143,7 @@ CHAPTERS = (
                         "docs/guides.md#write-pairs-on-the-page",
                     ),
                     Line(
-                        "In each pair, the two sides differ only in the behaviour: here, a "
+                        "In each pair, the two sides differ in the behaviour you want: here, a "
                         "system message asking for short, plain replies against one asking for "
                         "long, ornate ones.",
                         "docs/guides.md#make-a-steering-vector",

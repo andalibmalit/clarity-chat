@@ -159,6 +159,12 @@ def test_progress_shows_counts_never_replies(batch):
     assert "secret" not in output
 
 
+def test_progress_redraws_one_line(batch):
+    """A terminal shows the count on one line that ends at 4/4, as the demo's card shows it."""
+    _, _, _, output = batch()
+    assert "\r1/4\r2/4\r3/4\r4/4\n" in output
+
+
 def test_calls_are_grouped_by_model(batch, fetched_root):
     (fetched_root / "models.toml").write_text(
         MODELS + "\n" + MODELS.replace("[tiny]", "[tiny2]"), encoding="utf-8"
