@@ -1013,6 +1013,11 @@ CHAPTERS = (
                         cue="parts",
                     ),
                     Line(
+                        "These notes, and the river and birds in them, are made up for the demo.",
+                        "screen",
+                        cue="parts",
+                    ),
+                    Line(
                         "They stay with their message, and a regenerate reuses them without "
                         "searching again.",
                         "docs/design.md#document-search",
@@ -1211,6 +1216,12 @@ CHAPTERS = (
                         cue="columns",
                     ),
                     Line(
+                        "The replies are wrong about why leaves change colour; compare only their "
+                        "length.",
+                        "screen",
+                        cue="columns",
+                    ),
+                    Line(
                         "Save to the profile shows the one line it changes, and asks first.",
                         "docs/guides.md#keep-a-strength",
                         cue="ask",
@@ -1404,6 +1415,11 @@ CHAPTERS = (
                     Line(
                         "brief-vector adds that vector at strength 1. Its reply runs three "
                         "sentences, against five for the system message.",
+                        "screen",
+                        cue="reply",
+                    ),
+                    Line(
+                        "Parts of it are garbled, since SmolLM2 is a tiny model.",
                         "screen",
                         cue="reply",
                     ),
