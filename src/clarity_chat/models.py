@@ -539,16 +539,20 @@ def no_bf16_weights(model: ModelEntry) -> str | None:
 def no_bf16(name: str, route: str | None, quantization: str | None) -> str | None:
     """The one sentence for a model the Transformers backend can't load, from its entry or its
     lock entry, so /profiles, a start and the weights check say the same."""
+    why = no_bf16_why(name, route, quantization)
+    return None if why is None else f'{why} Set backend = "llama.cpp" in the profile.'
+
+
+def no_bf16_why(name: str, route: str | None, quantization: str | None) -> str | None:
+    """no_bf16's reason alone, without what to do about it; None when the backend loads it."""
     if route == "gguf":
-        why = (
+        return (
             f'{name} is a ready-made GGUF (route = "gguf"), and the Transformers backend needs '
             "the official weights."
         )
-    elif quantization:
-        why = llama_cpp_only(name, quantization)
-    else:
-        return None
-    return f'{why} Set backend = "llama.cpp" in the profile.'
+    if quantization:
+        return llama_cpp_only(name, quantization)
+    return None
 
 
 def llama_cpp_only(name: str, quantization: str) -> str:

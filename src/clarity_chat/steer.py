@@ -95,10 +95,11 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
 
 
 def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
-    """The refusal when no profile can make `target`'s vector, with how to make one. A copy on
-    Transformers can't load a ready-made GGUF, so for one the copy goes on a model with the
-    official weights and the same tokenizer, which reads the same prompt."""
-    from clarity_chat.models import no_bf16_weights
+    """The refusal when no profile can make `target`'s vector, with how to make one. When the
+    Transformers backend would refuse the target's model, a copy on it can't be the maker, so
+    the copy goes on a model the backend loads with the same tokenizer, which reads the same
+    prompt."""
+    from clarity_chat.models import no_bf16_weights, no_bf16_why
 
     name = target.name
     lead = (
@@ -106,31 +107,31 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
         "can't make its vector."
     )
     model = models.get(target.model)
-    if model is None or model.route != "gguf":
+    why = None if model is None else no_bf16_why(model.name, model.route, model.quantization)
+    if model is None or why is None:
         return (
             f"{lead} To make one, copy {name}'s profile into local/profiles/ under a new name, "
             'with backend = "transformers" and no [steering] table.'
         )
-    gguf = f"{name} is a ready-made GGUF, which the Transformers backend doesn't load"
     tokenizer = (model.tokenizer_repo, model.tokenizer_revision)
-    official = [
+    loads = [
         m.name
         for m in models.values()
         if (m.tokenizer_repo, m.tokenizer_revision) == tokenizer and no_bf16_weights(m) is None
     ]
-    if not official:
+    if not loads:
         return (
-            f"{lead} {gguf}, and no model in models.toml or local/models.toml has official "
-            f"weights with its tokenizer. To add one, give local/models.toml an entry for the "
-            f"official weights with {name}'s tokenizer_repo and tokenizer_revision. Then copy "
-            f"{name}'s profile into local/profiles/ under a new name, with "
-            'backend = "transformers", that model and no [steering] table.'
+            f"{lead} {why} No model in models.toml or local/models.toml has {model.name}'s "
+            "tokenizer and weights the Transformers backend loads. If such weights exist, give "
+            f"local/models.toml an entry for them with {model.name}'s tokenizer_repo and "
+            f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new "
+            'name, with backend = "transformers", that model and no [steering] table.'
         )
-    twin = official[0]  # models.toml's before yours
+    twin = loads[0]  # models.toml's before yours
     hint = fetch_hint(twin)
     return (
-        f"{lead} {gguf}, but {twin} has official weights and the same tokenizer. To make one, "
-        f"copy {name}'s profile into local/profiles/ under a new name, with "
+        f"{lead} {why} {twin} has the same tokenizer and weights the Transformers backend loads. "
+        f"To make one, copy {name}'s profile into local/profiles/ under a new name, with "
         f'backend = "transformers", model = "{twin}" and no [steering] table. If {twin} isn\'t '
         f"on this computer yet, {hint[0].lower()}{hint[1:]}"
     )
