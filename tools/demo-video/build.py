@@ -133,6 +133,8 @@ EXACT = ("smol-chat", "smol-blank", "smol-text", "gemma-4-e4b", "gemma-4-e4b-thi
 SETS = ("smol-chat",)
 THREAD = ("gemma-4-e4b",)
 VERSION = '.turn.user .msgbar .n > span[aria-hidden="true"]'  # "2 / 2": your message's versions
+REPLIES = ("smol-chat", "smol-chat-hf")
+REPLIES_OPEN = 'click .reply.last .tb [data-action="replies"]'  # the replies pop-out
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -345,10 +347,53 @@ CHAPTERS = (
     Chapter(
         "replies",
         "Several replies",
-        GEMMA + SMOL,
-        ("gemma-4-e4b", "smol-chat-hf"),
-        "gemma-4-e4b fetched; SmolLM2's official weights for the Transformers profile.",
-        (page("regenerate"), page("switch"), page("compare"), page("probabilities")),
+        SMOL,
+        REPLIES,
+        "SmolLM2 fetched, with its official weights for the Transformers profile.",
+        (
+            page(
+                "regenerate",
+                *pick("smol-chat", REPLIES),
+                *say("Name a colour for a front door."),
+                REPLIES_OPEN,
+                "click #more-make",
+                "gone #stop",
+                REPLY_DONE,
+                REPLIES_OPEN,
+                'wait .listpop .lrow.cur .n:text-is("reply 4 of 4")',
+                "sleep 4",
+            ),
+            page(
+                "switch",
+                "click .listpop .go[data-switch]",  # the first row not shown: reply 1
+                'wait .listpop .lrow.cur .n:text-is("reply 1 of 4")',
+                "sleep 3",
+            ),
+            page(
+                "compare",
+                'click .listpop [data-action="compare"]',
+                "wait #compare-back",
+                "sleep 6",
+                "click #compare-back",
+            ),
+            page(
+                "probabilities",
+                *pick("smol-chat-hf", REPLIES),
+                SETTINGS,
+                "wait #panel-title",
+                "fill #set-logprobs :: 5",
+                "press Enter",
+                'wait .srow[data-setting="logprobs"].changed',
+                CLOSE,
+                *say("Name a colour for a front door."),
+                DETAILS,
+                "wait #panel-title",
+                'click #panel details.sec > summary:has-text("Probabilities")',
+                "wait #thread .msg.shaded .tok",
+                "sleep 5",
+                CLOSE,
+            ),
+        ),
     ),
     Chapter(
         "documents",
