@@ -75,6 +75,16 @@ def test_a_chapter_is_its_title_card_then_each_shot_held_long_enough_for_its_lin
     assert plan.seconds == 10.0
 
 
+def test_a_chapter_plan_gives_each_shot_s_start_in_the_clip(tmp_path):
+    """The chapter's JSON carries these, so a reviewer can go straight to a shot."""
+    events = [{"t": 10.0, "event": "shot", "shot": "page"}, {"t": 12.0, "event": "end"}]
+    frames = [(10.0, Path("f10.jpg"))]
+    plan = asm.chapter_plan(
+        chapter(), frames, events, {"intro-1": 2.0, "page-1": 3.0}, tmp_path, tmp_path
+    )
+    assert plan.starts == {"intro": asm.TITLE_SECONDS, "page": asm.TITLE_SECONDS + 3.0}
+
+
 def test_the_concat_list_gives_each_still_its_duration_and_repeats_the_last():
     stills = [Still(Path("/a/one.jpg"), 1.0), Still(Path("/a/it's.jpg"), 0.5)]
     assert asm.ffconcat(stills) == (

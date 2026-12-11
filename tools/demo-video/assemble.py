@@ -48,6 +48,7 @@ class Plan:
     voice: list[tuple[Path, float]] = field(default_factory=list)
     captions: list[Caption] = field(default_factory=list)
     cut_cards: list[tuple[str, float, Path]] = field(default_factory=list)  # label, seconds
+    starts: dict[str, float] = field(default_factory=dict)  # shot name: its start in the clip
     seconds: float = 0.0
 
 
@@ -94,6 +95,7 @@ def chapter_plan(
     ends = sorted(e["t"] for e in events if e["event"] in ("shot", "end"))
     t = TITLE_SECONDS
     for shot in chapter["shots"]:
+        plan.starts[shot["name"]] = t
         keys = [f"{shot['name']}-{n}" for n in range(1, len(shot.get("narration", [])) + 1)]
         speech = LEAD + sum(durations[k] for k in keys) + GAP * max(len(keys) - 1, 0) + TAIL
         if shot.get("card"):
@@ -269,7 +271,8 @@ def main(argv: list[str]) -> int:
         checked(video / f"{c['name']}.mp4", plan.seconds)
         (video / f"{c['name']}.srt").write_text(srt(plan.captions), encoding="utf-8")
         (video / f"{c['name']}.json").write_text(
-            json.dumps({"seconds": plan.seconds, "captions": plan.captions}), encoding="utf-8"
+            json.dumps({"seconds": plan.seconds, "starts": plan.starts, "captions": plan.captions}),
+            encoding="utf-8",
         )
     return full(chapters, video)
 
