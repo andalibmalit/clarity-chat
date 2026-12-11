@@ -137,7 +137,7 @@ def title_text(title: str, commit: str, dirty: bool) -> str:
 
 def cut_text(label: str, seconds: float) -> str:
     n = round(seconds)
-    length = "under a second" if n == 0 else f"{n} {'second' if n == 1 else 'seconds'}"
+    length = "under a second" if seconds < 1 else f"{n} {'second' if n == 1 else 'seconds'}"
     return f"Cut\n{label}: {length} left out"
 
 
