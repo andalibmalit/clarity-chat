@@ -467,6 +467,111 @@ def test_a_checkout_git_can_t_read_is_refused_with_git_s_reason(tmp_path):
         demo.checkout_state(tmp_path / "gone")
 
 
+def armed(tmp_path: Path) -> SimpleNamespace:
+    """A made-up checkout with one commit, and a program beside it that leaves a marker when
+    anything runs it. Each test below names the program in one place a checkout can."""
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    git(repo, "init", "-q")
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    git(repo, "add", "a.txt")
+    git(repo, "commit", "-q", "-m", "a")
+    marker = tmp_path / "ran"
+    program = tmp_path / "program.sh"
+    program.write_text(f"#!/bin/sh\necho ran >> '{marker}'\n", encoding="utf-8")
+    program.chmod(0o700)
+    return SimpleNamespace(
+        repo=repo, head=git(repo, "rev-parse", "HEAD"), program=program, marker=marker
+    )
+
+
+def test_a_program_the_checkout_names_as_its_fsmonitor_isn_t_run(tmp_path):
+    co = armed(tmp_path)
+    git(co.repo, "config", "core.fsmonitor", str(co.program))
+    assert demo.checkout_state(co.repo) == {"commit": co.head, "dirty": False}
+    assert not co.marker.exists()
+
+
+def test_an_index_hook_isn_t_run_and_the_checkout_s_index_isn_t_written(tmp_path):
+    """git status refreshes a stale index entry and writes the index, running the
+    post-index-change hook, unless it's told to take no optional lock."""
+    co = armed(tmp_path)
+    hook = co.repo / ".git" / "hooks" / "post-index-change"
+    hook.parent.mkdir(exist_ok=True)
+    shutil.copy2(co.program, hook)
+    os.utime(co.repo / "a.txt", (1_000_000_000, 1_000_000_000))  # same bytes, older time
+    index = (co.repo / ".git" / "index").read_bytes()
+    assert demo.checkout_state(co.repo) == {"commit": co.head, "dirty": False}
+    assert not co.marker.exists()
+    assert (co.repo / ".git" / "index").read_bytes() == index
+
+
+def test_a_filter_driver_in_the_user_s_git_config_isn_t_run(tmp_path, monkeypatch):
+    """Only the checkout's own config is read, so a driver must come from .git/config."""
+    co = armed(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(f'[filter "x"]\n\tclean = {co.program}\n', encoding="utf-8")
+    (co.repo / ".git" / "info").mkdir(exist_ok=True)
+    (co.repo / ".git" / "info" / "attributes").write_text("* filter=x\n", encoding="utf-8")
+    os.utime(co.repo / "a.txt", (1_000_000_000, 1_000_000_000))  # git must read it again
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    demo.checkout_state(co.repo)
+    assert not co.marker.exists()
+
+
+def test_a_git_variable_in_the_environment_doesn_t_change_which_checkout_is_read(
+    tmp_path, monkeypatch
+):
+    co = armed(tmp_path)
+    other = armed(tmp_path / "other")
+    git(other.repo, "commit", "-q", "--allow-empty", "-m", "b")  # a commit of its own
+    git(other.repo, "config", "core.fsmonitor", str(other.program))
+    monkeypatch.setenv("GIT_DIR", str(other.repo / ".git"))
+    assert demo.checkout_state(co.repo) == {"commit": co.head, "dirty": False}
+    assert not other.marker.exists()
+
+
+def test_a_checkout_whose_git_folder_is_elsewhere_is_refused(tmp_path):
+    """A .git file names a git folder whose config the checkout doesn't show."""
+    co = armed(tmp_path)
+    elsewhere = tmp_path / "elsewhere.git"
+    shutil.move(co.repo / ".git", elsewhere)
+    (co.repo / ".git").write_text(f"gitdir: {elsewhere}\n", encoding="utf-8")
+    git(co.repo, "config", "core.fsmonitor", str(co.program))
+    with pytest.raises(demo.qa.Refused, match=r"\.git isn't a plain folder"):
+        demo.checkout_state(co.repo)
+    assert not co.marker.exists()
+
+
+def test_a_checkout_whose_git_folder_has_a_commondir_is_refused(tmp_path):
+    """.git/commondir moves the config git reads, and .git/config is left as it was."""
+    co = armed(tmp_path)
+    common = tmp_path / "common.git"
+    shutil.copytree(co.repo / ".git", common)
+    git(tmp_path, "--git-dir", str(common), "config", "core.fsmonitor", str(co.program))
+    (co.repo / ".git" / "commondir").write_text(f"{common}\n", encoding="utf-8")
+    with pytest.raises(demo.qa.Refused, match="commondir"):
+        demo.checkout_state(co.repo)
+    assert not co.marker.exists()
+
+
+def test_a_checkout_whose_index_has_a_submodule_is_refused(tmp_path):
+    """A 160000 entry makes git status run git again in that folder, with its own config;
+    the checkout's .git/config is left as it was."""
+    co = armed(tmp_path)
+    inner = armed(tmp_path / "inner")
+    git(inner.repo, "config", "core.fsmonitor", str(co.program))
+    sub = co.repo / "sub"
+    sub.mkdir()
+    (sub / ".git").write_text(f"gitdir: {inner.repo / '.git'}\n", encoding="utf-8")
+    git(co.repo, "update-index", "--add", "--cacheinfo", f"160000,{inner.head},sub")
+    with pytest.raises(demo.qa.Refused, match="submodule"):
+        demo.checkout_state(co.repo)
+    assert not co.marker.exists()
+
+
 def test_a_rerun_deletes_the_folder_an_earlier_run_of_its_chapter_left(started, capsys):
     """A failed chapter can run again without anyone deleting its folder by hand: a dry
     run clears its dry folder, and a take its take folder, never the dry pass it reads."""
