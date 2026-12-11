@@ -356,15 +356,18 @@ def checkout_state(repo: Path = REPO) -> dict[str, Any]:
     then come only from .git/config."""
 
     def git(*args: str) -> str:
-        done = subprocess.run(
-            ["/usr/bin/git", "-C", str(repo), "--no-optional-locks", "--no-lazy-fetch",
-             "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
-            capture_output=True, text=True, env={
-                "PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C",
-                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_TERMINAL_PROMPT": "0",
-            },
-        )  # fmt: skip
+        try:
+            done = subprocess.run(
+                ["/usr/bin/git", "-C", str(repo), "--no-optional-locks", "--no-lazy-fetch",
+                 "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
+                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30, env={
+                    "PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C",
+                    "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                    "GIT_TERMINAL_PROMPT": "0",
+                },
+            )  # fmt: skip
+        except subprocess.TimeoutExpired as e:
+            raise qa.Refused(f"git couldn't read {repo}'s commit: git didn't answer in 30 s") from e
         if done.returncode != 0:
             raise qa.Refused(f"git couldn't read {repo}'s commit: {done.stderr.strip()}")
         return done.stdout.strip()
