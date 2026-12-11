@@ -8,10 +8,10 @@
 #
 # When ruff and ty are clean and pytest has finished, passed or failed (so a commit of failing
 # tests can be checked too), it records the index's tree in the git directory, as
-# clarity-checked-tree. A local pre-commit hook can then refuse a commit of a tree these checks
-# didn't see. It records nothing when pytest counted an error, or when the run didn't see
-# exactly the index: a tracked file changed and not staged, an untracked file, or the index
-# changed during the run.
+# clarity-checked-tree. A pre-commit hook of your own can then refuse a commit whose
+# `git write-tree` differs from it, a tree these checks didn't see. It records nothing when
+# pytest counted an error, or when the run didn't see exactly the index: a tracked file changed
+# and not staged, an untracked file, or the index changed during the run.
 
 # What follows is bash. Under another shell, such as dash as sh, say so rather than fail on it.
 [ -n "${BASH_VERSION:-}" ] || { echo "scripts/check.sh: run it with bash, or as scripts/check.sh" >&2; exit 1; }
