@@ -373,6 +373,8 @@ def checkout_state(repo: Path = REPO) -> dict[str, Any]:
         return done.stdout.strip()
 
     head = git("rev-parse", "HEAD")
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise qa.Refused(f"git's answer for {repo}'s HEAD isn't a commit of 40 hex digits")
     dot_git = repo / ".git"
     if dot_git.is_symlink() or not dot_git.is_dir():
         raise qa.Refused(f"{dot_git} isn't a plain folder, so the recorder won't read it")
