@@ -211,12 +211,17 @@ def version() -> str:
     return found[1]
 
 
-def test_shellcheck_finds_nothing():
+# This script, and the checks before a commit (bash, not sh).
+@pytest.mark.parametrize(("path", "shell"), [("install.sh", "sh"), ("scripts/check.sh", "bash")])
+def test_shellcheck_finds_nothing(path: str, shell: str):
     shellcheck = Path(sys.executable).parent / "shellcheck"
-    script = text()
-    assert script  # read before running, so a missing file fails here
+    script = REPO / path
+    assert script.read_text(encoding="utf-8")  # read before running, so a missing file fails here
     done = subprocess.run(
-        [str(shellcheck), "--shell=sh", str(SCRIPT)], capture_output=True, text=True, check=False
+        [str(shellcheck), f"--shell={shell}", str(script)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
 
