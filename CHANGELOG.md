@@ -75,6 +75,7 @@ Two headings are Clarity's own, used when they apply:
 - `max_tokens`' help said a token is a word or part of one. Punctuation and newlines are often tokens of their own, so it now says a token is a short piece of text, often a word or part of one.
 - Details' note under a shaded reply said a token is a word, part of a word, or punctuation. Spaces and newlines are tokens too, so it now says a token is a short piece of text, often a word or part of one, as `max_tokens`' help does.
 - In the web interface, Save's confirm in Compare, and the lines it leaves at Compare's top, now show whole when Compare is scrolled sideways (beside Settings, or with more strengths than fit) or down. Before, they could open cut off or out of view.
+- The design notes now say the same call on the same machine and build gives the same output because Clarity sends every call's seed, even a random one, and logs it. Before, they said the seed is always fixed, but a profile can set `seed = "random"`, which draws a new seed for each call.
 
 ## [0.5.2] - 2026-12-09
 
