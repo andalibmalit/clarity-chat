@@ -106,7 +106,7 @@ uv run --offline --no-project --python 3.12 --with kokoro==0.9.4 --with soundfil
     tools/demo-video/tts.py [CHAPTER ...]
 ```
 
-Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, llama.cpp, top_p and sha256 as people do; the captions keep the written form. Nothing downloads: uv's `--offline` refuses a package missing from its cache, Kokoro's files come from the snapshot `REVISION` names, and spaCy's `en_core_web_sm` comes from its pinned wheel, so misaki doesn't fetch it. The script names any file still missing.
+Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, IDs, JSON, llama.cpp, top_p and sha256 as people do, and says the dot in a file name such as `key.json`; the captions keep the written form. Nothing downloads: uv's `--offline` refuses a package missing from its cache, Kokoro's files come from the snapshot `REVISION` names, and spaCy's `en_core_web_sm` comes from its pinned wheel, so misaki doesn't fetch it. The script names any file still missing.
 
 Fetch Kokoro's three files at `REVISION`, and fill uv's cache with the same packages, once, from any folder:
 

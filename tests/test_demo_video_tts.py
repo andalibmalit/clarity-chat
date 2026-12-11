@@ -33,6 +33,20 @@ def test_the_voice_says_the_hard_names_as_people_do():
     assert tts.spoken("BOSS and top_pick stay as written.") == "BOSS and top_pick stay as written."
 
 
+def test_the_voice_says_ids_and_json_as_people_do():
+    said = tts.spoken("Its token IDs, sent as JSON lines.")
+    assert said == "Its token I D's, sent as Jason lines."
+    assert tts.spoken("IDSA and JSONL stay as written.") == "IDSA and JSONL stay as written."
+
+
+def test_the_voice_says_the_dot_in_a_file_name():
+    said = tts.spoken("Open Clarity.command, blind.md, key.json and local/pairs/brief.toml.")
+    assert said == (
+        "Open Clarity dot command, blind dot M D, key dot Jason and local/pairs/brief dot toml."
+    )
+    assert tts.spoken("It ends. Then it starts.") == "It ends. Then it starts."
+
+
 def snapshot(tmp_path: Path, revision: str, files=tts.FILES) -> Path:
     where = tmp_path / "models--hexgrad--Kokoro-82M" / "snapshots" / revision
     for name in files:

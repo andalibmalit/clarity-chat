@@ -42,10 +42,16 @@ SAID = (  # (written, spoken), matched as whole words; listen to each once it's 
     (r"top_p", "top P"),
     (r"sha256", "SHA 256"),
     (r"llama\.cpp", "llama C P P"),
+    (r"IDs", "I D's"),  # "I Ds" is "I D S", and "IDs" one word
+    (r"JSON", "Jason"),  # else spelled out
 )
+# A file name's dot is said, else the name runs together; its extension as people say it.
+EXTENSIONS = {"command": "command", "json": "Jason", "md": "M D", "toml": "toml"}
+FILE = re.compile(rf"\b([\w-]+)\.({'|'.join(EXTENSIONS)})\b")
 
 
 def spoken(text: str) -> str:
+    text = FILE.sub(lambda m: f"{m[1]} dot {EXTENSIONS[m[2]]}", text)
     for written, said in SAID:
         text = re.sub(rf"\b{written}\b", said, text)
     return text
