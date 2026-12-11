@@ -11,7 +11,7 @@ uv sync                       # install (add --extra hf for the Transformers bac
 uv run clarity --help         # the CLI; every command is in docs/reference.md
 uv run pytest -n 8 --dist loadfile  # offline tests in parallel: no network, model or server
 uv run pytest -m live         # SmolLM2 via the managed llama-server; other tiers: CONTRIBUTING.md's Test table
-uv run ruff check && uv run ruff format --check && uv run ty check
+scripts/check.sh              # before every commit: ruff check and format, ty (also as on Windows), offline tests in parallel
 ```
 
 Build llama.cpp at the commit in `server.toml` with Getting started's build lines (`docs/getting-started.md`).
@@ -28,7 +28,7 @@ Clarity writes files only visibly. Shipped files stay read-only; the user's own 
 
 ## How to work
 - Don't open files in `logs/`, `runs/` or `local/documents/` unless the user asks; they hold private conversations and documents. Tests use made-up text.
-- State your assumptions in your summary, and ask before decisions that are hard to undo. Run the checks above after your last edit and before every commit, the failing-test commit included, and quote their output in your summary; any edit after them, even a line wrap, means running all four again.
+- State your assumptions in your summary, and ask before decisions that are hard to undo. Run the checks above after your last edit and before every commit, the failing-test commit included, and quote their output in your summary; any edit after them, even a line wrap, means running them again.
 - For documented behaviour (record fields, refusals, command results and events, replay, resume, reading old logs), write the test first and see it fail on its own assertion; your summary quotes the failure. For tests written with their code, stash the source change, run the new tests, and quote the ones that fail. A bug fix starts with a failing test, committed before the fix; a fix commit that changes a test from that commit says what changed and why.
 - An offline test never skips in CI. A test that needs a model or torch goes on a live tier.
 - Before `-m olmo`, `-m llama`, `-m hf`, `-m gptoss` or `-m qwen` (each loads 13 to 20 GB), check that no model is loaded and that free memory covers the tier's figure in `CONTRIBUTING.md`'s Test table; otherwise ask. Run a tier with its command in that table. A tier needs the GPU, and the browser tier needs Chrome.

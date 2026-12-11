@@ -19,16 +19,12 @@ A plain `uv sync` removes an extra installed earlier, and the tests that need it
 Before every commit, run the checks CI runs: ruff's lint and format checks, ty, and the offline tests.
 
 ```
-uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest
+scripts/check.sh
 ```
 
-The offline tests can also run in parallel, in about a minute instead of six:
+The script runs `uv run ruff check`, `uv run ruff format --check` and `uv run ty check`, and stops at the first that fails. ty runs again as on Windows, both times in a fresh environment with the extras CI installs. Then the script runs the offline tests in parallel, `uv run pytest -n 8 --dist loadfile`, in about two minutes instead of six. Its last lines give HEAD, the tree it checked and the pass count, for a commit message's Checks line. When the run saw exactly the staged files, it records their tree in the git directory as `clarity-checked-tree`, for a local pre-commit hook to compare with the commit's tree.
 
-```
-uv run pytest -n 8 --dist loadfile
-```
-
-CI and the live tiers run serially, because the live tiers share one server, GPU or model.
+CI runs the same checks, with ty once and the tests serially. The live tiers run serially too, because they share one server, GPU or model.
 
 ruff's lint flags a catch that could hide an error. A flagged catch that stays carries `# noqa: CODE` with the reason on its line:
 - BLE001 flags a catch of `Exception` or `BaseException` that doesn't re-raise, and E722 a bare `except:` that doesn't. BLE001 doesn't run on `tests/`, where a test hands what it catches to an assertion.
