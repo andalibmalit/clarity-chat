@@ -458,7 +458,7 @@ def test_send_writes_and_stop_keeps_the_part_that_arrived(clarity, page):
     page.click("#stop")
     # The part that arrived is kept, and the facts line says who stopped it.
     page.wait_for_selector(".reply.last .facts")
-    assert page.text_content(".reply.last .facts") == "stopped by you"
+    assert page.text_content(".reply.last .facts") == "stopped by you during the reply"
     state = page.evaluate("clarity.command('state')")["result"]
     assert page.text_content(".reply.last .msg") == state["turns"][-1]["text"]
     assert page.is_visible("#send") and page.is_hidden("#writing-box")
