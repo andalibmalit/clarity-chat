@@ -69,8 +69,8 @@ def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
     """Greedy at spaces; a command wraps before its last option instead, when that keeps
     the option and its arguments on one line. A word wider than the card is refused if it's
     text: a clipped word would show something else. If it's code, it breaks after its last
-    slash that fits, so a link keeps its parts whole, and where no slash fits, where a
-    terminal would."""
+    slash that fits, past a scheme's "//" and a path's first "/", so a link keeps its parts
+    whole, and where no slash fits, where a terminal would."""
     lines: list[str] = []
     line = ""
     for word in text.split(" "):
@@ -92,7 +92,8 @@ def wrap(text: str, font: str, width: int, measure: Measure) -> list[str]:
             if font != "code":
                 raise ValueError(f"{word!r} is wider than the card")
             cut = max(n for n in range(1, len(word) + 1) if measure(word[:n], font) <= width)
-            cut = word.rfind("/", 0, cut) + 1 or cut
+            scheme = word.find("://")  # no break inside it, nor after a lone first slash
+            cut = word.rfind("/", scheme + 3 if scheme >= 0 else 1, cut) + 1 or cut
             lines.append(word[:cut])
             word = word[cut:]
         line = word
