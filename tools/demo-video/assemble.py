@@ -135,7 +135,10 @@ def page_plan(
         if any(c0 < b < c1 for c0, c1, _ in cuts):
             raise ValueError(f"a step starts {b:.2f} s in, inside a cut")
         if (line is not None or at) and ready > t:  # a hold before any line holds nothing
-            show(frames[bisect.bisect_right(times, b) - 1][1], ready - t)
+            shown = bisect.bisect_right(times, b) - 1
+            if shown < 0:
+                raise ValueError(f"no frame at {b:.2f} s")
+            show(frames[shown][1], ready - t)
             t = ready
         if line is not None:
             at.append(t)
