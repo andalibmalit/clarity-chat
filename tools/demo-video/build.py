@@ -140,7 +140,7 @@ THREAD = ("gemma-4-e4b",)
 VERSION = '.turn.user .msgbar .n > span[aria-hidden="true"]'  # "2 / 2": your message's versions
 REPLIES = ("smol-chat", "smol-chat-hf")
 REPLIES_OPEN = 'click .reply.last .tb [data-action="replies"]'  # the replies pop-out
-STEER = ("gemma-4-e4b", "smol-chat-hf")  # the drafter, and the profile one click steers
+STEER = ("smol-chat-hf", "writer-gemma")  # the first by name is the Steer view's target
 USE_15 = '#compare [data-action="use-strength"][data-args="steering_scale 1.5"]'
 BRIEF = ("brief-system", "brief-limit", "smol-chat-hf", "brief-vector")
 SKY = "Why is the sky blue?"  # a message the pairs don't hold
@@ -489,9 +489,9 @@ CHAPTERS = (
                 "click #clarity-button",
                 'click #clarity-menu [data-action="steer"]',
                 "fill #steer-text :: Short, plain replies: a sentence or two, no lists.",
+                'click [data-action="steer-drafter"][data-pick="writer-gemma"]',
                 "click #steer-change > summary",
                 "fill #steer-name :: plain",
-                'click [data-action="steer-target"][data-pick="smol-chat-hf"]',
                 'wait #steer-go[aria-disabled="false"]',
                 "sleep 3",
                 "click #steer-go",
