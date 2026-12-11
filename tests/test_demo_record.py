@@ -467,6 +467,28 @@ def test_a_checkout_git_can_t_read_is_refused_with_git_s_reason(tmp_path):
         demo.checkout_state(tmp_path / "gone")
 
 
+def test_each_git_call_has_a_time_limit_and_no_terminal_to_wait_on(tmp_path, monkeypatch):
+    """A git that waits, on a fetch that never answers or a prompt, would hold the recorder
+    for good: its deadline is read only inside a recording."""
+    co = armed(tmp_path)
+    seen, run = [], subprocess.run
+    monkeypatch.setattr(demo.subprocess, "run", lambda *a, **kw: seen.append(kw) or run(*a, **kw))
+    demo.checkout_state(co.repo)
+    assert seen
+    assert [(kw.get("timeout"), kw.get("stdin")) for kw in seen] == [
+        (30, subprocess.DEVNULL)
+    ] * len(seen)
+
+
+def test_a_git_that_doesn_t_answer_is_refused(tmp_path, monkeypatch):
+    def waits(args, **kw):
+        raise subprocess.TimeoutExpired(args, kw.get("timeout") or 0)
+
+    monkeypatch.setattr(demo.subprocess, "run", waits)
+    with pytest.raises(demo.qa.Refused, match="git didn't answer in 30 s"):
+        demo.checkout_state(tmp_path)
+
+
 def armed(tmp_path: Path) -> SimpleNamespace:
     """A made-up checkout with one commit, and a program beside it that leaves a marker when
     anything runs it. Each test below names the program in one place a checkout can."""
