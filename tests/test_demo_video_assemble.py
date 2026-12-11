@@ -411,3 +411,41 @@ def test_the_full_video_refuses_clips_from_different_commits(tmp_path, monkeypat
         "assemble: the clips are from different commits: made-up at 0123456789ab, "
         "other at fefefefefefe; assemble them again" in capsys.readouterr().err
     )
+
+
+def joining(tmp_path, monkeypatch, titles: list[str]) -> tuple[list[dict], list[list[str]]]:
+    """full()'s inputs in tmp_path: two clips from one commit, and a fake ffmpeg that writes
+    its output and a fake ffprobe that reads the full video's chapters with these titles."""
+    chapters = [{**chapter(), "name": n, "title": t} for n, t in (("one", "One"), ("two", "Two"))]
+    for c in chapters:
+        clip = {"seconds": 1.0, "starts": {}, "captions": [], "commit": "0123456789abcdef"}
+        (tmp_path / f"{c['name']}.json").write_text(json.dumps(clip), encoding="utf-8")
+    commands = []
+
+    def run(command):
+        commands.append(command)
+        if command[0] == str(asm.FFPROBE):
+            return json.dumps({**probe(2.0), "chapters": [{"tags": {"title": t}} for t in titles]})
+        Path(command[-1]).write_bytes(b"made up")
+        return ""
+
+    monkeypatch.setattr(asm, "run", run)
+    return chapters, commands
+
+
+def test_the_full_video_takes_its_chapter_titles_from_the_chapter_marks(tmp_path, monkeypatch):
+    """-map_metadata -1 drops the chapter file's titles along with the clips' tags; taking
+    the metadata from the chapter file, which has no other tag, keeps them."""
+    chapters, commands = joining(tmp_path, monkeypatch, ["One", "Two"])
+    assert asm.full(chapters, tmp_path) == 0
+    join = commands[0]
+    assert join[0] == str(asm.FFMPEG)
+    assert join[join.index("-map_metadata") + 1] == "1"
+
+
+def test_the_full_video_is_refused_when_its_chapter_titles_differ(tmp_path, monkeypatch):
+    """The check that passed a video whose ten chapters had no titles."""
+    chapters, _ = joining(tmp_path, monkeypatch, ["", ""])
+    with pytest.raises(SystemExit, match="chapter titles '', '', not 'One', 'Two'"):
+        asm.full(chapters, tmp_path)
+    assert not (tmp_path / "clarity-demo.mp4").exists()
