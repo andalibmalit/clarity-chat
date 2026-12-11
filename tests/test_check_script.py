@@ -22,13 +22,47 @@ NOT_CHECKS = {
 }
 
 
-def ci_checks() -> list[str]:
-    """The command after `uv run` in each step of CI's tests job, in order."""
-    workflow = WORKFLOW.read_text(encoding="utf-8")
-    job = workflow.split("\n  test:\n", 1)[1]
-    job = re.split(r"\n  [a-z][a-z_-]*:\n", job, maxsplit=1)[0]
-    runs = re.findall(r"^      - run: uv run (.+)$", job, flags=re.MULTILINE)
-    return [run.strip() for run in runs if run.strip() not in NOT_CHECKS]
+def job(workflow: str, name: str) -> str:
+    """One job of a workflow, from its key to the next job's."""
+    text = workflow.split(f"\n  {name}:\n", 1)[1]
+    return re.split(r"\n  [a-z][a-z_-]*:\n", text, maxsplit=1)[0]
+
+
+def run_commands(job: str) -> list[str]:
+    """Every command a job's steps run: each `run:` value, with or without `- ` or a step's
+    name before it, and each line of a `run: |` block."""
+    lines = job.splitlines()
+    commands = []
+    for number, line in enumerate(lines):
+        found = re.match(r"^( *)(?:- )?run: *(.*)$", line)
+        if not found:
+            continue
+        value = found[2].strip()
+        if not value.startswith(("|", ">")):
+            commands.append(value)
+            continue
+        for body in lines[number + 1 :]:
+            if body.strip() and len(body) - len(body.lstrip()) <= len(found[1]):
+                break  # the block ends where the indent comes back to the key's
+            if body.strip() and not body.lstrip().startswith("#"):
+                commands.append(body.strip())
+    return commands
+
+
+def ci_checks(job: str) -> tuple[list[str], list[str]]:
+    """The checks a job runs, each as the command after `uv run`, and the commands this test
+    can't read: any that isn't `uv sync`, a step in NOT_CHECKS, or one plain `uv run` command.
+    A check run another way fails the test, rather than passing unread."""
+    checks, unread = [], []
+    for command in run_commands(job):
+        if command.startswith("uv sync"):
+            continue
+        found = re.fullmatch(r"uv run ([^|&;<>()$`'\"\\]+)", command)
+        if not found:
+            unread.append(command)
+        elif found[1].strip() not in NOT_CHECKS:
+            checks.append(found[1].strip())
+    return checks, unread
 
 
 def script_lines() -> list[str]:
@@ -38,7 +72,8 @@ def script_lines() -> list[str]:
 
 
 def test_it_runs_each_check_cis_tests_job_runs():
-    checks = ci_checks()
+    checks, unread = ci_checks(job(WORKFLOW.read_text(encoding="utf-8"), "test"))
+    assert not unread, f"this test can't read these steps of CI's tests job: {unread}"
     # So a change to how the workflow is read can't pass by finding nothing.
     assert {"ruff check", "ruff format --check", "ty check", "pytest"} <= set(checks), checks
     lines = script_lines()
@@ -46,6 +81,31 @@ def test_it_runs_each_check_cis_tests_job_runs():
         # `uv run`, any options of its own (ty's fresh environment), then the check itself.
         runs = re.compile(rf"\buv run\b.*\s{re.escape(check)}(\s|$)")
         assert any(runs.search(line) for line in lines), f"scripts/check.sh doesn't run {check}"
+
+
+# A made-up job with each way a workflow step runs a command.
+MADE_UP_JOB = """    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000 # made up
+      - run: uv sync --locked --extra hf
+      - run: uv run ruff check
+      - name: Lint the shell scripts
+        run: uv run shellcheck install.sh
+      - run: |
+          # a comment in the block
+          uv run ty check
+          uv run pytest
+      - name: Made up
+        run: >-
+          python3 scripts/made_up.py
+      - run: uv run pytest | tee made-up.log
+"""
+
+
+def test_the_drift_test_reads_every_way_a_step_runs_a_command():
+    checks, unread = ci_checks(MADE_UP_JOB)
+    assert checks == ["ruff check", "shellcheck install.sh", "ty check", "pytest"]
+    assert unread == ["python3 scripts/made_up.py", "uv run pytest | tee made-up.log"]
 
 
 def test_it_is_executable():
