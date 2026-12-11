@@ -347,18 +347,39 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
 
 def checkout_state(repo: Path = REPO) -> dict[str, Any]:
     """The checkout's commit, and whether a tracked file has changed, as Clarity's own
-    records count a checkout's changes. A run's commit.json holds it for the title card."""
+    records count a checkout's changes. A run's commit.json holds it for the title card.
+
+    The recorder runs outside the sandbox, so git must run no program the checkout names.
+    The flags turn off the fsmonitor program, hooks, the index write and a fetch of a missing
+    object. git reads only the checkout's own config, with no GIT_* variable. A git folder
+    elsewhere or a submodule, each with a config of its own, is refused. A filter driver can
+    then come only from .git/config."""
 
     def git(*args: str) -> str:
         done = subprocess.run(
-            ["/usr/bin/git", "-C", str(repo), *args], capture_output=True, text=True
-        )
+            ["/usr/bin/git", "-C", str(repo), "--no-optional-locks", "--no-lazy-fetch",
+             "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
+            capture_output=True, text=True, env={
+                "PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C",
+                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_TERMINAL_PROMPT": "0",
+            },
+        )  # fmt: skip
         if done.returncode != 0:
             raise qa.Refused(f"git couldn't read {repo}'s commit: {done.stderr.strip()}")
         return done.stdout.strip()
 
     head = git("rev-parse", "HEAD")
-    return {"commit": head, "dirty": bool(git("status", "--porcelain", "--untracked-files=no"))}
+    dot_git = repo / ".git"
+    if dot_git.is_symlink() or not dot_git.is_dir():
+        raise qa.Refused(f"{dot_git} isn't a plain folder, so the recorder won't read it")
+    commondir = dot_git / "commondir"
+    if commondir.is_symlink() or commondir.exists():
+        raise qa.Refused(f"{dot_git} has a commondir, so the recorder won't read it")
+    if any(line.startswith("160000 ") for line in git("ls-files", "--stage").splitlines()):
+        raise qa.Refused(f"{repo}'s index has a submodule, so the recorder won't read it")
+    dirty = git("status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty")
+    return {"commit": head, "dirty": bool(dirty)}
 
 
 def output_ids(root: Path = ROOT) -> list[list[int]]:
