@@ -24,7 +24,7 @@ Each narration sentence names its source: `settings:NAME` for a row of the setti
 
 A narration line plays from its shot's start, or from a step its `cue` names. A `Cue("name")` among a page shot's steps names the step after it. The assembler holds the page 0.3 s after that step starts, or as it is when the next step or a cut comes if that's sooner, until the lines before it end. So a line about a result cues the pause after the wait for it, and plays over the result once its frame has landed; a line about an action cues the action. A cue no line names holds the frame before its step, so a panel stays up until the lines about it end. A test refuses a cue the shot doesn't have, and lines whose cues come out of step order. Every shot has narration but the last, a credits card held for a card's shortest time.
 
-The documents chapter uploads `root/documents/kitchen-notes.md` and `root/documents/wendle-river-birds.md`. Both were written for the demo, with no outside source: the river, its birds and the kitchen are made up. They are short and plain, so a word search and a meaning search each find a part on camera.
+The documents chapter uploads `root/documents/kitchen-notes.md` and `root/documents/wendle-river-birds.md`. Both were written for the demo, with no outside source: the river and the kitchen are made up, and so are a few of the birds, but most are real species, such as the grey heron and the lapwing. They are short and plain, so a word search and a meaning search each find a part on camera.
 
 ## guard.py
 
