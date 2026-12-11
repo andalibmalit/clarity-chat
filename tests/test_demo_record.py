@@ -123,7 +123,7 @@ def checkout(tmp_path: Path) -> Path:
     models with tiny weights, one in a cache outside the checkout as Gemma's is."""
     fake = tmp_path / "repo"
     (fake / "profiles").mkdir(parents=True)
-    for name in ("defaults.toml", "server.toml", "models.toml"):
+    for name in ("defaults.toml", "server.toml", "models.toml", "shortlist.toml"):
         shutil.copy(REPO / name, fake / name)
     for name in ("gemma-4-e4b", "smol-chat"):
         shutil.copy(REPO / "profiles" / f"{name}.toml", fake / "profiles" / f"{name}.toml")
@@ -168,6 +168,22 @@ def test_the_demo_root_is_rebuilt_with_its_own_weights_profiles_and_no_old_logs(
     assert (root / "profiles" / "brief-limit.toml").read_text(encoding="utf-8") == f"# {FIX}\n"
     assert '[gemma-4-e4b]\nroute = "gguf"' in (root / "models.toml").read_text(encoding="utf-8")
     assert "vendor/llama.cpp" in (root / "server.toml").read_text(encoding="utf-8")
+
+
+def test_clarity_reads_the_profiles_of_a_root_the_recorder_built(tmp_path, checkout):
+    """The root must hold every file Clarity needs to list its profiles, as the page does
+    when it opens, so a file Clarity starts to need fails here before a take does."""
+    from clarity_chat.models import list_profiles
+
+    (tmp_path / "demo").mkdir()
+    demo.prepare(
+        {"profiles": ["gemma-4-e4b", "smol-chat"]}, checkout, tmp_path / "demo", tmp_path / "own"
+    )
+    rows = list_profiles(tmp_path / "demo" / "root")
+    assert [(r["name"], r.get("error")) for r in rows] == [
+        ("gemma-4-e4b", None),
+        ("smol-chat", None),
+    ]
 
 
 def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
