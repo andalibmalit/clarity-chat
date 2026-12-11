@@ -219,6 +219,17 @@ def test_no_step_is_one_the_recorder_refuses():
     assert refused == []
 
 
+def test_no_chapter_closes_the_picker_its_first_screen_opens():
+    """A chapter starts on a fresh page with no chat, where the picker opens by itself: a
+    click on its button there would close it, and the next step would wait on a hidden row."""
+    closing = []
+    for c in build.CHAPTERS:
+        first = next(s for s in c.shots if s.card is None)
+        if first.steps[0] == "click #picker-button":
+            closing.append(f"{c.name}/{first.name}")
+    assert closing == []
+
+
 def test_a_page_step_paired_with_a_label_is_a_marked_cut():
     shot = build.page("first", "click #message", ("wait #send", "model start"), "press Enter")
     assert shot.steps == ("click #message", "wait #send", "press Enter")
