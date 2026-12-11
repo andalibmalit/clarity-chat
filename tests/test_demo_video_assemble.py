@@ -413,6 +413,24 @@ def test_the_full_video_refuses_clips_from_different_commits(tmp_path, monkeypat
     )
 
 
+CHAPTER_TRACK = {"codec_type": "data", "codec_name": "bin_data", "codec_tag_string": "text"}
+
+
+def test_the_full_video_has_a_chapter_track_and_a_clip_has_none():
+    """mp4 keeps chapter titles in a QuickTime text track, which ffprobe shows as data."""
+    full = probe(10.0)
+    full["streams"].append(CHAPTER_TRACK)
+    full["chapters"] = [{"tags": {"title": "One"}}]
+    assert asm.probe_problems(full, 10.0, ["One"]) == []
+    assert asm.probe_problems(full, 10.0) == [
+        "streams: video h264 1280x900, audio aac, data bin_data"
+    ]
+    trackless = {**probe(10.0), "chapters": full["chapters"]}
+    assert asm.probe_problems(trackless, 10.0, ["One"]) == [
+        "streams: video h264 1280x900, audio aac"
+    ]
+
+
 def joining(tmp_path, monkeypatch, titles: list[str]) -> tuple[list[dict], list[list[str]]]:
     """full()'s inputs in tmp_path: two clips from one commit, and a fake ffmpeg that writes
     its output and a fake ffprobe that reads the full video's chapters with these titles."""
@@ -425,7 +443,9 @@ def joining(tmp_path, monkeypatch, titles: list[str]) -> tuple[list[dict], list[
     def run(command):
         commands.append(command)
         if command[0] == str(asm.FFPROBE):
-            return json.dumps({**probe(2.0), "chapters": [{"tags": {"title": t}} for t in titles]})
+            joined = probe(2.0)
+            joined["streams"].append(CHAPTER_TRACK)
+            return json.dumps({**joined, "chapters": [{"tags": {"title": t}} for t in titles]})
         Path(command[-1]).write_bytes(b"made up")
         return ""
 

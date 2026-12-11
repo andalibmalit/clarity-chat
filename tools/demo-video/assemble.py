@@ -273,7 +273,8 @@ def probe_problems(
         + (f" {s['width']}x{s['height']}" if s["codec_type"] == "video" else "")
         for s in probe["streams"]
     ]
-    if kinds != ["video h264 1280x900", "audio aac"]:
+    chapter_track = ["data bin_data"] if titles is not None else []  # QuickTime's, for titles
+    if kinds != ["video h264 1280x900", "audio aac", *chapter_track]:
         problems.append(f"streams: {', '.join(kinds)}")
     marks = [c.get("tags", {}).get("title", "") for c in probe.get("chapters", [])]
     if titles is not None and marks != titles:
