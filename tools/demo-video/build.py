@@ -154,6 +154,7 @@ BRIEF_PAIRS = (
     'negative = "You are a librarian. You make every answer long and elaborate."',
 )
 BLIND = ("brief-system", "brief-limit")
+AROUND = ("smol-chat",)
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -558,13 +559,51 @@ CHAPTERS = (
         "around",
         "Around the page",
         SMOL,
-        ("smol-chat",),
+        AROUND,
         "SmolLM2 fetched.",
         (
-            page("appearance"),
-            page("about"),
-            page("keyboard"),
-            page("quit"),
+            page(
+                "keyboard",
+                *pick("smol-chat", AROUND),
+                "click #message",
+                "type Name two birds:",
+                "press Shift+Enter",
+                "type one that sings, one that swims.",
+                "sleep 2",
+                SEND_READY,
+                "press Enter",
+                "gone #stop",
+                REPLY_DONE,
+                "sleep 3",
+            ),
+            page(
+                "appearance",
+                "click #clarity-button",
+                'click #clarity-menu [data-action="appearance"]',
+                "wait #appearance-title",
+                'click #appearance input[value="sky"]',
+                "sleep 3",
+                'click #appearance input[value="space"]',
+                "sleep 3",
+                'click #appearance input[value="notebook"]',
+                "sleep 2",
+                'click #appearance [data-action="appearance-close"]',
+            ),
+            page(
+                "about",
+                "click #clarity-button",
+                'click #clarity-menu [data-action="about"]',
+                "wait #about-title",
+                "sleep 5",
+                "click #about-close",
+            ),
+            page(
+                "quit",  # last: Clarity stops, and the recorder's own stop finds it stopped
+                "click #clarity-button",
+                'click #clarity-menu [data-action="quit"]',
+                "wait #stopped-plain",  # "Clarity has stopped."
+                "sleep 3",
+            ),
             card("launcher"),
             card("cli"),
         ),
