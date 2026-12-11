@@ -320,3 +320,24 @@ def test_a_pending_row_maps_a_key_until_the_close(monkeypatch):
     assert build.bad_targets() == ["guides: Bare -> pending: ", "guides: Wrong -> nowhere/at-all"]
     # shots.json lists them, and the recorder refuses a take while any is listed.
     assert build.shots_json(())["pending"] == {"guides: New": "v0.4.9"}
+
+
+def test_the_brief_vector_profile_steers_with_the_vector_its_chapter_makes():
+    """The brief chapter types a pairs file on the page, names it and makes its vector with
+    one profile; brief-vector.toml names the file that make writes, local/vectors/NAME-MAKER."""
+    import tomllib
+
+    brief = next(c for c in build.CHAPTERS if c.name == "brief")
+    shots = {shot.name: shot.steps for shot in brief.shots}
+    assert {"pairs", "vector", "steered"} <= set(shots)
+    name = next(s.split(" :: ")[1] for s in shots["pairs"] if s.startswith("fill #pairs-name"))
+    reads = [m[1] for s in shots["vector"] if (m := re.search(r'data-reads="([^"]+)"', s))]
+    assert len(reads) == 1, "the vector shot picks the profile that reads the pairs"
+    maker = reads[0]
+    typed = [s.removeprefix("type ") for s in shots["pairs"] if s.startswith("type ")]
+    assert typed == list(build.BRIEF_PAIRS)
+    pairs = tomllib.loads("\n".join(typed))
+    assert (len(pairs["systems"]), len(pairs["messages"]), len(pairs["openings"])) == (2, 2, 2)
+    profile = tomllib.loads(build.profile_file("brief-vector").read_text(encoding="utf-8"))
+    assert profile["steering"]["file"] == f"local/vectors/{name}-{maker}.gguf"
+    assert maker in brief.profiles and "brief-vector" in brief.profiles

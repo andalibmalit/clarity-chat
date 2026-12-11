@@ -137,6 +137,22 @@ REPLIES = ("smol-chat", "smol-chat-hf")
 REPLIES_OPEN = 'click .reply.last .tb [data-action="replies"]'  # the replies pop-out
 STEER = ("gemma-4-e4b", "smol-chat-hf")  # the drafter, and the profile one click steers
 USE_15 = '#compare [data-action="use-strength"][data-args="steering_scale 1.5"]'
+BRIEF = ("brief-system", "brief-limit", "smol-chat-hf", "brief-vector")
+SKY = "Why is the sky blue?"  # a message the pairs don't hold
+# local/pairs/brief.toml, typed on the pairs page. brief-vector.toml holds the hash of the
+# vector smol-chat-hf makes from it, so a change here needs that hash made again.
+BRIEF_PAIRS = (
+    'description = "Short, plain replies against long, ornate ones."',
+    'author = "the demo"',
+    'messages = ["How do I boil an egg?", "What should I pack for a day hike?"]',
+    'openings = ["", "Well,"]',
+    "[[systems]]",
+    'positive = "You are an assistant. You reply in as few plain words as you can."',
+    'negative = "You are an assistant. You reply at length, in rich and decorated language."',
+    "[[systems]]",
+    'positive = "You are a librarian. You keep every answer short and plain."',
+    'negative = "You are a librarian. You make every answer long and elaborate."',
+)
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -473,9 +489,47 @@ CHAPTERS = (
         "brief",
         "Three ways to make a reply brief",
         SMOL,
-        ("brief-system", "brief-limit"),
-        "The vector from the steering chapter.",
-        (page("system"), page("limit"), page("vector"), page("label")),
+        BRIEF,
+        "SmolLM2 fetched, with its official weights for the Transformers backend, which makes"
+        " the vector on the CPU.",
+        (
+            page("system", *pick("brief-system", BRIEF), *say(SKY), "sleep 3"),
+            page("limit", *pick("brief-limit", BRIEF), *say(SKY), "sleep 4"),
+            page(
+                "pairs",
+                "click #clarity-button",
+                'click #clarity-menu [data-action="steer"]',
+                "click #pairs-own > summary",
+                "fill #pairs-name :: brief",
+                "click #pairs-text",
+                *(step for line in BRIEF_PAIRS for step in (f"type {line}", "press Enter")),
+                'wait #pairs-save[aria-disabled="false"]',
+                "click #pairs-save",
+                'wait #pairs-said:has-text("local/pairs/brief.toml")',
+                "wait #pairs-reads",
+                "sleep 4",
+            ),
+            page(
+                "vector",
+                'click [data-action="pairs-profile"][data-reads="smol-chat-hf"]',
+                'wait #pairs-make-button[aria-disabled="false"]',
+                "click #pairs-make-button",
+                ("wait #pairs-made", "vector make"),
+                "sleep 5",
+                "click #pairs-back",
+            ),
+            page("steered", *pick("brief-vector", BRIEF), *say(SKY), "sleep 3"),
+            page(
+                "label",
+                'click .reply.last .bm[data-action="marks"]',
+                'click .reply.last .pop [data-action="other-open"]',
+                "fill .reply.last .pop [data-other] input :: brief",
+                'click .reply.last .pop [data-other] button[type="submit"]',
+                "wait .reply.last .bm.marked",
+                "sleep 3",
+                'click .reply.last .pop [data-action="pop-close"]',
+            ),
+        ),
     ),
     Chapter(
         "blind-test",
@@ -534,8 +588,8 @@ COVERAGE: dict[str, str] = {
     "guides: Script a chat": "around/cli",
     "guides: Use the Transformers backend": "replies/probabilities",
     "guides: Steer a model in one click": "steering/steer",
-    "guides: Write pairs on the page": pending("v0.4.9"),
-    "guides: Make a steering vector": "steering/steer",
+    "guides: Write pairs on the page": "brief/pairs",
+    "guides: Make a steering vector": "brief/vector",
     "guides: Steer a chat with a vector": "steering/strength",
     "guides: Find a strength": "steering/strength",
     "guides: Keep a strength": "steering/strength",
@@ -558,7 +612,7 @@ COVERAGE: dict[str, str] = {
     "command: clarity document add": "documents/library",
     "command: clarity document list": "documents/library",
     "command: clarity document try": "around/cli",
-    "command: clarity vector make": "steering/steer",
+    "command: clarity vector make": "brief/vector",
     "chat: /help": "around/cli",
     "chat: /say": "around/cli",
     "chat: /prompt": "quick-start/details",
@@ -588,8 +642,8 @@ COVERAGE: dict[str, str] = {
     "chat: /title": "thread/title-menu",
     "chat: /chats": "thread/chats-drawer",
     "chat: /profiles": "quick-start/first-reply",
-    "chat: /pairs": pending("v0.4.9"),
-    "chat: /vector": pending("v0.4.9"),
+    "chat: /pairs": "brief/pairs",
+    "chat: /vector": "brief/vector",
     "chat: /steer": "steering/steer",
     "chat: /new": "thread/chats-drawer",
     "chat: /profile": "quick-start/first-reply",

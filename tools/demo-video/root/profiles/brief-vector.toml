@@ -1,0 +1,24 @@
+# The demo video's experiment: a vector that steers toward brief replies. The brief chapter
+# makes it on the pairs page from local/pairs/brief.toml, read by smol-chat-hf; the make is
+# deterministic on the CPU, so its hash is fixed here.
+description = "SmolLM2 135M steered toward brief replies by the brief vector"
+backend = "llama.cpp"
+model = "smollm2-135m-instruct"
+mode = "chat"
+system = "You are a helpful assistant."
+
+[steering]
+file = "local/vectors/brief-smol-chat-hf.gguf"
+sha256 = "0ca60b7381fda1c3ab193174cf40d1ff7405b24acb5b700c0976a3c2cc5ef30d"
+layers = [15]
+
+[settings]
+temperature = 0.6
+top_p = 0.95
+top_k = 0
+min_p = 0.0
+repeat_penalty = 1.0
+max_tokens = 128
+seed = 42
+samplers = ["top_k", "top_p", "min_p", "temperature"]
+steering_scale = 1.0
