@@ -13,6 +13,8 @@ import tomllib
 from pathlib import Path
 from unittest.mock import ANY
 
+import pytest
+
 from clarity_chat.profiles import SETTING_HELP
 
 REPO = Path(__file__).resolve().parents[1]
@@ -272,6 +274,63 @@ def test_a_page_step_paired_with_a_label_is_a_marked_cut():
     assert shot.cuts == ((1, "model start"),)
 
 
+def test_a_cue_names_the_step_after_it_and_isn_t_a_step():
+    """A narration line plays from its cue: the page holds the frame before that step
+    until the lines before it end."""
+    shot = build.page(
+        "first",
+        build.Cue("open"),
+        "click #message",
+        ("wait #send", "model start"),
+        build.Cue("enter"),
+        "press Enter",
+    )
+    assert shot.steps == ("click #message", "wait #send", "press Enter")
+    assert shot.cuts == ((1, "model start"),)
+    assert shot.cues == (("open", 0), ("enter", 2))
+
+
+def test_a_cue_with_no_step_after_it_or_a_cue_named_twice_is_refused():
+    with pytest.raises(ValueError, match="first: cue 'end' has no step after it"):
+        build.page("first", "click #message", build.Cue("end"))
+    with pytest.raises(ValueError, match="first: cue 'a' is named twice"):
+        build.page("first", build.Cue("a"), "click #message", build.Cue("a"), "press Enter")
+
+
+def test_a_line_s_cue_must_be_one_its_shot_has_in_step_order():
+    shot = build.page(
+        "first",
+        build.Cue("open"),
+        "click #message",
+        build.Cue("enter"),
+        "press Enter",
+        narration=(
+            build.Line("The page.", "screen"),
+            build.Line("Enter sends it.", "screen", cue="enter"),
+            build.Line("The box.", "screen", cue="open"),
+            build.Line("Gone.", "screen", cue="closed"),
+        ),
+    )
+    made = build.Chapter(
+        **{
+            **chapter().__dict__,
+            "shots": (
+                shot,
+                build.card("c", "C", narration=(build.Line("A card.", "screen", cue="open"),)),
+            ),
+        }
+    )
+    assert build.cue_problems((made,)) == [
+        "made-up/first line 3: cue 'open' comes before line 2's",
+        "made-up/first line 4: no cue 'closed'",
+        "made-up/c line 1: no cue 'open'",
+    ]
+
+
+def test_every_shipped_line_plays_from_a_cue_its_shot_has():
+    assert build.cue_problems() == []
+
+
 def test_pick_opens_the_model_row_and_waits_for_the_chat_to_start():
     # The model row starts a profile alone in its family; with two, its own row is clicked.
     assert build.pick("smol-chat", ("smol-chat", "gemma-4-e4b")) == (
@@ -315,7 +374,18 @@ def test_every_chapter_names_its_models_from_the_list_and_profiles_that_exist():
 def test_shots_json_holds_each_chapter_shot_step_cut_and_line():
     made = chapter(build.Line("Here is the page.", "screen"))
     made = build.Chapter(
-        **{**made.__dict__, "shots": (build.Shot("first", ("wait #send",), cuts=((0, "start"),)),)}
+        **{
+            **made.__dict__,
+            "shots": (
+                build.Shot(
+                    "first",
+                    ("wait #send",),
+                    narration=(build.Line("Go.", "screen", cue="go"),),
+                    cuts=((0, "start"),),
+                    cues=(("go", 0),),
+                ),
+            ),
+        }
     )
     assert build.shots_json((made,)) == {
         "chapters": [
@@ -330,7 +400,8 @@ def test_shots_json_holds_each_chapter_shot_step_cut_and_line():
                         "name": "first",
                         "steps": ["wait #send"],
                         "cuts": {"0": "start"},
-                        "narration": [],
+                        "cues": {"go": 0},
+                        "narration": [{"text": "Go.", "source": "screen", "cue": "go"}],
                     }
                 ],
             }

@@ -45,6 +45,59 @@ def test_page_stills_refuse_a_shot_that_starts_before_any_frame():
         asm.page_stills(FRAMES[1:], 0.0, 2.0, [])
 
 
+def held(stills: list) -> list[tuple[str, float]]:
+    return [(s.path.name, round(s.seconds, 6)) for s in stills]
+
+
+def test_a_line_waits_at_its_step_until_the_line_before_it_ends():
+    """The page plays to the step a line's cue names, and the frame there holds until the
+    earlier line and the gap are over, so the line plays over the screen it describes."""
+    stills, at, length = asm.page_plan(FRAMES, 0.0, 5.0, [], [0.0, 2.5], [3.0, 1.0])
+    assert held(stills) == [
+        ("f0.jpg", 1.5),  # LEAD, then the page from 0.0
+        ("f1.jpg", 1.0),
+        ("f2.jpg", 1.9),  # 0.5 to the step, 0.9 held for the first line, 0.5 after it
+        ("f3.jpg", 1.0),
+        ("f4.jpg", 1.0),
+    ]
+    assert [round(x, 6) for x in at] == [0.5, 3.9]  # 3.9: the first line's end and GAP
+    assert round(length, 6) == 6.4
+
+
+def test_a_line_whose_step_comes_after_the_line_before_it_starts_with_its_step():
+    """No hold then: the page runs on, and the line starts as its step does, here the step
+    a cut card stands in for."""
+    cut = Path("cut.png")
+    stills, at, length = asm.page_plan(FRAMES, 0.0, 5.0, [(1.5, 3.5, cut)], [0.0, 1.5], [0.5, 4.0])
+    assert held(stills) == [
+        ("f0.jpg", 1.5),
+        ("f1.jpg", 0.5),
+        ("cut.png", asm.CUT_SECONDS),
+        ("f3.jpg", 0.5),
+        ("f4.jpg", 1.5),  # held to the second line's end and TAIL: 2.0 + 4.0 + 0.5
+    ]
+    assert [round(x, 6) for x in at] == [0.5, 2.0]
+    assert round(length, 6) == 6.5
+
+
+def test_a_chapter_plan_refuses_a_take_with_no_step_a_cue_names(tmp_path):
+    shot = {
+        "name": "page",
+        "cues": {"enter": 1},
+        "narration": [{"text": "Enter sends it.", "source": "screen", "cue": "enter"}],
+    }
+    made = {**chapter(), "shots": [shot]}
+    events = [
+        {"t": 10.0, "event": "shot", "shot": "page"},
+        {"t": 10.5, "event": "step", "shot": "page", "n": 0},
+        {"t": 12.0, "event": "end"},
+    ]
+    with pytest.raises(
+        ValueError, match="page line 1: the take has no step 1, which cue 'enter' names"
+    ):
+        asm.chapter_plan(made, FRAMES, events, {"page-1": 1.0}, tmp_path, tmp_path)
+
+
 def chapter() -> dict:
     return {
         "name": "made-up",
@@ -68,8 +121,8 @@ def test_a_chapter_is_its_title_card_then_each_shot_held_long_enough_for_its_lin
     assert plan.stills == [
         Still(tmp_path / "title.png", asm.TITLE_SECONDS),
         Still(tmp_path / "intro.png", 3.0),  # LEAD + 2.0 + TAIL
-        Still(Path("f10.jpg"), 1.0),
-        Still(Path("f11.jpg"), 3.0),  # held 2.0 s more for its line
+        Still(Path("f10.jpg"), 1.5),  # LEAD, then the page
+        Still(Path("f11.jpg"), 2.5),  # held 1.5 s more for its line and TAIL
     ]
     assert plan.voice == [(tmp_path / "intro-1.wav", 3.5), (tmp_path / "page-1.wav", 6.5)]
     assert plan.captions == [(3.5, 5.5, "A card."), (6.5, 9.5, "A page.")]
@@ -241,6 +294,33 @@ CLEAN = {"commit": "0123456789abcdef", "dirty": False}  # made up
 def test_main_reads_the_frames_of_takes_from_one_clean_commit(tmp_path, monkeypatch):
     assembling(tmp_path, monkeypatch, {"made-up": CLEAN, "other": CLEAN})
     assert code([]) is None
+
+
+def test_main_refuses_a_take_with_no_step_a_cue_names(tmp_path, monkeypatch, capsys):
+    """A take recorded before the shot list gained the cue has no step to play it from."""
+    assembling(tmp_path, monkeypatch, {"made-up": CLEAN})
+    shot = {
+        "name": "page",
+        "cues": {"enter": 1},
+        "narration": [{"text": "Enter sends it.", "source": "screen", "cue": "enter"}],
+    }
+    shots = {"chapters": [{**chapter(), "shots": [shot]}]}
+    (tmp_path / "out" / "shots.json").write_text(json.dumps(shots), encoding="utf-8")
+    voice = tmp_path / "out" / "voice" / "made-up"
+    voice.mkdir(parents=True)
+    (voice / "durations.json").write_text(json.dumps({"page-1": 1.0}), encoding="utf-8")
+    read = {
+        "frames.jsonl": [{"t": 10.0, "file": "f10.jpg"}],
+        "events.jsonl": [
+            {"t": 10.0, "event": "shot", "shot": "page"},
+            {"t": 12.0, "event": "end"},
+        ],
+    }
+    monkeypatch.setattr(asm, "lines", lambda path: read[path.name])
+    assert asm.main([]) == 2
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        "assemble: made-up: page line 1: the take has no step 1, which cue 'enter' names"
+    )
 
 
 def test_main_refuses_a_take_with_no_commit_or_with_uncommitted_changes(

@@ -43,10 +43,12 @@ def read_input(path: Path) -> str:
 class Line:
     """One narration sentence. `source` is where its claim is checked: `settings:NAME` (a
     row of the settings table), `docs/FILE.md#ANCHOR` (a heading there), or `screen` for a
-    sentence that only says what is on screen and teaches nothing."""
+    sentence that only says what is on screen and teaches nothing. `cue` names the step it
+    plays from, a Cue among its shot's steps; None plays it from the shot's start."""
 
     text: str
     source: str
+    cue: str | None = None
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,17 @@ class Shot:
     narration: tuple[Line, ...] = ()
     cuts: tuple[tuple[int, str], ...] = ()  # (step index, what its wait is): marked, not hidden
     card: str | None = None  # a card shot's text, title first ("" until written); no steps
+    cues: tuple[tuple[str, int], ...] = ()  # (name, index of the step it names)
+
+
+@dataclass(frozen=True)
+class Cue:
+    """Among a page shot's steps, a name for the step after it, which a narration line can
+    play from. The assembler holds the frame before that step until the lines before it
+    end, so a line plays over the screen it describes. Not a step: the recorder never sees
+    it."""
+
+    name: str
 
 
 @dataclass(frozen=True)
@@ -92,11 +105,28 @@ def profile_file(name: str) -> Path:
     return REPO / "profiles" / f"{name}.toml"
 
 
-def page(name: str, *steps: Step, narration: tuple[Line, ...] = ()) -> Shot:
-    """A page shot. A step given with a label, `(line, "model start")`, is a marked cut."""
-    lines = tuple(s if isinstance(s, str) else s[0] for s in steps)
-    cuts = tuple((n, s[1]) for n, s in enumerate(steps) if not isinstance(s, str))
-    return Shot(name=name, steps=lines, narration=narration, cuts=cuts)
+def page(name: str, *steps: Step | Cue, narration: tuple[Line, ...] = ()) -> Shot:
+    """A page shot. A step given with a label, `(line, "model start")`, is a marked cut; a
+    Cue names the step after it."""
+    lines: list[str] = []
+    cuts: list[tuple[int, str]] = []
+    cues: dict[str, int] = {}
+    for s in steps:
+        if isinstance(s, Cue):
+            if s.name in cues:
+                raise ValueError(f"{name}: cue {s.name!r} is named twice")
+            cues[s.name] = len(lines)
+        elif isinstance(s, str):
+            lines.append(s)
+        else:
+            cuts.append((len(lines), s[1]))
+            lines.append(s[0])
+    if after := [c for c, n in cues.items() if n == len(lines)]:
+        raise ValueError(f"{name}: cue {after[0]!r} has no step after it")
+    return Shot(
+        name=name, steps=tuple(lines), narration=narration, cuts=tuple(cuts),
+        cues=tuple(cues.items()),
+    )  # fmt: skip
 
 
 def family(profile: str) -> str:
@@ -1714,6 +1744,29 @@ def pending_rows() -> dict[str, str]:
     return {key: marked(v, PENDING) for key, v in COVERAGE.items() if marked(v, PENDING)}
 
 
+def cue_problems(chapters: tuple[Chapter, ...] = CHAPTERS) -> list[str]:
+    """Each narration line whose cue its shot doesn't have, or comes before an earlier
+    line's: the assembler plays a shot's lines in order, so their steps must be too."""
+    problems = []
+    for c in chapters:
+        for s in c.shots:
+            cues, latest = dict(s.cues), (-1, 0)  # (step index, line): the shot's start
+            for n, line in enumerate(s.narration, 1):
+                where = f"{c.name}/{s.name} line {n}"
+                if line.cue is None:
+                    step = -1
+                elif line.cue not in cues:
+                    problems.append(f"{where}: no cue {line.cue!r}")
+                    continue
+                else:
+                    step = cues[line.cue]
+                if step < latest[0]:
+                    problems.append(f"{where}: cue {line.cue!r} comes before line {latest[1]}'s")
+                    continue
+                latest = (step, n)
+    return problems
+
+
 def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
     """What the recorder and the other tools read: plain lists and strings."""
     out = []
@@ -1723,6 +1776,7 @@ def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
                 "name": s.name,
                 "steps": list(s.steps),
                 "cuts": {str(n): label for n, label in s.cuts},
+                "cues": dict(s.cues),
                 "narration": [asdict(line) for line in s.narration],
                 **({"card": s.card} if s.card is not None else {}),
             }

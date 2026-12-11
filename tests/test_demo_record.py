@@ -80,8 +80,10 @@ def test_a_chapter_is_refused_while_a_docs_row_waits_or_a_shot_has_no_steps():
 
 
 def test_steps_parse_in_the_qa_grammar_and_copy_download_and_key_fields_are_refused():
+    """Each keeps its number in the shot list, which a cut or a cue names, so a comment
+    shifts no number."""
     shot = {"name": "s", "steps": ["# a comment", "click #send", "fill #message :: Hi"]}
-    assert demo.steps(shot) == [("click", "#send"), ("fill", "#message :: Hi")]
+    assert demo.steps(shot) == [(1, "click", "#send"), (2, "fill", "#message :: Hi")]
     for line in (
         'click .tb [data-action="copy"]',
         "click text=Download",
@@ -772,6 +774,38 @@ def test_a_chapter_with_no_shots_plays_through_the_recording_s_run_method(tmp_pa
     assert callable(take.run), f"Recording.run is hidden by {take.run!r}"
     take.run({"shots": []})
     assert [json.loads(line)["event"] for line in events.getvalue().splitlines()] == ["end"]
+
+
+def test_a_run_writes_when_each_step_starts_numbered_as_in_the_shot_list(tmp_path, monkeypatch):
+    """The assembler plays a narration line from its cue's step, and holds the frame before
+    it until the lines before it end. A comment numbers no step."""
+    events = io.StringIO()
+    take = demo.Recording(
+        page_showing(""), opened(tmp_path), events, None, None, {}, run=demo.Run(float("inf"))
+    )
+    clock = [0.0]
+    monkeypatch.setattr(take, "now", lambda: clock[0])
+    took = {"click": 1.0, "wait": 2.0}  # each step moves the clock on
+
+    def step(verb, arg):
+        clock[0] += took[verb]
+
+    monkeypatch.setattr(take, "step", step)
+    monkeypatch.setattr(take, "check", lambda: None)
+    monkeypatch.setattr(demo.qa, "shot", lambda *args: None)
+    shot = {
+        "name": "s",
+        "steps": ["# a comment", "click #send", "wait #reply"],
+        "cuts": {"2": "reply"},
+    }
+    take.run({"shots": [shot]})
+    assert [json.loads(line) for line in events.getvalue().splitlines()] == [
+        {"t": 0.0, "event": "shot", "shot": "s"},
+        {"t": 0.0, "event": "step", "shot": "s", "n": 1},
+        {"t": 1.0, "event": "step", "shot": "s", "n": 2},
+        {"t": 1.0, "event": "cut", "end": 3.0, "label": "reply"},
+        {"t": 3.0, "event": "end"},
+    ]
 
 
 def test_no_attribute_of_a_recording_hides_one_of_its_methods(tmp_path):

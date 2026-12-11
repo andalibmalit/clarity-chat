@@ -8,8 +8,10 @@ reads the takes in /Users/Shared/clarity-demo/takes/CHAPTER/ (frames.jsonl, even
 the frames), out/cards/ and out/voice/, and writes out/video/. ffmpeg keeps no metadata
 (`-map_metadata -1`, bitexact), and ffprobe checks each file before it counts. Every still
 is a PNG, frames and cards alike: the concat demuxer takes one codec. A cut event in
-events.jsonl gives its start `t`, `end` and `label`. Every take must come from one commit
-with no uncommitted changes, as its commit.json says, with its title card drawn after it.
+events.jsonl gives its start `t`, `end` and `label`; a step event gives a step's start `t`
+and its number `n` in the shot list, which a narration line's cue names. Every take must
+come from one commit with no uncommitted changes, as its commit.json says, with its title
+card drawn after it.
 """
 
 from __future__ import annotations
@@ -82,6 +84,50 @@ def page_stills(
     return out
 
 
+def page_plan(
+    frames: list[tuple[float, Path]],
+    start: float,
+    end: float,
+    cuts: list[tuple[float, float, Path]],
+    anchors: list[float],
+    durations: list[float],
+) -> tuple[list[Still], list[float], float]:
+    """A page shot's stills, when each line starts, and its length, all from the shot's
+    start in the clip. Each line has an anchor, the take's time of the step it plays from:
+    the page plays to it, and the frame there holds until the line before has ended and
+    GAP passed (LEAD for the first line), so a line plays over the screen it describes.
+    After the last line the page plays on, its last still held until that line ends and
+    TAIL passes."""
+    times = [t for t, _ in frames]
+    stills: list[Still] = []
+
+    def show(path: Path, seconds: float) -> None:
+        if stills and stills[-1].path == path:
+            stills[-1] = Still(path, stills[-1].seconds + seconds)
+        else:
+            stills.append(Still(path, seconds))
+
+    at: list[float] = []
+    t, ready = 0.0, LEAD  # the clip's time from the shot's start; when a line may start
+    for n, (a, b) in enumerate(itertools.pairwise([start, *anchors, end])):
+        for s in page_stills(frames, a, b, cuts) if b > a else []:
+            show(s.path, s.seconds)
+            t += s.seconds
+        if n == len(anchors):
+            break
+        if any(c0 < b < c1 for c0, c1, _ in cuts):
+            raise ValueError(f"line {n + 1}'s step starts {b:.2f} s in, inside a cut")
+        if ready > t:
+            show(frames[bisect.bisect_right(times, b) - 1][1], ready - t)
+            t = ready
+        at.append(t)
+        ready = t + durations[n] + GAP
+    if at and (over := at[-1] + durations[-1] + TAIL - t) > 0:
+        stills[-1] = Still(stills[-1].path, stills[-1].seconds + over)
+        t += over
+    return stills, at, t
+
+
 def chapter_plan(
     chapter: dict[str, Any],
     frames: list[tuple[float, Path]],
@@ -90,17 +136,21 @@ def chapter_plan(
     cards: Path,
     voice: Path,
 ) -> Plan:
-    """The chapter's title card, then each shot, held long enough for its narration."""
+    """The chapter's title card, then each shot, held long enough for its narration. A page
+    shot's line plays from its cue's step, read from the take's step events."""
     plan = Plan(stills=[Still(cards / "title.png", TITLE_SECONDS)])
     starts = {e["shot"]: e["t"] for e in events if e["event"] == "shot"}
     ends = sorted(e["t"] for e in events if e["event"] in ("shot", "end"))
     t = TITLE_SECONDS
     for shot in chapter["shots"]:
         plan.starts[shot["name"]] = t
-        keys = [f"{shot['name']}-{n}" for n in range(1, len(shot.get("narration", [])) + 1)]
-        speech = LEAD + sum(durations[k] for k in keys) + GAP * max(len(keys) - 1, 0) + TAIL
+        narration = shot.get("narration", [])
+        keys = [f"{shot['name']}-{n}" for n in range(1, len(narration) + 1)]
         if shot.get("card"):
+            speech = LEAD + sum(durations[k] for k in keys) + GAP * max(len(keys) - 1, 0) + TAIL
             stills = [Still(cards / f"{shot['name']}.png", max(speech, CARD_SECONDS))]
+            at = [LEAD + sum(durations[k] + GAP for k in keys[:n]) for n in range(len(keys))]
+            length = max(speech, CARD_SECONDS)
         else:
             start = starts[shot["name"]]
             end = next(x for x in ends if x > start)
@@ -111,17 +161,27 @@ def chapter_plan(
                 path = cards / f"{shot['name']}-cut-{n}.png"
                 plan.cut_cards.append((e["label"], e["end"] - e["t"], path))
                 cuts.append((e["t"], e["end"], path))
-            stills = page_stills(frames, start, end, cuts)
-        held = sum(s.seconds for s in stills)
-        if speech > held:
-            stills[-1] = Still(stills[-1].path, stills[-1].seconds + speech - held)
-        at = t + LEAD
-        for key, line in zip(keys, shot.get("narration", []), strict=True):
-            plan.voice.append((voice / f"{key}.wav", at))
-            plan.captions.append((at, at + durations[key], line["text"]))
-            at += durations[key] + GAP
+            steps = {
+                e["n"]: e["t"] for e in events if e["event"] == "step" and e["shot"] == shot["name"]
+            }
+            anchors = []
+            for n, line in enumerate(narration, 1):
+                cue = line.get("cue")
+                step = None if cue is None else shot["cues"][cue]
+                if step is not None and step not in steps:
+                    raise ValueError(
+                        f"{shot['name']} line {n}: the take has no step {step}, "
+                        f"which cue {cue!r} names"
+                    )
+                anchors.append(start if step is None else steps[step])
+            stills, at, length = page_plan(
+                frames, start, end, cuts, anchors, [durations[k] for k in keys]
+            )
+        for key, line, x in zip(keys, narration, at, strict=True):
+            plan.voice.append((voice / f"{key}.wav", t + x))
+            plan.captions.append((t + x, t + x + durations[key], line["text"]))
         plan.stills += stills
-        t += max(speech, held)
+        t += length
     plan.seconds = t
     return plan
 
@@ -296,10 +356,14 @@ def main(argv: list[str]) -> int:
         take = TAKES / c["name"]
         frames = [(f["t"], take / "frames" / f["file"]) for f in lines(take / "frames.jsonl")]
         durations = json.loads((OUT / "voice" / c["name"] / "durations.json").read_text("utf-8"))
-        plan = chapter_plan(
-            c, frames, lines(take / "events.jsonl"), durations,
-            OUT / "cards" / c["name"], OUT / "voice" / c["name"],
-        )  # fmt: skip
+        try:
+            plan = chapter_plan(
+                c, frames, lines(take / "events.jsonl"), durations,
+                OUT / "cards" / c["name"], OUT / "voice" / c["name"],
+            )  # fmt: skip
+        except ValueError as e:
+            print(f"assemble: {c['name']}: {e}", file=sys.stderr)
+            return 2
         for label, seconds, path in plan.cut_cards:
             cards.render(cards.cut_text(label, seconds), path)
         listing = video / f"{c['name']}.ffconcat"

@@ -22,6 +22,8 @@ A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a 
 
 Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.
 
+A narration line plays from its shot's start, or from a step its `cue` names. A `Cue("name")` among a page shot's steps names the step after it. The assembler holds the frame before that step until the lines before it end, so the line plays over the screen it describes. A test refuses a cue the shot doesn't have, and lines whose cues come out of step order.
+
 The documents chapter uploads `root/documents/kitchen-notes.md` and `root/documents/wendle-river-birds.md`. Both were written for the demo, with no outside source: the river, its birds and the kitchen are made up. They are short and plain, so a word search and a meaning search each find a part on camera.
 
 ## guard.py
@@ -124,4 +126,4 @@ A chapter with no narration yet is refused.
 uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/assemble.py [CHAPTER ...]
 ```
 
-Makes each chapter's clip from its take in `/Users/Shared/clarity-demo/takes/CHAPTER/`, its cards and its voice: the title card, then each shot held long enough for its narration, a cut card in place of a cut's frames. It writes `out/video/CHAPTER.mp4`, `CHAPTER.srt`, and `CHAPTER.json` with the clip's length, each shot's start in seconds and the captions. Once every chapter has a clip, it writes `clarity-demo.mp4` with a chapter mark for each, and `clarity-demo.srt`. ffmpeg keeps no metadata, and ffprobe checks each file's tags, length and streams; a file that fails is deleted. A chapter with no take is refused, and so is any run while the guard finds a hit in `out/` or a chosen take, its `transcript.txt` aside.
+Makes each chapter's clip from its take in `/Users/Shared/clarity-demo/takes/CHAPTER/`, its cards and its voice: the title card, then each shot held long enough for its narration, a cut card in place of a cut's frames. A page shot plays to the step each line's cue names, from the take's step events, and holds the frame there until the line before has ended; a take with no step a cue names is refused. It writes `out/video/CHAPTER.mp4`, `CHAPTER.srt`, and `CHAPTER.json` with the clip's length, each shot's start in seconds and the captions. Once every chapter has a clip, it writes `clarity-demo.mp4` with a chapter mark for each, and `clarity-demo.srt`. ffmpeg keeps no metadata, and ffprobe checks each file's tags, length and streams; a file that fails is deleted. A chapter with no take is refused, and so is any run while the guard finds a hit in `out/` or a chosen take, its `transcript.txt` aside.

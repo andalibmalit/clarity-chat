@@ -41,8 +41,10 @@ Each second and after each action the page's text goes through tools/demo-video/
 a hit deletes the folder, however the run then ends. At the end the guard reads the
 folder's text files too, and a hit there fails the run and names the file. Waits are on
 the page, never on the narration; a step's wait marked in the shot list as a cut is
-written as one, for a card that says so. The recorder never clicks Copy or Download, and
-never fills an endpoint, key, token or password field. It stops DEADLINE_S after it
+written as one, for a card that says so. Each step's start is written too, numbered as in
+the shot list, so a narration line can play from the step it describes. The recorder
+never clicks Copy or Download, and never fills an endpoint, key, token or password
+field. It stops DEADLINE_S after it
 starts, so its cleanup runs inside a foreground command's 10 minutes, then names any
 llama-server or demo `clarity ui` still running: stopping one is yours to do.
 """
@@ -225,10 +227,11 @@ def chapter(name: str, text: str) -> dict[str, Any]:
     raise qa.Refused(f"shots.json has no chapter {name!r}")
 
 
-def steps(shot: dict[str, Any], root: Path | None = None) -> list[tuple[str, str]]:
-    """The shot's steps as qa_browser parses them, with the recorder's own refusals. An
-    upload's file is judged in `root`: the demo's root (the default) as a run reads it, or
-    the demo's own folder before prepare() copies from it."""
+def steps(shot: dict[str, Any], root: Path | None = None) -> list[tuple[int, str, str]]:
+    """The shot's steps as qa_browser parses them, with the recorder's own refusals, each
+    with its number in the shot list, which a cut or a cue names: a comment numbers none.
+    An upload's file is judged in `root`: the demo's root (the default) as a run reads it,
+    or the demo's own folder before prepare() copies from it."""
     out = []
     for n, line in enumerate(shot["steps"]):
         where = f"{shot['name']} step {n}"
@@ -241,7 +244,7 @@ def steps(shot: dict[str, Any], root: Path | None = None) -> list[tuple[str, str
             raise qa.Refused(f"{where}: the recorder never clicks Copy or Download")
         if verb in ("click", "fill", "upload") and NO_FILL.search(target):
             raise qa.Refused(f"{where}: the recorder never fills an endpoint or key field")
-        out.append(step)
+        out.append((n, verb, arg))
     return out
 
 
@@ -476,8 +479,9 @@ class Recording:
             if "card" in shot:
                 continue
             self.event(event="shot", shot=shot["name"])
-            for n, (verb, arg) in enumerate(steps(shot)):
+            for n, verb, arg in steps(shot):
                 began = self.now()
+                self.event(t=began, event="step", shot=shot["name"], n=n)
                 self.step(verb, arg)
                 if label := shot["cuts"].get(str(n)):
                     self.event(t=began, event="cut", end=self.now(), label=label)
