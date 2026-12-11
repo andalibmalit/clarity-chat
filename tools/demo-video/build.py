@@ -394,6 +394,7 @@ CHAPTERS = (
             page(
                 "switch",
                 "click .listpop .go[data-switch]",  # the first row not shown: reply 1
+                REPLIES_OPEN,  # the redraw closed it: reply 4's toolbar is gone
                 'wait .listpop .lrow.cur .n:text-is("reply 1 of 4")',
                 "sleep 3",
             ),
