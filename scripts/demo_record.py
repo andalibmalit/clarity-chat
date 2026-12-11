@@ -68,6 +68,7 @@ ROOT, DRY, TAKES = DEMO / "root", DEMO / "dry", DEMO / "takes"
 SHOTS = REPO / "tools" / "demo-video" / "out" / "shots.json"
 OWN = REPO / "tools" / "demo-video" / "root"  # the demo's own profiles, over the shipped ones
 DOCUMENTS = Path("documents")  # below OWN and the root: the files the documents chapter uploads
+LABELS = Path("local", "labels.toml")  # below OWN and the root: the demo's label sets
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")  # as build.py's MODELS
 DEADLINE_S = 8 * 60
 FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of their own
@@ -253,6 +254,9 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         with top.sub(DOCUMENTS) as documents:
             for name, text in own_texts(own, DOCUMENTS).items():
                 documents.write(name, text.encode())
+        if (labels := own_texts(own, LABELS.parent).get(LABELS.name)) is not None:
+            with top.sub(LABELS.parent) as local:
+                local.write(LABELS.name, labels.encode())
         session.check_server_toml(top, repo, True)
 
 

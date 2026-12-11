@@ -227,6 +227,28 @@ def test_a_demo_document_that_isnt_a_plain_file_of_its_folder_is_refused(
     assert not (tmp_path / "demo" / "root" / "documents" / "a.md").exists()
 
 
+def test_the_demo_label_sets_are_copied_into_the_root(tmp_path, checkout):
+    """Clarity reads label sets only from local/labels.toml, which ships with no checkout."""
+    own = tmp_path / "own"
+    (own / "local").mkdir()
+    (own / "local" / "labels.toml").write_text(f'[made_up]\nfine = "{FIX}"\n', "utf-8")
+    (tmp_path / "demo").mkdir()
+    demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
+    copied = tmp_path / "demo" / "root" / "local" / "labels.toml"
+    assert copied.is_file() and copied.read_text("utf-8") == f'[made_up]\nfine = "{FIX}"\n'
+
+
+def test_a_demo_label_file_through_a_link_is_refused(tmp_path, checkout):
+    own, outside = tmp_path / "own", tmp_path / "outside.toml"
+    outside.write_text(f'[made_up]\nfine = "{FIX}"\n', "utf-8")
+    (own / "local").mkdir()
+    (own / "local" / "labels.toml").symlink_to(outside)
+    (tmp_path / "demo").mkdir()
+    with pytest.raises((demo.qa.Refused, demo.qa.qa_session().Refused)):
+        demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
+    assert not (tmp_path / "demo" / "root" / "local" / "labels.toml").exists()
+
+
 def test_weights_that_dont_match_the_lock_are_refused(tmp_path, checkout):
     (checkout / "models" / "bge-m3" / "bge-m3.gguf").write_bytes(b"changed")
     (tmp_path / "demo").mkdir()
