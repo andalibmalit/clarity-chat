@@ -871,7 +871,33 @@ CHAPTERS = (
                     ),
                 ),
             ),
-            card("placements"),
+            card(
+                "placements",
+                "Compare placements\n"
+                '`placement = "start"`\n'
+                "The parts go before your message. The default.\n"
+                '`placement = "end"`\n'
+                "They go after it.\n"
+                "`uv run clarity run --openings questions.txt --profiles parts-first "
+                "parts-last`",
+                narration=(
+                    Line(
+                        "Where the parts go is set in the profile: at the start, the default, "
+                        "they come before your message, and at the end, after it.",
+                        "docs/guides.md#compare-placements",
+                    ),
+                    Line(
+                        "To see which a model answers better from, make two profiles that differ "
+                        "only in placement, and run a blind test.",
+                        "docs/guides.md#compare-placements",
+                    ),
+                    Line(
+                        "Each opening is searched once for each profile, and the run says when "
+                        "two profiles got different parts.",
+                        "docs/guides.md#compare-placements",
+                    ),
+                ),
+            ),
         ),
     ),
     Chapter(
@@ -1053,8 +1079,57 @@ CHAPTERS = (
         BLIND,
         "The brief chapter's profiles.",
         (
-            card("run"),
-            card("rate"),
+            card(
+                "run",
+                "A blind test\n"
+                "`uv run clarity run --openings openings.txt --profiles brief-system "
+                "brief-vector`\n"
+                "Every profile answers every opening. Raters read blind.md; key.json says "
+                "which profile wrote each reply.",
+                narration=(
+                    Line(
+                        "A blind test runs every profile on every opening: here, the system "
+                        "message against the brief vector.",
+                        "docs/guides.md#run-and-rate-a-blind-test",
+                    ),
+                    Line(
+                        "Before any model loads, Clarity checks the profiles, and stops if their "
+                        "max tokens differ, since reply length would give a setup away.",
+                        "docs/guides.md#run-and-rate-a-blind-test",
+                    ),
+                    Line(
+                        "Raters get blind.md, with empty rating and note lines under each reply.",
+                        "docs/guides.md#run-and-rate-a-blind-test",
+                    ),
+                    Line(
+                        "Then key.json says which profile and seed each label came from.",
+                        "docs/guides.md#run-and-rate-a-blind-test",
+                    ),
+                ),
+            ),
+            card(
+                "rate",
+                "Label replies after the fact\n"
+                "`uv run clarity mark runs/RUN_ID/calls.jsonl CALL_ID brief`\n"
+                '`uv run clarity note runs/RUN_ID/calls.jsonl CALL_ID "Short, but drops the '
+                'why."`\n'
+                "The call ID comes from key.json.",
+                narration=(
+                    Line(
+                        "key.json gives each label's call ID.",
+                        "docs/guides.md#run-and-rate-a-blind-test",
+                    ),
+                    Line(
+                        "With it, clarity mark and clarity note label a reply in the run's log, "
+                        "and start no server.",
+                        "docs/guides.md#label-replies-after-the-fact",
+                    ),
+                    Line(
+                        "Nothing is deleted: the log keeps every mark and note.",
+                        "docs/guides.md#label-replies-after-the-fact",
+                    ),
+                ),
+            ),
             page(
                 "notebook",
                 *pick("brief-system", BLIND, first=True),
@@ -1082,7 +1157,29 @@ CHAPTERS = (
                     ),
                 ),
             ),
-            card("inspect"),
+            card(
+                "inspect",
+                "Inspect's viewer\n"
+                "`uv sync --extra inspect`\n"
+                "`uv run clarity export runs/RUN_ID --format inspect`\n"
+                "`uv run inspect view --log-dir runs/RUN_ID/inspect`\n"
+                "Every profile's reply to one opening, side by side.",
+                narration=(
+                    Line(
+                        "Exported for Inspect, a run opens in Inspect's viewer, with every "
+                        "profile's reply to one opening side by side.",
+                        "docs/guides.md#browse-a-run-in-inspects-viewer",
+                    ),
+                    Line(
+                        "Clarity writes the logs, and Inspect only reads them.",
+                        "docs/guides.md#browse-a-run-in-inspects-viewer",
+                    ),
+                    Line(
+                        "inspect score can add a score beside your marks, and keeps it.",
+                        "docs/guides.md#score-a-run-in-inspect",
+                    ),
+                ),
+            ),
         ),
     ),
     Chapter(
@@ -1167,8 +1264,57 @@ CHAPTERS = (
                     Line("Every reply that finished is saved.", "screen"),
                 ),
             ),
-            card("launcher"),
-            card("cli"),
+            card(
+                "launcher",
+                "The launcher\n"
+                "Clarity.command, on your Desktop\n"
+                "Setup writes it. Double-click it to start Clarity.",
+                narration=(
+                    Line(
+                        "Setup also writes a launcher, Clarity.command, on your Desktop.",
+                        "docs/reference.md#clarity-setup",
+                    ),
+                    Line(
+                        "Next time, double-click it to start Clarity.",
+                        "docs/getting-started.md#install-with-one-command",
+                    ),
+                ),
+            ),
+            card(
+                "cli",
+                "From a terminal\n"
+                "`uv run clarity chat --profile smol-chat`\n"
+                "The same chat in a terminal. /help lists its commands.\n"
+                "`uv run clarity chats`\n"
+                "`uv run clarity replay LOG CALL_ID`\n"
+                "`uv run clarity verify`\n"
+                "`uv run clarity chat --json --profile smol-chat`\n"
+                "A script sends commands and reads events, one JSON line each.",
+                narration=(
+                    Line(
+                        "clarity chat chats in the terminal, and help lists its commands.",
+                        "docs/reference.md#clarity-chat",
+                    ),
+                    Line(
+                        "clarity chats lists your conversations, newest first.",
+                        "docs/reference.md#clarity-chats",
+                    ),
+                    Line(
+                        "clarity replay sends a logged call again, and compares the output.",
+                        "docs/reference.md#clarity-replay",
+                    ),
+                    Line(
+                        "clarity verify hashes the fetched models again, against their lock "
+                        "entries.",
+                        "docs/reference.md#clarity-verify",
+                    ),
+                    Line(
+                        "With json, a script or another program sends commands as JSON lines, and "
+                        "reads events as JSON lines.",
+                        "docs/reference.md#commands",
+                    ),
+                ),
+            ),
         ),
     ),
 )
