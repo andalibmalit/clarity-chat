@@ -766,10 +766,11 @@ def test_each_dependabot_update_prefixes_its_subjects_with_an_area():
         prefix = re.search(r'\n    commit-message:\n      prefix: "([^"]+)"\n', entry)
         assert prefix, entry
         assert prefix.group(1).lower() in AREAS
-        # Dependabot adds the colon after a prefix that ends in a letter. CI holds its subjects
-        # to the area rule but not the length rule.
+        # Dependabot's docs: it adds a colon after a prefix that ends with a letter, a number, or
+        # a closing parenthesis or bracket. Only the length is then over.
+        assert re.search(r"[A-Za-z0-9)\]]$", prefix.group(1))
         subject = f"{prefix.group(1)}: {DEPENDABOT_SUBJECT}"
-        assert cm.subject_problems(subject, AREAS, length=False) == []
+        assert all("characters" in p for p in cm.subject_problems(subject, AREAS))
 
 
 DEPENDABOT_SUBJECT = "Bump actions/checkout from 5.1.0 to 7.0.1 in the actions group"
@@ -798,14 +799,21 @@ def bot_commit(repo: Path, author: str, subject: str, parent: str) -> str:
         ("dependabot[bot]", f"Dependencies: {DEPENDABOT_SUBJECT}", None),
         ("Made Up", f"Dependencies: {DEPENDABOT_SUBJECT}", "characters"),
         ("dependabot", f"Dependencies: {DEPENDABOT_SUBJECT}", "characters"),
-        ("dependabot[bot]", DEPENDABOT_SUBJECT, "area"),
+        ("dependabot[bot]", DEPENDABOT_SUBJECT, None),
+        ("Made Up", DEPENDABOT_SUBJECT, "area"),
+        (
+            "dependabot[bot]",
+            f"Dependencies: {DEPENDABOT_SUBJECT}, see {NOTES_PATH}",
+            "notes folder",
+        ),
     ],
 )
-def test_ci_skips_only_the_length_rule_for_dependabot(
+def test_ci_skips_the_subject_rules_for_dependabot(
     history, monkeypatch, capsys, author, subject, refused
 ):
-    """Dependabot writes its own subjects, with the version numbers in them, so a long one can't
-    be shortened; its area comes from dependabot.yml, so that rule still holds."""
+    """Dependabot writes its own subjects: a long one can't be shortened, and a grouped pull
+    request's title, which a squash merge makes the subject, may lack the prefix dependabot.yml
+    gives. Every other rule still holds."""
     repo = Path(history["repo"])
     bump = bot_commit(repo, author, subject, history["good"])
     monkeypatch.chdir(repo)

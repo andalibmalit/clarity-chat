@@ -139,11 +139,11 @@ def body_paragraphs(lines: Sequence[str]) -> list[str]:
     return ["\n".join(rows) for rows in paragraphs]
 
 
-def subject_problems(subject: str, areas: set[str], length: bool = True) -> list[str]:
+def subject_problems(subject: str, areas: set[str]) -> list[str]:
     """The subject: an area, or several joined by ", ", then a colon and the change, in 72
-    characters at most, unless LENGTH is False."""
+    characters at most."""
     found = []
-    if length and len(subject) > MAX_SUBJECT:
+    if len(subject) > MAX_SUBJECT:
         found.append(
             f"the subject is {len(subject)} characters; keep it to {MAX_SUBJECT} or fewer."
         )
@@ -192,10 +192,11 @@ def problems(
         )
     # Merges and reverts write their own subjects, from other commits.
     own_subject = not fixup and not subject.startswith(("Merge ", "Revert "))
-    if own_subject:
-        # Dependabot writes its own subjects, versions and all, so a long one can't be shortened;
-        # dependabot.yml gives its area.
-        found += subject_problems(subject, areas, length=author != DEPENDABOT)
+    # Dependabot writes its own subjects: versions and all, so a long one can't be shortened,
+    # and a grouped pull request's title, which a squash merge makes the subject, may lack the
+    # prefix dependabot.yml gives.
+    if own_subject and author != DEPENDABOT:
+        found += subject_problems(subject, areas)
     if own_subject and any(path.startswith("src/") for path in files):
         if not body_paragraphs(lines[1:]):
             found.append(
