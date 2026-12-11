@@ -186,3 +186,18 @@ def test_a_run_from_a_subfolder_records_the_same_tree(clarity: Path):
     out = check(clarity, cwd=clarity / "src")
     assert out.returncode == 0, out.stdout + out.stderr
     assert record(clarity).read_text(encoding="utf-8") == git(clarity, "write-tree") + "\n"
+
+
+@pytest.mark.parametrize(
+    "summary",
+    ["1 passed, 1 error in 0.01s", "1 failed, 2 passed, 3 errors in 0.01s", "2 errors in 0.01s"],
+)
+def test_tests_that_error_record_nothing(clarity: Path, summary: str):
+    """In parallel, pytest counts a module that fails to import as an error and finishes; run
+    serially, as CI runs it, it stops. A test whose setup fails is an error too. Neither is a
+    failing test, so the tree isn't recorded for a commit."""
+    out = check(clarity, {"FAKE_FAIL": "pytest", "FAKE_SUMMARY": summary})
+    assert out.returncode == 1
+    assert "NOT recorded: pytest counted an error" in out.stdout, out.stdout
+    assert not record(clarity).exists(), out.stdout
+    assert out.stdout.splitlines()[-1] == f"pytest FAILED: {summary}"
