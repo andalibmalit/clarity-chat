@@ -160,7 +160,7 @@ BRIEF_PAIRS = (
     'positive = "You are a librarian. You keep every answer short and plain."',
     'negative = "You are a librarian. You make every answer long and elaborate."',
 )
-BLIND = ("brief-system", "brief-limit")
+BLIND = ("brief-system", "brief-vector")  # one max_tokens, as clarity run requires
 AROUND = ("smol-chat",)
 DOCS = ("gemma-4-e4b",)
 KITCHEN = "documents/kitchen-notes.md"  # each made up for the demo; README.md names them

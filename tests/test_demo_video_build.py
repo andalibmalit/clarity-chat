@@ -460,3 +460,17 @@ def test_the_template_system_shot_shows_the_templates_own_system_message():
     assert text in steps and shown in steps
     assert steps.index(build.DETAILS) < steps.index(text) < steps.index(shown)
     assert steps.index(shown) < steps.index(build.CLOSE)
+
+
+def test_the_blind_tests_profiles_share_max_tokens_as_clarity_run_requires():
+    """clarity run refuses profiles whose max_tokens differ, since reply length would give a
+    setup away, so the blind test's profiles must all stop at the same length."""
+    blind = next(c for c in build.CHAPTERS if c.name == "blind-test")
+    default = tomllib.loads((REPO / "defaults.toml").read_text(encoding="utf-8"))["max_tokens"]
+    limits = {
+        name: tomllib.loads(build.profile_file(name).read_text(encoding="utf-8"))
+        .get("settings", {})
+        .get("max_tokens", default)
+        for name in blind.profiles
+    }
+    assert len(set(limits.values())) == 1, limits
