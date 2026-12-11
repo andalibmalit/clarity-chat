@@ -124,7 +124,12 @@ def card(name: str, text: str = "") -> Shot:
 
 
 DETAILS = 'click .reply.last .tb [data-action="details"]'
+SETTINGS = 'click .setbtn[data-action="settings"]'
+CLOSE = 'click #panel [data-action="panel-close"]'  # Details, Settings or Branches
+
+# Each chapter's profiles: the root holds these alone, so pick() reads them.
 QUICK = ("gemma-4-e4b",)
+EXACT = ("smol-chat", "smol-blank", "smol-text", "gemma-4-e4b", "gemma-4-e4b-think")
 
 CHAPTERS = (
     Chapter(
@@ -149,16 +154,58 @@ CHAPTERS = (
         "exactness",
         "What the model got",
         GEMMA + SMOL,
-        ("gemma-4-e4b", "smol-chat", "smol-text"),
+        EXACT,
         "gemma-4-e4b and SmolLM2 fetched.",
         (
-            page("template"),
-            page("token-ids"),
-            page("checks"),
-            page("template-system"),
-            page("recommended"),
-            page("text-mode"),
-            page("replay-differs"),
+            page(
+                "template",
+                *pick("smol-chat", EXACT),
+                *say("Name three colours of the sea."),
+                DETAILS,
+                "wait #panel-title",
+                "sleep 4",
+            ),
+            page(
+                "token-ids",
+                'click #panel button[data-pane="whitespace"]',
+                "sleep 3",
+                'click #panel button[data-pane="ids"]',
+                "sleep 4",
+            ),
+            page("checks", "click #panel details.checks > summary", "sleep 4", CLOSE),
+            page(
+                "template-system",
+                *pick("smol-blank", EXACT),
+                *say("Name three colours of the sea."),
+                DETAILS,
+                "wait #panel-title",
+                "sleep 4",
+                CLOSE,
+            ),
+            page(
+                "recommended",
+                *pick("gemma-4-e4b", EXACT),
+                SETTINGS,
+                'wait .srow[data-setting="temperature"] .tag:text-is("model")',
+                "sleep 4",
+                CLOSE,
+            ),
+            page(
+                "thinking",
+                *pick("gemma-4-e4b-think", EXACT),
+                *say("What is 17 times 23?"),
+                "click .reply.last details.reasoning > summary",
+                "sleep 4",
+            ),
+            page(
+                "text-mode",
+                *pick("smol-text", EXACT),
+                *say("Name three colours of the sea."),
+                DETAILS,
+                "wait #panel-title",
+                "sleep 4",
+                CLOSE,
+            ),
         ),
     ),
     Chapter(
@@ -265,7 +312,7 @@ COVERAGE: dict[str, str] = {
     "guides: Use another repo's chat template": NOT_SHOWN + "a profile key; the docs show it",
     "guides: Compare two setups": "brief/limit",
     "guides: Use a model's recommended settings": "exactness/recommended",
-    "guides: Chat with a thinking model": pending("v0.5.0"),
+    "guides: Chat with a thinking model": "exactness/thinking",
     "guides: Add a model": NOT_SHOWN + "a download; the docs show it",
     "guides: Fetch a gated model": NOT_SHOWN + "needs a Hugging Face account and token",
     "guides: Run and rate a blind test": "blind-test/run",

@@ -26,6 +26,8 @@ def load(name: str, path: Path):
 
 build = load("demo_build", REPO / "tools" / "demo-video" / "build.py")
 qa = load("qa_browser", REPO / "scripts" / "qa_browser.py")
+# The recorder imports qa_browser, loaded above; test_demo_record.py may have loaded it first.
+demo = sys.modules.get("demo_record") or load("demo_record", REPO / "scripts" / "demo_record.py")
 
 GUIDES = """\
 # Guides
@@ -202,6 +204,20 @@ def test_every_step_line_parses_in_the_qa_grammar():
                 else:
                     assert qa.parse_line(step, f"{c.name}/{s.name}:{n}", None), step
             assert all(0 <= n < len(s.steps) for n, _ in s.cuts), (c.name, s.name)
+
+
+def test_no_step_is_one_the_recorder_refuses():
+    """It never clicks Copy or Download, nor fills or clicks a key or endpoint field."""
+    refused = []
+    for c in build.CHAPTERS:
+        for s in c.shots:
+            # An upload is judged against the demo's root, as above: a sleep holds its place.
+            lines = ["sleep 0" if step.startswith("upload ") else step for step in s.steps]
+            try:
+                demo.steps({"name": f"{c.name}/{s.name}", "steps": lines})
+            except demo.qa.Refused as refusal:
+                refused.append(str(refusal))
+    assert refused == []
 
 
 def test_a_page_step_paired_with_a_label_is_a_marked_cut():
