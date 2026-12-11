@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -56,6 +57,32 @@ def test_missing_owner_steps_stop_the_run_with_each_named(tmp_path):
     said = str(stopped.value)
     assert "voices/am_michael.pt" in said and "kokoro-v1_0.pth" in said
     assert "en_core_web_sm" in said
+
+
+def test_the_kokoro_snapshot_is_pinned_to_one_commit():
+    """`hf download --revision` takes the same hash, so the files tts.py reads are the
+    snapshot that was fetched, not whatever main is later."""
+    assert re.fullmatch(r"[0-9a-f]{40}", tts.REVISION), tts.REVISION
+
+
+SPACY = (  # spaCy's model, pinned as a wheel: misaki downloads it at run time if it's missing
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/"
+    "en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+)
+
+
+def test_the_voice_s_command_runs_offline_with_spacy_s_model_pinned():
+    """The command tts.py and the README give installs spaCy's model from its pinned wheel,
+    and runs offline: a package or model missing from the cache stops it, and nothing
+    downloads while it voices."""
+    readme = (REPO / "tools" / "demo-video" / "README.md").read_text(encoding="utf-8")
+    for where, text in (("tts.py", tts.__doc__ or ""), ("README.md", readme)):
+        found = re.search(r"uv run [^`]*?tts\.py", text, re.S)
+        assert found, where
+        command = " ".join(found[0].split())
+        command = command.replace("\\ ", "")
+        assert "--offline" in command, where
+        assert f'--with "{SPACY}"' in command, where
 
 
 def chapter(narration: list[list[str]]) -> dict:
