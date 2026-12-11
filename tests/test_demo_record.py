@@ -145,6 +145,15 @@ def checkout(tmp_path: Path) -> Path:
     return fake
 
 
+def refusal(*args) -> str | None:
+    """prepare()'s refusal, with the file's name only; None when it builds the root."""
+    try:
+        demo.prepare(*args)
+    except (demo.qa.Refused, demo.qa.qa_session().Refused) as e:
+        return str(e).rsplit("/", 1)[-1]
+    return None
+
+
 def test_the_demo_root_is_rebuilt_with_its_own_weights_profiles_and_no_old_logs(tmp_path, checkout):
     base, own = tmp_path / "demo", tmp_path / "own"
     (base / "root" / "logs").mkdir(parents=True)
@@ -236,6 +245,18 @@ def test_the_demo_label_sets_are_copied_into_the_root(tmp_path, checkout):
     demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
     copied = tmp_path / "demo" / "root" / "local" / "labels.toml"
     assert copied.is_file() and copied.read_text("utf-8") == f'[made_up]\nfine = "{FIX}"\n'
+
+
+def test_the_label_sets_are_read_by_name_whatever_else_local_holds(tmp_path, checkout):
+    """Only labels.toml is read: a folder or a file that isn't text beside it, such as
+    Clarity's own local/profiles/ or a Finder .DS_Store, stops no chapter."""
+    own = tmp_path / "own"
+    (own / "local" / "profiles").mkdir(parents=True)
+    (own / "local" / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1\xff\xfe")
+    (own / "local" / "labels.toml").write_text(f'[made_up]\nfine = "{FIX}"\n', "utf-8")
+    (tmp_path / "demo").mkdir()
+    assert refusal({"profiles": []}, checkout, tmp_path / "demo", own) is None
+    assert [p.name for p in (tmp_path / "demo" / "root" / "local").iterdir()] == ["labels.toml"]
 
 
 def test_a_demo_label_file_through_a_link_is_refused(tmp_path, checkout):
