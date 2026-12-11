@@ -249,6 +249,11 @@ def test_pick_opens_the_model_row_and_waits_for_the_chat_to_start():
         'click .pk-p[data-profile="smol-chat"]',
         'wait .intro .pname:text-is("smol-chat")',
     )
+    # On a chapter's first screen the picker is open already.
+    assert build.pick("smol-chat", ("smol-chat",), cut=False, first=True) == (
+        'click .pk-model[data-model="smollm2-135m"]',
+        'wait .intro .pname:text-is("smol-chat")',
+    )
 
 
 def test_say_waits_for_send_then_for_the_new_reply():

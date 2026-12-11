@@ -94,12 +94,17 @@ def family(profile: str) -> str:
     return model
 
 
-def pick(name: str, among: tuple[str, ...], cut: bool = True) -> tuple[Step, ...]:
+def pick(
+    name: str, among: tuple[str, ...], cut: bool = True, first: bool = False
+) -> tuple[Step, ...]:
     """Start a chat on profile `name` from the picker, `among` being the profiles the root
     holds then. A model with one profile starts it from its row; with more, the row opens
-    its profiles. The intro shows once the model has started: that wait is the cut."""
+    its profiles. The intro shows once the model has started: that wait is the cut. On a
+    chapter's `first` screen the page has opened the picker itself, and a click on its
+    button would close it."""
     key = family(name)
-    steps: list[Step] = ["click #picker-button", f'click .pk-model[data-model="{key}"]']
+    steps: list[Step] = [] if first else ["click #picker-button"]
+    steps.append(f'click .pk-model[data-model="{key}"]')
     if sum(family(p) == key for p in among) > 1:
         steps.append(f'click .pk-p[data-profile="{name}"]')
     ready = f'wait .intro .pname:text-is("{name}")'
@@ -172,7 +177,7 @@ CHAPTERS = (
             card("start", "Start Clarity\n`uv run clarity ui`"),
             page(
                 "first-reply",
-                *pick("gemma-4-e4b", QUICK),
+                *pick("gemma-4-e4b", QUICK, first=True),
                 *say("In one sentence, what does a chat template do?"),
             ),
             page("details", DETAILS, "wait #panel-title", "sleep 3"),
@@ -188,7 +193,7 @@ CHAPTERS = (
         (
             page(
                 "template",
-                *pick("smol-chat", EXACT),
+                *pick("smol-chat", EXACT, first=True),
                 *say("Name three colours of the sea."),
                 DETAILS,
                 "wait #panel-title",
@@ -246,7 +251,7 @@ CHAPTERS = (
         (
             page(
                 "change",
-                *pick("smol-chat", SETS),
+                *pick("smol-chat", SETS, first=True),
                 *say("Write one line about rain."),
                 SETTINGS,
                 "wait #panel-title",
@@ -315,7 +320,7 @@ CHAPTERS = (
         (
             page(
                 "edit",
-                *pick("gemma-4-e4b", THREAD),
+                *pick("gemma-4-e4b", THREAD, first=True),
                 *say("Suggest a name for a grey cat."),
                 'click .turn.user [data-action="edit"]',
                 "fill #edit-text :: Suggest a name for a black cat.",
@@ -376,7 +381,7 @@ CHAPTERS = (
         (
             page(
                 "regenerate",
-                *pick("smol-chat", REPLIES),
+                *pick("smol-chat", REPLIES, first=True),
                 *say("Name a colour for a front door."),
                 REPLIES_OPEN,
                 "click #more-make",
@@ -427,7 +432,7 @@ CHAPTERS = (
         (
             page(
                 "attach",
-                *pick("gemma-4-e4b", DOCS),
+                *pick("gemma-4-e4b", DOCS, first=True),
                 f"upload #attach-file :: {KITCHEN}",
                 "wait #attach-whole",
                 'click #attach-body [data-action="attach-preview"]',
@@ -542,7 +547,7 @@ CHAPTERS = (
         "SmolLM2 fetched, with its official weights for the Transformers backend, which makes"
         " the vector on the CPU.",
         (
-            page("system", *pick("brief-system", BRIEF), *say(SKY), "sleep 3"),
+            page("system", *pick("brief-system", BRIEF, first=True), *say(SKY), "sleep 3"),
             page(
                 "limit",
                 *pick("brief-limit", BRIEF),
@@ -595,7 +600,7 @@ CHAPTERS = (
             card("rate"),
             page(
                 "notebook",
-                *pick("brief-system", BLIND),
+                *pick("brief-system", BLIND, first=True),
                 *say(SKY),
                 "click #title",
                 'click #title-menu [data-action="export"]',
@@ -615,7 +620,7 @@ CHAPTERS = (
         (
             page(
                 "keyboard",
-                *pick("smol-chat", AROUND),
+                *pick("smol-chat", AROUND, first=True),
                 "click #message",
                 "type Name two birds:",
                 "press Shift+Enter",
