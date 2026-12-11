@@ -66,6 +66,22 @@ def test_code_breaks_a_word_too_wide_for_the_card_after_a_slash_else_where_a_ter
     ]
 
 
+def test_a_command_wraps_before_an_option_so_it_keeps_its_arguments():
+    assert cards.wrap("run --in a.txt --as one two", "code", 200, measure) == [
+        "run --in a.txt",
+        "--as one two",
+    ]
+    # Output has no options, and text never moves one.
+    assert cards.wrap("Wrote one file to a folder", "code", 200, measure) == [
+        "Wrote one file to a",
+        "folder",
+    ]
+    assert cards.wrap("Use --as one two three", "text", 200, measure) == [
+        "Use --as one two",
+        "three",
+    ]
+
+
 def test_a_text_word_too_wide_for_the_card_is_refused_not_clipped():
     with pytest.raises(ValueError, match="'unbreakableword' is wider than the card"):
         cards.wrap("an unbreakableword", "text", 100, measure)
