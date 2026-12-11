@@ -905,7 +905,11 @@ CHAPTERS = (
                 '`placement = "end"`\n'
                 "They go after it.\n"
                 "`uv run clarity run --openings questions.txt --profiles parts-first "
-                "parts-last`",
+                "parts-last`\n"
+                "`Run 20261211-114547-3c51d0: 4 calls.`\n"
+                "`4/4`\n"
+                "`Done. Share …/runs/20261211-114547-3c51d0/blind.md.`\n"
+                "`Keep …/runs/20261211-114547-3c51d0/key.json closed until rating is done.`",
                 narration=(
                     Line(
                         "Where the parts go is set in the profile: at the start, the default, "
@@ -1413,10 +1417,16 @@ CHAPTERS = (
                 "cli",
                 "From a terminal\n"
                 "`uv run clarity chat --profile smol-chat`\n"
-                "The same chat in a terminal. /help lists its commands.\n"
-                "`uv run clarity chats`\n"
-                "`uv run clarity replay LOG CALL_ID`\n"
-                "`uv run clarity verify`\n"
+                "`Starting profile smol-chat …`\n"
+                "`Ready: smollm2-135m-instruct (chat mode), conversation 20261211-114604-7388a7. "
+                "/help for commands.`\n"
+                "`> Name three colours of the sea.`\n"
+                "`There are several colors of the sea, but some of the most common are:`\n"
+                "`1. Red: The blood-red color of a sea turtle, …`\n"
+                "`…`\n"
+                "`! stopped at the token limit (max_tokens 128)`\n"
+                "`[stop limit · 128 tokens · 0.7 s · seed 42 · context 155 of 8,192 · "
+                "call-c71a302544bb]`\n"
                 "`uv run clarity chat --json --profile smol-chat`\n"
                 "A script sends commands and reads events, one JSON line each.",
                 narration=(
@@ -1424,6 +1434,30 @@ CHAPTERS = (
                         "clarity chat chats in the terminal, and help lists its commands.",
                         "docs/reference.md#clarity-chat",
                     ),
+                    Line("SmolLM2 is tiny, and its answer shows it.", "screen"),
+                    Line(
+                        "With json, a script or another program sends commands as JSON lines, and "
+                        "reads events as JSON lines.",
+                        "docs/reference.md#commands",
+                    ),
+                ),
+            ),
+            card(
+                "cli-replay",
+                "Chats, replay and verify\n"
+                "`uv run clarity chats`\n"
+                "`20261211-114608-e166d6  smol-chat: Tiny model (SmolLM2 135M) in chat. Fast, but "
+                "replies are rough and capped at 128 tokens.  Name three colours of the sea.`\n"
+                "`…`\n"
+                "`uv run clarity replay logs/20261211-114608-e166d6.jsonl call-4d14e2601b96`\n"
+                "`Identical: same output token IDs and stop type. (replay-f8331be0a270)`\n"
+                "`Nothing recorded differs: build, flags, /props, environment, machine, model "
+                "file, client.`\n"
+                "`! stopped at the token limit (max_tokens 128)`\n"
+                "`uv run clarity verify`\n"
+                "`ok    gemma-4-e4b: sha256 matches (a555b900214b477d…)`\n"
+                "`ok    smollm2-135m-instruct: sha256 matches (0f049d7126689b64…)`",
+                narration=(
                     Line(
                         "clarity chats lists your conversations, newest first.",
                         "docs/reference.md#clarity-chats",
@@ -1436,11 +1470,6 @@ CHAPTERS = (
                         "clarity verify hashes the fetched models again, against their lock "
                         "entries.",
                         "docs/reference.md#clarity-verify",
-                    ),
-                    Line(
-                        "With json, a script or another program sends commands as JSON lines, and "
-                        "reads events as JSON lines.",
-                        "docs/reference.md#commands",
                     ),
                 ),
             ),
@@ -1486,20 +1515,20 @@ COVERAGE: dict[str, str] = {
     "guides: Keep a strength": "steering/strength",
     "guides: Change the context size or a server flag": "settings/context-size",
     "guides: Fix a chat that doesn't fit": "settings/does-not-fit",
-    "guides: Read your logs": "around/cli",
+    "guides: Read your logs": "around/cli-replay",
     "guides: Read activations from a logged call": NOT_SHOWN + "PyTorch code in a notebook",
     "guides: Troubleshooting": NOT_SHOWN + "entries for things that go wrong",
     "command: clarity chat": "around/cli",
     "command: clarity ui": "quick-start/start",
-    "command: clarity chats": "around/cli",
+    "command: clarity chats": "around/cli-replay",
     "command: clarity run": "blind-test/run",
-    "command: clarity replay": "around/cli",
+    "command: clarity replay": "around/cli-replay",
     "command: clarity mark": "blind-test/rate",
     "command: clarity note": "blind-test/rate",
     "command: clarity export": "blind-test/notebook",
     "command: clarity fetch": NOT_SHOWN + "a download; the install fetches gemma-4-e4b",
     "command: clarity setup": "quick-start/install",
-    "command: clarity verify": "around/cli",
+    "command: clarity verify": "around/cli-replay",
     "command: clarity document add": "documents/library",
     "command: clarity document list": "documents/library",
     "command: clarity document try": "around/cli",
