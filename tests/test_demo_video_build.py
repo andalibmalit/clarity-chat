@@ -230,6 +230,24 @@ def test_no_chapter_closes_the_picker_its_first_screen_opens():
     assert closing == []
 
 
+def test_after_a_switch_the_replies_pop_out_is_opened_again():
+    """Showing another reply redraws the thread, and the pop-out stays only under the reply
+    it was opened from, which is gone: the next step that reads it must open it again."""
+    unopened = []
+    for c in build.CHAPTERS:
+        lines = [(s.name, step) for s in c.shots for step in s.steps]
+        for n, (name, step) in enumerate(lines):
+            if step.startswith("click .listpop .go[data-switch]"):
+                after = [
+                    line
+                    for _, line in lines[n + 1 :]
+                    if ".listpop" in line or line == build.REPLIES_OPEN
+                ]
+                if after[:1] != [build.REPLIES_OPEN]:
+                    unopened.append(f"{c.name}/{name}")
+    assert unopened == []
+
+
 def test_a_page_step_paired_with_a_label_is_a_marked_cut():
     shot = build.page("first", "click #message", ("wait #send", "model start"), "press Enter")
     assert shot.steps == ("click #message", "wait #send", "press Enter")
