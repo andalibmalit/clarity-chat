@@ -22,6 +22,8 @@ A shot is page steps in the QA driver's grammar (`scripts/qa_browser.py`), or a 
 
 Each narration sentence names its source: `settings:NAME` for a row of the settings table, `docs/FILE.md#ANCHOR` for a heading, or `screen` for a sentence that only says what is on screen. A test fails on one without.
 
+The documents chapter uploads `root/documents/kitchen-notes.md` and `root/documents/wendle-river-birds.md`. Both were written for the demo, with no outside source: the river, its birds and the kitchen are made up. They are short and plain, so a word search and a meaning search each find a part on camera.
+
 ## guard.py
 
 ```

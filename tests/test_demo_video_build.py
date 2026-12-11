@@ -211,10 +211,9 @@ def test_no_step_is_one_the_recorder_refuses():
     refused = []
     for c in build.CHAPTERS:
         for s in c.shots:
-            # An upload is judged against the demo's root, as above: a sleep holds its place.
-            lines = ["sleep 0" if step.startswith("upload ") else step for step in s.steps]
+            # An upload is judged in the demo's own folder, as the recorder does before a run.
             try:
-                demo.steps({"name": f"{c.name}/{s.name}", "steps": lines})
+                demo.steps({"name": f"{c.name}/{s.name}", "steps": list(s.steps)}, demo.OWN)
             except demo.qa.Refused as refusal:
                 refused.append(str(refusal))
     assert refused == []
@@ -363,3 +362,22 @@ def test_the_brief_chapter_marks_a_reply_with_a_label_from_its_profiles_set():
     (name,) = in_force
     assert name is not None
     assert pressed and set(pressed) <= {row["label"] for row in sets[name]}
+
+
+def test_each_upload_is_a_document_the_recorder_copies_and_the_readme_credits():
+    """An upload takes only a file in the root, and the recorder copies the ones the steps
+    name from the demo's documents/. The README names each and says where it came from."""
+    uploads = [
+        Path(step.split(" :: ", 1)[1])
+        for chapter in build.CHAPTERS
+        for shot in chapter.shots
+        for step in shot.steps
+        if step.startswith("upload ")
+    ]
+    assert uploads, "the documents chapter uploads its texts"
+    folder = build.HERE / "root" / "documents"
+    readme = (build.HERE / "README.md").read_text(encoding="utf-8")
+    for path in uploads:
+        assert path.parent == Path("documents") and (folder / path.name).is_file(), path
+    for document in folder.iterdir():
+        assert f"`root/documents/{document.name}`" in readme, f"README.md names {document.name}"

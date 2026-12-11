@@ -155,6 +155,9 @@ BRIEF_PAIRS = (
 )
 BLIND = ("brief-system", "brief-limit")
 AROUND = ("smol-chat",)
+DOCS = ("gemma-4-e4b",)
+KITCHEN = "documents/kitchen-notes.md"  # each made up for the demo; README.md names them
+BIRDS = "documents/wendle-river-birds.md"
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -419,9 +422,53 @@ CHAPTERS = (
         "documents",
         "Documents",
         GEMMA + ("bge-m3",),
-        ("gemma-4-e4b",),
-        "gemma-4-e4b and bge-m3 fetched; two public-domain texts in the root.",
-        (page("attach"), page("library"), page("search"), page("placements")),
+        DOCS,
+        "gemma-4-e4b and bge-m3 fetched; two made-up documents in the root.",
+        (
+            page(
+                "attach",
+                *pick("gemma-4-e4b", DOCS),
+                f"upload #attach-file :: {KITCHEN}",
+                "wait #attach-whole",
+                'click #attach-body [data-action="attach-preview"]',
+                "wait #attach-preview",
+                "sleep 4",
+                "click #attach-whole",
+                'click #attach-body [data-action="attach-add"]',
+                "gone #attach-title",
+                "wait #chips .chip",
+                "sleep 2",
+                *say("In one sentence, why do these notes say to rest dough?"),
+                "sleep 4",
+            ),
+            page(
+                "search",
+                f"upload #attach-file :: {BIRDS}",
+                "wait #attach-search",
+                "click #attach-search",
+                "sleep 3",
+                'click #attach-body [data-action="attach-add"]',
+                "gone #attach-title",
+                "wait #search-button",
+                *say("Which bird digs its nest into the riverbank?"),
+                'click .reply.last .found [data-action="found"]',
+                "wait .reply.last .found .parts .part",
+                "sleep 5",
+            ),
+            page(
+                "library",
+                f"upload #attach-file :: {KITCHEN}",
+                "wait #attach-search",
+                "click #attach-search",
+                'click #attach-body [data-action="attach-add"]',
+                "gone #attach-title",
+                "click #search-button",
+                'wait #search-menu [data-action="search-toggle"][aria-checked="true"]',
+                "sleep 5",
+                "press Escape",
+            ),
+            card("placements"),
+        ),
     ),
     Chapter(
         "steering",
