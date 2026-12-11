@@ -324,12 +324,20 @@ CHAPTERS = (
                 *say("Name three colours of the sea."),
                 DETAILS,
                 "wait #panel-title",
-                "sleep 4",
+                'click #panel button[data-pane="text"]',  # the shot before left Token IDs
+                'wait #panel pre[data-pane="text"]:has-text("You are a helpful AI assistant '
+                'named SmolLM")',
+                "sleep 5",
                 CLOSE,
                 narration=(
                     Line(
                         "This profile has no system message, and its description says what "
                         "follows: the chat template writes its own.",
+                        "screen",
+                    ),
+                    Line(
+                        "Text shows it, highlighted: You are a helpful AI assistant named "
+                        "SmolLM, trained by Hugging Face.",
                         "screen",
                     ),
                     Line("So the same message makes a prompt of 37 tokens, not 27.", "screen"),

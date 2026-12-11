@@ -445,3 +445,18 @@ def test_the_documents_chapter_shows_a_part_found_by_each_search_method():
     )
     assert found in steps[:words], "a part found by meaning, before the switch to words"
     assert words is not None and found in steps[words:], "a part found by words"
+
+
+def test_the_template_system_shot_shows_the_templates_own_system_message():
+    """Details remembers the pane last pressed, and the shot before leaves it on Token IDs,
+    where the system message SmolLM2's chat template writes for a chat without one is only
+    numbers. The shot presses Text once Details is open and waits for that message there."""
+    exactness = next(c for c in build.CHAPTERS if c.name == "exactness")
+    steps = next(s for s in exactness.shots if s.name == "template-system").steps
+    text = 'click #panel button[data-pane="text"]'
+    shown = (
+        'wait #panel pre[data-pane="text"]:has-text("You are a helpful AI assistant named SmolLM")'
+    )
+    assert text in steps and shown in steps
+    assert steps.index(build.DETAILS) < steps.index(text) < steps.index(shown)
+    assert steps.index(shown) < steps.index(build.CLOSE)
