@@ -280,6 +280,26 @@ def test_a_reply_on_an_unchanged_file_passes_the_check(chat):
     assert say(chat, "Hello again")["checks"]["model_file"] == {"ok": True}
 
 
+@pytest.mark.parametrize("how", ["closed", "stopped by the check"])
+def test_a_stopped_server_lets_go_of_its_model_file(chat, root, how):
+    """The file is held only while the server runs: a stopped one keeps no descriptor, so
+    a chat that starts the model many times doesn't run out of them."""
+    backend = chat.session.backend
+    server = backend.server
+    held = server.held
+    assert held is not None
+    os.fstat(held)  # open
+    if how == "closed":
+        backend.close()
+    else:
+        assert backend.check_model_file() == {"ok": True}
+        later(gguf(root))
+        assert backend.check_model_file() == {"ok": False, "changed": "modified time"}
+    assert server.held is None
+    with pytest.raises(OSError):
+        os.fstat(held)
+
+
 # --- a restart in the chat ------------------------------------------------------------------
 
 
