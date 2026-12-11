@@ -452,6 +452,23 @@ def test_the_deadline_counts_from_the_run_s_first_line(started, monkeypatch, tmp
         take.check()
 
 
+def test_an_upload_is_read_from_the_root_outside_the_checkout(started, monkeypatch, tmp_path):
+    """The demo's root isn't in the checkout, so the walk to an upload starts at the demo's
+    folder, not at the checkout as the QA driver's own runs do."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # each step checks an empty cache
+    (demo.ROOT / "documents").mkdir(parents=True)
+    (demo.ROOT / "documents" / "a.md").write_text("made-up notes\n", encoding="utf-8")
+    files = []
+    page = SimpleNamespace(set_input_files=lambda selector, payload: files.append(payload))
+    take = demo.Recording(page, opened(tmp_path), None, None, None, {}, run=demo.Run(0.0))
+    try:
+        take.step("upload", "#attach-file :: documents/a.md")
+        refused = ""
+    except demo.qa.Refused as e:
+        refused = str(e).replace(str(tmp_path), "TMP")
+    assert (refused, [f["buffer"] for f in files]) == ("", [b"made-up notes\n"])
+
+
 def test_a_leak_marks_the_run_and_its_folder_is_deleted_however_the_run_ends(
     started, monkeypatch, tmp_path, capsys
 ):
