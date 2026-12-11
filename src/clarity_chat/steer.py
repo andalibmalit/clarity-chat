@@ -124,7 +124,7 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
     if not loads:
         return (
             f"{lead} {why} No model in models.toml or local/models.toml has {model.name}'s "
-            "tokenizer and weights the Transformers backend loads. If such weights exist, give "
+            "tokenizer with weights the Transformers backend loads. If such weights exist, give "
             f"local/models.toml an entry for them with {model.name}'s tokenizer_repo and "
             f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new "
             'name, with backend = "transformers", that model and no [steering] table.'
@@ -132,7 +132,8 @@ def no_maker(target: Profile, models: dict[str, ModelEntry]) -> str:
     twin = loads[0]  # models.toml's before yours
     # No fetch line: once the copy exists, Steer gives the fetch after its memory check.
     return (
-        f"{lead} {why} {twin} has the same tokenizer and weights the Transformers backend loads. "
+        f"{lead} {why} {twin} has the same tokenizer, and the Transformers backend loads its "
+        "weights. "
         f"To make one, copy {name}'s profile into local/profiles/ under a new name, with "
         f'backend = "transformers", model = "{twin}" and no [steering] table.'
     )

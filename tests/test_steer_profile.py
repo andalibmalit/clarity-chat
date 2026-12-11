@@ -210,7 +210,8 @@ def test_a_ready_made_gguf_target_is_told_to_copy_it_onto_the_official_weights(t
     assert refusal(lambda: find(root, "gemma-4-e4b")) == (
         "No unsteered Transformers chat profile reads the same prompt as gemma-4-e4b, so "
         f"Clarity can't make its vector. {GGUF_WHY} gemma-4-e4b-official has the same "
-        "tokenizer and weights the Transformers backend loads. To make one, copy gemma-4-e4b's "
+        "tokenizer, and the Transformers backend loads its weights. To make one, copy "
+        "gemma-4-e4b's "
         'profile into local/profiles/ under a new name, with backend = "transformers", '
         'model = "gemma-4-e4b-official" and no [steering] table.'
     ), "no fetch line: Steer gives it, after its memory check, once the copy exists"
@@ -238,11 +239,11 @@ def test_a_target_whose_weights_transformers_refuses_is_not_told_to_copy_it_onto
 
 def none_loads(name: str, why: str) -> str:
     """The refusal for a target whose model the Transformers backend refuses, where no listed
-    model has its tokenizer and weights the backend loads. Profile and model share a name."""
+    model has its tokenizer with weights the backend loads. Profile and model share a name."""
     return (
         f"No unsteered Transformers chat profile reads the same prompt as {name}, so Clarity "
         f"can't make its vector. {why} No model in models.toml or local/models.toml has "
-        f"{name}'s tokenizer and weights the Transformers backend loads. If such weights exist, "
+        f"{name}'s tokenizer with weights the Transformers backend loads. If such weights exist, "
         f"give local/models.toml an entry for them with {name}'s tokenizer_repo and "
         f"tokenizer_revision, then copy {name}'s profile into local/profiles/ under a new name, "
         'with backend = "transformers", that model and no [steering] table.'
