@@ -86,6 +86,14 @@ def test_a_command_wraps_before_an_option_so_it_keeps_its_arguments():
     ]
 
 
+def test_a_negative_number_is_an_option_s_value_not_an_option():
+    assert cards.wrap("clarity set --scale -1.0 brief-vector", "code", 200, measure) == [
+        "clarity set",
+        "--scale -1.0",
+        "brief-vector",
+    ]
+
+
 def test_a_text_word_too_wide_for_the_card_is_refused_not_clipped():
     with pytest.raises(ValueError, match="'unbreakableword' is wider than the card"):
         cards.wrap("an unbreakableword", "text", 100, measure)
