@@ -204,6 +204,39 @@ def test_every_step_line_parses_in_the_qa_grammar():
             assert all(0 <= n < len(s.steps) for n, _ in s.cuts), (c.name, s.name)
 
 
+def test_a_page_step_paired_with_a_label_is_a_marked_cut():
+    shot = build.page("first", "click #message", ("wait #send", "model start"), "press Enter")
+    assert shot.steps == ("click #message", "wait #send", "press Enter")
+    assert shot.cuts == ((1, "model start"),)
+
+
+def test_pick_opens_the_model_row_and_waits_for_the_chat_to_start():
+    # The model row starts a profile alone in its family; with two, its own row is clicked.
+    assert build.pick("smol-chat", ("smol-chat", "gemma-4-e4b")) == (
+        "click #picker-button",
+        'click .pk-model[data-model="smollm2-135m"]',
+        ('wait .intro .pname:text-is("smol-chat")', "model start"),
+    )
+    assert build.pick("smol-chat", ("smol-chat", "smol-text"), cut=False) == (
+        "click #picker-button",
+        'click .pk-model[data-model="smollm2-135m"]',
+        'click .pk-p[data-profile="smol-chat"]',
+        'wait .intro .pname:text-is("smol-chat")',
+    )
+
+
+def test_say_waits_for_send_then_for_the_new_reply():
+    assert build.say("Hello there.") == (
+        "click #message",
+        "type Hello there.",
+        'wait #send:not([disabled]):not([aria-disabled="true"])',
+        "press Enter",
+        "gone #stop",
+        build.REPLY_DONE,
+    )
+    assert build.REPLY_DONE == 'wait .reply.last .tb [data-action="details"]'
+
+
 def test_every_chapter_names_its_models_from_the_list_and_profiles_that_exist():
     assert build.CHAPTERS, "the shot list has chapters"
     for c in build.CHAPTERS:

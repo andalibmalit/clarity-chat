@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -59,7 +60,9 @@ class Chapter:
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")
 GEMMA = ("gemma-4-e4b",)
 SMOL = ("smollm2-135m-instruct",)
-REPLY_DONE = 'wait .tb [data-action="details"]'  # the last reply's toolbar shows when it's done
+REPLY_DONE = 'wait .reply.last .tb [data-action="details"]'  # its toolbar shows when it's done
+SEND_READY = 'wait #send:not([disabled]):not([aria-disabled="true"])'
+Step = str | tuple[str, str]  # a step line, or one and the label of the cut its wait is
 
 
 def install_command(repo: Path = REPO) -> str:
@@ -68,8 +71,46 @@ def install_command(repo: Path = REPO) -> str:
     return next(line for line in text.splitlines() if "install.sh | sh" in line)
 
 
-def page(name: str, *steps: str, cuts: tuple[tuple[int, str], ...] = ()) -> Shot:
-    return Shot(name=name, steps=steps, cuts=cuts)
+def profile_file(name: str) -> Path:
+    """A profile the demo's root holds: the demo's own (tools/demo-video/root), else shipped."""
+    own = HERE / "root" / "profiles" / f"{name}.toml"
+    return own if own.is_file() else REPO / "profiles" / f"{name}.toml"
+
+
+def page(name: str, *steps: Step) -> Shot:
+    """A page shot. A step given with a label, `(line, "model start")`, is a marked cut."""
+    lines = tuple(s if isinstance(s, str) else s[0] for s in steps)
+    cuts = tuple((n, s[1]) for n, s in enumerate(steps) if not isinstance(s, str))
+    return Shot(name=name, steps=lines, cuts=cuts)
+
+
+def family(profile: str) -> str:
+    """The picker's key for a profile's model: its family in shortlist.toml, else the model."""
+    model = tomllib.loads(profile_file(profile).read_text(encoding="utf-8"))["model"]
+    shortlist = tomllib.loads((REPO / "shortlist.toml").read_text(encoding="utf-8"))
+    for entry in shortlist["models"]:
+        if any(e["model"] == model for e in entry.get("entries", [])):
+            return entry.get("family") or model
+    return model
+
+
+def pick(name: str, among: tuple[str, ...], cut: bool = True) -> tuple[Step, ...]:
+    """Start a chat on profile `name` from the picker, `among` being the profiles the root
+    holds then. A model with one profile starts it from its row; with more, the row opens
+    its profiles. The intro shows once the model has started: that wait is the cut."""
+    key = family(name)
+    steps: list[Step] = ["click #picker-button", f'click .pk-model[data-model="{key}"]']
+    if sum(family(p) == key for p in among) > 1:
+        steps.append(f'click .pk-p[data-profile="{name}"]')
+    ready = f'wait .intro .pname:text-is("{name}")'
+    steps.append((ready, "model start") if cut else ready)
+    return tuple(steps)
+
+
+def say(text: str) -> tuple[str, ...]:
+    """Send `text` and wait for its reply. Send waits while a model starts; Stop shows from
+    the press until the reply is drawn."""
+    return ("click #message", f"type {text}", SEND_READY, "press Enter", "gone #stop", REPLY_DONE)
 
 
 def pending(release: str) -> str:
@@ -82,28 +123,25 @@ def card(name: str, text: str = "") -> Shot:
     return Shot(name=name, card=text)
 
 
+DETAILS = 'click .reply.last .tb [data-action="details"]'
+QUICK = ("gemma-4-e4b",)
+
 CHAPTERS = (
     Chapter(
         "quick-start",
         "Quick start",
         GEMMA,
-        ("gemma-4-e4b",),
+        QUICK,
         "Clarity set up with the one-command install, which fetches gemma-4-e4b.",
         (
             card("install", f"Install\n`{install_command()}`\nFrom the docs, not run here."),
             card("start", "Start Clarity\n`uv run clarity ui`"),
             page(
                 "first-reply",
-                "click #picker-button",
-                'click [data-profile="gemma-4-e4b"]',
-                'wait #send:not([aria-disabled="true"])',
-                "click #message",
-                "type In one sentence, what does a chat template do?",
-                "press Enter",
-                REPLY_DONE,
-                cuts=((2, "model start"),),
+                *pick("gemma-4-e4b", QUICK),
+                *say("In one sentence, what does a chat template do?"),
             ),
-            page("details", 'click .tb [data-action="details"]', "wait #panel-title", "sleep 3"),
+            page("details", DETAILS, "wait #panel-title", "sleep 3"),
             page("replay", "click #replay", "wait text=replayed 1×"),
         ),
     ),
@@ -337,12 +375,6 @@ COVERAGE: dict[str, str] = {
     "page: The keyboard": "around/keyboard",
     "page: Quit Clarity": "around/quit",
 }
-
-
-def profile_file(name: str) -> Path:
-    """A profile the demo's root holds: the demo's own (tools/demo-video/root), else shipped."""
-    own = HERE / "root" / "profiles" / f"{name}.toml"
-    return own if own.is_file() else REPO / "profiles" / f"{name}.toml"
 
 
 def slug(heading: str) -> str:
