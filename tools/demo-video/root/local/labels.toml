@@ -1,0 +1,5 @@
+# The demo video's label set, made up for it: how a reply in the brief experiment ends up.
+[length]
+brief = "Answers in a sentence or two."
+rambles = "Goes on past the answer."
+cut_off = "Stops mid-sentence at the token limit."

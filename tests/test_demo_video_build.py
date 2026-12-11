@@ -341,3 +341,25 @@ def test_the_brief_vector_profile_steers_with_the_vector_its_chapter_makes():
     profile = tomllib.loads(build.profile_file("brief-vector").read_text(encoding="utf-8"))
     assert profile["steering"]["file"] == f"local/vectors/{name}-{maker}.gguf"
     assert maker in brief.profiles and "brief-vector" in brief.profiles
+
+
+def test_the_brief_chapter_marks_a_reply_with_a_label_from_its_profiles_set():
+    """Label sets live in local/labels.toml, which the recorder copies from the demo's own
+    folder. Each brief profile names one set, and the label shot presses a label of it."""
+    import tomllib
+
+    from clarity_chat.profiles import label_sets
+
+    brief = next(c for c in build.CHAPTERS if c.name == "brief")
+    names = {n for n in brief.profiles if n.startswith("brief-")}
+    profiles = [tomllib.loads(build.profile_file(n).read_text("utf-8")) for n in sorted(names)]
+    in_force = {p.get("label_set") for p in profiles}
+    assert len(in_force) == 1 and None not in in_force, "one set for the experiment's profiles"
+    sets = label_sets(build.HERE / "root", "the demo's labels")
+    label = next(c for c in brief.shots if c.name == "label")
+    pressed = [
+        m[1] for s in label.steps if (m := re.match(r'click .*\.ltog\[data-label="(.+?)"\]', s))
+    ]
+    (name,) = in_force
+    assert name is not None
+    assert pressed and set(pressed) <= {row["label"] for row in sets[name]}

@@ -3,6 +3,7 @@ description = "SmolLM2 135M with replies capped at 40 tokens"
 backend = "llama.cpp"
 model = "smollm2-135m-instruct"
 mode = "chat"
+label_set = "length"
 system = "You are a helpful assistant."
 
 [settings]

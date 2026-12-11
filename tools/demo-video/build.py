@@ -496,7 +496,21 @@ CHAPTERS = (
         " the vector on the CPU.",
         (
             page("system", *pick("brief-system", BRIEF), *say(SKY), "sleep 3"),
-            page("limit", *pick("brief-limit", BRIEF), *say(SKY), "sleep 4"),
+            page(
+                "limit",
+                *pick("brief-limit", BRIEF),
+                *say(SKY),
+                'wait .reply.last .facts:has-text("stopped at the token limit")',
+                "sleep 4",
+            ),
+            page(
+                "label",
+                'click .reply.last .bm[data-action="marks"]',
+                'click .reply.last .pop .ltog[data-label="cut_off"]',
+                'wait .reply.last .pop .ltog[data-label="cut_off"][aria-pressed="true"]',
+                "sleep 3",
+                'click .reply.last .pop [data-action="pop-close"]',
+            ),
             page(
                 "pairs",
                 "click #clarity-button",
@@ -521,16 +535,6 @@ CHAPTERS = (
                 "click #pairs-back",
             ),
             page("steered", *pick("brief-vector", BRIEF), *say(SKY), "sleep 3"),
-            page(
-                "label",
-                'click .reply.last .bm[data-action="marks"]',
-                'click .reply.last .pop [data-action="other-open"]',
-                "fill .reply.last .pop [data-other] input :: brief",
-                'click .reply.last .pop [data-other] button[type="submit"]',
-                "wait .reply.last .bm.marked",
-                "sleep 3",
-                'click .reply.last .pop [data-action="pop-close"]',
-            ),
         ),
     ),
     Chapter(
@@ -636,8 +640,7 @@ COVERAGE: dict[str, str] = {
     "guides: Take a conversation to a notebook": "blind-test/notebook",
     "guides: Resume a conversation": "settings/resume",
     "guides: Label replies after the fact": "blind-test/rate",
-    "guides: Label replies with your own labels": NOT_SHOWN
-    + "needs local/labels.toml, and the recorder's root holds only profiles",
+    "guides: Label replies with your own labels": "brief/label",
     "guides: Replay a call": "quick-start/replay",
     "guides: Script a chat": "around/cli",
     "guides: Use the Transformers backend": "replies/probabilities",
