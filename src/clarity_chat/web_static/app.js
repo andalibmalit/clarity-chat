@@ -2079,7 +2079,11 @@ async function showPanel(name, params, opener) {
     note.hidden = false;
   }
   const row = clarity.rowRefused && $("panel").querySelector(`.srow[data-setting="${clarity.rowRefused.name}"]`);
-  if (name === "settings" && row) showRefusal(row, clarity.rowRefused.sentence); // kept on redraws
+  const box = row && clarity.rowRefused.box && $(clarity.rowRefused.box);
+  // Kept on redraws while its box holds the value refused. A redraw shows the value in use
+  // in a box once it's sent, so the sentence, which names the value refused, goes with it.
+  if (box && box.value !== clarity.rowRefused.typed) clarity.rowRefused = null;
+  else if (name === "settings" && row) showRefusal(row, clarity.rowRefused.sentence);
   const refused = $("panel").querySelector(".refused");
   if (panelOf.refusal && refused) {
     refused.textContent = panelOf.refusal;
@@ -2154,12 +2158,21 @@ function showRefusal(row, sentence) {
   note.hidden = false;
 }
 
+function clearRefusal(row) {
+  // Its sentence names the value refused: once the box holds another, it goes.
+  clarity.rowRefused = null;
+  row.querySelector(".refused").hidden = true;
+  row.querySelector(".note").hidden = true;
+  for (const box of row.querySelectorAll("input[aria-invalid]")) box.removeAttribute("aria-invalid");
+}
+
 function refuseRow(row, box, sentence) {
-  // A refusal shows its sentence under its row, kept until the next change, and a box keeps
-  // what you typed.
-  clarity.rowRefused = { name: row.dataset.setting, sentence };
+  // A refusal shows its sentence under its row, and a box keeps what you typed. Both stay
+  // until the box holds another value: typed, sent, or the value in use drawn again.
+  const typed = box && box.tagName === "INPUT" ? { box: box.id, typed: box.value } : {};
+  clarity.rowRefused = { name: row.dataset.setting, sentence, ...typed };
   showRefusal(row, sentence);
-  if (box && box.tagName === "INPUT") box.setAttribute("aria-invalid", "true");
+  if (typed.box) box.setAttribute("aria-invalid", "true");
   const slider = row.querySelector('input[type="range"]');
   if (slider) slider.value = slider.getAttribute("value");
 }
@@ -2313,6 +2326,8 @@ async function replay(call, button) {
 document.addEventListener("input", (event) => {
   if (event.target.closest("#pairs")) pairsChanged();
   if (event.target.matches?.("#panel .srow input.num")) event.target.dataset.unsent = ""; // till sendRow
+  const edited = event.target.closest?.("#panel .srow");
+  if (edited && clarity.rowRefused?.name === edited.dataset.setting) clearRefusal(edited);
   const slider = event.target.closest('#panel input[type="range"]');
   if (slider) $(slider.dataset.mirror).value = slider.value; // the box follows the slider
 });
