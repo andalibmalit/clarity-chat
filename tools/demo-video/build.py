@@ -353,8 +353,8 @@ CHAPTERS = (
                         "screen",
                     ),
                     Line(
-                        "Text shows it, highlighted: You are a helpful AI assistant named "
-                        "SmolLM, trained by Hugging Face",
+                        'Text shows it, highlighted: "You are a helpful AI assistant named '
+                        'SmolLM, trained by Hugging Face".',
                         "screen",
                     ),
                     Line("So the same message makes a prompt of 37 tokens, not 27.", "screen"),
