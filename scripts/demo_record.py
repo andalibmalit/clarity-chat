@@ -353,7 +353,8 @@ class Recording:
         """A wait in one-second slices, each checked; any other step as qa_browser runs it."""
         self.actions += 1
         if verb not in ("wait", "gone", "sleep"):
-            qa.run_step(self.page, verb, arg, self.out, self.actions, ROOT)
+            # The root isn't in the checkout: an upload's walk starts at the demo's folder.
+            qa.run_step(self.page, verb, arg, self.out, self.actions, ROOT, base=DEMO)
             return
         until = self.now() + (float(arg) if verb == "sleep" else qa.WAIT_MS / 1000)
         while True:
