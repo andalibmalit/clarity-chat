@@ -13,6 +13,8 @@
 # exactly the index: a tracked file changed and not staged, an untracked file, or the index
 # changed during the run.
 
+# What follows is bash. Under another shell, such as dash as sh, say so rather than fail on it.
+[ -n "${BASH_VERSION:-}" ] || { echo "scripts/check.sh: run it with bash, or as scripts/check.sh" >&2; exit 1; }
 cd "$(git rev-parse --show-toplevel)" || exit 1
 # Run from another git repository, ruff and pytest would check that repository instead.
 if [[ ! -f pyproject.toml || ! -d src/clarity_chat ]]; then
