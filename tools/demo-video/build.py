@@ -77,11 +77,11 @@ def profile_file(name: str) -> Path:
     return own if own.is_file() else REPO / "profiles" / f"{name}.toml"
 
 
-def page(name: str, *steps: Step) -> Shot:
+def page(name: str, *steps: Step, narration: tuple[Line, ...] = ()) -> Shot:
     """A page shot. A step given with a label, `(line, "model start")`, is a marked cut."""
     lines = tuple(s if isinstance(s, str) else s[0] for s in steps)
     cuts = tuple((n, s[1]) for n, s in enumerate(steps) if not isinstance(s, str))
-    return Shot(name=name, steps=lines, cuts=cuts)
+    return Shot(name=name, steps=lines, narration=narration, cuts=cuts)
 
 
 def family(profile: str) -> str:
@@ -126,8 +126,8 @@ def pending(release: str) -> str:
     return PENDING + release
 
 
-def card(name: str, text: str = "") -> Shot:
-    return Shot(name=name, card=text)
+def card(name: str, text: str = "", narration: tuple[Line, ...] = ()) -> Shot:
+    return Shot(name=name, narration=narration, card=text)
 
 
 DETAILS = 'click .reply.last .tb [data-action="details"]'
@@ -176,15 +176,80 @@ CHAPTERS = (
         QUICK,
         "Clarity set up with the one-command install, which fetches gemma-4-e4b.",
         (
-            card("install", f"Install\n`{install_command()}`\nFrom the docs, not run here."),
-            card("start", "Start Clarity\n`uv run clarity ui`"),
+            card(
+                "install",
+                f"Install\n`{install_command()}`\nFrom the docs, not run here.",
+                narration=(
+                    Line(
+                        "Getting started gives one command that installs Clarity, sets it up and "
+                        "opens it in your browser.",
+                        "docs/getting-started.md#install-with-one-command",
+                    ),
+                    Line("This video quotes it, and doesn't run it.", "screen"),
+                ),
+            ),
+            card(
+                "start",
+                "Start Clarity\n`uv run clarity ui`",
+                narration=(
+                    Line(
+                        "After that, clarity ui starts Clarity and opens the page in your browser.",
+                        "docs/getting-started.md#chat-in-the-browser",
+                    ),
+                ),
+            ),
             page(
                 "first-reply",
                 *pick("gemma-4-e4b", QUICK, first=True),
                 *say("In one sentence, what does a chat template do?"),
+                narration=(
+                    Line("Pick a model, and the chat opens once the model has started.", "screen"),
+                    Line("The video cuts that wait, and marks the cut on screen.", "screen"),
+                    Line("Here, Gemma 4 E4B answers a question about chat templates.", "screen"),
+                ),
             ),
-            page("details", DETAILS, "wait #panel-title", "sleep 3"),
-            page("replay", "click #replay", "wait text=replayed 1×"),
+            page(
+                "details",
+                DETAILS,
+                "wait #panel-title",
+                "sleep 3",
+                narration=(
+                    Line(
+                        "Details, under each reply, shows what the model got, with the text the "
+                        "chat template wrote highlighted.",
+                        "docs/reference.md#the-details-panel",
+                    ),
+                    Line(
+                        "This prompt is 20 tokens, and it starts with the start token, BOS.",
+                        "screen",
+                    ),
+                    Line(
+                        "After each call, Clarity checks that the server read the tokens and "
+                        "settings it was sent; here, all checks passed.",
+                        "docs/reference.md#call-flags",
+                    ),
+                ),
+            ),
+            page(
+                "replay",
+                "click #replay",
+                "wait text=replayed 1×",
+                narration=(
+                    Line(
+                        "Replay sends the logged call again, with the same token IDs and settings.",
+                        "docs/guides.md#replay-a-call",
+                    ),
+                    Line(
+                        "Identical means the same output token IDs and the same stop type.",
+                        "docs/guides.md#replay-a-call",
+                    ),
+                    Line(
+                        "On the same machine and build, the same call gives the same reply, "
+                        "because the seed is always fixed.",
+                        "docs/design.md#determinism-and-replay",
+                    ),
+                ),
+            ),
         ),
     ),
     Chapter(
@@ -201,6 +266,23 @@ CHAPTERS = (
                 DETAILS,
                 "wait #panel-title",
                 "sleep 4",
+                narration=(
+                    Line(
+                        "This chapter mostly uses SmolLM2, the test model: tiny and fast, and its "
+                        "replies are rough.",
+                        "screen",
+                    ),
+                    Line(
+                        "Details shows the prompt as text first, with what the chat template or "
+                        "the profile wrote highlighted.",
+                        "docs/reference.md#the-details-panel",
+                    ),
+                    Line(
+                        "This reply stopped at the token limit, 128 tokens, and the line under it "
+                        "says so.",
+                        "docs/reference.md#the-facts-line",
+                    ),
+                ),
             ),
             page(
                 "token-ids",
@@ -208,8 +290,34 @@ CHAPTERS = (
                 "sleep 3",
                 'click #panel button[data-pane="ids"]',
                 "sleep 4",
+                narration=(
+                    Line("Whitespace shows each line end.", "docs/reference.md#the-details-panel"),
+                    Line(
+                        "Token IDs shows the numbers the model got.",
+                        "docs/reference.md#the-details-panel",
+                    ),
+                    Line(
+                        "Clarity makes them itself, with the model's own tokenizer, so no server "
+                        "applies a template or tokenizes.",
+                        "docs/design.md#the-prompt",
+                    ),
+                ),
             ),
-            page("checks", "click #panel details.checks > summary", "sleep 4", CLOSE),
+            page(
+                "checks",
+                "click #panel details.checks > summary",
+                "sleep 4",
+                CLOSE,
+                narration=(
+                    Line("The checks run after every call.", "docs/reference.md#call-flags"),
+                    Line(
+                        "Among them: the server's decoding of the IDs equals the prompt text, "
+                        "every value sent came back unchanged, and no prompt tokens came from a "
+                        "cache.",
+                        "docs/reference.md#call-flags",
+                    ),
+                ),
+            ),
             page(
                 "template-system",
                 *pick("smol-blank", EXACT),
@@ -218,6 +326,14 @@ CHAPTERS = (
                 "wait #panel-title",
                 "sleep 4",
                 CLOSE,
+                narration=(
+                    Line(
+                        "This profile has no system message, and its description says what "
+                        "follows: the chat template writes its own.",
+                        "screen",
+                    ),
+                    Line("So the same message makes a prompt of 37 tokens, not 27.", "screen"),
+                ),
             ),
             page(
                 "recommended",
@@ -226,6 +342,24 @@ CHAPTERS = (
                 'wait .srow[data-setting="temperature"] .tag:text-is("model")',
                 "sleep 4",
                 CLOSE,
+                narration=(
+                    Line(
+                        "Gemma's profile takes the model's own recommended settings for every "
+                        "setting it leaves out.",
+                        "docs/guides.md#use-a-models-recommended-settings",
+                    ),
+                    Line(
+                        "Settings marks where each value came from: temperature and top_p from "
+                        "the model, max tokens from Clarity's default, and the seed from the "
+                        "profile.",
+                        "screen",
+                    ),
+                    Line(
+                        "The sliders mark the neutral value, where a setting changes nothing, and "
+                        "the model's.",
+                        "docs/reference.md#the-settings-panel",
+                    ),
+                ),
             ),
             page(
                 "thinking",
@@ -233,6 +367,21 @@ CHAPTERS = (
                 *say("What is 17 times 23?"),
                 "click .reply.last details.reasoning > summary",
                 "sleep 4",
+                narration=(
+                    Line(
+                        "This profile turns Gemma's thinking on.",
+                        "docs/guides.md#chat-with-a-thinking-model",
+                    ),
+                    Line(
+                        "The reasoning streams first, then the answer, and Reasoning opens it "
+                        "again.",
+                        "docs/guides.md#chat-with-a-thinking-model",
+                    ),
+                    Line(
+                        "Clarity splits the reply into reasoning and answer by its token IDs.",
+                        "docs/design.md#thinking-models",
+                    ),
+                ),
             ),
             page(
                 "text-mode",
@@ -242,6 +391,23 @@ CHAPTERS = (
                 "wait #panel-title",
                 "sleep 4",
                 CLOSE,
+                narration=(
+                    Line(
+                        "In text mode, the model continues a plain document, with no chat "
+                        "template.",
+                        "docs/guides.md#write-a-profile",
+                    ),
+                    Line(
+                        "The prompt is the profile's header, then User and Assistant lines, and "
+                        "it ends with Assistant and a colon.",
+                        "docs/reference.md#a-text-mode-prompt",
+                    ),
+                    Line(
+                        "Whether it starts with BOS follows the tokenizer's own setting; here it "
+                        "doesn't, and Details says so.",
+                        "docs/design.md#the-prompt",
+                    ),
+                ),
             ),
         ),
     ),
@@ -262,6 +428,15 @@ CHAPTERS = (
                 "press Enter",
                 'wait .srow[data-setting="temperature"].changed',
                 "sleep 3",
+                narration=(
+                    Line(
+                        "Settings shows each value the next reply uses, and where it came from.",
+                        "docs/reference.md#the-settings-panel",
+                    ),
+                    Line("Here, temperature goes from 0.6 to 1.2.", "screen"),
+                    Line("Lower is steadier, and higher more varied.", "settings:temperature"),
+                    Line("A change applies from the next reply, and is logged with it.", "screen"),
+                ),
             ),
             page(
                 "refusal",
@@ -269,6 +444,14 @@ CHAPTERS = (
                 "press Enter",
                 'wait .srow[data-setting="top_p"] .refused:not([hidden])',
                 "sleep 4",
+                narration=(
+                    Line("A top_p of 1.5 is refused, and the row says why.", "screen"),
+                    Line(
+                        "Clarity doesn't quietly use another value: the next reply still uses "
+                        "0.95.",
+                        "docs/design.md#principles",
+                    ),
+                ),
             ),
             page(
                 "changed-count",
@@ -277,6 +460,12 @@ CHAPTERS = (
                 "sleep 2",
                 *say("Write one line about snow."),
                 "sleep 2",
+                narration=(
+                    Line(
+                        "The Settings button now counts one change, and the next reply uses it.",
+                        "screen",
+                    ),
+                ),
             ),
             page(
                 "resume",
@@ -287,6 +476,22 @@ CHAPTERS = (
                 "click #drawer .crow[data-resume]:not([aria-current])",
                 "wait .resume .line",
                 "sleep 4",
+                narration=(
+                    Line(
+                        "A new chat starts from the profile again.",
+                        "docs/guides.md#resume-a-conversation",
+                    ),
+                    Line(
+                        "Picking the earlier chat in Chats resumes it, with its settings as they "
+                        "were logged, temperature 1.2 included.",
+                        "docs/guides.md#resume-a-conversation",
+                    ),
+                    Line(
+                        "Clarity checks what differs since the chat was written; here, nothing "
+                        "does.",
+                        "docs/reference.md#after-a-resume",
+                    ),
+                ),
             ),
             page(
                 "context-size",
@@ -295,12 +500,33 @@ CHAPTERS = (
                 'click [data-set="ctx_size 4096"]',
                 ('wait [data-set="ctx_size 4096"][aria-pressed="true"]', "model start"),
                 "sleep 3",
+                narration=(
+                    Line(
+                        "A context size chosen here starts the model again at that size, and the "
+                        "chat keeps its turns.",
+                        "docs/guides.md#change-the-context-size-or-a-server-flag",
+                    ),
+                    Line(
+                        "The row says how much GPU memory the model takes at that size.", "screen"
+                    ),
+                ),
             ),
             page(
                 "does-not-fit",
                 'click [data-set="ctx_size 16384"]',
                 'wait .srow[data-setting="ctx_size"] .refused:not([hidden])',
                 "sleep 4",
+                narration=(
+                    Line(
+                        "A size larger than the model was trained on is refused.",
+                        "docs/guides.md#fix-a-chat-that-doesnt-fit",
+                    ),
+                    Line(
+                        "llama-server would quietly use 8,192 tokens, so Clarity stops and says "
+                        "so, and the old size keeps running.",
+                        "docs/guides.md#fix-a-chat-that-doesnt-fit",
+                    ),
+                ),
             ),
             page(
                 "call-flags",
@@ -311,6 +537,13 @@ CHAPTERS = (
                 *say("Tell me about the moon."),
                 'wait .reply.last .facts [data-action="settings"]',
                 "sleep 4",
+                narration=(
+                    Line("With max tokens at 8, the reply stops at the limit.", "screen"),
+                    Line(
+                        "The line under it says so, and links to Settings.",
+                        "docs/reference.md#the-facts-line",
+                    ),
+                ),
             ),
         ),
     ),
@@ -332,6 +565,18 @@ CHAPTERS = (
                 REPLY_DONE,
                 f'wait {VERSION}:text-is("2 / 2")',
                 "sleep 3",
+                narration=(
+                    Line("Gemma suggests names for a grey cat.", "screen"),
+                    Line(
+                        "Edit changes your message and sends it again.",
+                        "docs/guides.md#follow-branches",
+                    ),
+                    Line(
+                        "The new version gets its own reply, and nothing is overwritten.",
+                        "docs/guides.md#follow-branches",
+                    ),
+                    Line("Under the message, 2 of 2 says which version you're on.", "screen"),
+                ),
             ),
             page(
                 "branches",
@@ -342,6 +587,15 @@ CHAPTERS = (
                 f'wait {VERSION}:text-is("1 / 2")',
                 "sleep 3",
                 CLOSE,
+                narration=(
+                    Line(
+                        "Branches lists every branch end, newest first.",
+                        "docs/reference.md#the-branches-panel",
+                    ),
+                    Line(
+                        "Show this reply goes back to the grey cat; nothing is deleted.", "screen"
+                    ),
+                ),
             ),
             page(
                 "marks-notes",
@@ -354,6 +608,15 @@ CHAPTERS = (
                 "wait .reply.last .bm.noted",
                 "sleep 3",
                 'click .reply.last .pop [data-action="pop-close"]',
+                narration=(
+                    Line(
+                        "A mark labels a reply, here as interesting, and a note says why.", "screen"
+                    ),
+                    Line(
+                        "Both are written to the chat's log.",
+                        "docs/reference.md#the-mark-unmark-and-note-records",
+                    ),
+                ),
             ),
             page(
                 "title-menu",
@@ -363,6 +626,7 @@ CHAPTERS = (
                 "click #rename-save",
                 'wait #title:has-text("Cat names")',
                 "sleep 2",
+                narration=(Line("The title menu renames the chat.", "screen"),),
             ),
             page(
                 "chats-drawer",
@@ -372,6 +636,13 @@ CHAPTERS = (
                 'click #drawer [data-action="new"]',
                 'wait .intro .pname:text-is("gemma-4-e4b")',
                 "sleep 2",
+                narration=(
+                    Line(
+                        "The Chats drawer lists every chat, newest first, and New chat starts "
+                        "another.",
+                        "docs/reference.md#the-chats-drawer",
+                    ),
+                ),
             ),
         ),
     ),
@@ -393,6 +664,14 @@ CHAPTERS = (
                 REPLIES_OPEN,
                 'wait .listpop .lrow.cur .n:text-is("reply 4 of 4")',
                 "sleep 4",
+                narration=(
+                    Line("More replies makes three more replies to the same message.", "screen"),
+                    Line(
+                        "Each is a new branch with its own logged seed, the first reply's plus "
+                        "one, two and three, so each can be replayed.",
+                        "docs/guides.md#sample-several-replies",
+                    ),
+                ),
             ),
             page(
                 "switch",
@@ -401,6 +680,12 @@ CHAPTERS = (
                 REPLIES_OPEN,  # then reply 1's
                 'wait .listpop .lrow.cur .n:text-is("reply 1 of 4")',
                 "sleep 3",
+                narration=(
+                    Line(
+                        "Show this reply goes to any of them, and sends nothing.",
+                        "docs/guides.md#follow-branches",
+                    ),
+                ),
             ),
             page(
                 "compare",
@@ -408,6 +693,22 @@ CHAPTERS = (
                 "wait #compare-back",
                 "sleep 6",
                 "click #compare-back",
+                narration=(
+                    Line(
+                        "Compare shows them side by side, with what is the same in all of them.",
+                        "screen",
+                    ),
+                    Line(
+                        "These differ only by seed, so where they part says nothing about a "
+                        "setting.",
+                        "screen",
+                    ),
+                    Line(
+                        "To see what one setting does, change only that setting and keep the "
+                        "seeds.",
+                        "docs/guides.md#compare-replies",
+                    ),
+                ),
             ),
             page(
                 "probabilities",
@@ -425,6 +726,32 @@ CHAPTERS = (
                 "wait #thread .msg.shaded .tok",
                 "sleep 5",
                 CLOSE,
+                narration=(
+                    Line(
+                        "Token probabilities need a Transformers profile; llama.cpp profiles "
+                        "refuse the setting for now.",
+                        "docs/guides.md#see-a-replys-token-probabilities",
+                    ),
+                    Line(
+                        "At 5, Clarity records each token's log-probability and the five "
+                        "likeliest tokens with theirs.",
+                        "settings:logprobs",
+                    ),
+                    Line(
+                        "This reply is flagged, because Transformers applies its samplers in a "
+                        "fixed order, not the profile's.",
+                        "docs/reference.md#settings-on-the-transformers-backend",
+                    ),
+                    Line(
+                        "A setting the Transformers backend can't apply is flagged on the reply, "
+                        "not hidden.",
+                        "docs/design.md#principles",
+                    ),
+                    Line(
+                        "Probabilities, in Details, shades the reply token by token.",
+                        "docs/guides.md#see-a-replys-token-probabilities",
+                    ),
+                ),
             ),
         ),
     ),
@@ -450,6 +777,18 @@ CHAPTERS = (
                 "sleep 2",
                 *say("In one sentence, why do these notes say to rest dough?"),
                 "sleep 4",
+                narration=(
+                    Line("The paperclip reads a file and says how many tokens it takes.", "screen"),
+                    Line(
+                        "Attach whole puts its text at the start of your next message, after a "
+                        "line that says it's reference material.",
+                        "docs/guides.md#attach-a-document",
+                    ),
+                    Line(
+                        "It stays in the chat like a long paste, so later replies see it too.",
+                        "docs/guides.md#attach-a-document",
+                    ),
+                ),
             ),
             page(
                 "search",
@@ -464,6 +803,27 @@ CHAPTERS = (
                 'click .reply.last .found [data-action="found"]',
                 "wait .reply.last .found .parts .part",
                 "sleep 5",
+                narration=(
+                    Line(
+                        "Search it adds a document to your library instead.",
+                        "docs/reference.md#the-attach-sheet",
+                    ),
+                    Line(
+                        "For each message you send, Clarity adds the parts closest in meaning, "
+                        "found with a second local model, bge-m3.",
+                        "docs/guides.md#search-your-documents",
+                    ),
+                    Line(
+                        "The parts it found are listed under the reply, each with how similar it "
+                        "is.",
+                        "screen",
+                    ),
+                    Line(
+                        "They stay with their message, and a regenerate reuses them without "
+                        "searching again.",
+                        "docs/design.md#document-search",
+                    ),
+                ),
             ),
             page(
                 "words",
@@ -476,6 +836,17 @@ CHAPTERS = (
                 'click .reply.last .found [data-action="found"]',
                 "wait .reply.last .found .parts .part",
                 "sleep 5",
+                narration=(
+                    Line(
+                        "By words, search picks the parts that share a word with your message.",
+                        "settings:search_method",
+                    ),
+                    Line(
+                        "This time it found one new part, and lists the words it searched and the "
+                        "ones it ignored.",
+                        "screen",
+                    ),
+                ),
             ),
             page(
                 "library",
@@ -488,6 +859,17 @@ CHAPTERS = (
                 'wait #search-menu [data-action="search-toggle"][aria-checked="true"]',
                 "sleep 5",
                 "press Escape",
+                narration=(
+                    Line(
+                        "Searching shows the documents this chat searches, here two, and how.",
+                        "screen",
+                    ),
+                    Line(
+                        "There's no page for managing documents: the library is a means to an "
+                        "experiment.",
+                        "docs/design.md#document-search",
+                    ),
+                ),
             ),
             card("placements"),
         ),
@@ -517,12 +899,36 @@ CHAPTERS = (
                 ),
                 ('wait .intro .pname:text-is("plain-smol-chat-hf")', "vector make, model start"),
                 "sleep 3",
+                narration=(
+                    Line(
+                        "Steer a model starts from a description of how replies should change.",
+                        "docs/reference.md#steer-a-model",
+                    ),
+                    Line(
+                        "A local model, here Gemma, drafts example pairs, and Clarity checks "
+                        "them, makes a vector from them and opens a chat steered with it.",
+                        "docs/guides.md#steer-a-model-in-one-click",
+                    ),
+                    Line("The video cuts the drafting and the make, and marks both.", "screen"),
+                    Line(
+                        "Read the pairs: the vector carries whatever their two sides differ in, "
+                        "pair after pair, and these differ in length as well as in lists.",
+                        "docs/guides.md#make-a-steering-vector",
+                    ),
+                ),
             ),
             page(
                 "steered-facts",
                 *say("Why do leaves change colour in autumn?"),
                 'wait .reply.last .facts:has-text("steered ×1.0")',
                 "sleep 4",
+                narration=(
+                    Line(
+                        "The line under the reply says it was steered, at strength 1.0.",
+                        "docs/reference.md#the-facts-line",
+                    ),
+                    Line("SmolLM2 is tiny, so the reply is rough either way.", "screen"),
+                ),
             ),
             page(
                 "strength",
@@ -541,6 +947,27 @@ CHAPTERS = (
                 'wait #compare:has-text("Saved to")',
                 "sleep 3",
                 "click #compare-back",
+                narration=(
+                    Line(
+                        "Try strengths answers the last message again at other strengths with the "
+                        "same seed, then opens Compare.",
+                        "docs/guides.md#find-a-strength",
+                    ),
+                    Line(
+                        "Each column differs only in strength, and here the replies get shorter "
+                        "as it rises: 128 tokens at 0, 46 at 1.5.",
+                        "screen",
+                    ),
+                    Line(
+                        "Save to the profile shows the one line it changes, and asks first.",
+                        "docs/guides.md#keep-a-strength",
+                    ),
+                    Line(
+                        "New chats on the profile start at 1.5; this chat keeps the profile it "
+                        "started with.",
+                        "docs/guides.md#keep-a-strength",
+                    ),
+                ),
             ),
             page(
                 "negative",
@@ -553,6 +980,19 @@ CHAPTERS = (
                 *say("What makes a good name for a boat?"),
                 'wait .reply.last .facts:has-text("steered ×-1.0")',
                 "sleep 4",
+                narration=(
+                    Line(
+                        "The vector is multiplied by the strength before it's added, so a "
+                        "negative strength pushes the other way.",
+                        "settings:steering_scale",
+                    ),
+                    Line("At minus 1, the reply runs to the token limit.", "screen"),
+                    Line(
+                        "A vector is one way to change replies, and often not the best one: treat "
+                        "it as something to test.",
+                        "docs/guides.md#make-a-steering-vector",
+                    ),
+                ),
             ),
         ),
     ),
@@ -624,6 +1064,23 @@ CHAPTERS = (
                 'wait #export-title:has-text("Exported for a Python notebook")',
                 "sleep 6",
                 'click #export-sheet [data-action="export-close"]',
+                narration=(
+                    Line(
+                        "Export for a Python notebook, in the title menu, writes one file with "
+                        "every reply in this chat.",
+                        "docs/guides.md#take-a-conversation-to-a-notebook",
+                    ),
+                    Line(
+                        "It holds the exact token IDs, where each message sits in them, the "
+                        "settings, and your marks and notes.",
+                        "docs/guides.md#take-a-conversation-to-a-notebook",
+                    ),
+                    Line(
+                        "Recomputing a reply on other hardware or software can change its "
+                        "numbers, so run Clarity's recompute check first.",
+                        "screen",
+                    ),
+                ),
             ),
             card("inspect"),
         ),
@@ -648,6 +1105,12 @@ CHAPTERS = (
                 "gone #stop",
                 REPLY_DONE,
                 "sleep 3",
+                narration=(
+                    Line(
+                        "Enter sends, and Shift+Enter starts a new line.",
+                        "docs/reference.md#the-keyboard",
+                    ),
+                ),
             ),
             page(
                 "appearance",
@@ -661,6 +1124,23 @@ CHAPTERS = (
                 'click #appearance input[value="notebook"]',
                 "sleep 2",
                 'click #appearance [data-action="appearance-close"]',
+                narration=(
+                    Line(
+                        "Appearance sets the page's look: Notebook, the default, Sky and Space "
+                        "among them.",
+                        "docs/reference.md#appearance",
+                    ),
+                    Line(
+                        "It's kept in the browser, so Clarity writes no file for it, and it isn't "
+                        "logged.",
+                        "docs/reference.md#appearance",
+                    ),
+                    Line(
+                        "Only the scenery around the page moves, and it starts off when the "
+                        "system asks for reduced motion.",
+                        "docs/reference.md#appearance",
+                    ),
+                ),
             ),
             page(
                 "about",
@@ -669,6 +1149,12 @@ CHAPTERS = (
                 "wait #about-title",
                 "sleep 5",
                 "click #about-close",
+                narration=(
+                    Line(
+                        "About shows the version, the commit and the llama.cpp commit.",
+                        "docs/reference.md#the-clarity-menu",
+                    ),
+                ),
             ),
             page(
                 "quit",  # last: Clarity stops, and the recorder's own stop finds it stopped
@@ -676,6 +1162,10 @@ CHAPTERS = (
                 'click #clarity-menu [data-action="quit"]',
                 "wait #stopped-plain",  # "Clarity has stopped."
                 "sleep 3",
+                narration=(
+                    Line("Quit Clarity stops it.", "docs/reference.md#quit-clarity"),
+                    Line("Every reply that finished is saved.", "screen"),
+                ),
             ),
             card("launcher"),
             card("cli"),
