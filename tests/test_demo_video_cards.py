@@ -71,6 +71,10 @@ def test_a_command_wraps_before_an_option_so_it_keeps_its_arguments():
         "run --in a.txt",
         "--as one two",
     ]
+    assert cards.wrap("curl -s https://x -o out.txt", "code", 200, measure) == [
+        "curl -s https://x",
+        "-o out.txt",
+    ]
     # Output has no options, and text never moves one.
     assert cards.wrap("Wrote one file to a folder", "code", 200, measure) == [
         "Wrote one file to a",

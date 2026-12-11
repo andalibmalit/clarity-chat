@@ -339,6 +339,7 @@ def test_lines_that_share_a_cue_share_a_page_that_has_settled():
         "wait #reply",
         build.Cue("shown"),
         "click #details",
+        build.Cue("waited"),
         "wait #panel",
         build.Cue("read"),
         "sleep 2",
@@ -349,8 +350,10 @@ def test_lines_that_share_a_cue_share_a_page_that_has_settled():
             build.Line("Four.", "screen", cue="press"),
             build.Line("Five.", "screen", cue="shown"),
             build.Line("Six.", "screen", cue="shown"),
-            build.Line("Seven.", "screen", cue="read"),
-            build.Line("Eight.", "screen", cue="read"),
+            build.Line("Seven.", "screen", cue="waited"),
+            build.Line("Eight.", "screen", cue="waited"),
+            build.Line("Nine.", "screen", cue="read"),
+            build.Line("Ten.", "screen", cue="read"),
         ),
     )
     opening = build.page(  # a chapter's first screen is the picker the page opened
@@ -364,6 +367,8 @@ def test_lines_that_share_a_cue_share_a_page_that_has_settled():
         "page before the result of step 1 (press Enter); cue a pause instead",
         "made-up/later line 6: plays from cue 'shown', as line 5 does, so line 5 holds the "
         "page before the result of step 3 (click #details); cue a pause instead",
+        "made-up/later line 8: plays from cue 'waited', as line 7 does, so line 7 holds the "
+        "page before the result of step 4 (wait #panel); cue a pause instead",
     ]
 
 

@@ -170,11 +170,14 @@ def test_a_cued_line_plays_over_the_page_once_its_step_s_result_has_settled(tmp_
     assert shown_at(plan.stills, start) == Path("result.jpg")
 
 
-@pytest.mark.parametrize("cut", [None, (10.23, 11.5)])
-def test_a_cued_line_never_plays_over_the_next_step_s_page(tmp_path, cut):
-    """A cue on an action, with the next step (or a cut) 30 ms on: the line plays over the
-    page as it is when that comes, not 0.3 s on."""
-    made, events = cued([10.0, 10.2] + ([] if cut else [10.23]), cue=1, cut=cut)
+@pytest.mark.parametrize("comes", ["step", "cut", "end"])
+def test_a_cued_line_never_plays_over_the_next_step_s_page(tmp_path, comes):
+    """A cue on an action, with the next step, a cut or the shot's end 30 ms on: the line
+    plays over the page as it is when that comes, not 0.3 s on."""
+    cut = (10.23, 11.5) if comes == "cut" else None
+    made, events = cued([10.0, 10.2] + ([10.23] if comes == "step" else []), cue=1, cut=cut)
+    if comes == "end":
+        events[-1]["t"] = 10.23
     frames = [(10.0, Path("before.jpg")), (10.21, Path("clicked.jpg"))]
     frames.append((10.25, Path("next.jpg")))
     plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
