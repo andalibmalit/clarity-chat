@@ -145,12 +145,12 @@ def checkout(tmp_path: Path) -> Path:
     return fake
 
 
-def refusal(*args) -> str | None:
-    """prepare()'s refusal, with the file's name only; None when it builds the root."""
+def refusal(chap, repo: Path, base: Path, own: Path) -> str | None:
+    """prepare()'s refusal, with the test's folder as TMP; None when it builds the root."""
     try:
-        demo.prepare(*args)
+        demo.prepare(chap, repo, base, own)
     except (demo.qa.Refused, demo.qa.qa_session().Refused) as e:
-        return str(e).rsplit("/", 1)[-1]
+        return str(e).replace(str(base.parent), "TMP")
     return None
 
 
@@ -196,19 +196,46 @@ def test_clarity_reads_the_profiles_of_a_root_the_recorder_built(tmp_path, check
     ]
 
 
-def test_the_demo_documents_are_copied_into_the_root(tmp_path, checkout):
-    """The documents chapter uploads them, and an upload takes only a file in the root."""
+def uploading(*names: str) -> dict:
+    """A chapter whose one shot uploads these files."""
+    steps = [f"upload #attach-file :: {name}" for name in names]
+    return {"profiles": [], "shots": [{"name": "s", "steps": steps, "cuts": {}}]}
+
+
+def test_the_documents_a_chapter_uploads_are_copied_into_the_root(tmp_path, checkout):
+    """An upload takes only a file in the root. Only the files the chapter's steps name are
+    read: a Finder .DS_Store or a draft beside them is neither read nor copied."""
     own = tmp_path / "own"
     (own / "documents").mkdir()
-    for name in ("a.md", "b.md"):
+    for name in ("a.md", "b.md", "draft.md"):
         (own / "documents" / name).write_text(f"# {name}\n\n{FIX}\n", encoding="utf-8")
+    (own / "documents" / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1\xff\xfe")
     (tmp_path / "demo").mkdir()
-    demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
+    chap = uploading("documents/a.md", "documents/b.md")
+    assert refusal(chap, checkout, tmp_path / "demo", own) is None
     copied = tmp_path / "demo" / "root" / "documents"
     assert {p.name: p.read_text(encoding="utf-8") for p in copied.glob("*")} == {
         "a.md": f"# a.md\n\n{FIX}\n",
         "b.md": f"# b.md\n\n{FIX}\n",
     }
+
+
+@pytest.mark.parametrize(
+    ("upload", "why"),
+    [
+        ("documents/missing.md", "documents/missing.md isn't in"),
+        ("local/labels.toml", "uploads only documents/NAME"),
+        ("documents/inner/a.md", "uploads only documents/NAME"),
+        ("documents/.a.md", "uploads only documents/NAME"),
+    ],
+)
+def test_an_upload_the_demo_s_documents_don_t_hold_is_refused(tmp_path, checkout, upload, why):
+    own = tmp_path / "own"
+    (own / "documents" / "inner").mkdir(parents=True)
+    for name in ("a.md", ".a.md", "inner/a.md"):
+        (own / "documents" / name).write_text(f"# {FIX}\n", encoding="utf-8")
+    (tmp_path / "demo").mkdir()
+    assert why in (refusal(uploading(upload), checkout, tmp_path / "demo", own) or "")
 
 
 @pytest.mark.parametrize("planted", ["link", "folder link", "subfolder", "hard link"])
@@ -226,14 +253,14 @@ def test_a_demo_document_that_isnt_a_plain_file_of_its_folder_is_refused(
     elif planted == "folder link":
         shutil.rmtree(docs)
         docs.symlink_to(outside)
+        (outside / "a.md").write_text(f"# {FIX}\n", encoding="utf-8")
     elif planted == "subfolder":
-        (docs / "inner").mkdir()
+        (docs / "a.md").mkdir()
     else:
         os.link(outside / "private.md", docs / "a.md")
     (tmp_path / "demo").mkdir()
-    with pytest.raises((demo.qa.Refused, demo.qa.qa_session().Refused)):
-        demo.prepare({"profiles": []}, checkout, tmp_path / "demo", own)
-    assert not (tmp_path / "demo" / "root" / "documents" / "a.md").exists()
+    assert refusal(uploading("documents/a.md"), checkout, tmp_path / "demo", own) is not None
+    assert not list((tmp_path / "demo" / "root").glob("documents/*"))
 
 
 def test_the_demo_label_sets_are_copied_into_the_root(tmp_path, checkout):
