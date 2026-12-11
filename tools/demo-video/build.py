@@ -795,6 +795,7 @@ CHAPTERS = (
                 "sleep 3",
                 'click #drawer [data-action="new"]',
                 'wait .intro .pname:text-is("gemma-4-e4b")',
+                "click .intro .lead",
                 "sleep 2",
                 narration=(
                     Line(
