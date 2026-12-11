@@ -135,6 +135,53 @@ def test_a_chapter_plan_refuses_a_take_with_no_step_a_cue_names(tmp_path):
         asm.chapter_plan(made, FRAMES, events, {"page-1": 1.0}, tmp_path, tmp_path)
 
 
+def shown_at(stills: list[Still], x: float) -> Path:
+    """The still on screen x seconds into the clip."""
+    t = 0.0
+    for still in stills:
+        t += still.seconds
+        if x < t:
+            return still.path
+    raise AssertionError(f"the clip ends before {x} s")
+
+
+def cued(steps: list[float], cue: int, cut: tuple[float, float] | None = None) -> tuple:
+    """A shot whose one line plays from step `cue`, its steps at these take times, and the
+    events a take would log for it, ending at 13.0."""
+    shot = {
+        "name": "page",
+        "cues": {"it": cue},
+        "narration": [{"text": "Text shows it.", "source": "screen", "cue": "it"}],
+    }
+    events = [{"t": 10.0, "event": "shot", "shot": "page"}]
+    events += [{"t": t, "event": "step", "shot": "page", "n": n} for n, t in enumerate(steps)]
+    if cut:
+        events.append({"t": cut[0], "event": "cut", "shot": "page", "end": cut[1], "label": "x"})
+    return {**chapter(), "shots": [shot]}, [*events, {"t": 13.0, "event": "end"}]
+
+
+def test_a_cued_line_plays_over_the_page_once_its_step_s_result_has_settled(tmp_path):
+    """The cue names the step after a wait, so the result is in the page as that step starts,
+    but the screencast's frame of it lands 10 to 70 ms later."""
+    made, events = cued([10.0, 10.2, 12.4], cue=1)  # wait, then a pause the line cues
+    frames = [(10.0, Path("before.jpg")), (10.213, Path("result.jpg")), (12.45, Path("x.jpg"))]
+    plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
+    ((_, start),) = plan.voice
+    assert shown_at(plan.stills, start) == Path("result.jpg")
+
+
+@pytest.mark.parametrize("cut", [None, (10.23, 11.0)])
+def test_a_cued_line_never_plays_over_the_next_step_s_page(tmp_path, cut):
+    """A cue on an action, with the next step (or a cut) 30 ms on: the line plays over the
+    page as it is when that comes, not 0.3 s on."""
+    made, events = cued([10.0, 10.2] + ([] if cut else [10.23]), cue=1, cut=cut)
+    frames = [(10.0, Path("before.jpg")), (10.21, Path("clicked.jpg"))]
+    frames.append((10.25, Path("next.jpg")))
+    plan = asm.chapter_plan(made, frames, events, {"page-1": 1.0}, tmp_path, tmp_path)
+    ((_, start),) = plan.voice
+    assert shown_at(plan.stills, start) == Path("clicked.jpg")
+
+
 def chapter() -> dict:
     return {
         "name": "made-up",
