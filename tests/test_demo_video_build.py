@@ -363,6 +363,17 @@ def test_say_waits_for_send_then_for_the_new_reply():
     assert build.REPLY_DONE == 'wait .reply.last .tb [data-action="details"]'
 
 
+def test_pick_and_say_can_name_their_wait_and_their_send():
+    """A line about the model starting plays from the cut; one about the reply, from the
+    press of Enter."""
+    assert build.pick("smol-chat", ("smol-chat",), first=True, cue="started") == (
+        'click .pk-model[data-model="smollm2-135m"]',
+        build.Cue("started"),
+        ('wait .intro .pname:text-is("smol-chat")', "model start"),
+    )
+    assert build.say("Hi.", cue="send")[3:5] == (build.Cue("send"), "press Enter")
+
+
 def test_every_chapter_names_its_models_from_the_list_and_profiles_that_exist():
     assert build.CHAPTERS, "the shot list has chapters"
     for c in build.CHAPTERS:
