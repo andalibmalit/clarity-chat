@@ -1994,7 +1994,7 @@ def settled(shot: Shot, step: int, first: bool) -> bool:
     page opened. Held on an action, it's the page before the action acted, and the frame
     of a wait's result can land after the next step starts."""
     if step == -1:
-        return first or (bool(shot.steps) and shot.steps[0].split()[0] == "sleep")
+        return first
     return shot.steps[step].split()[0] == "sleep"
 
 
