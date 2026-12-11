@@ -1,6 +1,7 @@
-"""The checks before a commit, scripts/check.sh: it runs each check CI's tests job runs, so a
-check added to CI and not to the script, or dropped from the script, fails here. Read as text,
-as test_ci_browsers reads tests.yml."""
+"""The checks before a commit, scripts/check.sh. It runs each check CI's tests job runs, so a
+check added to CI and not to the script, or dropped from the script, fails here: both files are
+read as text, as test_ci_browsers reads tests.yml. And it records the tree it checked only when
+the run saw exactly the index: that runs the script in a made-up checkout, with a made-up uv."""
 
 from __future__ import annotations
 
@@ -8,6 +9,8 @@ import os
 import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from tests.conftest import REPO
 
@@ -49,13 +52,137 @@ def test_it_is_executable():
     assert SCRIPT.is_file() and os.access(SCRIPT, os.X_OK), "scripts/check.sh isn't executable"
 
 
+# git in a made-up repository, with no setting or variable from the one running these tests.
+ENV = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")} | {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Made Up",
+    "GIT_AUTHOR_EMAIL": "made-up@example.com",
+    "GIT_COMMITTER_NAME": "Made Up",
+    "GIT_COMMITTER_EMAIL": "made-up@example.com",
+}
+
+
+def git(repo: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=repo, env=ENV, capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
 def test_it_refuses_outside_clarity_root(tmp_path: Path):
     """Run from another git repository, ruff and pytest would check that repository instead."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=env, check=True)
+    git(tmp_path, "init", "-q")
     out = subprocess.run(
-        ["bash", str(SCRIPT)], cwd=tmp_path, env=env, capture_output=True, text=True
+        ["bash", str(SCRIPT)], cwd=tmp_path, env=ENV, capture_output=True, text=True
     )
     assert out.returncode == 1, (out.returncode, out.stderr)
     assert "isn't Clarity's root" in out.stdout + out.stderr
+
+
+# The tree the script records, run with a made-up uv: no ruff, ty or pytest runs. The fake
+# exits FAKE_CODE from the step whose arguments hold FAKE_FAIL, and 0 from the others. For
+# pytest it first runs FAKE_DURING, if set, then prints FAKE_SUMMARY, as pytest -q's last line.
+FAKE_UV = """#!/bin/sh
+case "$*" in *pytest*)
+  if [ -n "${FAKE_DURING:-}" ]; then sh -c "$FAKE_DURING"; fi
+  echo "${FAKE_SUMMARY:-3 passed in 0.01s}" ;;
+esac
+case "$*" in *"${FAKE_FAIL:-no step}"*) exit "${FAKE_CODE:-1}" ;; esac
+exit 0
+"""
+
+
+@pytest.fixture
+def clarity(tmp_path: Path) -> Path:
+    """A made-up checkout with Clarity's root files, committed, and the fake uv on PATH."""
+    root = tmp_path / "clarity"
+    (root / "src" / "clarity_chat").mkdir(parents=True)
+    (root / "pyproject.toml").write_text('[project]\nname = "made-up"\n', encoding="utf-8")
+    (root / "src" / "clarity_chat" / "__init__.py").write_text("", encoding="utf-8")
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "A made-up commit")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "uv").write_text(FAKE_UV, encoding="utf-8")
+    (bin_dir / "uv").chmod(0o755)
+    return root
+
+
+def check(
+    root: Path, fake: dict[str, str] | None = None, cwd: Path | None = None
+) -> subprocess.CompletedProcess:
+    env = ENV | {"PATH": f"{root.parent / 'bin'}{os.pathsep}{ENV['PATH']}"} | (fake or {})
+    return subprocess.run(
+        ["bash", str(SCRIPT)], cwd=cwd or root, env=env, capture_output=True, text=True
+    )
+
+
+def record(root: Path) -> Path:
+    return root / git(root, "rev-parse", "--git-path", "clarity-checked-tree")
+
+
+def test_a_clean_run_records_the_index_tree(clarity: Path):
+    out = check(clarity)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert record(clarity).read_text(encoding="utf-8") == git(clarity, "write-tree") + "\n"
+    assert out.stdout.splitlines()[-1] == "pytest: 3 passed in 0.01s"
+
+
+def test_failing_tests_record_the_tree_so_a_red_commit_can_be_made(clarity: Path):
+    out = check(clarity, {"FAKE_FAIL": "pytest", "FAKE_SUMMARY": "1 failed, 2 passed in 0.01s"})
+    assert out.returncode == 1
+    assert record(clarity).read_text(encoding="utf-8") == git(clarity, "write-tree") + "\n"
+    assert out.stdout.splitlines()[-1] == "pytest FAILED: 1 failed, 2 passed in 0.01s"
+
+
+@pytest.mark.parametrize(
+    ("fail", "code"),
+    [
+        ("pytest", "2"),  # interrupted, or a usage or internal error
+        ("pytest", "130"),  # stopped with Ctrl-C
+        ("ruff check", "1"),
+        ("win32", "1"),
+    ],
+)
+def test_a_run_that_stops_records_nothing(clarity: Path, fail: str, code: str):
+    out = check(clarity, {"FAKE_FAIL": fail, "FAKE_CODE": code})
+    assert out.returncode == 1
+    assert not record(clarity).exists(), out.stdout
+
+
+def test_a_stopped_run_removes_an_older_record(clarity: Path):
+    record(clarity).write_text(git(clarity, "write-tree") + "\n", encoding="utf-8")
+    out = check(clarity, {"FAKE_FAIL": "ruff check"})
+    assert out.returncode == 1
+    assert not record(clarity).exists(), out.stdout
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        ("unstaged", "NOT the next commit's tree"),
+        ("untracked", "NOT the next commit's tree"),
+        ("staged during the run", "NOT recorded: the index changed during the run"),
+    ],
+)
+def test_a_run_that_didnt_see_exactly_the_index_records_nothing(
+    clarity: Path, change: str, says: str
+):
+    fake: dict[str, str] = {}
+    if change == "unstaged":
+        (clarity / "pyproject.toml").write_text("# an edit\n", encoding="utf-8")
+    elif change == "untracked":
+        (clarity / "notes.txt").write_text("a made-up note\n", encoding="utf-8")
+    else:
+        fake["FAKE_DURING"] = "echo new > new.txt && git add new.txt"
+    out = check(clarity, fake)
+    assert says in out.stdout, out.stdout
+    assert not record(clarity).exists(), out.stdout
+
+
+def test_a_run_from_a_subfolder_records_the_same_tree(clarity: Path):
+    out = check(clarity, cwd=clarity / "src")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert record(clarity).read_text(encoding="utf-8") == git(clarity, "write-tree") + "\n"
