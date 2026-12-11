@@ -153,6 +153,7 @@ BRIEF_PAIRS = (
     'positive = "You are a librarian. You keep every answer short and plain."',
     'negative = "You are a librarian. You make every answer long and elaborate."',
 )
+BLIND = ("brief-system", "brief-limit")
 BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
@@ -535,9 +536,23 @@ CHAPTERS = (
         "blind-test",
         "A blind test, a notebook and Inspect",
         SMOL,
-        ("brief-system", "brief-limit"),
+        BLIND,
         "The brief chapter's profiles.",
-        (card("run"), card("rate"), page("notebook"), card("inspect")),
+        (
+            card("run"),
+            card("rate"),
+            page(
+                "notebook",
+                *pick("brief-system", BLIND),
+                *say(SKY),
+                "click #title",
+                'click #title-menu [data-action="export"]',
+                'wait #export-title:has-text("Exported for a Python notebook")',
+                "sleep 6",
+                'click #export-sheet [data-action="export-close"]',
+            ),
+            card("inspect"),
+        ),
     ),
     Chapter(
         "around",
