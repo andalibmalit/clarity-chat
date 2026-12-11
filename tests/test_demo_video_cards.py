@@ -55,9 +55,15 @@ def test_text_wraps_at_spaces():
 def test_code_breaks_a_word_too_wide_for_the_card_after_a_slash_else_where_a_terminal_would():
     assert cards.wrap("curl https://example.org/abc | sh", "code", 100, measure) == [
         "curl",
-        "https://",
-        "example.or",
-        "g/abc | sh",
+        "https://ex",
+        "ample.org/",
+        "abc | sh",
+    ]
+    # Not after a scheme's slashes or a path's first one: neither should stand alone.
+    assert cards.wrap("cat /averyveryverylongname/file", "code", 150, measure) == [
+        "cat",
+        "/averyveryveryl",
+        "ongname/file",
     ]
     assert cards.wrap("curl https://example.org/v1/install.sh | sh", "code", 250, measure) == [
         "curl",
