@@ -131,3 +131,15 @@ def test_main_refuses_a_chapter_with_no_narration_yet(tmp_path, monkeypatch, cap
     assert tts.main([]) == 2
     assert written == []
     assert "made-up has no narration yet" in capsys.readouterr().err
+
+
+def test_the_fetch_line_leaves_clarity_s_environment_alone():
+    """The README's one line fetches Kokoro's files with a pinned `hf` in its own environment,
+    so it runs from any folder and doesn't sync Clarity's."""
+    readme = (REPO / "tools" / "demo-video" / "README.md").read_text(encoding="utf-8")
+    fetch = re.search(r"uv run [^\n`]*hf download[^\n`]*", readme)
+    assert fetch, "README.md has no hf download line"
+    assert fetch[0].startswith(
+        "uv run --no-project --with huggingface_hub==2.4.0 hf download hexgrad/Kokoro-82M "
+    ), fetch[0][:60]
+    assert f"--revision {tts.REVISION}" in fetch[0]

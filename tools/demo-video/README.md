@@ -108,13 +108,13 @@ uv run --offline --no-project --python 3.12 --with kokoro==0.9.4 --with soundfil
 
 Voices each narration line in Kokoro's `am_michael` at speed 1.0, into `out/voice/CHAPTER/SHOT-N.wav`, with each line's duration in `durations.json`. The voice says BOS, GGUF, llama.cpp, top_p and sha256 as people do; the captions keep the written form. Nothing downloads: uv's `--offline` refuses a package missing from its cache, Kokoro's files come from the snapshot `REVISION` names, and spaCy's `en_core_web_sm` comes from its pinned wheel, so misaki doesn't fetch it. The script names any file still missing.
 
-Fetch Kokoro's three files at `REVISION`, and fill uv's cache with the same packages, once, from the repo root:
+Fetch Kokoro's three files at `REVISION`, and fill uv's cache with the same packages, once, from any folder:
 
 ```
-uv run hf download hexgrad/Kokoro-82M config.json kokoro-v1_0.pth voices/am_michael.pt --revision f3ff3571791e39611d31c381e3a41a3af07b4987 && uv run --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 --with "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" python -c "import kokoro, soundfile, en_core_web_sm; print('voice ready')"
+uv run --no-project --with huggingface_hub==2.4.0 hf download hexgrad/Kokoro-82M config.json kokoro-v1_0.pth voices/am_michael.pt --revision f3ff3571791e39611d31c381e3a41a3af07b4987 && uv run --no-project --python 3.12 --with kokoro==0.9.4 --with soundfile==0.13.1 --with "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" python -c "import kokoro, soundfile, en_core_web_sm; print('voice ready')"
 ```
 
-`hf` comes with Clarity's `huggingface-hub` dependency, and puts the files in the default Hugging Face cache. uv installs Python 3.12 if it isn't there. It downloads about 570 MB: Kokoro's files are 328 MB, spaCy's model 12 MB, and the packages, mostly torch, about 230 MB.
+Neither command uses Clarity's environment. `hf` comes from `huggingface_hub` 2.4.0, the version Clarity's lock pins, and puts the files in the default Hugging Face cache. uv installs Python 3.12 if it isn't there. It downloads about 570 MB: Kokoro's files are 328 MB, spaCy's model 12 MB, and the packages, mostly torch, about 230 MB.
 
 A chapter with no narration yet is refused.
 
