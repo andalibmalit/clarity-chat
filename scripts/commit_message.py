@@ -30,9 +30,6 @@ from pathlib import Path
 CHECKER = "scripts/commit_message.py"
 AREAS_FILE = Path(__file__).with_name("commit_areas.txt")
 RULES = "CONTRIBUTING.md's Commit messages section has the rules."
-REWORD = (
-    "If this is ordinary prose, reword it, for example 'the folder's owner' or 'the third match'."
-)
 MAX_SUBJECT = 72
 
 # git writes these lines into the message file for the writer; they aren't part of the message.
@@ -47,29 +44,24 @@ SCISSORS = "# ------------------------ >8 ------------------------"
 # honest message.
 CODE = r"(?![QFLMH][0-9])[A-Z][0-9]{1,2}[a-z]?\b"  # not Q8, F16, L2, M2 or H2
 NOT_A_COUNT = r"(?!\s+of\s+[0-9])"  # a number followed by "of" and a number counts
+# A shape ordinary prose can take gets a hint: a rewording that fits it and passes.
+NUMBERED = ("a numbered entry from a plan or a review", "'decision 2 of 3'")
+ITEM_CODE = ("a release plan's item code", "'A4 paper'")
 REFERENCES = [
-    (r"(?:^|[\s(`'\"])notes/", "a path into a private notes folder"),
-    (
-        r"(?i:\b(?:decisions?|rulings?|mutations?)\s+#?[0-9]+[a-z]?\b)" + NOT_A_COUNT,
-        "a numbered entry from a plan or a review",
-    ),
-    (
-        r"(?i:\b(?:musts?|shoulds?|coulds?)\s+#?[0-9]+\b)" + NOT_A_COUNT,
-        "a numbered entry from a plan or a review",
-    ),
-    (
-        r"\b(?:States?|Findings)\s+#?[0-9]+[a-z]?\b" + NOT_A_COUNT,
-        "a numbered entry from a plan or a review",
-    ),
-    (r"(?i:\bsprint\s+rules?\s+[0-9]+)", "a numbered entry from a plan or a review"),
-    (r"\bv[0-9]+\.[0-9]+\.[0-9]+(?:'s)?,?\s+" + CODE, "a release plan's item code"),
-    (r"\(" + CODE + r"(?:[,;:]\s[^)]*)?\)", "a release plan's item code"),
+    (r"(?:^|[\s(`'\"])notes/", ("a path into a private notes folder", "")),
+    (r"(?i:\b(?:decisions?|rulings?|mutations?)\s+#?[0-9]+[a-z]?\b)" + NOT_A_COUNT, NUMBERED),
+    (r"(?i:\b(?:musts?|shoulds?|coulds?)\s+#?[0-9]+\b)" + NOT_A_COUNT, NUMBERED),
+    (r"\b(?:States?|Findings)\s+#?[0-9]+[a-z]?\b" + NOT_A_COUNT, NUMBERED),
+    (r"(?i:\bsprint\s+rules?\s+[0-9]+)", NUMBERED),
+    (r"\bv[0-9]+\.[0-9]+\.[0-9]+(?:'s)?,?\s+" + CODE, ITEM_CODE),
+    (r"\(" + CODE + r"(?:[,;:]\s[^)]*)?\)", ITEM_CODE),
 ]
-# A private role word, and the public words to use instead.
+# A private role word, the public words to use instead, and a hint where prose can trip it.
 ROLES = [
-    (r"(?i:\bthe\s+owner\b(?!\s+of\b))", "the maintainer"),  # not a file's or a folder's owner
-    (r"(?i:\bmain\s+session\b)", "the AI-assisted build"),
-    (r"(?i:\badvisors?\b)", "a review"),
+    # Not a file's or a folder's owner.
+    (r"(?i:\bthe\s+owner\b(?!\s+of\b))", "the maintainer", "'the folder's owner'"),
+    (r"(?i:\bmain\s+session\b)", "the AI-assisted build", ""),
+    (r"(?i:\badvisors?\b)", "a review", ""),
 ]
 # An AI tool as a co-author: Anthropic's no-reply address, or a tool's name as the value's first
 # word. A person named Claude, or one at a company's address, isn't matched.
@@ -117,16 +109,20 @@ def cleaned(text: str) -> str:
 def label_problems(text: str) -> list[str]:
     """Each private reference or role word the text holds, found by its shape."""
     found = []
-    for pattern, what in REFERENCES:
+    for pattern, (what, example) in REFERENCES:
         for match in re.finditer(pattern, text):
-            found.append(
-                f"{what}: {match.group(0).strip()!r}. Use only public references. {REWORD}"
-            )
-    for pattern, public in ROLES:
+            said = f"{what}: {match.group(0).strip()!r}. Use only public references."
+            found.append(said + reword(example))
+    for pattern, public, example in ROLES:
         for match in re.finditer(pattern, text):
             word = " ".join(match.group(0).split())
-            found.append(f"a private role word: {word!r}. Say {public!r}. {REWORD}")
+            found.append(f"a private role word: {word!r}. Say {public!r}." + reword(example))
     return found
+
+
+def reword(example: str) -> str:
+    """The hint for a refusal ordinary prose can trip, or nothing."""
+    return f" If this is ordinary prose, reword it, for example {example}." if example else ""
 
 
 def body_paragraphs(lines: Sequence[str]) -> list[str]:

@@ -154,9 +154,11 @@ KEPT = {
     ".gitignore": {
         "notes/",
     },
-    # The commit message checker's pattern for a path into a notes folder, which it refuses.
+    # The commit message checker's pattern for a path into a notes folder, which it refuses, and
+    # the rewording its hint gives for a numbered entry, which passes.
     "scripts/commit_message.py": {
-        """(r"(?:^|[\\s(`'\\"])notes/", "a path into a private notes folder"),""",
+        """(r"(?:^|[\\s(`'\\"])notes/", ("a path into a private notes folder", "")),""",
+        """NUMBERED = ("a numbered entry from a plan or a review", "'decision 2 of 3'")""",
     },
     # The contributing guide says how releases are planned and reviewed, in public.
     "CONTRIBUTING.md": {
@@ -211,6 +213,8 @@ KEPT = {
         '("As the\\nowner asked, on a wrapped line.", "the maintainer"),',
         '("The main session ran it.", "the AI-assisted build"),',
         '("An advisor read it.", "a review"),',
+        '"a numbered entry": "\'decision 2 of 3\'",',
+        "\"a private role word: 'the owner'\": \"'the folder's owner'\",",
     },
     "tests/test_search_refusals_page.py": {
         '(root / "local/documents/notes/manifest.json").write_text("{garbage", encoding="utf-8")',

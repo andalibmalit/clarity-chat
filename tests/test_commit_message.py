@@ -251,15 +251,31 @@ def test_a_private_role_word_is_refused_with_the_public_one(line, public):
     assert any(public in p for p in problems), problems
 
 
-REWORD = (
-    "If this is ordinary prose, reword it, for example 'the folder's owner' or 'the third match'."
-)
+# Each refusal ordinary prose can trip, and the rewording its hint gives, which passes.
+REWORDS = {
+    "a numbered entry": "'decision 2 of 3'",
+    "a release plan's item code": "'A4 paper'",
+    "a private role word: 'the owner'": "'the folder's owner'",
+}
 
 
 @pytest.mark.parametrize("line", PRIVATE_REFERENCES + [line for line, _ in PRIVATE_ROLES])
-def test_a_reference_or_role_refusal_says_how_to_reword_ordinary_prose(line):
+def test_only_a_refusal_ordinary_prose_can_trip_says_how_to_reword_it(line):
+    """A role word or a label shape that ordinary prose can take gets an example that fits it;
+    a path or a role word prose doesn't take gets no hint."""
     problems = found(message("Docs: a made-up change", line))
-    assert problems and all(p.endswith(REWORD) for p in problems), problems
+    assert problems
+    for problem in problems:
+        fits = [example for shape, example in REWORDS.items() if problem.startswith(shape)]
+        if fits:
+            assert problem.endswith(f"for example {fits[0]}."), problem
+        else:
+            assert "ordinary prose" not in problem, problem
+
+
+@pytest.mark.parametrize("example", sorted(set(REWORDS.values())))
+def test_each_rewording_a_hint_gives_passes(example):
+    assert found(message("Docs: a made-up change", f"It reads {example.strip("'")}.")) == []
 
 
 # The trailers: Assisted-by names a model; no AI co-author; no session link.
