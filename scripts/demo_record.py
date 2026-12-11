@@ -29,9 +29,10 @@ text after each action, and each call's output token IDs. `take` writes
 from the dry pass's.
 
 A run's first file in its folder is a marker, `.recorder-run`. A later run of the same
-kind and chapter deletes that folder before it starts, but only when the marker is a plain
-file of yours with one name and the recorder's text, and no link is in the folder or on
-its path. Anything else is refused, naming the folder for you to delete by hand.
+kind and chapter deletes that folder, and says so, once nothing else can refuse the run,
+but only when the marker is a plain file of yours with one name and the recorder's text,
+and no link is in the folder or on its path. Anything else is refused before the root is
+rebuilt, naming the folder for you to delete by hand.
 
 Each second and after each action the page's text goes through tools/demo-video/guard.py;
 a hit deletes the folder, however the run then ends. At the end the guard reads the
@@ -134,11 +135,12 @@ def own_folder(path: Path) -> None:
         raise qa.Refused(f"{path} must be a folder of yours, not a link, that only you can read")
 
 
-def clear(out: Path) -> None:
+def clear(out: Path, *, delete: bool = True) -> None:
     """Delete `out`, the folder an earlier run of this chapter left, so the chapter can run
     again. Only DRY/CHAPTER or TAKES/CHAPTER, a folder of yours with no link on its path or
     in it, whose MARKER is a plain file of yours with one name that holds MARKER_TEXT.
-    Anything else is refused in one line naming the folder, for you to delete by hand."""
+    Anything else is refused in one line naming the folder, for you to delete by hand.
+    With `delete=False`, only checks: a run refuses early, then deletes last."""
 
     def refuse(why: str) -> NoReturn:
         raise qa.Refused(f"{out} is there, but {why}; delete it by hand")
@@ -170,7 +172,8 @@ def clear(out: Path) -> None:
         refuse("its marker isn't the recorder's")
     if not shutil.rmtree.avoids_symlink_attacks:  # it would follow a link made after the walk
         refuse("this system can't delete a folder without following links")
-    shutil.rmtree(out)
+    if delete:
+        shutil.rmtree(out)
 
 
 def chapter(name: str, text: str) -> dict[str, Any]:
@@ -484,8 +487,8 @@ def main(argv: list[str] | None = None) -> int:
         chap = chapter(args.chapter, read_file(SHOTS, 1 << 20))
         for shot in chap["shots"]:
             steps(shot, OWN)  # the root is rebuilt from OWN only after this check
-        if os.path.lexists(out):  # before prepare() wipes the root
-            clear(out)
+        if os.path.lexists(out):  # refused before prepare() wipes the root
+            clear(out, delete=False)
         if (free := shutil.disk_usage(DEMO).free // 10**9) < FREE_GB:
             raise qa.Refused(f"only {free} GB free for {DEMO}; a run needs {FREE_GB} GB")
         expected = None
@@ -495,6 +498,11 @@ def main(argv: list[str] | None = None) -> int:
             if found := checks.check(DRY / args.chapter, denied, noted=("transcript.txt",))[0]:
                 raise qa.Refused(f"the dry pass failed its end check ({', '.join(found)})")
         prepare(chap)
+        if os.path.lexists(out):  # last, so a refused run keeps the earlier one's folder
+            clear(out)
+            print(
+                f"demo: deleted {out}, which an earlier run of this chapter left", file=sys.stderr
+            )
         os.mkdir(out, 0o700)
         with qa.qa_session().Folder.open(out) as folder:  # first, before anything else
             qa.new_file(folder, MARKER, MARKER_TEXT)
