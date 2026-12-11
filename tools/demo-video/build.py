@@ -362,8 +362,8 @@ CHAPTERS = (
                 "token-ids",
                 'click #panel button[data-pane="whitespace"]',
                 "sleep 3",
-                Cue("ids"),
                 'click #panel button[data-pane="ids"]',
+                Cue("ids"),
                 "sleep 4",
                 narration=(
                     Line("Whitespace shows each line end.", "docs/reference.md#the-details-panel"),
@@ -383,18 +383,22 @@ CHAPTERS = (
             page(
                 "checks",
                 "click #panel details.checks > summary",
+                Cue("checks"),
                 "sleep 4",
                 Cue("close"),
                 CLOSE,
                 narration=(
                     Line(
-                        "The checks run after each finished call.", "docs/reference.md#call-flags"
+                        "The checks run after each finished call.",
+                        "docs/reference.md#call-flags",
+                        cue="checks",
                     ),
                     Line(
                         "Among them: the server's decoding of the IDs equals the prompt text, "
                         "every setting it sent that the server reports came back as sent, and no "
                         "prompt tokens came from a cache.",
                         "docs/reference.md#call-flags",
+                        cue="checks",
                     ),
                 ),
             ),
@@ -750,16 +754,20 @@ CHAPTERS = (
                 "fill .reply.last .pop [data-note] textarea :: First choice.",
                 'click .reply.last .pop [data-note] button[type="submit"]',
                 "wait .reply.last .bm.noted",
+                Cue("noted"),
                 "sleep 3",
                 Cue("close"),
                 'click .reply.last .pop [data-action="pop-close"]',
                 narration=(
                     Line(
-                        "A mark labels a reply, here as interesting, and a note says why.", "screen"
+                        "A mark labels a reply, here as interesting, and a note says why.",
+                        "screen",
+                        cue="noted",
                     ),
                     Line(
                         "Both are written to the chat's log.",
                         "docs/reference.md#the-mark-unmark-and-note-records",
+                        cue="noted",
                     ),
                 ),
             ),
@@ -843,6 +851,7 @@ CHAPTERS = (
                 "compare",
                 'click .listpop [data-action="compare"]',
                 "wait #compare-back",
+                Cue("shown"),
                 "sleep 6",
                 Cue("back"),
                 "click #compare-back",
@@ -850,16 +859,19 @@ CHAPTERS = (
                     Line(
                         "Compare shows them side by side, with what is the same in all of them.",
                         "screen",
+                        cue="shown",
                     ),
                     Line(
                         "These differ only by seed, so where they part says nothing about a "
                         "setting.",
                         "screen",
+                        cue="shown",
                     ),
                     Line(
                         "To see what one setting does, change only that setting and keep the "
                         "seeds.",
                         "docs/guides.md#compare-replies",
+                        cue="shown",
                     ),
                 ),
             ),
@@ -875,6 +887,7 @@ CHAPTERS = (
                 CLOSE,
                 *say("Name a colour for a front door."),
                 Cue("reply"),
+                "sleep 2",
                 DETAILS,
                 "wait #panel-title",
                 'click #panel details.sec > summary:has-text("Probabilities")',
@@ -1286,9 +1299,9 @@ CHAPTERS = (
             page(
                 "label",
                 'click .reply.last .bm[data-action="marks"]',
-                Cue("label"),
                 'click .reply.last .pop .ltog[data-label="cut_off"]',
                 'wait .reply.last .pop .ltog[data-label="cut_off"][aria-pressed="true"]',
+                Cue("label"),
                 "sleep 3",
                 Cue("close"),
                 'click .reply.last .pop [data-action="pop-close"]',
@@ -1298,6 +1311,7 @@ CHAPTERS = (
                         "one-line definition, so a mark means what you decided before you "
                         "started.",
                         "docs/guides.md#label-replies-with-your-own-labels",
+                        cue="label",
                     ),
                     Line(
                         'This reply gets cut_off: "Stopped at the token limit."',
@@ -1371,26 +1385,27 @@ CHAPTERS = (
             page(
                 "steered",
                 *pick("brief-vector", BRIEF),
-                *say(SKY, cue="send"),
+                *say(SKY),
+                Cue("reply"),
                 "sleep 3",
                 narration=(
                     Line(
                         "brief-vector adds that vector at strength 1. Its reply runs three "
                         "sentences, against five for the system message.",
                         "screen",
-                        cue="send",
+                        cue="reply",
                     ),
                     Line(
                         "One reply each shows little: a fixed seed makes a reply replayable, "
                         "not representative.",
                         "docs/guides.md#compare-two-setups",
-                        cue="send",
+                        cue="reply",
                     ),
                     Line(
                         "A blind test over several openings and seeds says more, and it's the "
                         "next chapter.",
                         "docs/guides.md#compare-two-setups",
-                        cue="send",
+                        cue="reply",
                     ),
                 ),
             ),
@@ -1560,8 +1575,10 @@ CHAPTERS = (
                 'click #clarity-menu [data-action="appearance"]',
                 "wait #appearance-title",
                 'click #appearance input[value="sky"]',
+                Cue("sky"),
                 "sleep 3",
                 'click #appearance input[value="space"]',
+                Cue("space"),
                 "sleep 3",
                 'click #appearance input[value="notebook"]',
                 "sleep 2",
@@ -1572,16 +1589,19 @@ CHAPTERS = (
                         "Appearance sets the page's look: Notebook, the default, Sky and Space "
                         "among them.",
                         "docs/reference.md#appearance",
+                        cue="sky",
                     ),
                     Line(
                         "It's kept in the browser, so Clarity writes no file for it, and it isn't "
                         "logged.",
                         "docs/reference.md#appearance",
+                        cue="sky",
                     ),
                     Line(
                         "Only the scenery around the page moves, and it starts off when the "
                         "system asks for reduced motion.",
                         "docs/reference.md#appearance",
+                        cue="space",
                     ),
                 ),
             ),
@@ -1605,10 +1625,11 @@ CHAPTERS = (
                 "click #clarity-button",
                 'click #clarity-menu [data-action="quit"]',
                 "wait #stopped-plain",  # "Clarity has stopped."
+                Cue("stopped"),
                 "sleep 3",
                 narration=(
-                    Line("Quit Clarity stops it.", "docs/reference.md#quit-clarity"),
-                    Line("Every reply that finished is saved.", "screen"),
+                    Line("Quit Clarity stops it.", "docs/reference.md#quit-clarity", cue="stopped"),
+                    Line("Every reply that finished is saved.", "screen", cue="stopped"),
                 ),
             ),
             card(
@@ -1935,12 +1956,25 @@ def pending_rows() -> dict[str, str]:
     return {key: marked(v, PENDING) for key, v in COVERAGE.items() if marked(v, PENDING)}
 
 
+def settled(shot: Shot, step: int, first: bool) -> bool:
+    """Whether the page a line holds at this step (-1: the shot's start) is sure to show
+    what came before it: a pause, or a chapter's first screen, which is the picker the
+    page opened. Held on an action, it's the page before the action acted, and the frame
+    of a wait's result can land after the next step starts."""
+    if step == -1:
+        return first or (bool(shot.steps) and shot.steps[0].split()[0] == "sleep")
+    return shot.steps[step].split()[0] == "sleep"
+
+
 def cue_problems(chapters: tuple[Chapter, ...] = CHAPTERS) -> list[str]:
     """Each narration line whose cue its shot doesn't have, or comes before an earlier
-    line's: the assembler plays a shot's lines in order, so their steps must be too."""
+    line's: the assembler plays a shot's lines in order, so their steps must be too. And
+    each line that shares a step with the line before when that line would hold the page
+    there before the step's result: the assembler holds a line's page until the next line
+    starts, so lines that share a step share one frame."""
     problems = []
     for c in chapters:
-        for s in c.shots:
+        for k, s in enumerate(c.shots):
             cues, latest = dict(s.cues), (-1, 0)  # (step index, line): the shot's start
             for n, line in enumerate(s.narration, 1):
                 where = f"{c.name}/{s.name} line {n}"
@@ -1954,6 +1988,15 @@ def cue_problems(chapters: tuple[Chapter, ...] = CHAPTERS) -> list[str]:
                 if step < latest[0]:
                     problems.append(f"{where}: cue {line.cue!r} comes before line {latest[1]}'s")
                     continue
+                if n > 1 and step == latest[0] and s.card is None:
+                    if not settled(s, step, first=k == 0):
+                        acts = max(step, 0)
+                        what = "the shot's start" if step == -1 else f"cue {line.cue!r}"
+                        problems.append(
+                            f"{where}: plays from {what}, as line {n - 1} does, so line {n - 1} "
+                            f"holds the page before the result of step {acts} "
+                            f"({s.steps[acts]}); cue a pause instead"
+                        )
                 latest = (step, n)
     return problems
 
