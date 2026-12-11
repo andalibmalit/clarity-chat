@@ -59,11 +59,16 @@ def test_code_breaks_a_word_too_wide_for_the_card_after_a_slash_else_where_a_ter
         "ample.org/",
         "abc | sh",
     ]
-    # Not after a scheme's slashes or a path's first one: neither should stand alone.
+    # Not after a scheme's slashes or a path's first slash, such as "~/": none should stand alone.
     assert cards.wrap("cat /averyveryverylongname/file", "code", 150, measure) == [
         "cat",
         "/averyveryveryl",
         "ongname/file",
+    ]
+    assert cards.wrap("cat ~/averyveryverylongname/file", "code", 150, measure) == [
+        "cat",
+        "~/averyveryvery",
+        "longname/file",
     ]
     assert cards.wrap("curl https://example.org/v1/install.sh | sh", "code", 250, measure) == [
         "curl",
