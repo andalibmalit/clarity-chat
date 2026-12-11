@@ -246,7 +246,9 @@ def test_the_steer_view_opens_on_a_target_its_root_can_make_a_vector_for():
 
 def test_after_a_switch_the_replies_pop_out_is_opened_again():
     """Showing another reply redraws the thread, and the pop-out stays only under the reply
-    it was opened from, which is gone: the next step that reads it must open it again."""
+    it was opened from, which is gone: the next step that reads it must open it again. The
+    redraw comes after the click returns, so that step first waits for the old pop-out to
+    go; opened before, it would be reply 4's, and the click would close it."""
     unopened = []
     for c in build.CHAPTERS:
         lines = [(s.name, step) for s in c.shots for step in s.steps]
@@ -257,8 +259,8 @@ def test_after_a_switch_the_replies_pop_out_is_opened_again():
                     for _, line in lines[n + 1 :]
                     if ".listpop" in line or line == build.REPLIES_OPEN
                 ]
-                if after[:1] != [build.REPLIES_OPEN]:
-                    unopened.append(f"{c.name}/{name}")
+                if after[:2] != ["gone .listpop", build.REPLIES_OPEN]:
+                    unopened.append(f"{c.name}/{name}: {after[:2]}")
     assert unopened == []
 
 
