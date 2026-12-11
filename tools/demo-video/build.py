@@ -115,6 +115,8 @@ def pick(
 def say(text: str) -> tuple[str, ...]:
     """Send `text` and wait for its reply. Send waits while a model starts; Stop shows from
     the press until the reply is drawn."""
+    # The new reply, not an earlier one, only because app.js's write() shows Stop before its
+    # first await: if it ever awaits first, `gone #stop` passes at once on the last reply.
     return ("click #message", f"type {text}", SEND_READY, "press Enter", "gone #stop", REPLY_DONE)
 
 
