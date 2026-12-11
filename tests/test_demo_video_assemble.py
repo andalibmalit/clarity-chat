@@ -431,6 +431,20 @@ def test_the_full_video_has_a_chapter_track_and_a_clip_has_none():
     ]
 
 
+def test_the_full_video_is_refused_with_a_stream_tag_beyond_the_muxers():
+    """The join copies the clips' stream tags, the encoder among them, unless told not to."""
+    full = probe(10.0)
+    full["streams"].append(CHAPTER_TRACK)
+    full["chapters"] = [{"tags": {"title": "One"}}]
+    for stream in full["streams"]:
+        stream["tags"] = {"language": "und", "handler_name": "VideoHandler"}
+    assert asm.probe_problems(full, 10.0, ["One"]) == []
+    full["streams"][0]["tags"]["encoder"] = "Lavc libx264"
+    assert asm.probe_problems(full, 10.0, ["One"]) == [
+        "a stream tag ffmpeg was told to drop: encoder"
+    ]
+
+
 def joining(tmp_path, monkeypatch, titles: list[str]) -> tuple[list[dict], list[list[str]]]:
     """full()'s inputs in tmp_path: two clips from one commit, and a fake ffmpeg that writes
     its output and a fake ffprobe that reads the full video's chapters with these titles."""
@@ -461,6 +475,7 @@ def test_the_full_video_takes_its_chapter_titles_from_the_chapter_marks(tmp_path
     join = commands[0]
     assert join[0] == str(asm.FFMPEG)
     assert join[join.index("-map_metadata") + 1] == "1"
+    assert " -map_metadata:s -1 " in " ".join(join)  # not the clips' stream tags
 
 
 def test_the_full_video_is_refused_when_its_chapter_titles_differ(tmp_path, monkeypatch):

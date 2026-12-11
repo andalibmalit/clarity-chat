@@ -36,6 +36,7 @@ FFMPEG, FFPROBE = Path.home() / "homebrew/bin/ffmpeg", Path.home() / "homebrew/b
 TITLE_SECONDS, CUT_SECONDS, CARD_SECONDS = 3.0, 2.5, 3.0
 LEAD, GAP, TAIL = 0.5, 0.4, 0.5  # silence before a shot's first line, between lines, after
 TAGS = {"major_brand", "minor_version", "compatible_brands", "encoder"}
+STREAM_TAGS = {"language", "handler_name"}  # the mp4 muxer's own, on every stream
 
 Caption = tuple[float, float, str]
 
@@ -276,6 +277,13 @@ def probe_problems(
     chapter_track = ["data bin_data"] if titles is not None else []  # QuickTime's, for titles
     if kinds != ["video h264 1280x900", "audio aac", *chapter_track]:
         problems.append(f"streams: {', '.join(kinds)}")
+    if titles is not None:  # the full video; a clip keeps the encoder's name on its video
+        problems += [
+            f"a stream tag ffmpeg was told to drop: {tag}"
+            for s in probe["streams"]
+            for tag in s.get("tags", {})
+            if tag not in STREAM_TAGS
+        ]
     marks = [c.get("tags", {}).get("title", "") for c in probe.get("chapters", [])]
     if titles is not None and marks != titles:
         said = ", ".join(map(repr, marks)) or "none"
@@ -439,8 +447,8 @@ def full(chapters: list[dict[str, Any]], video: Path) -> int:
     (video / "full.ffmetadata").write_text(ffmetadata(marks), encoding="utf-8")
     run([str(FFMPEG), "-y", "-v", "error", "-f", "concat", "-safe", "0",
          "-i", str(video / "full.ffconcat"), "-i", str(video / "full.ffmetadata"),
-         "-map", "0", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy",
-         "-fflags", "+bitexact", str(video / "clarity-demo.mp4")])  # fmt: skip
+         "-map", "0", "-map_metadata", "1", "-map_metadata:s", "-1", "-map_chapters", "1",
+         "-c", "copy", "-fflags", "+bitexact", str(video / "clarity-demo.mp4")])  # fmt: skip
     checked(video / "clarity-demo.mp4", sum(p["seconds"] for p in parts), [t for t, _ in marks])
     captions, t = [], 0.0
     for p in parts:
