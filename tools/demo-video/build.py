@@ -131,6 +131,9 @@ CLOSE = 'click #panel [data-action="panel-close"]'  # Details, Settings or Branc
 QUICK = ("gemma-4-e4b",)
 EXACT = ("smol-chat", "smol-blank", "smol-text", "gemma-4-e4b", "gemma-4-e4b-think")
 SETS = ("smol-chat",)
+THREAD = ("gemma-4-e4b",)
+VERSION = '.turn.user .msgbar .n > span[aria-hidden="true"]'  # "2 / 2": your message's versions
+BRANCH_GO = '#panel ul[data-list="ends"] .go[data-switch]'  # Branches' "Show this reply"
 
 CHAPTERS = (
     Chapter(
@@ -282,16 +285,61 @@ CHAPTERS = (
         "thread",
         "The thread",
         GEMMA,
-        ("gemma-4-e4b",),
-        "gemma-4-e4b fetched; label sets in local/labels.toml.",
+        THREAD,
+        "gemma-4-e4b fetched.",
         (
-            page("edit"),
-            page("branches"),
-            page("stop"),
-            page("chats-drawer"),
-            page("title-menu"),
-            page("marks-notes"),
-            page("label-sets"),
+            page(
+                "edit",
+                *pick("gemma-4-e4b", THREAD),
+                *say("Suggest a name for a grey cat."),
+                'click .turn.user [data-action="edit"]',
+                "fill #edit-text :: Suggest a name for a black cat.",
+                'click .editbox button[type="submit"]',
+                "gone #stop",
+                REPLY_DONE,
+                f'wait {VERSION}:text-is("2 / 2")',
+                "sleep 3",
+            ),
+            page(
+                "branches",
+                "click #branches-button",
+                f"wait {BRANCH_GO}",
+                "sleep 3",
+                f"click {BRANCH_GO}",
+                f'wait {VERSION}:text-is("1 / 2")',
+                "sleep 3",
+                CLOSE,
+            ),
+            page(
+                "marks-notes",
+                'click .reply.last .bm[data-action="marks"]',
+                'click .reply.last .pop [data-action="mark"]',
+                "wait .reply.last .bm.marked",
+                'click .reply.last .pop [data-action="note-edit"]',
+                "fill .reply.last .pop [data-note] textarea :: Short, and it rhymes.",
+                'click .reply.last .pop [data-note] button[type="submit"]',
+                "wait .reply.last .bm.noted",
+                "sleep 3",
+                'click .reply.last .pop [data-action="pop-close"]',
+            ),
+            page(
+                "title-menu",
+                "click #title",
+                'click #title-menu [data-action="rename"]',
+                "fill #rename-text :: Cat names",
+                "click #rename-save",
+                'wait #title:has-text("Cat names")',
+                "sleep 2",
+            ),
+            page(
+                "chats-drawer",
+                "click #chats-handle",
+                "wait #drawer .crow",
+                "sleep 3",
+                'click #drawer [data-action="new"]',
+                'wait .intro .pname:text-is("gemma-4-e4b")',
+                "sleep 2",
+            ),
         ),
     ),
     Chapter(
@@ -384,7 +432,8 @@ COVERAGE: dict[str, str] = {
     "guides: Take a conversation to a notebook": "blind-test/notebook",
     "guides: Resume a conversation": "settings/resume",
     "guides: Label replies after the fact": "blind-test/rate",
-    "guides: Label replies with your own labels": "thread/label-sets",
+    "guides: Label replies with your own labels": NOT_SHOWN
+    + "needs local/labels.toml, and the recorder's root holds only profiles",
     "guides: Replay a call": "quick-start/replay",
     "guides: Script a chat": "around/cli",
     "guides: Use the Transformers backend": "replies/probabilities",
@@ -449,7 +498,8 @@ COVERAGE: dict[str, str] = {
     "chat: /new": "thread/chats-drawer",
     "chat: /profile": "quick-start/first-reply",
     "chat: /state": "around/cli",
-    "chat: /cancel": "thread/stop",
+    "chat: /cancel": NOT_SHOWN
+    + "a stopped reply's length depends on timing, and the recording compares token IDs",
     "chat: /quit": "around/quit",
     "chat: //text": "around/cli",
     "page: The page's routes": NOT_SHOWN + "the server's routes, not a part of the page",
