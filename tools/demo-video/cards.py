@@ -5,7 +5,8 @@ the cut cards the assembler asks for, drawn in the page's own IBM Plex fonts.
 
 writes tools/demo-video/out/cards/CHAPTER/SHOT.png at the recorder's viewport size. A card's
 first line is its title, and each line after it a paragraph; a line in backticks is code, in
-the mono font. Pillow is imported only to draw, so the tests read the layout without it.
+the mono font, and consecutive code lines are one block, as a command and its output are in
+a terminal. Pillow is imported only to draw, so the tests read the layout without it.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -87,19 +89,26 @@ def layout(
     """Every line at the left margin, the block centred top to bottom."""
     rows = []
     for kind, part in parse(text):
-        rows.append([(kind, line) for line in wrap(part, kind, width - 2 * margin, measure)])
-    tall = sum(SIZES[k][1] for row in rows for k, _ in row) + GAP * max(len(rows) - 1, 0)
+        # A code line keeps its indent, as a terminal prints it, on each line it wraps to.
+        indent = part[: len(part) - len(part.lstrip(" "))] if kind == "code" else ""
+        room = width - 2 * margin - measure(indent, kind)
+        rows.append(
+            [(kind, indent + line) for line in wrap(part[len(indent) :], kind, room, measure)]
+        )
+    # Consecutive code lines are one block, a command and its output; other rows have a gap.
+    gaps = [0 if a[0][0] == b[0][0] == "code" else GAP for a, b in pairwise(rows)]
+    tall = sum(SIZES[k][1] for row in rows for k, _ in row) + sum(gaps)
     if tall > height - 2 * margin:
         raise ValueError(
             f"the text is {tall} px tall, taller than the card's {height - 2 * margin}"
         )
     y = (height - tall) // 2
     placed = []
-    for row in rows:
+    for row, gap in zip(rows, [*gaps, 0], strict=True):
         for kind, line in row:
             placed.append(Placed(line, kind, margin, y, COLOURS[INK[kind]]))
             y += SIZES[kind][1]
-        y += GAP
+        y += gap
     return placed
 
 

@@ -78,6 +78,21 @@ def test_layout_centres_the_block_and_starts_each_line_at_the_margin():
     ]
 
 
+def test_consecutive_code_lines_are_one_block_as_a_terminal_shows_them():
+    """A command and its output read as one block: no gap between code lines, a gap after."""
+    placed = cards.layout("T\n`$ cmd`\n`out`\nwords", measure, width=150, height=400, margin=25)
+    title, code = cards.SIZES["title"][1], cards.SIZES["code"][1]
+    ys = [p.y for p in placed]
+    assert ys[2] - ys[1] == code
+    assert ys[3] - ys[2] == code + cards.GAP
+    assert ys[1] - ys[0] == title + cards.GAP
+
+
+def test_a_code_line_keeps_its_indent_as_a_terminal_prints_it():
+    placed = cards.layout("T\n`  1. a part`", measure, width=400, height=300, margin=25)
+    assert placed[1].text == "  1. a part"
+
+
 def test_layout_refuses_a_card_taller_than_the_frame():
     with pytest.raises(ValueError, match="taller than the card"):
         cards.layout("T\n" + " ".join(["word"] * 400), measure, width=400, height=300, margin=50)
