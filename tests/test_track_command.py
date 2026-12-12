@@ -329,6 +329,22 @@ def among(root: Path) -> None:
     pairs_text(root, lambda text: text.replace("Boil an egg?", tracking.MESSAGES[1][2]))
 
 
+def gone(root: Path) -> None:
+    (root / GGUF).unlink()
+
+
+def unreadable(root: Path) -> None:
+    (root / RECORD).unlink()
+    (root / RECORD).mkdir()
+
+
+def none_usable(reason: str) -> str:
+    return (
+        f"No vector named brief was made on tiny that Clarity can use: {reason}. Make one "
+        "with /steer, then run this again."
+    )
+
+
 def can_t_be_tried(root: Path, reason: str) -> str:
     return (
         f"{reason} Nothing is tracked. To read it anyway, add this to a Transformers profile; "
@@ -366,6 +382,18 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
         "terse hf-chat",
         None,
         "No vector named terse was made on tiny. Make one with /steer, then run this again.",
+    ),
+    "the vector gone": (
+        "brief hf-chat",
+        gone,
+        none_usable(
+            f"{RECORD} says it was made from these pairs on this model, but {GGUF} isn't there"
+        ),
+    ),
+    "its record unreadable": (
+        "brief hf-chat",
+        unreadable,
+        none_usable(f"{RECORD} isn't a regular file"),
     ),
     "two vectors": (
         "brief hf-chat",
