@@ -1692,7 +1692,7 @@ For the main reading, the section shows these, in the sentences under [A reply's
 - The try's line: what the new messages read at the block under the pairs' first positive and negative system messages, and the rule it passed or failed: more than the pairs' own spread and more than every random direction. A vector that wasn't tried gives the reason.
 - The steering's line, when the call is steered at the block or below it
 
-Every other table and block is one line, as `/history` gives it. A stopped reply's section says so, and an untracked reply has none.
+Every other table and block is one line, as `/history` gives it. A stopped reply's section says so in its heading, and an untracked reply has none.
 
 #### The Attachments and Documents sections
 

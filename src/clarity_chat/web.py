@@ -2294,8 +2294,15 @@ def track_section(
     if reading is None:
         return None
     if isinstance(reading, dict):  # stopped, or changed in memory
-        (line,) = tracking.reading_lines(reading)
-        return {"summary": line, "lines": [line], "bar": None, "key": None, "so_far": None}
+        (line,) = tracking.reading_lines(reading)  # the heading says it: no lines under it
+        return {
+            "summary": line,
+            "lines": [],
+            "bar": None,
+            "key": None,
+            "so_far": None,
+            "check": None,
+        }
     main = next((at for at in reading if at["fraction"] is not None), reading[0])
     held = next(t["held_out"] for t in call["request"]["track"] if t["file"] == main["file"])
     lines = tracking.reading_sentences(main, held)
