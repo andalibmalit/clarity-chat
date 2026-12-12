@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 import threading
 from pathlib import Path
@@ -203,8 +204,9 @@ def table(root: Path, block: int, file: str = GGUF) -> str:
             {"block": 2, "picked": True, "passed": False},
             "Block 2 passed on the first 8 messages and not on the second 8. Under the pairs' "
             "first positive and negative system messages, the second 8 read 3.00 higher on "
-            "average under the positive one. To pass, that must be more than the pairs' own "
-            "spread there, 4.00, and more than the largest of 20 random directions, 0.50.",
+            "average under the positive one at block 2. To pass, that must be more than the "
+            "pairs' own spread there, 4.00, and more than the largest of 20 random directions, "
+            "0.50.",
             " Its readings will say it didn't pass.",
         ),
         (
@@ -212,8 +214,8 @@ def table(root: Path, block: int, file: str = GGUF) -> str:
             {"block": 2, "picked": False, "passed": False},
             "On new messages no block passed; the closest was block 2. Under the pairs' first "
             "positive and negative system messages, 8 new messages read 3.00 higher on average "
-            "under the positive one. To pass, that must be more than the pairs' own spread "
-            "there, 4.00, and more than the largest of 20 random directions, 0.50.",
+            "under the positive one at block 2. To pass, that must be more than the pairs' own "
+            "spread there, 4.00, and more than the largest of 20 random directions, 0.50.",
             " Its readings will say it didn't pass.",
         ),
     ],
@@ -244,6 +246,24 @@ def test_the_profile_is_written_at_the_try_s_block_whether_or_not_it_passed(
     target = (made / "profiles" / "hf-chat.toml").read_text("utf-8")
     described = f'description = "Tracking {GGUF} at block 2."\n'
     assert (made / TRACKED).read_text("utf-8") == described + target + table(made, 2)
+
+
+@pytest.mark.parametrize(
+    ("blocks", "verdict"),
+    [
+        (PASSED, {"block": 2, "picked": True, "passed": True}),
+        (CONFIRM_FAILED, {"block": 2, "picked": True, "passed": False}),
+        (NONE_PICKED, {"block": 2, "picked": False, "passed": False}),
+    ],
+    ids=["passed", "not confirmed", "none picked"],
+)
+def test_what_the_try_found_is_said_in_track_help_s_sentences(monkeypatch, blocks, verdict):
+    """/track's last word on the try is made of TRACK_HELP's sentences, the one place for
+    them, so it can't drift from what Details says."""
+    marked = {name: f"<{sentence}>" for name, sentence in tracking.TRACK_HELP.items()}
+    monkeypatch.setattr(tracking, "TRACK_HELP", marked)
+    said = tracking.outcome({"blocks": blocks, "verdict": verdict})
+    assert re.fullmatch(r"<[^<>]+>( <[^<>]+>)+", said), said
 
 
 def test_a_steered_target_keeps_its_steering_and_is_tried_unsteered(made, chat_tokenizer):

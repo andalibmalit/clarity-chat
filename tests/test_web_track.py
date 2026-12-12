@@ -116,8 +116,9 @@ def test_a_passed_reading_is_placed_and_shows_its_arithmetic(session):
         mean_line(record),
         DOT,
         "Passed on new messages. Under the pairs' first positive and negative system messages, "
-        "8 new messages read 6.00 higher on average under the positive one. That's more than "
-        "the pairs' own spread, 4.00, and more than the largest of 20 random directions, 0.50.",
+        "8 new messages read 6.00 higher on average under the positive one at block 2. That's "
+        "more than the pairs' own spread, 4.00, and more than the largest of 20 random "
+        "directions, 0.50.",
         LINK,
     ]
 
