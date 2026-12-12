@@ -1358,7 +1358,7 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
         check_commit(entry["revision"], f"{where}: revision")
         check_commit(entry["tokenizer_revision"], f"{where}: tokenizer_revision")
         for key in keys & {"sha256", "weights_sha256"}:
-            if not (isinstance(entry[key], str) and re.match(r"^[0-9a-f]{64}$", entry[key])):
+            if not (isinstance(entry[key], str) and re.fullmatch(r"[0-9a-f]{64}", entry[key])):
                 raise ConfigError(f"{where}: {key} must be 64 lowercase hex characters.")
         models[name] = ModelEntry(name=name, **entry)
     return models

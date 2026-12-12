@@ -240,7 +240,7 @@ def earlier_records(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
             and isinstance(gguf.get("path"), str)
             and type(gguf.get("size")) is int  # not a bool
             and type(gguf.get("mtime_ns")) is int
-            and SHA256_RE.match(str(gguf.get("sha256")))
+            and SHA256_RE.fullmatch(str(gguf.get("sha256")))
             and all(isinstance(record.get(k, {}), dict) for k in ("llama_cpp", "converter"))
         ):
             return None
@@ -338,7 +338,7 @@ def keep_earlier(
         )
         return []
     if not (
-        SHA256_RE.match(str(gguf.get("sha256")))
+        SHA256_RE.fullmatch(str(gguf.get("sha256")))
         and type(gguf.get("size")) is int
         and file_matches(path, gguf)
     ):
@@ -746,7 +746,7 @@ def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
             and ".." not in PurePosixPath(item["file"]).parts
             and isinstance(item.get("size"), int)
             and isinstance(item.get("sha256"), str)
-            and SHA256_RE.match(item["sha256"])
+            and SHA256_RE.fullmatch(item["sha256"])
             for item in files
         )
         and LOADED_WEIGHTS & {item["file"] for item in files}
@@ -800,7 +800,7 @@ def weight_files(entry: dict[str, Any], lock: str, name: str) -> list[dict[str, 
         and is_weight_file(item["file"])
         and type(item.get("size")) is int  # not a bool
         and item["size"] >= 0
-        and ("sha256" not in item or SHA256_RE.match(str(item["sha256"])))
+        and ("sha256" not in item or SHA256_RE.fullmatch(str(item["sha256"])))
         for item in files
     ):
         raise ConfigError(
