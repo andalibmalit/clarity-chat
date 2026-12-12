@@ -542,6 +542,62 @@ def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loa
     assert nothing_written(made)
 
 
+@pytest.mark.parametrize("kind", ["a folder", "a link"])
+def test_a_try_s_record_that_isn_t_a_plain_file_is_refused_before_the_model_loads(
+    made, chat_tokenizer, tmp_path_factory, kind
+):
+    """A folder there ended the session after the whole try, and its numbers were lost."""
+    if kind == "a folder":
+        (made / TRIED).mkdir()
+    else:
+        outside = tmp_path_factory.mktemp("elsewhere") / "tried.json"
+        outside.write_text("{}", "utf-8")
+        try:
+            (made / TRIED).symlink_to(outside)
+        except OSError:
+            pytest.skip("this system can't make a symbolic link")
+    c, server = mixed(made, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        before = chat_state(c, server)
+        said = refused(c, "brief hf-chat")
+        assert chat_state(c, server) == before
+    finally:
+        c.session.close()
+    assert said == f"{TRIED} is a link or isn't a plain file, so Clarity doesn't replace it."
+    assert not (made / TRACKED).exists()
+
+
+def test_a_try_s_record_isn_t_written_through_a_linked_folder(tmp_path):
+    root, elsewhere = tmp_path / "project", tmp_path / "elsewhere"
+    (root / "local").mkdir(parents=True)
+    elsewhere.mkdir()
+    try:
+        (root / "local" / "vectors").symlink_to(elsewhere, target_is_directory=True)
+    except OSError:
+        pytest.skip("this system can't make a symbolic link")
+    with pytest.raises(Exception) as e:
+        tracking.write_try(root, "local/vectors/a.gguf", {"made": "up"})
+    assert e.type is ConfigError, e.exconly()
+    assert (
+        str(e.value) == "local/vectors is a link or isn't a folder, so Clarity doesn't write there."
+    )
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_a_try_s_record_that_can_t_be_written_is_refused_in_words(tmp_path, monkeypatch):
+    (tmp_path / "local" / "vectors").mkdir(parents=True)
+
+    def full(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tracking, "write_text_atomic", full)
+    with pytest.raises(Exception) as e:
+        tracking.write_try(tmp_path, "local/vectors/a.gguf", {"made": "up"})
+    assert e.type is ConfigError, e.exconly()
+    assert str(e.value) == "Can't write local/vectors/a.held-out.json: No space left on device."
+
+
 def test_pairs_that_read_differently_now_stop_after_the_model_loads(made, chat_tokenizer):
     record = json.loads((made / RECORD).read_text("utf-8"))
     record["readout"]["blocks"][1]["gap"] *= 1.01  # as if made on another model
