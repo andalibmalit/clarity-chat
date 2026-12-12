@@ -798,7 +798,8 @@ def written_tracking(call: dict[str, Any]) -> bool:
     tables = request.get("track") if isinstance(request, dict) else None
     if tables is None and "track" not in call:
         return True
-    assert isinstance(request, dict)  # a call logs its request
+    if not isinstance(request, dict):  # readings with no request to say what they read
+        return False
     steering = request.get("steering")
     return (
         isinstance(tables, list)
