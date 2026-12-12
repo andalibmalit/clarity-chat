@@ -1259,7 +1259,7 @@ SAFETENSORS_ROUTE = "safetensors"
 
 
 def check_commit(value: object, where: str) -> str:
-    if not isinstance(value, str) or not COMMIT_RE.match(value):
+    if not isinstance(value, str) or not COMMIT_RE.fullmatch(value):
         raise ConfigError(f"{where} must be a full 40-character commit hash, got {written(value)}.")
     return value
 
