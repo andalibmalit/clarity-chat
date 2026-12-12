@@ -4,8 +4,9 @@ What the next releases hold. Each release has a written plan, so later entries c
 
 ## Next releases
 
-- **Next: probe readings.** On a Transformers profile, how far the model's state points along a steering vector, read before each reply, logged with the call and shown in Details.
-- **v0.5.4, research features.** Prefill, and token probabilities on llama.cpp, whose profiles refuse `logprobs` until then.
+- **Next: v0.5.3, tracking a vector.** On a Transformers profile, how far the model's state points along a steering vector, read before each reply, logged with the call and shown in Details. `/track` first tries the vector on new messages, and each reading says how it did.
+- **v0.5.4, fixes.** Fixes from a review of the releases so far, and two parts of tracking held for it: a random direction tracked beside each vector, as a floor, and `/track` from a description of the behaviour, which drafts the pairs and makes the vector in one command, as `/steer` does.
+- **v0.5.5, research features.** Prefill, and token probabilities on llama.cpp, whose profiles refuse `logprobs` until then.
 - **v0.6.0, Linux.** CUDA, Vulkan and CPU builds, with the GPU driver and CUDA version logged. Check, on a real CUDA and Vulkan run, how the GPU placement check reads llama.cpp's `CUDA_Host` and `Vulkan_Host` buffers.
 - **v0.7.0, Windows.** Native Windows, with Windows CI back as its first item. Until then, run Clarity under WSL2, as on Linux.
 - **0.8.0, the reviewed candidate.** On macOS, Linux and Windows, easy to install for people who don't use a terminal. Before 0.8.0, a full-project review by parallel agents, each finding independently checked, plus a QA pass. 0.9 releases fix what extended use finds.
