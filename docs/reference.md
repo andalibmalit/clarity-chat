@@ -3084,7 +3084,7 @@ The call goes ahead either way. A call before v0.5.0 has none. Replay neither co
 
 A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
 
-A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A call that tracked nothing has neither field.
+A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
 
 `/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes".
 

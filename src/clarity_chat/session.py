@@ -2529,8 +2529,7 @@ class Session:
                     stop_type="cancelled",
                     cancelled_during="prompt",
                     flags=["cancelled"],
-                    track={"unavailable": "cancelled"} if tracked else None,
-                )
+                )  # never sent, so it tracked nothing
             else:
                 chat = profile.mode == "chat"  # text mode: the reply stays whole
                 pieces = (
