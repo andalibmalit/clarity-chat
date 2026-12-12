@@ -1451,6 +1451,50 @@ def test_a_link_that_can_t_be_made_stops_the_fetch(root, tmp_path, monkeypatch):
     assert "embedder" not in models.read_lock(root)["models"]
 
 
+# --- One fetch of a model at a time ------------------------------------------------------
+
+
+def fetch_to_the_download(root: Path, monkeypatch) -> list[str]:
+    """models.fetch on WITH_WEIGHTS, stopped by a made-up refusal at the download. Returns
+    the repos it started to download."""
+    (root / "models.toml").write_text(WITH_WEIGHTS, encoding="utf-8")
+    server = load_server_config(root)
+    monkeypatch.setattr(models, "git_state", lambda path: {"commit": server.llama_cpp_commit})
+    monkeypatch.delenv("NO_LOCAL_GGUF", raising=False)
+    started: list[str] = []
+
+    def download(repo, revision, patterns, skip=None):
+        started.append(repo)
+        raise ConfigError("Made-up stop at the download.")
+
+    monkeypatch.setattr(models, "_download", download)
+    models.fetch(root, load_models(root)["embedder"], server)
+    return started
+
+
+def test_a_second_fetch_of_a_model_stops_while_the_first_runs(root, monkeypatch):
+    """Two fetches of one model would share its converter's outfile, versions file and
+    convert.log, so one could record a sha256 the other's file doesn't have. A fetch holds
+    the model's lock, and a second one stops at once, before its download, rather than wait
+    unseen."""
+    from filelock import FileLock
+
+    (root / "models" / "embedder").mkdir(parents=True)
+    first = FileLock(root / "models" / "embedder" / "fetch.lock")
+    with first.acquire(blocking=False), pytest.raises(ConfigError) as stopped:
+        fetch_to_the_download(root, monkeypatch)
+    message = str(stopped.value)
+    assert message == "Another fetch of embedder is running; wait for it to finish.", message
+
+
+def test_a_fetch_that_stopped_frees_the_model_s_lock(root, monkeypatch):
+    """The lock goes when the fetch ends, however it ends, so the next fetch runs."""
+    for _ in range(2):
+        with pytest.raises(ConfigError) as stopped:
+            fetch_to_the_download(root, monkeypatch)
+        assert str(stopped.value) == "Made-up stop at the download.", stopped.value
+
+
 # --- The converter's environment, hashed ---------------------------
 
 REQUIREMENTS = Path(models.__file__).with_name("converter-requirements.txt")
