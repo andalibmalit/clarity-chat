@@ -28,22 +28,27 @@ if TYPE_CHECKING:
 MADE_ON = ("name", "repo", "revision", "tokenizer_repo", "tokenizer_revision")
 
 
-def made_for(root: Path, pairs: str, model: ModelEntry) -> list[str]:
+def made_for(
+    root: Path, pairs: str, model: ModelEntry, passed: list[str] | None = None
+) -> list[str]:
     """The vectors made from pairs file `pairs` on `model`, by the records `clarity vector
     make` wrote beside them in local/vectors/, as paths relative to the project folder in
     order of name, so brief-a comes before brief-a-2. A record that can't be read, or isn't
-    a make's, is passed over."""
+    a make's, is passed over, and so is one whose vector is gone; `passed` gets why, for
+    each that may be this vector: a make names it after its pairs."""
     folder = root / "local" / "vectors"
     if not folder.is_dir():
         return []
     want = {k: getattr(model, k) for k in MADE_ON}
-    found = []
+    found, passed = [], passed if passed is not None else []
     for path in sorted(folder.glob("*.json"), key=lambda p: p.stem):
         if path.name.endswith(TRIED):  # a try's record, not a make's
             continue
         record = path.relative_to(root).as_posix()
         data = read_record(root, record)
         if isinstance(data, dict):
+            if path.stem.startswith(f"{pairs}-"):
+                passed.append(data["unknown"])
             continue
         try:
             made = json.loads(data)
@@ -52,9 +57,17 @@ def made_for(root: Path, pairs: str, model: ModelEntry) -> list[str]:
             on = made["backend"]["model"]
             same = name == pairs and all(on.get(k) == v for k, v in want.items())
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            if path.stem.startswith(f"{pairs}-"):
+                passed.append(f"{record} isn't a make record Clarity can read")
             continue
-        if same:
-            found.append(Path(record).with_suffix(".gguf").as_posix())
+        vector = Path(record).with_suffix(".gguf").as_posix()
+        if same and not (root / vector).is_file():
+            passed.append(
+                f"{record} says it was made from these pairs on this model, but {vector} "
+                "isn't there"
+            )
+        elif same:
+            found.append(vector)
     return found
 
 
@@ -899,11 +912,13 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             f"{lead} Track {reads}, the Transformers profile that reads the same prompt."
         )
     model = load_models(root)[target.model]
-    found = made_for(root, name, model)
+    passed: list[str] = []
+    found = made_for(root, name, model, passed)
     if not found:
+        usable = f" that Clarity can use: {'; '.join(passed)}" if passed else ""
         raise ConfigError(
-            f"No vector named {name} was made on {model.name}. Make one with /steer, then run "
-            "this again."
+            f"No vector named {name} was made on {model.name}{usable}. Make one with /steer, "
+            "then run this again."
         )
     if len(found) > 1:
         raise ConfigError(

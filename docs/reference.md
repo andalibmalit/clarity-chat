@@ -899,7 +899,7 @@ Ctrl-C (or `/cancel`) stops the draft with nothing saved, or the make with the p
 A chat open when the model loads ends, as a make ends it. Everything else that can refuse is checked before the model loads, and a refusal changes nothing:
 
 - A llama.cpp TARGET: "TARGET runs on llama.cpp, which can't be tracked. Track PROFILE, the Transformers profile that reads the same prompt." With no such profile, the refusal says how to make one, as `/steer`'s does.
-- No vector made from NAME on TARGET's model: "No vector named NAME was made on MODEL. Make one with /steer, then run this again." With more than one, Clarity names them all and asks for exactly one.
+- No vector made from NAME on TARGET's model: "No vector named NAME was made on MODEL. Make one with /steer, then run this again." A make record whose vector is gone, or a record named after NAME that can't be read, isn't a vector made from NAME, but the refusal names it and says why: "No vector named NAME was made on MODEL that Clarity can use: RECORD says it was made from these pairs on this model, but VECTOR isn't there." With more than one, Clarity names them all and asks for exactly one.
 - A text-mode TARGET, a name that's taken in `profiles/` or `local/profiles/`, a TARGET that tracks the vector already, and a vector whose file changed since its record.
 - Pairs with nothing to try: pairs that differ only in the message, or that hold one of the try's messages. The refusal says which, then "Nothing is tracked. To read it anyway, add this to a Transformers profile; its readings will say they weren't tried:" and a `[[track]]` table at the vector's middle block.
 
