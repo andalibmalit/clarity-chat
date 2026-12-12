@@ -1373,6 +1373,13 @@ def test_the_converter_s_environment_is_made_from_the_hashed_requirements(tmp_pa
     assert install[install.index("--python") + 1] == str(env), install
     assert "--no-config" in install, install
     assert convert[:2] == [str(env_python(env)), "-I"], convert
+    # Through the shim, which guards the converter and records its versions, on the links
+    repo = Path(__file__).resolve().parents[1]
+    model = read_models(repo / "models.toml")["smollm2-135m-instruct"]
+    out_dir = tmp_path / "models" / model.name
+    converter = load_server_config(repo).llama_cpp_dir / "convert_hf_to_gguf.py"
+    expected = [SHIM, out_dir / "converter-versions.json", converter, out_dir / model.revision]
+    assert convert[2:6] == [str(part) for part in expected], convert
     lock = json.loads((tmp_path / "local" / "models.lock").read_text("utf-8"))
     recorded = lock["models"]["smollm2-135m-instruct"]["converter"]["command"]
     assert recorded == [
