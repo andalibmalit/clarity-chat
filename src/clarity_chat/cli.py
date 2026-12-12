@@ -952,7 +952,7 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             "Nothing recorded differs: build, flags, /props, environment, machine, model file, "
             "client."
         )
-    lines += replay_notes(record)  # what the log doesn't record, so wasn't compared
+    lines += replay_notes(record)  # what wasn't compared, and how the readings compared
     if record["unexplained_difference"]:
         lines.append(
             "! The output differs, but nothing that could change it does. That is the "

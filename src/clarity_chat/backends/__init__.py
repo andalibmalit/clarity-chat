@@ -135,8 +135,8 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
     ),
     "track": (
         (
-            "Each tracked block was read once per forward pass: the whole prompt, then one "
-            "token at a time."
+            "Transformers only, on a tracked call: each tracked block was read once per forward "
+            "pass, the whole prompt first and then one token at a time."
         ),
         (
             "The tracked blocks weren’t read once per token, so a reading may sit "
