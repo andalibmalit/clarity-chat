@@ -213,8 +213,10 @@ class FakeBackend:
             logged["steering"] = steering.to_json() if steering is not None else None
             if track:
                 logged["track"] = [table.to_json() for table in track]
-        else:
-            logged = dict(request)
+        else:  # its tables as given, as the Transformers backend logs them: no labels
+            logged = {k: v for k, v in request.items() if k != "track"}
+            if track:
+                logged["track"] = [table.to_json() for table in track]
             sent = {
                 **{k: v for k, v in request.items() if k != "steering"},
                 "prompt": list(token_ids),

@@ -2805,10 +2805,8 @@ class Session:
         steer = self.logged_steering(call, backend_name, weights)
         tracked, gone = self.logged_track(call, backend_name, weights)
         request = call["request"]
-        if tracked or gone:  # sent as the backend logs it: without labels, or untracked
+        if gone:  # replayed untracked
             request = {k: v for k, v in request.items() if k != "track"}
-            if tracked:
-                request["track"] = tracking.unlabelled(call["request"]["track"])
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
         # the call's own size and steering, as logged
