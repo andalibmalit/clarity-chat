@@ -473,6 +473,47 @@ def test_a_record_whose_numbers_don_t_give_its_verdict_doesn_t_add_up(session, e
     )
 
 
+def label_or_stop(session):
+    """label_of, or what stopped the chat: a bad record must never stop one."""
+    try:
+        return label_of(session)
+    except Exception as e:
+        return f"the chat stopped: {e!r}"
+
+
+DOESN_T_ADD_UP = ({"unavailable": UNSOUND}, f"block 2, not tried on new messages: {UNSOUND}")
+
+
+@pytest.mark.parametrize(
+    ("where", "number"),
+    [
+        ("positive__mean", "1" + "0" * 400),  # an int past a float's range
+        ("positive__highest", "-1e400"),  # a float that parses to -inf
+        ("positive__highest", "-Infinity"),
+        ("negative__highest", "NaN"),
+    ],
+)
+def test_a_record_with_a_number_that_isn_t_finite_doesn_t_add_up(session, where, number):
+    """Each of these left the spread and the verdict as they were, or stopped the chat."""
+    write_tried(
+        session,
+        json.loads(json.dumps(PASSED)),
+        {"block": 2, "picked": True, "passed": True},
+        **{f"blocks__2__{where}": "NUMBER"},
+    )
+    record = (session.root / TRIED).read_text("utf-8")
+    (session.root / TRIED).write_text(record.replace('"NUMBER"', number), "utf-8")
+    assert label_or_stop(session) == DOESN_T_ADD_UP
+
+
+@pytest.mark.parametrize("key", ["0_2", " 2", "02", "+2", "\u0662"])
+def test_a_record_whose_block_isn_t_written_as_a_number_doesn_t_add_up(session, key):
+    blocks = json.loads(json.dumps(PASSED))
+    blocks[key] = blocks.pop("2")
+    write_tried(session, blocks, {"block": 2, "picked": True, "passed": True})
+    assert label_or_stop(session) == DOESN_T_ADD_UP
+
+
 @pytest.mark.parametrize(
     "edit",
     [{"vector__sha256": "f" * 64}, {"model__revision": "another"}, {"rule__version": 2}],
