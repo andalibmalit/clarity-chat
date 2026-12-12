@@ -600,19 +600,26 @@ TRACK_HELP: dict[str, str] = {
     ),
     "side": "The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} "
     "to {highest}.",
-    "try passed": (
-        "Passed on new messages. Under the pairs' first positive and negative system messages, "
-        "{messages} new messages read {difference} higher on average under the positive one. "
+    # the try's line, from these and the next three
+    "try passed": "Passed on new messages.",
+    "try didn't pass": "Didn't pass on new messages, so this reading isn't placed between the "
+    "sides.",
+    # /track says these too, and the two after them
+    "try read": (
+        "Under the pairs' first positive and negative system messages, {messages} read "
+        "{difference} higher on average under the positive one at block {block}."
+    ),
+    "try beat": (
         "That's more than the pairs' own spread, {spread}, and more than the largest of "
         "{randoms} random directions, {largest_random}."
     ),
-    "try didn't pass": (
-        "Didn't pass on new messages, so this reading isn't placed between the sides. Under "
-        "the pairs' first positive and negative system messages, {messages} new messages read "
-        "{difference} higher on average under the positive one at block {block}. To pass, that "
-        "must be more than the pairs' own spread there, {spread}, and more than the largest of "
-        "{randoms} random directions, {largest_random}."
+    "try rule": (
+        "To pass, that must be more than the pairs' own spread there, {spread}, and more than "
+        "the largest of {randoms} random directions, {largest_random}."
     ),
+    "not confirmed": "Block {block} passed on the first {first} messages and not on the second "
+    "{second}.",
+    "none passed": "On new messages no block passed; the closest was block {block}.",
     "bar": "Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages.",
     "so far": "Faint: the replies before this one, oldest first: {fractions} of the way.",
 }
@@ -742,11 +749,10 @@ def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
         lines.append(at["label"][0].upper() + at["label"][1:] + ".")
     else:
         numbers = {k: typeset(v) for k, v in held["blocks"][str(at["block"])].items() if number(v)}
-        lines.append(
-            TRACK_HELP["try passed" if held["passed"] else "try didn't pass"].format(
-                messages=len(MESSAGES[1]), randoms=N_RANDOM, block=at["block"], **numbers
-            )
-        )
+        passed = held["passed"]
+        lead = TRACK_HELP["try passed" if passed else "try didn't pass"]
+        said = tried_words(passed, f"{len(MESSAGES[1])} new messages", at["block"], numbers)
+        lines.append(" ".join([lead, *said]))
     return lines
 
 
@@ -823,36 +829,35 @@ def written_tracking(call: dict[str, Any]) -> bool:
 # --- /track ------------------------------------------------------------------------------
 
 
+def tried_words(passed: bool, messages: str, block: int, numbers: dict[str, str]) -> list[str]:
+    """What the try read at a block and the rule it passed or failed, in TRACK_HELP's words."""
+    fields = {"messages": messages, "block": block, "randoms": N_RANDOM, **numbers}
+    return [
+        TRACK_HELP[k].format(**fields) for k in ("try read", "try beat" if passed else "try rule")
+    ]
+
+
 def outcome(record: dict[str, Any]) -> str:
     """What the try found, from its record: the numbers of the set that decided."""
     found = record["verdict"]
     b = found["block"]
     at = record["blocks"][str(b)]
     which = at["second"] if found["picked"] else at["first"]
-    d, spread, randomly = which["difference"], at["spread"], which["largest_random"]
-    # in the words of Details' try line (TRACK_HELP's "try passed" and "try didn't pass")
-    under = "Under the pairs' first positive and negative system messages"
-    higher = f"read {d:.2f} higher on average under the positive one"
+    numbers = {
+        "difference": f"{which['difference']:.2f}",
+        "spread": f"{at['spread']:.2f}",
+        "largest_random": f"{which['largest_random']:.2f}",
+    }
+    first, second = len(MESSAGES[0]), len(MESSAGES[1])
     if found["passed"]:
-        return (
-            f"{under}, {len(MESSAGES[1])} new messages {higher} at block {b}. That's more than "
-            f"the pairs' own spread, {spread:.2f}, and more than the largest of {N_RANDOM} "
-            f"random directions, {randomly:.2f}."
-        )
-    rule = (
-        f"To pass, that must be more than the pairs' own spread there, {spread:.2f}, and more "
-        f"than the largest of {N_RANDOM} random directions, {randomly:.2f}."
-    )
-    if found["picked"]:
-        n = len(MESSAGES[1])
-        return (
-            f"Block {b} passed on the first {len(MESSAGES[0])} messages and not on the second "
-            f"{n}. {under}, the second {n} {higher}. {rule}"
-        )
-    return (
-        f"On new messages no block passed; the closest was block {b}. {under}, "
-        f"{len(MESSAGES[0])} new messages {higher}. {rule}"
-    )
+        said = tried_words(True, f"{second} new messages", b, numbers)
+    elif found["picked"]:
+        lead = TRACK_HELP["not confirmed"].format(block=b, first=first, second=second)
+        said = [lead, *tried_words(False, f"the second {second}", b, numbers)]
+    else:
+        lead = TRACK_HELP["none passed"].format(block=b)
+        said = [lead, *tried_words(False, f"{first} new messages", b, numbers)]
+    return " ".join(said)
 
 
 def tried_appeared(path: str, record: str) -> str:

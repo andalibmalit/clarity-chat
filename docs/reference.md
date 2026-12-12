@@ -892,7 +892,7 @@ Ctrl-C (or `/cancel`) stops the draft with nothing saved, or the make with the p
 `/track NAME TARGET` tries the vector made from pairs NAME on TARGET's model on new messages, then opens a chat that tracks it. TARGET is a Transformers chat profile, steered or not. It runs these steps:
 
 1. `check`: Clarity finds the vector by its make record: the one in `local/vectors/` made from pairs NAME on TARGET's model. It says "Using FILE: it was made from these pairs on this model."
-2. `held_out`: Clarity loads TARGET's model unsteered and tries the vector on new messages ([Tried on new messages](#tried-on-new-messages)). It says "Trying it on new messages: reading N prompts, about as long as the make.", counts the prompts as a make does, then says how the vector did and writes the try's record, `STEM.held-out.json`, beside the vector. A record from an earlier try is replaced, and the line says so.
+2. `held_out`: Clarity loads TARGET's model unsteered and tries the vector on new messages ([Tried on new messages](#tried-on-new-messages)). It says "Trying it on new messages: reading N prompts, about as long as the make.", counts the prompts as a make does, then says how the vector did, in the try line's words ([A reply's reading](#a-replys-reading)), and writes the try's record, `STEM.held-out.json`, beside the vector. A record from an earlier try is replaced, and the line says so.
 3. `profile`: Clarity writes `local/profiles/NAME-TARGET-tracked.toml`: TARGET's file with its description replaced and a `[[track]]` table added at the block the try picked, or came closest at. A TARGET that already ends in `-tracked` doesn't get the suffix twice, so a tracked profile can track a second vector. When the vector didn't pass, the line adds "Its readings will say it didn't pass."
 4. `open`: Clarity opens a chat on that profile.
 
@@ -3409,6 +3409,8 @@ Details gives the same reading in sentences, with a bar ([The Track section](#th
 
 The turn's `track` in [`history`](#history-result) is a list with an entry for each table and block: `file`, `block`, `before` (value 0), `fraction` (null unless the vector passed), `reply_mean` (null with no values to average), `reply_tokens` (how many values it averages), `answer` (whether it's over the answer's values), `label`, and `steered_at` (the steered blocks at or below the block). A stopped reply's is `{"unavailable": "cancelled"}`, and a changed call's `{"unavailable": "unreadable"}`.
 
+Details' try line is `try passed` or `try didn't pass`, then `try read`, then `try beat` or `try rule`. `/track` says how the vector did with `try read` and `try beat`, or, when it didn't pass, with `not confirmed` or `none passed` first and `try rule` last.
+
 What a reading says:
 
 | Name | Sentence |
@@ -3425,8 +3427,13 @@ What a reading says:
 | `before` | Before the reply: {before}, at the prompt's last token. |
 | `no fraction` | It has a dot on the bar and no fraction: the try on new messages reads only where a reply starts. |
 | `side` | The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} to {highest}. |
-| `try passed` | Passed on new messages. Under the pairs' first positive and negative system messages, {messages} new messages read {difference} higher on average under the positive one. That's more than the pairs' own spread, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
-| `try didn't pass` | Didn't pass on new messages, so this reading isn't placed between the sides. Under the pairs' first positive and negative system messages, {messages} new messages read {difference} higher on average under the positive one at block {block}. To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
+| `try passed` | Passed on new messages. |
+| `try didn't pass` | Didn't pass on new messages, so this reading isn't placed between the sides. |
+| `try read` | Under the pairs' first positive and negative system messages, {messages} read {difference} higher on average under the positive one at block {block}. |
+| `try beat` | That's more than the pairs' own spread, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
+| `try rule` | To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
+| `not confirmed` | Block {block} passed on the first {first} messages and not on the second {second}. |
+| `none passed` | On new messages no block passed; the closest was block {block}. |
 | `bar` | Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages. |
 | `so far` | Faint: the replies before this one, oldest first: {fractions} of the way. |
 
