@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 from collections.abc import Callable, Generator
@@ -292,6 +293,51 @@ NO_SETUP = (
     "new messages under."
 )
 STOPPED = "Stopped: nothing is tracked."
+
+
+def made_shape(made: dict[str, Any]) -> str | None:
+    """What's wrong with the fields of a make record that the try reads, as a file Clarity
+    didn't write: the vector's digest, the pairs, and a list of prompts on both sides."""
+    vector, pairs, prompts = made.get("vector"), made.get("pairs"), made.get("prompts")
+    if not isinstance(vector, dict) or not isinstance(vector.get("sha256"), str):
+        return "its vector's sha256 isn't text"
+    if not isinstance(pairs, dict) or not all(
+        isinstance(pairs.get(k), str) for k in ("file", "sha256", "text")
+    ):
+        return "its pairs' file, sha256 and text aren't all text"
+    if not isinstance(prompts, list) or not all(
+        isinstance(p, dict)
+        and p.get("side") in SIDES
+        and isinstance(p.get("ids"), list)
+        and all(type(i) is int for i in p["ids"])
+        for p in prompts
+    ):
+        return "its prompts aren't each a side and a list of token IDs"
+    for s in SIDES:
+        if not any(p["side"] == s for p in prompts):
+            return f"it has no {s} prompts"
+    return None
+
+
+def made_fits(made: dict[str, Any], blocks: list[int], vocab: int, ctx_size: int) -> str | None:
+    """What keeps a make record's prompts and gaps from being read on this model: a block of
+    the vector with no finite gap, a token ID the tokenizer doesn't have, or a prompt past the
+    context."""
+    readout = made.get("readout")
+    rows = readout.get("blocks") if isinstance(readout, dict) else None
+    gaps = {row.get("block"): row.get("gap") for row in rows or [] if isinstance(row, dict)}
+    for b in blocks:
+        if not finite(gaps.get(b)):
+            return f"it has no finite gap for block {b}"
+    for n, p in enumerate(made["prompts"], 1):
+        if (bad := next((i for i in p["ids"] if not 0 <= i < vocab), None)) is not None:
+            return f"prompt {n} has token ID {bad}, which this model's tokenizer doesn't have"
+        if len(p["ids"]) > ctx_size:
+            return (
+                f"prompt {n} is {len(p['ids'])} tokens, more than this profile's context size, "
+                f"{ctx_size}"
+            )
+    return None
 
 
 def first_system_pair(pairs_text: str, file: str) -> tuple[str, str] | None:
@@ -767,6 +813,10 @@ def number(x: object) -> bool:
     return isinstance(x, int | float) and not isinstance(x, bool)
 
 
+def finite(x: object) -> bool:
+    return number(x) and math.isfinite(x)  # ty: ignore[invalid-argument-type]  # a number
+
+
 def blocks_list(layers: object) -> bool:
     return isinstance(layers, list) and bool(layers) and all(type(b) is int for b in layers)
 
@@ -937,10 +987,17 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             "Clarity needs exactly one, so move the others out of local/vectors/."
         )
     vector = found[0]
-    data = read_record(root, Path(vector).with_suffix(".json").as_posix())
+    made_path = Path(vector).with_suffix(".json").as_posix()
+    data = read_record(root, made_path)
     if isinstance(data, dict):  # it read a moment ago
         raise ConfigError(data["unknown"])
     made = json.loads(data)
+
+    def unusable(reason: str | None) -> None:
+        if reason is not None:
+            raise ConfigError(f"{made_path} isn't a make record Clarity can use: {reason}.")
+
+    unusable(made_shape(made) if isinstance(made, dict) else "it isn't a JSON object")
     digest = made["vector"]["sha256"]
     loaded = steering.load(root / vector, digest)  # a vector changed since its record: refused
     say(f"Using {vector}: it was made from these pairs on this model.")
@@ -953,6 +1010,7 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     steer.tracked_profile_text(root, target, vector, digest, blocks[0], "A placeholder.")
     prepared = mk.prepare(session, target.name)  # unsteered: the try reads the model as made
     ctx_size = session.ctx_size_for(prepared.profile)
+    unusable(made_fits(made, blocks, len(prepared.tokenizer.tok), ctx_size.value))
     try:
         system = setup(made)
     except ConfigError as e:  # nothing to try; the table at the middle block, as /steer steers
