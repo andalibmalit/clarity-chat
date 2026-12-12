@@ -2546,7 +2546,7 @@ An entry records the GGUF's paths, size, modification time and sha256, the conve
 
 Two routes record more:
 - A `safetensors`-route entry has no GGUF. It has `source_dir`, `tokenizer_dir`, the recommended settings and `source_files`. `source_files` lists each file fetch downloaded from `repo`, with its `file` (its path in the repo, never absolute and with no `..` part), `size` and `sha256`.
-- A `convert`-route entry has `weight_files`: the `file`, `size` and `sha256` of each weight file Transformers would load from the download, hashed before the converter runs. Its `converter.command` names the folder the converter read, `models/NAME/REVISION`, and `source_dir` names the snapshot in the Hugging Face cache.
+- A `convert`-route entry has `weight_files`: the `file`, `size` and `sha256` of each weight file Transformers would load from the download, hashed before the converter runs. A download whose weights are a pickle alone, such as bge-m3's, has none, and its entry has no `weight_files`. Its `converter.command` names the folder the converter read, `models/NAME/REVISION`, and `source_dir` names the snapshot in the Hugging Face cache.
 
 ### Weight files and the shipped lock
 

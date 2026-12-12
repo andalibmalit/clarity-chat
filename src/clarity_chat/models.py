@@ -1564,7 +1564,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         **({"weights_sha256": model.weights_sha256} if model.weights else {}),
         "source_dir": portable_path(str(source), root),
         "tokenizer_dir": portable_path(str(tokenizer), root),
-        "weight_files": weights_listed,
+        # a pickle-only download has no file to list; an empty list would size it as 0 bytes
+        **({"weight_files": weights_listed} if weights_listed else {}),
         "gguf": {
             "path": out.relative_to(root).as_posix(),
             "size": stat.st_size,
