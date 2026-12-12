@@ -562,18 +562,19 @@ def test_a_record_for_another_block_names_it(session):
     )
 
 
-def test_a_record_that_can_t_be_read_safely_is_labelled_and_the_chat_goes_on(
-    session, tmp_path_factory, monkeypatch
-):
-    root = session.root
+def test_a_record_linked_from_outside_is_labelled_and_the_chat_goes_on(session, tmp_path_factory):
     outside = tmp_path_factory.mktemp("elsewhere") / "tried.json"
     outside.write_text("{}", encoding="utf-8")
     try:
-        os.symlink(outside, root / TRIED)
-    except OSError:
+        os.symlink(outside, session.root / TRIED)
+    except OSError:  # Windows without the right to make links: the case below still runs
         pytest.skip("this system can't make a symbolic link")
     assert label_of(session)[0] == {"unavailable": f"{TRIED} is outside the project folder"}
-    (root / TRIED).unlink()
+
+
+def test_a_record_that_can_t_be_read_safely_is_labelled_and_the_chat_goes_on(session, monkeypatch):
+    root = session.root
+    (root / TRIED).parent.mkdir(parents=True, exist_ok=True)
     (root / TRIED).mkdir()
     assert label_of(session)[0] == {"unavailable": f"{TRIED} isn't a regular file"}
     (root / TRIED).rmdir()
