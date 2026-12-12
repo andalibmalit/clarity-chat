@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -376,18 +377,27 @@ def new_prompts(
     prepared: Prepared, system: tuple[str, str], ctx_size: int
 ) -> dict[str, dict[str, list[list[int]]]]:
     """Each set's token IDs by side: each message as a chat's first turn on the profile, under
-    each side's system message, rendered as the make renders a pair with no opening."""
+    each side's system message, rendered as the make renders a pair with no opening. A
+    prompt past the context is refused in the try's words: the messages are Clarity's."""
     from clarity_chat import maker
 
-    sets = {}
+    sets, total, before = {}, sum(map(len, MESSAGES)), 0
     for which, messages in zip(SETS, MESSAGES, strict=True):
         pairs = [
             maker.Pair(system, (m, m), ("", ""), ("system pair 1", f"message {i}", "opening 1"))
             for i, m in enumerate(messages, 1)
         ]
         held = maker.Pairs(Path("new messages"), "", "", "", "", "list", {}, pairs)
-        rendered = maker.render_pairs(prepared, held, ctx_size)
+        rendered = maker.render_pairs(prepared, held, sys.maxsize)  # the context: checked here
+        for r in rendered:
+            if len(r.ids) > ctx_size:
+                raise ConfigError(
+                    f"The try's new message {before + r.pair} of {total}, under the pairs' "
+                    f"first {r.side} system message, is {len(r.ids)} tokens, more than this "
+                    f"profile's context size, {ctx_size}. Raise ctx_size in the profile."
+                )
         sets[which] = {s: [r.ids for r in rendered if r.side == s] for s in SIDES}
+        before += len(messages)
     return sets
 
 
