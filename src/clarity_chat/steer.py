@@ -260,14 +260,6 @@ def steered_profile_text(
     return text
 
 
-def appeared(path: str, record: str) -> str:
-    """The profile step found its name taken."""
-    return (
-        f"Didn't write the profile: {path} appeared while the vector was made. The vector is "
-        f"made; its lines to add are in its record, {record}."
-    )
-
-
 def described(text: str, description: str) -> str:
     """A profile's text with its description line replaced, or one added first, and ending
     in a newline."""
@@ -325,16 +317,24 @@ def tracked_profile_text(
     return text
 
 
-def write_profile(
-    root: Path, name: str, text: str, record: str, appeared: Callable[[str, str], str] = appeared
-) -> str:
+def write_profile(root: Path, name: str, text: str, record: str, tried: bool = False) -> str:
     """The steered or tracked profile, as local/profiles/NAME.toml in normal mode (it holds
-    no pair), through no link and never replacing a profile in either folder. `appeared`
-    says what was made when its name was taken meanwhile."""
+    no pair), through no link and never replacing a profile in either folder. When its name
+    was taken meanwhile, the refusal says what's kept: the made vector's record, or the
+    try's (`tried`)."""
+
+    def appeared(path: str) -> str:
+        kept = (
+            f"tried. The try's record is {record}."
+            if tried
+            else f"made. The vector is made; its lines to add are in its record, {record}."
+        )
+        return f"Didn't write the profile: {path} appeared while the vector was {kept}"
+
     shown_path = f"local/profiles/{name}.toml"
     for taken in (root / "profiles" / f"{name}.toml", root / shown_path):
         if taken.exists() or taken.is_symlink():
-            raise ConfigError(appeared(taken.relative_to(root).as_posix(), record))
+            raise ConfigError(appeared(taken.relative_to(root).as_posix()))
     try:
         path = local_path(root, "profiles", f"{name}.toml")
     except NotPlain as e:
@@ -343,7 +343,7 @@ def write_profile(
     try:
         write_new(path, text.encode("utf-8"))
     except FileExistsError:
-        raise ConfigError(appeared(shown_path, record)) from None
+        raise ConfigError(appeared(shown_path)) from None
     except OSError as e:
         raise ConfigError(f"Can't write {shown_path}: {e.strerror or e}.") from None
     return shown_path

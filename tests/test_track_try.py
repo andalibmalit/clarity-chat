@@ -592,4 +592,4 @@ def test_vectors_made_from_pairs_leave_out_a_try_s_record(project, chat_tokenize
     made(project, chat_tokenizer)
     tried = project / "local" / "vectors" / "brief-hf-chat.held-out.json"
     tried.write_text(json.dumps({"pairs": {"file": "brief.toml"}}), encoding="utf-8")
-    assert tracking.made_for(project, "brief", load_models(project)["tiny"]) == [GGUF]
+    assert list(tracking.made_for(project, "brief", load_models(project)["tiny"])) == [GGUF]

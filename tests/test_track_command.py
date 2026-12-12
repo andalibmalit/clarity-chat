@@ -643,6 +643,24 @@ def test_pairs_that_read_differently_now_stop_after_the_model_loads(made, chat_t
     assert nothing_written(made)
 
 
+def test_a_profile_that_appears_during_the_try_is_left_and_the_record_named(made, chat_tokenizer):
+    def appear(event: dict[str, Any]) -> None:
+        if event == {"event": "track", "step": "profile"}:
+            (made / TRACKED).parent.mkdir(parents=True, exist_ok=True)
+            (made / TRACKED).write_text("# made up\n", "utf-8")
+
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        said = refused(c, "brief hf-chat", appear)
+    finally:
+        c.session.close()
+    assert said == (
+        f"Didn't write the profile: {TRACKED} appeared while the vector was tried. The try's "
+        f"record is {TRIED}."
+    )
+    assert (made / TRACKED).read_text("utf-8") == "# made up\n"
+
+
 # --- a stop at each step ---------------------------------------------------------------------
 
 

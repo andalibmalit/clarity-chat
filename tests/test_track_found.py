@@ -92,32 +92,32 @@ def tiny(root: Path) -> dict[str, Any]:
 
 def test_a_record_in_0_4_9s_shape_is_found_for_its_model(root):
     vector = write(root, record_049(root, "brief", tiny(root), "hf-chat"))
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == [vector]
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == [vector]
 
 
 @pytest.mark.parametrize("field", FIVE)
 def test_a_record_whose_model_differs_in_one_of_the_five_fields_isnt_found(root, field):
     model = {**tiny(root), field: "other"}
     write(root, record_049(root, "brief", model, "hf-chat"))
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == []
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == []
 
 
 def test_a_record_made_from_other_pairs_isnt_found(root):
     write(root, record_049(root, "ornate", tiny(root), "hf-chat"))
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == []
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == []
 
 
 def test_fields_a_later_entry_adds_dont_stop_the_match(root):
     """A model entry gains keys over releases (quantization, as_released); the five decide."""
     model = {**tiny(root), "quantization": "Q4_0", "as_released": True}
     vector = write(root, record_049(root, "brief", model, "hf-chat"))
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == [vector]
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == [vector]
 
 
 def test_every_vector_made_from_the_pairs_on_the_model_is_found_in_order(root):
     second = write(root, record_049(root, "brief", tiny(root), "hf-chat-2"))
     first = write(root, record_049(root, "brief", tiny(root), "hf-chat"))
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == [first, second]
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == [first, second]
 
 
 def test_a_record_that_isnt_a_make_record_is_passed_over(root):
@@ -125,15 +125,15 @@ def test_a_record_that_isnt_a_make_record_is_passed_over(root):
     folder = root / "local" / "vectors"
     (folder / "notes.json").write_text("not json", encoding="utf-8")
     (folder / "list.json").write_text("[1, 2]", encoding="utf-8")
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == [
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == [
         "local/vectors/brief-hf-chat.gguf"
     ]
 
 
 def test_with_no_vectors_folder_nothing_is_found(root):
-    assert track.made_for(root, "brief", load_models(root)["tiny"]) == []
+    assert list(track.made_for(root, "brief", load_models(root)["tiny"])) == []
 
 
 def test_a_record_todays_make_writes_is_found_for_its_model(project, chat_tokenizer):
     made(project, chat_tokenizer)
-    assert track.made_for(project, "brief", load_models(project)["tiny"]) == [GGUF]
+    assert list(track.made_for(project, "brief", load_models(project)["tiny"])) == [GGUF]

@@ -32,17 +32,18 @@ MADE_ON = ("name", "repo", "revision", "tokenizer_repo", "tokenizer_revision")
 
 def made_for(
     root: Path, pairs: str, model: ModelEntry, passed: list[str] | None = None
-) -> list[str]:
+) -> dict[str, dict[str, Any]]:
     """The vectors made from pairs file `pairs` on `model`, by the records `clarity vector
-    make` wrote beside them in local/vectors/, as paths relative to the project folder in
-    order of name, so brief-a comes before brief-a-2. A record that can't be read, or isn't
-    a make's, is passed over, and so is one whose vector is gone; `passed` gets why, for
-    each that may be this vector: a make names it after its pairs."""
+    make` wrote beside them in local/vectors/: each vector's path relative to the project
+    folder, and its record as read, in order of name, so brief-a comes before brief-a-2. A
+    record that can't be read, or isn't a make's, is passed over, and so is one whose vector
+    is gone; `passed` gets why, for each that may be this vector: a make names it after its
+    pairs."""
     folder = root / "local" / "vectors"
     if not folder.is_dir():
-        return []
+        return {}
     want = {k: getattr(model, k) for k in MADE_ON}
-    found, passed = [], passed if passed is not None else []
+    found, passed = {}, passed if passed is not None else []
     for path in sorted(folder.glob("*.json"), key=lambda p: p.stem):
         if path.name.endswith(TRIED):  # a try's record, not a make's
             continue
@@ -69,7 +70,7 @@ def made_for(
                 "isn't there"
             )
         elif same:
-            found.append(vector)
+            found[vector] = made
     return found
 
 
@@ -975,14 +976,6 @@ def outcome(record: dict[str, Any]) -> str:
     return " ".join(said)
 
 
-def tried_appeared(path: str, record: str) -> str:
-    """The profile step found its name taken."""
-    return (
-        f"Didn't write the profile: {path} appeared while the vector was tried. The try's "
-        f"record is {record}."
-    )
-
-
 def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """`/track NAME TARGET`: try the vector made from pairs NAME on TARGET's model on new
     messages, on the model unsteered, then write the try's record and a tracked copy of
@@ -1039,7 +1032,7 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         )
     model = load_models(root)[target.model]
     passed: list[str] = []
-    found = made_for(root, name, model, passed)
+    found = made_for(root, name, model, passed)  # each vector's make record, read
     if not found:
         usable = f" that Clarity can use: {'; '.join(passed)}" if passed else ""
         raise ConfigError(
@@ -1051,18 +1044,14 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             f"{len(found)} vectors were made from {name} on {model.name}: {joined(found)}. "
             "Clarity needs exactly one, so move the others out of local/vectors/."
         )
-    vector = found[0]
+    ((vector, made),) = found.items()
     made_path = Path(vector).with_suffix(".json").as_posix()
-    data = read_record(root, made_path)
-    if isinstance(data, dict):  # it read a moment ago
-        raise ConfigError(data["unknown"])
-    made = json.loads(data)
 
     def unusable(reason: str | None) -> None:
         if reason is not None:
             raise ConfigError(f"{made_path} isn't a make record Clarity can use: {reason}.")
 
-    unusable(made_shape(made) if isinstance(made, dict) else "it isn't a JSON object")
+    unusable(made_shape(made))
     digest = made["vector"]["sha256"]
     loaded = steering.load(root / vector, digest)  # a vector changed since its record: refused
     say(f"Using {vector}: it was made from these pairs on this model.")
@@ -1124,7 +1113,7 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     )
     said = f"Tracking {vector} at block {found_block}. {target.description or ''}"
     text = steer.tracked_profile_text(root, target, vector, digest, found_block, said)
-    path = steer.write_profile(root, profile, text, written, appeared=tried_appeared)
+    path = steer.write_profile(root, profile, text, written, tried=True)
     didnt = "" if passed else " Its readings will say it didn't pass."
     say(f"Wrote {path}: {target.name}, tracking block {found_block}.{didnt}")
     step("open")
