@@ -1453,10 +1453,11 @@ def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Pa
 
 # Variables the converter runs without. Set for another tool, either lets a model file's
 # pickle run with no repo code: TRUST_REMOTE_CODE lets transformers' own loaders unpickle
-# Transformer-XL's vocabulary, REALM's block records, and RAG's passages and index
-# metadata (at any path its config's index_path names), and
+# Transformer-XL's vocabulary and corpus, REALM's block records, and RAG's passages and
+# index metadata (for its legacy index, at any path the config's index_path names), and
 # TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD makes a torch.load that doesn't say weights_only
-# unpickle in full.
+# unpickle in full. At the pinned packages a fetch of a shipped model reaches none of
+# these loads; a later pin might.
 CONVERTER_ENV_REMOVED = ("TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD")
 # Set at all, even empty, it makes the converter write the file with the gguf package its
 # environment installed, not the one at the pinned commit. A fetch stops on it, and the
