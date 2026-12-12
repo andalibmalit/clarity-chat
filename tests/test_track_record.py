@@ -155,6 +155,24 @@ def test_a_replay_whose_readings_differ_says_by_how_much(session):
     )
 
 
+def test_a_replay_whose_readings_differ_in_number_says_so(session):
+    """Say the call failed its check on MPS and kept a row more than the replay reads."""
+    path, record = tracked_call(session)
+    values = readings_of(record)[0]["values"]["2"]
+    doctor(
+        path, record["call_id"], lambda row: row["track"][0]["values"].update({"2": [*values, 0.5]})
+    )
+    replay = fresh(session).replay(path, record["call_id"])
+    assert replay["identical"] and replay.get("track_identical") is False
+    assert "track_largest_difference" not in replay
+    n = len(values)
+    assert replay.get("track_counts") == {"block": 2, "logged": n + 1, "now": n}
+    assert (
+        f"The reply is identical, but its readings differ in number at block 2: {n + 1} "
+        f"logged, {n} now." in format_replay(replay, record["settings"])
+    )
+
+
 @pytest.mark.parametrize("reply", [" Something else.", " Ho."], ids=["longer", "as long"])
 def test_a_different_reply_s_readings_are_kept_and_not_compared(session, reply):
     path, record = tracked_call(session)
