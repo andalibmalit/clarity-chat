@@ -28,7 +28,7 @@ hf = [
     "torch>=2.15.0",
 ]
 inspect = [  # clarity export --format inspect writes through its own writer (v0.4.3)
-    "inspect-ai==0.3.291",  # pinned: Inspect promises its API, not its log format
+    "inspect-ai==0.3.296",  # pinned: Inspect promises its API, not its log format
 ]
 
 [build-system]
