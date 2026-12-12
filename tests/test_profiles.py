@@ -210,6 +210,11 @@ def test_a_setting_s_refusal_names_the_value_as_written(check, said):
     assert str(refused.value) == said
 
 
+def test_a_commit_hash_with_a_line_break_after_it_is_refused():
+    with pytest.raises(ConfigError, match="must be a full 40-character commit hash"):
+        check_commit("0" * 40 + "\n", "server.toml llama_cpp_commit")
+
+
 def test_a_required_flag_s_refusal_names_both_values_as_written(root):
     flags = {**load_server_config(root).flags, "fit": "on"}
     with pytest.raises(ConfigError) as refused:
