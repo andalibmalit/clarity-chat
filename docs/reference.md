@@ -173,6 +173,8 @@ The fetch keeps no earlier file in these cases:
 
 A hand-broken `earlier` list in `local/models.lock` stops the fetch before it downloads anything: "local/models.lock's entry for 'NAME' has a broken earlier list. Fix the list, or remove its earlier key: calls made on the files it lists then replay on the current file."
 
+A model whose files ask the converter to run code stops the fetch: "REPO at REVISION asks the converter to run code from a model repo, and Clarity doesn't run a model repo's code. Not converted or recorded in local/models.lock; PATH names the code. If the model is published as a GGUF, fetch that instead, with route = "gguf"." REVISION is the revision's first 12 characters, and PATH is the model's `convert.log`. A config or tokenizer file can name a class in a `.py` file: beside it, in another repo in the Hugging Face cache, or in a folder. The converter loads such classes with `trust_remote_code=True`, so Clarity refuses each one before its code is imported ([Models and files](design.md#models-and-files)). If the converter's transformers lacks either function the refusal replaces, the converter stops before it runs, and `convert.log` names the one missing.
+
 A gated repo needs your own Hugging Face login first ([Fetch a gated model](guides.md#fetch-a-gated-model)). Without access, the fetch stops and says how to get it. Accept the repo's licence on its Hugging Face page, and wait until access is granted. Then run `uv run hf auth login` and fetch again.
 
 ### `clarity setup`

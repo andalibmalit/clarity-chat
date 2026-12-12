@@ -18,6 +18,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
 
+from clarity_chat import convert_shim
 from clarity_chat.files import read_text, sha256_file, write_text_atomic
 from clarity_chat.logs import git_state, now_utc
 from clarity_chat.profiles import (
@@ -1423,10 +1424,19 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             root, setup, Path(python[0]), log, out_dir / "convert.log"
         )
         print("Converting:", " ".join(shown[-1]), flush=True)
-        # Offline: it reads only the snapshot, so a tokenizer's auto_map can't fetch code
-        # from another repo. No stdin: a "run the custom code?" prompt is refused, not left
-        # waiting in convert.log.
-        if _logged(command, log, env={**os.environ, "HF_HUB_OFFLINE": "1"}) != 0:
+        # Offline: it downloads nothing. The shim refuses any code a model folder asks
+        # transformers to load, from the folder, the cache or a path, and exits REFUSED.
+        # No stdin: a "run the custom code?" prompt is refused, not left waiting in
+        # convert.log.
+        code = _logged(command, log, env={**os.environ, "HF_HUB_OFFLINE": "1"})
+        if code == convert_shim.REFUSED:
+            raise ConfigError(
+                f"{model.repo} at {model.revision[:12]} asks the converter to run code from a "
+                "model repo, and Clarity doesn't run a model repo's code. Not converted or "
+                f"recorded in local/models.lock; {out_dir / 'convert.log'} names the code. "
+                'If the model is published as a GGUF, fetch that instead, with route = "gguf".'
+            )
+        if code != 0:
             raise ConfigError(f"The converter failed; see {out_dir / 'convert.log'}.")
     print(f"Hashing {out.name} …", flush=True)
     digest = sha256_file(partial)

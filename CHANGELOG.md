@@ -119,6 +119,9 @@ Two headings are Clarity's own, used when they apply:
 - The design notes now say the same call on the same machine and build gives the same output because Clarity sends every call's seed, even a random one, and logs it. Before, they said the seed is always fixed, but a profile can set `seed = "random"`, which draws a new seed for each call.
 - A refused value's sentence in Settings stayed under its row while you typed another value in its box: typing 1.6 over a refused 1.5 left "got 1.5" beside 1.6. The sentence now goes when you type in its box.
 
+### Security
+- `clarity fetch` converts a model without running a model repo's code. The converter loads tokenizers with `trust_remote_code=True`, and at its pinned transformers a LightGlue config asks for trust too (GHSA-fgcw-684q-jj6r). So a `.py` file beside a model's config, another repo's code in the Hugging Face cache, or code in a folder a config names could run during a conversion. Clarity's shim now refuses every such load before the code is imported, and the fetch stops: "REPO at REVISION asks the converter to run code from a model repo, and Clarity doesn't run a model repo's code." No shipped model asks for code. [`clarity fetch`](docs/reference.md#clarity-fetch)
+
 ## [0.5.2] - 2026-12-09
 
 Live tests on an M2 Max (macOS), 2026-12-09 (run by the AI-assisted build, not yet by the maintainer). `-m browser` ran at the release commit, `7c741900`. Every other tier ran at `607b5d74`, whose source is the release commit's. The counts:
