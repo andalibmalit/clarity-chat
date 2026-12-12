@@ -354,6 +354,17 @@ def test_an_untracked_chat_has_no_track_group_and_no_tracking_words(session):
     assert "tracking" not in intro(thread)
 
 
+def test_the_key_names_a_hollow_dot_only_when_one_is_drawn():
+    """A reply that is all reasoning has no mean, so no hollow dot."""
+    spans = [
+        {"kind": "marker", "tokens": [0, 1], "text": "<think>"},
+        {"kind": "reasoning", "tokens": [1, 3], "text": "Made up."},
+    ]
+    drawn = web.track_section(call([1.0, 9.0, 9.0], output_spans=spans))
+    assert drawn is not None and drawn["bar"] is not None and drawn["bar"]["reply"] is None
+    assert drawn["key"] == "Solid: before the reply."
+
+
 def test_a_failed_track_check_logged_without_its_flag_still_comes_first():
     """Details' list of checks counts a check failed by its flag or its entry; so does the
     section."""
