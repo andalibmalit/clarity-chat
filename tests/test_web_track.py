@@ -37,7 +37,7 @@ SIDE_LINES = [
     "The positive side: the pairs' positive prompts read 5.00 on average, from 3.00 to 7.00.",
 ]
 KEY = "Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages."
-LINK = "How a reading is worked out, in the reference"
+LINK = "What a reading shows, in the guide"
 DOT = (
     "It has a dot on the bar and no fraction: the try on new messages reads only where a reply "
     "starts."
@@ -281,15 +281,15 @@ def test_an_untracked_reply_has_no_section(session):
     assert section(page) is None
 
 
-def test_the_link_names_a_section_the_reference_has():
+def test_the_link_names_the_guide_s_section_on_what_a_reading_shows():
     from pathlib import Path
 
-    reference = (Path(__file__).parents[1] / "docs" / "reference.md").read_text(encoding="utf-8")
+    guides = (Path(__file__).parents[1] / "docs" / "guides.md").read_text(encoding="utf-8")
     template = (Path(web.__file__).parent / "web_templates" / "details.html").read_text()
-    assert re.findall(r'data-docs="(reference\.md#[^"]+)"', template) == [
-        "reference.md#a-replys-reading"
-    ]
-    assert "\n#### A reply's reading\n" in reference
+    track = template.split('data-key="track"', 1)[1]
+    assert re.findall(r'data-docs="([^"]+)"', track)[0] == "guides.md#what-a-reading-shows"
+    assert "\n### What a reading shows\n" in guides
+    assert "reference.md#a-replys-reading" not in template
 
 
 @pytest.mark.parametrize("before", [-30.0, 40.0])

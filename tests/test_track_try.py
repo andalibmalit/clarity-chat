@@ -178,6 +178,23 @@ def test_the_first_set_picks_the_widest_margin_and_the_second_confirms_only_ther
     assert tracking.verdict(blocks) == {"block": 2, "picked": False, "passed": False}
 
 
+def test_a_random_direction_reads_a_difference_close_to_0():
+    """The guide's arithmetic: along a random direction at length 1, two setups' difference
+    reads about its length over the square root of the width, so beating 20 of them is a low
+    bar. Along the vector, the same difference reads its whole length."""
+    from pathlib import Path
+
+    width = 4096
+    gap = np.random.default_rng(0).standard_normal(width)
+    vector = steering.Vector(Path("made-up.gguf"), "", {3: gap.astype(np.float32)}, None)
+    along = tracking.directions(vector)[3]
+    positive, negative = np.tile(gap, (8, 1)) @ along.T, np.zeros((8, 1 + tracking.N_RANDOM))
+    read = tracking.on_set(positive, negative)
+    length = float(np.linalg.norm(gap))
+    assert read["positive"]["mean"] == pytest.approx(length)
+    assert read["largest_random"] < 4 * length / np.sqrt(width)  # under 1/16 of the length
+
+
 def test_a_spread_of_zero_is_a_margin_and_not_an_error():
     blocks = {
         1: {"spread": 0.0, "first": on(1.0, True), "second": on(1.0, True)},

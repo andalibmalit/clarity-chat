@@ -949,6 +949,59 @@ def test_the_recompute_check_on_a_steered_export(tmp_path):
     assert plain.calls[0]["measured"]["largest_gap"] > 0
 
 
+def guide_reader() -> str:
+    """The guide's lines that read a logged call's block output step by step."""
+    guides = (REPO / "docs" / "guides.md").read_text(encoding="utf-8")
+    section = guides.split("\n## Read a block's output from a logged call\n", 1)[1]
+    return section.split("```python\n", 1)[1].split("```", 1)[0]
+
+
+@pytest.mark.parametrize("steer", [False, True])
+def test_the_guide_s_lines_read_a_tracked_call_as_it_ran(tmp_path, monkeypatch, steer):
+    """The guide's by-hand lines, run as a notebook would from the project folder, read
+    exactly the values a tracked SmolLM2 call logged on the CPU, steered or not."""
+    import contextlib
+    import io
+    import shutil
+
+    import torch
+    from transformers import AutoModelForCausalLM
+
+    from clarity_chat.export import export_log
+
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    file = "local/vectors/repeng.gguf"
+    if steer:
+        name = steered(folder, "smol-chat", file, REPENG_SHA256, "4.0", device='"cpu"')
+    else:
+        name = profile(folder, "smol-chat", device='"cpu"')
+    with open(name, "a", encoding="utf-8") as f:
+        f.write(f'\n[[track]]\nfile = "{file}"\nsha256 = "{REPENG_SHA256}"\nlayers = [15]\n')
+    session = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation(name)
+        record = session.say("Name three rivers.").record
+        assert session.conversation is not None
+        export = Path(export_log(session, session.conversation.log.path)["path"])
+    finally:
+        session.close()
+    checks_ok(record)
+    assert (record["request"]["steering"] is not None) == steer
+    assert len(record["track"][0]["values"]["15"]) == len(record["output_ids"]) > 1
+    weights = source_weights(REPO, lock_entry(REPO, load_models(REPO)[MODEL]))
+    loaded = AutoModelForCausalLM.from_pretrained(
+        weights, dtype=torch.bfloat16, attn_implementation="sdpa"
+    )
+    monkeypatch.chdir(root)
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        exec(guide_reader().replace("logs/exports/ID.jsonl", str(export)), {"model": loaded})
+    assert printed.getvalue() == "True\n"
+
+
 def test_the_backend_contract_on_transformers(tmp_path):
     """The call record's shape for each stop type, kept in fixtures/backend_shapes.json."""
     session = Session(REPO, logs_dir=tmp_path / "logs")

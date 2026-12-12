@@ -239,7 +239,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - It recomputes step by step with the cache, as generation ran. In bf16, one pass over the whole sequence differs even under the same conditions, because the sums run in another order and round differently.
 - In one 60-token SmolLM2 run, on the CPU in bf16, one pass gave a gap of 0.139 and 2 changed choices, against 0 step by step. The 0.139 is about as large as the gap from loading the model in float32 (0.133). In another such run, one pass gave 0.177 in bf16, and 0.0000145 with no changed choices in float32.
 - With the same weights, precision, device, attention implementation and library versions on the same CPU, the check's gap was exactly 0 in Clarity's tests.
-- A notebook that reads a logged call's activations runs a new forward pass over the whole sequence, not the one that generated the reply ([Read activations from a logged call](guides.md#read-activations-from-a-logged-call)). Small numeric differences are possible, even for a Transformers call. A llama.cpp call is further off, because llama.cpp ran a GGUF (`model.gguf_sha256`) with its own kernels.
+- A notebook that reads a logged call's block outputs runs the call again, step by step with the cache ([Read a block's output from a logged call](guides.md#read-a-blocks-output-from-a-logged-call)). A llama.cpp call can't be read that way, because llama.cpp ran a GGUF (`model.gguf_sha256`) with its own kernels.
 
 ## Steering vectors
 
