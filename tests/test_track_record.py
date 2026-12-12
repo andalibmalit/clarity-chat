@@ -155,12 +155,15 @@ def test_a_replay_whose_readings_differ_says_by_how_much(session):
     )
 
 
-def test_a_different_reply_s_readings_are_kept_and_not_compared(session):
+@pytest.mark.parametrize("reply", [" Something else.", " Ho."], ids=["longer", "as long"])
+def test_a_different_reply_s_readings_are_kept_and_not_compared(session, reply):
     path, record = tracked_call(session)
     again = fresh(session)
-    again.backend.replies = [" Something else."]
+    again.backend.replies = [reply]
     replay = again.replay(path, record["call_id"])
     assert not replay["identical"]
+    if reply == " Ho.":  # the fake reads the same values for a reply of the same length
+        assert replay.get("track") == record.get("track")
     assert "track" in replay and "track_identical" not in replay
     assert "readings" not in format_replay(replay, record["settings"])
 
@@ -273,8 +276,9 @@ def test_a_logged_request_track_clarity_doesnt_write_is_refused(session, track):
         [],
         [{"values": {"1": [0.5]}}],
         [{"values": {"2": ["a"]}}],
+        [{"values": {"2": [True]}}],
     ],
-    ids=["none", "text", "empty", "another block", "not numbers"],
+    ids=["none", "text", "empty", "another block", "not numbers", "true"],
 )
 def test_doctored_logged_readings_are_refused(session, readings):
     path, record = tracked_call(session)
@@ -295,6 +299,9 @@ def test_a_tracked_chat_resumes_tracking_and_won_t_open_with_its_vector_gone(ses
     assert [t.file for t in session.backend.calls[-1]["track"] or []] == [CALM]
     change_vector(session.root)
     with pytest.raises(ConfigError, match="sha256"):
+        session.resume(path)
+    (session.root / CALM).unlink()
+    with pytest.raises(ConfigError, match="doesn't exist"):
         session.resume(path)
 
 
