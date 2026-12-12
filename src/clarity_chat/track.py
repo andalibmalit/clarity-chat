@@ -557,6 +557,11 @@ def label(held: dict[str, Any]) -> str:
     return "passed on new messages" if held["passed"] else "didn't pass on new messages"
 
 
+def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | None:
+    """A tracked call's reading, one entry per table and block: not written yet."""
+    return None
+
+
 # --- /track ------------------------------------------------------------------------------
 
 
