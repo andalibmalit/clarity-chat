@@ -75,8 +75,8 @@ def test_a_passed_vector_s_reading_is_placed_between_the_sides(session):
         }
     ]
     assert reply_lines(result) == [
-        f"  calm: {fraction:.2f} of the way before the reply (block 2); "
-        f"reply mean {fmean(values):.2f}"
+        f"  calm: {fraction:.2f} of the way from negative to positive before the reply "
+        f"(block 2); reply mean {fmean(values):.2f}, not placed"
     ]
 
 
@@ -219,7 +219,8 @@ def test_a_fraction_outside_the_sides_prints_as_it_is(before, shown):
     assert at["fraction"] == (before + 1.0) / 5.0
     mean = fmean([before, 1.0])
     assert lines_of(call([before, 1.0])) == [
-        f"  calm: {shown} of the way before the reply (block 2); reply mean {mean:.2f}"
+        f"  calm: {shown} of the way from negative to positive before the reply (block 2); "
+        f"reply mean {mean:.2f}, not placed"
     ]
 
 
@@ -243,7 +244,7 @@ def test_on_a_thinking_model_the_reply_s_mean_is_over_the_answer_s_values():
     at = only(tracking.summary(call(values[:4], output_spans=spans[:3])))
     assert (at["reply_mean"], at["reply_tokens"]) == (None, 0)
     assert lines_of(call(values[:4], output_spans=spans[:3])) == [
-        "  calm: 0.30 of the way before the reply (block 2)"
+        "  calm: 0.30 of the way from negative to positive before the reply (block 2)"
     ]
 
 
@@ -251,7 +252,7 @@ def test_steering_at_two_blocks_names_those_at_or_below():
     steered = call([0.5], request={"steering": {"layers": [1, 2, 3]}})
     assert only(tracking.summary(steered))["steered_at"] == [1, 2]
     assert [line[:46] for line in lines_of(steered)] == [
-        "  calm: 0.30 of the way before the reply (bloc",
+        "  calm: 0.30 of the way from negative to posit",
         "  This call is steered at blocks 1, 2, so part",
     ]
 

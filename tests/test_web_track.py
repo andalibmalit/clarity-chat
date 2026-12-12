@@ -32,11 +32,15 @@ PASSED_AT_2 = {"block": 2, "picked": True, "passed": True}
 # -2), the positive 3 to 7 (mean 5); the spread is 4. The confirm read 6 higher in
 # PASSED, 3 in CONFIRM_FAILED; a random direction 0.5.
 SIDE_LINES = [
-    "The negative side: the pairs' own prompts read -2.00 on average, from -4.00 to 0.00.",
-    "The positive side: the pairs' own prompts read 5.00 on average, from 3.00 to 7.00.",
+    "The negative side: the pairs' negative prompts read −2.00 on average, from −4.00 to 0.00.",
+    "The positive side: the pairs' positive prompts read 5.00 on average, from 3.00 to 7.00.",
 ]
-KEY = "Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover."
-LINK = "What a reading shows and doesn’t, in the reference"
+KEY = "Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages."
+LINK = "How a reading is worked out, in the reference"
+DOT = (
+    "It has a dot on the bar and no fraction: the try on new messages reads only where a reply "
+    "starts."
+)
 
 
 def details_of(session, tables=(CALM_AT_2,), steering="", cancel_after=None):
@@ -78,12 +82,16 @@ def lines(page: str) -> list[str]:
     return [text(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", found, re.S)]
 
 
+def minus(x: float) -> str:
+    """A number as the page's sentences give it, with a minus sign."""
+    return f"{x:.2f}".replace("-", "\u2212")
+
+
 def mean_line(record: dict[str, Any]) -> str:
+    """The reply's mean as Details gives it; on a passed vector the next line says why it has
+    no fraction."""
     values = record["track"][0]["values"]["2"]
-    return (
-        f"The reply's mean: {fmean(values):.2f}, over its {len(values)} tokens. It isn't "
-        "placed between the sides: the try reads only where a reply starts."
-    )
+    return f"The reply's mean: {minus(fmean(values))}, over its {len(values)} tokens."
 
 
 def test_a_passed_reading_is_placed_and_shows_its_arithmetic(session):
@@ -95,19 +103,20 @@ def test_a_passed_reading_is_placed_and_shows_its_arithmetic(session):
         r'data-key="prompt".*?</details>\n<details class="sec" data-key="track"', page, re.S
     ), "the section doesn't follow What the model got"
     assert summary(page) == (
-        f"calm: {fraction:.2f} of the way before the reply (block 2); "
-        f"reply mean {fmean(values):.2f}"
+        f"calm: {fraction:.2f} of the way from negative to positive before the reply (block 2); "
+        f"reply mean {fmean(values):.2f}, not placed"
     )
     assert lines(page) == [
         KEY,
-        f"Before the reply: {before:.2f}, at the prompt's last token, {fraction:.2f} of the "
-        "way from the negative side to the positive.",
-        f"({before:.2f} − (−2.00)) ÷ (5.00 − (−2.00)) = {fraction:.2f}",
+        f"Before the reply: {minus(before)}, at the prompt's last token, {minus(fraction)} of "
+        "the way from the negative side to the positive.",
+        f"({minus(before)} − (−2.00)) ÷ (5.00 − (−2.00)) = {minus(fraction)}",
         *SIDE_LINES,
         mean_line(record),
-        "Passed on new messages. Under the pairs' own two system messages, 8 new messages "
-        "read 6.00 higher on the positive one. The pairs' own spread is 4.00; the largest of "
-        "20 random directions read 0.50.",
+        DOT,
+        "Passed on new messages. Under the pairs' first positive and negative system messages, "
+        "8 new messages read 6.00 higher on average under the positive one. That's more than "
+        "the pairs' own spread, 4.00, and more than the largest of 20 random directions, 0.50.",
         LINK,
     ]
 
@@ -142,12 +151,14 @@ def test_a_reading_whose_vector_didn_t_pass_isn_t_placed(session):
         "didn't pass on new messages"
     )
     assert lines(page) == [
-        f"Before the reply: {values[0]:.2f}, at the prompt's last token.",
+        f"Before the reply: {minus(values[0])}, at the prompt's last token.",
         *SIDE_LINES,
         mean_line(record),
-        "Not placed between the sides. Under the pairs' own two system messages, 8 new "
-        "messages read 3.00 higher on the positive one at block 2. The pairs' own spread "
-        "there is 4.00.",
+        "Didn't pass on new messages, so this reading isn't placed between the sides. Under "
+        "the pairs' first positive and negative system messages, 8 new messages read 3.00 "
+        "higher on average under the positive one at block 2. To pass, that must be more than "
+        "the pairs' own spread there, 4.00, and more than the largest of 20 random directions, "
+        "0.50.",
         LINK,
     ]
     assert "<svg" not in (section(page) or "")
@@ -157,7 +168,7 @@ def test_a_reading_whose_vector_wasn_t_tried_gives_the_reason(session):
     page, record = details_of(session)
     values = record["track"][0]["values"]["2"]
     assert lines(page) == [
-        f"Before the reply: {values[0]:.2f}, at the prompt's last token.",
+        f"Before the reply: {minus(values[0])}, at the prompt's last token.",
         mean_line(record),
         "Not tried on new messages: no record of a try for this vector on this model.",
         LINK,
@@ -341,10 +352,11 @@ def marks(page: str) -> list[float]:
 def test_the_bar_marks_each_earlier_reply_and_lists_its_numbers(session):
     write_tried(session, PASSED, PASSED_AT_2)
     (first, one), (_, two), (third, _) = chat_of(session, 3)
-    assert marks(first) == [] and not any("so far" in line for line in lines(first))
-    so_far = [line for line in lines(third) if line.startswith("This chat's replies so far: ")]
+    assert marks(first) == [] and not any("Faint" in line for line in lines(first))
+    so_far = [line for line in lines(third) if line.startswith("Faint: ")]
     assert so_far == [
-        f"This chat's replies so far: {fraction_of(one):.2f} · {fraction_of(two):.2f}"
+        "Faint: the replies before this one, oldest first: "
+        f"{minus(fraction_of(one))} · {minus(fraction_of(two))} of the way."
     ]
     bar = re.search(r"<svg[^>]*>.*?</svg>", section(third) or "", re.S)
     assert bar, "no bar"
@@ -357,7 +369,7 @@ def test_a_reading_that_isn_t_placed_has_no_marks(session):
     write_tried(session, CONFIRM_FAILED, {**PASSED_AT_2, "passed": False})
     _, (second, _) = chat_of(session, 2)
     assert marks(second) == []
-    assert not any("so far" in line for line in lines(second))
+    assert not any("Faint" in line for line in lines(second))
 
 
 @pytest.mark.parametrize("earlier", [-30.0, 40.0])

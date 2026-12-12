@@ -141,5 +141,5 @@ def test_after_a_second_reply_the_bar_marks_the_first(tracked_chat, page):
     page.wait_for_selector(f"#panel:not([hidden]) {SECTION}")
     assert page.locator(f"{SECTION} svg.bar line.mark").count() == 1
     so_far = page.text_content(f"{SECTION} p.so-far") or ""
-    assert so_far.startswith("This chat's replies so far: ")
+    assert so_far.startswith("Faint: the replies before this one, oldest first: ")
     assert " · " not in so_far, "one earlier reply, one number"

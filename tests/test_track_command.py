@@ -193,23 +193,27 @@ def table(root: Path, block: int, file: str = GGUF) -> str:
         (
             PASSED,
             {"block": 2, "picked": True, "passed": True},
-            "Under the pairs' own two system messages, 8 new messages told the two apart at "
-            "block 2: 6.00 against the pairs' own spread of 4.00.",
+            "Under the pairs' first positive and negative system messages, 8 new messages read "
+            "6.00 higher on average under the positive one at block 2. That's more than the "
+            "pairs' own spread, 4.00, and more than the largest of 20 random directions, 0.50.",
             "",
         ),
         (
             CONFIRM_FAILED,
             {"block": 2, "picked": True, "passed": False},
-            "Block 2 passed on the first 8 messages and not on the second 8 (3.00 against the "
-            "pairs' own spread of 4.00; a random direction reached 0.50).",
+            "Block 2 passed on the first 8 messages and not on the second 8. Under the pairs' "
+            "first positive and negative system messages, the second 8 read 3.00 higher on "
+            "average under the positive one. To pass, that must be more than the pairs' own "
+            "spread there, 4.00, and more than the largest of 20 random directions, 0.50.",
             " Its readings will say it didn't pass.",
         ),
         (
             NONE_PICKED,
             {"block": 2, "picked": False, "passed": False},
-            "On new messages no block told the pairs' two system messages apart by more than "
-            "the pairs' own spread and every random direction; the closest was block 2: 3.00 "
-            "against the pairs' own spread of 4.00; a random direction reached 0.50.",
+            "On new messages no block passed; the closest was block 2. Under the pairs' first "
+            "positive and negative system messages, 8 new messages read 3.00 higher on average "
+            "under the positive one. To pass, that must be more than the pairs' own spread "
+            "there, 4.00, and more than the largest of 20 random directions, 0.50.",
             " Its readings will say it didn't pass.",
         ),
     ],
