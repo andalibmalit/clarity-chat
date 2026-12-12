@@ -1174,7 +1174,8 @@ def stack_global(module: str, name: str, *calls: str) -> bytes:
 
 
 def made_up_pickle(named: str, ran: Path) -> bytes:
-    """The pickle each refusal case loads: `named` is the global the refusal names."""
+    """The pickle each refusal case loads: `named` is the global the refusal names. Those
+    after the first four run no code under a looser check, but are refused all the same."""
     if named == "builtins.open":  # protocol 0
         return f"cbuiltins\nopen\n(V{ran}\nVw\ntR.".encode()
     if named == "os.system":
@@ -1182,8 +1183,19 @@ def made_up_pickle(named: str, ran: Path) -> bytes:
     if named == "tokenizers.__builtins__.get":  # a dotted name: the module's builtins' eval
         write = f"__import__('pathlib').Path({str(ran)!r}).write_text('ran')"
         return stack_global("tokenizers", "__builtins__.get", "eval", write)
-    assert named == "tokenizers.tools.visualizer.os.system"  # a module that imports os
-    return stack_global("tokenizers.tools.visualizer", "os.system", f"touch {ran}")
+    if named == "tokenizers.tools.visualizer.os.system":  # a module that imports os
+        return stack_global("tokenizers.tools.visualizer", "os.system", f"touch {ran}")
+    if named == "tokenizersmade.Made":  # a module whose name only starts like tokenizers'
+        code = f"from pathlib import Path\nPath({str(ran)!r}).write_text('ran')\n"
+        code += "class Made:\n    pass\n"
+        (ran.parent / "tokenizersmade.py").write_text(code, "utf-8")  # beside the converter
+        return b"ctokenizersmade\nMade\n."
+    if named == "tokenizers.Tokenizer":  # a tokenizers class, but not one those pickles name
+        return b"ctokenizers\nTokenizer\n."
+    if named == "tokenizers.pre_tokenizers.Metaspace.__base__":  # a dotted name to a class
+        return stack_global("tokenizers.pre_tokenizers", "Metaspace.__base__")
+    assert named == "tokenizers.pre_tokenizers.pre_tokenizers"  # a plain name, not a class
+    return b"ctokenizers.pre_tokenizers\npre_tokenizers\n."
 
 
 @pytest.mark.parametrize("call", ["loads", "load"])
@@ -1194,6 +1206,10 @@ def made_up_pickle(named: str, ran: Path) -> bytes:
         "os.system",
         "tokenizers.__builtins__.get",
         "tokenizers.tools.visualizer.os.system",
+        "tokenizersmade.Made",
+        "tokenizers.Tokenizer",
+        "tokenizers.pre_tokenizers.Metaspace.__base__",
+        "tokenizers.pre_tokenizers.pre_tokenizers",
     ],
 )
 def test_the_shim_refuses_a_pickle_that_names_anything_but_a_tokenizers_class(
