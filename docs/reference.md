@@ -1687,7 +1687,7 @@ A reply on a profile with [`[[track]]` tables](#the-track-tables) has a Track se
 When the call's `track` check failed, the section's first line says so: a reading may sit beside the wrong token.
 
 For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
-- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean, when the reply has one, a hollow one; the key under the bar names only the dots drawn. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
+- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean, when the reply has one and it's finite, a hollow one; the key under the bar names only the dots drawn. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
 - The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
 - Each side's mean and range, when the vector was tried
 - The reply's mean. When the vector passed, a line says why its dot has no fraction.
@@ -3084,11 +3084,11 @@ The call goes ahead either way. A call before v0.5.0 has none. Replay neither co
 
 #### A call's tracking
 
-A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
+A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. A model can read NaN or infinity, on a float16 overflow, say; JSON has no such number, so the value is logged by the name Python's `json` gives it, as text: `"NaN"`, `"Infinity"` or `"-Infinity"`. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
 
 A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A failed call has its tables in `request.track` and no `track`. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
 
-`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes". Clarity never logs one file in two tables, and every number it writes there is a finite float or a whole number of at most 2^53 in size, which a float holds exactly.
+`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes". Clarity never logs one file in two tables, and every value it writes there is a finite float, a whole number of at most 2^53 in size, which a float holds exactly, or one of those three names.
 
 #### A call's checks
 
@@ -3124,7 +3124,7 @@ Written for every replay. It has these fields:
 - `logged_output_text`: when the output differs
 - The new output with its `flags` and `checks`, and its `thinking_format` and `output_spans` on a model with a thinking format, as in the call record. Its `flags` hold only the output checks, not the call's `not_applied` or `special_tokens_in_content`.
 - `track`: what a tracked call's replay read, as in [the call record](#a-calls-tracking). Its `request.track` has no `held_out`.
-- `track_identical`: when the reply is identical, whether the readings are too, value for value. When they aren't, `track_largest_difference` is the largest difference between two values. When a block has more values in one than the other, as after a failed check on MPS, `track_counts` gives the first such block and the two counts in its place, with `block`, `logged` and `now`. A reply that differs has neither: `identical` already says it.
+- `track_identical`: when the reply is identical, whether the readings are too, value for value. When they aren't, `track_largest_difference` is the largest difference between two values. When they differ where one isn't a finite number, there's no difference to give: `track_not_finite` gives the first such place instead, with `block`, `logged` and `now`. When a block has more values in one than the other, as after a failed check on MPS, `track_counts` gives the first such block and the two counts in its place, with `block`, `logged` and `now`. A reply that differs has neither: `identical` already says it.
 - `track_missing`: the tracked files that are gone, so the replay ran untracked
 
 ### What a replay compares
@@ -3141,7 +3141,9 @@ A replay compares the output token IDs and stop type, or the text if the logged 
 
 A replay of a steered call applies the logged vector at the logged scale and blocks. It checks the logged steering like a profile's: the file must be inside the project folder, have the logged sha256 and fit the model, or Clarity refuses the replay. It never replays a steered call unsteered. On llama.cpp, each `clarity replay` starts llama-server with its call's vector, strength and blocks. Clarity before v0.2.2 ignores `request.steering`, so it replays a steered call unsteered.
 
-A replay of a tracked call reads its vectors again, at the logged blocks. It checks the logged `request.track` through a profile's `[[track]]` rules, and each table's `held_out` as `/resume` does, and each vector like a steering vector: a vector that changed or doesn't fit the model is refused. A vector that's gone never changed the reply, so the call replays untracked, and the replay says "The readings weren't taken again: FILE isn't there, so the replay read none of the call's vectors." Each vector that's there is still checked first, so one that changed is refused even when another is gone. When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X."
+A replay of a tracked call reads its vectors again, at the logged blocks. It checks the logged `request.track` through a profile's `[[track]]` rules, and each table's `held_out` as `/resume` does, and each vector like a steering vector: a vector that changed or doesn't fit the model is refused. A vector that's gone never changed the reply, so the call replays untracked, and the replay says "The readings weren't taken again: FILE isn't there, so the replay read none of the call's vectors." Each vector that's there is still checked first, so one that changed is refused even when another is gone.
+
+When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X." When they differ where one isn't a finite number, it says "The reply is identical, but its readings differ at block B, where one isn't a finite number: NaN logged, 0.25 now."
 
 `unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit or the rendering libraries. Neither can change a replay, since it sends the logged IDs and request.
 
@@ -3404,12 +3406,13 @@ A label never stops a chat: it can't change a reply.
 
 - **Before the reply** is value 0, read at the prompt's last token. When the vector passed, it's placed between the sides: (value 0 − the negative side's mean) ÷ (the positive side's mean − the negative side's mean), from the label's numbers. 0 is the negative side and 1 the positive. A reading past either side prints as it is, below 0 or above 1. Otherwise the line gives the value and the label.
 - **The reply's mean** is the mean of the call's values, one for each reply token. On a model with a thinking format, it's over the values that chose the answer's tokens. It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts. A reply with no answer has no mean.
+- **A value that isn't a finite number**, NaN or infinity, reads "not a finite number (NaN)", and isn't placed or drawn on the bar. A reply's mean over such a value isn't finite either.
 - **A steered call:** when the call is steered at the tracked block or below it, a line under the reading says so.
 - **A stopped reply** has no reading, and nor does a failed call, which logs its tables and no `track`, or a call whose tracking was changed, in a script's memory, to something Clarity doesn't write.
 
 Details gives the same reading in sentences, with a bar ([The Track section](#the-track-section)).
 
-The turn's `track` in [`history`](#history-result) is a list with an entry for each table and block: `file`, `block`, `before` (value 0), `fraction` (null unless the vector passed), `reply_mean` (null with no values to average), `reply_tokens` (how many values it averages), `answer` (whether it's over the answer's values), `label`, and `steered_at` (the steered blocks at or below the block). A stopped reply's is `{"unavailable": "cancelled"}`, and a changed call's `{"unavailable": "unreadable"}`.
+The turn's `track` in [`history`](#history-result) is a list with an entry for each table and block: `file`, `block`, `before` (value 0), `fraction` (null unless the vector passed and value 0 is finite), `reply_mean` (null with no values to average; like `before`, a name when it isn't finite), `reply_tokens` (how many values it averages), `answer` (whether it's over the answer's values), `label`, and `steered_at` (the steered blocks at or below the block). A stopped reply's is `{"unavailable": "cancelled"}`, and a changed call's `{"unavailable": "unreadable"}`.
 
 Details' try line is `try passed` or `try didn't pass`, then `try read`, then `try beat` or `try rule`. `/track` says how the vector did with `try read` and `try beat`, or, when it didn't pass, with `not confirmed` or `none passed` first and `try rule` last.
 
@@ -3427,6 +3430,7 @@ What a reading says:
 | `unreadable` | No reading: this call's tracking isn't one Clarity writes. |
 | `placed` | Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive. |
 | `before` | Before the reply: {before}, at the prompt's last token. |
+| `not finite` | not a finite number ({name}) |
 | `no fraction` | It has a dot on the bar and no fraction: the try on new messages reads only where a reply starts. |
 | `side` | The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} to {highest}. |
 | `try passed` | Passed on new messages. |

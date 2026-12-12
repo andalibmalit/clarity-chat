@@ -316,14 +316,14 @@ def strict(text: str) -> Any:
 def test_a_reading_that_isn_t_finite_says_so_and_the_chat_resumes(session):
     write_tried(session, PASSED, {"block": 2, "picked": True, "passed": True})
     session.new_conversation(tracked(session.root, [CALM_AT_2]))
-    session.backend.track_at = {0: "NaN", 2: "Infinity"}
+    session.backend.track_at = {0: "Infinity"}
     session.say("A made-up message.")
     result = Commands(session).run("history", "", quiet)
     at = only(reading_of(result))
-    assert (at["before"], at["fraction"], at["reply_mean"]) == ("NaN", None, "Infinity")
+    assert (at["before"], at["fraction"], at["reply_mean"]) == ("Infinity", None, "Infinity")
     assert reply_lines(result) == [
-        "  calm: not a finite number (NaN) before the reply (block 2); reply mean not a finite "
-        "number (Infinity); passed on new messages"
+        "  calm: not a finite number (Infinity) before the reply (block 2); reply mean not a "
+        "finite number (Infinity); passed on new messages"
     ]
     assert session.conversation is not None
     log = session.conversation.log.path

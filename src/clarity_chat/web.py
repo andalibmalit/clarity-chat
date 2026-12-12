@@ -2320,7 +2320,7 @@ def track_section(
     bar = so_far = key = None
     if main["fraction"] is not None:
         sides = held["blocks"][str(main["block"])]
-        dots = [v for v in (main["before"], main["reply_mean"]) if v is not None]
+        dots = [v for v in (main["before"], main["reply_mean"]) if tracking.number(v)]
         dots += [at["before"] for at in earlier]
         values = [*dots, *(sides[s][k] for s in tracking.SIDES for k in ("lowest", "highest"))]
         low, high = min(values), max(values)
@@ -2332,7 +2332,7 @@ def track_section(
         bar = {
             "width": BAR_WIDTH,
             "before": x(main["before"]),
-            "reply": None if main["reply_mean"] is None else x(main["reply_mean"]),
+            "reply": x(main["reply_mean"]) if tracking.number(main["reply_mean"]) else None,
             "marks": [x(at["before"]) for at in earlier],
             **{
                 s: {

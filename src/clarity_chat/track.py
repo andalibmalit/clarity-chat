@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from clarity_chat.backends import BackendError
 from clarity_chat.files import NotPlain, local_path, write_text_atomic
@@ -105,7 +105,7 @@ def labelled(entries: list[dict[str, Any]], labels: list[dict[str, Any]]) -> lis
 
 def written_readings(readings: object, tables: list[list[int]], each_value: bool = True) -> bool:
     """Whether a logged call's `track` is one Clarity writes for its tables, given by their
-    blocks: in their order, each a list of numbers for each block the table reads. Without
+    blocks: in their order, each a list of values for each block the table reads. Without
     `each_value`, only that each is a list."""
     return (
         isinstance(readings, list)
@@ -116,7 +116,7 @@ def written_readings(readings: object, tables: list[list[int]], each_value: bool
             and isinstance(r["values"], dict)
             and set(r["values"]) == {str(b) for b in layers}
             and all(
-                isinstance(v, list) and (not each_value or all(map(number, v)))
+                isinstance(v, list) and (not each_value or all(map(value, v)))
                 for v in r["values"].values()
             )
             for r, layers in zip(readings, tables, strict=True)
@@ -126,7 +126,8 @@ def written_readings(readings: object, tables: list[list[int]], each_value: bool
 
 def compared(logged: list[dict[str, Any]], now: list[dict[str, Any]]) -> dict[str, Any]:
     """A replay's readings against the call's, value by value: the same, the largest
-    difference, or the first block where they don't have as many values."""
+    difference, the first block where they don't have as many values, or the first place
+    where they differ and one isn't a finite number, which has no difference to give."""
     if logged == now:
         return {"track_identical": True}
     for old, new in zip(logged, now, strict=True):
@@ -134,13 +135,17 @@ def compared(logged: list[dict[str, Any]], now: list[dict[str, Any]]) -> dict[st
             if len(values) != len(again := new["values"].get(block, [])):
                 counts = {"block": int(block), "logged": len(values), "now": len(again)}
                 return {"track_identical": False, "track_counts": counts}
-    pairs = (
-        abs(a - b)
-        for old, new in zip(logged, now, strict=True)
-        for block, values in old["values"].items()
-        for a, b in zip(values, new["values"][block], strict=True)
-    )
-    return {"track_identical": False, "track_largest_difference": max(pairs, default=0.0)}
+    largest = 0.0
+    for old, new in zip(logged, now, strict=True):
+        for block, values in old["values"].items():
+            for a, b in zip(values, new["values"][block], strict=True):
+                if a in NOT_FINITE or b in NOT_FINITE:
+                    if a != b:
+                        at = {"block": int(block), "logged": a, "now": b}
+                        return {"track_identical": False, "track_not_finite": at}
+                else:
+                    largest = max(largest, abs(a - b))
+    return {"track_identical": False, "track_largest_difference": largest}
 
 
 def track_words(entries: object) -> str:
@@ -175,11 +180,15 @@ class Reading:
         }
 
     def values_for(self, tracked: list[Tracked], generated: int, ok: bool) -> list[Any]:
-        """Each table's values by block, one per reply token. MPS's undone row is dropped
-        only when the check passed: a failed check keeps every row as it was read."""
+        """Each table's values by block, one per reply token, a value that isn't finite by
+        its name. MPS's undone row is dropped only when the check passed: a failed check
+        keeps every row as it was read."""
         import torch
 
-        by_block = {b: torch.stack(v).cpu().tolist() if v else [] for b, v in self.values.items()}
+        by_block = {
+            b: [[named(x) for x in row] for row in torch.stack(v).cpu().tolist()] if v else []
+            for b, v in self.values.items()
+        }
         if ok:
             by_block = {b: rows[:generated] for b, rows in by_block.items()}
         return [
@@ -704,6 +713,7 @@ TRACK_HELP: dict[str, str] = {
         "negative side to the positive."
     ),
     "before": "Before the reply: {before}, at the prompt's last token.",
+    "not finite": "not a finite number ({name})",
     "no fraction": (
         "It has a dot on the bar and no fraction: the try on new messages reads only where a "
         "reply starts."
@@ -784,13 +794,14 @@ def summary(
                 answer = (k for s in spans if s["kind"] == ANSWER for k in range(*s["tokens"]))
                 reply = [values[k] for k in answer if k < len(values)]
             before = values[0] if values else None
-            if before is not None and not number(before):
+            if before is not None and not value(before):
                 return unreadable
             try:
-                mean = fmean(reply) if reply else None
-            except (TypeError, ValueError, ArithmeticError):
-                return unreadable
-            if mean is not None and not number(mean):
+                floats = [NOT_FINITE[v] if isinstance(v, str) else v for v in reply]
+                # fsum refuses infinity less infinity, where the plain sum gives NaN
+                finite = all(map(math.isfinite, floats))
+                mean = (fmean(floats) if finite else sum(floats) / len(floats)) if reply else None
+            except (TypeError, ValueError, ArithmeticError, KeyError):
                 return unreadable
             sides = held["blocks"][str(b)] if held.get("passed") else None
             low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)
@@ -800,9 +811,9 @@ def summary(
                     "block": b,
                     "before": before,
                     "fraction": (before - low) / (high - low)
-                    if before is not None and high != low
+                    if number(before) and high != low
                     else None,
-                    "reply_mean": mean,
+                    "reply_mean": None if mean is None else named(mean),
                     "reply_tokens": len(reply),
                     "answer": spans is not None,
                     "label": label(held),
@@ -832,17 +843,22 @@ def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
         return [TRACK_HELP[{"cancelled": "stopped", "failed": "failed"}.get(why, "unreadable")]]
     lines = []
     for at in reading:
-        before = "no value" if at["before"] is None else f"{at['before']:.2f}"
+        before = "no value" if at["before"] is None else plain(at["before"])
         placed = at["fraction"] is not None
         where = f"{at['fraction']:.2f} {OF_THE_WAY}" if placed else before
         line = f"{PurePosixPath(at['file']).stem}: {where} before the reply (block {at['block']})"
         if at["reply_mean"] is not None:
             # beside a fraction, a mean could read as one
-            line += f"; reply mean {at['reply_mean']:.2f}" + ", not placed" * placed
+            line += f"; reply mean {plain(at['reply_mean'])}" + ", not placed" * placed
         lines.append(line if placed else f"{line}; {at['label']}")
         if at["steered_at"]:
             lines.append(TRACK_HELP["steered"].format(blocks=blocks_words(at["steered_at"])))
     return lines
+
+
+def plain(x: float | str) -> str:
+    """A number in the terminal's reading lines; one that isn't finite says so."""
+    return TRACK_HELP["not finite"].format(name=x) if isinstance(x, str) else f"{x:.2f}"
 
 
 def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
@@ -871,7 +887,7 @@ def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
         n = at["reply_tokens"]
         over = f"{"the answer's" if at['answer'] else 'its'} {n} token{'s' * (n != 1)}"
         lines.append(TRACK_HELP["reply mean"].format(mean=typeset(at["reply_mean"]), tokens=over))
-        if fraction is not None:  # its dot is on the bar
+        if fraction is not None and number(at["reply_mean"]):  # its dot is on the bar
             lines.append(TRACK_HELP["no fraction"])
     if "blocks" not in held:
         lines.append(at["label"][0].upper() + at["label"][1:] + ".")
@@ -884,20 +900,40 @@ def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
     return lines
 
 
-def typeset(x: float, bracketed: bool = False) -> str:
+def typeset(x: float | str, bracketed: bool = False) -> str:
     """A number in the page's sentences and arithmetic, with a minus sign: in brackets when
-    it's negative and subtracted."""
+    it's negative and subtracted. A reading that isn't finite says so, with its name."""
+    if isinstance(x, str):
+        return TRACK_HELP["not finite"].format(name=x)
     shown = f"{x:.2f}".replace("-", "−")
     return f"({shown})" if bracketed and x < 0 else shown
 
 
-def number(x: object) -> bool:
-    """A number Clarity writes: a finite float, or an int a float holds exactly."""
+def number(x: object) -> TypeGuard[int | float]:
+    """A number Clarity writes: a finite float, or an int a float holds exactly. A guard,
+    not TypeIs: a bool or NaN isn't one, and is still an int or a float."""
     if isinstance(x, bool):
         return False
     if isinstance(x, int):
         return abs(x) <= 2**53
     return isinstance(x, float) and math.isfinite(x)
+
+
+# A model can read NaN or infinity, on a float16 overflow, say. A reading logs such a value
+# by the name Python's json gives it, as text, since JSON has no such number.
+NOT_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
+
+
+def value(x: object) -> bool:
+    """A reading's value as Clarity writes it: a number, or one of NOT_FINITE's names."""
+    return number(x) or (isinstance(x, str) and x in NOT_FINITE)
+
+
+def named(x: float) -> float | str:
+    """A value as a reading logs it: by name when it isn't finite."""
+    if math.isfinite(x):
+        return x
+    return "NaN" if math.isnan(x) else "Infinity" if x > 0 else "-Infinity"
 
 
 def blocks_list(layers: object) -> bool:

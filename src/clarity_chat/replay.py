@@ -254,6 +254,11 @@ def first_difference(old: Any, new: Any) -> int:
     )
 
 
+def value_words(x: object) -> str:
+    """A reading's value as a replay note gives it: a name, such as NaN, without quotes."""
+    return x if isinstance(x, str) and x in ("NaN", "Infinity", "-Infinity") else written(x)
+
+
 def replay_notes(record: dict[str, Any]) -> list[str]:
     """What a replay couldn't compare, and how its readings compared, in the sentences the
     terminal and the web page show."""
@@ -270,6 +275,12 @@ def replay_notes(record: dict[str, Any]) -> list[str]:
             "The reply is identical, but its readings differ in number at block "
             f"{written(counts.get('block'))}: {written(counts.get('logged'))} logged, "
             f"{written(counts.get('now'))} now."
+        )
+    elif isinstance(at := record.get("track_not_finite"), dict):
+        notes.append(
+            f"The reply is identical, but its readings differ at block {written(at.get('block'))}, "
+            f"where one isn't a finite number: {value_words(at.get('logged'))} logged, "
+            f"{value_words(at.get('now'))} now."
         )
     elif record.get("track_identical") is False:
         x = record.get("track_largest_difference")
