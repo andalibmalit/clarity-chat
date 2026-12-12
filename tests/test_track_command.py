@@ -666,6 +666,26 @@ def test_a_try_s_record_that_can_t_be_written_is_refused_in_words(tmp_path, monk
     assert str(e.value) == "Can't write local/vectors/a.held-out.json: No space left on device."
 
 
+def test_what_the_try_found_is_said_before_a_write_that_fails(made, chat_tokenizer, monkeypatch):
+    """A try's record that can't be written doesn't lose what the try found."""
+    verdict = {"block": 2, "picked": True, "passed": True}
+    monkeypatch.setattr(tracking, "try_vector", tried(PASSED, verdict))
+
+    def full(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tracking, "write_text_atomic", full)
+    c, _ = mixed(made, chat_tokenizer)
+    events: list[dict[str, Any]] = []
+    try:
+        said = refused(c, "brief hf-chat", events.append)
+    finally:
+        c.session.close()
+    assert said == f"Can't write {TRIED}: No space left on device."
+    notices = [e["text"] for e in events if e["event"] == "notice"]
+    assert notices[-1] == tracking.outcome({"blocks": PASSED, "verdict": verdict})
+
+
 def test_pairs_that_read_differently_now_stop_after_the_model_loads(made, chat_tokenizer):
     record = json.loads((made / RECORD).read_text("utf-8"))
     record["readout"]["blocks"][1]["gap"] *= 1.01  # as if made on another model

@@ -491,6 +491,9 @@ DOESN_T_ADD_UP = ({"unavailable": UNSOUND}, f"block 2, not tried on new messages
         ("positive__highest", "-1e400"),  # a float that parses to -inf
         ("positive__highest", "-Infinity"),
         ("negative__highest", "NaN"),
+        # outside the label, which gives the confirm's numbers, and passes as it was
+        ("first__largest_random", "-Infinity"),
+        ("first__largest_random", "-1e400"),
     ],
 )
 def test_a_record_with_a_number_that_isn_t_finite_doesn_t_add_up(session, where, number):

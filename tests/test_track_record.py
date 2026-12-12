@@ -433,8 +433,10 @@ def test_a_logged_file_tracked_twice_is_refused(session):
         written_label(block="2"),
         written_label(note="A made-up note."),
         written_label(passed=1),
+        written_label(record=1),
+        written_label(rule="1"),
     ],
-    ids=["text", "block 2 as text", "an extra key", "passed 1"],
+    ids=["text", "block 2 as text", "an extra key", "passed 1", "record 1", "rule as text"],
 )
 def test_a_replay_refuses_a_logged_label_clarity_doesn_t_write(session, label):
     """The replay's record had copied it."""

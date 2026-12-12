@@ -299,6 +299,21 @@ THOUGHT = [
 ]
 
 
+def test_a_value_before_the_reply_outside_the_answer_is_still_checked():
+    """On a thinking model value 0 chose a reasoning token, so the reply's mean doesn't use
+    it. A read that doesn't check each value again still checks the value it gives."""
+    c = call(["made up", 0.5, 1.0], output_spans=THOUGHT)
+    assert tracking.summary(c, checked=True) == {"unavailable": "unreadable"}
+
+
+def test_a_call_with_tables_and_no_readings_failed_only_when_it_says_so():
+    """A failed call logs its tables, its error and no readings. Without the error, it's
+    tracking Clarity doesn't write, not a failed call."""
+    failed = {k: v for k, v in call([0.5]).items() if k != "track"}
+    assert tracking.summary({**failed, "error": "A made-up error."}) == {"unavailable": "failed"}
+    assert tracking.summary(failed) == {"unavailable": "unreadable"}
+
+
 @pytest.mark.parametrize(
     "c",
     [call([1.0, True]), call([0.5, "made up", 1.0], output_spans=THOUGHT)],
