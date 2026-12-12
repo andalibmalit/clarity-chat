@@ -829,6 +829,10 @@ class Session:
                 self.load_vector(t.file, t.sha256, t.layers, weights, profile.backend)
                 for t in profile.track
             ]
+            profile.held_out = [
+                tracking.held_out(self.root, t.file, vector.sha256, layers, model)
+                for t, (vector, layers) in zip(profile.track, profile.tracked, strict=True)
+            ]
         tokenizer, template_tokenizer = self.tokenizers_for(profile, model)
         if profile.mode == "chat":
             template = chat_template_source(template_tokenizer, profile)
@@ -2538,7 +2542,7 @@ class Session:
             partial = e.partial if isinstance(e, BackendError) else None
             if partial is not None:
                 record.update(result_fields(partial)[0])
-                labelled(record)
+                labelled(record, profile)
             record["error"] = f"{type(e).__name__}: {e}"
             record["warnings"] = warnings
             # As logged (with its time), so it reads the same live and after a resume.
@@ -2557,7 +2561,7 @@ class Session:
             raise
         fields, server_prompt = result_fields(result)
         record.update(fields)
-        labelled(record)
+        labelled(record, profile)
         ignored = [e["name"] for e in result.not_applied if e.get("affects_output")]
         if ignored:
             record["flags"].append("not_applied")
@@ -3450,8 +3454,9 @@ def result_fields(result: Result) -> tuple[dict[str, Any], str | None]:
     return fields, server_prompt
 
 
-def labelled(record: dict[str, Any]) -> None:
-    """Label each of a call's tables with how its vector read on held-out pairs."""
+def labelled(record: dict[str, Any], profile: Profile) -> None:
+    """Label each of a call's tables with how its vector did when tried on new messages."""
     request = record.get("request")
     if isinstance(request, dict) and request.get("track"):
-        record["request"] = {**request, "track": tracking.labelled(request["track"])}
+        track = tracking.labelled(request["track"], profile.held_out)
+        record["request"] = {**request, "track": track}

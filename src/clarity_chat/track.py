@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 from clarity_chat.backends import BackendError
+from clarity_chat.files import write_text_atomic
 from clarity_chat.profiles import ConfigError, ModelEntry, written
 from clarity_chat.steering import Vector, model_blocks, read_record
 
@@ -78,10 +81,9 @@ def unlabelled(entries: object) -> object:
     ]
 
 
-def labelled(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The tables as the session logs them: each with how its vector read on held-out
-    pairs, which no record gives yet."""
-    return [{**e, "held_out": {"unavailable": "no record"}} for e in entries]
+def labelled(entries: list[dict[str, Any]], labels: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tables as the session logs them: each with its label, `held_out`."""
+    return [{**e, "held_out": held} for e, held in zip(entries, labels, strict=True)]
 
 
 def written_readings(readings: object, tables: list[Tracked]) -> bool:
@@ -270,6 +272,12 @@ STOPPED = "Stopped: nothing is tracked."
 
 def first_system_pair(pairs_text: str, file: str) -> tuple[str, str] | None:
     """The first system pair whose sides differ, from a make record's pairs text."""
+    from clarity_chat import maker
+
+    for pair in maker.parse_pairs(pairs_text, Path(file)).pairs:
+        positive, negative = pair.system
+        if positive is not None and negative is not None and positive != negative:
+            return positive, negative
     return None
 
 
@@ -278,7 +286,18 @@ def new_prompts(
 ) -> dict[str, dict[str, list[list[int]]]]:
     """Each set's token IDs by side: each message as a chat's first turn on the profile, under
     each side's system message, rendered as the make renders a pair with no opening."""
-    return {}
+    from clarity_chat import maker
+
+    sets = {}
+    for which, messages in zip(SETS, MESSAGES, strict=True):
+        pairs = [
+            maker.Pair(system, (m, m), ("", ""), ("system pair 1", f"message {i}", "opening 1"))
+            for i, m in enumerate(messages, 1)
+        ]
+        held = maker.Pairs(Path("new messages"), "", "", "", "", "list", {}, pairs)
+        rendered = maker.render_pairs(prepared, held, ctx_size)
+        sets[which] = {s: [r.ids for r in rendered if r.side == s] for s in SIDES}
+    return sets
 
 
 def directions(vector: Vector) -> dict[int, np.ndarray]:
@@ -304,7 +323,21 @@ def read_prompts(
 ) -> dict[int, np.ndarray]:
     """Each prompt alone, at its last token, with the make's own hook: per block, an array of
     readings by prompt and direction."""
-    return {}
+    import numpy as np
+    import torch
+
+    from clarity_chat import maker
+
+    out: dict[int, list[Any]] = {b: [] for b in along}
+    with maker.reading(model) as rows, torch.no_grad():
+        for ids in prompts:
+            if cancel is not None and cancel.is_set():
+                raise ConfigError(STOPPED)
+            model.model(input_ids=torch.tensor([ids], device=model.device), use_cache=False)
+            for b, a in along.items():
+                out[b].append(a @ rows[b].astype(np.float64))
+            step()
+    return {b: np.array(v) for b, v in out.items()}
 
 
 def side(values: np.ndarray) -> dict[str, float]:
@@ -318,27 +351,58 @@ def side(values: np.ndarray) -> dict[str, float]:
 def on_set(positive: np.ndarray, negative: np.ndarray) -> dict[str, Any]:
     """One set at one block, from its readings by message and direction (column 0 is the
     vector): each side, and the largest difference along a random direction."""
-    return {}
+    import numpy as np
+
+    randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))
+    return {
+        "positive": side(positive[:, 0]),
+        "negative": side(negative[:, 0]),
+        "values": {"positive": positive[:, 0].tolist(), "negative": negative[:, 0].tolist()},
+        "largest_random": float(randoms.max()),
+    }
 
 
 def filled(at: dict[str, Any]) -> dict[str, Any]:
     """A block's numbers with what follows from its sides: the sides' difference, the
     spread, and each set's difference and whether it passes. The try writes these, and the
     reader checks a record's against them."""
-    return at
+    spread = max(at[s]["highest"] - at[s]["lowest"] for s in SIDES)
+    out = {**at, "difference": at["positive"]["mean"] - at["negative"]["mean"], "spread": spread}
+    for which in SETS:
+        d = at[which]["positive"]["mean"] - at[which]["negative"]["mean"]
+        passes = d > spread and d > at[which]["largest_random"]
+        out[which] = {**at[which], "difference": d, "passes": passes}
+    return out
 
 
 def verdict(blocks: dict[int, dict[str, Any]]) -> dict[str, Any]:
     """The first set picks, among the blocks where it passes, the one with the largest
     difference over spread, and the second set must pass there. With no block picked, the
     block is the closest one."""
-    return {"block": None, "picked": False, "passed": False}
+
+    def over(b: int) -> float:
+        d, spread = blocks[b]["first"]["difference"], blocks[b]["spread"]
+        return d / spread if spread > 0 else float("inf") if d > 0 else float("-inf")
+
+    passing = [b for b in blocks if blocks[b]["first"]["passes"]]
+    if not passing:
+        return {"block": max(blocks, key=over), "picked": False, "passed": False}
+    picked = max(passing, key=over)
+    return {"block": picked, "picked": True, "passed": blocks[picked]["second"]["passes"]}
 
 
 def check_sides(blocks: dict[int, dict[str, Any]]) -> None:
     """Stops the try when the pairs' own prompts read differently than when the vector was
     made: the re-read sides' difference against the make record's gap, at each block."""
-    return None
+    for b, at in blocks.items():
+        then, now = at["gap"], at["positive"]["mean"] - at["negative"]["mean"]
+        if not abs(now - then) <= GAP_TOLERANCE * abs(then):  # NaN stops too
+            n = next((n for n in range(2, 10) if f"{then:.{n}f}" != f"{now:.{n}f}"), 9)
+            raise ConfigError(
+                f"These pairs read differently than when the vector was made (block {b}: "
+                f"{then:.{n}f} then, {now:.{n}f} now), so the model, its dtype or a library "
+                "has changed. Nothing is tracked."
+            )
 
 
 def try_vector(
@@ -353,12 +417,67 @@ def try_vector(
 ) -> dict[str, Any]:
     """Try a vector on new messages, on the model unsteered: the record to write beside it.
     `made` is the vector's make record. It holds no time, so two runs give the same bytes."""
-    return {}
+    system = first_system_pair(made["pairs"]["text"], made["pairs"]["file"])
+    if system is None:
+        raise ConfigError(NO_SETUP)
+    sets = new_prompts(prepared, system, ctx_size)  # its refusals come before any reading
+    own = {s: [p["ids"] for p in made["prompts"] if p["side"] == s] for s in SIDES}
+    total, done = sum(map(len, own.values())) + 4 * len(MESSAGES[0]), [0]
+
+    def step() -> None:
+        done[0] += 1
+        if 10 * done[0] // total > 10 * (done[0] - 1) // total:
+            on_progress(done[0], total)
+
+    along = directions(vector)
+    units = {b: a[:1] for b, a in along.items()}
+    sides = {s: read_prompts(model, own[s], units, step, cancel) for s in SIDES}
+    gaps = {row["block"]: row["gap"] for row in made["readout"]["blocks"]}
+    blocks = {
+        b: {
+            "positive": side(sides["positive"][b][:, 0]),
+            "negative": side(sides["negative"][b][:, 0]),
+            "gap": gaps[b],
+        }
+        for b in along
+    }
+    check_sides(blocks)
+    read = {
+        w: {s: read_prompts(model, sets[w][s], along, step, cancel) for s in SIDES} for w in SETS
+    }
+    for b, at in blocks.items():
+        for w in SETS:
+            at[w] = on_set(read[w]["positive"][b], read[w]["negative"][b])
+        blocks[b] = filled(at)
+    parameter = next(model.parameters())
+    return {
+        "clarity": {"version": version("clarity-chat")},
+        "rule": {
+            "version": RULE_VERSION,
+            "text": RULE,
+            "random_directions": N_RANDOM,
+            "seed": RANDOM_SEED,
+            "generator": "numpy default_rng([seed, block])",
+        },
+        "vector": {"file": file, "sha256": vector.sha256},
+        "pairs": {"sha256": made["pairs"]["sha256"]},
+        "model": {k: getattr(prepared.model, k) for k in MADE_ON},
+        "dtype": str(parameter.dtype).removeprefix("torch."),
+        "device": str(parameter.device),
+        "system": dict(zip(SIDES, system, strict=True)),
+        "messages": dict(zip(SETS, map(list, MESSAGES), strict=True)),
+        "prompt_ids": sets,
+        "blocks": {str(b): at for b, at in blocks.items()},
+        "verdict": verdict(blocks),
+    }
 
 
 def write_try(root: Path, file: str, record: dict[str, Any]) -> str:
     """Write a try's record beside the vector; its path relative to the project folder."""
-    return ""
+    path = Path(file).with_suffix(TRIED).as_posix()
+    text = json.dumps(record, ensure_ascii=False, indent=1) + "\n"
+    write_text_atomic(root / path, text, private=True)
+    return path
 
 
 def held_out(
@@ -368,7 +487,47 @@ def held_out(
     didn't write: its verdict and its numbers at the tracked blocks, or why it has none. The
     record's verdict counts only when its own numbers give it. A bad record labels a
     reading and never stops a chat."""
-    return {"unavailable": "no record"}
+    path = Path(file).with_suffix(TRIED).as_posix()
+    if not os.path.lexists(root / path):
+        return {"unavailable": NO_TRY}
+    data = read_record(root, path)
+    if isinstance(data, dict):
+        return {"unavailable": data["unknown"]}
+    try:
+        tried = json.loads(data)
+        if (
+            tried["vector"]["sha256"] != sha256
+            or tried["model"] != {k: getattr(model, k) for k in MADE_ON}
+            or tried["rule"]["version"] != RULE_VERSION
+        ):
+            return {"unavailable": NO_TRY}
+        blocks = {int(b): at for b, at in tried["blocks"].items()}
+        found = tried["verdict"]
+        if any(filled(at) != at for at in blocks.values()) or verdict(blocks) != found:
+            return {"unavailable": UNSOUND}
+        # the numbers of the set that decided: the confirm's once a block was picked
+        which = "second" if found["picked"] else "first"
+        numbers = {
+            str(b): {
+                "positive": blocks[b]["positive"],
+                "negative": blocks[b]["negative"],
+                "spread": blocks[b]["spread"],
+                "difference": blocks[b][which]["difference"],
+                "largest_random": blocks[b][which]["largest_random"],
+            }
+            for b in layers
+        }
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, ZeroDivisionError):
+        return {"unavailable": UNSOUND}
+    if found["passed"] and layers != [found["block"]]:
+        return {"unavailable": f"its record is for block {found['block']}"}
+    return {
+        "record": path,
+        "passed": found["passed"],
+        "block": found["block"],
+        "rule": RULE_VERSION,
+        "blocks": numbers,
+    }
 
 
 def label(held: dict[str, Any]) -> str:

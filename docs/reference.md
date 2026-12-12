@@ -1094,7 +1094,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `template_date`: the date the chat template is given, as `value` and `origin` (`today` or `profile`). Null when the template writes no date.
 - `earlier_reasoning`: on a thinking model, what its chat template does with an earlier reply's reasoning, as the `conversation` record logs it. Null on other models and in text mode.
 - `steering`: `file`, `sha256` and `layers` of the profile's vector, or null
-- `track`: one entry per `[[track]]` table, in order, or null with none: `file`, `sha256`, `layers`, and `held_out`, whether the vector was tried on new messages. Until a try's record exists, `held_out` is `{"unavailable": "no record"}`, and `/settings` says "not tried on new messages: no record".
+- `track`: one entry per `[[track]]` table, in order, or null with none: `file`, `sha256`, `layers`, and `held_out`, how the vector did when tried on new messages ([Tried on new messages](#tried-on-new-messages)).
 - `sweep`: what `/sweep steering_scale` would make with no values, as `name`, `values` and `starts`. Each of `values` has `value` and `seeds`, the seeds it would make a reply at, none where every seed has one. `starts` is the model starts the sweep would take, 0 off llama.cpp. `sweep` is null when the strength is 0 in the chat and the profile, or the current turn isn't a reply.
 - `documents` (null in text mode): each search key, `search_method`, `min_similarity` and `budget`, with its value, origin and `base`, the value and origin `/set NAME` goes back to
 - `label_set`: its `value` (the set's name, or null), `origin` and `base`, as `ctx_size` has them, and `labels` (each `label` and `definition`; empty with no set), from the chat's own state. From `local/labels.toml` as it is now, it also has `sets` (its sets' names, in the file's order; empty with no file or one Clarity can't read) and `problem` (why it can't be read, or null; no file is no problem).
@@ -3305,8 +3305,25 @@ Each table takes the `[steering]` table's keys, with the same rules, but `layers
 `/settings` names each tracked vector by its file's name, with its sha256's first 12 characters, its blocks, and whether it was tried on new messages:
 
 ```
-track: calm (sha256 5d2a6686ba1f…), block 18, not tried on new messages: no record
+track: calm (sha256 5d2a6686ba1f…), block 18, not tried on new messages: no record of a try for this vector on this model
 ```
+
+#### Tried on new messages
+
+A vector reads its own pairs apart by how it was made, so that says little. The try on new messages tests it on 16 everyday messages it wasn't made from, in two sets of 8. Each message is read as a chat's first turn on the profile, under each of the pairs' first two different system messages: the positive setup and the negative. Pairs that differ only in the message have no setup to try. Each reading is the block's output at the prompt's last token, dotted with the vector at length 1, as a call's value 0 is.
+
+The rule: at a block, a set passes when the positive setup's mean reading minus the negative's is more than the pairs' spread, and more than the same difference along each of 20 random directions. The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts. The first set picks the passing block with the largest difference over spread, and the second set must pass at that block. The random directions come from numpy's `default_rng([7, block])`, so each block's are the same on every run.
+
+Before it reads new messages, the try reads the vector's own prompts again. If their difference at a block isn't within a thousandth of the gap the vector's record holds, it stops: "These pairs read differently than when the vector was made (block 12: 9.39 then, 9.61 now), so the model, its dtype or a library has changed. Nothing is tracked."
+
+The try's record, `STEM.held-out.json`, sits beside the vector. It holds `clarity` (the version), `rule` (its `version`, `text`, `random_directions`, `seed` and `generator`), `vector` (`file`, `sha256`), `pairs` (`sha256`), `model` (the model's name, repos and revisions), `dtype`, `device`, `system` (each side's), `messages` and `prompt_ids` (by set, and by side), `blocks` and `verdict`. Each block has each side's `mean`, `lowest` and `highest`, `gap`, `difference` and `spread`. Its `first` and `second` sets have each side, the `values` by side, `largest_random`, `difference` and `passes`. The `verdict` is `block`, `picked` (whether the first set passed anywhere) and `passed`. The record holds no time, so two tries on one machine write the same bytes.
+
+When a chat starts, Clarity reads the record as a file it didn't write, works the verdict out again from the record's own numbers, and labels each table with `held_out`:
+- **Passed**: `{"record", "passed": true, "block", "rule", "blocks"}`. `blocks` has the tracked block's numbers on the second set: `positive`, `negative` (each `mean`, `lowest`, `highest`), `spread`, `difference` and `largest_random`. A passed vector is labelled only when the table tracks just its block.
+- **Didn't pass**: the same, with `"passed": false` and the numbers at each tracked block, from the second set when the first picked a block and from the first otherwise.
+- **Not tried on new messages**: `{"unavailable": REASON}`. The reason is "no record of a try for this vector on this model" (no record, or one for another vector, model or rule), why the record can't be read safely, "its record doesn't add up" (its numbers don't give its verdict, or it isn't a record), or "its record is for block 21".
+
+A label never stops a chat: it can't change a reply.
 
 ### Steering on llama.cpp
 

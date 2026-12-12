@@ -1860,13 +1860,10 @@ def settings_view(session: Session) -> dict[str, Any]:
         else None,
         # Each [[track]] vector, its blocks, and whether it was tried on new messages.
         "track": [
-            {
-                "file": table.file,
-                "sha256": vector.sha256,
-                "layers": layers,
-                "held_out": {"unavailable": "no record"},
-            }
-            for table, (vector, layers) in zip(profile.track, profile.tracked, strict=True)
+            {"file": table.file, "sha256": vector.sha256, "layers": layers, "held_out": held}
+            for table, (vector, layers), held in zip(
+                profile.track, profile.tracked, profile.held_out, strict=True
+            )
         ]
         or None,
     }

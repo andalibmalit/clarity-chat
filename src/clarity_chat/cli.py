@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from clarity_chat import track as tracking
 from clarity_chat.backends import BackendError
 from clarity_chat.commands import (
     SENTENCES,
@@ -239,10 +240,9 @@ def format_settings(view: dict[str, Any]) -> str:
         blocks = ("block " if len(track["layers"]) == 1 else "blocks ") + ", ".join(
             str(n) for n in track["layers"]
         )
-        label = f"not tried on new messages: {track['held_out']['unavailable']}"
         lines.append(
             f"track: {PurePosixPath(track['file']).stem} (sha256 {track['sha256'][:12]}…), "
-            f"{blocks}, {label}"
+            f"{blocks}, {tracking.label(track['held_out'])}"
         )
     if date := view.get("template_date"):
         origin = (

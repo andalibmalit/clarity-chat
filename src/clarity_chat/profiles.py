@@ -782,6 +782,8 @@ class Profile:
     layers: list[int] | None = None  # the blocks it steers, from Session.prepare
     # each [[track]] table's vector and the blocks it reads, in order, from Session.prepare
     tracked: list[tuple[Vector, list[int]]] = field(default_factory=list)
+    # each [[track]] table's label: how its vector did when tried on new messages
+    held_out: list[dict[str, Any]] = field(default_factory=list)
     # chat mode
     system: str | None = None
     priming_messages: list[dict[str, str]] = field(default_factory=list)
