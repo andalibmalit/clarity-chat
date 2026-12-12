@@ -527,8 +527,8 @@ def check_sides(blocks: dict[int, dict[str, Any]]) -> None:
             n = next((n for n in range(2, 10) if f"{then:.{n}f}" != f"{now:.{n}f}"), 9)
             raise ConfigError(
                 f"These pairs read differently than when the vector was made (block {b}: "
-                f"{then:.{n}f} then, {now:.{n}f} now), so the model, its dtype or a library "
-                "has changed. Nothing is tracked."
+                f"{then:.{n}f} then, {now:.{n}f} now), so the model, its dtype, its device or a "
+                "library has changed. Nothing is tracked."
             )
 
 

@@ -202,7 +202,8 @@ def test_pairs_that_read_differently_now_stop_the_try():
         tracking.check_sides({11: sides(4.0, 4.0), 12: sides(9.39, 9.61)})
     assert str(e.value) == (
         "These pairs read differently than when the vector was made (block 12: 9.39 then, "
-        "9.61 now), so the model, its dtype or a library has changed. Nothing is tracked."
+        "9.61 now), so the model, its dtype, its device or a library has changed. "
+        "Nothing is tracked."
     )
     with pytest.raises(ConfigError) as e:  # as many decimals as tell them apart
         tracking.check_sides({3: sides(1.0, 1.0021)})
@@ -300,7 +301,9 @@ def test_a_try_whose_pairs_read_differently_now_stops(project, chat_tokenizer):
         session.close()
     said = str(e.value)
     assert said.startswith("These pairs read differently than when the vector was made (block 2: ")
-    assert said.endswith("so the model, its dtype or a library has changed. Nothing is tracked.")
+    assert said.endswith(
+        "so the model, its dtype, its device or a library has changed. Nothing is tracked."
+    )
 
 
 def test_a_try_stopped_says_nothing_is_tracked(project, chat_tokenizer):
