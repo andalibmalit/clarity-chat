@@ -2259,6 +2259,11 @@ async def read_or_refusal(worker: Worker, name: str, args: str) -> dict[str, Any
     return answer
 
 
+def track_section(call: dict[str, Any]) -> dict[str, Any] | None:
+    """Details' Track section for a tracked call, or None: none yet."""
+    return None
+
+
 async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
     """Details for one call: what the model got, the summary, Replay, the settings as logged
     and the whole record. /state comes first, so the queued reads after it (/compare,

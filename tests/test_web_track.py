@@ -1,0 +1,240 @@
+"""Details' Track section, offline: a tracked reply's reading on the page. It sits after
+"What the model got" and only on a tracked call. Its summary repeats the main reading; it
+holds the bar, the reading before the reply with its arithmetic, each side, the reply's
+mean, the try's line, a line for each further table, the steering line and a link.
+
+On the fake Transformers backend, whose readings are made up, with made-up try records
+(tests/test_track_try.py). The browser draws it in tests/test_browser_track.py. Made-up
+text only.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from statistics import fmean
+from typing import Any
+
+import pytest
+from starlette.testclient import TestClient
+
+from clarity_chat import web
+from tests.test_steering import session
+from tests.test_track_profile import CALM, digest, other_vector, tracked
+from tests.test_track_reading import CALM_AT_2, NO_TRY, call
+from tests.test_track_try import CONFIRM_FAILED, PASSED, write_tried
+from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command
+
+__all__ = ["session"]  # the tiny model's project on a fake Transformers backend
+
+PASSED_AT_2 = {"block": 2, "picked": True, "passed": True}
+# PASSED's and CONFIRM_FAILED's pairs at block 2: the negative side reads -4 to 0 (mean
+# -2), the positive 3 to 7 (mean 5); the spread is 4. The confirm read 6 higher in
+# PASSED, 3 in CONFIRM_FAILED; a random direction 0.5.
+SIDE_LINES = [
+    "The negative side: the pairs' own prompts read -2.00 on average, from -4.00 to 0.00.",
+    "The positive side: the pairs' own prompts read 5.00 on average, from 3.00 to 7.00.",
+]
+KEY = "Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover."
+LINK = "What a reading shows and doesn’t, in the reference"
+
+
+def details_of(session, tables=(CALM_AT_2,), steering="", cancel_after=None):
+    """A tracked chat's one reply on the page: (its Details, its call record)."""
+    name = tracked(session.root, list(tables), steering=steering)
+    session.backend.cancel_after = cancel_after
+    session.backend.replies = [" A made-up reply of some length."]
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert "result" in command(client, "profile", name).json()
+        call_id = command(client, "say", "A made-up message.").json()["result"]["call"]["call_id"]
+        response = client.get(f"/view/details?call={call_id}", headers={**AUTH, **SAME})
+    assert response.status_code == 200, response.text
+    assert session.conversation is not None
+    return response.text, session.conversation.calls[call_id]
+
+
+def section(page: str) -> str | None:
+    found = re.search(r'<details class="sec" data-key="track"[^>]*>.*?</details>', page, re.S)
+    return found and found.group(0)
+
+
+def text(fragment: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
+
+
+def summary(page: str) -> str:
+    found = section(page)
+    assert found, "no Track section"
+    heading = re.search(r'<span class="n">(.*?)</span>', found, re.S)
+    assert heading, "no summary line"
+    return text(heading[1])
+
+
+def lines(page: str) -> list[str]:
+    """The section's lines, in order, the bar's own labels left out."""
+    found = section(page)
+    assert found, "no Track section"
+    return [text(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", found, re.S)]
+
+
+def mean_line(record: dict[str, Any]) -> str:
+    values = record["track"][0]["values"]["2"]
+    return (
+        f"The reply's mean: {fmean(values):.2f}, over its {len(values)} tokens. It isn't "
+        "placed between the sides: the try reads only where a reply starts."
+    )
+
+
+def test_a_passed_reading_is_placed_and_shows_its_arithmetic(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    page, record = details_of(session)
+    values = record["track"][0]["values"]["2"]
+    before, fraction = values[0], (values[0] + 2.0) / 7.0
+    assert re.search(
+        r'data-key="prompt".*?</details>\n<details class="sec" data-key="track"', page, re.S
+    ), "the section doesn't follow What the model got"
+    assert summary(page) == (
+        f"calm: {fraction:.2f} of the way before the reply (block 2); "
+        f"reply mean {fmean(values):.2f}"
+    )
+    assert lines(page) == [
+        KEY,
+        f"Before the reply: {before:.2f}, at the prompt's last token, {fraction:.2f} of the "
+        "way from the negative side to the positive.",
+        f"({before:.2f} − (−2.00)) ÷ (5.00 − (−2.00)) = {fraction:.2f}",
+        *SIDE_LINES,
+        mean_line(record),
+        "Passed on new messages. Under the pairs' own two system messages, 8 new messages "
+        "read 6.00 higher on the positive one. The pairs' own spread is 4.00; the largest of "
+        "20 random directions read 0.50.",
+        LINK,
+    ]
+
+
+def test_the_bar_places_the_reading_between_the_sides_means(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    page, record = details_of(session)
+    values = record["track"][0]["values"]["2"]
+    bar = re.search(r"<svg[^>]*class=\"bar\".*?</svg>", section(page) or "", re.S)
+    assert bar, "no bar"
+    x = {
+        kind: float(at)
+        for kind, at in re.findall(r'<(?:circle|line) class="(\w+)" c?x1?="([\d.]+)"', bar[0])
+    }
+    negative, positive = (float(v) for v in re.findall(r'class="mean" x1="([\d.]+)"', bar[0]))
+    fraction = (values[0] + 2.0) / 7.0
+    assert (x["before"] - negative) / (positive - negative) == pytest.approx(fraction, abs=0.01)
+    reply = (fmean(values) + 2.0) / 7.0
+    assert (x["reply"] - negative) / (positive - negative) == pytest.approx(reply, abs=0.01)
+    assert [text(t) for t in re.findall(r"<text[^>]*>.*?</text>", bar[0])] == [
+        "negative",
+        "positive",
+    ]
+
+
+def test_a_reading_whose_vector_didn_t_pass_isn_t_placed(session):
+    write_tried(session, CONFIRM_FAILED, {"block": 2, "picked": True, "passed": False})
+    page, record = details_of(session)
+    values = record["track"][0]["values"]["2"]
+    assert summary(page) == (
+        f"calm: {values[0]:.2f} before the reply (block 2); reply mean {fmean(values):.2f}; "
+        "didn't pass on new messages"
+    )
+    assert lines(page) == [
+        f"Before the reply: {values[0]:.2f}, at the prompt's last token.",
+        *SIDE_LINES,
+        mean_line(record),
+        "Not placed between the sides. Under the pairs' own two system messages, 8 new "
+        "messages read 3.00 higher on the positive one at block 2. The pairs' own spread "
+        "there is 4.00.",
+        LINK,
+    ]
+    assert "<svg" not in (section(page) or "")
+
+
+def test_a_reading_whose_vector_wasn_t_tried_gives_the_reason(session):
+    page, record = details_of(session)
+    values = record["track"][0]["values"]["2"]
+    assert lines(page) == [
+        f"Before the reply: {values[0]:.2f}, at the prompt's last token.",
+        mean_line(record),
+        "Not tried on new messages: no record of a try for this vector on this model.",
+        LINK,
+    ]
+    assert "<svg" not in (section(page) or "")
+
+
+def test_each_further_table_and_block_has_one_line(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    plain = other_vector(session.root)
+    second = f'file = "{plain}"\nsha256 = "{digest(session.root, plain)}"\nlayers = [1, 3]'
+    page, record = details_of(session, (CALM_AT_2, second))
+    later = lines(page)[-3:-1]
+    assert [line.split(" before")[0] for line in later] == [
+        f"plain: {record['track'][1]['values'][b][0]:.2f}" for b in ("1", "3")
+    ]
+    assert all(line.endswith(NO_TRY) for line in later)
+    assert "<svg" in (section(page) or ""), "the bar is the passed table's"
+
+
+def test_the_main_reading_is_the_first_table_whose_vector_passed(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    plain = other_vector(session.root)
+    first = f'file = "{plain}"\nsha256 = "{digest(session.root, plain)}"\nlayers = [1]'
+    page, _ = details_of(session, (first, CALM_AT_2))
+    assert summary(page).startswith("calm: ")
+    assert lines(page)[-2].startswith("plain: ") and lines(page)[-2].endswith(NO_TRY)
+
+
+STEERED = (
+    "This call is steered at block 1, so part of this reading is the steering's own push. "
+    "The vector was tried with steering off."
+)
+
+
+def test_a_reading_steered_at_or_below_its_block_says_so(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    steering = f'file = "{CALM}"\nsha256 = "{digest(session.root)}"\nlayers = [1]'
+    page, _ = details_of(session, steering=steering)
+    assert lines(page)[-2] == STEERED
+
+
+def test_a_stopped_reply_s_section_says_so(session):
+    page, _ = details_of(session, cancel_after=3)
+    assert summary(page) == "No reading: the reply was stopped."
+    assert lines(page) == ["No reading: the reply was stopped.", LINK]
+
+
+def test_an_untracked_reply_has_no_section(session):
+    from tests.test_steering import steered
+
+    steered(session.root, scale="0")
+    session.backend.replies = [" A made-up reply."]
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert "result" in command(client, "profile", "steered").json()
+        call_id = command(client, "say", "A made-up message.").json()["result"]["call"]["call_id"]
+        page = client.get(f"/view/details?call={call_id}", headers={**AUTH, **SAME}).text
+    assert 'data-key="prompt"' in page
+    assert section(page) is None
+
+
+def test_the_link_names_a_section_the_reference_has():
+    from pathlib import Path
+
+    reference = (Path(__file__).parents[1] / "docs" / "reference.md").read_text(encoding="utf-8")
+    template = (Path(web.__file__).parent / "web_templates" / "details.html").read_text()
+    assert re.findall(r'data-docs="(reference\.md#[^"]+)"', template) == [
+        "reference.md#a-replys-reading"
+    ]
+    assert "\n#### A reply's reading\n" in reference
+
+
+@pytest.mark.parametrize("before", [-30.0, 40.0])
+def test_a_reading_past_the_sides_stays_on_the_bar(before):
+    drawn = web.track_section(call([before, 1.0]))
+    assert drawn is not None and drawn["bar"] is not None
+    bar = drawn["bar"]
+    assert all(0 <= x <= bar["width"] for x in (bar["before"], bar["reply"]))
+    assert bar["negative"]["mean"] < bar["positive"]["mean"]
