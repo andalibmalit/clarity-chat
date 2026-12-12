@@ -215,7 +215,14 @@ def test_a_reading_steered_at_or_below_its_block_says_so(session):
 def test_a_stopped_reply_s_section_says_so(session):
     page, _ = details_of(session, cancel_after=3)
     assert summary(page) == "No reading: the reply was stopped."
-    assert lines(page) == ["No reading: the reply was stopped.", LINK]
+    assert lines(page) == [LINK]  # the heading says it once
+
+
+def test_a_changed_call_s_section_says_so_once():
+    section = web.track_section(call([0.5], track="changed"))
+    assert section is not None
+    assert section["summary"] == "No reading: this call's tracking isn't one Clarity writes."
+    assert section["lines"] == []
 
 
 def test_a_failed_track_check_comes_first_in_the_section(session):
