@@ -1274,6 +1274,55 @@ def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
 
 
 @pytest.mark.live
+def test_llama_cpp_s_converter_reaches_no_tokenizer_save_through_a_repo_s_code(
+    converter_python, tmp_path
+):
+    """At llama.cpp's pinned commit, a tokenizer_config.json naming HybridDNATokenizer makes
+    the converter load the tokenizer with trust_remote_code=True and later call its
+    save_pretrained, which at transformers 4.57.6 can write outside its folder
+    (GHSA-xrqw-3rrv-vx5w). The tokenizer is a repo's own code, so the shim refuses the load
+    before either runs: exit 3, and the code never imported. A made-up folder of JSON files
+    and one .py, converted vocabulary only, so it needs no weights. Live: it needs the
+    converter's environment and llama.cpp's converter."""
+    folder = tmp_path / "model"
+    folder.mkdir()
+    hparams = {
+        "architectures": ["LlamaForCausalLM"],
+        "model_type": "llama",
+        "hidden_size": 8,
+        "intermediate_size": 16,
+        "num_attention_heads": 2,
+        "num_hidden_layers": 1,
+        "num_key_value_heads": 2,
+        "vocab_size": 8,
+        "max_position_embeddings": 32,
+        "rms_norm_eps": 1e-6,
+    }
+    (folder / "config.json").write_text(json.dumps(hparams), "utf-8")
+    asked = {
+        "tokenizer_class": "HybridDNATokenizer",
+        "auto_map": {"AutoTokenizer": ["custom.Tok", None]},
+    }
+    (folder / "tokenizer_config.json").write_text(json.dumps(asked), "utf-8")
+    ran = str(tmp_path / "ran")
+    code = f"from pathlib import Path\nPath({ran!r}).write_text('ran')\nclass Tok:\n    pass\n"
+    (folder / "custom.py").write_text(code, "utf-8")
+    repo = Path(__file__).resolve().parents[1]
+    converter = load_server_config(repo).llama_cpp_dir / "convert_hf_to_gguf.py"
+    script = (
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {str(converter.parent)!r})\n"
+        f"sys.argv = [{str(converter)!r}, *sys.argv[1:]]\n"
+        f"runpy.run_path({str(converter)!r}, run_name='__main__')\n"
+    )
+    out = str(tmp_path / "out.gguf")
+    done = run_shim(
+        tmp_path, script, str(folder), "--vocab-only", "--outfile", out, python=converter_python
+    )
+    assert_refused(done, tmp_path)
+
+
+@pytest.mark.live
 def test_a_bloom_tokenizer_still_loads_under_the_shim_in_the_converter_s_environment(
     converter_python, tmp_path
 ):
