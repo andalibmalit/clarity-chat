@@ -84,7 +84,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
   - It prints each model's memory and the stream's tokens per second.
 - **`-m gptoss`:** gpt-oss's end tokens, and a reply split into reasoning and an answer. Also its stream chunks as the fake sends them, the pinned date and reasoning effort in the prompt, repeat and replay, the next prompt holding the answer alone, an emoji answer whole, and a lower reasoning effort changing one line. It prints the model's memory, and how many of the emoji reply's IDs came with no chunk.
 - **`-m gemma`:** Gemma 4 E4B with thinking on, and with thinking off. With thinking on: each of three replies split by whether it opened a channel (it prints how many did), the stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
-- **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, and that block N is the same block on both backends
+- **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, that block N is the same block on both backends, and the forward passes `generate` makes for each way a reply ends
   - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp.
   - For a quick run, skip the Gemma tests with `-k "not gemma"`.
 - **`-m measure`:** prints timings and memory figures that design choices rest on (cancel, the memory check). It asserts almost nothing.
