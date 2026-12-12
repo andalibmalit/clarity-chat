@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 from clarity_chat.backends import BackendError
-from clarity_chat.files import write_text_atomic
+from clarity_chat.files import NotPlain, local_path, write_text_atomic
 from clarity_chat.profiles import ConfigError, ModelEntry, written
 from clarity_chat.steering import Vector, model_blocks, read_record
 
@@ -561,11 +561,25 @@ def try_vector(
     }
 
 
+def try_target(root: Path, file: str) -> tuple[str, Path]:
+    """Where a try's record goes, beside the vector under local/: its path relative to the
+    project folder, and the place, checked to be a plain file or nothing, with no link on
+    the way."""
+    path = Path(file).with_suffix(TRIED).as_posix()
+    try:
+        return path, local_path(root, *Path(path).relative_to("local").parts)
+    except NotPlain as e:
+        raise ConfigError(e.sentence("write there" if e.folder else "replace it")) from None
+
+
 def write_try(root: Path, file: str, record: dict[str, Any]) -> str:
     """Write a try's record beside the vector; its path relative to the project folder."""
-    path = Path(file).with_suffix(TRIED).as_posix()
+    path, target = try_target(root, file)
     text = json.dumps(record, ensure_ascii=False, indent=1) + "\n"
-    write_text_atomic(root / path, text, private=True)
+    try:
+        write_text_atomic(target, text, private=True)
+    except OSError as e:
+        raise ConfigError(f"Can't write {path}: {e.strerror or e}.") from None
     return path
 
 
@@ -1028,6 +1042,7 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     for path in (f"profiles/{profile}.toml", f"local/profiles/{profile}.toml"):
         if os.path.lexists(root / path):
             raise ConfigError(steer.taken(path))
+    try_target(root, vector)  # a folder or link there would stop the try at its end
     mk.local_folder(root, "profiles")
     blocks = sorted(loaded.directions)
     steer.tracked_profile_text(root, target, vector, digest, blocks[0], "A placeholder.")
@@ -1070,8 +1085,8 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     finally:
         session.free_model()
     again = os.path.lexists(root / Path(vector).with_suffix(TRIED))
+    say(outcome(record))  # before the write, which can fail
     written = write_try(root, vector, record)
-    say(outcome(record))
     say(f"Wrote {written}{', in place of the earlier try' if again else ''}.")
     found_block, passed = record["verdict"]["block"], record["verdict"]["passed"]
     step("profile")
