@@ -969,9 +969,13 @@ def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeyp
     (llama.cpp's pins, first on sys.path, the one Python imports) and in the base environment
     under it. The record keeps the first on sys.path, as importlib.metadata.version() does, so
     it names the version the converter imports."""
+    import pickle
+
     from clarity_chat import convert_shim
 
     stand_in_dynamic_modules(monkeypatch, GUARDED)  # the guard leaves this process's alone
+    for name in ("load", "loads"):  # and pickle's, which it replaces, come back after
+        monkeypatch.setattr(pickle, name, getattr(pickle, name))
     for folder, version in (("overlay", "4.57.6"), ("base", "5.22.2")):
         info = tmp_path / folder / f"made_up_transformers-{version}.dist-info"
         info.mkdir(parents=True)

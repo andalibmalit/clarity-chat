@@ -12,10 +12,17 @@ functions in its dynamic_module_utils, called by their module names: the shim re
 both before the converter starts. A replacement records the refusal, then raises an
 exception `except Exception` doesn't catch. Whenever one was refused the shim exits with
 REFUSED, whatever the converter did next, and fetch turns that into its own sentence.
+
+A pickle can run code too. Some tokenizers at the transformers llama.cpp pins unpickle bytes
+made from a model's tokenizer.json, so pickle.load and pickle.loads build only tokenizers'
+own objects, and a pickle that names any other global is refused the same way. torch.load
+with weights_only uses torch's own unpickler and isn't changed.
 """
 
 import importlib
+import io
 import json
+import pickle
 import platform
 import runpy
 import sys
@@ -25,6 +32,7 @@ from typing import Any, NoReturn
 
 REFUSED = 3  # fetch's code for "asked to run a model repo's code"
 GUARDED = ("get_cached_module_file", "get_class_in_module")
+UNPICKLED = "tokenizers"  # the one package whose objects a pickle may build
 
 
 class RefusedCode(BaseException):
@@ -33,8 +41,9 @@ class RefusedCode(BaseException):
 
 
 def guard() -> list[str]:
-    """Replace transformers' two code-loading functions with refusals; the list each
-    refusal is added to. Stops if either function is missing: the guard would be partial."""
+    """Replace transformers' two code-loading functions with refusals, and pickle's loads
+    with ones that refuse any global outside tokenizers; the list each refusal is added to.
+    Stops if either function is missing: the guard would be partial."""
     dynamic = importlib.import_module("transformers.dynamic_module_utils")
     missing = [name for name in GUARDED if not callable(getattr(dynamic, name, None))]
     if missing:
@@ -44,17 +53,31 @@ def guard() -> list[str]:
         )
     refused: list[str] = []
 
-    def refuse(*args: Any, **kwargs: Any) -> NoReturn:
-        refused.append(" ".join(str(a) for a in args[:2]))
-        message = (
-            f"convert_shim: refused to load code ({refused[-1]}). "
-            "Clarity doesn't run a model repo's code."
-        )
+    def stop(what: str) -> NoReturn:
+        refused.append(what)
+        message = f"convert_shim: refused to {what}. Clarity doesn't run a model repo's code."
         print(message, file=sys.stderr, flush=True)
         raise RefusedCode(message)
 
+    def refuse(*args: Any, **kwargs: Any) -> NoReturn:
+        stop(f"load code ({' '.join(str(a) for a in args[:2])})")
+
+    class Unpickler(pickle.Unpickler):
+        def find_class(self, module: str, name: str) -> Any:
+            if module == UNPICKLED or module.startswith(f"{UNPICKLED}."):
+                return super().find_class(module, name)
+            stop(f"unpickle {module}.{name}")
+
+    def load(file: Any, **kwargs: Any) -> Any:
+        return Unpickler(file, **kwargs).load()
+
+    def loads(data: Any, /, **kwargs: Any) -> Any:
+        return Unpickler(io.BytesIO(data), **kwargs).load()
+
     for name in GUARDED:
         setattr(dynamic, name, refuse)
+    for name, replacement in (("load", load), ("loads", loads)):
+        setattr(pickle, name, replacement)
     return refused
 
 
