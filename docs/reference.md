@@ -3122,7 +3122,7 @@ Written for every replay. It has these fields:
 - `logged_output_text`: when the output differs
 - The new output with its `flags` and `checks`, and its `thinking_format` and `output_spans` on a model with a thinking format, as in the call record. Its `flags` hold only the output checks, not the call's `not_applied` or `special_tokens_in_content`.
 - `track`: what a tracked call's replay read, as in [the call record](#a-calls-tracking). Its `request.track` has no `held_out`.
-- `track_identical`: when the reply is identical, whether the readings are too, value for value. When they aren't, `track_largest_difference` is the largest difference between two values. A reply that differs has neither: `identical` already says it.
+- `track_identical`: when the reply is identical, whether the readings are too, value for value. When they aren't, `track_largest_difference` is the largest difference between two values. When a block has more values in one than the other, as after a failed check on MPS, `track_counts` gives the first such block and the two counts in its place, with `block`, `logged` and `now`. A reply that differs has neither: `identical` already says it.
 - `track_missing`: the tracked files that are gone, so the replay ran untracked
 
 ### What a replay compares

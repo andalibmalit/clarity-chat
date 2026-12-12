@@ -265,6 +265,12 @@ def replay_notes(record: dict[str, Any]) -> list[str]:
         notes.append(f"Not compared, because the log doesn't record them: {missing}.")
     if record.get("track_identical") is True:
         notes.append("Its readings are the same too.")
+    elif isinstance(counts := record.get("track_counts"), dict):
+        notes.append(
+            "The reply is identical, but its readings differ in number at block "
+            f"{written(counts.get('block'))}: {written(counts.get('logged'))} logged, "
+            f"{written(counts.get('now'))} now."
+        )
     elif record.get("track_identical") is False:
         x = record.get("track_largest_difference")
         x = f"{x:.3g}" if isinstance(x, int | float) else written(x)

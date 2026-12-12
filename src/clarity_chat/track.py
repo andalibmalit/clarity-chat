@@ -105,15 +105,20 @@ def written_readings(readings: object, tables: list[list[int]]) -> bool:
 
 
 def compared(logged: list[dict[str, Any]], now: list[dict[str, Any]]) -> dict[str, Any]:
-    """A replay's readings against the call's, value by value: the same, or the largest
-    difference."""
+    """A replay's readings against the call's, value by value: the same, the largest
+    difference, or the first block where they don't have as many values."""
     if logged == now:
         return {"track_identical": True}
+    for old, new in zip(logged, now, strict=True):
+        for block, values in old["values"].items():
+            if len(values) != len(again := new["values"].get(block, [])):
+                counts = {"block": int(block), "logged": len(values), "now": len(again)}
+                return {"track_identical": False, "track_counts": counts}
     pairs = (
         abs(a - b)
         for old, new in zip(logged, now, strict=True)
         for block, values in old["values"].items()
-        for a, b in zip(values, new["values"].get(block, []), strict=False)
+        for a, b in zip(values, new["values"][block], strict=True)
     )
     return {"track_identical": False, "track_largest_difference": max(pairs, default=0.0)}
 
