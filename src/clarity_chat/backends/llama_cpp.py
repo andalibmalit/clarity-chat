@@ -44,6 +44,7 @@ from clarity_chat.profiles import (
     run_where,
     written,
 )
+from clarity_chat.track import Tracked
 
 NAME = "llama.cpp"
 
@@ -1178,6 +1179,7 @@ class LlamaCppBackend:
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
+        track: list[Tracked] | None = None,
     ) -> Result:
         """`request`: a logged request body (prompt left out) to send exactly as it was,
         for replay; otherwise it is built from `settings` and `stop`. `cancel` is checked

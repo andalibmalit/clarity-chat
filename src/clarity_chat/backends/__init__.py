@@ -17,6 +17,7 @@ from clarity_chat.profiles import ModelEntry, written
 
 if TYPE_CHECKING:
     from clarity_chat.steering import Steering
+    from clarity_chat.track import Tracked
 
 
 class StartArgs(TypedDict, total=False):
@@ -195,6 +196,7 @@ class Result:
     # Each output ID's text, as the backend sent it beside the ID (llama.cpp: the chunk's).
     # Empty when the backend sends none (Transformers): a split reply's spans are decoded.
     token_texts: list[str] = field(default_factory=list)
+    track: list[dict[str, Any]] | dict[str, str] | None = None
 
 
 class Backend(Protocol):
@@ -241,6 +243,7 @@ class Backend(Protocol):
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: Steering | None = None,
+        track: list[Tracked] | None = None,
     ) -> Result:
         """Generate a reply. `on_text` gets each piece as it streams: its text and the IDs
         it came with. `request`, for replay, is a logged request body: send it

@@ -177,6 +177,7 @@ class FakeBackend:
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: Any = None,
+        track: Any = None,
     ) -> Result:
         self.calls.append(
             {
@@ -185,6 +186,7 @@ class FakeBackend:
                 "stop": stop,
                 "request": request,
                 "steering": steering,
+                "track": track,
             }
         )
         if self.fail_with:

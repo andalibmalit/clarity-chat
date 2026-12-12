@@ -379,7 +379,7 @@ def tiny(model_type, vocab_size=64):
         return model.to(torch.bfloat16).eval(), torch
     names = {"llama": "Llama", "olmo3": "Olmo3"}[model_type]
     config = getattr(transformers, f"{names}Config")(
-        vocab_size=64,
+        vocab_size=vocab_size,
         hidden_size=WIDTH,
         intermediate_size=64,
         num_hidden_layers=4,

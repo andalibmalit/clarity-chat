@@ -18,7 +18,7 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L266-L291",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TemperatureLogitsWarper",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:157-163", quote = '"temperature": temperature if sampling else 1.0' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:158-164", quote = '"temperature": temperature if sampling else 1.0' },
     { lines = "src/clarity_chat/profiles.py:674-688", quote = 'if sampler not in samplers and setting.value != NEUTRAL[name]:' },
 ]
 checked = 2026-12-10
@@ -28,7 +28,7 @@ text = "Picks only from the fewest likeliest tokens whose chances add up to this
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L1556-L1610",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TopPLogitsWarper",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:165", quote = '"top_p": settings["top_p"] if sampling else 1.0' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:166", quote = '"top_p": settings["top_p"] if sampling else 1.0' },
 ]
 checked = 2026-12-10
 
@@ -37,7 +37,7 @@ text = "Drops tokens less than this fraction as likely as the top one. 0 is off.
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L1756-L1781",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.MinPLogitsWarper",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:166-167", quote = '"min_p": settings["min_p"] if sampling and settings["min_p"] > 0 else None' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:167-168", quote = '"min_p": settings["min_p"] if sampling and settings["min_p"] > 0 else None' },
 ]
 checked = 2026-12-10
 
@@ -46,15 +46,15 @@ text = "Picks only from the k likeliest tokens. 0 is off."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L322-L338",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TopKLogitsWarper",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:164", quote = '"top_k": settings["top_k"] if sampling else 0' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:165", quote = '"top_k": settings["top_k"] if sampling else 0' },
 ]
 checked = 2026-12-10
 
 [max_tokens]
 text = "The most tokens a reply can have (a token is a short piece of text, often a word or part of one). It can stop sooner."
 sources = [
-    { lines = "src/clarity_chat/backends/llama_cpp.py:179", quote = '"n_predict": settings["max_tokens"]' },
-    { lines = "src/clarity_chat/backends/transformers_hf.py:160", quote = '"max_new_tokens": settings["max_tokens"]' },
+    { lines = "src/clarity_chat/backends/llama_cpp.py:180", quote = '"n_predict": settings["max_tokens"]' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:161", quote = '"max_new_tokens": settings["max_tokens"]' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L2258-L2259",
     "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/blob/12fd25f77366fa6b3b4b768ec3050bf629380bac/tokenizer.json",
 ]
@@ -64,7 +64,7 @@ checked = 2026-12-10
 text = "The same seed, settings and conversation give the same reply on the same computer and software. Used for the next message you send or edit. Regenerate and More replies take the next seed up instead. To run a reply again with its own seed, use Replay in Details. At temperature 0 nothing is random, so the seed changes nothing."
 sources = [
     { lines = "src/clarity_chat/session.py:1709", quote = 'seed = max(seeds) + 1' },
-    { lines = "src/clarity_chat/backends/transformers_hf.py:157", quote = 'sampling = temperature > 0' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:158", quote = 'sampling = temperature > 0' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L271-L286",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
 ]
@@ -76,8 +76,8 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2892-L2954",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.RepetitionPenaltyLogitsProcessor",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:168", quote = '"repetition_penalty": settings["repeat_penalty"]' },
-    { lines = "src/clarity_chat/backends/llama_cpp.py:174-175", quote = '"repeat_penalty": settings["repeat_penalty"]' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:169", quote = '"repetition_penalty": settings["repeat_penalty"]' },
+    { lines = "src/clarity_chat/backends/llama_cpp.py:175-176", quote = '"repeat_penalty": settings["repeat_penalty"]' },
 ]
 checked = 2026-12-10
 
@@ -87,7 +87,7 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2858-L2910",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
     { lines = "defaults.toml:11", quote = 'repeat_last_n = 64' },
-    { lines = "src/clarity_chat/backends/transformers_hf.py:227-260", quote = "\"reason\": \"Transformers' repetition penalty covers the whole sequence\"" },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:228-261", quote = "\"reason\": \"Transformers' repetition penalty covers the whole sequence\"" },
     { lines = "src/clarity_chat/web_templates/settings.html:27", quote = 'Not used on Transformers:' },
 ]
 checked = 2026-12-10
@@ -97,7 +97,7 @@ text = "Lowers the chance of every token that appeared in the last repeat_last_n
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2923-L2954",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:243-251", quote = '"reason": "no Transformers equivalent"' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:244-252", quote = '"reason": "no Transformers equivalent"' },
 ]
 checked = 2026-12-10
 
@@ -106,7 +106,7 @@ text = "Lowers a token’s chance more for each time it appeared in the last rep
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L2892-L2954",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L473-L490",
-    { lines = "src/clarity_chat/backends/transformers_hf.py:243-251", quote = '"reason": "no Transformers equivalent"' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:244-252", quote = '"reason": "no Transformers equivalent"' },
 ]
 checked = 2026-12-10
 
@@ -114,18 +114,18 @@ checked = 2026-12-10
 text = "The samplers that run, in order. A sampler not listed doesn’t run."
 sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L348-L389",
-    { lines = "src/clarity_chat/backends/llama_cpp.py:180", quote = '"samplers": list(settings["samplers"])' },
+    { lines = "src/clarity_chat/backends/llama_cpp.py:181", quote = '"samplers": list(settings["samplers"])' },
     { lines = "src/clarity_chat/profiles.py:117-136", quote = 'SAMPLER_OF = {' },
     { lines = "src/clarity_chat/profiles.py:674-688", quote = "Reject a non-neutral setting whose sampler isn't in `samplers`: it would do nothing." },
-    { lines = "src/clarity_chat/backends/transformers_hf.py:227-241", quote = 'order = [s for s in settings["samplers"] if s in FIXED_ORDER]' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:228-242", quote = 'order = [s for s in settings["samplers"] if s in FIXED_ORDER]' },
 ]
 checked = 2026-12-10
 
 [logprobs]
 text = "0 is off. N records, for each token of the reply, its log-probability and the N likeliest tokens with theirs."
 sources = [
-    { lines = "src/clarity_chat/backends/transformers_hf.py:173", quote = '"output_logits": settings["logprobs"] > 0' },
-    { lines = "src/clarity_chat/backends/transformers_hf.py:193-210", quote = 'tokens.append({"id": token, "logprob": logprob, "top": pairs})' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:174", quote = '"output_logits": settings["logprobs"] > 0' },
+    { lines = "src/clarity_chat/backends/transformers_hf.py:194-211", quote = 'tokens.append({"id": token, "logprob": logprob, "top": pairs})' },
     { lines = "src/clarity_chat/profiles.py:667-670", quote = 'but token probabilities run' },
 ]
 checked = 2026-12-10
@@ -135,7 +135,7 @@ text = "Strength: the profile’s vector is multiplied by it before it’s added
 sources = [
     { lines = "src/clarity_chat/steering.py:577-578", quote = 'scaled = np.float32(scale) * vector.directions[n] delta = torch.from_numpy(scaled).to(model.dtype)' },
     { lines = "src/clarity_chat/steering.py:592", quote = 'return output + delta' },
-    { lines = "src/clarity_chat/backends/llama_cpp.py:146-158", quote = '"--control-vector-scaled"' },
+    { lines = "src/clarity_chat/backends/llama_cpp.py:147-159", quote = '"--control-vector-scaled"' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L2071",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-adapter.cpp#L24-L30",
 ]

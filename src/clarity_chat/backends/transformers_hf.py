@@ -33,6 +33,7 @@ from clarity_chat.logs import machine, new_id
 from clarity_chat.models import folder_weight_size
 from clarity_chat.profiles import ConfigError, ModelEntry, joined
 from clarity_chat.render import from_pretrained
+from clarity_chat.track import Tracked
 
 NAME = "transformers"
 # Set, not left to the library: with None Transformers picks sdpa but falls back to eager
@@ -538,6 +539,7 @@ class TransformersBackend:
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
+        track: list[Tracked] | None = None,
     ) -> Result:
         """`cancel` is checked as each token arrives, so it can't stop the prompt pass: a
         cancel during it takes effect at the first token. `steering` is added to its blocks'
