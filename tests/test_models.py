@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -955,10 +956,9 @@ def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeyp
     (llama.cpp's pins, first on sys.path, the one Python imports) and in the base environment
     under it. The record keeps the first on sys.path, as importlib.metadata.version() does, so
     it names the version the converter imports."""
-    import sys
-
     from clarity_chat import convert_shim
 
+    stand_in_dynamic_modules(monkeypatch, GUARDED)  # the guard leaves this process's alone
     for folder, version in (("overlay", "4.57.6"), ("base", "5.22.2")):
         info = tmp_path / folder / f"made_up_transformers-{version}.dist-info"
         info.mkdir(parents=True)
@@ -974,6 +974,187 @@ def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeyp
     convert_shim.main()
     packages = json.loads(versions.read_text("utf-8"))["packages"]
     assert packages["made-up-transformers"] == "4.57.6"
+
+
+# --- The converter runs no model repo's code ----------------------------------------------
+
+SHIM = Path(models.__file__).with_name("convert_shim.py")
+REFUSED = "Clarity doesn't run a model repo's code"
+TOKENIZER_LOAD = (
+    "import sys\nfrom transformers import AutoTokenizer\n",
+    "AutoTokenizer.from_pretrained(sys.argv[1], trust_remote_code=True)",
+)
+# The converter's own config load: LightGlue's config then asks for trust itself.
+CONFIG_LOAD = (
+    "import sys\nfrom transformers import AutoConfig\n",
+    "AutoConfig.from_pretrained(sys.argv[1], trust_remote_code=False)",
+)
+# A converter that lets the refusal through, or one of three that try to swallow it.
+HANDLERS = {
+    "plain": "{load}\n",
+    "except Exception": "try:\n    {load}\nexcept Exception:\n    pass\n",
+    "bare except": "try:\n    {load}\nexcept:\n    pass\n",
+    "exit 0": "try:\n    {load}\nexcept:\n    pass\nsys.exit(0)\n",
+}
+FORMS = ["beside the config", "another repo", "relative path", "absolute path"]
+GUARDED = ["get_cached_module_file", "get_class_in_module"]
+
+
+def stand_in_dynamic_modules(monkeypatch, names: list[str]) -> None:
+    """A made-up transformers.dynamic_module_utils with only `names`, for the shim to find
+    in place of the real one: a shim run in the test's process guards the stand-in."""
+    import types
+
+    dynamic = types.ModuleType("transformers.dynamic_module_utils")
+    for name in names:
+        setattr(dynamic, name, lambda *args, **kwargs: None)
+    monkeypatch.setitem(sys.modules, "transformers.dynamic_module_utils", dynamic)
+
+
+def code_asking_folder(tmp_path: Path, form: str) -> tuple[Path, tuple[str, str]]:
+    """A made-up model folder that asks transformers for code in custom.py, which writes
+    tmp_path/ran when imported. Its tokenizer_config.json names the class in each form
+    transformers resolves offline: beside the config, in another repo (`owner/repo--`, held
+    in a scratch hub cache), or in a folder path, relative to the working folder or absolute.
+    The "lightglue" form is a LightGlue config.json whose keypoint detector names a folder
+    whose config.json has an auto_map. Returns the folder and the load that reaches it."""
+    assert "--" not in str(tmp_path)  # the path forms split on the first "--"
+    code = (
+        f"from pathlib import Path\nPath({str(tmp_path / 'ran')!r}).write_text('ran')\n"
+        "class Tok:\n    pass\n"
+    )
+    folder = tmp_path / "model"
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps({"model_type": "llama"}), "utf-8")
+    snapshot = tmp_path / "hub" / "models--made-up--code" / "snapshots" / ("0" * 40)
+    places = {
+        "beside the config": ("custom.Tok", folder),
+        "another repo": ("made-up/code--custom.Tok", snapshot),
+        "relative path": ("elsewhere--custom.Tok", tmp_path / "elsewhere"),
+        "absolute path": (f"{tmp_path / 'elsewhere'}--custom.Tok", tmp_path / "elsewhere"),
+        "lightglue": ("", tmp_path / "elsewhere"),
+    }
+    reference, place = places[form]
+    place.mkdir(parents=True, exist_ok=True)
+    (place / "custom.py").write_text(code, "utf-8")
+    if form == "another repo":
+        (snapshot.parents[1] / "refs").mkdir()
+        (snapshot.parents[1] / "refs" / "main").write_text(snapshot.name, "utf-8")
+    if form != "lightglue":
+        auto_map = {"auto_map": {"AutoTokenizer": [reference, None]}}
+        (folder / "tokenizer_config.json").write_text(json.dumps(auto_map), "utf-8")
+        return folder, TOKENIZER_LOAD
+    detector = {"model_type": "made-up", "auto_map": {"AutoConfig": "custom.Tok"}}
+    (place / "config.json").write_text(json.dumps(detector), "utf-8")
+    config = {
+        "model_type": "lightglue",
+        "trust_remote_code": True,
+        "keypoint_detector_config": {"model_type": "made-up", "_name_or_path": str(place)},
+    }
+    (folder / "config.json").write_text(json.dumps(config), "utf-8")
+    return folder, CONFIG_LOAD
+
+
+def shimmed(
+    tmp_path: Path, form: str, handler: str = "plain", python: list[str] | None = None
+) -> subprocess.CompletedProcess:
+    """Run the shim on a converter that loads a code-asking folder, from tmp_path, offline,
+    with every Hugging Face folder a scratch one. Clarity's own environment has transformers
+    5.22.2 (a dependency), so this runs offline; `python` runs it in the converter's."""
+    folder, (imports, load) = code_asking_folder(tmp_path, form)
+    converter = tmp_path / "convert.py"
+    converter.write_text(imports + HANDLERS[handler].format(load=load), "utf-8")
+    env = {
+        **os.environ,
+        "HF_HOME": str(tmp_path / "hf"),
+        "HF_HUB_CACHE": str(tmp_path / "hub"),
+        "HF_MODULES_CACHE": str(tmp_path / "modules"),
+        "HF_HUB_OFFLINE": "1",
+    }
+    versions = tmp_path / "versions.json"
+    python = python or [sys.executable, "-I"]
+    return subprocess.run(
+        [*python, str(SHIM), str(versions), str(converter), str(folder)],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def assert_refused(done: subprocess.CompletedProcess, tmp_path: Path) -> None:
+    """Exit code 3 and the shim's sentence; the code never imported, and nothing written to
+    the modules cache, where transformers copies code before it imports it."""
+    output = done.stdout + done.stderr
+    assert done.returncode == 3, output
+    assert REFUSED in done.stderr, output
+    assert not (tmp_path / "ran").exists(), output
+    modules = tmp_path / "modules"
+    assert not modules.exists() or list(modules.rglob("*")) == [], output
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_the_shim_refuses_a_tokenizer_s_code_in_every_form_transformers_resolves(tmp_path, form):
+    """A model folder can ask for a tokenizer class from code: beside its config (a .py
+    another tool left in the shared cache), from another repo the cache holds, or from a
+    folder path. The converter loads tokenizers with trust_remote_code=True, so the shim
+    refuses every dynamic code load: exit code 3, and the code is never imported."""
+    assert_refused(shimmed(tmp_path, form), tmp_path)
+
+
+@pytest.mark.parametrize("handler", ["except Exception", "bare except", "exit 0"])
+def test_the_shim_s_refusal_holds_whatever_the_converter_does_with_it(tmp_path, handler):
+    """Every handler on the converter's path today is `except Exception`, which the
+    refusal passes through. A later converter could catch everything, or carry on and exit
+    0: the shim still exits 3, since the refusal is recorded before it is raised."""
+    assert_refused(shimmed(tmp_path, "beside the config", handler), tmp_path)
+
+
+@pytest.mark.parametrize("kept", GUARDED)
+def test_the_shim_stops_when_transformers_lacks_a_function_it_guards(tmp_path, monkeypatch, kept):
+    """The guard replaces two functions every dynamic code load goes through. A transformers
+    without either could load code another way, so the shim stops before the converter
+    runs, naming what's missing, rather than convert unguarded."""
+    from clarity_chat import convert_shim
+
+    stand_in_dynamic_modules(monkeypatch, [kept])
+    converter = tmp_path / "convert.py"
+    converter.write_text(f"open({str(tmp_path / 'ran')!r}, 'w').close()\n", "utf-8")
+    versions = tmp_path / "versions.json"
+    monkeypatch.setattr(sys, "argv", ["convert_shim.py", str(versions), str(converter)])
+    with pytest.raises(SystemExit) as stopped:
+        convert_shim.main()
+    (missing,) = set(GUARDED) - {kept}
+    assert missing in str(stopped.value.code), stopped.value.code
+    assert not (tmp_path / "ran").exists()
+
+
+def test_fetch_turns_the_shim_s_refusal_into_its_own_sentence(tmp_path, monkeypatch):
+    """Exit code 3 is the shim's refusal: fetch names the repo and revision, says why, and
+    points to the ready-made GGUF route. Nothing is recorded."""
+    repo = Path(__file__).resolve().parents[1]
+    model = read_models(repo / "models.toml")["smollm2-135m-instruct"]
+    with pytest.raises(ConfigError) as refused:
+        converting(tmp_path, monkeypatch, fail="convert", code=3)
+    message = str(refused.value)
+    assert f"{model.repo} at {model.revision[:12]}" in message, message
+    assert REFUSED in message, message
+    assert 'route = "gguf"' in message, message
+    assert not (tmp_path / "local" / "models.lock").exists()
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("form", [*FORMS, "lightglue"])
+def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
+    converter_python, tmp_path, form
+):
+    """The guard in the converter's environment, at the transformers llama.cpp pins. There
+    LightGlue's config load also asks for trust, for a folder its config.json names (not so
+    in Clarity's transformers 5, so this form is live only). Live: it needs the converter's
+    environment."""
+    assert_refused(shimmed(tmp_path, form, python=converter_python), tmp_path)
 
 
 # --- The converter's environment, hashed ---------------------------
@@ -994,10 +1175,11 @@ def converting(
     fail: str | None = None,
     seen=lambda command: None,
     requirements: Path | None = None,
+    code: int = 1,
 ) -> list[tuple[list[str], dict]]:
     """fetch_convert on the shipped SmolLM2 entry, into `root`, with every command stubbed:
     `uv venv` makes its folder and python; the converter writes its outfile and versions
-    file. `fail` names the command that exits 1 (venv, install or convert); `seen` is called
+    file. `fail` names the command that exits `code` (venv, install or convert); `seen` is called
     with each command as it starts, and with ["download", REPO] for the download. The requirements
     file is `requirements`, or a made-up one (made_up_requirements) written unless it's
     there. Returns the commands started, with their keyword arguments."""
@@ -1037,7 +1219,7 @@ def converting(
                 outfile.write_bytes(b"GGUF converted")
                 versions = {"python": "3.13", "packages": {"torch": "0", "transformers": "0"}}
                 (outfile.parent / "converter-versions.json").write_text(json.dumps(versions))
-            self.code = 1 if kind == fail else 0
+            self.code = code if kind == fail else 0
             self.stdout = iter(())
 
         def wait(self):
