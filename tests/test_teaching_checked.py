@@ -37,9 +37,21 @@ def squeezed(text: str) -> str:
     return " ".join(text.split())
 
 
-# The TRACK_HELP sentences that say how readings behave, rather than name a label or a value.
-# Each has a row in the table's [track] table.
-TRACK_TAUGHT = ("no fraction",)
+# The TRACK_HELP sentences that say how readings behave or what the try measured. Each has a
+# row in the table's [track] table. The rest name a label, a value or an outcome: the three
+# labels, the no-reading lines, "not finite", the try's lead and result lines, and the bar's
+# solid and faint keys.
+TRACK_TAUGHT = (
+    "steered",
+    "placed",
+    "before",
+    "no fraction",
+    "side",
+    "try read",
+    "try beat",
+    "try rule",
+    "hollow",
+)
 
 
 def rows() -> dict:
