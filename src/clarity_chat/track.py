@@ -634,9 +634,9 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
 
     from clarity_chat.thinking import ANSWER
 
-    request = call["request"]
+    request = call.get("request")  # none on a call that failed before it was sent
     readings = call.get("track")
-    if not request.get("track"):
+    if not isinstance(request, dict) or not request.get("track"):
         return None
     if not written_tracking(call):  # changed in memory after it was logged
         return {"unavailable": "unreadable"}
