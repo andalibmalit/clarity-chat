@@ -1145,6 +1145,24 @@ def test_fetch_turns_the_shim_s_refusal_into_its_own_sentence(tmp_path, monkeypa
     assert not (tmp_path / "local" / "models.lock").exists()
 
 
+@pytest.mark.parametrize("name", ["TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"])
+def test_the_converter_runs_without_a_variable_that_lets_a_model_file_s_pickle_run(
+    tmp_path, monkeypatch, name
+):
+    """Some loads run a pickle a model file holds only when a variable says so: transformers'
+    own vocabulary and index loads with TRUST_REMOTE_CODE set, and torch's loads that don't
+    say weights_only with TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD set. Set for another tool, neither
+    reaches the converter; the rest of the environment does, offline."""
+    monkeypatch.setenv(name, "1")
+    monkeypatch.setenv("MADE_UP_SETTING", "kept")
+    *_, (convert, kwargs) = converting(tmp_path, monkeypatch)
+    assert convert[1:3] == ["-I", str(SHIM)], convert
+    left_out = {name} - kwargs["env"].keys()  # not the environment: a failure would print it
+    assert left_out == {name}
+    assert kwargs["env"]["MADE_UP_SETTING"] == "kept"
+    assert kwargs["env"]["HF_HUB_OFFLINE"] == "1"
+
+
 @pytest.mark.live
 @pytest.mark.parametrize("form", [*FORMS, "lightglue"])
 def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
