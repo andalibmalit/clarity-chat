@@ -102,9 +102,10 @@ def labelled(entries: list[dict[str, Any]], labels: list[dict[str, Any]]) -> lis
     return [{**e, "held_out": held} for e, held in zip(entries, labels, strict=True)]
 
 
-def written_readings(readings: object, tables: list[list[int]]) -> bool:
+def written_readings(readings: object, tables: list[list[int]], each_value: bool = True) -> bool:
     """Whether a logged call's `track` is one Clarity writes for its tables, given by their
-    blocks: in their order, each a list of numbers for each block the table reads."""
+    blocks: in their order, each a list of numbers for each block the table reads. Without
+    `each_value`, only that each is a list."""
     return (
         isinstance(readings, list)
         and len(readings) == len(tables)
@@ -113,7 +114,10 @@ def written_readings(readings: object, tables: list[list[int]]) -> bool:
             and set(r) == {"values"}
             and isinstance(r["values"], dict)
             and set(r["values"]) == {str(b) for b in layers}
-            and all(isinstance(v, list) and all(map(number, v)) for v in r["values"].values())
+            and all(
+                isinstance(v, list) and (not each_value or all(map(number, v)))
+                for v in r["values"].values()
+            )
             for r, layers in zip(readings, tables, strict=True)
         )
     )
@@ -736,8 +740,11 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
     readings = call.get("track")
     if not isinstance(request, dict) or not request.get("track"):
         return None
-    if not written_tracking(call):  # changed in memory after it was logged
-        return {"unavailable": "unreadable"}
+    unreadable = {"unavailable": "unreadable"}
+    # Resume and export check each logged value; this runs for every reply on every /state,
+    # so it checks only the values it uses: changed in memory, they leave no reading.
+    if not written_tracking(call, each_value=False):
+        return unreadable
     if "track" not in call:  # a failed call read nothing
         return {"unavailable": "failed"}
     if not isinstance(readings, list):
@@ -754,6 +761,14 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
                 answer = (k for s in spans if s["kind"] == ANSWER for k in range(*s["tokens"]))
                 reply = [values[k] for k in answer if k < len(values)]
             before = values[0] if values else None
+            if before is not None and not number(before):
+                return unreadable
+            try:
+                mean = fmean(reply) if reply else None
+            except (TypeError, ValueError, ArithmeticError):
+                return unreadable
+            if mean is not None and not number(mean):
+                return unreadable
             sides = held["blocks"][str(b)] if held.get("passed") else None
             low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)
             out.append(
@@ -764,7 +779,7 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
                     "fraction": (before - low) / (high - low)
                     if before is not None and high != low
                     else None,
-                    "reply_mean": fmean(reply) if reply else None,
+                    "reply_mean": mean,
                     "reply_tokens": len(reply),
                     "answer": spans is not None,
                     "label": label(held),
@@ -894,10 +909,11 @@ def written_label(held: object, layers: list[int]) -> bool:
     )
 
 
-def written_tracking(call: dict[str, Any]) -> bool:
+def written_tracking(call: dict[str, Any], each_value: bool = True) -> bool:
     """Whether a logged call's tracking is one Clarity writes, so every reader of the chat
     can index it: each table's blocks and label, the readings for each or a cancel, and the
-    steered blocks a reading names."""
+    steered blocks a reading names. Without `each_value`, the readings' values aren't
+    checked one by one (`written_readings`)."""
     request = call.get("request")
     tables = request.get("track") if isinstance(request, dict) else None
     if tables is None and "track" not in call:
@@ -920,7 +936,7 @@ def written_tracking(call: dict[str, Any]) -> bool:
         and (
             call.get("track") == {"unavailable": "cancelled"}
             or ("track" not in call and bool(call.get("error")))  # a failed call read nothing
-            or written_readings(call.get("track"), [t["layers"] for t in tables])
+            or written_readings(call.get("track"), [t["layers"] for t in tables], each_value)
         )
     )
 
