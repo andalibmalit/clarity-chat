@@ -5,6 +5,7 @@ and every number here is made up."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import re
@@ -13,6 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from clarity_chat import track as tracking
@@ -401,7 +403,55 @@ def can_t_be_tried(root: Path, reason: str) -> str:
     )
 
 
+def steered_by(file: str) -> Any:
+    """hf-steered: hf-chat steered by `file`, pinned to the made vector's bytes, which
+    isn't there. /track checks a target's vectors before the model loads, as a chat start
+    does, so the try never runs for a profile that can't open."""
+
+    def write(root: Path) -> None:
+        text = HF_CHAT.format(extra="ctx_size = 256") + (
+            f'steering_scale = 1.0\n\n[steering]\nfile = "{file}"\nsha256 = "{digest(root)}"\n'
+            "layers = [2]\n"
+        )
+        (root / "profiles" / "hf-steered.toml").write_text(text, "utf-8", newline="\n")
+
+    return write
+
+
+def tracking_gone(root: Path) -> None:
+    """hf-tracked: hf-chat tracking a vector that isn't there."""
+    text = HF_CHAT.format(extra="ctx_size = 256") + (
+        f'\n[[track]]\nfile = "local/vectors/other.gguf"\nsha256 = "{"a" * 64}"\nlayers = [2]\n'
+    )
+    (root / "profiles" / "hf-tracked.toml").write_text(text, "utf-8", newline="\n")
+
+
+def other_width(root: Path) -> None:
+    """The made vector replaced by one 5 wide, its record pinned to it: the tiny Llama is
+    8 wide."""
+    from clarity_chat import steering
+
+    data = steering.encode({1: np.ones(5, np.float32), 2: np.ones(5, np.float32)}, "llama")
+    (root / GGUF).write_bytes(data)
+    make_record(lambda r: r["vector"].update(sha256=hashlib.sha256(data).hexdigest()))(root)
+
+
 REFUSALS: dict[str, tuple[str, Any, Any]] = {
+    "a steered target whose vector is gone": (
+        "brief hf-steered",
+        steered_by("local/vectors/other.gguf"),
+        lambda root: f"The vector file {root / 'local/vectors/other.gguf'} doesn't exist.",
+    ),
+    "a tracked target whose vector is gone": (
+        "brief hf-tracked",
+        tracking_gone,
+        lambda root: f"The vector file {root / 'local/vectors/other.gguf'} doesn't exist.",
+    ),
+    "a vector of another width": (
+        "brief hf-chat",
+        other_width,
+        lambda root: f"{root / GGUF} has width 5; this model's hidden size is 8.",
+    ),
     "no arguments": ("", None, "Usage: /track NAME TARGET"),
     "one word": ("brief", None, "Usage: /track NAME TARGET"),
     "one word more": ("brief hf-chat more", None, "Usage: /track NAME TARGET"),
