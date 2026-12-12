@@ -258,6 +258,31 @@ def test_a_dropped_row_is_flagged(tmp_path, backend, monkeypatch):
     assert "check_failed:track" in result.flags
 
 
+def test_a_failed_check_keeps_every_row_it_read(tmp_path, backend, monkeypatch):
+    """Say a later Transformers read block 1 twice in the last pass: the check fails, and
+    block 1 keeps its extra row while block 3 keeps its own."""
+    real = tracking.read
+
+    def doubling(*args, **kwargs):
+        context = real(*args, **kwargs)
+        reading = context.__enter__()
+        try:
+            yield reading
+        finally:
+            reading.tokens[1].append(1)
+            reading.values[1].append(reading.values[1][-1])
+            context.__exit__(None, None, None)
+
+    from contextlib import contextmanager
+
+    monkeypatch.setattr(tracking, "read", contextmanager(doubling))
+    result = backend.complete(PROMPT, SETTINGS, [], track=[calm(tmp_path, backend)])
+    assert result.checks.get("track", {}).get("ok") is False
+    assert result.track is not None and not isinstance(result.track, dict)
+    n = len(result.token_ids)
+    assert {b: len(v) for b, v in result.track[0]["values"].items()} == {"1": n + 1, "3": n}
+
+
 # --- the check, on made-up pass shapes ----------------------------------------------------
 
 

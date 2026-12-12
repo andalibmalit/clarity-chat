@@ -267,7 +267,13 @@ def test_a_logged_request_track_clarity_doesnt_write_is_refused(session, track):
 
 @pytest.mark.parametrize(
     "readings",
-    [None, "made up", [], [{"values": {"1": [0.5]}}], [{"values": {"2": ["a"]}}]],
+    [
+        None,
+        "made up",
+        [],
+        [{"values": {"1": [0.5]}}],
+        [{"values": {"2": ["a"]}}],
+    ],
     ids=["none", "text", "empty", "another block", "not numbers"],
 )
 def test_doctored_logged_readings_are_refused(session, readings):
@@ -292,19 +298,63 @@ def test_a_tracked_chat_resumes_tracking_and_won_t_open_with_its_vector_gone(ses
         session.resume(path)
 
 
+def test_a_failed_tracked_call_logs_its_tables_labelled(session):
+    from clarity_chat.backends import BackendError
+
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    session.backend.fail_with = "made-up failure"
+    with pytest.raises(BackendError):
+        session.say("A made-up message.")
+    assert session.conversation is not None
+    call = [r for r in read_records(session.conversation.log.path) if r["type"] == "call"][-1]
+    assert call["error"] == "BackendError: made-up failure"
+    assert [t.get("held_out") for t in tables_of(call)] == [NO_RECORD]
+
+
+def test_a_logged_tracked_call_is_refused_on_llama_cpp(session):
+    path, record = tracked_call(session)
+    with pytest.raises(ConfigError) as refused:
+        session.logged_track(record, "llama.cpp", session.root / "unused")
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']}'s logged request.track isn't one Clarity writes: "
+    )
+
+
+def exported(session, log, call_id):
+    text = open(export_log(session, log)["path"], encoding="utf-8").read()
+    return next(r for r in map(json.loads, text.splitlines()) if r.get("call_id") == call_id)
+
+
+def test_the_export_gives_a_stopped_tracked_reply_s_reason(session):
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    session.backend.replies = [" A longer made-up reply."]
+    session.backend.cancel_after = 3
+    record = session.say("A made-up message.").record
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    assert exported(session, path, record["call_id"]).get("track") == {"unavailable": "cancelled"}
+
+
+def test_the_export_refuses_a_log_with_a_reading_for_each_table_but_one(session):
+    path, record = tracked_call(session, [2], [1, 3])
+    doctor(path, record["call_id"], lambda row: row.update(track=readings_of(row)[:1]))
+    with pytest.raises(Exception) as refused:  # a refusal, not a crash
+        export_log(session, path)
+    assert refused.type is ConfigError
+    assert f"(TypeError: call {record['call_id']}'s track isn't one Clarity writes)" in str(
+        refused.value
+    )
+
+
 def test_the_export_carries_each_table_with_its_readings(session):
     path, record = tracked_call(session, [2], [1, 3])
     session.backend.replies = [" More."]
     session.new_conversation(steered(session.root, scale="0"))
     untracked = session.say("An untracked made-up message.").record
     assert session.conversation is not None
-
-    def exported(log, call_id):
-        text = open(export_log(session, log)["path"], encoding="utf-8").read()
-        return next(r for r in map(json.loads, text.splitlines()) if r.get("call_id") == call_id)
-
-    assert exported(session.conversation.log.path, untracked["call_id"]).get("track") == "none"
-    assert exported(path, record["call_id"]).get("track") == [
+    log = session.conversation.log.path
+    assert exported(session, log, untracked["call_id"]).get("track") == "none"
+    assert exported(session, path, record["call_id"]).get("track") == [
         {**t, "values": v["values"]}
         for t, v in zip(tables_of(record), readings_of(record), strict=True)
     ]

@@ -192,8 +192,10 @@ class FakeBackend:
                 "track": track,
             }
         )
-        if self.fail_with:
-            raise BackendError(self.fail_with, Result(text="", token_ids=[], stop_type="none"))
+        if self.fail_with:  # with the tables it was given, as the Transformers backend's
+            tables = {"track": [t.to_json() for t in track]} if track else {}
+            partial = Result(text="", token_ids=[], stop_type="none", request=tables)
+            raise BackendError(self.fail_with, partial)
         if self.stopped:  # as llama_cpp.py words it
             raise BackendError(
                 "llama-server has stopped (exit code -9), so nothing was sent. "
