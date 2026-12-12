@@ -947,7 +947,8 @@ class Session:
     ) -> tuple[list[tracking.Tracked] | None, list[str]]:
         """The vectors a logged call read along, checked like a profile's [[track]] tables,
         and the files that are gone. A vector that's gone never changed the reply, so the call
-        replays untracked; one that changed or doesn't fit is refused, as steering's is."""
+        replays untracked; one that changed or doesn't fit is refused, as steering's is, even
+        when another is gone."""
         request = call.get("request")
         logged = request.get("track") if isinstance(request, dict) else None
         if logged is None:
@@ -963,10 +964,10 @@ class Session:
             raise ConfigError(f"{where} isn't one Clarity writes: {written(logged)}.")
         tables = _track(tracking.unlabelled(logged), self.root, where)
         gone = [t.file for t in tables if not (self.root / t.file).is_file()]
-        if gone:
-            return None, gone
         tracked = []
         for t in tables:
+            if t.file in gone:
+                continue
             try:
                 vector, layers = self.load_vector(t.file, t.sha256, t.layers, weights, backend)
             except ConfigError as e:
@@ -975,6 +976,8 @@ class Session:
                     f"used now: {e}"
                 ) from e
             tracked.append(tracking.Tracked(t.file, vector, layers))
+        if gone:
+            return None, gone
         if not tracking.written_readings(call.get("track"), [t.layers for t in tracked]):
             raise ConfigError(
                 f"Call {call_id}'s logged track isn't one Clarity writes: "

@@ -272,8 +272,13 @@ def replay_notes(record: dict[str, Any]) -> list[str]:
             f"The reply is identical, but its readings differ: the largest difference is {x}."
         )
     gone = record.get("track_missing")
-    for file in gone if isinstance(gone, list) else []:
-        notes.append(f"The readings weren't taken again: {shown(str(file))} isn't there.")
+    if isinstance(gone, list) and gone:
+        files = [shown(str(file)) for file in gone]
+        files = ", ".join(files[:-1]) + " and " + files[-1] if len(files) > 1 else files[0]
+        notes.append(
+            f"The readings weren't taken again: {files} {"isn't" if len(gone) == 1 else "aren't"} "
+            "there, so the replay read none of the call's vectors."
+        )
     return notes
 
 
