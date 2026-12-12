@@ -382,19 +382,22 @@ class Conversation:
     # A resumed chat's last searched message's method: its base when the
     # logged profile names none and the chat never set one.
     searched_method: str | None = None
-    # Each call's `track.written_tracking`, by call ID, with the record it checked.
-    checked: dict[str, tuple[dict[str, Any], bool]] = field(default_factory=dict)
+    # Each call's `track.written_tracking`, by call ID, with the record and the values it
+    # checked.
+    checked: dict[str, tuple[dict[str, Any], list[list[Any]], bool]] = field(default_factory=dict)
 
     def track_checked(self, call: dict[str, Any]) -> bool:
         """Whether a call's tracking is one Clarity writes, each value checked once: /state
         reads every reply's reading, so checking each value on every read grew with the
-        chat. A record changed in place keeps its verdict, but `track.summary` still checks
-        its shape and the values it uses."""
+        chat. A copy of the values kept with the verdict checks them again when one changed
+        in place; comparing lists of numbers is quicker than checking each value.
+        `track.summary` checks the rest each time."""
         call_id = call.get("call_id") or ""
-        record, ok = self.checked.get(call_id, (None, False))
-        if record is not call:
+        record, values, ok = self.checked.get(call_id, (None, [], False))
+        now = tracking.values_of(call)
+        if record is not call or values != now:
             ok = tracking.written_tracking(call)
-            self.checked[call_id] = (call, ok)
+            self.checked[call_id] = (call, now, ok)
         return ok
 
     @property

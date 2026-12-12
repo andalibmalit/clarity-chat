@@ -968,6 +968,19 @@ def written_label(held: object, layers: list[int]) -> bool:
     )
 
 
+def values_of(call: dict[str, Any]) -> list[list[Any]]:
+    """A copy of each list of values in a call's readings, as far as they're lists, to see
+    whether one changed since they were checked."""
+    readings = call.get("track")
+    return [
+        list(v)
+        for r in (readings if isinstance(readings, list) else [])
+        if isinstance(r, dict) and isinstance(r.get("values"), dict)
+        for v in r["values"].values()
+        if isinstance(v, list)
+    ]
+
+
 def written_tracking(call: dict[str, Any], each_value: bool = True) -> bool:
     """Whether a logged call's tracking is one Clarity writes, so every reader of the chat
     can index it: each table's blocks and label, the readings for each or a cancel, and the
