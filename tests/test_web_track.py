@@ -233,6 +233,7 @@ def test_a_reading_that_isn_t_finite_says_so_and_the_page_stays_json(session):
     page, record = details_of(session)
     n = len(record["track"][0]["values"]["2"])
     assert f"The reply's mean: not a finite number (Infinity), over its {n} tokens." in lines(page)
+    assert DOT not in lines(page)  # a mean that isn't finite has no dot on the bar
     drawn = web.track_section(record)
     assert drawn is not None and drawn["bar"] is not None and drawn["bar"]["reply"] is None
     app = web.make_app(session, SECRET.encode(), port=PORT)

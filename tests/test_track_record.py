@@ -199,6 +199,28 @@ def test_a_replay_whose_reading_isn_t_finite_on_both_sides_is_the_same(session):
     assert replay["identical"] and replay.get("track_identical") is True
 
 
+def test_a_replay_past_a_value_that_isn_t_finite_on_both_sides_gives_the_difference(session):
+    """The same name on both sides isn't a difference, so the finite values after it are
+    still compared."""
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    session.backend.track_at = {0: "NaN"}
+    record = session.say("A made-up message.").record
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    values = readings_of(record)[0]["values"]["2"]
+    doctor(
+        path,
+        record["call_id"],
+        lambda row: row["track"][0]["values"]["2"].__setitem__(1, values[1] + 0.1),
+    )
+    again = fresh(session)
+    again.backend.track_at = {0: "NaN"}
+    replay = replayed(again, path, record["call_id"])
+    assert replay["identical"] and replay.get("track_identical") is False
+    assert "track_not_finite" not in replay
+    assert replay.get("track_largest_difference") == pytest.approx(0.1)
+
+
 def test_a_replay_whose_readings_differ_in_number_says_so(session):
     """Say the call failed its check on MPS and kept a row more than the replay reads."""
     path, record = tracked_call(session)
