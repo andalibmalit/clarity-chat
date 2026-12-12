@@ -1858,7 +1858,17 @@ def settings_view(session: Session) -> dict[str, Any]:
         }
         if profile.steering is not None and profile.vector is not None
         else None,
-        "track": None,
+        # Each [[track]] vector, its blocks, and whether it was tried on new messages.
+        "track": [
+            {
+                "file": table.file,
+                "sha256": vector.sha256,
+                "layers": layers,
+                "held_out": {"unavailable": "no record"},
+            }
+            for table, (vector, layers) in zip(profile.track, profile.tracked, strict=True)
+        ]
+        or None,
     }
 
 

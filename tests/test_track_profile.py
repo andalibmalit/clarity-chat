@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from clarity_chat.profiles import ConfigError, SteeringTable, load_defaults, load_profile
-from tests.test_steering import WIDTH, directions, session, sha, steer_root, write
+from tests.test_steering import directions, session, sha, steer_root, write
 
 __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
 
@@ -35,7 +35,8 @@ def tracked(root, tables, backend="transformers", name="tracked", steering=""):
 
 
 def other_vector(root, name="plain.gguf", blocks=(1, 2, 3)):
-    path = write(root / "local" / "vectors" / name, directions(*blocks, width=WIDTH, seed=1))
+    # width 8: the tiny model's hidden size
+    path = write(root / "local" / "vectors" / name, directions(*blocks, width=8, seed=1))
     return path.relative_to(root).as_posix()
 
 

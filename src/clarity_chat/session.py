@@ -799,7 +799,8 @@ class Session:
         entry and lock, the weights (size and time only), tokenizers and chat template.
         `logged`: a log's `profile` field, to use the profile as it was logged. `recheck`
         (a new chat, a resume): a GGUF whose time alone changed is hashed.
-        `steered=False` (vector make) leaves its [steering] vector unread and unapplied.
+        `steered=False` (vector make) leaves its [steering] vector unread and unapplied, and
+        its [[track]] vectors unread.
         A chat template that writes the date with no template_date to give it is refused,
         unless `refuse_undated` is False (a log's profile, which may predate the key).
         `logged_settings`: as profile_for's."""
@@ -821,6 +822,11 @@ class Session:
             if profile.backend == "llama.cpp":
                 scale = profile.settings["steering_scale"].value
                 steering.check_float32(profile.vector, profile.layers, scale)
+        if steered:  # each [[track]] vector, checked as a steering vector is
+            profile.tracked = [
+                self.load_vector(t.file, t.sha256, t.layers, weights, profile.backend)
+                for t in profile.track
+            ]
         tokenizer, template_tokenizer = self.tokenizers_for(profile, model)
         if profile.mode == "chat":
             template = chat_template_source(template_tokenizer, profile)

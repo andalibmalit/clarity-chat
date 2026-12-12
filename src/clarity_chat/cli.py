@@ -9,7 +9,7 @@ import json
 import os
 import sys
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from clarity_chat.backends import BackendError
@@ -234,6 +234,15 @@ def format_settings(view: dict[str, Any]) -> str:
         lines.append(
             f"steering vector {steering['file']} (sha256 {steering['sha256'][:12]}…, "
             f"blocks {blocks})" + ("  (off: steering_scale 0)" if off else "")
+        )
+    for track in view.get("track") or []:
+        blocks = ("block " if len(track["layers"]) == 1 else "blocks ") + ", ".join(
+            str(n) for n in track["layers"]
+        )
+        label = f"not tried on new messages: {track['held_out']['unavailable']}"
+        lines.append(
+            f"track: {PurePosixPath(track['file']).stem} (sha256 {track['sha256'][:12]}…), "
+            f"{blocks}, {label}"
         )
     if date := view.get("template_date"):
         origin = (

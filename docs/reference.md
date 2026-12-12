@@ -1094,6 +1094,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `template_date`: the date the chat template is given, as `value` and `origin` (`today` or `profile`). Null when the template writes no date.
 - `earlier_reasoning`: on a thinking model, what its chat template does with an earlier reply's reasoning, as the `conversation` record logs it. Null on other models and in text mode.
 - `steering`: `file`, `sha256` and `layers` of the profile's vector, or null
+- `track`: one entry per `[[track]]` table, in order, or null with none: `file`, `sha256`, `layers`, and `held_out`, whether the vector was tried on new messages. Until a try's record exists, `held_out` is `{"unavailable": "no record"}`, and `/settings` says "not tried on new messages: no record".
 - `sweep`: what `/sweep steering_scale` would make with no values, as `name`, `values` and `starts`. Each of `values` has `value` and `seeds`, the seeds it would make a reply at, none where every seed has one. `starts` is the model starts the sweep would take, 0 off llama.cpp. `sweep` is null when the strength is 0 in the chat and the profile, or the current turn isn't a reply.
 - `documents` (null in text mode): each search key, `search_method`, `min_similarity` and `budget`, with its value, origin and `base`, the value and origin `/set NAME` goes back to
 - `label_set`: its `value` (the set's name, or null), `origin` and `base`, as `ctx_size` has them, and `labels` (each `label` and `definition`; empty with no set), from the chat's own state. From `local/labels.toml` as it is now, it also has `sets` (its sets' names, in the file's order; empty with no file or one Clarity can't read) and `problem` (why it can't be read, or null; no file is no problem).
@@ -2052,6 +2053,7 @@ All profiles:
 | `ctx_size` | no | The context size in tokens, explained in [Settings](#settings). Default: `ctx-size` in `server.toml`. |
 | `label_set` | no | A [label set](#label-sets)'s name, explained in [Settings](#settings). Default: none. |
 | `steering` | no | A table naming a [steering vector](#steering-vectors): `file`, `sha256` and `layers`. [The `[steering]` table](#the-steering-table) |
+| `track` | no | Transformers backend only: a list of tables, each naming a [steering vector](#steering-vectors) to read during a chat and the blocks to read it at: `file`, `sha256` and `layers`. [The `[[track]]` tables](#the-track-tables) |
 
 Chat mode, all optional:
 
@@ -3274,6 +3276,25 @@ When a conversation starts, resumes or switches profile, and before a batch run,
 On Transformers, the model's type, width and blocks come from its `config.json`, where [the table](#model-types-steering-runs-on) says. On llama.cpp they come from the model file's own header (`general.architecture`, then that architecture's `embedding_length` and `block_count`). The type is the one the table gives that architecture, or the vector's `model_hint` when it names a type with that architecture.
 
 The check passes a vector made on another file of the same type and width, such as one made on Gemma 4 E4B's official weights in a profile of its Q4_0 file. It doesn't say the vector steers both alike: [Make a steering vector](guides.md#make-a-steering-vector) gives what was measured for that pair.
+
+### The `[[track]]` tables
+
+A Transformers profile names each vector to track in a `[[track]]` table of its own:
+
+```toml
+[[track]]
+file = "local/vectors/calm.gguf"   # relative to the project folder
+sha256 = "…"
+layers = [18]                      # required: the blocks to read
+```
+
+Each table takes the `[steering]` table's keys, with the same rules, but `layers` is required. A profile can have several tables, but not the same `file` twice, or two files with the same `sha256`. Tracking doesn't steer: a tracked profile needs no `steering_scale`, and a steered one can track its own vector or another. A chat checks each vector as it checks a steering vector, when it starts, resumes or switches profile ([The checks when a chat starts](#the-checks-when-a-chat-starts)). A llama.cpp profile with `[[track]]` is refused, since llama-server doesn't give a block's output.
+
+`/settings` names each tracked vector by its file's name, with its sha256's first 12 characters, its blocks, and whether it was tried on new messages:
+
+```
+track: calm (sha256 5d2a6686ba1f…), block 18, not tried on new messages: no record
+```
 
 ### Steering on llama.cpp
 
