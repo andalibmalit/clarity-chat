@@ -379,6 +379,9 @@ def too_long(record: dict[str, Any]) -> None:
     record["prompts"][1]["ids"] = record["prompts"][1]["ids"][:1] * 9000  # past server.toml's
 
 
+READOUT = "its readout's blocks aren't each a block number and a gap"
+
+
 def can_t_use(reason: str) -> str:
     return f"{RECORD} isn't a make record Clarity can use: {reason}."
 
@@ -496,6 +499,31 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
         "brief hf-chat",
         make_record(lambda r: r["readout"]["blocks"][1].update(gap=float("nan"))),
         can_t_use("it has no finite gap for block 2"),
+    ),
+    "a readout row with no gap": (
+        "brief hf-chat",
+        make_record(lambda r: r["readout"]["blocks"].append({"block": 99})),
+        can_t_use(READOUT),
+    ),
+    "a readout row that isn't a row": (
+        "brief hf-chat",
+        make_record(lambda r: r["readout"]["blocks"].append("x")),
+        can_t_use(READOUT),
+    ),
+    "a readout that isn't a list": (
+        "brief hf-chat",
+        make_record(lambda r: r["readout"].update(blocks=5)),
+        can_t_use(READOUT),
+    ),
+    "a readout block that isn't a number": (
+        "brief hf-chat",
+        make_record(lambda r: r["readout"]["blocks"][0].update(block=[1])),
+        can_t_use(READOUT),
+    ),
+    "a prompt with no token IDs": (
+        "brief hf-chat",
+        make_record(lambda r: r["prompts"][1].update(ids=[])),
+        can_t_use("prompt 2 has no token IDs"),
     ),
     "a message among the pairs' own": (
         "brief hf-chat",
