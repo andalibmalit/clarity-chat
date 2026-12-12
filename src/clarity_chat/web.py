@@ -2286,23 +2286,34 @@ def track_section(
 ) -> dict[str, Any] | None:
     """Details' Track section for a tracked call, or None. The main reading is the first
     table and block whose vector passed, or the first: its sentences, and its bar when it
-    passed, whose axis is the reading itself. Every other table and block is a line, as
-    /history gives it."""
+    passed, whose axis is the reading itself, with a mark for each earlier reply in `turns`
+    (/state's branch) read on the same table and block. Every other table and block is a
+    line, as /history gives it."""
     reading = tracking.summary(call)
     if reading is None:
         return None
     if isinstance(reading, dict):  # stopped, or changed in memory
         (line,) = tracking.reading_lines(reading)
-        return {"summary": line, "lines": [line], "bar": None, "key": None}
+        return {"summary": line, "lines": [line], "bar": None, "key": None, "so_far": None}
     main = next((at for at in reading if at["fraction"] is not None), reading[0])
     held = next(t["held_out"] for t in call["request"]["track"] if t["file"] == main["file"])
     lines = tracking.reading_sentences(main, held)
     lines += tracking.reading_lines([main])[1:]  # the steering's line
     lines += tracking.reading_lines([at for at in reading if at is not main])
-    bar = None
+    ids = [t["call_id"] for t in turns]
+    before = turns[: ids.index(call["call_id"])] if call["call_id"] in ids else []
+    earlier = [
+        at
+        for t in before
+        if isinstance(t.get("track"), list)  # not a stopped reply's
+        for at in t["track"]
+        if (at["file"], at["block"]) == (main["file"], main["block"]) and at["fraction"] is not None
+    ]
+    bar = so_far = None
     if main["fraction"] is not None:
         sides = held["blocks"][str(main["block"])]
         dots = [v for v in (main["before"], main["reply_mean"]) if v is not None]
+        dots += [at["before"] for at in earlier]
         values = [*dots, *(sides[s][k] for s in tracking.SIDES for k in ("lowest", "highest"))]
         low, high = min(values), max(values)
         pad = (high - low) * 0.06 or 1.0
@@ -2314,6 +2325,7 @@ def track_section(
             "width": BAR_WIDTH,
             "before": x(main["before"]),
             "reply": None if main["reply_mean"] is None else x(main["reply_mean"]),
+            "marks": [x(at["before"]) for at in earlier],
             **{
                 s: {
                     "lowest": x(sides[s]["lowest"]),
@@ -2323,11 +2335,15 @@ def track_section(
                 for s in tracking.SIDES
             },
         }
+        so_far = earlier and tracking.TRACK_HELP["so far"].format(
+            fractions=" · ".join(f"{at['fraction']:.2f}" for at in earlier)
+        )
     return {
         "summary": tracking.reading_lines([main])[0],
         "lines": lines,
         "bar": bar,
         "key": tracking.TRACK_HELP["bar"],
+        "so_far": so_far or None,
     }
 
 
@@ -2393,7 +2409,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         if first[0] is None or (call.get("bos") or {}).get("bos_token_id") is None
         else first[0] == call["bos"]["bos_token_id"],
         pieces=prompt_pieces(call),
-        track=track_section(call),
+        track=track_section(call, turns),
         not_highlighted=unhighlighted(call),
         template_date=call_date(call),
         earlier_reasoning=earlier_reasoning_line(seen, "’") if seen else None,

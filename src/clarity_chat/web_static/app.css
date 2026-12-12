@@ -434,6 +434,7 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel svg.bar .side { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
 #panel svg.bar .before { fill: var(--accent); }
 #panel svg.bar .reply { fill: var(--paper); stroke: var(--accent); stroke-width: 2; }
+#panel svg.bar .mark { stroke: var(--accent); stroke-width: 2; stroke-opacity: .35; }
 /* What the model wrote: its markers highlighted, its parts labelled by CSS, so the text is
    the reply's own characters; "bare" draws them as one plain block. */
 #panel .segs { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }

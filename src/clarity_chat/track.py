@@ -582,6 +582,7 @@ TRACK_HELP: dict[str, str] = {
         "pairs' own spread there is {spread}."
     ),
     "bar": "Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover.",
+    "so far": "This chat's replies so far: {fractions}",
 }
 
 

@@ -1683,7 +1683,7 @@ Each switch stays as you left it when the panel redraws, as each section's open 
 A reply on a profile with [`[[track]]` tables](#the-track-tables) has a Track section next. Its heading repeats the reply's main reading, the line `/history` gives it ([A reply's reading](#a-replys-reading)). The main reading is the first table and block whose vector passed on new messages, or the first.
 
 For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
-- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of the pairs' own prompts, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one.
+- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of the pairs' own prompts, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions in order: "This chat's replies so far: 0.91 · 0.85". The marks are drawn from the log when Details opens; they don't move.
 - The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
 - Each side's mean and range, when the vector was tried
 - The reply's mean
@@ -3424,6 +3424,7 @@ What a reading says:
 | `try passed` | Passed on new messages. Under the pairs' own two system messages, {messages} new messages read {difference} higher on the positive one. The pairs' own spread is {spread}; the largest of {randoms} random directions read {largest_random}. |
 | `try didn't pass` | Not placed between the sides. Under the pairs' own two system messages, {messages} new messages read {difference} higher on the positive one at block {block}. The pairs' own spread there is {spread}. |
 | `bar` | Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover. |
+| `so far` | This chat's replies so far: {fractions} |
 
 ### Steering on llama.cpp
 
