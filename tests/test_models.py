@@ -1358,12 +1358,17 @@ def test_llama_cpp_s_converter_reaches_no_tokenizer_save_through_a_repo_s_code(
 
 
 @pytest.mark.live
-def test_a_bloom_tokenizer_still_loads_under_the_shim_in_the_converter_s_environment(
-    converter_python, tmp_path
+@pytest.mark.parametrize(
+    ("model_type", "tokenizer_class"),
+    [("bloom", "BloomTokenizerFast"), ("cohere", "CohereTokenizerFast")],
+)
+def test_bloom_and_cohere_tokenizers_still_load_under_the_shim_in_the_converter_s_environment(
+    converter_python, tmp_path, model_type, tokenizer_class
 ):
-    """At transformers 4.57.6, BloomTokenizerFast with add_prefix_space unpickles its
-    pre-tokenizer and decoder. Under the shim's restricted unpickler a made-up Bloom folder
-    still loads, with the prefix space set. Live: it needs the converter's environment."""
+    """At transformers 4.57.6, Bloom's and Cohere's fast tokenizers with add_prefix_space
+    unpickle their pre-tokenizer and decoder. Under the shim's restricted unpickler a made-up
+    folder of each still loads, with the prefix space set on both. Live: it needs the
+    converter's environment."""
     from tokenizers import Tokenizer, decoders, pre_tokenizers
     from tokenizers.models import BPE
 
@@ -1373,20 +1378,22 @@ def test_a_bloom_tokenizer_still_loads_under_the_shim_in_the_converter_s_environ
     made.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
     made.decoder = decoders.ByteLevel()
     made.save(str(folder / "tokenizer.json"))
-    (folder / "config.json").write_text(json.dumps({"model_type": "bloom"}), "utf-8")
-    asked = {"tokenizer_class": "BloomTokenizerFast", "add_prefix_space": True}
+    (folder / "config.json").write_text(json.dumps({"model_type": model_type}), "utf-8")
+    asked = {"tokenizer_class": tokenizer_class, "add_prefix_space": True}
     (folder / "tokenizer_config.json").write_text(json.dumps(asked), "utf-8")
     script = (
         "import json, sys\nfrom transformers import AutoTokenizer\n"
         "loaded = AutoTokenizer.from_pretrained(sys.argv[1])\n"
-        "state = json.loads(loaded.backend_tokenizer.pre_tokenizer.__getstate__())\n"
-        "open(sys.argv[2], 'w').write(json.dumps([type(loaded).__name__, state]))\n"
+        "parts = [loaded.backend_tokenizer.pre_tokenizer, loaded.backend_tokenizer.decoder]\n"
+        "states = [json.loads(part.__getstate__()) for part in parts]\n"
+        "open(sys.argv[2], 'w').write(json.dumps([type(loaded).__name__, states]))\n"
     )
     seen = tmp_path / "seen.json"
     done = run_shim(tmp_path, script, str(folder), str(seen), python=converter_python)
     assert done.returncode == 0, done.stdout + done.stderr
-    name, state = json.loads(seen.read_text("utf-8"))
-    assert (name, state["add_prefix_space"]) == ("BloomTokenizerFast", True), state
+    name, states = json.loads(seen.read_text("utf-8"))
+    assert name == tokenizer_class
+    assert [state["add_prefix_space"] for state in states] == [True, True], states
 
 
 # --- The converter is given only the files fetch downloaded ------------------------------

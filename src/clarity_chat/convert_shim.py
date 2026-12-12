@@ -14,9 +14,10 @@ exception `except Exception` doesn't catch. Whenever one was refused the shim ex
 REFUSED, whatever the converter did next, and fetch turns that into its own sentence.
 
 A pickle can run code too. Some tokenizers at the transformers llama.cpp pins unpickle bytes
-made from a model's tokenizer.json, so pickle.load and pickle.loads build only tokenizers'
-own objects, and a pickle that names any other global is refused the same way. torch.load
-with weights_only uses torch's own unpickler and isn't changed.
+made from a model's tokenizer.json, so pickle.load and pickle.loads build only the classes
+those pickles name: a class of tokenizers' pre-tokenizers or decoders, by its plain name. Any
+other global is refused the same way, a dotted name included, which would reach whatever the
+module imports. torch.load with weights_only uses torch's own unpickler and isn't changed.
 """
 
 import importlib
@@ -32,7 +33,8 @@ from typing import Any, NoReturn
 
 REFUSED = 3  # fetch's code for "asked to run a model repo's code"
 GUARDED = ("get_cached_module_file", "get_class_in_module")
-UNPICKLED = "tokenizers"  # the one package whose objects a pickle may build
+# The modules whose classes a pickle may build: those Bloom's and Cohere's tokenizers pickle.
+UNPICKLED = ("tokenizers.pre_tokenizers", "tokenizers.decoders")
 
 
 class RefusedCode(BaseException):
@@ -42,7 +44,7 @@ class RefusedCode(BaseException):
 
 def guard() -> list[str]:
     """Replace transformers' two code-loading functions with refusals, and pickle's loads
-    with ones that refuse any global outside tokenizers; the list each refusal is added to.
+    with ones that refuse any global but a tokenizers class; the list each refusal is added to.
     Stops if either function is missing: the guard would be partial."""
     dynamic = importlib.import_module("transformers.dynamic_module_utils")
     missing = [name for name in GUARDED if not callable(getattr(dynamic, name, None))]
@@ -64,8 +66,10 @@ def guard() -> list[str]:
 
     class Unpickler(pickle.Unpickler):
         def find_class(self, module: str, name: str) -> Any:
-            if module == UNPICKLED or module.startswith(f"{UNPICKLED}."):
-                return super().find_class(module, name)
+            if module in UNPICKLED and name.isidentifier() and not name.startswith("_"):
+                found = super().find_class(module, name)
+                if isinstance(found, type) and found.__module__.startswith("tokenizers"):
+                    return found
             stop(f"unpickle {module}.{name}")
 
     def load(file: Any, **kwargs: Any) -> Any:
