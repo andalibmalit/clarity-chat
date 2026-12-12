@@ -298,6 +298,74 @@ def test_a_value_clarity_doesn_t_write_leaves_no_reading_even_where_unused(c):
     assert tracking.summary(c) == {"unavailable": "unreadable"}
 
 
+# --- a reading that isn't a finite number --------------------------------------------------
+# A model can read NaN or infinity, on a float16 overflow, say. The call logs it by the name
+# Python's json gives it, as text, so the log and the page stay JSON.
+
+
+def strict(text: str) -> Any:
+    """JSON with no NaN or Infinity, which aren't JSON."""
+    import json
+
+    def refuse(name: str) -> None:
+        raise AssertionError(f"{name} in the JSON")
+
+    return json.loads(text, parse_constant=refuse)
+
+
+def test_a_reading_that_isn_t_finite_says_so_and_the_chat_resumes(session):
+    write_tried(session, PASSED, {"block": 2, "picked": True, "passed": True})
+    session.new_conversation(tracked(session.root, [CALM_AT_2]))
+    session.backend.track_at = {0: "NaN", 2: "Infinity"}
+    session.say("A made-up message.")
+    result = Commands(session).run("history", "", quiet)
+    at = only(reading_of(result))
+    assert (at["before"], at["fraction"], at["reply_mean"]) == ("NaN", None, "Infinity")
+    assert reply_lines(result) == [
+        "  calm: not a finite number (NaN) before the reply (block 2); reply mean not a finite "
+        "number (Infinity); passed on new messages"
+    ]
+    assert session.conversation is not None
+    log = session.conversation.log.path
+    for line in log.read_text("utf-8").splitlines():
+        strict(line)
+    session.new_conversation(tracked(session.root, [CALM_AT_2]))
+    session.resume(log)
+    again = Commands(session).run("history", "", quiet)
+    assert [t.get("track") for t in again["turns"]] == [t.get("track") for t in result["turns"]]
+
+
+@pytest.mark.parametrize(
+    ("reply", "mean"),
+    [(["Infinity", 1.0], "Infinity"), ([1.0, "-Infinity"], "-Infinity")]
+    + [(["Infinity", "-Infinity"], "NaN"), (["NaN", 1.0], "NaN")],
+    ids=["infinity", "minus infinity", "both", "NaN"],
+)
+def test_a_reply_mean_over_a_value_that_isn_t_finite_isn_t_either(reply, mean):
+    at = only(tracking.summary(call([0.5, *reply])))
+    assert (at["before"], at["fraction"], at["reply_mean"]) == (0.5, 0.3, mean)
+    assert lines_of(call([0.5, *reply])) == [
+        f"  calm: 0.30 {tracking.OF_THE_WAY} before the reply (block 2); reply mean not a "
+        f"finite number ({mean}), not placed"
+    ]
+
+
+def test_the_backend_logs_a_value_that_isn_t_finite_by_name():
+    torch = pytest.importorskip("torch")  # CI's offline job installs it
+    from types import SimpleNamespace
+
+    inf, nan = float("inf"), float("nan")
+    reading = tracking.Reading(
+        tables={2: [0]},
+        tokens={2: [3, 1, 1, 1]},
+        values={2: [torch.tensor([x]) for x in (0.5, nan, inf, -inf)]},
+    )
+    table: Any = SimpleNamespace(layers=[2])
+    assert reading.values_for([table], 4, True) == [
+        {"values": {"2": [0.5, "NaN", "Infinity", "-Infinity"]}}
+    ]
+
+
 # --- a logged reading Clarity doesn't write -----------------------------------------------
 
 

@@ -98,6 +98,9 @@ class FakeBackend:
         # False: a tracked call's checks.track fails, as the Transformers backend flags a block
         # read other than once a pass
         self.track_ok = True
+        # Values logged in place of the made-up ones, by place: "NaN" for a reading that isn't
+        # finite, as the Transformers backend logs it
+        self.track_at: dict[int, Any] = {}
         self.not_applied: list[dict[str, Any]] = []  # reported with every reply
         self.logprobs: dict[str, Any] | None = None  # returned with every reply
         # True: the fake as the golden logs from before v0.2.3 recorded it. It ignores max_tokens
@@ -317,7 +320,10 @@ class FakeBackend:
             values = [
                 {
                     "values": {
-                        str(b): [round(b / 8 + (k - i) / 4, 4) for k in range(n)] for b in t.layers
+                        str(b): [
+                            self.track_at.get(k, round(b / 8 + (k - i) / 4, 4)) for k in range(n)
+                        ]
+                        for b in t.layers
                     }
                 }
                 for i, t in enumerate(track)

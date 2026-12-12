@@ -162,6 +162,43 @@ def test_a_replay_whose_readings_differ_says_by_how_much(session):
     )
 
 
+def replayed(session, path, call_id):
+    """A replay that must not be refused."""
+    try:
+        return session.replay(path, call_id)
+    except ConfigError as e:
+        raise AssertionError(f"refused: {e}") from None
+
+
+def test_a_replay_whose_reading_isn_t_finite_on_one_side_says_where(session):
+    """A difference against a value that isn't a finite number isn't a number either: the
+    replay names the first such place."""
+    path, record = tracked_call(session)
+    now = readings_of(record)[0]["values"]["2"][0]
+    doctor(
+        path, record["call_id"], lambda row: row["track"][0]["values"]["2"].__setitem__(0, "NaN")
+    )
+    replay = replayed(fresh(session), path, record["call_id"])
+    assert replay["identical"] and replay.get("track_identical") is False
+    assert "track_largest_difference" not in replay
+    assert replay.get("track_not_finite") == {"block": 2, "logged": "NaN", "now": now}
+    assert (
+        f"The reply is identical, but its readings differ at block 2, where one isn't a finite "
+        f"number: NaN logged, {now} now." in format_replay(replay, record["settings"])
+    )
+
+
+def test_a_replay_whose_reading_isn_t_finite_on_both_sides_is_the_same(session):
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    session.backend.track_at = {0: "NaN", 1: "-Infinity"}
+    record = session.say("A made-up message.").record
+    assert session.conversation is not None
+    again = fresh(session)
+    again.backend.track_at = {0: "NaN", 1: "-Infinity"}
+    replay = replayed(again, session.conversation.log.path, record["call_id"])
+    assert replay["identical"] and replay.get("track_identical") is True
+
+
 def test_a_replay_whose_readings_differ_in_number_says_so(session):
     """Say the call failed its check on MPS and kept a row more than the replay reads."""
     path, record = tracked_call(session)
@@ -302,9 +339,21 @@ def test_a_logged_request_track_clarity_doesnt_write_is_refused(session, track):
         [{"values": {"1": [0.5]}}],
         [{"values": {"2": ["a"]}}],
         [{"values": {"2": [True]}}],
+        [{"values": {"2": ["nan"]}}],
+        [{"values": {"2": ["inf"]}}],
         *([{"values": {"2": [x]}}] for x in NOT_WRITTEN),
     ],
-    ids=["none", "text", "empty", "another block", "not numbers", "true", *NOT_WRITTEN_IDS],
+    ids=[
+        "none",
+        "text",
+        "empty",
+        "another block",
+        "not numbers",
+        "true",
+        "a name Clarity doesn't write",
+        "another",
+        *NOT_WRITTEN_IDS,
+    ],
 )
 def test_doctored_logged_readings_are_refused(session, readings):
     path, record = tracked_call(session)

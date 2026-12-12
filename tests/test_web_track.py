@@ -22,7 +22,7 @@ from clarity_chat import web
 from clarity_chat.backends import CHECK_HELP
 from tests.test_steering import session
 from tests.test_track_profile import CALM, digest, other_vector, tracked
-from tests.test_track_reading import CALM_AT_2, NO_TRY, call
+from tests.test_track_reading import CALM_AT_2, NO_TRY, call, strict
 from tests.test_track_try import CONFIRM_FAILED, PASSED, write_tried
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command
 
@@ -224,6 +224,22 @@ def test_a_changed_call_s_section_says_so_once():
     assert section is not None
     assert section["summary"] == "No reading: this call's tracking isn't one Clarity writes."
     assert section["lines"] == []
+
+
+def test_a_reading_that_isn_t_finite_says_so_and_the_page_stays_json(session):
+    """A model can read NaN or infinity. The page says so, and its JSON has no such value."""
+    write_tried(session, PASSED, PASSED_AT_2)
+    session.backend.track_at = {1: "Infinity"}
+    page, record = details_of(session)
+    n = len(record["track"][0]["values"]["2"])
+    assert f"The reply's mean: not a finite number (Infinity), over its {n} tokens." in lines(page)
+    drawn = web.track_section(record)
+    assert drawn is not None and drawn["bar"] is not None and drawn["bar"]["reply"] is None
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN) as client:
+        state = command(client, "state")
+    assert state.status_code == 200, state.text
+    strict(state.text)
 
 
 def test_a_failed_call_s_section_says_so(session):
