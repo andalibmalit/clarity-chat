@@ -16,7 +16,7 @@ from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import CancelledBeforeReply, Session
 from tests.fakes import FakeBackend
-from tests.test_steering import change_vector, doctor, session, steered
+from tests.test_steering import change_vector, directions, doctor, session, steered, write
 from tests.test_track_profile import CALM, digest, other_vector, tracked
 
 __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
@@ -165,6 +165,12 @@ def test_a_different_reply_s_readings_are_kept_and_not_compared(session):
     assert "readings" not in format_replay(replay, record["settings"])
 
 
+GONE = (
+    "The readings weren't taken again: {files} there, so the replay read none of the call's "
+    "vectors."
+)
+
+
 def test_a_replay_whose_vector_is_gone_runs_untracked_and_says_so(session):
     path, record = tracked_call(session)
     (session.root / CALM).unlink()
@@ -173,8 +179,29 @@ def test_a_replay_whose_vector_is_gone_runs_untracked_and_says_so(session):
     assert replay["identical"] and again.backend.calls[-1]["track"] is None
     assert replay.get("track_missing") == [CALM]
     assert "track" not in replay and "track_identical" not in replay
-    assert f"The readings weren't taken again: {CALM} isn't there." in format_replay(
-        replay, record["settings"]
+    assert GONE.format(files=f"{CALM} isn't") in format_replay(replay, record["settings"])
+
+
+def test_a_replay_with_a_vector_gone_names_it_and_reads_none(session):
+    path, record = tracked_call(session, [2], [1, 3])
+    (session.root / CALM).unlink()
+    again = fresh(session)
+    replay = again.replay(path, record["call_id"])
+    assert again.backend.calls[-1]["track"] is None
+    assert replay.get("track_missing") == [CALM]
+    assert GONE.format(files=f"{CALM} isn't") in format_replay(replay, record["settings"])
+
+
+def test_a_replay_with_one_vector_gone_still_refuses_one_that_changed(session):
+    path, record = tracked_call(session, [2], [1, 3])
+    plain = "local/vectors/plain.gguf"
+    sha256 = tables_of(record)[1]["sha256"]
+    (session.root / CALM).unlink()
+    write(session.root / plain, directions(1, 2, 3, width=8, seed=9))
+    with pytest.raises(ConfigError) as refused:
+        fresh(session).replay(path, record["call_id"])
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']} tracked {plain} (sha256 {sha256}), and it can't be used now: "
     )
 
 
