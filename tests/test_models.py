@@ -1700,9 +1700,11 @@ def shipped_conversion(
 ) -> None:
     """A shipped models.lock in `root` with SmolLM2's real entry, converted at server.toml's
     llama.cpp commit (or another) from its revision (or another), with the GGUF sha256
-    `sha256`."""
+    `sha256`. Its weight list is left out: the made-up download's weights aren't SmolLM2's,
+    and a fetch refuses weights that don't match the list."""
     repo = Path(__file__).resolve().parents[1]
     entry = json.loads((repo / "models.lock").read_text("utf-8"))["models"]["smollm2-135m-instruct"]
+    entry.pop("weight_files", None)
     commit = load_server_config(repo).llama_cpp_commit if same_commit else "f" * 40
     entry = {**entry, "gguf": {**entry["gguf"], "sha256": sha256}, "llama_cpp": {"commit": commit}}
     if not same_revision:

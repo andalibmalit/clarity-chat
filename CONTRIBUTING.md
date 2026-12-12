@@ -297,3 +297,5 @@ The converter's packages are pinned, with hashes, in `src/clarity_chat/converter
 3. Compile them with `uv pip compile --no-config --default-index https://pypi.org/simple --universal --python-version 3.13 --generate-hashes`.
 
 The file's header has the whole command. [Models and files](docs/design.md#models-and-files) says why the file pins sentencepiece 0.2.2.
+
+A package llama.cpp's files don't pin, such as filelock, can move on its own for a security advisory. Add its new version to PINS and compile the file again with the header's first command. If that moves any other package, add that package at its current version to PINS too, so the advisory's package is the only change, and name the pin in the header. A package llama.cpp's files pin moves only when those files do, at a new llama.cpp pin. Either way, the release converts every shipped convert-route model again: see step 5 of the [Release checklist](#release-checklist).
