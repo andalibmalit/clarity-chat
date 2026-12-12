@@ -2281,7 +2281,9 @@ async def read_or_refusal(worker: Worker, name: str, args: str) -> dict[str, Any
 BAR_WIDTH = 400  # the Track bar's viewBox, scaled to the panel
 
 
-def track_section(call: dict[str, Any]) -> dict[str, Any] | None:
+def track_section(
+    call: dict[str, Any], turns: list[dict[str, Any]] | tuple[()] = ()
+) -> dict[str, Any] | None:
     """Details' Track section for a tracked call, or None. The main reading is the first
     table and block whose vector passed, or the first: its sentences, and its bar when it
     passed, whose axis is the reading itself. Every other table and block is a line, as

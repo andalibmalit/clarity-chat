@@ -308,3 +308,67 @@ def test_an_untracked_chat_has_no_track_group_and_no_tracking_words(session):
     assert '<h3 class="sh">Steering</h3>' in panel
     assert track_group(panel) is None
     assert "tracking" not in intro(thread)
+
+
+# --- The bar's marks: this chat's earlier replies
+
+
+def chat_of(session, replies: int, tables=(CALM_AT_2,)) -> list[tuple[str, dict[str, Any]]]:
+    """A tracked chat's replies on one branch, each one's Details read after the last."""
+    name = tracked(session.root, list(tables))
+    session.backend.replies = [" A made-up reply of some length."] * replies
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert "result" in command(client, "profile", name).json()
+        ids = [
+            command(client, "say", f"Made-up message {n}.").json()["result"]["call"]["call_id"]
+            for n in range(replies)
+        ]
+        pages = [client.get(f"/view/details?call={i}", headers={**AUTH, **SAME}) for i in ids]
+    assert all(page.status_code == 200 for page in pages), [page.text for page in pages]
+    assert session.conversation is not None
+    return [(page.text, session.conversation.calls[i]) for page, i in zip(pages, ids, strict=True)]
+
+
+def fraction_of(record: dict[str, Any]) -> float:
+    return (record["track"][0]["values"]["2"][0] + 2.0) / 7.0  # PASSED's sides at block 2
+
+
+def marks(page: str) -> list[float]:
+    return [float(x) for x in re.findall(r'<line class="mark" x1="([\d.]+)"', section(page) or "")]
+
+
+def test_the_bar_marks_each_earlier_reply_and_lists_its_numbers(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    (first, one), (_, two), (third, _) = chat_of(session, 3)
+    assert marks(first) == [] and not any("so far" in line for line in lines(first))
+    so_far = [line for line in lines(third) if line.startswith("This chat's replies so far: ")]
+    assert so_far == [
+        f"This chat's replies so far: {fraction_of(one):.2f} · {fraction_of(two):.2f}"
+    ]
+    bar = re.search(r"<svg[^>]*>.*?</svg>", section(third) or "", re.S)
+    assert bar, "no bar"
+    negative, positive = (float(v) for v in re.findall(r'class="mean" x1="([\d.]+)"', bar[0]))
+    placed = [(x - negative) / (positive - negative) for x in marks(third)]
+    assert placed == pytest.approx([fraction_of(one), fraction_of(two)], abs=0.01)
+
+
+def test_a_reading_that_isn_t_placed_has_no_marks(session):
+    write_tried(session, CONFIRM_FAILED, {**PASSED_AT_2, "passed": False})
+    _, (second, _) = chat_of(session, 2)
+    assert marks(second) == []
+    assert not any("so far" in line for line in lines(second))
+
+
+@pytest.mark.parametrize("earlier", [-30.0, 40.0])
+def test_an_earlier_reading_past_the_sides_stays_on_the_bar(earlier):
+    first, now = call([earlier, 1.0]), {**call([1.0, 1.0]), "call_id": "c2"}
+    turns = [
+        {"role": "assistant", "call_id": "c1", "track": web.tracking.summary(first)},
+        {"role": "assistant", "call_id": "c2", "track": web.tracking.summary(now)},
+    ]
+    drawn = web.track_section(now, turns)
+    assert drawn is not None and drawn["bar"] is not None
+    bar = drawn["bar"]
+    assert bar.get("marks"), "no marks"
+    assert all(0 <= x <= bar["width"] for x in bar["marks"])

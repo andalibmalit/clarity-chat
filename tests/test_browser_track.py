@@ -1,7 +1,7 @@
 """Tracking in a real browser. Details' Track section: each label's section, a line for each
 further table, the steering's line, none on an untracked reply, and a bar with its text, at
-the driver's width and at 390 px. Before any reply: Settings' Track group and the new chat's
-line.
+the driver's width and at 390 px, with a mark for each earlier reply. Before any reply:
+Settings' Track group and the new chat's line.
 
 On the fake Transformers backend, whose readings are made up, with made-up try records
 (tests/test_track_try.py); the sentences are pinned offline in tests/test_web_track.py.
@@ -127,3 +127,19 @@ def test_before_any_reply_settings_and_the_new_chat_say_what_it_tracks(tracked_c
     assert names.count() == 1
     entry = names.locator("xpath=following-sibling::dd[1]").text_content() or ""
     assert entry.startswith("block 2, didn't pass on new messages · sha256 ")
+
+
+def test_after_a_second_reply_the_bar_marks_the_first(tracked_chat, page):
+    redirect, session = tracked_chat
+    write_tried(session, PASSED, {"block": 2, "picked": True, "passed": True})
+    chat_on(page, redirect, tracked(session.root, [CALM_AT_2]))
+    for n in (1, 2):
+        say(page, f"Made-up message {n}.")
+        page.wait_for_selector(f"#thread .reply >> nth={n - 1}")
+        settled(page)
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector(f"#panel:not([hidden]) {SECTION}")
+    assert page.locator(f"{SECTION} svg.bar line.mark").count() == 1
+    so_far = page.text_content(f"{SECTION} p.so-far") or ""
+    assert so_far.startswith("This chat's replies so far: ")
+    assert " · " not in so_far, "one earlier reply, one number"
