@@ -19,6 +19,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from clarity_chat import web
+from clarity_chat.backends import CHECK_HELP
 from tests.test_steering import session
 from tests.test_track_profile import CALM, digest, other_vector, tracked
 from tests.test_track_reading import CALM_AT_2, NO_TRY, call
@@ -215,6 +216,16 @@ def test_a_stopped_reply_s_section_says_so(session):
     page, _ = details_of(session, cancel_after=3)
     assert summary(page) == "No reading: the reply was stopped."
     assert lines(page) == ["No reading: the reply was stopped.", LINK]
+
+
+def test_a_failed_track_check_comes_first_in_the_section(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    session.backend.track_ok = False
+    page, record = details_of(session)
+    assert "check_failed:track" in record["flags"]
+    assert lines(page)[0] == CHECK_HELP["track"][1]
+    # the rest of the section is as on a call whose check passed
+    assert lines(page)[1] == KEY
 
 
 def test_an_untracked_reply_has_no_section(session):

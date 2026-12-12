@@ -95,6 +95,9 @@ class FakeBackend:
         self.on_call: Callable[[], None] | None = None  # runs mid-call, e.g. a cancel
         self.start_warnings: list[str] = []
         self.result_flags: list[str] = []  # e.g. "check_failed:echo", added to every reply
+        # False: a tracked call's checks.track fails, as the Transformers backend flags a block
+        # read other than once a pass
+        self.track_ok = True
         self.not_applied: list[dict[str, Any]] = []  # reported with every reply
         self.logprobs: dict[str, Any] | None = None  # returned with every reply
         # True: the fake as the golden logs from before v0.2.3 recorded it. It ignores max_tokens
@@ -302,7 +305,7 @@ class FakeBackend:
             n = len(ids)
             blocks = sorted({b for table in track for b in table.layers})
             checks["track"] = {
-                "ok": True,
+                "ok": self.track_ok,
                 "model_passes": n,
                 "rows": {str(b): n for b in blocks},
                 "first_pass_tokens": {str(b): len(token_ids) for b in blocks},
@@ -347,7 +350,8 @@ class FakeBackend:
             backend_settings=backend_settings,
             flags=(["length"] if stop_type == "limit" else [])
             + (["incomplete_output_ids"] if len(ids) < generated else [])
-            + list(self.result_flags),
+            + list(self.result_flags)
+            + ([] if self.track_ok or not track else ["check_failed:track"]),
             checks=checks,
             not_applied=list(self.not_applied),
             logprobs=self.logprobs,
