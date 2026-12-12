@@ -9,7 +9,7 @@
 {% elif intro %}<div class="opening">
 <div class="center intro">
 <p class="pname">{{ state.profile }}</p>
-<p class="d2">{{ state.model_name }} · runs on {{ intro.backend }}{% if intro.steering %} · {{ intro.steering }}{% endif %}</p>
+<p class="d2">{{ state.model_name }} · runs on {{ intro.backend }}{% if intro.steering %} · {{ intro.steering }}{% endif %}{% if intro.tracking %} · {{ intro.tracking }}{% endif %}</p>
 <p class="lead">Every reply is logged with exactly what the model got. Open Details under a reply to see it, or Settings to change how it answers.</p>
 </div>
 {{ warnings() }}</div>

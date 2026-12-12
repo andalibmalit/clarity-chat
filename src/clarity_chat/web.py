@@ -1074,6 +1074,12 @@ def steering_words(settings: dict[str, Any]) -> str | None:
     return setting_words("steering_scale", settings["settings"]["steering_scale"]["value"])
 
 
+def tracking_words(settings: dict[str, Any]) -> str | None:
+    """How a new chat says what it tracks: "tracking calm, plain", or nothing."""
+    names = [PurePosixPath(t["file"]).stem for t in settings["track"] or []]
+    return f"tracking {', '.join(names)}" if names else None
+
+
 async def context_figure(
     worker: Worker, state: dict[str, Any], read: Read = result_of
 ) -> dict[str, Any] | None:
@@ -1257,7 +1263,11 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         settings = await result_of(worker, "settings")
         in_force = label_set_in_force(settings)
         if not any(turn["role"] == "user" for turn in turns):
-            intro = {"backend": settings["backend"], "steering": steering_words(settings)}
+            intro = {
+                "backend": settings["backend"],
+                "steering": steering_words(settings),
+                "tracking": tracking_words(settings),
+            }
         versions(turns, (await result_of(worker, "branches"))["forks"])
         if turns and turns[-1]["role"] == "assistant" and turns[-1]["controls"]:
             call = (await result_of(worker, "prompt", turns[-1]["call_id"]))["call"]
@@ -1999,6 +2009,14 @@ def settings_panel(
         if settings["steering"]
         else None,
         "try_strengths": try_strengths(settings, running) if settings["steering"] else None,
+        "track": [
+            {
+                "name": PurePosixPath(t["file"]).stem,
+                "line": tracking.table_words(t),
+                "sha256": t["sha256"][:12],
+            }
+            for t in settings["track"] or []
+        ],
         "logprobs": setting_row("logprobs", values["logprobs"], model) if transformers else None,
         "more": [setting_row(n, values[n], model) for n in more],
         "labels": labels_row(settings["label_set"]),

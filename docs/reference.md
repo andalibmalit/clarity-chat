@@ -1486,7 +1486,7 @@ The `thread` view is the conversation, from `/state`'s `turns`, `/branches` and 
 With no messages yet, the view is the first screen instead:
 - With no chat, a pointer to earlier chats
 - While a profile starts, the profile being started
-- In a new chat, the chat's profile, model and backend, with its start warnings
+- In a new chat, the chat's profile, model and backend, its steering and what it tracks ("steered ×4.0 · tracking calm"), with its start warnings
 
 Messages are plain text. Each reply shows its marks and note. Each message shows its attachments, with what each cost when attached. **Edit** shows the attachments it keeps as chips, and each chip's **×** leaves its attachment out (`/edit --drop N`, N its place in the message).
 
@@ -1776,6 +1776,10 @@ Settings closes when a sweep starts. The thread stays as it was, with the place 
 At the end, Compare opens in the tab that started the sweep, on your last message's replies. A notice at its top says when there was a stop, a failure or a strength the model didn't start again at.
 
 A stop during a reply keeps that reply, cut short, in its row, and the notice says so ("The reply at strength 0.0 is cut short and stays in its row."). When nothing was made, the notice shows in the thread, whole, and Compare doesn't open. When the model didn't start again at the profile's strength, the way back is the Strength row's **Back to V (profile)**.
+
+#### The Track group
+
+In a tracked chat, a Track group after Steering names each tracked vector, its blocks and its label, then 12 characters of its sha256: "block 21, passed on new messages · sha256 1a2b3c4d5e6f…". It's the line `/settings` gives (`track`), so a vector that didn't pass shows before any reply. A profile needn't be steered to be tracked. The group has no controls: a profile's `[[track]]` tables change only in its file, and [`/track`](#track-command) writes a new profile.
 
 #### The Documents group
 

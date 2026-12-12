@@ -646,6 +646,11 @@ def blocks_words(layers: list[int]) -> str:
     return ("block " if len(layers) == 1 else "blocks ") + ", ".join(map(str, layers))
 
 
+def table_words(track: dict[str, Any]) -> str:
+    """A tracked vector's blocks and label, as /settings and Settings give them."""
+    return f"{blocks_words(track['layers'])}, {label(track['held_out'])}"
+
+
 def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
     """A reply's reading as /history and Details give it: one line per table and block, and
     the steering's line under one whose block is steered at or below."""

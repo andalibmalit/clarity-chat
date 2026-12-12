@@ -337,7 +337,7 @@ def track_line(track: dict[str, Any]) -> str:
     """A tracked vector, its blocks and its label, as /settings and /history give them."""
     return (
         f"track: {PurePosixPath(track['file']).stem} (sha256 {track['sha256'][:12]}…), "
-        f"{tracking.blocks_words(track['layers'])}, {tracking.label(track['held_out'])}"
+        f"{tracking.table_words(track)}"
     )
 
 
