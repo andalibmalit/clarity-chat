@@ -701,11 +701,12 @@ def test_no_card_quotes_a_placeholder_for_a_real_id():
 TRACKED = "brief-gemma-4-e4b-official-tracked"  # what the track chapter's /track writes
 
 
-def test_the_track_chapter_follows_brief_and_tracks_brief_s_pairs_on_the_official_weights():
+def test_the_track_chapter_follows_blind_test_and_tracks_brief_s_pairs_on_the_official_weights():
     """Tracking runs on Transformers only, so the chapter runs Gemma's official weights; its
-    vector is made from the pairs the brief chapter types, before the page is recorded."""
+    vector is made from the pairs the brief chapter types, before the page is recorded. It
+    follows blind-test, which brief's last line calls the next chapter."""
     names = [c.name for c in build.CHAPTERS]
-    assert "track" in names and names.index("track") == names.index("brief") + 1
+    assert "track" in names and names.index("track") == names.index("blind-test") + 1
     track = build.CHAPTERS[names.index("track")]
     assert track.models == getattr(build, "OFFICIAL", None) == ("gemma-4-e4b-official",)
     assert getattr(track, "setup", None) == (
