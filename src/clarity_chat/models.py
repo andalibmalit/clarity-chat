@@ -1478,6 +1478,10 @@ def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Pa
 # index loads to any file a tokenizer config names, and TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD
 # makes a torch.load that doesn't say weights_only unpickle in full.
 CONVERTER_ENV_REMOVED = ("TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD")
+# Set at all, even empty, it makes the converter write the file with the gguf package its
+# environment installed, not the one at the pinned commit. A fetch stops on it, and the
+# converter never gets it.
+CONVERTER_ENV_REFUSED = "NO_LOCAL_GGUF"
 
 
 def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
@@ -1497,6 +1501,12 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         raise ConfigError(
             f"{CONVERTER_REQUIREMENTS} is missing, so the converter's environment can't be "
             "made. It's part of Clarity: restore it with git restore in Clarity's folder."
+        )
+    if CONVERTER_ENV_REFUSED in os.environ:
+        raise ConfigError(
+            f"{CONVERTER_ENV_REFUSED} is set, which makes llama.cpp's converter write the file "
+            "with an installed gguf package instead of the one at the pinned commit. Unset it, "
+            "then fetch again. Not converted or recorded in local/models.lock."
         )
     print(f"Downloading {model.repo}@{model.revision[:12]} …", flush=True)
     source = _download(model.repo, model.revision, *source_lists(model))
@@ -1545,7 +1555,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         # transformers to load, from the folder, the cache or a path, and exits REFUSED.
         # No stdin: a "run the custom code?" prompt is refused, not left waiting in
         # convert.log.
-        env = {k: v for k, v in os.environ.items() if k not in CONVERTER_ENV_REMOVED}
+        left_out = (*CONVERTER_ENV_REMOVED, CONVERTER_ENV_REFUSED)
+        env = {k: v for k, v in os.environ.items() if k not in left_out}
         code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
         if code == convert_shim.REFUSED:
             raise ConfigError(
