@@ -373,7 +373,9 @@ def test_weights_and_its_hash_come_together(root, lines):
         load_models(root)
 
 
-@pytest.mark.parametrize("value", ['"0"', f'"{PICKLE_SHA256.upper()}"', '["x"]'])
+@pytest.mark.parametrize(
+    "value", ['"0"', f'"{PICKLE_SHA256.upper()}"', '["x"]', f'"{PICKLE_SHA256}\\n"']
+)
 def test_weights_sha256_is_64_lowercase_hex(root, value):
     toml = WITH_WEIGHTS.replace(f'"{PICKLE_SHA256}"', value)
     (root / "models.toml").write_text(toml, encoding="utf-8")
@@ -864,6 +866,7 @@ def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
         [{"file": "../model.safetensors", "size": 4}],
         [{"file": "pytorch_model.bin", "size": 4}],
         [{"file": "model.safetensors", "size": 4, "sha256": "abc"}],
+        [{"file": "model.safetensors", "size": 4, "sha256": "0" * 64 + "\n"}],
     ],
     ids=[
         "text",
@@ -875,6 +878,7 @@ def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
         "up",
         "pickle",
         "sha256 not hex",
+        "sha256 with a line break",
     ],
 )
 def test_a_hand_broken_list_of_weight_files_is_refused_by_name(root, files):
