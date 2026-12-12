@@ -239,3 +239,53 @@ def test_main_refuses_a_card_with_no_text_yet(tmp_path, monkeypatch, capsys):
     assert cards.main([]) == 2
     assert drawn == []
     assert "made-up/cli has no text yet" in capsys.readouterr().err
+
+
+def set_up(tmp_path: Path, said: list[dict] | None) -> Path:
+    """made-up's cli card as a setup card, and the setup's folder, with what it said."""
+    path = shots(tmp_path, "Made up\n`/track brief made-up-profile`\nA line after.")
+    written = json.loads(path.read_text(encoding="utf-8"))
+    written["chapters"][0]["shots"][2]["setup"] = "track"
+    path.write_text(json.dumps(written), encoding="utf-8")
+    setup = tmp_path / "setup"
+    (setup / "made-up").mkdir(parents=True)
+    if said is not None:
+        lines = "".join(json.dumps(line) + "\n" for line in said)
+        (setup / "made-up" / "setup.jsonl").write_text(lines, encoding="utf-8")
+    return setup
+
+
+def test_a_setup_card_quotes_what_its_command_printed_under_it(tmp_path, monkeypatch):
+    """The card shows the setup run's own lines, as the terminal printed them, not a
+    paraphrase: those of its command alone, in order."""
+    drawn = []
+    monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
+    monkeypatch.setattr(cards, "TAKES", take(tmp_path, None))
+    monkeypatch.setattr(cards, "OUT", tmp_path / "out")
+    said = [
+        {"command": "vector", "text": "Made up by the make."},
+        {"command": "track", "text": "Made up first."},
+        {"command": "track", "text": "Made up second."},
+    ]
+    monkeypatch.setattr(cards, "SETUP", set_up(tmp_path, said), raising=False)
+    monkeypatch.setattr(cards, "SHOTS", tmp_path / "shots.json")
+    assert cards.main([]) == 0
+    assert drawn[-1] == (
+        "Made up\n`/track brief made-up-profile`\n`Made up first.`\n`Made up second.`\n"
+        "A line after.",
+        tmp_path / "out" / "cards" / "made-up" / "cli.png",
+    )
+
+
+def test_a_setup_card_waits_for_its_setup(tmp_path, monkeypatch, capsys):
+    drawn = []
+    monkeypatch.setattr(cards, "render", lambda text, path: drawn.append((text, path)))
+    monkeypatch.setattr(cards, "TAKES", take(tmp_path, None))
+    monkeypatch.setattr(cards, "OUT", tmp_path / "out")
+    monkeypatch.setattr(cards, "SETUP", set_up(tmp_path, None), raising=False)
+    monkeypatch.setattr(cards, "SHOTS", tmp_path / "shots.json")
+    assert cards.main([]) == 2
+    assert drawn == []
+    assert "cards: made-up/cli waits for its setup: demo_record.py setup made-up" in (
+        capsys.readouterr().err
+    )
