@@ -1077,8 +1077,17 @@ def shimmed(
     with every Hugging Face folder a scratch one. Clarity's own environment has transformers
     5.22.2 (a dependency), so this runs offline; `python` runs it in the converter's."""
     folder, (imports, load) = code_asking_folder(tmp_path, form)
+    return run_shim(
+        tmp_path, imports + HANDLERS[handler].format(load=load), str(folder), python=python
+    )
+
+
+def run_shim(
+    tmp_path: Path, script: str, *args: str, python: list[str] | None = None
+) -> subprocess.CompletedProcess:
+    """Run the shim on a converter that is `script`, with `args`, as shimmed does."""
     converter = tmp_path / "convert.py"
-    converter.write_text(imports + HANDLERS[handler].format(load=load), "utf-8")
+    converter.write_text(script, "utf-8")
     env = {
         **os.environ,
         "HF_HOME": str(tmp_path / "hf"),
@@ -1089,7 +1098,7 @@ def shimmed(
     versions = tmp_path / "versions.json"
     python = python or [sys.executable, "-I"]
     return subprocess.run(
-        [*python, str(SHIM), str(versions), str(converter), str(folder)],
+        [*python, str(SHIM), str(versions), str(converter), *args],
         cwd=tmp_path,
         env=env,
         stdin=subprocess.DEVNULL,
@@ -1134,6 +1143,50 @@ def test_the_converter_stops_at_a_refusal_rather_than_run_its_fallback(tmp_path)
     done = shimmed(tmp_path, "beside the config", "fallback")
     assert_refused(done, tmp_path)
     assert not (tmp_path / "fallback").exists(), done.stdout + done.stderr
+
+
+# Pickles a model's files could reach: each calls a global outside tokenizers, and writes
+# tmp_path/ran if it runs.
+UNPICKLE = (
+    "import pickle, sys\n"
+    "data = bytes.fromhex(sys.argv[1])\n"
+    "if sys.argv[2] == 'loads':\n    pickle.loads(data)\n"
+    "else:\n    pickle.load(open(sys.argv[3], 'rb'))\n"
+)
+
+
+@pytest.mark.parametrize("call", ["loads", "load"])
+@pytest.mark.parametrize("named", ["builtins.open", "os.system"])
+def test_the_shim_refuses_a_pickle_that_names_anything_outside_tokenizers(tmp_path, named, call):
+    """At the transformers llama.cpp pins, Bloom's and Cohere's fast tokenizers unpickle
+    bytes made from a model's tokenizer.json, with no variable to gate it. The shim lets
+    pickle.load and pickle.loads build only tokenizers' own objects: a pickle that names any
+    other global is refused, naming it, before the global is looked up."""
+    module, name = named.split(".")
+    ran = tmp_path / "ran"
+    argument = f"touch {ran}" if named == "os.system" else f"{ran}\nVw"
+    data = f"c{module}\n{name}\n(V{argument}\ntR.".encode()
+    (tmp_path / "made-up.pkl").write_bytes(data)
+    done = run_shim(tmp_path, UNPICKLE, data.hex(), call, str(tmp_path / "made-up.pkl"))
+    assert_refused(done, tmp_path)
+    assert f"unpickle {named}" in done.stderr, done.stdout + done.stderr
+
+
+def test_the_shim_still_unpickles_tokenizers_own_objects(tmp_path):
+    """The round trip Bloom's and Cohere's tokenizers make: a pre-tokenizer and a decoder,
+    pickled and unpickled, come back the same under the shim."""
+    script = (
+        "import pickle, sys\n"
+        "from tokenizers import decoders, pre_tokenizers\n"
+        "made = [pre_tokenizers.Sequence([pre_tokenizers.Digits(), pre_tokenizers.ByteLevel()]),"
+        " decoders.ByteLevel(), pre_tokenizers.Metaspace()]\n"
+        "back = [pickle.loads(pickle.dumps(m)) for m in made]\n"
+        "assert [b.__getstate__() for b in back] == [m.__getstate__() for m in made]\n"
+        "open(sys.argv[1], 'w').close()\n"
+    )
+    done = run_shim(tmp_path, script, str(tmp_path / "ran"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "ran").exists()
 
 
 @pytest.mark.parametrize("kept", GUARDED)
@@ -1214,6 +1267,38 @@ def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
     in Clarity's transformers 5, so this form is live only). Live: it needs the converter's
     environment."""
     assert_refused(shimmed(tmp_path, form, python=converter_python), tmp_path)
+
+
+@pytest.mark.live
+def test_a_bloom_tokenizer_still_loads_under_the_shim_in_the_converter_s_environment(
+    converter_python, tmp_path
+):
+    """At transformers 4.57.6, BloomTokenizerFast with add_prefix_space unpickles its
+    pre-tokenizer and decoder. Under the shim's restricted unpickler a made-up Bloom folder
+    still loads, with the prefix space set. Live: it needs the converter's environment."""
+    from tokenizers import Tokenizer, decoders, pre_tokenizers
+    from tokenizers.models import BPE
+
+    folder = tmp_path / "model"
+    folder.mkdir()
+    made = Tokenizer(BPE(vocab={"a": 0, "b": 1, "<unk>": 2}, merges=[], unk_token="<unk>"))
+    made.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    made.decoder = decoders.ByteLevel()
+    made.save(str(folder / "tokenizer.json"))
+    (folder / "config.json").write_text(json.dumps({"model_type": "bloom"}), "utf-8")
+    asked = {"tokenizer_class": "BloomTokenizerFast", "add_prefix_space": True}
+    (folder / "tokenizer_config.json").write_text(json.dumps(asked), "utf-8")
+    script = (
+        "import json, sys\nfrom transformers import AutoTokenizer\n"
+        "loaded = AutoTokenizer.from_pretrained(sys.argv[1])\n"
+        "state = json.loads(loaded.backend_tokenizer.pre_tokenizer.__getstate__())\n"
+        "open(sys.argv[2], 'w').write(json.dumps([type(loaded).__name__, state]))\n"
+    )
+    seen = tmp_path / "seen.json"
+    done = run_shim(tmp_path, script, str(folder), str(seen), python=converter_python)
+    assert done.returncode == 0, done.stdout + done.stderr
+    name, state = json.loads(seen.read_text("utf-8"))
+    assert (name, state["add_prefix_space"]) == ("BloomTokenizerFast", True), state
 
 
 # --- The converter is given only the files fetch downloaded ------------------------------
