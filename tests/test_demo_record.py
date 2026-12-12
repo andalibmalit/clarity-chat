@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -1307,7 +1308,19 @@ def test_a_setup_stops_at_a_command_s_error(started, monkeypatch, capsys):
     assert not (out / "setup.jsonl").exists()
 
 
-@pytest.mark.parametrize("path", ["/Users/made-up/brief.gguf", "~/brief.gguf", "/tmp/a/b.gguf"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/Users/made-up/brief.gguf",
+        "~/brief.gguf",
+        "/tmp/a/b.gguf",
+        "file:///Users/made-up/brief.gguf",
+        "//made-up/a/b.gguf",
+        "x-/Users/made-up/brief.gguf",
+        "x./Users/made-up/brief.gguf",
+        "\u00e9/Users/made-up/brief.gguf",
+    ],
+)
 def test_a_setup_that_prints_a_path_outside_the_root_is_stopped(started, monkeypatch, capsys, path):
     """Its lines go on a card: a path there may only be the demo's own."""
     told = [notice(f"Wrote {demo.ROOT}/local/a.gguf and {path}.")]
@@ -1317,13 +1330,89 @@ def test_a_setup_that_prints_a_path_outside_the_root_is_stopped(started, monkeyp
     assert not (out / "setup.jsonl").exists()
 
 
-def test_a_setup_s_end_check_fails_it_on_a_denied_term_in_what_it_said(
-    started, monkeypatch, capsys
-):
+@pytest.mark.parametrize("text", ["local/vectors/brief.gguf", "./local/a/b", "../a/b", "/track"])
+def test_a_relative_path_or_a_command_in_what_a_setup_printed_isn_t_outside(started, text):
+    assert demo.outside(f"Wrote {text}.") is None
+
+
+def test_a_setup_stops_at_a_denied_term_in_what_it_printed(started, monkeypatch, capsys):
+    """What a setup printed goes on a card, so a denied term stops it there, before
+    setup.jsonl is written."""
     out = setting_up(started, monkeypatch, {**ANSWERS, "track": [notice("By jqpublic.")]})
     assert main("setup", "quick-start") == 1
-    assert "demo: setup.jsonl: user" in capsys.readouterr().err
+    told = "demo: /track printed a denied term (user); see transcript.txt"
+    assert told in capsys.readouterr().err
+    assert not (out / "setup.jsonl").exists()
     assert out.is_dir()  # for a look at why
+
+
+def test_what_a_setup_printed_is_kept_as_it_was_printed(started, monkeypatch):
+    """setup.jsonl holds the text a card draws, so the guard reads it as drawn: a curly
+    apostrophe is written as itself, not as an escape a denied term can't match."""
+    told = [notice("Wrote brief\u2019s profile.")]
+    out = setting_up(started, monkeypatch, {**ANSWERS, "track": told})
+    assert main("setup", "quick-start") == 0
+    assert "brief\u2019s profile" in (out / "setup.jsonl").read_text(encoding="utf-8")
+
+
+def test_a_setup_s_cleanup_ignores_further_signals_until_clarity_is_stopped(started, monkeypatch):
+    """Clarity is stopped as Ctrl-C does, then killed if it lingers: a second Ctrl-C or a
+    timeout's SIGTERM during that wait would skip the kill and leave its model loaded. The
+    handlers are put back after."""
+    setting_up(started, monkeypatch, wait=True)
+    clock = [1000.0]
+
+    def monotonic():
+        clock[0] += 100
+        return clock[0]
+
+    monkeypatch.setattr(demo, "time", SimpleNamespace(monotonic=monotonic))
+    quiet = {getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP")}  # not on Windows
+    handlers = {signum: signal.getsignal(signum) for signum in quiet}
+    before = dict(handlers)
+    calls = []
+
+    def set_handler(signum, handler):
+        calls.append((signum, handler))
+        old, handlers[signum] = handlers.get(signum), handler
+        return old
+
+    sent = subprocess.Popen.send_signal
+
+    def send_signal(self, signum):
+        calls.append(("sent", signum))
+        return sent(self, signum)
+
+    monkeypatch.setattr(demo.signal, "signal", set_handler)
+    monkeypatch.setattr(subprocess.Popen, "send_signal", send_signal)
+    assert main("setup", "quick-start") == 1
+    assert ("sent", signal.SIGINT) in calls
+    stop = calls.index(("sent", signal.SIGINT))
+    assert {signum for signum, handler in calls[:stop] if handler == signal.SIG_IGN} == quiet
+    assert handlers == before
+
+
+@pytest.mark.parametrize("kinds", [("dry",), ("takes",), ("dry", "takes")])
+def test_a_setup_is_refused_while_a_dry_pass_or_take_recorded_on_it_is_there(
+    started, monkeypatch, capsys, kinds
+):
+    """A dry pass and a take show what the setup wrote, and the card quotes what it said:
+    a new setup would leave them on the old one, and would delete it before the new one
+    worked."""
+    out = setting_up(started, monkeypatch)
+    assert main("setup", "quick-start") == 0
+    there = [{"dry": demo.DRY, "takes": demo.TAKES}[kind] / "quick-start" for kind in kinds]
+    for folder in there:
+        demo.own_folder(folder.parent)
+        folder.mkdir()
+    capsys.readouterr()
+    assert main("setup", "quick-start") == 2
+    named = " and ".join(str(folder) for folder in there)
+    were, them = ("was", "it") if len(there) == 1 else ("were", "them")
+    told = f"demo: {named} {were} recorded on the setup this would replace: delete {them} first"
+    assert told in capsys.readouterr().err
+    assert started.calls == ["prepare"]
+    assert (out / "setup.jsonl").is_file()
 
 
 def test_each_deadline_names_its_phase(started, monkeypatch, capsys, tmp_path):

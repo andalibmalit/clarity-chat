@@ -403,6 +403,7 @@ def assembling(tmp_path, monkeypatch, takes: dict[str, dict | None]) -> Path:
         voiced(out, name, {"intro-1": "A card.", "page-1": "A page."})
     for name, value in (("OUT", out), ("SHOTS", out / "shots.json"), ("TAKES", tmp_path / "takes")):
         monkeypatch.setattr(asm, name, value)
+    monkeypatch.setattr(asm, "SETUP", tmp_path / "setup", raising=False)
     guard = load("demo_guard", REPO / "tools" / "demo-video" / "guard.py")
     monkeypatch.setattr(guard, "terms", lambda: guard.Denied(anywhere={"jqpublic": "user"}))
     monkeypatch.setattr(asm, "checks", lambda: guard)
@@ -424,6 +425,23 @@ def code(argv: list[str]) -> int | None:
 
 
 CLEAN = {"commit": "0123456789abcdef", "dirty": False}  # made up
+
+
+def test_main_runs_the_guard_on_what_a_setup_said_which_its_card_quotes(
+    tmp_path, monkeypatch, capsys
+):
+    """A setup card quotes setup.jsonl's text as decoded, so the guard reads it so: an
+    escape can't hide a term. The setup's transcript never reaches the video."""
+    assembling(tmp_path, monkeypatch, {"made-up": CLEAN})
+    setup = tmp_path / "setup" / "made-up"
+    setup.mkdir(parents=True)
+    said = '{"command": "track", "text": "By \\u006aqpublic."}\n'  # "j", escaped
+    (setup / "setup.jsonl").write_text(said, encoding="utf-8")
+    (setup / "transcript.txt").write_text("started by jqpublic\n", encoding="utf-8")
+    assert code(["made-up"]) == 2
+    err = capsys.readouterr().err
+    assert "assemble: setup/made-up/setup.jsonl: user" in err
+    assert "transcript" not in err
 
 
 def test_main_reads_the_frames_of_takes_from_one_clean_commit(tmp_path, monkeypatch):
