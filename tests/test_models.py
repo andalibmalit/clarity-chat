@@ -1174,6 +1174,23 @@ def test_the_converter_runs_without_a_variable_that_lets_a_model_file_s_pickle_r
     assert kwargs["env"]["HF_HUB_OFFLINE"] == "1"
 
 
+@pytest.mark.parametrize("value", ["1", ""])
+def test_a_set_no_local_gguf_stops_the_fetch_before_the_download(tmp_path, monkeypatch, value):
+    """llama.cpp's converter writes the file with the installed gguf package, not the one at
+    the pinned commit, when NO_LOCAL_GGUF is set at all, even empty. Set for another tool, it
+    stops the fetch rather than change the bytes unseen."""
+    monkeypatch.setenv("NO_LOCAL_GGUF", value)
+    seen: list[list[str]] = []
+    with pytest.raises(ConfigError) as stopped:
+        converting(tmp_path, monkeypatch, seen=seen.append)
+    message = str(stopped.value)
+    assert "NO_LOCAL_GGUF is set" in message, message
+    assert "Unset it, then fetch again." in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert seen == []
+    assert not (tmp_path / "local" / "models.lock").exists()
+
+
 @pytest.mark.live
 @pytest.mark.parametrize("form", [*FORMS, "lightglue"])
 def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
