@@ -1391,7 +1391,13 @@ def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Pa
                         f"{Path(top, name)} isn't a link fetch made, so fetch won't delete it "
                         f"to link {model.name}'s files again. Move it out of {folder}. {stop}"
                     )
-        shutil.rmtree(folder)  # unlinks each link; never follows one
+        try:
+            shutil.rmtree(folder)  # unlinks each link; never follows one
+        except OSError as e:
+            raise ConfigError(
+                f"Clarity couldn't delete the links an earlier fetch made in {folder}: "
+                f"{e.strerror or e}. Delete that folder, then fetch again. {stop}"
+            ) from e
     patterns, skipped = source_lists(model)
     found = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
     names = list(filter_repo_objects(found, allow_patterns=patterns, ignore_patterns=skipped))
