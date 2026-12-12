@@ -727,12 +727,16 @@ def label(held: dict[str, Any]) -> str:
     return TRACK_HELP["passed" if held["passed"] else "didn't pass"]
 
 
-def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | None:
+def summary(
+    call: dict[str, Any], checked: bool | None = None
+) -> list[dict[str, Any]] | dict[str, str] | None:
     """A tracked call's reading, one entry per table and block, as /history and Details give
     it: the value before the reply; the reply's mean, over the answer's values on a thinking
     model; how far the value before the reply sits from the negative side to the positive,
     when the vector passed; the label; and the steered blocks at or below the block. None
-    for an untracked call, and the reason for a cancelled or failed one."""
+    for an untracked call, and the reason for a cancelled or failed one. `checked` is the
+    call's `written_tracking`, as its conversation keeps it, so a reading /state asks for
+    again doesn't check each value again; None checks it now."""
     from statistics import fmean
 
     from clarity_chat.thinking import ANSWER
@@ -742,9 +746,11 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
     if not isinstance(request, dict) or not request.get("track"):
         return None
     unreadable = {"unavailable": "unreadable"}
-    # Resume and export check each logged value; this runs for every reply on every /state,
-    # so it checks only the values it uses: changed in memory, they leave no reading.
-    if not written_tracking(call, each_value=False):
+    if not (
+        written_tracking(call)
+        if checked is None
+        else checked and written_tracking(call, each_value=False)
+    ):
         return unreadable
     if "track" not in call:  # a failed call read nothing
         return {"unavailable": "failed"}

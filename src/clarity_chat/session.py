@@ -190,7 +190,9 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
 def tracked_reading(conversation: Conversation, turn: Turn) -> Any:
     """A reply's reading, if its call tracked a vector (`track.summary`)."""
     call = conversation.calls.get(turn.call_id or "")
-    return tracking.summary(call) if call and turn.role == "assistant" else None
+    if not call or turn.role != "assistant":
+        return None
+    return tracking.summary(call, conversation.track_checked(call))
 
 
 def reply_format(tokenizer: Tokenizer, chat: bool, call: dict[str, Any]) -> thinking.Format | None:
@@ -380,6 +382,20 @@ class Conversation:
     # A resumed chat's last searched message's method: its base when the
     # logged profile names none and the chat never set one.
     searched_method: str | None = None
+    # Each call's `track.written_tracking`, by call ID, with the record it checked.
+    checked: dict[str, tuple[dict[str, Any], bool]] = field(default_factory=dict)
+
+    def track_checked(self, call: dict[str, Any]) -> bool:
+        """Whether a call's tracking is one Clarity writes, each value checked once: /state
+        reads every reply's reading, so checking each value on every read grew with the
+        chat. A record changed in place keeps its verdict, but `track.summary` still checks
+        its shape and the values it uses."""
+        call_id = call.get("call_id") or ""
+        record, ok = self.checked.get(call_id, (None, False))
+        if record is not call:
+            ok = tracking.written_tracking(call)
+            self.checked[call_id] = (call, ok)
+        return ok
 
     @property
     def settings(self) -> dict[str, Setting]:
