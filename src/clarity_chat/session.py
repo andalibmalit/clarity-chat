@@ -965,6 +965,8 @@ class Session:
         ):
             raise ConfigError(f"{where} isn't one Clarity writes: {written(logged)}.")
         tables = _track(tracking.unlabelled(logged), self.root, where)
+        if not all(tracking.written_label(t.get("held_out"), t["layers"]) for t in logged):
+            raise ConfigError(f"{where} isn't one Clarity writes: {written(logged)}.")
         gone = [t.file for t in tables if not (self.root / t.file).is_file()]
         tracked = []
         for t in tables:

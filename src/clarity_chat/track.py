@@ -904,6 +904,7 @@ def written_tracking(call: dict[str, Any]) -> bool:
             and written_label(t.get("held_out"), t["layers"])
             for t in tables
         )
+        and len({t["file"] for t in tables}) == len(tables)  # as a profile's tables are
         and (steering is None or isinstance(steering, dict) and blocks_list(steering.get("layers")))
         and (
             call.get("track") == {"unavailable": "cancelled"}

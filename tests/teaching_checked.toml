@@ -63,7 +63,7 @@ checked = 2026-12-10
 [seed]
 text = "The same seed, settings and conversation give the same reply on the same computer and software. Used for the next message you send or edit. Regenerate and More replies take the next seed up instead. To run a reply again with its own seed, use Replay in Details. At temperature 0 nothing is random, so the seed changes nothing."
 sources = [
-    { lines = "src/clarity_chat/session.py:1767", quote = 'seed = max(seeds) + 1' },
+    { lines = "src/clarity_chat/session.py:1769", quote = 'seed = max(seeds) + 1' },
     { lines = "src/clarity_chat/backends/transformers_hf.py:158", quote = 'sampling = temperature > 0' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-sampler.cpp#L271-L286",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
@@ -153,7 +153,7 @@ checked = 2026-12-10
 text = "For meaning search: the lowest similarity, from -1 to 1, a part can have and still be added. Lower adds more parts, some less related."
 sources = [
     { lines = "src/clarity_chat/session.py:1321-1326", quote = 'found = self._meaning(docs, text, search["min_similarity"], at_send, where)' },
-    { lines = "src/clarity_chat/session.py:1403", quote = 'm["score"] >= minimum.value' },
+    { lines = "src/clarity_chat/session.py:1405", quote = 'm["score"] >= minimum.value' },
     { lines = "src/clarity_chat/documents/search.py:222-255", quote = 'The dot product of two vectors, which for L2-normalized ones is their similarity, from -1 to 1.' },
     { lines = "src/clarity_chat/documents/embedder.py:233", quote = '"embd_normalize": 2' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L1951",

@@ -3087,7 +3087,7 @@ A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table
 
 A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A failed call has its tables in `request.track` and no `track`. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
 
-`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes". Every number Clarity writes there is a finite float or a whole number of at most 2^53 in size, which a float holds exactly.
+`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes". Clarity never logs one file in two tables, and every number it writes there is a finite float or a whole number of at most 2^53 in size, which a float holds exactly.
 
 #### A call's checks
 
@@ -3140,7 +3140,7 @@ A replay compares the output token IDs and stop type, or the text if the logged 
 
 A replay of a steered call applies the logged vector at the logged scale and blocks. It checks the logged steering like a profile's: the file must be inside the project folder, have the logged sha256 and fit the model, or Clarity refuses the replay. It never replays a steered call unsteered. On llama.cpp, each `clarity replay` starts llama-server with its call's vector, strength and blocks. Clarity before v0.2.2 ignores `request.steering`, so it replays a steered call unsteered.
 
-A replay of a tracked call reads its vectors again, at the logged blocks. It checks the logged `request.track` through a profile's `[[track]]` rules, and each vector like a steering vector: a vector that changed or doesn't fit the model is refused. A vector that's gone never changed the reply, so the call replays untracked, and the replay says "The readings weren't taken again: FILE isn't there, so the replay read none of the call's vectors." Each vector that's there is still checked first, so one that changed is refused even when another is gone. When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X."
+A replay of a tracked call reads its vectors again, at the logged blocks. It checks the logged `request.track` through a profile's `[[track]]` rules, and each table's `held_out` as `/resume` does, and each vector like a steering vector: a vector that changed or doesn't fit the model is refused. A vector that's gone never changed the reply, so the call replays untracked, and the replay says "The readings weren't taken again: FILE isn't there, so the replay read none of the call's vectors." Each vector that's there is still checked first, so one that changed is refused even when another is gone. When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X."
 
 `unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit or the rendering libraries. Neither can change a replay, since it sends the logged IDs and request.
 
