@@ -1192,6 +1192,8 @@ class LlamaCppBackend:
         # Every call passes here. The session checks first, before it logs anything.
         if said := self.weights_changed():
             raise changed_under_server(said)
+        if track:
+            raise BackendError("[[track]] reads a block's output, which llama-server doesn't give.")
         if vectors.start_key(self.server.steering) != vectors.start_key(steering):
             raise BackendError("This server wasn't started with the call's steering.")
         logged_steering = steering.to_json() if steering is not None else None

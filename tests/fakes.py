@@ -206,6 +206,8 @@ class FakeBackend:
             sent = build_request(token_ids, settings, stop)
             logged = {k: v for k, v in sent.items() if k != "prompt"}
             logged["steering"] = steering.to_json() if steering is not None else None
+            if track:
+                logged["track"] = [table.to_json() for table in track]
         else:
             logged = dict(request)
             sent = {
@@ -230,6 +232,7 @@ class FakeBackend:
                 backend_settings=backend_settings,
                 flags=["cancelled"],
                 checks={"model_file": {"ok": True}},  # as llama.cpp checks a cancelled reply
+                track={"unavailable": "cancelled"} if track else None,
             )
 
         cancel_after = self.cancel_after
@@ -292,6 +295,26 @@ class FakeBackend:
         checks["no_cache_reuse"] = {"ok": True, "cache_n": 0}
         checks["server_running"] = {"ok": True}
         checks["n_ctx"] = {"ok": True, "asked": self.n_ctx, "server": self.n_ctx}
+        values = None
+        if track:
+            # Made-up readings, one per output ID for each table's blocks, from passes shaped as
+            # tests/test_hf_passes.py pins them on SmolLM2: the prompt, then a token a pass.
+            n = len(ids)
+            blocks = sorted({b for table in track for b in table.layers})
+            checks["track"] = {
+                "ok": True,
+                "model_passes": n,
+                "rows": {str(b): n for b in blocks},
+                "first_pass_tokens": {str(b): len(token_ids) for b in blocks},
+            }
+            values = [
+                {
+                    "values": {
+                        str(b): [round(b / 8 + (k - i) / 4, 4) for k in range(n)] for b in t.layers
+                    }
+                }
+                for i, t in enumerate(track)
+            ]
         checks["model_file"] = {"ok": True}  # last, as llama.cpp checks it
         response = {
             "content": reply,
@@ -329,6 +352,7 @@ class FakeBackend:
             not_applied=list(self.not_applied),
             logprobs=self.logprobs,
             token_texts=texts,
+            track=values,
         )
 
     @staticmethod

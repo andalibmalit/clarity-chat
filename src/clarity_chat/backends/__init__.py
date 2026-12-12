@@ -133,6 +133,16 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
         ),
         "The server wasn’t started with this call’s vector, scale or block range.",
     ),
+    "track": (
+        (
+            "Each tracked block was read once per forward pass: the whole prompt, then one "
+            "token at a time."
+        ),
+        (
+            "The tracked blocks weren’t read once per token, so a reading may sit "
+            "beside the wrong token."
+        ),
+    ),
 }
 
 

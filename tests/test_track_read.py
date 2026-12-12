@@ -20,8 +20,8 @@ from tests.test_steering import PROMPT, SETTINGS, directions, sha, tiny, write
 TYPES = ["llama", "olmo3", "gemma4"]
 
 
-def vector(tmp_path, name, blocks, seed=0):
-    path = write(tmp_path / name, directions(*blocks, seed=seed))
+def vector(tmp_path, name, blocks, seed=0, model_type="llama"):
+    path = write(tmp_path / name, directions(*blocks, seed=seed), model_hint=model_type)
     return load(path, sha(path.read_bytes()))
 
 
@@ -40,7 +40,11 @@ def backend(request, tiny_tokenizer):
 
 
 def calm(tmp_path, backend, blocks=(1, 3)):
-    return Tracked("local/vectors/calm.gguf", vector(tmp_path, "calm.gguf", blocks), [*blocks])
+    return Tracked(
+        "local/vectors/calm.gguf",
+        vector(tmp_path, "calm.gguf", blocks, model_type=backend.model.config.model_type),
+        [*blocks],
+    )
 
 
 def step_by_step(backend, prompt, output, block, direction):
@@ -126,6 +130,7 @@ def test_each_value_is_the_block_s_output_along_the_vector_at_the_token_it_chose
                 backend, PROMPT, result.token_ids, block, tracked.vector.directions[block]
             ),
             rel=1e-5,
+            abs=1e-5,  # float32's rounding, on a value near zero
         )
         for block in (1, 3)
     }

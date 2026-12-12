@@ -28,12 +28,12 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat import steering as vectors
+from clarity_chat import track as tracking
 from clarity_chat.backends import BackendError, Result, steering_words, typed
 from clarity_chat.logs import machine, new_id
 from clarity_chat.models import folder_weight_size
 from clarity_chat.profiles import ConfigError, ModelEntry, joined
 from clarity_chat.render import from_pretrained
-from clarity_chat.track import Tracked
 
 NAME = "transformers"
 # Set, not left to the library: with None Transformers picks sdpa but falls back to eager
@@ -539,11 +539,12 @@ class TransformersBackend:
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
-        track: list[Tracked] | None = None,
+        track: list[tracking.Tracked] | None = None,
     ) -> Result:
         """`cancel` is checked as each token arrives, so it can't stop the prompt pass: a
         cancel during it takes effect at the first token. `steering` is added to its blocks'
-        outputs for this call only, and taken off however the call ends."""
+        outputs for this call only, and taken off however the call ends; `track`'s blocks
+        are read after it, the same way."""
         if self.model is None:
             raise BackendError("No model loaded.")
         import torch
@@ -565,12 +566,22 @@ class TransformersBackend:
             "logprobs": n_logprobs,
             "steering": steering.to_json() if steering is not None else None,
         }
+        if track:
+            logged_request["track"] = [table.to_json() for table in track]
         # A replay sends the logged request exactly: its steering must be the one applied.
         # A request logged before v0.2.2 has no steering key: unsteered.
         if request is not None and request.get("steering") != logged_request["steering"]:
             raise BackendError(
                 f"The logged request has {steering_words(request.get('steering'))}, but the "
                 f"steering given was {steering_words(logged_request['steering'])}."
+            )
+        # Its tables too, without the label the session logs with each.
+        if request is not None and tracking.unlabelled(request.get("track")) != (
+            logged_request.get("track")
+        ):
+            raise BackendError(
+                f"The logged request has {tracking.track_words(request.get('track'))}, but "
+                f"the call was given {tracking.track_words(logged_request.get('track'))}."
             )
         try:
             config = GenerationConfig(**values)
@@ -627,11 +638,15 @@ class TransformersBackend:
         started = time.perf_counter()
         with contextlib.ExitStack() as stack:
             runs: dict[int, int] = {}
+            reading = None
             passes = [0]  # the model's forward passes during this call
             if steering is not None:
                 runs = stack.enter_context(
                     vectors.applied(self.model, steering.vector, steering.scale, steering.layers)
                 )
+            if track:
+                reading = stack.enter_context(tracking.read(self.model, track))
+            if steering is not None or track:
                 counter = self.model.register_forward_pre_hook(
                     lambda module, args: passes.__setitem__(0, passes[0] + 1)
                 )
@@ -706,6 +721,16 @@ class TransformersBackend:
             }
             if not checks["steering"]["ok"]:
                 flags.append("check_failed:steering")
+        # Each tracked block was read once a pass, the prompt first, and a reading per token.
+        values = None
+        if reading is not None and cancelled:
+            values = {"unavailable": "cancelled"}
+        elif reading is not None:
+            mps = self.device == "mps"
+            checks["track"] = reading.check(len(token_ids), len(ids), passes[0], mps)
+            if not checks["track"]["ok"]:
+                flags.append("check_failed:track")
+            values = reading.values_for(track or [], len(ids), checks["track"]["ok"])
         return Result(
             text=text,
             token_ids=ids,
@@ -722,6 +747,7 @@ class TransformersBackend:
             flags=flags,
             checks=checks,
             logprobs=logprobs,
+            track=values,
         )
 
     def _check_positions(self, name: str, loaded: Any) -> None:
