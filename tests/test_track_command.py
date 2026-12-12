@@ -545,7 +545,8 @@ def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loa
 def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loads(
     made, chat_tokenizer
 ):
-    """The make record's prompts fit in 16 tokens; the try's new messages don't."""
+    """The make record's prompts fit in 16 tokens; the try's new messages don't. They're
+    Clarity's own, so the refusal names them, not a pair."""
 
     def short(record: dict[str, Any]) -> None:
         for p in record["prompts"]:
@@ -564,8 +565,9 @@ def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loa
     finally:
         c.session.close()
     assert re.fullmatch(
-        r"Pair 1's positive prompt is \d+ tokens, more than this profile's context size, 16\. "
-        r"Shorten the pair, or raise ctx_size in the profile\.",
+        r"The try's new message 1 of 16, under the pairs' first positive system message, is "
+        r"\d+ tokens, more than this profile's context size, 16\. Raise ctx_size in the "
+        r"profile\.",
         said,
     ), said
     assert nothing_written(made)
