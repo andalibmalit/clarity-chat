@@ -722,7 +722,7 @@ TRACK_HELP: dict[str, str] = {
     "sides.",
     # /track says these too, and the two after them
     "try read": (
-        "Under the pairs' first positive and negative system messages, {messages} read "
+        "Under the first system pair whose sides differ, {messages} read "
         "{difference} higher on average under the positive one at block {block}."
     ),
     "try beat": (

@@ -1701,7 +1701,7 @@ For the main reading, the section shows these, in the sentences under [A reply's
 - The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
 - Each side's mean and range, when the vector was tried
 - The reply's mean. When the vector passed, a line says why its dot has no fraction.
-- The try's line: what the new messages read at the block under the pairs' first positive and negative system messages, and the rule it passed or failed: more than the pairs' own spread and more than every random direction. A vector that wasn't tried gives the reason.
+- The try's line: what the new messages read at the block under the first system pair whose sides differ, and the rule it passed or failed: more than the pairs' own spread and more than every random direction. A vector that wasn't tried gives the reason.
 - The steering's line, when the call is steered at the block or below it
 
 Every other table and block is one line, as `/history` gives it. A stopped reply's section says so in its heading, as does a failed call's, and an untracked reply has none.
@@ -3445,7 +3445,7 @@ What a reading says:
 | `side` | The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} to {highest}. |
 | `try passed` | Passed on new messages. |
 | `try didn't pass` | Didn't pass on new messages, so this reading isn't placed between the sides. |
-| `try read` | Under the pairs' first positive and negative system messages, {messages} read {difference} higher on average under the positive one at block {block}. |
+| `try read` | Under the first system pair whose sides differ, {messages} read {difference} higher on average under the positive one at block {block}. |
 | `try beat` | That's more than the pairs' own spread, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
 | `try rule` | To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
 | `not confirmed` | Block {block} passed on the first {first} messages and not on the second {second}. |

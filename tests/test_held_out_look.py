@@ -6,8 +6,8 @@ Transformers, as `clarity vector make` does. Then, at every block and at each pr
 token, it reads:
 
 - the sides: every prompt the vector was made from, read again;
-- sixteen new everyday messages, each rendered as a chat's first turn under the pairs' first
-  system pair, positive and then negative, with no opening;
+- sixteen new everyday messages, each rendered as a chat's first turn under the first
+  system pair whose sides differ, positive and then negative, with no opening;
 - twenty random directions seeded by the block, on the same activations as the new messages.
 
 A reading is the block's output dotted with the direction at length 1. Nothing is generated:

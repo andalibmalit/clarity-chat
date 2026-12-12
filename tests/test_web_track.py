@@ -115,7 +115,7 @@ def test_a_passed_reading_is_placed_and_shows_its_arithmetic(session):
         *SIDE_LINES,
         mean_line(record),
         DOT,
-        "Passed on new messages. Under the pairs' first positive and negative system messages, "
+        "Passed on new messages. Under the first system pair whose sides differ, "
         "8 new messages read 6.00 higher on average under the positive one at block 2. That's "
         "more than the pairs' own spread, 4.00, and more than the largest of 20 random "
         "directions, 0.50.",
@@ -157,7 +157,7 @@ def test_a_reading_whose_vector_didn_t_pass_isn_t_placed(session):
         *SIDE_LINES,
         mean_line(record),
         "Didn't pass on new messages, so this reading isn't placed between the sides. Under "
-        "the pairs' first positive and negative system messages, 8 new messages read 3.00 "
+        "the first system pair whose sides differ, 8 new messages read 3.00 "
         "higher on average under the positive one at block 2. To pass, that must be more than "
         "the pairs' own spread there, 4.00, and more than the largest of 20 random directions, "
         "0.50.",

@@ -1,7 +1,8 @@
 """The try on new messages: sixteen everyday messages, each read as a chat's first turn under
-the pairs' first system pair, decide whether a tracked vector tells its two setups apart on
-messages it wasn't made from. The try's record lives beside the vector, and a profile's load
-reads it, checks it and labels each [[track]] table. Made-up text and made-up numbers only.
+the first system pair whose sides differ, decide whether a tracked vector tells its two
+setups apart on messages it wasn't made from. The try's record lives beside the vector, and
+a profile's load reads it, checks it and labels each [[track]] table. Made-up text and
+made-up numbers only.
 """
 
 from __future__ import annotations

@@ -246,7 +246,7 @@ sources = [
 checked = 2026-12-12
 
 [track."try read"]
-text = "Under the pairs' first positive and negative system messages, {messages} read {difference} higher on average under the positive one at block {block}."
+text = "Under the first system pair whose sides differ, {messages} read {difference} higher on average under the positive one at block {block}."
 sources = [
     { lines = "src/clarity_chat/track.py:370", quote = "The first system pair whose sides differ, from a make record's pairs text." },
     { lines = "src/clarity_chat/track.py:499", quote = 'd = at[which]["positive"]["mean"] - at[which]["negative"]["mean"]' },
