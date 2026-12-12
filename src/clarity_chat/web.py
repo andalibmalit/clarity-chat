@@ -2336,7 +2336,7 @@ def track_section(
             },
         }
         so_far = earlier and tracking.TRACK_HELP["so far"].format(
-            fractions=" · ".join(f"{at['fraction']:.2f}" for at in earlier)
+            fractions=" · ".join(tracking.typeset(at["fraction"]) for at in earlier)
         )
     return {
         "summary": tracking.reading_lines([main])[0],

@@ -1683,11 +1683,11 @@ Each switch stays as you left it when the panel redraws, as each section's open 
 A reply on a profile with [`[[track]]` tables](#the-track-tables) has a Track section next. Its heading repeats the reply's main reading, the line `/history` gives it ([A reply's reading](#a-replys-reading)). The main reading is the first table and block whose vector passed on new messages, or the first.
 
 For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
-- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of the pairs' own prompts, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions in order: "This chat's replies so far: 0.91 · 0.85". The marks are drawn from the log when Details opens; they don't move.
+- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
 - The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
 - Each side's mean and range, when the vector was tried
-- The reply's mean
-- The try's line: what the new messages read at the block, against the pairs' own spread. A vector that wasn't tried gives the reason.
+- The reply's mean. When the vector passed, a line says why its dot has no fraction.
+- The try's line: what the new messages read at the block under the pairs' first positive and negative system messages, and the rule it passed or failed: more than the pairs' own spread and more than every random direction. A vector that wasn't tried gives the reason.
 - The steering's line, when the call is steered at the block or below it
 
 Every other table and block is one line, as `/history` gives it. A stopped reply's section says so, and an untracked reply has none.
@@ -3394,12 +3394,12 @@ A label never stops a chat: it can't change a reply.
 `/history` gives each tracked reply's reading after its marks, one line for each table and block:
 
 ```
-  calm: 0.90 of the way before the reply (block 18); reply mean 1.49
+  calm: 0.90 of the way from negative to positive before the reply (block 18); reply mean 1.49, not placed
   plain: 5.77 before the reply (block 21); reply mean 1.49; didn't pass on new messages
 ```
 
 - **Before the reply** is value 0, read at the prompt's last token. When the vector passed, it's placed between the sides: (value 0 − the negative side's mean) ÷ (the positive side's mean − the negative side's mean), from the label's numbers. 0 is the negative side and 1 the positive. A reading past either side prints as it is, below 0 or above 1. Otherwise the line gives the value and the label.
-- **The reply's mean** is the mean of the call's values, one for each reply token. On a model with a thinking format, it's over the values that chose the answer's tokens. It isn't placed between the sides: the try reads only where a reply starts. A reply with no answer has no mean.
+- **The reply's mean** is the mean of the call's values, one for each reply token. On a model with a thinking format, it's over the values that chose the answer's tokens. It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts. A reply with no answer has no mean.
 - **A steered call:** when the call is steered at the tracked block or below it, a line under the reading says so.
 - **A stopped reply** has no reading, and nor does a call whose tracking was changed, in a script's memory, to something Clarity doesn't write.
 
@@ -3414,17 +3414,18 @@ What a reading says:
 | `passed` | passed on new messages |
 | `didn't pass` | didn't pass on new messages |
 | `not tried` | not tried on new messages: {reason} |
-| `reply mean` | The reply's mean: {mean}, over {tokens}. It isn't placed between the sides: the try reads only where a reply starts. |
+| `reply mean` | The reply's mean: {mean}, over {tokens}. |
 | `steered` | This call is steered at {blocks}, so part of this reading is the steering's own push. The vector was tried with steering off. |
 | `stopped` | No reading: the reply was stopped. |
 | `unreadable` | No reading: this call's tracking isn't one Clarity writes. |
 | `placed` | Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive. |
 | `before` | Before the reply: {before}, at the prompt's last token. |
-| `side` | The {side} side: the pairs' own prompts read {mean} on average, from {lowest} to {highest}. |
-| `try passed` | Passed on new messages. Under the pairs' own two system messages, {messages} new messages read {difference} higher on the positive one. The pairs' own spread is {spread}; the largest of {randoms} random directions read {largest_random}. |
-| `try didn't pass` | Not placed between the sides. Under the pairs' own two system messages, {messages} new messages read {difference} higher on the positive one at block {block}. The pairs' own spread there is {spread}. |
-| `bar` | Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover. |
-| `so far` | This chat's replies so far: {fractions} |
+| `no fraction` | It has a dot on the bar and no fraction: the try on new messages reads only where a reply starts. |
+| `side` | The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} to {highest}. |
+| `try passed` | Passed on new messages. Under the pairs' first positive and negative system messages, {messages} new messages read {difference} higher on average under the positive one. That's more than the pairs' own spread, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
+| `try didn't pass` | Didn't pass on new messages, so this reading isn't placed between the sides. Under the pairs' first positive and negative system messages, {messages} new messages read {difference} higher on average under the positive one at block {block}. To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
+| `bar` | Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages. |
+| `so far` | Faint: the replies before this one, oldest first: {fractions} of the way. |
 
 ### Steering on llama.cpp
 

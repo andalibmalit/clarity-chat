@@ -15,7 +15,7 @@
 <p class="d2 key">{{ track.key }}</p>
 {% if track.so_far %}<p class="d2 so-far">{{ track.so_far }}</p>
 {% endif %}{% endif %}{% for line in track.lines %}<p class="tline">{{ line }}</p>
-{% endfor %}<p class="d2"><a data-docs="reference.md#a-replys-reading" target="_blank" rel="noopener noreferrer">What a reading shows and doesn’t, in the reference</a></p>
+{% endfor %}<p class="d2"><a data-docs="reference.md#a-replys-reading" target="_blank" rel="noopener noreferrer">How a reading is worked out, in the reference</a></p>
 </details>
 {% endif %}{% if wrote %}<details class="sec" data-key="wrote" open><summary class="sh2">What the model wrote <span class="n">{{ call.output_ids | length }} tokens</span></summary>
 <div class="segs"><div class="seg" role="group" aria-label="Show the reply as"><button type="button" aria-pressed="true" data-pane="text">Text</button><button type="button" aria-pressed="false" data-pane="whitespace">Whitespace</button><button type="button" aria-pressed="false" data-pane="ids">Token IDs</button></div>

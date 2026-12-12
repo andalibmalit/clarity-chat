@@ -553,10 +553,7 @@ TRACK_HELP: dict[str, str] = {
     "passed": "passed on new messages",
     "didn't pass": "didn't pass on new messages",
     "not tried": "not tried on new messages: {reason}",
-    "reply mean": (
-        "The reply's mean: {mean}, over {tokens}. It isn't placed between the sides: the try "
-        "reads only where a reply starts."
-    ),
+    "reply mean": "The reply's mean: {mean}, over {tokens}.",
     "steered": (
         "This call is steered at {blocks}, so part of this reading is the steering's own push. "
         "The vector was tried with steering off."
@@ -569,20 +566,27 @@ TRACK_HELP: dict[str, str] = {
         "negative side to the positive."
     ),
     "before": "Before the reply: {before}, at the prompt's last token.",
-    "side": "The {side} side: the pairs' own prompts read {mean} on average, from {lowest} to "
-    "{highest}.",
+    "no fraction": (
+        "It has a dot on the bar and no fraction: the try on new messages reads only where a "
+        "reply starts."
+    ),
+    "side": "The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} "
+    "to {highest}.",
     "try passed": (
-        "Passed on new messages. Under the pairs' own two system messages, {messages} new "
-        "messages read {difference} higher on the positive one. The pairs' own spread is "
-        "{spread}; the largest of {randoms} random directions read {largest_random}."
+        "Passed on new messages. Under the pairs' first positive and negative system messages, "
+        "{messages} new messages read {difference} higher on average under the positive one. "
+        "That's more than the pairs' own spread, {spread}, and more than the largest of "
+        "{randoms} random directions, {largest_random}."
     ),
     "try didn't pass": (
-        "Not placed between the sides. Under the pairs' own two system messages, {messages} "
-        "new messages read {difference} higher on the positive one at block {block}. The "
-        "pairs' own spread there is {spread}."
+        "Didn't pass on new messages, so this reading isn't placed between the sides. Under "
+        "the pairs' first positive and negative system messages, {messages} new messages read "
+        "{difference} higher on average under the positive one at block {block}. To pass, that "
+        "must be more than the pairs' own spread there, {spread}, and more than the largest of "
+        "{randoms} random directions, {largest_random}."
     ),
-    "bar": "Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover.",
-    "so far": "This chat's replies so far: {fractions}",
+    "bar": "Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages.",
+    "so far": "Faint: the replies before this one, oldest first: {fractions} of the way.",
 }
 
 
@@ -652,6 +656,9 @@ def table_words(track: dict[str, Any]) -> str:
     return f"{blocks_words(track['layers'])}, {label(track['held_out'])}"
 
 
+OF_THE_WAY = "of the way from negative to positive"
+
+
 def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
     """A reply's reading as /history and Details give it: one line per table and block, and
     the steering's line under one whose block is steered at or below."""
@@ -660,11 +667,13 @@ def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
     lines = []
     for at in reading:
         before = "no value" if at["before"] is None else f"{at['before']:.2f}"
-        placed = f"{at['fraction']:.2f} of the way" if at["fraction"] is not None else before
-        line = f"{PurePosixPath(at['file']).stem}: {placed} before the reply (block {at['block']})"
+        placed = at["fraction"] is not None
+        where = f"{at['fraction']:.2f} {OF_THE_WAY}" if placed else before
+        line = f"{PurePosixPath(at['file']).stem}: {where} before the reply (block {at['block']})"
         if at["reply_mean"] is not None:
-            line += f"; reply mean {at['reply_mean']:.2f}"
-        lines.append(line if at["fraction"] is not None else f"{line}; {at['label']}")
+            # beside a fraction, a mean could read as one
+            line += f"; reply mean {at['reply_mean']:.2f}" + ", not placed" * placed
+        lines.append(line if placed else f"{line}; {at['label']}")
         if at["steered_at"]:
             lines.append(TRACK_HELP["steered"].format(blocks=blocks_words(at["steered_at"])))
     return lines
@@ -679,27 +688,29 @@ def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
     if fraction is not None:
         low, high = (held["blocks"][str(at["block"])][s]["mean"] for s in ("negative", "positive"))
         lines += [
-            TRACK_HELP["placed"].format(before=f"{before:.2f}", fraction=f"{fraction:.2f}"),
+            TRACK_HELP["placed"].format(before=typeset(before), fraction=typeset(fraction)),
             f"({typeset(before)} − {typeset(low, True)}) ÷ ({typeset(high)} − "
             f"{typeset(low, True)}) = {typeset(fraction)}",
         ]
     elif before is not None:
-        lines.append(TRACK_HELP["before"].format(before=f"{before:.2f}"))
+        lines.append(TRACK_HELP["before"].format(before=typeset(before)))
     if "blocks" in held:
         lines += [
             TRACK_HELP["side"].format(
-                side=s, **{k: f"{v:.2f}" for k, v in held["blocks"][str(at["block"])][s].items()}
+                side=s, **{k: typeset(v) for k, v in held["blocks"][str(at["block"])][s].items()}
             )
             for s in ("negative", "positive")
         ]
     if at["reply_mean"] is not None:
         n = at["reply_tokens"]
         over = f"{"the answer's" if at['answer'] else 'its'} {n} token{'s' * (n != 1)}"
-        lines.append(TRACK_HELP["reply mean"].format(mean=f"{at['reply_mean']:.2f}", tokens=over))
+        lines.append(TRACK_HELP["reply mean"].format(mean=typeset(at["reply_mean"]), tokens=over))
+        if fraction is not None:  # its dot is on the bar
+            lines.append(TRACK_HELP["no fraction"])
     if "blocks" not in held:
         lines.append(at["label"][0].upper() + at["label"][1:] + ".")
     else:
-        numbers = {k: f"{v:.2f}" for k, v in held["blocks"][str(at["block"])].items() if number(v)}
+        numbers = {k: typeset(v) for k, v in held["blocks"][str(at["block"])].items() if number(v)}
         lines.append(
             TRACK_HELP["try passed" if held["passed"] else "try didn't pass"].format(
                 messages=len(MESSAGES[1]), randoms=N_RANDOM, block=at["block"], **numbers
@@ -709,8 +720,8 @@ def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
 
 
 def typeset(x: float, bracketed: bool = False) -> str:
-    """A number in the page's arithmetic, with a minus sign: in brackets when it's negative
-    and subtracted."""
+    """A number in the page's sentences and arithmetic, with a minus sign: in brackets when
+    it's negative and subtracted."""
     shown = f"{x:.2f}".replace("-", "−")
     return f"({shown})" if bracketed and x < 0 else shown
 
@@ -786,23 +797,28 @@ def outcome(record: dict[str, Any]) -> str:
     at = record["blocks"][str(b)]
     which = at["second"] if found["picked"] else at["first"]
     d, spread, randomly = which["difference"], at["spread"], which["largest_random"]
+    # in the words of Details' try line (TRACK_HELP's "try passed" and "try didn't pass")
+    under = "Under the pairs' first positive and negative system messages"
+    higher = f"read {d:.2f} higher on average under the positive one"
     if found["passed"]:
         return (
-            f"Under the pairs' own two system messages, {len(MESSAGES[1])} new messages told the "
-            f"two apart at block {b}: {d:.2f} against the pairs' own spread of {spread:.2f}."
+            f"{under}, {len(MESSAGES[1])} new messages {higher} at block {b}. That's more than "
+            f"the pairs' own spread, {spread:.2f}, and more than the largest of {N_RANDOM} "
+            f"random directions, {randomly:.2f}."
         )
-    numbers = (
-        f"{d:.2f} against the pairs' own spread of {spread:.2f}; a random direction reached "
-        f"{randomly:.2f}"
+    rule = (
+        f"To pass, that must be more than the pairs' own spread there, {spread:.2f}, and more "
+        f"than the largest of {N_RANDOM} random directions, {randomly:.2f}."
     )
     if found["picked"]:
+        n = len(MESSAGES[1])
         return (
             f"Block {b} passed on the first {len(MESSAGES[0])} messages and not on the second "
-            f"{len(MESSAGES[1])} ({numbers})."
+            f"{n}. {under}, the second {n} {higher}. {rule}"
         )
     return (
-        "On new messages no block told the pairs' two system messages apart by more than the "
-        f"pairs' own spread and every random direction; the closest was block {b}: {numbers}."
+        f"On new messages no block passed; the closest was block {b}. {under}, "
+        f"{len(MESSAGES[0])} new messages {higher}. {rule}"
     )
 
 
