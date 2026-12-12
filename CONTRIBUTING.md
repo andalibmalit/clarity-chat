@@ -88,6 +88,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
   - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp.
   - For a quick run, skip the Gemma tests with `-k "not gemma"`.
 - **`-m measure`:** prints timings and memory figures that design choices rest on (cancel, the memory check). It asserts almost nothing.
+  - With `-k held_out`: whether a vector made on OLMo 3 Instruct from made-up pairs (`tests/fixtures/pairs/`, and the eight pairs the steering tiers use) tells its two setups apart on sixteen new messages, at each block. It writes each file's numbers and verdicts to `clarity-held-out/` in the system's temporary folder, and fails only if the re-read pairs disagree with the make record.
 - **`-m browser`:** the web interface in a real browser: its secret, a page on another port, the live tab, a reply joined after a reload
   - CI uses Playwright's Chromium. It runs the tier again in WebKit on macOS and Firefox on Linux, allowed to fail, with the counts in the job summary.
   - To run those locally, run `uv run playwright install webkit firefox`, then add `--browser webkit` or `--browser firefox`.
