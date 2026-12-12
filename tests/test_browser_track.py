@@ -1,6 +1,7 @@
-"""Details' Track section in a real browser: each label's section, a line for each further
-table, the steering's line, none on an untracked reply, and a bar with its text, at the
-driver's width and at 390 px.
+"""Tracking in a real browser. Details' Track section: each label's section, a line for each
+further table, the steering's line, none on an untracked reply, and a bar with its text, at
+the driver's width and at 390 px. Before any reply: Settings' Track group and the new chat's
+line.
 
 On the fake Transformers backend, whose readings are made up, with made-up try records
 (tests/test_track_try.py); the sentences are pinned offline in tests/test_web_track.py.
@@ -112,3 +113,17 @@ def test_the_bar_has_its_text(tracked_chat, page, width):
     assert page.is_visible(f"{SECTION} p.key")
     box, panel = bar.bounding_box(), page.locator("#panel").bounding_box()
     assert box and panel and 0 < box["width"] <= panel["width"]
+
+
+def test_before_any_reply_settings_and_the_new_chat_say_what_it_tracks(tracked_chat, page):
+    redirect, session = tracked_chat
+    write_tried(session, CONFIRM_FAILED, {"block": 2, "picked": True, "passed": False})
+    chat_on(page, redirect, tracked(session.root, [CALM_AT_2]))
+    assert (page.text_content("#thread .intro .d2") or "").endswith(" · tracking calm")
+    page.click("#composer-row [data-action=settings]")
+    group = page.locator("#panel:not([hidden]) h3.sh", has_text="Track")
+    group.wait_for()
+    names = page.locator("#panel h3.sh + dl.kv dt", has_text="calm")
+    assert names.count() == 1
+    entry = names.locator("xpath=following-sibling::dd[1]").text_content() or ""
+    assert entry.startswith("block 2, didn't pass on new messages · sha256 ")

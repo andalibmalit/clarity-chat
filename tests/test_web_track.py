@@ -238,3 +238,73 @@ def test_a_reading_past_the_sides_stays_on_the_bar(before):
     bar = drawn["bar"]
     assert all(0 <= x <= bar["width"] for x in (bar["before"], bar["reply"]))
     assert bar["negative"]["mean"] < bar["positive"]["mean"]
+
+
+# --- Settings' Track group and the new chat's line
+
+
+def opened(session, profile: str) -> tuple[str, str]:
+    """A chat on `profile` before any message: (its Settings panel, its thread)."""
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert "result" in command(client, "profile", profile).json()
+        views = [client.get(f"/view/{v}", headers={**AUTH, **SAME}) for v in ("settings", "thread")]
+    assert all(view.status_code == 200 for view in views), [view.text for view in views]
+    return views[0].text, views[1].text
+
+
+def track_group(panel: str) -> list[tuple[str, str]] | None:
+    """Settings' Track group: each vector's name and what follows it."""
+    found = re.search(r'<h3 class="sh">Track</h3>\n<dl class="kv">(.*?)</dl>', panel, re.S)
+    return found and [
+        (text(name), text(rest))
+        for name, rest in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", found[1])
+    ]
+
+
+def intro(thread: str) -> str:
+    found = re.search(r'<div class="center intro">.*?<p class="d2">(.*?)</p>', thread, re.S)
+    assert found, "no new chat's line"
+    return text(found[1])
+
+
+def test_settings_names_each_tracked_vector_its_blocks_and_its_label(session):
+    write_tried(session, PASSED, PASSED_AT_2)
+    plain = other_vector(session.root)
+    second = f'file = "{plain}"\nsha256 = "{digest(session.root, plain)}"\nlayers = [1, 3]'
+    panel, _ = opened(session, tracked(session.root, [CALM_AT_2, second]))
+    assert track_group(panel) == [
+        ("calm", f"block 2, passed on new messages · sha256 {digest(session.root)[:12]}…"),
+        ("plain", f"blocks 1, 3, {NO_TRY} · sha256 {digest(session.root, plain)[:12]}…"),
+    ]
+
+
+def test_settings_shows_a_vector_that_didn_t_pass_before_any_reply(session):
+    write_tried(session, CONFIRM_FAILED, {**PASSED_AT_2, "passed": False})
+    panel, _ = opened(session, tracked(session.root, [CALM_AT_2]))
+    group = track_group(panel)
+    assert group, "no Track group"
+    assert group[0][1].startswith("block 2, didn't pass on new messages · ")
+
+
+def test_the_new_chat_s_line_says_what_it_tracks(session):
+    plain = other_vector(session.root)
+    second = f'file = "{plain}"\nsha256 = "{digest(session.root, plain)}"\nlayers = [1]'
+    _, thread = opened(session, tracked(session.root, [CALM_AT_2, second]))
+    assert intro(thread).endswith(" · runs on transformers · tracking calm, plain")
+
+
+def test_a_steered_new_chat_says_its_steering_then_what_it_tracks(session):
+    steering = f'file = "{CALM}"\nsha256 = "{digest(session.root)}"\nlayers = [1]'
+    _, thread = opened(session, tracked(session.root, [CALM_AT_2], steering=steering))
+    assert intro(thread).endswith(" · runs on transformers · steered ×4.0 · tracking calm")
+
+
+def test_an_untracked_chat_has_no_track_group_and_no_tracking_words(session):
+    from tests.test_steering import steered
+
+    steered(session.root, scale="0")
+    panel, thread = opened(session, "steered")
+    assert '<h3 class="sh">Steering</h3>' in panel
+    assert track_group(panel) is None
+    assert "tracking" not in intro(thread)

@@ -162,6 +162,7 @@ TRANSFORMERS = {
         "sets": [],
         "problem": None,
     },
+    "track": None,  # /settings has it since v0.5.3
     "recommended": None,
     "not_applied": [
         {
