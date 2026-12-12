@@ -13,10 +13,10 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
 
@@ -1099,10 +1099,30 @@ def _download(repo: str, revision: str, patterns: list[str], skip: list[str] | N
 def fetch(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
     refuse_broken_earlier(root, model.name)  # before any download
     if model.route == "convert":
-        return fetch_convert(root, model, server)
+        with one_fetch_of(root, model):
+            return fetch_convert(root, model, server)
     if model.route == SAFETENSORS_ROUTE:
         return fetch_safetensors(root, model)
     return fetch_gguf(root, model)
+
+
+@contextmanager
+def one_fetch_of(root: Path, model: ModelEntry) -> Generator[None]:
+    """Hold the model's lock, `models/NAME/fetch.lock`, or stop at once if another fetch
+    holds it: two conversions of one model share its outfile, versions file and convert.log.
+    The system frees the lock however the fetch ends."""
+    from filelock import FileLock, Timeout
+
+    folder = root / "models" / model.name
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        held = FileLock(folder / "fetch.lock").acquire(blocking=False)
+    except Timeout:
+        raise ConfigError(
+            f"Another fetch of {model.name} is running; wait for it to finish."
+        ) from None
+    with held:
+        yield
 
 
 def _download_file(repo: str, revision: str, filename: str) -> Path:
@@ -1380,24 +1400,10 @@ def _not_a_link(path: Path, folder: Path, model: ModelEntry, stop: str) -> Confi
     )
 
 
-def _links_in(folder: Path, model: ModelEntry, stop: str) -> dict[str, str]:
-    """Each link in a links folder, by its path there, with its target. Any other file
-    but Finder's .DS_Store stops the fetch, since fetch deletes only what it made."""
-    links: dict[str, str] = {}
-    for top, folders, files in os.walk(folder):  # links aren't followed
-        for name in [*folders, *files]:
-            path = Path(top, name)
-            if path.is_symlink():
-                links[path.relative_to(folder).as_posix()] = os.readlink(path)
-            elif name in files and name != ".DS_Store":
-                raise _not_a_link(path, folder, model, stop)
-    return links
-
-
 def _delete_links(folder: Path, model: ModelEntry, stop: str) -> None:
     """Delete a links folder one entry at a time: its links, .DS_Store, then its emptied
-    folders. A file fetch didn't make stops the fetch and stays, even one put there after
-    the folder was checked."""
+    folders. A file fetch didn't make stops the fetch and stays, even one put there while
+    the links are deleted."""
     try:
         for top, folders, files in os.walk(folder, topdown=False):
             for name in [*folders, *files]:
@@ -1420,56 +1426,28 @@ def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Pa
     """`folder`, holding an absolute link to each file in `source` that source_lists
     selects. The snapshot folder is shared, and the converter reads more than it needs from
     its model folder: a README.md another tool downloaded there puts its front matter in the
-    GGUF. A folder that already holds exactly those links is kept, so a second fetch of the
-    model leaves the first's converter reading what it was given. Otherwise the links are
-    made in a new folder beside it, which then takes its place, and only links (and Finder's
-    .DS_Store) are deleted from the old one. A link the system refuses stops the fetch."""
+    GGUF. An earlier fetch's links are deleted first, one at a time: only links (and
+    Finder's .DS_Store) go. A link the system refuses stops the fetch."""
     from huggingface_hub.utils import filter_repo_objects
 
     stop = "Not converted or recorded in local/models.lock."
     patterns, skipped = source_lists(model)
     found = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
     names = list(filter_repo_objects(found, allow_patterns=patterns, ignore_patterns=skipped))
-    wanted = {name: str(source.absolute() / name) for name in names}
-    shown = folder.relative_to(root)
     if folder.is_symlink() or folder.exists():
         if folder.is_symlink() or not folder.is_dir():
             raise ConfigError(f"{folder} isn't a folder fetch made. Move it. {stop}")
-        if _links_in(folder, model, stop) == wanted:
-            print(f"{shown} already links the {len(names)} downloaded files.", flush=True)
-            return folder
-    print(f"Linking {len(names)} downloaded files into {shown} …", flush=True)
-    try:
-        made = Path(tempfile.mkdtemp(prefix=f".{folder.name}-", dir=folder.parent))
-    except OSError as e:
-        raise ConfigError(
-            f"Clarity couldn't make a folder in {folder.parent}: {e.strerror or e}. {stop}"
-        ) from e
+        _delete_links(folder, model, stop)
+    print(f"Linking {len(names)} downloaded files into {folder.relative_to(root)} …", flush=True)
     for name in names:
         try:
-            (made / name).parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(wanted[name], made / name)
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(source.absolute() / name, folder / name)
         except OSError as e:
-            shutil.rmtree(made, ignore_errors=True)  # this fetch's own new folder
             raise ConfigError(
                 f"Clarity couldn't link {folder / name} to {source / name}: {e.strerror or e}. "
                 f"The converter is given only those links. {stop}"
             ) from e
-    # Two renames, since a rename can't replace a folder that has files in it. A converter
-    # that opens a file between them doesn't find it; a fetch whose links are the same
-    # never gets here.
-    old = made.with_name(f"{made.name}-old")
-    try:
-        if folder.is_dir() and not folder.is_symlink():
-            os.rename(folder, old)
-        os.rename(made, folder)
-    except OSError as e:
-        raise ConfigError(
-            f"Clarity couldn't put its new links in place of {folder}: {e.strerror or e}. "
-            f"They're in {made}: delete it, then fetch again. {stop}"
-        ) from e
-    if old.exists():
-        _delete_links(old, model, stop)
     return folder
 
 

@@ -1361,66 +1361,23 @@ def test_a_link_that_can_t_be_deleted_stops_the_fetch_with_a_sentence(root, tmp_
     assert not (root / "models" / "embedder" / "converter-versions.json").exists()
 
 
-def snapshot_copy(tmp_path: Path) -> Path:
-    """The snapshot `fetched_with` made, copied: the same files in another place, as another
-    Hugging Face cache holds them."""
-    copy = tmp_path / "another-cache" / "snapshot"
-    shutil.copytree(tmp_path / "snapshot", copy)
-    return copy
-
-
-def test_a_second_fetch_of_the_model_leaves_the_first_s_links_alone(root, tmp_path, monkeypatch):
-    """Two fetches of one model can run at once. While the first one's converter reads its
-    folder, a second one that would link the same files leaves the folder as it is."""
-    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
-    folder = converter_folder(started)
-    before = {name: os.lstat(folder / name).st_ino for name in CONVERTER_READS}
-    models.link_source(root, load_models(root)["embedder"], tmp_path / "snapshot", folder)
-    after = {name: os.lstat(folder / name).st_ino for name in CONVERTER_READS}
-    assert after == before
-
-
-def test_a_second_fetch_makes_its_links_beside_the_first_s(root, tmp_path, monkeypatch):
-    """A second fetch whose links differ (from another cache, say) makes them in a new
-    folder and renames it into place. Until then the first fetch's converter still finds
-    every link it was given."""
-    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
-    folder = converter_folder(started)
-    copy = snapshot_copy(tmp_path)
-    seen: list[set[str]] = []
-    symlink = os.symlink
-
-    def link(target, path, *args, **kwargs):
-        seen.append(files_in(folder))  # what the first fetch's converter finds meanwhile
-        symlink(target, path, *args, **kwargs)
-
-    monkeypatch.setattr(os, "symlink", link)
-    models.link_source(root, load_models(root)["embedder"], copy, folder)
-    assert seen and all(found == CONVERTER_READS for found in seen), seen
-    assert {os.readlink(folder / name) for name in CONVERTER_READS} == {
-        str(copy.absolute() / name) for name in CONVERTER_READS
-    }
-
-
-def test_a_file_put_in_the_folder_while_fetch_links_isn_t_deleted(root, tmp_path, monkeypatch):
+def test_a_file_put_in_the_folder_while_fetch_deletes_isn_t_deleted(root, tmp_path, monkeypatch):
     """Fetch deletes only the links it made, file by file, not the folder whole: a file put
-    there after fetch checked the folder stops the fetch and stays."""
+    there while it deletes them stops the fetch and stays."""
     started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
     folder = converter_folder(started)
-    copy = snapshot_copy(tmp_path)
-    symlink = os.symlink
+    unlink = os.unlink
 
-    def link(target, path, *args, **kwargs):
+    def delete(path, *args, **kwargs):
         if not (folder / "notes.txt").exists():
             (folder / "notes.txt").write_text("made-up notes", "utf-8")
-        symlink(target, path, *args, **kwargs)
+        unlink(path, *args, **kwargs)
 
-    monkeypatch.setattr(os, "symlink", link)
+    monkeypatch.setattr(os, "unlink", delete)
     with pytest.raises(ConfigError) as stopped:
-        models.link_source(root, load_models(root)["embedder"], copy, folder)
-    assert "notes.txt isn't a link" in str(stopped.value), stopped.value
-    kept = list(folder.parent.rglob("notes.txt"))
-    assert [p.read_text("utf-8") for p in kept] == ["made-up notes"], kept
+        models.link_source(root, load_models(root)["embedder"], tmp_path / "snapshot", folder)
+    assert "couldn't delete the links an earlier fetch made" in str(stopped.value), stopped.value
+    assert (folder / "notes.txt").read_text("utf-8") == "made-up notes"
 
 
 def test_the_lock_names_the_converter_s_folder_and_the_snapshot(root, tmp_path, monkeypatch):

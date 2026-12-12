@@ -396,6 +396,7 @@ name = "clarity-chat"
 version = "0.5.2"
 source = { editable = "." }
 dependencies = [
+    { name = "filelock" },
     { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "jinja2" },
@@ -435,6 +436,7 @@ setup = [
 
 [package.metadata]
 requires-dist = [
+    { name = "filelock", specifier = ">=4.3.3" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "huggingface-hub", specifier = ">=2.4.0" },
     { name = "inspect-ai", marker = "extra == 'inspect'", specifier = "==0.3.291" },
