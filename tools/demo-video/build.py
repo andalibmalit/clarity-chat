@@ -1688,8 +1688,8 @@ CHAPTERS = (
                     ),
                     Line(
                         "A pass shows that the vector tells the pairs' two system messages "
-                        "apart on new messages. It doesn't show that the reading follows the "
-                        "behaviour within one setup.",
+                        "apart on new messages, not that the reading follows the behaviour "
+                        "within one setup.",
                         "docs/guides.md#what-a-reading-shows",
                         cue="pass",
                     ),
