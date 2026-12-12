@@ -1610,6 +1610,17 @@ def test_the_lock_holds_the_requirements_hash_the_environment_was_checked_agains
     assert recorded == first
 
 
+def test_the_lock_names_the_gguf_package_at_the_pinned_commit(tmp_path, monkeypatch):
+    """The converter writes the file with the checkout's own gguf-py, since fetch stops on
+    NO_LOCAL_GGUF, so the record names that commit, not an installed version."""
+    monkeypatch.delenv("NO_LOCAL_GGUF", raising=False)
+    converting(tmp_path, monkeypatch)
+    lock = json.loads((tmp_path / "local" / "models.lock").read_text("utf-8"))
+    commit = load_server_config(Path(__file__).resolve().parents[1]).llama_cpp_commit
+    recorded = lock["models"]["smollm2-135m-instruct"]["converter"]["gguf"]
+    assert recorded == f"gguf-py at llama.cpp {commit[:12]}", recorded
+
+
 def test_the_converter_runs_the_uv_that_runs_clarity(tmp_path, monkeypatch):
     """install.sh runs Clarity under `env -i` with a PATH that doesn't hold ~/.local/bin,
     where uv's installer puts uv; uv sets UV to itself for what it runs, so the converter

@@ -1578,10 +1578,9 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             "requirements_sha256": requirements,
             "torch": packages.get("torch"),
             "transformers": packages.get("transformers"),
-            # The converter imports gguf from the checkout's gguf-py unless NO_LOCAL_GGUF is set.
-            "gguf": packages.get("gguf")
-            if "NO_LOCAL_GGUF" in os.environ
-            else f"gguf-py at llama.cpp {checkout['commit'][:12]}",
+            # The converter imports gguf from the checkout's gguf-py: fetch stops on
+            # NO_LOCAL_GGUF, which would have it import the installed package.
+            "gguf": f"gguf-py at llama.cpp {checkout['commit'][:12]}",
             "packages": packages,
         },
     }
