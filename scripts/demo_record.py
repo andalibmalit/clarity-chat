@@ -32,9 +32,11 @@ longer to make than a take's deadline allows: `/vector make NAME PROFILE` from t
 local/pairs/NAME.toml, and `/track NAME PROFILE`, nothing else. It runs them in `clarity
 chat --json` on the rebuilt root and writes /Users/Shared/clarity-demo/setup/CHAPTER/:
 Clarity's output, the files the lines wrote below local/vectors/ and local/profiles/, and
-setup.jsonl, what each command printed, for a card. A path it prints outside the demo's
-root stops it. A dry pass or a take of that chapter is refused until its setup has run, and
-copies those files into the root it rebuilds.
+setup.jsonl, what each command printed, for a card. A line it prints with a denied term or
+a path outside the demo's root stops it. It is refused while a dry pass or take of that
+chapter is there, since they show the setup it would replace. A dry pass or a take of that
+chapter is refused until its setup has run, and copies those files into the root it
+rebuilds.
 
 `dry` writes /Users/Shared/clarity-demo/dry/CHAPTER/: the frames, a screenshot with its
 text after each action, and each call's output token IDs. Each run's folder holds
@@ -106,9 +108,10 @@ SETUP_LINE = re.compile(r"/(vector make|track) ([A-Za-z0-9_-]{1,64}) ([A-Za-z0-9
 LOCAL = ("vectors", "profiles")  # below local/: the folders a setup's lines write
 A_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")  # a file a setup wrote, one part
 FILE_MAX = 1 << 26  # a vector is a few hundred KB
-# A path in what a setup printed: after a space, a quote or a bracket, not "/track" alone
-# (it has one slash) nor the rest of local/vectors/NAME.
-A_PATH = re.compile(r"(?<![\w./~-])(~[\w.-]*/\S*|/[^\s/]+/\S*)")
+# A path in what a setup printed: not "/track" alone (it has one slash), nor the rest of
+# local/vectors/NAME, ./NAME/x or ../NAME/x; but after any other character, accented
+# letters and a word's "-" or "." included, and with any number of leading slashes.
+A_PATH = re.compile(r"(?<![A-Za-z0-9_/~])(?<!(?<![A-Za-z0-9_])\.)(~[\w.-]*/\S*|/+[^\s/]+/\S*)")
 DEADLINE_S = 8 * 60
 FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of their own
 DOCUMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\.(md|txt)")  # a document's name, one part
@@ -392,14 +395,16 @@ def read_events(stream: IO[str], log: Any, events: queue.Queue[dict[str, Any] | 
         events.put(None)
 
 
-def run_setup(lines: list[tuple[str, str, str]], out: Folder, run: Run) -> list[str]:
+def run_setup(
+    lines: list[tuple[str, str, str]], out: Folder, run: Run, checks: Any, denied: Any
+) -> list[str]:
     """Run the setup's lines in `clarity chat --json` on the demo's root, as a person types
     them in a chat, each after the one before has its result. Clarity's output goes to
     transcript.txt; the files the lines wrote below local/ are copied to `out`; then what
     each command printed, its notices, to setup.jsonl, last, for a card. Stops at a
-    command's error, at a notice with a path outside the root, at the end of Clarity's
-    output, and at the deadline; then Clarity is stopped as Ctrl-C does. The names of the
-    files copied."""
+    command's error, at a notice with a denied term or a path outside the root, at the
+    end of Clarity's output, and at the deadline; then Clarity is stopped as Ctrl-C does.
+    The names of the files copied."""
     env = {  # as qa_browser starts `clarity ui`: no downloads, the cache it checked
         **os.environ,
         **qa.qa_session().hub_env(),
@@ -454,6 +459,11 @@ def run_setup(lines: list[tuple[str, str, str]], out: Folder, run: Run) -> list[
                                 f"/{command} printed a path outside the demo's root;"
                                 " see transcript.txt"
                             )
+                        if found := checks.hits(text, denied):
+                            raise Stop(
+                                f"/{command} printed a denied term ({', '.join(found)});"
+                                " see transcript.txt"
+                            )
                         said.append({"command": command, "text": text})
                     if event.get("event") == "result" and event.get("id") == n:
                         break
@@ -468,20 +478,34 @@ def run_setup(lines: list[tuple[str, str, str]], out: Folder, run: Run) -> list[
             if status != 0:
                 raise Stop(f"clarity chat exited with status {status}; see transcript.txt")
         finally:
-            if clarity.poll() is None:
-                with contextlib.suppress(OSError):
-                    clarity.stdin.close()
-                clarity.send_signal(signal.SIGINT)  # as Ctrl-C in its terminal
-                try:
-                    clarity.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    clarity.kill()
-                    clarity.wait()
-            reader.join(timeout=5)
-            log.write(f"\n[demo: clarity chat exited with status {clarity.returncode}]\n")
+            # As clarity_ui stops `clarity ui`: a second Ctrl-C, or a timeout's SIGTERM,
+            # during the wait must not skip the kill. The handlers are put back after.
+            ignored = {}
+            for name in ("SIGTERM", "SIGHUP", "SIGINT"):  # Windows has no SIGHUP
+                if (signum := getattr(signal, name, None)) is not None:
+                    ignored[signum] = signal.signal(signum, signal.SIG_IGN)
+            try:
+                if clarity.poll() is None:
+                    with contextlib.suppress(OSError):
+                        clarity.stdin.close()
+                    clarity.send_signal(signal.SIGINT)  # as Ctrl-C in its terminal
+                    try:
+                        clarity.wait(timeout=30)
+                    except subprocess.TimeoutExpired:
+                        clarity.kill()
+                        clarity.wait()
+                reader.join(timeout=5)
+                log.write(f"\n[demo: clarity chat exited with status {clarity.returncode}]\n")
+            finally:
+                for signum, handler in ignored.items():
+                    if handler is not None:  # None: set outside Python, so not put back
+                        signal.signal(signum, handler)
     with qa.qa_session().Folder.reach(DEMO, ROOT, make=False) as root:
         names = copy_local(root, out)
-    qa.new_file(out, "setup.jsonl", "".join(json.dumps(line) + "\n" for line in said))
+    # As the card draws it: a term with a curly apostrophe must match here, not hide in a
+    # \u escape.
+    text = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in said)
+    qa.new_file(out, "setup.jsonl", text)
     return names
 
 
@@ -806,6 +830,15 @@ def main(argv: list[str] | None = None) -> int:
         made = SETUP / args.chapter
         if args.kind == "setup" and not lines:
             raise qa.Refused(f"{args.chapter} has no setup lines")
+        if args.kind == "setup":  # what was recorded on the setup this would replace
+            if there := [
+                str(f / args.chapter) for f in (DRY, TAKES) if os.path.lexists(f / args.chapter)
+            ]:
+                were, them = ("was", "it") if len(there) == 1 else ("were", "them")
+                raise qa.Refused(
+                    f"{' and '.join(there)} {were} recorded on the setup this would replace:"
+                    f" delete {them} first"
+                )
         if args.kind != "setup" and lines:
             if not os.path.lexists(made / "setup.jsonl"):
                 raise qa.Refused(
@@ -851,7 +884,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.kind == "setup":
             with qa.qa_session().Folder.open(out) as folder:
-                run_setup(lines, folder, run)
+                run_setup(lines, folder, run, checks, denied)
         else:
             record(chap, out, expected, denied, run=run)
         # The page was checked live; its files weren't. Clarity's output in transcript.txt
