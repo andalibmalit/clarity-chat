@@ -1686,7 +1686,7 @@ A reply on a profile with [`[[track]]` tables](#the-track-tables) has a Track se
 When the call's `track` check failed, the section's first line says so: a reading may sit beside the wrong token.
 
 For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
-- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
+- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean, when the reply has one, a hollow one; the key under the bar names only the dots drawn. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
 - The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
 - Each side's mean and range, when the vector was tried
 - The reply's mean. When the vector passed, a line says why its dot has no fraction.
@@ -3435,7 +3435,8 @@ What a reading says:
 | `try rule` | To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
 | `not confirmed` | Block {block} passed on the first {first} messages and not on the second {second}. |
 | `none passed` | On new messages no block passed; the closest was block {block}. |
-| `bar` | Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages. |
+| `bar` | Solid: before the reply. |
+| `hollow` | Hollow: the reply's mean, which wasn't tried on new messages. |
 | `so far` | Faint: the replies before this one, oldest first: {fractions} of the way. |
 
 ### Steering on llama.cpp

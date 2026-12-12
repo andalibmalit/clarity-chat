@@ -2317,7 +2317,7 @@ def track_section(
         for at in t["track"]
         if (at["file"], at["block"]) == (main["file"], main["block"]) and at["fraction"] is not None
     ]
-    bar = so_far = None
+    bar = so_far = key = None
     if main["fraction"] is not None:
         sides = held["blocks"][str(main["block"])]
         dots = [v for v in (main["before"], main["reply_mean"]) if v is not None]
@@ -2343,6 +2343,9 @@ def track_section(
                 for s in tracking.SIDES
             },
         }
+        key = tracking.TRACK_HELP["bar"]
+        if bar["reply"] is not None:  # a reply with a mean has its hollow dot
+            key += " " + tracking.TRACK_HELP["hollow"]
         so_far = earlier and tracking.TRACK_HELP["so far"].format(
             fractions=" · ".join(tracking.typeset(at["fraction"]) for at in earlier)
         )
@@ -2350,7 +2353,7 @@ def track_section(
         "summary": tracking.reading_lines([main])[0],
         "lines": lines,
         "bar": bar,
-        "key": tracking.TRACK_HELP["bar"],
+        "key": key,
         "so_far": so_far or None,
         "check": CHECK_HELP["track"][1] if failed_check(call, "track") else None,
     }

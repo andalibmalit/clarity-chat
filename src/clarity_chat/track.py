@@ -709,7 +709,8 @@ TRACK_HELP: dict[str, str] = {
     "not confirmed": "Block {block} passed on the first {first} messages and not on the second "
     "{second}.",
     "none passed": "On new messages no block passed; the closest was block {block}.",
-    "bar": "Solid: before the reply. Hollow: the reply's mean, which wasn't tried on new messages.",
+    "bar": "Solid: before the reply.",
+    "hollow": "Hollow: the reply's mean, which wasn't tried on new messages.",
     "so far": "Faint: the replies before this one, oldest first: {fractions} of the way.",
 }
 
