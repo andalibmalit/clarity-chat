@@ -580,6 +580,9 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
                     if sha256_file(source) != gguf["sha256"]:
                         raise qa.Refused(f"{m}'s weights don't match models.lock: clarity verify")
                     folder.write(source.name, source, keep_time=True)
+                # The copy's own size and time: a start that finds another one writes
+                # local/models.lock, which the page's steps refuse.
+                entries[m] = session.on_disk(entries[m], folder.lstat(source.name), source)
         for m in official:  # 16 GB, read where the fetch put them: check_cache, below
             entries[m] = lock["models"][m]
         top.write(
