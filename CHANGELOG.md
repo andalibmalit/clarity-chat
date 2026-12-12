@@ -174,6 +174,7 @@ The llama.cpp pin and every model are unchanged. An update was also rehearsed by
 - The pasted install command skips its 16 GB disk check when `~/Clarity` already holds Clarity, since setup's own check counts what is still to keep.
 - filelock, which huggingface-hub and torch use, is now 4.3.3, for four security advisories: its ReadWriteLock could remove unrelated empty folders, and in some cases two processes could both hold a FileLock or SoftFileLock. Clarity's own lock doesn't use filelock.
 - The converter's environment now installs filelock 4.3.3 too, for the same advisories. It changes no converted file: all ten shipped models that Clarity converts give the same bytes with it.
+- semver, which inspect-ai uses, is now 3.1.3, for a security advisory ([GHSA-3qgw-g8j9-rcg4](https://github.com/advisories/GHSA-3qgw-g8j9-rcg4)): `Version.bump_build()` could take seconds on a long build identifier. Clarity doesn't use semver itself.
 - Compare sorts its columns when they differ in one number, and heads strength columns "Strength V".
 - Compare gives each reply's token count.
 
