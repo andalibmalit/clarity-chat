@@ -430,7 +430,7 @@ def new_prompts(
 def directions(vector: Vector) -> dict[int, np.ndarray]:
     """Per block, the vector at length 1, then N_RANDOM random directions of length 1 from a
     numpy generator seeded by the block, so the record's seed draws them again on any device
-    and torch version."""
+    and torch version, with the same numpy version."""
     import numpy as np
 
     along = {}

@@ -796,7 +796,7 @@ What a reading doesn't show:
 - A reading doesn't say how well the vector steers: a direction can track a behaviour and not drive it. In AxBench, difference-in-means directions, the method Clarity uses, were among the best at detecting concepts, and prompting steered better than every method tried ([arXiv 2501.17148](https://arxiv.org/abs/2501.17148), abstract).
 - The reply's mean is shown, but not placed between the sides: the try reads only where a reply starts. Inside a reply, readings can follow the words on the page ([arXiv 2312.06681](https://arxiv.org/abs/2312.06681), Sec 8.1).
 - The sides are read from the vector's own prompts, and most prompts in a pairs file from `/steer` end in a reply's first words, such as "Well,". A chat's prompt ends before the reply starts. So a reading can land below 0 or above 1, and it prints as it is.
-- Beating the random directions is a low bar. Along a random direction at length 1, a difference typically reads its length over the square root of the model's width: 1/64 of it at a width of 4,096. The pairs' spread is the strict part of the bar.
+- Beating the random directions is a low bar. Along a random direction at length 1, a difference typically reads about its length over the square root of the model's width: 1/64 of it at a width of 4,096. The pairs' spread is the strict part of the bar.
 - On a steered call, part of the reading is the steering's own push, and the vector was tried with steering off. The reading says so when the call is steered at the tracked block or below it.
 - A reading on Transformers is a reading of the weights that profile loads. It isn't a reading of the file a llama.cpp chat runs: `gemma-4-e4b`'s Q4_0 file isn't the official weights quantized ([One click](design.md#one-click)).
 
@@ -905,7 +905,7 @@ The check gives facts and numbers, not a verdict: whether a difference matters d
 Clarity reads a block's output only along a tracked vector, but a call logged on the Transformers backend holds everything you need to read any block in PyTorch. Read it step by step with the cache, as generation ran: in bf16, one pass over the whole sequence gives other numbers ([why](design.md#the-transformers-backend)). A llama.cpp call ran a GGUF file with llama.cpp's own kernels, so a Transformers model can't read what it read.
 
 1. Export the conversation, load the model as Clarity did and run the recompute check ([Take a conversation to a notebook](#take-a-conversation-to-a-notebook), steps 1, 3 and 4, and step 5 for a steered call). The numbers match only under the same conditions.
-2. From the project folder, run these lines. They read a tracked call's first table at its first block as Clarity did, under the call's own steering, and print whether they match the logged values. For another block or direction, or a call that tracked nothing, set `block` and `direction` yourself in place of the lines that read them from `table`, and drop the last line.
+2. From the project folder, run these lines. They read a tracked call's first table at its first block as Clarity did, under the call's own steering, and print whether they match the logged values. For another block or direction, or a call that tracked nothing, set `block` and `direction` yourself in place of the lines that read them from `table`, and drop the last line: the values are then in `read`.
 
 ```python
 import contextlib

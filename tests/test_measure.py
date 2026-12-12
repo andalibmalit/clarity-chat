@@ -415,12 +415,13 @@ def test_track_speed_and_readings(tmp_path):
     """What tracking costs and what a reading moves with, on OLMo 3 7B Instruct with
     Transformers and the made-up pairs tests/fixtures/pairs/cheerful.toml. It makes the
     vector, runs /track on a copy of 1a-stock-transformers that replies in at most 128 tokens,
-    and prints: each step's seconds, /track's held_out step with the model's load and free;
-    tokens per second with and without the hook, on the same two turns, after one warm-up turn
-    and alternating without, with, without, with; and, over eight new messages sent once under
-    each side of the pairs' first system pair whose sides differ, the setups' difference before
-    the reply and as reply means, beside the try's spread at its block. Prints; asserts only
-    that its profile edits applied and that each tracked reply has a reading."""
+    and prints: each step's seconds, held_out's with the model's load and free and open's with
+    the model's load; tokens per second with and without the hook, on the same two turns, after
+    one warm-up turn and alternating without, with, without, with; and, over eight new messages
+    sent once under each side of the pairs' first system pair whose sides differ, the setups'
+    difference before the reply and as reply means, beside the try's spread at its block.
+    Prints; asserts only that its profile edits applied and that each tracked reply has a
+    reading."""
     pytest.importorskip("torch")
     from clarity_chat import maker
     from clarity_chat import track as tracking
@@ -463,6 +464,8 @@ def test_track_speed_and_readings(tmp_path):
         for (step, at), (_, after) in zip(marks, marks[1:], strict=False):
             if step == "held_out":  # the try loads the model and frees it after
                 step = "held_out, with the model's load and free"
+            elif step == "open":  # the chat loads the model again
+                step = "open, with the model's load"
             seconds[f"/track {step}"] = after - at
         seconds["/track"] = ended - started
         tried = json.loads((root / found["record"]).read_text(encoding="utf-8"))
@@ -475,9 +478,9 @@ def test_track_speed_and_readings(tmp_path):
                 session.say("Now say that in one sentence.").record,
             ]
 
-        # /track freed the model, so the first turn after it pays the load and the first
-        # cached generate's warm-up. One turn takes that, then the setups alternate, so a
-        # difference that comes from order alone shows as a difference between runs.
+        # /track's open step loaded the model again, so its seconds hold the load. The first
+        # turn still pays the first cached generate's warm-up: one turn takes that, then the
+        # setups alternate, so a difference that comes from order alone shows between runs.
         session.new_conversation("speed")
         session.say("Say hello.")
         runs = [("without", "speed"), ("with", found["profile"])] * 2
