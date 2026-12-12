@@ -1858,6 +1858,7 @@ def settings_view(session: Session) -> dict[str, Any]:
         }
         if profile.steering is not None and profile.vector is not None
         else None,
+        "track": None,
     }
 
 

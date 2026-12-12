@@ -149,6 +149,7 @@ PROFILE_KEYS_COMMON = {
     "device",
     "ctx_size",
     "steering",
+    "track",
     "documents",
     "label_set",
 }
@@ -768,6 +769,7 @@ class Profile:
     ctx_size: int | None = None  # None: server.toml's ctx-size
     label_set: str | None = None  # a set's name in local/labels.toml, read when a chat starts
     steering: SteeringTable | None = None  # the [steering] table, on either backend
+    track: tuple[SteeringTable, ...] = ()  # the [[track]] tables, in order: Transformers only
     # [documents]: None means Clarity's default; "" means none (no framing or marker line)
     framing: str | None = None
     excerpt_marker: str | None = None
@@ -778,6 +780,8 @@ class Profile:
     min_similarity: float | None = None
     vector: Vector | None = None  # its vector, loaded and checked by Session.prepare
     layers: list[int] | None = None  # the blocks it steers, from Session.prepare
+    # each [[track]] table's vector and the blocks it reads, in order, from Session.prepare
+    tracked: list[tuple[Vector, list[int]]] = field(default_factory=list)
     # chat mode
     system: str | None = None
     priming_messages: list[dict[str, str]] = field(default_factory=list)
