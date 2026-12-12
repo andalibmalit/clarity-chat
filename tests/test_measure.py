@@ -415,10 +415,12 @@ def test_track_speed_and_readings(tmp_path):
     """What tracking costs and what a reading moves with, on OLMo 3 7B Instruct with
     Transformers and the made-up pairs tests/fixtures/pairs/cheerful.toml. It makes the
     vector, runs /track on a copy of 1a-stock-transformers that replies in at most 128 tokens,
-    and prints: each step's seconds; tokens per second with and without the hook, on the same
-    two turns; and, over eight new messages sent once under each of the pairs' first two
-    system messages, the setups' difference before the reply and as reply means, beside the
-    try's spread at its block. Prints; asserts only that each tracked reply has a reading."""
+    and prints: each step's seconds, /track's held_out step with the model's load and free;
+    tokens per second with and without the hook, on the same two turns, after one warm-up turn
+    and alternating without, with, without, with; and, over eight new messages sent once under
+    each side of the pairs' first system pair whose sides differ, the setups' difference before
+    the reply and as reply means, beside the try's spread at its block. Prints; asserts only
+    that its profile edits applied and that each tracked reply has a reading."""
     pytest.importorskip("torch")
     from clarity_chat import maker
     from clarity_chat import track as tracking
@@ -433,6 +435,7 @@ def test_track_speed_and_readings(tmp_path):
     profiles = root / "local" / "profiles"
     profiles.mkdir()
     shipped = (REPO / "profiles" / "1a-stock-transformers.toml").read_text(encoding="utf-8")
+    assert shipped.count("max_tokens = 1024") == 1  # else replies run long and the times mislead
     (profiles / "speed.toml").write_text(
         shipped.replace("max_tokens = 1024", "max_tokens = 128"), encoding="utf-8"
     )
@@ -458,6 +461,8 @@ def test_track_speed_and_readings(tmp_path):
         ended = time.monotonic()
         marks = [*steps, ("end", ended)]
         for (step, at), (_, after) in zip(marks, marks[1:], strict=False):
+            if step == "held_out":  # the try loads the model and frees it after
+                step = "held_out, with the model's load and free"
             seconds[f"/track {step}"] = after - at
         seconds["/track"] = ended - started
         tried = json.loads((root / found["record"]).read_text(encoding="utf-8"))
@@ -470,9 +475,16 @@ def test_track_speed_and_readings(tmp_path):
                 session.say("Now say that in one sentence.").record,
             ]
 
-        speed = {"without": turns("speed"), "with": turns(found["profile"])}
+        # /track freed the model, so the first turn after it pays the load and the first
+        # cached generate's warm-up. One turn takes that, then the setups alternate, so a
+        # difference that comes from order alone shows as a difference between runs.
+        session.new_conversation("speed")
+        session.say("Say hello.")
+        runs = [("without", "speed"), ("with", found["profile"])] * 2
+        speed = [(hook, turns(profile)) for hook, profile in runs]
 
         tracked = (profiles / f"{found['profile']}.toml").read_text(encoding="utf-8")
+        assert tracked.count('mode = "chat"\n') == 1  # else neither side gets its system message
         made_record = json.loads((root / made.record).read_text(encoding="utf-8"))
         system = dict(zip(tracking.SIDES, tracking.setup(made_record), strict=True))
         readings: dict[str, list[dict]] = {}
@@ -495,18 +507,18 @@ def test_track_speed_and_readings(tmp_path):
     print("  " + ", ".join(f"{k} {v:.1f} s" for k, v in seconds.items()))
     verdict = "passed" if found["passed"] else "didn't pass"
     print(f"  the try: block {block}, {verdict}; {tracking.outcome(tried)}")
-    for hook, records in speed.items():
+    for run, (hook, records) in enumerate(speed, 1):
         for turn, record in enumerate(records, 1):
             t = record["timings"]
             print(
-                f"  {hook} the hook, turn {turn}: prompt {t['prompt_n']} tokens at "
+                f"  run {run}, {hook} the hook, turn {turn}: prompt {t['prompt_n']} tokens at "
                 f"{per_second(t['prompt_n'], t['prompt_ms'])} tokens/s; reply "
                 f"{t['predicted_n']} tokens at {per_second(t['predicted_n'], t['predicted_ms'])}"
                 " tokens/s"
             )
     same = all(
-        a["output_ids"] == b["output_ids"]
-        for a, b in zip(speed["without"], speed["with"], strict=True)
+        [r["output_ids"] for r in records] == [r["output_ids"] for r in speed[0][1]]
+        for _, records in speed
     )
     print(f"  replies with and without the hook: {'the same' if same else 'different'}")
 
