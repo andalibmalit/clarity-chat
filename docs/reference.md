@@ -1682,6 +1682,8 @@ Each switch stays as you left it when the panel redraws, as each section's open 
 
 A reply on a profile with [`[[track]]` tables](#the-track-tables) has a Track section next. Its heading repeats the reply's main reading, the line `/history` gives it ([A reply's reading](#a-replys-reading)). The main reading is the first table and block whose vector passed on new messages, or the first.
 
+When the call's `track` check failed, the section's first line says so: a reading may sit beside the wrong token.
+
 For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
 - When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
 - The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.

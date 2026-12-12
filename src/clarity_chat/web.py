@@ -2288,7 +2288,8 @@ def track_section(
     table and block whose vector passed, or the first: its sentences, and its bar when it
     passed, whose axis is the reading itself, with a mark for each earlier reply in `turns`
     (/state's branch) read on the same table and block. Every other table and block is a
-    line, as /history gives it."""
+    line, as /history gives it. A failed track check comes first: the reading may sit beside
+    the wrong token."""
     reading = tracking.summary(call)
     if reading is None:
         return None
@@ -2344,7 +2345,15 @@ def track_section(
         "bar": bar,
         "key": tracking.TRACK_HELP["bar"],
         "so_far": so_far or None,
+        "check": CHECK_HELP["track"][1] if failed_check(call, "track") else None,
     }
+
+
+def failed_check(call: dict[str, Any], name: str) -> bool:
+    """Whether the call's check failed, by its flag or its own entry, as Details' summary
+    counts it."""
+    entry = (call.get("checks") or {}).get(name)
+    return CHECK + name in (call.get("flags") or []) or (entry is not None and not entry.get("ok"))
 
 
 async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:

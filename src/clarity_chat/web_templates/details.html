@@ -11,7 +11,8 @@
 {% endif %}{% if earlier_reasoning %}<p class="tline">{{ earlier_reasoning | controls }}</p>
 {% endif %}</details>
 {% if track %}<details class="sec" data-key="track" open><summary class="sh2">Track <span class="n">{{ track.summary }}</span></summary>
-{% if track.bar %}{% set b = track.bar %}<svg class="bar" viewBox="0 0 {{ b.width }} 46" aria-hidden="true">{% for side in ("negative", "positive") %}{% set s = b[side] %}<rect class="band" x="{{ s.lowest }}" y="10" width="{{ s.width }}" height="16"></rect><line class="mean" x1="{{ s.mean }}" x2="{{ s.mean }}" y1="5" y2="31"></line><text class="side" x="{{ s.mean }}" y="44" text-anchor="middle">{{ side }}</text>{% endfor %}{% for m in b.marks %}<line class="mark" x1="{{ m }}" x2="{{ m }}" y1="12" y2="24"></line>{% endfor %}{% if b.reply is not none %}<circle class="reply" cx="{{ b.reply }}" cy="18" r="4"></circle>{% endif %}<circle class="before" cx="{{ b.before }}" cy="18" r="6"></circle></svg>
+{% if track.check %}<p class="warn">{{ track.check }}</p>
+{% endif %}{% if track.bar %}{% set b = track.bar %}<svg class="bar" viewBox="0 0 {{ b.width }} 46" aria-hidden="true">{% for side in ("negative", "positive") %}{% set s = b[side] %}<rect class="band" x="{{ s.lowest }}" y="10" width="{{ s.width }}" height="16"></rect><line class="mean" x1="{{ s.mean }}" x2="{{ s.mean }}" y1="5" y2="31"></line><text class="side" x="{{ s.mean }}" y="44" text-anchor="middle">{{ side }}</text>{% endfor %}{% for m in b.marks %}<line class="mark" x1="{{ m }}" x2="{{ m }}" y1="12" y2="24"></line>{% endfor %}{% if b.reply is not none %}<circle class="reply" cx="{{ b.reply }}" cy="18" r="4"></circle>{% endif %}<circle class="before" cx="{{ b.before }}" cy="18" r="6"></circle></svg>
 <p class="d2 key">{{ track.key }}</p>
 {% if track.so_far %}<p class="d2 so-far">{{ track.so_far }}</p>
 {% endif %}{% endif %}{% for line in track.lines %}<p class="tline">{{ line }}</p>
