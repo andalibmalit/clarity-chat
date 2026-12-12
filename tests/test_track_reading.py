@@ -257,6 +257,26 @@ def test_steering_at_two_blocks_names_those_at_or_below():
     ]
 
 
+def test_a_reading_doesn_t_check_each_value_again(monkeypatch):
+    """Resume and export check each logged value once. /state reads every reply's reading,
+    so a check of each value there grew with the chat: a reading checks only the numbers
+    it uses."""
+    seen = []
+    real = tracking.number
+    monkeypatch.setattr(tracking, "number", lambda v: seen.append(v) or real(v))
+    assert only(tracking.summary(call([1.0] * 1000)))["reply_tokens"] == 1000
+    assert len(seen) < 100, f"{len(seen)} numbers checked for 1,000 values"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [[None, 1.0], ["1.0"], [1.0, "made up"], [1.0, None], [float("nan")], [1.0, float("inf")]],
+    ids=["no value first", "text first", "text later", "no value later", "nan", "inf"],
+)
+def test_a_value_changed_in_memory_leaves_the_reply_with_no_reading(values):
+    assert tracking.summary(call(values)) == {"unavailable": "unreadable"}
+
+
 # --- a logged reading Clarity doesn't write -----------------------------------------------
 
 
