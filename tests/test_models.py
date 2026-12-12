@@ -1157,6 +1157,121 @@ def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
     assert_refused(shimmed(tmp_path, form, python=converter_python), tmp_path)
 
 
+# --- The converter reads only what fetch downloaded ---------------------------------------
+
+# A snapshot as other tools can leave it: the files fetch asks for (a module's folder and
+# the weights key's pickle among them), and a model card, code and a copy in original/ that
+# fetch never asks for.
+SNAPSHOT_FILES = {
+    "config.json": b"{}",
+    "tokenizer.json": b"{}",
+    "sentencepiece.bpe.model": b"made-up vocabulary",
+    "1_Pooling/config.json": b"{}",
+    "README.md": b"---\nlicense: mit\n---\n",
+    "custom.py": b"raise SystemExit('made-up code')\n",
+    "original/params.json": b"{}",
+    "original/tokenizer.model": b"made-up vocabulary",
+    "colbert_linear.pt": b"made-up pickle",
+}
+REVISION = "3123456789abcdef0123456789abcdef01234567"  # CONVERT_MODEL's
+CONVERTER_READS = {
+    "config.json",
+    "tokenizer.json",
+    "sentencepiece.bpe.model",
+    "1_Pooling/config.json",
+    "pytorch_model.bin",
+}
+
+
+def converter_folder(started: list[list[str]]) -> Path:
+    """The model folder the one converter started was given."""
+    (command,) = started
+    return Path(command[command.index("--outtype") - 1])
+
+
+def files_in(folder: Path) -> set[str]:
+    return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if not p.is_dir()}
+
+
+def test_the_converter_reads_only_the_files_fetch_asked_for(root, tmp_path, monkeypatch):
+    """The converter reads its model folder, and the snapshot folder in the Hugging Face
+    cache is shared: a file another tool downloaded there (a model card, which the
+    converter copies into the GGUF) would change the bytes. So it reads a folder of links to
+    the files fetch's own lists select, and nothing else."""
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert files_in(converter_folder(started)) == CONVERTER_READS
+
+
+def test_the_converter_s_folder_is_named_for_the_revision_and_links_to_the_snapshot(
+    root, tmp_path, monkeypatch
+):
+    """The converter falls back to its folder's name for the model's name, so the folder
+    keeps the snapshot's: the revision. Each link's target is absolute, so a moved Clarity
+    folder keeps them."""
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    folder = converter_folder(started)
+    model = load_models(root)["embedder"]
+    assert folder == root / "models" / "embedder" / model.revision
+    snapshot = tmp_path / "snapshot"
+    for name in CONVERTER_READS:
+        target = os.readlink(folder / name)
+        assert Path(target).is_absolute(), target
+        assert Path(target) == snapshot.absolute() / name, target
+
+
+def test_a_link_left_by_an_earlier_fetch_is_gone(root, tmp_path, monkeypatch):
+    """A file an earlier fetch linked, which the snapshot no longer has or fetch no longer
+    asks for, isn't in the folder the converter reads."""
+    folder = root / "models" / "embedder" / REVISION
+    (folder / "onnx").mkdir(parents=True)
+    os.symlink(tmp_path / "snapshot" / "README.md", folder / "README.md")
+    os.symlink(tmp_path / "snapshot" / "onnx" / "config.json", folder / "onnx" / "config.json")
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert files_in(converter_folder(started)) == CONVERTER_READS
+
+
+def test_a_file_fetch_didn_t_link_stops_the_fetch(root, tmp_path, monkeypatch):
+    """Fetch clears its links folder before it links again, and it deletes only what it
+    made: a regular file there, which fetch never writes, stops the fetch and stays."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.mkdir(parents=True)
+    (folder / "notes.txt").write_text("made-up notes", "utf-8")
+    with pytest.raises(ConfigError) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert f"{folder / 'notes.txt'} isn't a link" in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert (folder / "notes.txt").read_text("utf-8") == "made-up notes"
+
+
+def test_the_lock_names_the_converter_s_folder_and_the_snapshot(root, tmp_path, monkeypatch):
+    """The command the lock records is the one that ran, on the links folder; source_dir
+    still names the snapshot, which the Transformers backend and the weights' hashes read."""
+    fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    entry = models.read_lock(root)["models"]["embedder"]
+    model = load_models(root)["embedder"]
+    command = entry["converter"]["command"][-1]
+    assert command[command.index("--outtype") - 1] == f"models/embedder/{model.revision}"
+    assert entry["source_dir"] == portable_path(str(tmp_path / "snapshot"), root)
+
+
+def test_a_link_that_can_t_be_made_stops_the_fetch(root, tmp_path, monkeypatch):
+    """No silent fallback to the snapshot folder: a link the system refuses stops the fetch
+    before the converter, with the file and the reason."""
+
+    def refuse(target, link, *args, **kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "symlink", refuse)
+    with pytest.raises(ConfigError) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert "Operation not permitted" in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert not (root / "models" / "embedder" / "converter-versions.json").exists()
+    assert "embedder" not in models.read_lock(root)["models"]
+
+
 # --- The converter's environment, hashed ---------------------------
 
 REQUIREMENTS = Path(models.__file__).with_name("converter-requirements.txt")

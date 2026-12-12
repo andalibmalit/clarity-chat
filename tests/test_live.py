@@ -688,6 +688,55 @@ def test_a_conversion_to_new_bytes_keeps_the_file_a_call_was_made_on(tmp_path):
     assert verified[1] == f"ok    {MODEL}: earlier file {kept.name} matches its sha256."
 
 
+def test_a_model_card_beside_the_snapshot_leaves_the_converted_file_alone(tmp_path):
+    """The converter copies a model card's front matter into the GGUF, and fetch never
+    downloads one; another tool can leave one in the shared Hugging Face cache. Fetched
+    offline, from a scratch cache holding a copy of SmolLM2's snapshot with a made-up
+    README.md beside it, the file has the shipped sha256. The scratch folder makes its own
+    converter environment, from uv's cache or the network."""
+    import os
+    import shutil
+    import subprocess
+
+    import huggingface_hub.constants
+
+    from clarity_chat.models import read_lock
+
+    model = load_models(REPO)[MODEL]
+    cached = (
+        Path(huggingface_hub.constants.HF_HUB_CACHE) / f"models--{model.repo.replace('/', '--')}"
+    )
+    hub = tmp_path / "hf" / "hub"
+    snapshot = hub / cached.name / "snapshots" / model.revision
+    shutil.copytree(cached / "snapshots" / model.revision, snapshot)  # files, not links
+    (snapshot / "README.md").write_text(
+        "---\nlicense: mit\nlanguage:\n- en\n---\n\nA made-up model card.\n", encoding="utf-8"
+    )
+    root = tmp_path / "project"
+    root.mkdir()
+    for name in ("defaults.toml", "server.toml", "models.toml", "models.lock"):
+        shutil.copy(REPO / name, root / name)
+    (root / "vendor").symlink_to(REPO / "vendor", target_is_directory=True)
+    env = {
+        **os.environ,
+        "HF_HOME": str(tmp_path / "hf"),
+        "HF_HUB_CACHE": str(hub),
+        "HF_HUB_OFFLINE": "1",
+    }
+    done = subprocess.run(
+        [sys.executable, "-m", "clarity_chat.cli", "--root", str(root), "fetch", MODEL],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    fetched = read_lock(root)["models"][MODEL]["gguf"]["sha256"]
+    assert fetched == lock_entry(REPO, model)["gguf"]["sha256"]
+
+
 def test_the_backend_contract_on_llama_cpp(tmp_path):
     """The call record's shape for each stop type, kept in fixtures/backend_shapes.json."""
     session = Session(REPO, logs_dir=tmp_path)
