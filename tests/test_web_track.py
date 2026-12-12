@@ -225,6 +225,20 @@ def test_a_changed_call_s_section_says_so_once():
     assert section["lines"] == []
 
 
+def test_a_failed_call_s_section_says_so(session):
+    name = tracked(session.root, [CALM_AT_2])
+    session.backend.fail_with = "made-up failure"
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN) as client:
+        assert "result" in command(client, "profile", name).json()
+        assert command(client, "say", "A made-up message.").json()["type"] == "BackendError"
+        failed = command(client, "prompt").json()["result"]["call"]["call_id"]
+        page = client.get(f"/view/details?call={failed}", headers={**AUTH, **SAME})
+    assert page.status_code == 200, page.text
+    assert summary(page.text) == "No reading: the call failed."
+    assert lines(page.text) == [LINK]
+
+
 def test_a_failed_track_check_comes_first_in_the_section(session):
     write_tried(session, PASSED, PASSED_AT_2)
     session.backend.track_ok = False

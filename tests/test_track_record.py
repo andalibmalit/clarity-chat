@@ -337,6 +337,30 @@ def test_a_failed_tracked_call_logs_its_tables_labelled(session):
     assert [t.get("held_out") for t in tables_of(call)] == [NO_RECORD]
 
 
+def test_a_tracked_chat_with_a_failed_call_resumes_and_exports(session):
+    from clarity_chat.backends import BackendError
+
+    path, record = tracked_call(session)
+    session.backend.fail_with = "made-up failure"
+    with pytest.raises(BackendError):
+        session.say("Another made-up message.")
+    session.backend.fail_with = None
+    failed = [r for r in read_records(path) if r["type"] == "call"][-1]
+    assert failed["error"] and "track" not in failed and tables_of(failed)
+    session.new_conversation(steered(session.root, scale="0"))
+    refused = []
+    for step in (lambda: session.resume(path), lambda: export_log(session, path)):
+        try:
+            step()
+        except ConfigError as e:
+            refused.append(str(e))
+    assert refused == []
+    assert session.conversation is not None and failed["call_id"] in session.conversation.calls
+    assert exported(session, path, record["call_id"])["track"] == [
+        {**tables_of(record)[0], "values": readings_of(record)[0]["values"]}
+    ]
+
+
 def test_a_logged_tracked_call_is_refused_on_llama_cpp(session):
     path, record = tracked_call(session)
     with pytest.raises(ConfigError) as refused:
