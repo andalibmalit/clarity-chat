@@ -603,8 +603,9 @@ def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loa
     finally:
         c.session.close()
     assert re.fullmatch(
-        r"The try's new message 1 of 16, under the pairs' first positive system message, is "
-        r"\d+ tokens, more than hf-chat's context size, 16\. Raise ctx_size in hf-chat\.",
+        r"The try's new message 1 of 16, under the positive side of the first system pair whose "
+        r"sides differ, is \d+ tokens, more than hf-chat's context size, 16\. Raise ctx_size in "
+        r"hf-chat\.",
         said,
     ), said
     assert nothing_written(made)
