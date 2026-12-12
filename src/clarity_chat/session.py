@@ -187,6 +187,17 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def tracked_reading(conversation: Conversation, turn: Turn) -> Any:
+    """A reply's reading, if its call tracked a vector (`track.summary`). A call whose
+    tracking isn't one Clarity writes, changed in memory after it was logged, has none."""
+    call = conversation.calls.get(turn.call_id or "")
+    if not call or turn.role != "assistant":
+        return None
+    if not tracking.written_tracking(call):
+        return {"unavailable": "unreadable"}
+    return tracking.summary(call)
+
+
 def reply_format(tokenizer: Tokenizer, chat: bool, call: dict[str, Any]) -> thinking.Format | None:
     """The reply's thinking format, in chat mode only: the tokenizer's, and for think tags
     whether this call's prompt left a block open (`thinking.call_format`). A text-mode reply
@@ -969,7 +980,7 @@ class Session:
                     f"used now: {e}"
                 ) from e
             tracked.append(tracking.Tracked(t.file, vector, layers))
-        if not tracking.written_readings(call.get("track"), tracked):
+        if not tracking.written_readings(call.get("track"), [t.layers for t in tracked]):
             raise ConfigError(
                 f"Call {call_id}'s logged track isn't one Clarity writes: "
                 f"{written(call.get('track'))}."
@@ -2244,6 +2255,7 @@ class Session:
                 "edit_of": t.edit_of,
                 **({"attachments": summaries(t.attachments)} if t.attachments else {}),
                 **({"found": found_summary(t.found)} if t.found is not None else {}),
+                **({"track": read} if (read := tracked_reading(conversation, t)) else {}),
                 "marks": [
                     {"mark_id": m.get("mark_id"), "label": m["label"]}
                     for m in notes.get(t.turn_id, {}).get("marks", [])

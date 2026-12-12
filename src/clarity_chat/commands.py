@@ -42,6 +42,7 @@ from clarity_chat.profiles import (
     CHAT_KEYS,
     SETTING_NAMES,
     ConfigError,
+    Profile,
     Setting,
     check_setting,
     joined,
@@ -1249,7 +1250,8 @@ def _steer(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 def _history(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     conversation = c.session.conversation
     assert conversation is not None
-    return {"head": conversation.head, "turns": c.session.history()}
+    turns = c.session.history()
+    return {"head": conversation.head, "track": tracked(conversation.profile), "turns": turns}
 
 
 def _branches(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -1874,15 +1876,18 @@ def settings_view(session: Session) -> dict[str, Any]:
         }
         if profile.steering is not None and profile.vector is not None
         else None,
-        # Each [[track]] vector, its blocks, and whether it was tried on new messages.
-        "track": [
-            {"file": table.file, "sha256": vector.sha256, "layers": layers, "held_out": held}
-            for table, (vector, layers), held in zip(
-                profile.track, profile.tracked, profile.held_out, strict=True
-            )
-        ]
-        or None,
+        "track": tracked(profile),
     }
+
+
+def tracked(profile: Profile) -> list[dict[str, Any]] | None:
+    """Each [[track]] vector, its blocks, and whether it was tried on new messages."""
+    return [
+        {"file": table.file, "sha256": vector.sha256, "layers": layers, "held_out": held}
+        for table, (vector, layers), held in zip(
+            profile.track, profile.tracked, profile.held_out, strict=True
+        )
+    ] or None
 
 
 COMMANDS: dict[str, Command] = {

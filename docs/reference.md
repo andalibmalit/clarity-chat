@@ -425,7 +425,7 @@ The programs the install runs get these environments and settings:
 | `/documents add PATH [NAME]` | Adds a file to the library, as `clarity document add` does. [`/documents` command](#documents-command) |
 | `/try TEXT` | Shows what a message with TEXT would find in this chat's documents now, with no model call and nothing logged. [`/try` command](#try-command) |
 | `/undo` | Goes back past the last exchange. [`/undo` command](#undo-command) |
-| `/history` | Shows the conversation so far on the current branch, from its start to where you are, with each reply's marks and notes. [`/history` command](#history-command) |
+| `/history` | Shows the conversation so far on the current branch, from its start to where you are, with each reply's marks, reading and notes. [`/history` command](#history-command) |
 | `/branches` | Shows where the conversation branches along the current path. [`/branches` command](#branches-command) |
 | `/compare [CALL_ID]` | Shows the replies to your last message, or to the message the named call answered, on every branch, oldest first. [`/compare` command](#compare-command) |
 | `/branches all` | Shows every branch end in the conversation, newest first, wherever it is, then every marked reply. [`/branches` command](#branches-command) |
@@ -684,6 +684,8 @@ Goes back past the last exchange. Your next message starts a new branch. Nothing
 ### `/history` command
 
 Shows the conversation so far on the current branch, from its start to where you are, with each reply's marks and notes. A reply's reasoning shows under "— reasoning —" and its answer under "— answer —", as the reply streamed. [Control characters and quoted labels](#control-characters-and-quoted-labels) says how control characters and labels show.
+
+In a tracked chat, `/history` first names each tracked vector, as `/settings` does, and gives each reply's reading after its marks ([A reply's reading](#a-replys-reading)).
 
 ### `/branches` command
 
@@ -1054,7 +1056,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | `settings` | Every setting and the facts `/settings` shows, and the chat's `sweep`, `documents` and `label_set`. [`settings` result](#settings-result) |
 | `set` | `record` and `setting`, and for some settings `warnings`, `memory` or `labels`. [`set` result](#set-result) |
 | `undo`, `switch` | `head` and `head_text`, null at the start; `undo` adds `attachments` (the undone message's, as SUMMARYs, which went with it); `switch` adds `render` |
-| `history` | `head` and `turns`, with attachments, search results and reasoning. [`history` result](#history-result) |
+| `history` | `head`, `track` and `turns`, with attachments, search results, reasoning and readings. [`history` result](#history-result) |
 | `compare` | `message`, `replies`, `groups`, `same`, `same_prompt`, `pairs` and `again`. [`compare` result](#compare-result) |
 | `branches` | `head` and `forks`; with `all`, `head`, `ends` and `marked`. [`branches` result](#branches-result) |
 | `mark`, `unmark`, `note` | `records`: the records appended. `warnings`, only for a mark whose label isn't in the label set in force. It's one line that names the set and its labels. It gives the label as the record has it, quoted as on the Marked line when the label holds a space, a comma or a quote. |
@@ -1164,12 +1166,13 @@ When the file already says the chat's strength, `before` and `after` are the sam
 
 #### `history` result
 
-`/history` returns `head` and `turns`. Some turns have more fields:
+`/history` returns `head`, `track` and `turns`. `track` is each tracked vector as `/settings` gives it, or null in a chat that tracks none. Some turns have more fields:
 
 - A message sent with attachments has `attachments`, as SUMMARYs (no text).
 - A message searched by words has `found`, with no text: `method` (`words`), `words`, `ignored`, `documents` (names), `matched`, `tokens`, `budget`, `parts`, `left_out` and `considered`. Each of `parts` has `id`, `title`, `page`, `rank`, `title_words`, `words` and `tokens`. `left_out` gives how many matches were left out for each `why`, every one, not only the 50 a turn lists: `budget`, `already in the chat`, `not considered`.
 - A message searched by meaning has `found`, with no text: `method` (`meaning`), `documents`, `matched`, `tokens`, `budget`, `considered`, `min_similarity` and `parts`. Each of `parts` has `id`, `title`, `page`, `rank` and `score`, its similarity.
 - A reply with reasoning has `reasoning`, `reasoning_tokens` (the reasoning's own tokens, markers left out) and its call's `stop_type`.
+- A reply whose call tracked a vector has `track`, its reading ([A reply's reading](#a-replys-reading)).
 
 #### `compare` result
 
@@ -3063,6 +3066,8 @@ A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table
 
 A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A call that tracked nothing has neither field.
 
+`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes".
+
 #### A call's checks
 
 `checks`, `flags`, `warnings`, and `error` if the call failed. [Call flags](#call-flags) lists each check and flag.
@@ -3365,6 +3370,34 @@ When a chat starts, Clarity reads the record as a file it didn't write, works th
 - **Not tried on new messages**: `{"unavailable": REASON}`. The reason is "no record of a try for this vector on this model" (no record, or one for another vector, model or rule), why the record can't be read safely, "its record doesn't add up" (its numbers don't give its verdict, or it isn't a record), or "its record is for block 21".
 
 A label never stops a chat: it can't change a reply.
+
+#### A reply's reading
+
+`/history` gives each tracked reply's reading after its marks, one line for each table and block:
+
+```
+  calm: 0.90 of the way before the reply (block 18); reply mean 1.49
+  plain: 5.77 before the reply (block 21); reply mean 1.49; didn't pass on new messages
+```
+
+- **Before the reply** is value 0, read at the prompt's last token. When the vector passed, it's placed between the sides: (value 0 − the negative side's mean) ÷ (the positive side's mean − the negative side's mean), from the label's numbers. 0 is the negative side and 1 the positive. A reading past either side prints as it is, below 0 or above 1. Otherwise the line gives the value and the label.
+- **The reply's mean** is the mean of the call's values, one for each reply token. On a model with a thinking format, it's over the values that chose the answer's tokens. It isn't placed between the sides: the try reads only where a reply starts. A reply with no answer has no mean.
+- **A steered call:** when the call is steered at the tracked block or below it, a line under the reading says so.
+- **A stopped reply** has no reading, and nor does a call whose tracking was changed, in a script's memory, to something Clarity doesn't write.
+
+The turn's `track` in [`history`](#history-result) is a list with an entry for each table and block: `file`, `block`, `before` (value 0), `fraction` (null unless the vector passed), `reply_mean` (null with no values to average), `reply_tokens` (how many values it averages), `answer` (whether it's over the answer's values), `label`, and `steered_at` (the steered blocks at or below the block). A stopped reply's is `{"unavailable": "cancelled"}`, and a changed call's `{"unavailable": "unreadable"}`.
+
+What a reading says:
+
+| Name | Sentence |
+|---|---|
+| `passed` | passed on new messages |
+| `didn't pass` | didn't pass on new messages |
+| `not tried` | not tried on new messages: {reason} |
+| `reply mean` | The reply's mean: {mean}, over {tokens}. It isn't placed between the sides: the try reads only where a reply starts. |
+| `steered` | This call is steered at {blocks}, so part of this reading is the steering's own push. The vector was tried with steering off. |
+| `stopped` | No reading: the reply was stopped. |
+| `unreadable` | No reading: this call's tracking isn't one Clarity writes. |
 
 ### Steering on llama.cpp
 

@@ -87,15 +87,9 @@ def labelled(entries: list[dict[str, Any]], labels: list[dict[str, Any]]) -> lis
     return [{**e, "held_out": held} for e, held in zip(entries, labels, strict=True)]
 
 
-def written_readings(readings: object, tables: list[Tracked]) -> bool:
-    """Whether a logged call's `track` is one Clarity writes for its tables: in their order,
-    each a list of numbers for each block the table reads."""
-
-    def numbers(values: object) -> bool:
-        return isinstance(values, list) and all(
-            isinstance(x, int | float) and not isinstance(x, bool) for x in values
-        )
-
+def written_readings(readings: object, tables: list[list[int]]) -> bool:
+    """Whether a logged call's `track` is one Clarity writes for its tables, given by their
+    blocks: in their order, each a list of numbers for each block the table reads."""
     return (
         isinstance(readings, list)
         and len(readings) == len(tables)
@@ -103,9 +97,9 @@ def written_readings(readings: object, tables: list[Tracked]) -> bool:
             isinstance(r, dict)
             and set(r) == {"values"}
             and isinstance(r["values"], dict)
-            and set(r["values"]) == {str(b) for b in t.layers}
-            and all(numbers(v) for v in r["values"].values())
-            for r, t in zip(readings, tables, strict=True)
+            and set(r["values"]) == {str(b) for b in layers}
+            and all(isinstance(v, list) and all(map(number, v)) for v in r["values"].values())
+            for r, layers in zip(readings, tables, strict=True)
         )
     )
 
@@ -253,6 +247,8 @@ MESSAGES = (
     ),
 )
 SETS, SIDES = ("first", "second"), ("positive", "negative")
+# a side's numbers, and a label's numbers at a block besides its sides
+SIDE, AT_BLOCK = ("mean", "lowest", "highest"), ("spread", "difference", "largest_random")
 N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1
 RULE = (
     "At a block, a set of new messages passes when the positive setup's mean reading minus the "
@@ -550,16 +546,140 @@ def held_out(
     }
 
 
+# What the terminal and the page say about a reading: the one place for this text.
+# docs/reference.md repeats it (tests/test_docs.py checks they match). A changed sentence is
+# checked against its sources again before it ships.
+TRACK_HELP: dict[str, str] = {
+    "passed": "passed on new messages",
+    "didn't pass": "didn't pass on new messages",
+    "not tried": "not tried on new messages: {reason}",
+    "reply mean": (
+        "The reply's mean: {mean}, over {tokens}. It isn't placed between the sides: the try "
+        "reads only where a reply starts."
+    ),
+    "steered": (
+        "This call is steered at {blocks}, so part of this reading is the steering's own push. "
+        "The vector was tried with steering off."
+    ),
+    "stopped": "No reading: the reply was stopped.",
+    "unreadable": "No reading: this call's tracking isn't one Clarity writes.",
+}
+
+
 def label(held: dict[str, Any]) -> str:
     """A table's label, as /settings and a reply's reading give it."""
     if "unavailable" in held:
-        return f"not tried on new messages: {held['unavailable']}"
-    return "passed on new messages" if held["passed"] else "didn't pass on new messages"
+        return TRACK_HELP["not tried"].format(reason=held["unavailable"])
+    return TRACK_HELP["passed" if held["passed"] else "didn't pass"]
 
 
 def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | None:
-    """A tracked call's reading, one entry per table and block: not written yet."""
-    return None
+    """A tracked call's reading, one entry per table and block, as /history and Details give
+    it: the value before the reply; the reply's mean, over the answer's values on a thinking
+    model; how far the value before the reply sits from the negative side to the positive,
+    when the vector passed; the label; and the steered blocks at or below the block. None
+    for an untracked call, and the reason for a cancelled one."""
+    from statistics import fmean
+
+    from clarity_chat.thinking import ANSWER
+
+    request = call["request"]
+    readings = call.get("track")
+    if not request.get("track"):
+        return None
+    if not isinstance(readings, list):
+        return readings
+    spans = call.get("output_spans")
+    steered = (request.get("steering") or {}).get("layers", [])
+    out = []
+    for table, reading in zip(request["track"], readings, strict=True):
+        held = table["held_out"]
+        for b in table["layers"]:
+            values = reading["values"][str(b)]
+            reply = values
+            if spans is not None:  # value k chose output token k
+                answer = (k for s in spans if s["kind"] == ANSWER for k in range(*s["tokens"]))
+                reply = [values[k] for k in answer if k < len(values)]
+            before = values[0] if values else None
+            sides = held["blocks"][str(b)] if held.get("passed") else None
+            low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)
+            out.append(
+                {
+                    "file": table["file"],
+                    "block": b,
+                    "before": before,
+                    "fraction": (before - low) / (high - low)
+                    if before is not None and high != low
+                    else None,
+                    "reply_mean": fmean(reply) if reply else None,
+                    "reply_tokens": len(reply),
+                    "answer": spans is not None,
+                    "label": label(held),
+                    "steered_at": [s for s in steered if s <= b],
+                }
+            )
+    return out
+
+
+def number(x: object) -> bool:
+    return isinstance(x, int | float) and not isinstance(x, bool)
+
+
+def blocks_list(layers: object) -> bool:
+    return isinstance(layers, list) and bool(layers) and all(type(b) is int for b in layers)
+
+
+def written_label(held: object, layers: list[int]) -> bool:
+    """Whether a logged table's `held_out` is one Clarity writes for these blocks."""
+    if isinstance(held, dict) and set(held) == {"unavailable"}:
+        return isinstance(held["unavailable"], str)
+
+    def numbers(s: object) -> bool:
+        return isinstance(s, dict) and set(s) == {*SIDE} and all(map(number, s.values()))
+
+    blocks = held.get("blocks") if isinstance(held, dict) else None
+    return (
+        isinstance(held, dict)
+        and set(held) == {"record", "passed", "block", "rule", "blocks"}
+        and isinstance(held["passed"], bool)
+        and isinstance(blocks, dict)
+        and set(blocks) == {str(b) for b in layers}
+        and all(
+            isinstance(at, dict)
+            and set(at) == {*SIDES, *AT_BLOCK}
+            and all(numbers(at[s]) for s in SIDES)
+            and all(number(at[k]) for k in AT_BLOCK)
+            for at in blocks.values()
+        )
+    )
+
+
+def written_tracking(call: dict[str, Any]) -> bool:
+    """Whether a logged call's tracking is one Clarity writes, so every reader of the chat
+    can index it: each table's blocks and label, the readings for each or a cancel, and the
+    steered blocks a reading names."""
+    request = call.get("request")
+    tables = request.get("track") if isinstance(request, dict) else None
+    if tables is None and "track" not in call:
+        return True
+    assert isinstance(request, dict)  # a call logs its request
+    steering = request.get("steering")
+    return (
+        isinstance(tables, list)
+        and bool(tables)
+        and all(
+            isinstance(t, dict)
+            and isinstance(t.get("file"), str)
+            and blocks_list(t.get("layers"))
+            and written_label(t.get("held_out"), t["layers"])
+            for t in tables
+        )
+        and (steering is None or isinstance(steering, dict) and blocks_list(steering.get("layers")))
+        and (
+            call.get("track") == {"unavailable": "cancelled"}
+            or written_readings(call.get("track"), [t["layers"] for t in tables])
+        )
+    )
 
 
 # --- /track ------------------------------------------------------------------------------

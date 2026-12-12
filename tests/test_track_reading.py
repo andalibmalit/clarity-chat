@@ -168,6 +168,17 @@ def test_a_stopped_reply_has_no_reading(session):
     assert reply_lines(result) == ["  No reading: the reply was stopped."]
 
 
+def test_a_call_changed_in_memory_has_no_reading(session):
+    session.new_conversation(tracked(session.root, [CALM_AT_2]))
+    session.say("A made-up message.")
+    assert session.conversation is not None
+    (call,) = session.conversation.calls.values()
+    call["track"] = [{"values": {"2": "made up"}}]
+    result = Commands(session).run("history", "", quiet)
+    assert result["turns"][-1].get("track") == {"unavailable": "unreadable"}
+    assert reply_lines(result) == ["  No reading: this call's tracking isn't one Clarity writes."]
+
+
 def test_an_untracked_reply_has_no_reading(session):
     from tests.test_steering import steered
 
