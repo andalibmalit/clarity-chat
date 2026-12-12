@@ -418,9 +418,9 @@ def new_prompts(
         for r in rendered:
             if len(r.ids) > ctx_size:
                 raise ConfigError(
-                    f"The try's new message {before + r.pair} of {total}, under the pairs' "
-                    f"first {r.side} system message, is {len(r.ids)} tokens, more than "
-                    f"{target}'s context size, {ctx_size}. Raise ctx_size in {target}."
+                    f"The try's new message {before + r.pair} of {total}, under the {r.side} side "
+                    f"of the first system pair whose sides differ, is {len(r.ids)} tokens, "
+                    f"more than {target}'s context size, {ctx_size}. Raise ctx_size in {target}."
                 )
         sets[which] = {s: [r.ids for r in rendered if r.side == s] for s in SIDES}
         before += len(messages)
