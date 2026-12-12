@@ -542,6 +542,35 @@ def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loa
     assert nothing_written(made)
 
 
+def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loads(
+    made, chat_tokenizer
+):
+    """The make record's prompts fit in 16 tokens; the try's new messages don't."""
+
+    def short(record: dict[str, Any]) -> None:
+        for p in record["prompts"]:
+            p["ids"] = p["ids"][:2]
+
+    make_record(short)(made)
+    (made / "profiles" / "hf-chat.toml").write_text(
+        HF_CHAT.format(extra="ctx_size = 16"), encoding="utf-8", newline="\n"
+    )
+    c, server = mixed(made, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        before = chat_state(c, server)
+        said = refused(c, "brief hf-chat")
+        assert chat_state(c, server) == before
+    finally:
+        c.session.close()
+    assert re.fullmatch(
+        r"Pair 1's positive prompt is \d+ tokens, more than this profile's context size, 16\. "
+        r"Shorten the pair, or raise ctx_size in the profile\.",
+        said,
+    ), said
+    assert nothing_written(made)
+
+
 @pytest.mark.parametrize("kind", ["a folder", "a link"])
 def test_a_try_s_record_that_isn_t_a_plain_file_is_refused_before_the_model_loads(
     made, chat_tokenizer, tmp_path_factory, kind

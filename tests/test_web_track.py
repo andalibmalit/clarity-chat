@@ -354,6 +354,13 @@ def test_an_untracked_chat_has_no_track_group_and_no_tracking_words(session):
     assert "tracking" not in intro(thread)
 
 
+def test_a_failed_track_check_logged_without_its_flag_still_comes_first():
+    """Details' list of checks counts a check failed by its flag or its entry; so does the
+    section."""
+    drawn = web.track_section(call([1.0, 1.0], checks={"track": {"ok": False}}))
+    assert drawn is not None and drawn["check"] == CHECK_HELP["track"][1]
+
+
 # --- The bar's marks: this chat's earlier replies
 
 
@@ -403,6 +410,19 @@ def test_a_reading_that_isn_t_placed_has_no_marks(session):
     _, (second, _) = chat_of(session, 2)
     assert marks(second) == []
     assert not any("Faint" in line for line in lines(second))
+
+
+def test_an_earlier_reply_whose_vector_wasn_t_tried_yet_has_no_mark():
+    """A reply sent before the try has no fraction, so nothing to place."""
+    first = call([1.0, 1.0], held={"unavailable": "no record of a try for this vector"})
+    now = {**call([1.0, 1.0]), "call_id": "c2"}
+    turns = [
+        {"role": "assistant", "call_id": "c1", "track": web.tracking.summary(first)},
+        {"role": "assistant", "call_id": "c2", "track": web.tracking.summary(now)},
+    ]
+    drawn = web.track_section(now, turns)
+    assert drawn is not None and drawn["bar"] is not None
+    assert drawn["bar"]["marks"] == [] and drawn["so_far"] is None
 
 
 @pytest.mark.parametrize("earlier", [-30.0, 40.0])
