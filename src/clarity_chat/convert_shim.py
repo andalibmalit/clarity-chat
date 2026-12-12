@@ -28,7 +28,8 @@ GUARDED = ("get_cached_module_file", "get_class_in_module")
 
 
 class RefusedCode(BaseException):
-    """A code load, refused. Not an Exception, so the converter's handlers let it through."""
+    """A code load, refused. Not an Exception, so the converter's handlers let it through
+    rather than run a fallback, which the guard may not cover."""
 
 
 def guard() -> list[str]:

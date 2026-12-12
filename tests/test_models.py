@@ -995,6 +995,8 @@ HANDLERS = {
     "except Exception": "try:\n    {load}\nexcept Exception:\n    pass\n",
     "bare except": "try:\n    {load}\nexcept:\n    pass\n",
     "exit 0": "try:\n    {load}\nexcept:\n    pass\nsys.exit(0)\n",
+    # A fallback, such as another loader for the same file: it writes `fallback` if it runs.
+    "fallback": "try:\n    {load}\nexcept Exception:\n    open('fallback', 'w').close()\n",
 }
 FORMS = ["beside the config", "another repo", "relative path", "absolute path"]
 GUARDED = ["get_cached_module_file", "get_class_in_module"]
@@ -1110,6 +1112,15 @@ def test_the_shim_s_refusal_holds_whatever_the_converter_does_with_it(tmp_path, 
     refusal passes through. A later converter could catch everything, or carry on and exit
     0: the shim still exits 3, since the refusal is recorded before it is raised."""
     assert_refused(shimmed(tmp_path, "beside the config", handler), tmp_path)
+
+
+def test_the_converter_stops_at_a_refusal_rather_than_run_its_fallback(tmp_path):
+    """The refusal isn't an Exception, so the converter's `except Exception` around a load
+    lets it through rather than go on to a fallback: another way to load the same files,
+    which the guard may not cover. The converter stops at the refusal."""
+    done = shimmed(tmp_path, "beside the config", "fallback")
+    assert_refused(done, tmp_path)
+    assert not (tmp_path / "fallback").exists(), done.stdout + done.stderr
 
 
 @pytest.mark.parametrize("kept", GUARDED)
