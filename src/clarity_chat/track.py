@@ -314,12 +314,13 @@ def made_shape(made: dict[str, Any]) -> str | None:
         return "its pairs' file, sha256 and text aren't all text"
     if not isinstance(prompts, list) or not all(
         isinstance(p, dict)
+        and type(p.get("pair")) is int
         and p.get("side") in SIDES
         and isinstance(p.get("ids"), list)
         and all(type(i) is int for i in p["ids"])
         for p in prompts
     ):
-        return "its prompts aren't each a side and a list of token IDs"
+        return "its prompts aren't each a pair number, a side and a list of token IDs"
     if (empty := next((n for n, p in enumerate(prompts, 1) if not p["ids"]), None)) is not None:
         return f"prompt {empty} has no token IDs"
     for s in SIDES:
@@ -334,10 +335,9 @@ def made_shape(made: dict[str, Any]) -> str | None:
     return None
 
 
-def made_fits(made: dict[str, Any], blocks: list[int], vocab: int, ctx_size: int) -> str | None:
+def made_fits(made: dict[str, Any], blocks: list[int], vocab: int) -> str | None:
     """What keeps a make record's prompts and gaps from being read on this model: a block of
-    the vector with no finite gap, a token ID the tokenizer doesn't have, or a prompt past the
-    context."""
+    the vector with no finite gap, or a token ID the tokenizer doesn't have."""
     gaps = {
         row["block"]: row["gap"] for row in made["readout"]["blocks"]
     }  # made_shape checked them
@@ -347,12 +347,18 @@ def made_fits(made: dict[str, Any], blocks: list[int], vocab: int, ctx_size: int
     for n, p in enumerate(made["prompts"], 1):
         if (bad := next((i for i in p["ids"] if not 0 <= i < vocab), None)) is not None:
             return f"prompt {n} has token ID {bad}, which this model's tokenizer doesn't have"
-        if len(p["ids"]) > ctx_size:
-            return (
-                f"prompt {n} is {len(p['ids'])} tokens, more than this profile's context size, "
-                f"{ctx_size}"
-            )
     return None
+
+
+def past_context(record: str, made: dict[str, Any], target: str, ctx_size: int) -> None:
+    """Refuse a make record's prompt longer than TARGET's context. The record is sound: it
+    was made at a larger context."""
+    for p in made["prompts"]:
+        if len(p["ids"]) > ctx_size:
+            raise ConfigError(
+                f"Pair {p['pair']}'s {p['side']} prompt in {record} is {len(p['ids'])} tokens, "
+                f"more than {target}'s context size, {ctx_size}. Raise ctx_size in {target}."
+            )
 
 
 def first_system_pair(pairs_text: str, file: str) -> tuple[str, str] | None:
@@ -396,6 +402,7 @@ def new_prompts(
     from clarity_chat import maker
 
     sets, total, before = {}, sum(map(len, MESSAGES)), 0
+    target = prepared.profile.name
     for which, messages in zip(SETS, MESSAGES, strict=True):
         pairs = [
             maker.Pair(system, (m, m), ("", ""), ("system pair 1", f"message {i}", "opening 1"))
@@ -407,8 +414,8 @@ def new_prompts(
             if len(r.ids) > ctx_size:
                 raise ConfigError(
                     f"The try's new message {before + r.pair} of {total}, under the pairs' "
-                    f"first {r.side} system message, is {len(r.ids)} tokens, more than this "
-                    f"profile's context size, {ctx_size}. Raise ctx_size in the profile."
+                    f"first {r.side} system message, is {len(r.ids)} tokens, more than "
+                    f"{target}'s context size, {ctx_size}. Raise ctx_size in {target}."
                 )
         sets[which] = {s: [r.ids for r in rendered if r.side == s] for s in SIDES}
         before += len(messages)
@@ -1080,7 +1087,8 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     steer.tracked_profile_text(root, target, vector, digest, blocks[0], "A placeholder.")
     prepared = mk.prepare(session, target.name)  # unsteered: the try reads the model as made
     ctx_size = session.ctx_size_for(prepared.profile)
-    unusable(made_fits(made, blocks, len(prepared.tokenizer.tok), ctx_size.value))
+    unusable(made_fits(made, blocks, len(prepared.tokenizer.tok)))
+    past_context(made_path, made, target.name, ctx_size.value)
     try:
         system = setup(made)
     except ConfigError as e:  # nothing to try; the table at the middle block, as /steer steers
