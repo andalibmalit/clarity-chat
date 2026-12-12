@@ -361,6 +361,23 @@ def test_a_tracked_chat_with_a_failed_call_resumes_and_exports(session):
     ]
 
 
+@pytest.mark.parametrize("request_", [None, "gone"], ids=["null", "missing"])
+def test_readings_logged_without_a_request_are_refused_in_words(session, request_):
+    path, record = tracked_call(session)
+    if request_ is None:
+        doctor(path, record["call_id"], lambda row: row.update(request=None))
+    else:
+        doctor(path, record["call_id"], lambda row: row.pop("request"))
+    session.new_conversation(steered(session.root, scale="0"))
+    for step in (lambda: session.resume(path), lambda: export_log(session, path)):
+        with pytest.raises(Exception) as refused:  # a refusal, not a crash
+            step()
+        assert refused.type is ConfigError
+        assert f"(TypeError: call {record['call_id']}'s track isn't one Clarity writes)" in str(
+            refused.value
+        )
+
+
 def test_a_logged_tracked_call_is_refused_on_llama_cpp(session):
     path, record = tracked_call(session)
     with pytest.raises(ConfigError) as refused:
