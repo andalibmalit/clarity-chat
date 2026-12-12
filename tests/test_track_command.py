@@ -380,6 +380,7 @@ def too_long(record: dict[str, Any]) -> None:
 
 
 READOUT = "its readout's blocks aren't each a block number and a gap"
+PROMPTS = "its prompts aren't each a pair number, a side and a list of token IDs"
 
 
 def can_t_use(reason: str) -> str:
@@ -473,12 +474,17 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
     "prompts that aren't prompts": (
         "brief hf-chat",
         make_record(lambda r: r.update(prompts=[1, 2])),
-        can_t_use("its prompts aren't each a side and a list of token IDs"),
+        can_t_use(PROMPTS),
     ),
     "a token ID that isn't a number": (
         "brief hf-chat",
         make_record(lambda r: r["prompts"][0]["ids"].append("7")),
-        can_t_use("its prompts aren't each a side and a list of token IDs"),
+        can_t_use(PROMPTS),
+    ),
+    "a prompt with no pair number": (
+        "brief hf-chat",
+        make_record(lambda r: r["prompts"][0].pop("pair")),
+        can_t_use(PROMPTS),
     ),
     "no positive prompts": (
         "brief hf-chat",
@@ -564,9 +570,13 @@ def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loa
         assert chat_state(c, server) == before
     finally:
         c.session.close()
-    lead = can_t_use(f"prompt 2 is {n} tokens, more than this profile's context size, ")
-    assert said.startswith(lead[:-1]) and said.removeprefix(lead[:-1]).removesuffix(".").isdigit()
-    assert int(said.removeprefix(lead[:-1]).removesuffix(".")) < n
+    # an honest record made at a larger context: the record is fine, the profile's too small
+    found = re.fullmatch(
+        rf"Pair 1's negative prompt in {RECORD} is {n} tokens, more than hf-chat's context "
+        r"size, (\d+)\. Raise ctx_size in hf-chat\.",
+        said,
+    )
+    assert found and int(found[1]) < n, said
     assert nothing_written(made)
 
 
@@ -594,8 +604,7 @@ def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loa
         c.session.close()
     assert re.fullmatch(
         r"The try's new message 1 of 16, under the pairs' first positive system message, is "
-        r"\d+ tokens, more than this profile's context size, 16\. Raise ctx_size in the "
-        r"profile\.",
+        r"\d+ tokens, more than hf-chat's context size, 16\. Raise ctx_size in hf-chat\.",
         said,
     ), said
     assert nothing_written(made)
