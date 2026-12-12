@@ -1194,6 +1194,8 @@ def made_up_pickle(named: str, ran: Path) -> bytes:
         return b"ctokenizers\nTokenizer\n."
     if named == "tokenizers.pre_tokenizers.Metaspace.__base__":  # a dotted name to a class
         return stack_global("tokenizers.pre_tokenizers", "Metaspace.__base__")
+    if named == "tokenizers.decoders.__class__":  # the module's type: a class, not tokenizers'
+        return b"ctokenizers.decoders\n__class__\n."
     assert named == "tokenizers.pre_tokenizers.pre_tokenizers"  # a plain name, not a class
     return b"ctokenizers.pre_tokenizers\npre_tokenizers\n."
 
@@ -1210,6 +1212,7 @@ def made_up_pickle(named: str, ran: Path) -> bytes:
         "tokenizers.Tokenizer",
         "tokenizers.pre_tokenizers.Metaspace.__base__",
         "tokenizers.pre_tokenizers.pre_tokenizers",
+        "tokenizers.decoders.__class__",
     ],
 )
 def test_the_shim_refuses_a_pickle_that_names_anything_but_a_tokenizers_class(
