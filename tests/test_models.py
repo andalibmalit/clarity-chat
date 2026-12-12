@@ -446,6 +446,15 @@ def test_the_pickle_s_hash_is_written_to_the_lock(root, tmp_path, monkeypatch):
     assert models.read_lock(root)["models"]["embedder"].get("weights_sha256") == PICKLE_SHA256
 
 
+def test_a_download_with_only_a_pickle_records_no_weight_list(root, tmp_path, monkeypatch):
+    """A download whose weights are a pickle alone has no file for `weight_files` to list.
+    An empty list would say the download holds no weights, and setup would size it as 0
+    bytes; with none, setup sizes it from its own table."""
+    fetched_with(root, tmp_path, monkeypatch, PICKLE)
+    entry = models.read_lock(root)["models"]["embedder"]
+    assert "weight_files" not in entry, entry["weight_files"]
+
+
 def index(*files: str) -> bytes:
     """A model.safetensors.index.json whose weight_map names `files`, two tensors each."""
     tensors = {f"layer.{i}.{part}": file for i, file in enumerate(files) for part in "ab"}
