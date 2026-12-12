@@ -165,6 +165,24 @@ def test_prepare_refuses_a_vector_thats_missing_changed_or_doesnt_fit(session, t
     assert message in str(error.value)
 
 
+def flat_vector(root):
+    """A vector whose block 2 is all zeros, so there's no direction to read along there."""
+    values = directions(1, 2, 3, width=8, seed=1)
+    values[2] = values[2] * 0
+    path = write(root / "local" / "vectors" / "flat.gguf", values)
+    return path.relative_to(root).as_posix()
+
+
+def test_prepare_refuses_a_direction_of_zeros_before_any_message(session):
+    flat = flat_vector(session.root)
+    table = f'file = "{flat}"\nsha256 = "{digest(session.root, flat)}"\nlayers = [2]'
+    with pytest.raises(ConfigError) as error:
+        session.prepare(tracked(session.root, [table]))
+    assert str(error.value) == (
+        f"{flat}: direction.2 is all zeros, so there's no direction to read along."
+    )
+
+
 def test_settings_name_each_tracked_vector_with_its_blocks_and_label(session):
     from clarity_chat.cli import format_settings
     from clarity_chat.commands import settings_view

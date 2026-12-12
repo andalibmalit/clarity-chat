@@ -235,6 +235,20 @@ def test_a_doctored_logged_table_is_refused_by_the_profile_s_checks(session, cha
     assert message in str(refused.value)
 
 
+def test_a_replay_refuses_a_logged_vector_with_a_direction_of_zeros(session):
+    from tests.test_track_profile import flat_vector
+
+    path, record = tracked_call(session)
+    flat = flat_vector(session.root)
+    sha256 = digest(session.root, flat)
+    doctor(path, record["call_id"], lambda row: tables_of(row)[0].update(file=flat, sha256=sha256))
+    with pytest.raises(ConfigError) as refused:
+        fresh(session).replay(path, record["call_id"])
+    assert str(refused.value).endswith(
+        f"{flat}: direction.2 is all zeros, so there's no direction to read along."
+    )
+
+
 @pytest.mark.parametrize(
     "track",
     [[], "calm", ["calm"], [{"file": CALM, "sha256": None, "layers": [2]}]],
