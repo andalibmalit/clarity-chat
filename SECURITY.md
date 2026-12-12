@@ -34,6 +34,6 @@ Nine advisories stay open in packages the converter can't raise without leaving 
 | [GHSA-7gcm-g887-7qv7](https://github.com/advisories/GHSA-7gcm-g887-7qv7) | protobuf 4.25.9 | Needs `json_format.ParseDict()`. The converter doesn't call it. |
 | [GHSA-rrmf-rvhw-rf47](https://github.com/advisories/GHSA-rrmf-rvhw-rf47) | torch 2.11.0 | Needs `torch.jit.script`. The converter doesn't call it. |
 | [GHSA-h35f-9h28-mq5c](https://github.com/advisories/GHSA-h35f-9h28-mq5c) | setuptools 81.0.0 | Needs setuptools to package a project. The environment installs hashed wheels only and builds nothing. |
-| [GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) | setuptools 81.0.0 | Needs a wheel installed as an egg. uv installs the environment's wheels. |
+| [GHSA-xmj3-9gf7-h52w](https://github.com/advisories/GHSA-xmj3-9gf7-h52w) | setuptools 81.0.0 | Needs Windows, and a wheel installed as an egg by setuptools' `Wheel.install_as_egg`. uv installs the environment's wheels. |
 
 Each reason was read at the converter's pinned packages, so a change to llama.cpp's pinned commit means reading them again.
