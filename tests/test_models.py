@@ -1149,8 +1149,8 @@ def test_the_converter_stops_at_a_refusal_rather_than_run_its_fallback(tmp_path)
     assert not (tmp_path / "fallback").exists(), done.stdout + done.stderr
 
 
-# Pickles a model's files could reach: each calls a global outside tokenizers, and writes
-# tmp_path/ran if it runs.
+# Pickles a model's files could reach: each calls code outside tokenizers' classes, and
+# writes tmp_path/ran if it runs.
 UNPICKLE = (
     "import pickle, sys\n"
     "data = bytes.fromhex(sys.argv[1])\n"
@@ -1159,17 +1159,52 @@ UNPICKLE = (
 )
 
 
+def stack_global(module: str, name: str, *calls: str) -> bytes:
+    """A protocol 4 pickle that looks up `name` in `module`, then calls the result with each
+    of `calls` in turn, one string each: name.lookup(call1)(call2)..."""
+
+    def text(value: str) -> bytes:
+        encoded = value.encode()
+        return b"X" + len(encoded).to_bytes(4, "little") + encoded
+
+    data = b"\x80\x04" + text(module) + text(name) + b"\x93"
+    for argument in calls:
+        data += text(argument) + b"\x85R"
+    return data + b"."
+
+
+def made_up_pickle(named: str, ran: Path) -> bytes:
+    """The pickle each refusal case loads: `named` is the global the refusal names."""
+    if named == "builtins.open":  # protocol 0
+        return f"cbuiltins\nopen\n(V{ran}\nVw\ntR.".encode()
+    if named == "os.system":
+        return f"cos\nsystem\n(Vtouch {ran}\ntR.".encode()
+    if named == "tokenizers.__builtins__.get":  # a dotted name: the module's builtins' eval
+        write = f"__import__('pathlib').Path({str(ran)!r}).write_text('ran')"
+        return stack_global("tokenizers", "__builtins__.get", "eval", write)
+    assert named == "tokenizers.tools.visualizer.os.system"  # a module that imports os
+    return stack_global("tokenizers.tools.visualizer", "os.system", f"touch {ran}")
+
+
 @pytest.mark.parametrize("call", ["loads", "load"])
-@pytest.mark.parametrize("named", ["builtins.open", "os.system"])
-def test_the_shim_refuses_a_pickle_that_names_anything_outside_tokenizers(tmp_path, named, call):
+@pytest.mark.parametrize(
+    "named",
+    [
+        "builtins.open",
+        "os.system",
+        "tokenizers.__builtins__.get",
+        "tokenizers.tools.visualizer.os.system",
+    ],
+)
+def test_the_shim_refuses_a_pickle_that_names_anything_but_a_tokenizers_class(
+    tmp_path, named, call
+):
     """At the transformers llama.cpp pins, Bloom's and Cohere's fast tokenizers unpickle
     bytes made from a model's tokenizer.json, with no variable to gate it. The shim lets
-    pickle.load and pickle.loads build only tokenizers' own objects: a pickle that names any
-    other global is refused, naming it, before the global is looked up."""
-    module, name = named.split(".")
-    ran = tmp_path / "ran"
-    argument = f"touch {ran}" if named == "os.system" else f"{ran}\nVw"
-    data = f"c{module}\n{name}\n(V{argument}\ntR.".encode()
+    pickle.load and pickle.loads build only tokenizers' pre-tokenizer and decoder classes.
+    A pickle that names any other global is refused, naming it, before the global is looked
+    up: outside tokenizers, or inside it through a dotted name or another module's import."""
+    data = made_up_pickle(named, tmp_path / "ran")
     (tmp_path / "made-up.pkl").write_bytes(data)
     done = run_shim(tmp_path, UNPICKLE, data.hex(), call, str(tmp_path / "made-up.pkl"))
     assert_refused(done, tmp_path)
