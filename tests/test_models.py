@@ -1186,7 +1186,7 @@ def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
     assert_refused(shimmed(tmp_path, form, python=converter_python), tmp_path)
 
 
-# --- The converter reads only what fetch downloaded ---------------------------------------
+# --- The converter is given only the files fetch downloaded ------------------------------
 
 # A snapshot as other tools can leave it: the files fetch asks for (a module's folder and
 # the weights key's pickle among them), and a model card, code and a copy in original/ that

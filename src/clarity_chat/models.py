@@ -1453,7 +1453,7 @@ def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Pa
             shutil.rmtree(made, ignore_errors=True)  # this fetch's own new folder
             raise ConfigError(
                 f"Clarity couldn't link {folder / name} to {source / name}: {e.strerror or e}. "
-                f"The converter reads only those links. {stop}"
+                f"The converter is given only those links. {stop}"
             ) from e
     # Two renames, since a rename can't replace a folder that has files in it. A converter
     # that opens a file between them doesn't find it; a fetch whose links are the same
