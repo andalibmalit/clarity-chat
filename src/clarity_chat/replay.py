@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat.logs import read_records
-from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError
+from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError, shown, written
 
 # Differences that can't change a replay's output: it sends the logged IDs and request.
 CANNOT_CHANGE_OUTPUT = {"client", "libraries"}
@@ -255,13 +255,25 @@ def first_difference(old: Any, new: Any) -> int:
 
 
 def replay_notes(record: dict[str, Any]) -> list[str]:
-    """What a replay couldn't compare, in the sentences the terminal and the web page show."""
+    """What a replay couldn't compare, and how its readings compared, in the sentences the
+    terminal and the web page show."""
     notes = []
     if not record["logged_server_found"]:
         notes.append("The log has no record of the server that made this call.")
     if record.get("not_recorded"):
         missing = ", ".join(record["not_recorded"])
         notes.append(f"Not compared, because the log doesn't record them: {missing}.")
+    if record.get("track_identical") is True:
+        notes.append("Its readings are the same too.")
+    elif record.get("track_identical") is False:
+        x = record.get("track_largest_difference")
+        x = f"{x:.3g}" if isinstance(x, int | float) else written(x)
+        notes.append(
+            f"The reply is identical, but its readings differ: the largest difference is {x}."
+        )
+    gone = record.get("track_missing")
+    for file in gone if isinstance(gone, list) else []:
+        notes.append(f"The readings weren't taken again: {shown(str(file))} isn't there.")
     return notes
 
 

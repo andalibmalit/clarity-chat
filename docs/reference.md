@@ -3016,6 +3016,12 @@ Otherwise it's `{"unknown": reason}`, for one of these reasons:
 
 The call goes ahead either way. A call before v0.5.0 has none. Replay neither compares nor copies it.
 
+#### A call's tracking
+
+A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
+
+A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A call that tracked nothing has neither field.
+
 #### A call's checks
 
 `checks`, `flags`, `warnings`, and `error` if the call failed. [Call flags](#call-flags) lists each check and flag.
@@ -3049,6 +3055,9 @@ Written for every replay. It has these fields:
 - `logged_server_found`
 - `logged_output_text`: when the output differs
 - The new output with its `flags` and `checks`, and its `thinking_format` and `output_spans` on a model with a thinking format, as in the call record. Its `flags` hold only the output checks, not the call's `not_applied` or `special_tokens_in_content`.
+- `track`: what a tracked call's replay read, as in [the call record](#a-calls-tracking). Its `request.track` has no `held_out`.
+- `track_identical`: when the reply is identical, whether the readings are too, value for value. When they aren't, `track_largest_difference` is the largest difference between two values. A reply that differs has neither: `identical` already says it.
+- `track_missing`: the tracked files that are gone, so the replay ran untracked
 
 ### What a replay compares
 
@@ -3063,6 +3072,8 @@ A replay compares the output token IDs and stop type, or the text if the logged 
 - Both: the machine, the client's commit, and the rendering libraries
 
 A replay of a steered call applies the logged vector at the logged scale and blocks. It checks the logged steering like a profile's: the file must be inside the project folder, have the logged sha256 and fit the model, or Clarity refuses the replay. It never replays a steered call unsteered. On llama.cpp, each `clarity replay` starts llama-server with its call's vector, strength and blocks. Clarity before v0.2.2 ignores `request.steering`, so it replays a steered call unsteered.
+
+A replay of a tracked call reads its vectors again, at the logged blocks. It checks the logged `request.track` through a profile's `[[track]]` rules, and each vector like a steering vector: a vector that changed or doesn't fit the model is refused. A vector that's gone never changed the reply, so the call replays untracked, and the replay says "The readings weren't taken again: FILE isn't there." When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X."
 
 `unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit or the rendering libraries. Neither can change a replay, since it sends the logged IDs and request.
 
@@ -3114,6 +3125,7 @@ Then comes one line per call that produced a reply, `"type": "call"`, in log ord
 - **Model:** `model`, its pins: `name`, `repo`, `revision`, `route`, `gguf_sha256` and `gguf_path` (null for a `safetensors`-route model)
 - **Probabilities:** `logprobs`, if the call logged them
 - **Steering:** `steering`, the call's `request.steering` (`file`, `sha256`, `scale`, `layers`), or `"none"` for a call that wasn't steered, including every call logged before v0.2.2
+- **Tracking:** `track`, each of the call's `request.track` tables with its `values` from the call's `track`; `{"unavailable": "cancelled"}` for a reply cut short; or `"none"` for a call that tracked nothing ([A call's tracking](#a-calls-tracking))
 - **Facts:** `facts`, what replay compares, from the call's own server start: the end tokens, and the build, flags and machine or the library versions, device and precision
 
 ## Export for Inspect

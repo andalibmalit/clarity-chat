@@ -281,6 +281,26 @@ def logged_steering(call: dict[str, Any]) -> dict[str, Any] | str:
     return steering
 
 
+def logged_track(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, Any] | str:
+    """A call's [[track]] tables, each with what it read; the call's {"unavailable": ...}
+    when it read nothing; or "none" for a call that tracked nothing."""
+    request = call.get("request")
+    tables = request.get("track") if isinstance(request, dict) else None
+    if tables is None:
+        return "none"
+    readings = call.get("track")
+    if isinstance(readings, dict) and set(readings) == {"unavailable"}:
+        return readings
+    if not (isinstance(tables, list) and isinstance(readings, list)) or len(tables) != len(
+        readings
+    ):
+        raise ConfigError(
+            f"Call {call.get('call_id')}'s logged track isn't one Clarity writes: "
+            f"{written(readings)}."
+        )
+    return [{**t, "values": r["values"]} for t, r in zip(tables, readings, strict=True)]
+
+
 def export_call(
     session: Session,
     call: dict[str, Any],
@@ -312,6 +332,7 @@ def export_call(
         "model": {k: (call.get("model") or {}).get(k) for k in MODEL_PINS},
         **({"logprobs": call["logprobs"]} if "logprobs" in call else {}),
         "steering": logged_steering(call),
+        "track": logged_track(call),
         "facts": facts_from_call(call, server),
     }
 

@@ -70,6 +70,49 @@ def unlabelled(entries: object) -> object:
     ]
 
 
+def labelled(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tables as the session logs them: each with how its vector read on held-out
+    pairs, which no record gives yet."""
+    return [{**e, "held_out": {"unavailable": "no record"}} for e in entries]
+
+
+def written_readings(readings: object, tables: list[Tracked]) -> bool:
+    """Whether a logged call's `track` is one Clarity writes for its tables: in their order,
+    each a list of numbers for each block the table reads."""
+
+    def numbers(values: object) -> bool:
+        return isinstance(values, list) and all(
+            isinstance(x, int | float) and not isinstance(x, bool) for x in values
+        )
+
+    return (
+        isinstance(readings, list)
+        and len(readings) == len(tables)
+        and all(
+            isinstance(r, dict)
+            and set(r) == {"values"}
+            and isinstance(r["values"], dict)
+            and set(r["values"]) == {str(b) for b in t.layers}
+            and all(numbers(v) for v in r["values"].values())
+            for r, t in zip(readings, tables, strict=True)
+        )
+    )
+
+
+def compared(logged: list[dict[str, Any]], now: list[dict[str, Any]]) -> dict[str, Any]:
+    """A replay's readings against the call's, value by value: the same, or the largest
+    difference."""
+    if logged == now:
+        return {"track_identical": True}
+    pairs = (
+        abs(a - b)
+        for old, new in zip(logged, now, strict=True)
+        for block, values in old["values"].items()
+        for a, b in zip(values, new["values"].get(block, []), strict=False)
+    )
+    return {"track_identical": False, "track_largest_difference": max(pairs, default=0.0)}
+
+
 def track_words(entries: object) -> str:
     """A request's tracking in a sentence: its tables as TOML writes them, or none."""
     return f"[[track]] tables {written(entries)}" if entries else "no [[track]] tables"

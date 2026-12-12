@@ -264,6 +264,6 @@ def test_the_export_carries_each_table_with_its_readings(session):
 
     assert exported(session.conversation.log.path, untracked["call_id"]).get("track") == "none"
     assert exported(path, record["call_id"]).get("track") == [
-        {**{k: t[k] for k in ("file", "sha256", "layers")}, "values": v["values"]}
+        {**t, "values": v["values"]}
         for t, v in zip(tables_of(record), readings_of(record), strict=True)
     ]
