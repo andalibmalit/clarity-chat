@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -1363,6 +1364,50 @@ def hashed_weights(root: Path, model: ModelEntry, source: Path) -> list[dict[str
     return files
 
 
+def source_lists(model: ModelEntry) -> tuple[list[str], list[str]]:
+    """The allow and skip lists of a convert-route download: SOURCE_PATTERNS and the entry's
+    `weights`, without SOURCE_SKIPPED. link_source takes the same two, so the converter
+    reads exactly what was downloaded."""
+    weights = [] if model.weights is None else [model.weights]
+    return [*SOURCE_PATTERNS, *weights], SOURCE_SKIPPED
+
+
+def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Path:
+    """`folder`, made new, holding an absolute link to each file in `source` that
+    source_lists selects. The snapshot folder is shared, and the converter reads more than
+    it needs from its model folder: a README.md another tool downloaded there puts its front
+    matter in the GGUF. Only links (and Finder's .DS_Store) are deleted from an earlier
+    fetch's folder; a link the system refuses stops the fetch."""
+    from huggingface_hub.utils import filter_repo_objects
+
+    stop = "Not converted or recorded in local/models.lock."
+    if folder.is_symlink() or folder.exists():
+        if folder.is_symlink() or not folder.is_dir():
+            raise ConfigError(f"{folder} isn't a folder fetch made. Move it. {stop}")
+        for top, _, files in os.walk(folder):  # links aren't followed
+            for name in files:
+                if not (Path(top, name).is_symlink() or name == ".DS_Store"):
+                    raise ConfigError(
+                        f"{Path(top, name)} isn't a link fetch made, so fetch won't delete it "
+                        f"to link {model.name}'s files again. Move it out of {folder}. {stop}"
+                    )
+        shutil.rmtree(folder)  # unlinks each link; never follows one
+    patterns, skipped = source_lists(model)
+    found = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
+    names = list(filter_repo_objects(found, allow_patterns=patterns, ignore_patterns=skipped))
+    print(f"Linking {len(names)} downloaded files into {folder.relative_to(root)} …", flush=True)
+    for name in names:
+        try:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(source.absolute() / name, folder / name)
+        except OSError as e:
+            raise ConfigError(
+                f"Clarity couldn't link {folder / name} to {source / name}: {e.strerror or e}. "
+                f"The converter reads only those links. {stop}"
+            ) from e
+    return folder
+
+
 def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
     checkout = git_state(server.llama_cpp_dir)
     if checkout.get("commit") is None:
@@ -1382,8 +1427,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             "made. It's part of Clarity: restore it with git restore in Clarity's folder."
         )
     print(f"Downloading {model.repo}@{model.revision[:12]} …", flush=True)
-    weights = [] if model.weights is None else [model.weights]
-    source = _download(model.repo, model.revision, [*SOURCE_PATTERNS, *weights], SOURCE_SKIPPED)
+    source = _download(model.repo, model.revision, *source_lists(model))
     if model.weights is not None:  # the reviewed bytes, before the converter loads them
         print(f"Hashing {model.weights} …", flush=True)
         digest = sha256_file(source / model.weights)
@@ -1398,6 +1442,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
 
     out_dir = root / "models" / model.name
     out_dir.mkdir(parents=True, exist_ok=True)
+    folder = link_source(root, model, source, out_dir / model.revision)
     # Asked for bf16, the converter keeps MXFP4 experts as they are; such an entry says so.
     held = {"quantization": model.quantization} if model.quantization else {"outtype": "bf16"}
     out = out_dir / f"{model.name}-{model.quantization or 'bf16'}.gguf"
@@ -1411,7 +1456,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         str(shim),
         str(versions),
         str(converter),
-        str(source),
+        str(folder),
         "--outtype",
         "bf16",
         "--outfile",

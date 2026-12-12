@@ -175,6 +175,8 @@ A hand-broken `earlier` list in `local/models.lock` stops the fetch before it do
 
 A model whose files ask the converter to run code stops the fetch: "REPO at REVISION asks the converter to run code from a model repo, and Clarity doesn't run a model repo's code. Not converted or recorded in local/models.lock; PATH names the code. If the model is published as a GGUF, fetch that instead, with route = "gguf"." REVISION is the revision's first 12 characters, and PATH is the model's `convert.log`. A config or tokenizer file can name a class in a `.py` file: beside it, in another repo in the Hugging Face cache, or in a folder. The converter loads such classes with `trust_remote_code=True`, so Clarity refuses each one before its code is imported ([Models and files](design.md#models-and-files)). If the converter's transformers lacks either function the refusal replaces, the converter stops before it runs, and `convert.log` names the one missing.
 
+The converter reads `models/NAME/REVISION`, a folder of links to the files the fetch downloaded, not the snapshot folder in the Hugging Face cache, which other tools share ([Models and files](design.md#models-and-files)). The fetch says "Linking N downloaded files into models/NAME/REVISION …" first. It deletes the folder's links from an earlier fetch, and stops if the folder holds a file that isn't a link (Finder's `.DS_Store` aside): "PATH isn't a link fetch made, so fetch won't delete it to link NAME's files again. Move it out of FOLDER. Not converted or recorded in local/models.lock." A link the system refuses stops the fetch too.
+
 A gated repo needs your own Hugging Face login first ([Fetch a gated model](guides.md#fetch-a-gated-model)). Without access, the fetch stops and says how to get it. Accept the repo's licence on its Hugging Face page, and wait until access is granted. Then run `uv run hf auth login` and fetch again.
 
 ### `clarity setup`
@@ -2540,7 +2542,7 @@ An entry records the GGUF's paths, size, modification time and sha256, the conve
 
 Two routes record more:
 - A `safetensors`-route entry has no GGUF. It has `source_dir`, `tokenizer_dir`, the recommended settings and `source_files`. `source_files` lists each file fetch downloaded from `repo`, with its `file` (its path in the repo, never absolute and with no `..` part), `size` and `sha256`.
-- A `convert`-route entry has `weight_files`: the `file`, `size` and `sha256` of each weight file Transformers would load from the download, hashed before the converter runs.
+- A `convert`-route entry has `weight_files`: the `file`, `size` and `sha256` of each weight file Transformers would load from the download, hashed before the converter runs. Its `converter.command` names the folder the converter read, `models/NAME/REVISION`, and `source_dir` names the snapshot in the Hugging Face cache.
 
 ### Weight files and the shipped lock
 
