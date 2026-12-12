@@ -203,7 +203,7 @@ PASSED_LABEL = {
 }
 
 
-def call(values: list[float], held=PASSED_LABEL, **fields: Any) -> dict[str, Any]:
+def call(values: list[Any], held=PASSED_LABEL, **fields: Any) -> dict[str, Any]:
     table = {"file": CALM, "sha256": "0" * 64, "layers": [2], "held_out": held}
     return {
         "call_id": "c1",
@@ -275,6 +275,24 @@ def test_a_reading_doesn_t_check_each_value_again(monkeypatch):
 )
 def test_a_value_changed_in_memory_leaves_the_reply_with_no_reading(values):
     assert tracking.summary(call(values)) == {"unavailable": "unreadable"}
+
+
+THOUGHT = [
+    {"kind": "reasoning", "tokens": [0, 2], "text": "Made up."},
+    {"kind": "answer", "tokens": [2, 3], "text": "Made up."},
+]
+
+
+@pytest.mark.parametrize(
+    "c",
+    [call([1.0, True]), call([0.5, "made up", 1.0], output_spans=THOUGHT)],
+    ids=["a bool", "a value the reading doesn't use"],
+)
+def test_a_value_clarity_doesn_t_write_leaves_no_reading_even_where_unused(c):
+    """A reading shows only a track the log's readers would take back: resume refuses
+    these, so the screen does too."""
+    assert not tracking.written_tracking(c)
+    assert tracking.summary(c) == {"unavailable": "unreadable"}
 
 
 # --- a logged reading Clarity doesn't write -----------------------------------------------
