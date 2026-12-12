@@ -3366,7 +3366,7 @@ sha256 = "…"
 layers = [18]                      # required: the blocks to read
 ```
 
-Each table takes the `[steering]` table's keys, with the same rules, but `layers` is required. A profile can have several tables, but not the same `file` twice, or two files with the same `sha256`. Tracking doesn't steer: a tracked profile needs no `steering_scale`, and a steered one can track its own vector or another. A chat checks each vector as it checks a steering vector, when it starts, resumes or switches profile ([The checks when a chat starts](#the-checks-when-a-chat-starts)). A llama.cpp profile with `[[track]]` is refused, since llama-server doesn't give a block's output.
+Each table takes the `[steering]` table's keys, with the same rules, but `layers` is required. A profile can have several tables, but not the same `file` twice, or two files with the same `sha256`. Tracking doesn't steer: a tracked profile needs no `steering_scale`, and a steered one can track its own vector or another. A chat checks each vector as it checks a steering vector, when it starts, resumes or switches profile ([The checks when a chat starts](#the-checks-when-a-chat-starts)). It also refuses a vector whose direction at a tracked block is all zeros, since there's no direction to read along; a replay refuses a logged one the same way. A llama.cpp profile with `[[track]]` is refused, since llama-server doesn't give a block's output.
 
 `/settings` names each tracked vector by its file's name, with its sha256's first 12 characters, its blocks, and whether it was tried on new messages:
 

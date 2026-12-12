@@ -835,6 +835,8 @@ class Session:
                 self.load_vector(t.file, t.sha256, t.layers, weights, profile.backend)
                 for t in profile.track
             ]
+            for t, (vector, layers) in zip(profile.track, profile.tracked, strict=True):
+                tracking.refuse_zeros(t.file, vector, layers)
             profile.held_out = [
                 tracking.held_out(self.root, t.file, vector.sha256, layers, model)
                 for t, (vector, layers) in zip(profile.track, profile.tracked, strict=True)
@@ -970,6 +972,7 @@ class Session:
                 continue
             try:
                 vector, layers = self.load_vector(t.file, t.sha256, t.layers, weights, backend)
+                tracking.refuse_zeros(t.file, vector, layers)
             except ConfigError as e:
                 raise ConfigError(
                     f"Call {call_id} tracked {t.file} (sha256 {t.sha256}), and it can't be "

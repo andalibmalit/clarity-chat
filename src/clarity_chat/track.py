@@ -168,6 +168,18 @@ class Reading:
         ]
 
 
+def refuse_zeros(file: str, vector: Vector, layers: list[int]) -> None:
+    """Refuse a vector whose direction at a tracked block is all zeros: there's nothing to
+    read along. A chat checks it when it loads the vector, before any message."""
+    import numpy as np
+
+    for b in layers:
+        if not np.any(vector.directions[b]):
+            raise ConfigError(
+                f"{file}: direction.{b} is all zeros, so there's no direction to read along."
+            )
+
+
 @contextmanager
 def read(model: Any, tracked: list[Tracked]) -> Generator[Reading]:
     """Read each tracked block's output at the last position along its tables' vectors at
@@ -187,13 +199,10 @@ def read(model: Any, tracked: list[Tracked]) -> Generator[Reading]:
         units[b] = []
         for i in which:
             direction = tracked[i].vector.directions[b].astype(np.float64)
-            length = np.linalg.norm(direction)
-            if length == 0:
-                raise ConfigError(
-                    f"{tracked[i].file}: direction.{b} is all zeros, so there's no direction "
-                    "to read along."
-                )
-            unit = torch.tensor(direction / length, dtype=torch.float32, device=device)
+            refuse_zeros(tracked[i].file, tracked[i].vector, [b])  # checked at load too
+            unit = torch.tensor(
+                direction / np.linalg.norm(direction), dtype=torch.float32, device=device
+            )
             units[b].append(unit)
     reading = Reading(tables, {b: [] for b in tables}, {b: [] for b in tables})
 
