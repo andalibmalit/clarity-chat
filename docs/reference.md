@@ -3087,7 +3087,7 @@ A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table
 
 A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A failed call has its tables in `request.track` and no `track`. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
 
-`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes".
+`/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes". Every number Clarity writes there is a finite float or a whole number of at most 2^53 in size, which a float holds exactly.
 
 #### A call's checks
 
@@ -3388,7 +3388,7 @@ Before it reads new messages, the try reads the vector's own prompts again. If t
 When a chat starts, Clarity reads the record as a file it didn't write, works the verdict out again from the record's own numbers, and labels each table with `held_out`:
 - **Passed**: `{"record", "passed": true, "block", "rule", "blocks"}`. `blocks` has the tracked block's numbers on the second set: `positive`, `negative` (each `mean`, `lowest`, `highest`), `spread`, `difference` and `largest_random`. A passed vector is labelled only when the table tracks just its block.
 - **Didn't pass**: the same, with `"passed": false` and the numbers at each tracked block, from the second set when the first picked a block and from the first otherwise.
-- **Not tried on new messages**: `{"unavailable": REASON}`. The reason is "no record of a try for this vector on this model" (no record, or one for another vector, model or rule), why the record can't be read safely, "its record doesn't add up" (its numbers don't give its verdict, one isn't a finite number, a block isn't written as a whole number, or it isn't a record), or "its record is for block 21".
+- **Not tried on new messages**: `{"unavailable": REASON}`. The reason is "no record of a try for this vector on this model" (no record, or one for another vector, model or rule), why the record can't be read safely, "its record doesn't add up" (its numbers don't give its verdict, it holds a number or key Clarity doesn't log, a block isn't written as a whole number, or it isn't a record), or "its record is for block 21".
 
 A label never stops a chat: it can't change a reply.
 

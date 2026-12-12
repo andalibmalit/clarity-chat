@@ -327,7 +327,7 @@ def made_fits(made: dict[str, Any], blocks: list[int], vocab: int, ctx_size: int
     rows = readout.get("blocks") if isinstance(readout, dict) else None
     gaps = {row.get("block"): row.get("gap") for row in rows or [] if isinstance(row, dict)}
     for b in blocks:
-        if not finite(gaps.get(b)):
+        if not number(gaps.get(b)):
             return f"it has no finite gap for block {b}"
     for n, p in enumerate(made["prompts"], 1):
         if (bad := next((i for i in p["ids"] if not 0 <= i < vocab), None)) is not None:
@@ -624,15 +624,18 @@ def held_out(
         }
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, ArithmeticError):
         return {"unavailable": UNSOUND}
-    if found["passed"] and layers != [found["block"]]:
-        return {"unavailable": f"its record is for block {found['block']}"}
-    return {
+    label = {
         "record": path,
         "passed": found["passed"],
         "block": found["block"],
         "rule": RULE_VERSION,
         "blocks": numbers,
     }
+    if not written_label(label, layers):  # the log's readers would refuse it
+        return {"unavailable": UNSOUND}
+    if label["passed"] and layers != [label["block"]]:
+        return {"unavailable": f"its record is for block {label['block']}"}
+    return label
 
 
 # What the terminal and the page say about a reading: the one place for this text.
@@ -826,11 +829,12 @@ def typeset(x: float, bracketed: bool = False) -> str:
 
 
 def number(x: object) -> bool:
-    return isinstance(x, int | float) and not isinstance(x, bool)
-
-
-def finite(x: object) -> bool:
-    return number(x) and math.isfinite(x)  # ty: ignore[invalid-argument-type]  # a number
+    """A number Clarity writes: a finite float, or an int a float holds exactly."""
+    if isinstance(x, bool):
+        return False
+    if isinstance(x, int):
+        return abs(x) <= 2**53
+    return isinstance(x, float) and math.isfinite(x)
 
 
 def blocks_list(layers: object) -> bool:
@@ -849,7 +853,10 @@ def written_label(held: object, layers: list[int]) -> bool:
     return (
         isinstance(held, dict)
         and set(held) == {"record", "passed", "block", "rule", "blocks"}
+        and isinstance(held["record"], str)
         and isinstance(held["passed"], bool)
+        and type(held["block"]) is int
+        and type(held["rule"]) is int
         and isinstance(blocks, dict)
         and set(blocks) == {str(b) for b in layers}
         and all(

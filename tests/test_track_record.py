@@ -344,12 +344,14 @@ def test_a_logged_label_whose_block_isn_t_a_whole_number_is_refused(session):
         row["request"]["track"][0]["held_out"] = {**label, "block": "2"}
 
     doctor(path, record["call_id"], change)
-    with pytest.raises(Exception) as refused:  # a refusal, not a crash
-        fresh(session).replay(path, record["call_id"])
-    assert refused.type is ConfigError, refused.exconly()
-    assert str(refused.value).startswith(
-        f"Call {record['call_id']}'s logged request.track isn't one Clarity writes: "
-    )
+    session.new_conversation(steered(session.root, scale="0"))
+    for step in (lambda: session.resume(path), lambda: export_log(session, path)):
+        with pytest.raises(Exception) as refused:  # a refusal, not a crash
+            step()
+        assert refused.type is ConfigError, refused.exconly()
+        assert f"(TypeError: call {record['call_id']}'s track isn't one Clarity writes)" in str(
+            refused.value
+        )
 
 
 def test_a_tracked_chat_resumes_tracking_and_won_t_open_with_its_vector_gone(session):
