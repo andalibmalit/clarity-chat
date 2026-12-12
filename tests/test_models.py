@@ -1273,6 +1273,52 @@ def test_a_file_fetch_didn_t_link_stops_the_fetch(root, tmp_path, monkeypatch):
     assert (folder / "notes.txt").read_text("utf-8") == "made-up notes"
 
 
+@pytest.mark.parametrize("kind", ["a link", "a file"])
+def test_a_links_folder_that_isn_t_a_folder_stops_the_fetch(root, tmp_path, monkeypatch, kind):
+    """Fetch clears only a links folder it made. A link in its place would have it clear
+    the folder the link names, and a file isn't one it writes: either stops the fetch, and
+    nothing is deleted."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.parent.mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "notes.txt").write_text("made-up notes", "utf-8")
+    if kind == "a link":
+        os.symlink(elsewhere, folder)
+    else:
+        folder.write_text("made-up notes", "utf-8")
+    with pytest.raises((ConfigError, OSError)) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert f"{folder} isn't a folder fetch made. Move it." in message, repr(stopped.value)
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert (elsewhere / "notes.txt").read_text("utf-8") == "made-up notes"
+    assert folder.is_symlink() if kind == "a link" else folder.is_file()
+
+
+def test_finder_s_ds_store_goes_with_the_links(root, tmp_path, monkeypatch):
+    """Finder writes .DS_Store into a folder it shows, so fetch deletes it with the links
+    rather than stop."""
+    folder = root / "models" / "embedder" / REVISION
+    (folder / "1_Pooling").mkdir(parents=True)
+    for place in (folder, folder / "1_Pooling"):
+        (place / ".DS_Store").write_bytes(b"made-up Finder settings")
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert files_in(converter_folder(started)) == CONVERTER_READS
+
+
+def test_a_hidden_file_fetch_didn_t_link_stops_the_fetch(root, tmp_path, monkeypatch):
+    """.DS_Store is the one file fetch deletes without having made it. Another hidden file
+    is someone's, so it stops the fetch and stays."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.mkdir(parents=True)
+    (folder / ".notes").write_text("made-up notes", "utf-8")
+    with pytest.raises(ConfigError) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert f"{folder / '.notes'} isn't a link" in str(stopped.value), stopped.value
+    assert (folder / ".notes").read_text("utf-8") == "made-up notes"
+
+
 def test_the_lock_names_the_converter_s_folder_and_the_snapshot(root, tmp_path, monkeypatch):
     """The command the lock records is the one that ran, on the links folder; source_dir
     still names the snapshot, which the Transformers backend and the weights' hashes read."""
