@@ -20,6 +20,7 @@ from clarity_chat.steering import Vector, model_blocks, read_record
 if TYPE_CHECKING:
     import numpy as np
 
+    from clarity_chat.commands import Commands, Emit
     from clarity_chat.session import Prepared
 
 # The model fields that say a vector was made on a model: its name, and the repos and
@@ -535,3 +536,13 @@ def label(held: dict[str, Any]) -> str:
     if "unavailable" in held:
         return f"not tried on new messages: {held['unavailable']}"
     return "passed on new messages" if held["passed"] else "didn't pass on new messages"
+
+
+def outcome(record: dict[str, Any]) -> str:
+    """The try's verdict as a sentence."""
+    return ""
+
+
+def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """`/track NAME TARGET`: not built yet."""
+    return {}

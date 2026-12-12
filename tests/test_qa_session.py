@@ -765,8 +765,8 @@ def test_pairs_and_vector_names_pass_and_only_the_first_line_is_judged(tmp_path)
     assert qa.parse_steps(steps, json_mode=True) == lines
 
 
-# /steer names a pairs file, a vector and a profile:
-# the first line must be names; the description after it is text for the drafter.
+# /steer names a pairs file, a vector and a profile, and /track a pairs file and a profile:
+# the first line must be names; /steer's description after it is text for the drafter.
 @pytest.mark.parametrize(
     ("line", "json_mode"),
     [
@@ -775,6 +775,8 @@ def test_pairs_and_vector_names_pass_and_only_the_first_line_is_judged(tmp_path)
         ("//steer made-up/../away smol-chat", False),  # a cancelled draft comes back
         ('{"command": "steer", "args": "made-up smol-chat ../x\\nCalm, made up."}', True),
         ('{"command": "steer", "args": ["made-up", "smol-chat"]}', True),
+        ("/track made-up ../smol-chat", False),
+        ('{"command": "track", "args": "made-up local/profiles/x"}', True),
     ],
 )
 def test_steer_arguments_that_arent_names_are_refused(tmp_path, line, json_mode):
@@ -795,6 +797,7 @@ def test_steer_arguments_that_arent_names_are_refused(tmp_path, line, json_mode)
         ("pairs", "\\n../x"),
         ("pairs", "made-up\\n../x"),
         ("vector", "make made-up\\n../x smol-chat"),
+        ("track", "made-up\\n../x"),
     ],
     ids=[
         "steer, a blank first line",
@@ -802,6 +805,7 @@ def test_steer_arguments_that_arent_names_are_refused(tmp_path, line, json_mode)
         "pairs, an empty one",
         "pairs, a second line",
         "vector, a second line",
+        "track, a second line",
     ],
 )
 def test_names_after_a_blank_first_line_or_on_a_second_line_are_judged(tmp_path, args):

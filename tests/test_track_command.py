@@ -1,0 +1,478 @@
+"""`/track NAME TARGET`: the vector made from pairs NAME on TARGET's model is tried on new
+messages, its record is written beside it, and a tracked copy of TARGET opens. The try reads
+the tiny Llama on the CPU for real; a chat on llama.cpp runs on the fake server. Every pair
+and every number here is made up."""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from clarity_chat import track as tracking
+from clarity_chat.backends import BackendError
+from clarity_chat.cli import ChatLoop
+from clarity_chat.commands import COMMANDS, Commands, settings_view
+from clarity_chat.json_chat import JsonChat
+from clarity_chat.profiles import ConfigError, load_defaults, load_profile
+from tests import test_vector_make
+from tests.test_maker_render import HF_CHAT, PAIRS
+from tests.test_pairs_command import NAME_RULE
+from tests.test_track_try import CONFIRM_FAILED, NONE_PICKED, PASSED
+from tests.test_vector_make import GGUF, RECORD
+from tests.test_vector_make_command import chat_state, ended_line, mixed, quiet
+
+project = test_vector_make.project  # the tiny Llama's project: hf-chat on the CPU
+
+FOUR = ["check", "held_out", "profile", "open"]
+FIELDS = {"name", "vector", "record", "passed", "block", "profile", "conversation_id"}
+FIELDS |= {"ended", "warnings"}
+TRIED = "local/vectors/brief-hf-chat.held-out.json"
+TRACKED = "local/profiles/brief-hf-chat-tracked.toml"
+USING = f"Using {GGUF}: it was made from these pairs on this model."
+TRYING = "Trying it on new messages: reading 48 prompts, about as long as the make."
+NOTHING_TRACKED = "Stopped: nothing is tracked."
+
+
+@pytest.fixture
+def made(project, chat_tokenizer):
+    """The tiny Llama's project with brief.toml's vector made on hf-chat."""
+    test_vector_make.made(project, chat_tokenizer)
+    return project
+
+
+def track(c: Commands, args: str, emit: Any = quiet) -> dict[str, Any]:
+    assert "track" in COMMANDS, "no /track command"
+    try:
+        return c.run("track", args, emit)
+    except (ConfigError, BackendError) as e:
+        pytest.fail(f"/track refused: {e}")
+
+
+def refused(c: Commands, args: str, emit: Any = quiet) -> str:
+    assert "track" in COMMANDS, "no /track command"
+    with pytest.raises((ConfigError, BackendError)) as e:
+        c.run("track", args, emit)
+    return str(e.value)
+
+
+def digest(root: Path) -> str:
+    return json.loads((root / RECORD).read_text("utf-8"))["vector"]["sha256"]
+
+
+def nothing_written(root: Path) -> bool:
+    return not (root / TRIED).exists() and not (root / TRACKED).exists()
+
+
+def tried(blocks: dict[str, Any], verdict: dict[str, Any]) -> Any:
+    """A try that returns a made-up record, whose numbers give its verdict, for the vector
+    and model it is given."""
+
+    def run(model, prepared, ctx_size, file, vector, made, on_progress=None, cancel=None):
+        return {
+            "clarity": {"version": "0.5.3"},
+            "rule": {"version": 1, "text": tracking.RULE, "random_directions": 20, "seed": 7},
+            "vector": {"file": file, "sha256": vector.sha256},
+            "pairs": {"sha256": made["pairs"]["sha256"]},
+            "model": {k: getattr(prepared.model, k) for k in tracking.MADE_ON},
+            "blocks": blocks,
+            "verdict": verdict,
+        }
+
+    return run
+
+
+# --- the steps -----------------------------------------------------------------------------
+
+
+def test_track_runs_four_steps_in_order_and_state_names_each(made, chat_tokenizer):
+    c, _ = mixed(made, chat_tokenizer)
+    events: list[dict[str, Any]] = []
+    running: list[Any] = []
+
+    def emit(event: dict[str, Any]) -> None:
+        events.append(event)
+        if event["event"] == "track":
+            running.append(c.run("state", "", quiet)["running"])
+
+    try:
+        c.run("profile", "chat", quiet)
+        chat = c.session.conversation
+        assert chat is not None
+        log_id = chat.log.path.stem
+        result = track(c, "brief hf-chat", emit)
+        assert c.session.conversation is not None
+        assert c.session.conversation.profile.name == "brief-hf-chat-tracked"
+        assert result["conversation_id"] == c.session.conversation.conversation_id
+    finally:
+        c.session.close()
+    assert [e["step"] for e in events if e["event"] == "track"] == FOUR
+    assert [(r["command"], r["step"]) for r in running] == [("track", s) for s in FOUR]
+    assert set(result) == FIELDS
+    record = json.loads((made / TRIED).read_text("utf-8"))
+    found = record["verdict"]
+    assert (result["name"], result["vector"], result["record"]) == ("brief", GGUF, TRIED)
+    assert (result["block"], result["passed"]) == (found["block"], found["passed"])
+    assert result["profile"] == "brief-hf-chat-tracked" and result["warnings"] == []
+    assert result["ended"]["log_id"] == log_id
+    making = [(e["done"], e["total"]) for e in events if e["event"] == "making"]
+    assert len(making) == 10 and making[-1] == (48, 48), making
+    didnt = "" if found["passed"] else " Its readings will say it didn't pass."
+    notices = [e["text"] for e in events if e["event"] == "notice"]
+    assert notices == [
+        USING,
+        TRYING,
+        ended_line(log_id).replace("making a vector", "trying a vector"),
+        tracking.outcome(record),
+        f"Wrote {TRIED}.",
+        f"Wrote {TRACKED}: hf-chat, tracking block {found['block']}.{didnt}",
+    ]
+
+
+def test_the_terminal_prints_the_steps_and_the_done_line(made, chat_tokenizer):
+    c, _ = mixed(made, chat_tokenizer)
+    output: list[str] = []
+    try:
+        assert "track" in COMMANDS, "no /track command"
+        ChatLoop(c.session, "chat", read=lambda d: "", write=output.append).handle(
+            "/track brief hf-chat"
+        )
+    finally:
+        c.session.close()
+    assert (made / TRIED).exists(), "no record of the try"
+    record = json.loads((made / TRIED).read_text("utf-8"))
+    lines = "".join(output).splitlines()
+    assert lines[:2] == [USING, TRYING]
+    assert len(lines) == 2 + 10 + 4 and lines[11] == "48 of 48", lines
+    assert lines[12:15] == [tracking.outcome(record), f"Wrote {TRIED}.", lines[14]]
+    assert lines[14].startswith(f"Wrote {TRACKED}: hf-chat, tracking block ")
+    assert lines[15] == "Tracked chat open on brief-hf-chat-tracked."
+
+
+def test_json_ends_with_the_result(made, chat_tokenizer):
+    assert "track" in COMMANDS, "no /track command"
+    c, _ = mixed(made, chat_tokenizer)
+    stdout = io.StringIO()
+    try:
+        JsonChat(c.session, io.BytesIO(), stdout).execute(
+            {"command": "track", "args": "brief hf-chat"}
+        )
+    finally:
+        c.session.close()
+    events = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    assert events[-1]["event"] == "result", events[-1]
+    assert set(events[-1]["result"]) == FIELDS
+
+
+def test_help_has_the_track_line(made, chat_tokenizer):
+    c, _ = mixed(made, chat_tokenizer)
+    lines = {x["usage"]: x["help"] for x in c.run("help", "", quiet)["commands"]}
+    c.session.close()
+    assert lines.get("/track NAME TARGET") == (
+        "try the vector made from pairs NAME on new messages and open a chat that tracks it; "
+        "it ends the open chat"
+    )
+
+
+# --- what it writes ------------------------------------------------------------------------
+
+
+def table(root: Path, block: int, file: str = GGUF) -> str:
+    sha = json.loads((root / file).with_suffix(".json").read_text("utf-8"))["vector"]["sha256"]
+    return f'\n[[track]]\nfile = "{file}"\nsha256 = "{sha}"\nlayers = [{block}]\n'
+
+
+@pytest.mark.parametrize(
+    ("blocks", "verdict", "said", "after"),
+    [
+        (
+            PASSED,
+            {"block": 2, "picked": True, "passed": True},
+            "Under the pairs' own two system messages, 8 new messages told the two apart at "
+            "block 2: 6.00 against the pairs' own spread of 4.00.",
+            "",
+        ),
+        (
+            CONFIRM_FAILED,
+            {"block": 2, "picked": True, "passed": False},
+            "Block 2 passed on the first 8 messages and not on the second 8 (3.00 against the "
+            "pairs' own spread of 4.00; a random direction reached 0.50).",
+            " Its readings will say it didn't pass.",
+        ),
+        (
+            NONE_PICKED,
+            {"block": 2, "picked": False, "passed": False},
+            "On new messages no block told the pairs' two system messages apart by more than "
+            "the pairs' own spread and every random direction; the closest was block 2: 3.00 "
+            "against the pairs' own spread of 4.00; a random direction reached 0.50.",
+            " Its readings will say it didn't pass.",
+        ),
+    ],
+    ids=["passed", "not confirmed", "none picked"],
+)
+def test_the_profile_is_written_at_the_try_s_block_whether_or_not_it_passed(
+    made, chat_tokenizer, monkeypatch, blocks, verdict, said, after
+):
+    """The copy differs from its target only by its description and the [[track]] table,
+    at the block the try picked or came closest at; the chat's label says how it did."""
+    monkeypatch.setattr(tracking, "try_vector", tried(blocks, verdict))
+    c, _ = mixed(made, chat_tokenizer)
+    events: list[dict[str, Any]] = []
+    try:
+        result = track(c, "brief hf-chat", events.append)
+        assert c.session.conversation is not None, "no tracked chat opened"
+        held = settings_view(c.session)["track"][0]["held_out"]
+    finally:
+        c.session.close()
+    notices = [e["text"] for e in events if e["event"] == "notice"]
+    assert notices[-3:] == [
+        said,
+        f"Wrote {TRIED}.",
+        f"Wrote {TRACKED}: hf-chat, tracking block 2.{after}",
+    ]
+    assert (result["block"], result["passed"]) == (2, verdict["passed"])
+    assert (held["passed"], held["block"]) == (verdict["passed"], 2)
+    target = (made / "profiles" / "hf-chat.toml").read_text("utf-8")
+    described = f'description = "Tracking {GGUF} at block 2."\n'
+    assert (made / TRACKED).read_text("utf-8") == described + target + table(made, 2)
+
+
+def test_a_steered_target_keeps_its_steering_and_is_tried_unsteered(made, chat_tokenizer):
+    """The try reads the target's model unsteered, so its record is the same bytes as the
+    unsteered target's, and it replaces the earlier one; the copy keeps [steering]."""
+    steered = HF_CHAT.format(extra="ctx_size = 256") + (
+        f'steering_scale = 1.0\n\n[steering]\nfile = "{GGUF}"\nsha256 = "{digest(made)}"\n'
+        "layers = [2]\n"
+    )
+    (made / "profiles" / "hf-steered.toml").write_text(steered, "utf-8", newline="\n")
+    c, _ = mixed(made, chat_tokenizer)
+    events: list[dict[str, Any]] = []
+    try:
+        first = track(c, "brief hf-chat")
+        assert (made / TRIED).exists(), "no record of the try"
+        unsteered = (made / TRIED).read_bytes()
+        result = track(c, "brief hf-steered", events.append)
+        chat = c.session.conversation
+        assert chat is not None and chat.profile.name == "brief-hf-steered-tracked"
+        assert chat.profile.steering is not None
+    finally:
+        c.session.close()
+    assert (made / TRIED).read_bytes() == unsteered
+    assert f"Wrote {TRIED}, in place of the earlier try." in [e.get("text") for e in events]
+    b = result["block"]
+    assert b == first["block"]
+    copy = (made / "local" / "profiles" / "brief-hf-steered-tracked.toml").read_text("utf-8")
+    assert copy == f'description = "Tracking {GGUF} at block {b}."\n' + steered + table(made, b)
+
+
+def test_a_tracked_profile_tracks_a_second_vector_without_a_second_suffix(made, chat_tokenizer):
+    terse = PAIRS.replace("Boil an egg?", "Fold a shirt?")
+    (made / "terse.toml").write_text(terse, encoding="utf-8", newline="\n")
+    test_vector_make.made(made, chat_tokenizer, pairs="terse.toml")
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        first = track(c, "brief hf-chat")
+        second = track(c, "terse brief-hf-chat-tracked")
+        again = refused(c, "brief brief-hf-chat-tracked")
+    finally:
+        c.session.close()
+    assert second["profile"] == "terse-brief-hf-chat-tracked"
+    defaults = load_defaults(made)
+    both = load_profile(made, "terse-brief-hf-chat-tracked", defaults).track
+    terse_gguf = "local/vectors/terse-hf-chat.gguf"
+    assert [(t.file, t.layers) for t in both] == [
+        (GGUF, [first["block"]]),
+        (terse_gguf, [second["block"]]),
+    ]
+    assert again == (
+        f"brief-hf-chat-tracked can't be copied into a tracked profile: it tracks {GGUF} already."
+    )
+
+
+# --- refused before the model loads: nothing changes -----------------------------------------
+
+
+def two_made(root: Path) -> None:
+    for suffix in (".gguf", ".json"):
+        other = (root / GGUF.replace("hf-chat", "hf-other")).with_suffix(suffix)
+        shutil.copy((root / GGUF).with_suffix(suffix), other)
+
+
+def taken(root: Path) -> None:
+    (root / "local" / "profiles").mkdir(parents=True)
+    (root / TRACKED).write_text(HF_CHAT.format(extra=""), "utf-8")
+
+
+def pairs_text(root: Path, change: Any) -> None:
+    """The make record's pairs text, changed: the try reads its setup from the record."""
+    record = json.loads((root / RECORD).read_text("utf-8"))
+    record["pairs"]["text"] = change(record["pairs"]["text"])
+    (root / RECORD).write_text(json.dumps(record), "utf-8")
+
+
+def message_only(root: Path) -> None:
+    sunny = '[[pair]]\nmessage = { positive = "A sunny day!", negative = "A grey day." }\n'
+    moods = 'description = "Two moods."\nauthor = "me"\n' + sunny + sunny.replace("day", "dawn")
+    pairs_text(root, lambda text: moods)
+
+
+def among(root: Path) -> None:
+    pairs_text(root, lambda text: text.replace("Boil an egg?", tracking.MESSAGES[1][2]))
+
+
+def can_t_be_tried(root: Path, reason: str) -> str:
+    return (
+        f"{reason} Nothing is tracked. To read it anyway, add this to a Transformers profile; "
+        f"its readings will say they weren't tried:{table(root, 2).rstrip()}"
+    )
+
+
+REFUSALS: dict[str, tuple[str, Any, Any]] = {
+    "no arguments": ("", None, "Usage: /track NAME TARGET"),
+    "one word": ("brief", None, "Usage: /track NAME TARGET"),
+    "one word more": ("brief hf-chat more", None, "Usage: /track NAME TARGET"),
+    "a name with a slash": ("../brief hf-chat", None, NAME_RULE),
+    "a profile path": (
+        "brief profiles/hf-chat",
+        None,
+        "/track takes a profile name from profiles/ or local/profiles/, not a path.",
+    ),
+    "no such profile": (
+        "brief nothere",
+        None,
+        "Profile 'nothere' not found in profiles/ or local/profiles/.",
+    ),
+    "a text-mode profile": (
+        "brief text",
+        None,
+        "text is in text mode; /track tries a vector on a chat-mode profile.",
+    ),
+    "a llama.cpp profile": (
+        "brief chat",
+        None,
+        "chat runs on llama.cpp, which can't be tracked. Track hf-chat, the Transformers "
+        "profile that reads the same prompt.",
+    ),
+    "no vector": (
+        "terse hf-chat",
+        None,
+        "No vector named terse was made on tiny. Make one with /steer, then run this again.",
+    ),
+    "two vectors": (
+        "brief hf-chat",
+        two_made,
+        f"2 vectors were made from brief on tiny: {GGUF} and "
+        "local/vectors/brief-hf-other.gguf. Clarity needs exactly one, so move the others out "
+        "of local/vectors/.",
+    ),
+    "the profile exists": (
+        "brief hf-chat",
+        taken,
+        f"{TRACKED} exists. Choose another name: one click never replaces a file.",
+    ),
+    "no system pair": (
+        "brief hf-chat",
+        message_only,
+        lambda root: can_t_be_tried(root, tracking.NO_SETUP),
+    ),
+    "a message among the pairs' own": (
+        "brief hf-chat",
+        among,
+        lambda root: can_t_be_tried(root, "Message 11 of the try is among these pairs' own."),
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(REFUSALS))
+def test_a_refused_track_changes_nothing(made, chat_tokenizer, case):
+    args, change, said = REFUSALS[case]
+    if change is not None:
+        change(made)
+    c, server = mixed(made, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        c.run("say", "Hi.", quiet)
+        before = chat_state(c, server)
+        assert refused(c, args) == (said(made) if callable(said) else said)
+        assert chat_state(c, server) == before
+    finally:
+        c.session.close()
+    if case != "the profile exists":
+        assert nothing_written(made)
+
+
+def test_pairs_that_read_differently_now_stop_after_the_model_loads(made, chat_tokenizer):
+    record = json.loads((made / RECORD).read_text("utf-8"))
+    record["readout"]["blocks"][1]["gap"] *= 1.01  # as if made on another model
+    (made / RECORD).write_text(json.dumps(record), "utf-8")
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        said = refused(c, "brief hf-chat")
+    finally:
+        c.session.close()
+    assert said.startswith("These pairs read differently than when the vector was made (block 2")
+    assert said.endswith("Nothing is tracked.")
+    assert nothing_written(made)
+
+
+# --- a stop at each step ---------------------------------------------------------------------
+
+
+def stop_at(c: Commands, kind: str, step: str | None = None) -> Any:
+    def emit(event: dict[str, Any]) -> None:
+        if event["event"] == kind and event.get("step", step) == step:
+            if c.cancel_event is not None and not c.cancel_event.is_set():
+                c.run("cancel", "", quiet)
+
+    return emit
+
+
+STOPS = {
+    "check": (("track", "check"), NOTHING_TRACKED, True),
+    "held_out, before the model": (("track", "held_out"), NOTHING_TRACKED, True),
+    "held_out, reading": (("making", None), NOTHING_TRACKED, False),
+    "profile": (
+        ("track", "profile"),
+        f"Stopped before the profile was written: nothing is tracked. The try's record is {TRIED}.",
+        False,
+    ),
+    "open": (
+        ("track", "open"),
+        f"Stopped before the chat opened: {TRACKED} is written; choose it in the picker to "
+        "open it.",
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(STOPS))
+def test_a_stop_at_each_step_says_what_is_kept(made, chat_tokenizer, case):
+    (kind, step), said, chat_kept = STOPS[case]
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        chat = c.session.conversation
+        assert refused(c, "brief hf-chat", stop_at(c, kind, step)) == said
+        assert (c.session.conversation is chat) == chat_kept
+    finally:
+        c.session.close()
+    written = [(made / TRIED).exists(), (made / TRACKED).exists()]
+    assert written == {"profile": [True, False], "open": [True, True]}.get(case, [False, False])
+
+
+def test_a_stop_kept_while_it_waited_its_turn_loads_nothing(made, chat_tokenizer):
+    c, server = mixed(made, chat_tokenizer)
+    kept = threading.Event()
+    kept.set()
+    try:
+        with pytest.raises(ConfigError) as e:
+            c.run("track", "brief hf-chat", quiet, cancel=kept)
+    finally:
+        c.session.close()
+    assert str(e.value) == NOTHING_TRACKED
+    assert nothing_written(made)

@@ -1170,7 +1170,6 @@ def make_in_chat(c: Commands, name: str, profile: str, emit: Emit) -> Any:
     loaded. Its log is already whole, so /resume opens it as it was; waiting attachments
     are dropped. The make's model is freed when it ends, made or not."""
     from clarity_chat import maker
-    from clarity_chat.logs import chat_summary
 
     session = c.session
     path, data = maker.read_named(session.root, name)
@@ -1185,27 +1184,7 @@ def make_in_chat(c: Commands, name: str, profile: str, emit: Emit) -> Any:
     def end() -> dict[str, Any] | None:
         nonlocal started
         started = True
-        chat = session.conversation
-        if chat is None:
-            return None
-        log_id = chat.log.path.stem
-        ended = {
-            "log_id": log_id,
-            "title": chat_summary(chat.log.path)["title"],
-            "dropped": summaries(chat.pending),
-        }
-        session.end_conversation()
-        model = shown(session.model.name) if session.model else ""
-        lines = [
-            f"This chat has ended: making a vector loads {model}, and Clarity keeps one model "
-            f"loaded. It's saved; /resume {log_id} opens it again."
-        ]
-        if ended["dropped"]:  # named as a new chat names them
-            names = ", ".join(shown(a["name"]) for a in ended["dropped"])
-            lines.append(SENTENCES["not_kept"].format(names=names))
-        for line in lines:
-            emit({"event": "notice", "text": line})
-        return ended
+        return end_chat(c, "making a vector", emit)
 
     try:
         return maker.make_vector(
@@ -1221,6 +1200,43 @@ def make_in_chat(c: Commands, name: str, profile: str, emit: Emit) -> Any:
     finally:
         if started:
             session.free_model()
+
+
+def end_chat(c: Commands, doing: str, emit: Emit) -> dict[str, Any] | None:
+    """End the open chat once a make or a try has loaded its model, since Clarity keeps one
+    model loaded: its log is already whole, so /resume opens it as it was, and waiting
+    attachments are dropped. What ended, or None with no chat open."""
+    from clarity_chat.logs import chat_summary
+
+    session = c.session
+    chat = session.conversation
+    if chat is None:
+        return None
+    log_id = chat.log.path.stem
+    ended = {
+        "log_id": log_id,
+        "title": chat_summary(chat.log.path)["title"],
+        "dropped": summaries(chat.pending),
+    }
+    session.end_conversation()
+    model = shown(session.model.name) if session.model else ""
+    lines = [
+        f"This chat has ended: {doing} loads {model}, and Clarity keeps one model loaded. "
+        f"It's saved; /resume {log_id} opens it again."
+    ]
+    if ended["dropped"]:  # named as a new chat names them
+        names = ", ".join(shown(a["name"]) for a in ended["dropped"])
+        lines.append(SENTENCES["not_kept"].format(names=names))
+    for line in lines:
+        emit({"event": "notice", "text": line})
+    return ended
+
+
+def _track(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """/track: try a vector already made on new messages and open a tracked chat."""
+    from clarity_chat import track
+
+    return track.command(c, args, emit)
 
 
 def _steer(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -1642,7 +1658,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
                 "command": c.running,
                 "args": c.running_args,
                 **c.reply_k_of_n,
-                **({"step": c.step} if c.running == "steer" else {}),
+                **({"step": c.step} if c.running in ("steer", "track") else {}),
                 **({"sweep": dict(c.sweep_place)} if c.sweep_place is not None else {}),
             }
         )
@@ -2044,6 +2060,14 @@ COMMANDS: dict[str, Command] = {
         needs_conversation=False,
         cancellable=True,
     ),
+    "track": Command(
+        "/track NAME TARGET",
+        "try the vector made from pairs NAME on new messages and open a chat that tracks it; "
+        "it ends the open chat",
+        _track,
+        needs_conversation=False,
+        cancellable=True,
+    ),
     "resume": Command(
         "/resume ID",
         "continue a logged conversation (its ID or log file) as it was logged; says what differs",
@@ -2059,8 +2083,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "cancel": Command(
         "/cancel",
-        "stop the reply being written, a /vector make or a /steer (Ctrl-C does this in the "
-        "terminal)",
+        "stop the reply being written, a /vector make, a /steer or a /track (Ctrl-C does this "
+        "in the terminal)",
         _cancel,
         during_call=True,
         needs_conversation=False,
