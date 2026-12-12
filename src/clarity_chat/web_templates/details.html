@@ -10,7 +10,13 @@
 {% endif %}{% if template_date %}<p class="tline">The template’s date: {{ template_date.value }} ({% if template_date.origin == "today" %}today, when this chat started{% else %}from the profile{% endif %})</p>
 {% endif %}{% if earlier_reasoning %}<p class="tline">{{ earlier_reasoning | controls }}</p>
 {% endif %}</details>
-{% if wrote %}<details class="sec" data-key="wrote" open><summary class="sh2">What the model wrote <span class="n">{{ call.output_ids | length }} tokens</span></summary>
+{% if track %}<details class="sec" data-key="track" open><summary class="sh2">Track <span class="n">{{ track.summary }}</span></summary>
+{% if track.bar %}{% set b = track.bar %}<svg class="bar" viewBox="0 0 {{ b.width }} 46" aria-hidden="true">{% for side in ("negative", "positive") %}{% set s = b[side] %}<rect class="band" x="{{ s.lowest }}" y="10" width="{{ s.width }}" height="16"></rect><line class="mean" x1="{{ s.mean }}" x2="{{ s.mean }}" y1="5" y2="31"></line><text class="side" x="{{ s.mean }}" y="44" text-anchor="middle">{{ side }}</text>{% endfor %}{% if b.reply is not none %}<circle class="reply" cx="{{ b.reply }}" cy="18" r="4"></circle>{% endif %}<circle class="before" cx="{{ b.before }}" cy="18" r="6"></circle></svg>
+<p class="d2 key">{{ track.key }}</p>
+{% endif %}{% for line in track.lines %}<p class="tline">{{ line }}</p>
+{% endfor %}<p class="d2"><a data-docs="reference.md#a-replys-reading" target="_blank" rel="noopener noreferrer">What a reading shows and doesn’t, in the reference</a></p>
+</details>
+{% endif %}{% if wrote %}<details class="sec" data-key="wrote" open><summary class="sh2">What the model wrote <span class="n">{{ call.output_ids | length }} tokens</span></summary>
 <div class="segs"><div class="seg" role="group" aria-label="Show the reply as"><button type="button" aria-pressed="true" data-pane="text">Text</button><button type="button" aria-pressed="false" data-pane="whitespace">Whitespace</button><button type="button" aria-pressed="false" data-pane="ids">Token IDs</button></div>
 <div class="seg" role="group" aria-label="Draw the reply"><button type="button" aria-pressed="true" data-plain="false">Labelled</button><button type="button" aria-pressed="false" data-plain="true">One plain block</button></div></div>
 <pre class="pre wrote" data-pane="text">{% for span in wrote %}{{ drawn(span.text | controls, span.kind) }}{% endfor %}</pre>

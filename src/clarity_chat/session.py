@@ -188,14 +188,9 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
 
 
 def tracked_reading(conversation: Conversation, turn: Turn) -> Any:
-    """A reply's reading, if its call tracked a vector (`track.summary`). A call whose
-    tracking isn't one Clarity writes, changed in memory after it was logged, has none."""
+    """A reply's reading, if its call tracked a vector (`track.summary`)."""
     call = conversation.calls.get(turn.call_id or "")
-    if not call or turn.role != "assistant":
-        return None
-    if not tracking.written_tracking(call):
-        return {"unavailable": "unreadable"}
-    return tracking.summary(call)
+    return tracking.summary(call) if call and turn.role == "assistant" else None
 
 
 def reply_format(tokenizer: Tokenizer, chat: bool, call: dict[str, Any]) -> thinking.Format | None:

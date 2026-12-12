@@ -427,6 +427,13 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel .key .sw { flex: none; width: 22px; height: 12px; border-radius: 2px; background: var(--you); }
 #panel .key .sw.added { background: var(--added); border-bottom: 2px solid var(--added-line); }
 #panel .tline { font-size: 13px; color: var(--ink); }
+/* Details' Track bar: its axis is the reading; each side a band with a line at its mean */
+#panel svg.bar { display: block; width: 100%; max-width: 480px; height: auto; overflow: visible; }
+#panel svg.bar .band { fill: var(--sunken); stroke: var(--rule); }
+#panel svg.bar .mean { stroke: var(--muted); stroke-width: 2; }
+#panel svg.bar .side { fill: var(--muted); font-family: var(--sans); font-size: 11px; }
+#panel svg.bar .before { fill: var(--accent); }
+#panel svg.bar .reply { fill: var(--paper); stroke: var(--accent); stroke-width: 2; }
 /* What the model wrote: its markers highlighted, its parts labelled by CSS, so the text is
    the reply's own characters; "bare" draws them as one plain block. */
 #panel .segs { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }

@@ -333,38 +333,12 @@ def attached_lines(attachments: list[dict[str, Any]]) -> list[str]:
     ]
 
 
-def blocks_words(layers: list[int]) -> str:
-    return ("block " if len(layers) == 1 else "blocks ") + ", ".join(map(str, layers))
-
-
 def track_line(track: dict[str, Any]) -> str:
     """A tracked vector, its blocks and its label, as /settings and /history give them."""
     return (
         f"track: {PurePosixPath(track['file']).stem} (sha256 {track['sha256'][:12]}…), "
-        f"{blocks_words(track['layers'])}, {tracking.label(track['held_out'])}"
+        f"{tracking.blocks_words(track['layers'])}, {tracking.label(track['held_out'])}"
     )
-
-
-def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
-    """A reply's reading, one line per table and block, and the steering's line under one
-    whose block is steered at or below."""
-    if isinstance(reading, dict):  # a reply that was stopped, or a call changed in memory
-        why = "stopped" if reading.get("unavailable") == "cancelled" else "unreadable"
-        return [f"  {tracking.TRACK_HELP[why]}"]
-    lines = []
-    for at in reading:
-        before = "no value" if at["before"] is None else f"{at['before']:.2f}"
-        placed = f"{at['fraction']:.2f} of the way" if at["fraction"] is not None else before
-        line = (
-            f"  {PurePosixPath(at['file']).stem}: {placed} before the reply (block {at['block']})"
-        )
-        if at["reply_mean"] is not None:
-            line += f"; reply mean {at['reply_mean']:.2f}"
-        lines.append(line if at["fraction"] is not None else f"{line}; {at['label']}")
-        if at["steered_at"]:
-            steered = tracking.TRACK_HELP["steered"].format(blocks=blocks_words(at["steered_at"]))
-            lines.append(f"  {steered}")
-    return lines
 
 
 def format_history(result: dict[str, Any]) -> str:
@@ -386,7 +360,7 @@ def format_history(result: dict[str, Any]) -> str:
             lines.append(searched_line(found))
         if turn["marks"]:
             lines.append("  marked: " + ", ".join(as_listed(m["label"]) for m in turn["marks"]))
-        lines += reading_lines(turn["track"]) if "track" in turn else []
+        lines += [f"  {line}" for line in tracking.reading_lines(turn.get("track") or [])]
         lines += [f"  note: {n['text']}" for n in turn["notes"]]
     return visible_controls("\n".join(lines))
 

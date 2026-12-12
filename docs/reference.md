@@ -1678,6 +1678,20 @@ Two switches change only the view:
 
 Each switch stays as you left it when the panel redraws, as each section's open state does. Details closes when another chat takes the screen, such as a new chat.
 
+#### The Track section
+
+A reply on a profile with [`[[track]]` tables](#the-track-tables) has a Track section next. Its heading repeats the reply's main reading, the line `/history` gives it ([A reply's reading](#a-replys-reading)). The main reading is the first table and block whose vector passed on new messages, or the first.
+
+For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
+- When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of the pairs' own prompts, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean a hollow one.
+- The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
+- Each side's mean and range, when the vector was tried
+- The reply's mean
+- The try's line: what the new messages read at the block, against the pairs' own spread. A vector that wasn't tried gives the reason.
+- The steering's line, when the call is steered at the block or below it
+
+Every other table and block is one line, as `/history` gives it. A stopped reply's section says so, and an untracked reply has none.
+
 #### The Attachments and Documents sections
 
 - Attachments lists each document in the prompt, with the message it was sent with and its block's first and last token positions (from 0). Without spans, it says why it can't give the positions.
@@ -3385,6 +3399,8 @@ A label never stops a chat: it can't change a reply.
 - **A steered call:** when the call is steered at the tracked block or below it, a line under the reading says so.
 - **A stopped reply** has no reading, and nor does a call whose tracking was changed, in a script's memory, to something Clarity doesn't write.
 
+Details gives the same reading in sentences, with a bar ([The Track section](#the-track-section)).
+
 The turn's `track` in [`history`](#history-result) is a list with an entry for each table and block: `file`, `block`, `before` (value 0), `fraction` (null unless the vector passed), `reply_mean` (null with no values to average), `reply_tokens` (how many values it averages), `answer` (whether it's over the answer's values), `label`, and `steered_at` (the steered blocks at or below the block). A stopped reply's is `{"unavailable": "cancelled"}`, and a changed call's `{"unavailable": "unreadable"}`.
 
 What a reading says:
@@ -3398,6 +3414,12 @@ What a reading says:
 | `steered` | This call is steered at {blocks}, so part of this reading is the steering's own push. The vector was tried with steering off. |
 | `stopped` | No reading: the reply was stopped. |
 | `unreadable` | No reading: this call's tracking isn't one Clarity writes. |
+| `placed` | Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive. |
+| `before` | Before the reply: {before}, at the prompt's last token. |
+| `side` | The {side} side: the pairs' own prompts read {mean} on average, from {lowest} to {highest}. |
+| `try passed` | Passed on new messages. Under the pairs' own two system messages, {messages} new messages read {difference} higher on the positive one. The pairs' own spread is {spread}; the largest of {randoms} random directions read {largest_random}. |
+| `try didn't pass` | Not placed between the sides. Under the pairs' own two system messages, {messages} new messages read {difference} higher on the positive one at block {block}. The pairs' own spread there is {spread}. |
+| `bar` | Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover. |
 
 ### Steering on llama.cpp
 

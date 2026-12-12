@@ -9,7 +9,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.metadata import version
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 from clarity_chat.backends import BackendError
@@ -563,6 +563,25 @@ TRACK_HELP: dict[str, str] = {
     ),
     "stopped": "No reading: the reply was stopped.",
     "unreadable": "No reading: this call's tracking isn't one Clarity writes.",
+    # Details' Track section says these too
+    "placed": (
+        "Before the reply: {before}, at the prompt's last token, {fraction} of the way from the "
+        "negative side to the positive."
+    ),
+    "before": "Before the reply: {before}, at the prompt's last token.",
+    "side": "The {side} side: the pairs' own prompts read {mean} on average, from {lowest} to "
+    "{highest}.",
+    "try passed": (
+        "Passed on new messages. Under the pairs' own two system messages, {messages} new "
+        "messages read {difference} higher on the positive one. The pairs' own spread is "
+        "{spread}; the largest of {randoms} random directions read {largest_random}."
+    ),
+    "try didn't pass": (
+        "Not placed between the sides. Under the pairs' own two system messages, {messages} "
+        "new messages read {difference} higher on the positive one at block {block}. The "
+        "pairs' own spread there is {spread}."
+    ),
+    "bar": "Solid: before the reply. Hollow: the reply's mean, which the try doesn't cover.",
 }
 
 
@@ -587,6 +606,8 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
     readings = call.get("track")
     if not request.get("track"):
         return None
+    if not written_tracking(call):  # changed in memory after it was logged
+        return {"unavailable": "unreadable"}
     if not isinstance(readings, list):
         return readings
     spans = call.get("output_spans")
@@ -619,6 +640,73 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
                 }
             )
     return out
+
+
+def blocks_words(layers: list[int]) -> str:
+    return ("block " if len(layers) == 1 else "blocks ") + ", ".join(map(str, layers))
+
+
+def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
+    """A reply's reading as /history and Details give it: one line per table and block, and
+    the steering's line under one whose block is steered at or below."""
+    if isinstance(reading, dict):  # a reply that was stopped, or a call changed in memory
+        return [TRACK_HELP["stopped" if reading["unavailable"] == "cancelled" else "unreadable"]]
+    lines = []
+    for at in reading:
+        before = "no value" if at["before"] is None else f"{at['before']:.2f}"
+        placed = f"{at['fraction']:.2f} of the way" if at["fraction"] is not None else before
+        line = f"{PurePosixPath(at['file']).stem}: {placed} before the reply (block {at['block']})"
+        if at["reply_mean"] is not None:
+            line += f"; reply mean {at['reply_mean']:.2f}"
+        lines.append(line if at["fraction"] is not None else f"{line}; {at['label']}")
+        if at["steered_at"]:
+            lines.append(TRACK_HELP["steered"].format(blocks=blocks_words(at["steered_at"])))
+    return lines
+
+
+def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
+    """One table and block's reading as Details gives it, from its summary entry and its
+    table's label: the reading before the reply, placed between the sides with its
+    arithmetic when the vector passed; each side; the reply's mean; and the try's line."""
+    before, fraction = at["before"], at["fraction"]
+    lines = []
+    if fraction is not None:
+        low, high = (held["blocks"][str(at["block"])][s]["mean"] for s in ("negative", "positive"))
+        lines += [
+            TRACK_HELP["placed"].format(before=f"{before:.2f}", fraction=f"{fraction:.2f}"),
+            f"({typeset(before)} − {typeset(low, True)}) ÷ ({typeset(high)} − "
+            f"{typeset(low, True)}) = {typeset(fraction)}",
+        ]
+    elif before is not None:
+        lines.append(TRACK_HELP["before"].format(before=f"{before:.2f}"))
+    if "blocks" in held:
+        lines += [
+            TRACK_HELP["side"].format(
+                side=s, **{k: f"{v:.2f}" for k, v in held["blocks"][str(at["block"])][s].items()}
+            )
+            for s in ("negative", "positive")
+        ]
+    if at["reply_mean"] is not None:
+        n = at["reply_tokens"]
+        over = f"{"the answer's" if at['answer'] else 'its'} {n} token{'s' * (n != 1)}"
+        lines.append(TRACK_HELP["reply mean"].format(mean=f"{at['reply_mean']:.2f}", tokens=over))
+    if "blocks" not in held:
+        lines.append(at["label"][0].upper() + at["label"][1:] + ".")
+    else:
+        numbers = {k: f"{v:.2f}" for k, v in held["blocks"][str(at["block"])].items() if number(v)}
+        lines.append(
+            TRACK_HELP["try passed" if held["passed"] else "try didn't pass"].format(
+                messages=len(MESSAGES[1]), randoms=N_RANDOM, block=at["block"], **numbers
+            )
+        )
+    return lines
+
+
+def typeset(x: float, bracketed: bool = False) -> str:
+    """A number in the page's arithmetic, with a minus sign: in brackets when it's negative
+    and subtracted."""
+    shown = f"{x:.2f}".replace("-", "−")
+    return f"({shown})" if bracketed and x < 0 else shown
 
 
 def number(x: object) -> bool:

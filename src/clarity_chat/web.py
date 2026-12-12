@@ -50,6 +50,7 @@ from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
 from clarity_chat import maker, thinking
+from clarity_chat import track as tracking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import (
@@ -2259,9 +2260,55 @@ async def read_or_refusal(worker: Worker, name: str, args: str) -> dict[str, Any
     return answer
 
 
+BAR_WIDTH = 400  # the Track bar's viewBox, scaled to the panel
+
+
 def track_section(call: dict[str, Any]) -> dict[str, Any] | None:
-    """Details' Track section for a tracked call, or None: none yet."""
-    return None
+    """Details' Track section for a tracked call, or None. The main reading is the first
+    table and block whose vector passed, or the first: its sentences, and its bar when it
+    passed, whose axis is the reading itself. Every other table and block is a line, as
+    /history gives it."""
+    reading = tracking.summary(call)
+    if reading is None:
+        return None
+    if isinstance(reading, dict):  # stopped, or changed in memory
+        (line,) = tracking.reading_lines(reading)
+        return {"summary": line, "lines": [line], "bar": None, "key": None}
+    main = next((at for at in reading if at["fraction"] is not None), reading[0])
+    held = next(t["held_out"] for t in call["request"]["track"] if t["file"] == main["file"])
+    lines = tracking.reading_sentences(main, held)
+    lines += tracking.reading_lines([main])[1:]  # the steering's line
+    lines += tracking.reading_lines([at for at in reading if at is not main])
+    bar = None
+    if main["fraction"] is not None:
+        sides = held["blocks"][str(main["block"])]
+        dots = [v for v in (main["before"], main["reply_mean"]) if v is not None]
+        values = [*dots, *(sides[s][k] for s in tracking.SIDES for k in ("lowest", "highest"))]
+        low, high = min(values), max(values)
+        pad = (high - low) * 0.06 or 1.0
+
+        def x(v: float) -> float:
+            return round(8 + (BAR_WIDTH - 16) * (v - low + pad) / (high - low + 2 * pad), 1)
+
+        bar = {
+            "width": BAR_WIDTH,
+            "before": x(main["before"]),
+            "reply": None if main["reply_mean"] is None else x(main["reply_mean"]),
+            **{
+                s: {
+                    "lowest": x(sides[s]["lowest"]),
+                    "width": round(x(sides[s]["highest"]) - x(sides[s]["lowest"]), 1),
+                    "mean": x(sides[s]["mean"]),
+                }
+                for s in tracking.SIDES
+            },
+        }
+    return {
+        "summary": tracking.reading_lines([main])[0],
+        "lines": lines,
+        "bar": bar,
+        "key": tracking.TRACK_HELP["bar"],
+    }
 
 
 async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
@@ -2326,6 +2373,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         if first[0] is None or (call.get("bos") or {}).get("bos_token_id") is None
         else first[0] == call["bos"]["bos_token_id"],
         pieces=prompt_pieces(call),
+        track=track_section(call),
         not_highlighted=unhighlighted(call),
         template_date=call_date(call),
         earlier_reasoning=earlier_reasoning_line(seen, "’") if seen else None,
