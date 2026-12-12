@@ -303,7 +303,8 @@ STOPPED = "Stopped: nothing is tracked."
 
 def made_shape(made: dict[str, Any]) -> str | None:
     """What's wrong with the fields of a make record that the try reads, as a file Clarity
-    didn't write: the vector's digest, the pairs, and a list of prompts on both sides."""
+    didn't write: the vector's digest, the pairs, a list of prompts on both sides, and the
+    readout's gap at each block."""
     vector, pairs, prompts = made.get("vector"), made.get("pairs"), made.get("prompts")
     if not isinstance(vector, dict) or not isinstance(vector.get("sha256"), str):
         return "its vector's sha256 isn't text"
@@ -319,9 +320,17 @@ def made_shape(made: dict[str, Any]) -> str | None:
         for p in prompts
     ):
         return "its prompts aren't each a side and a list of token IDs"
+    if (empty := next((n for n, p in enumerate(prompts, 1) if not p["ids"]), None)) is not None:
+        return f"prompt {empty} has no token IDs"
     for s in SIDES:
         if not any(p["side"] == s for p in prompts):
             return f"it has no {s} prompts"
+    readout = made.get("readout")
+    rows = readout.get("blocks") if isinstance(readout, dict) else None
+    if not isinstance(rows, list) or not all(
+        isinstance(row, dict) and type(row.get("block")) is int and "gap" in row for row in rows
+    ):
+        return "its readout's blocks aren't each a block number and a gap"
     return None
 
 
@@ -329,9 +338,9 @@ def made_fits(made: dict[str, Any], blocks: list[int], vocab: int, ctx_size: int
     """What keeps a make record's prompts and gaps from being read on this model: a block of
     the vector with no finite gap, a token ID the tokenizer doesn't have, or a prompt past the
     context."""
-    readout = made.get("readout")
-    rows = readout.get("blocks") if isinstance(readout, dict) else None
-    gaps = {row.get("block"): row.get("gap") for row in rows or [] if isinstance(row, dict)}
+    gaps = {
+        row["block"]: row["gap"] for row in made["readout"]["blocks"]
+    }  # made_shape checked them
     for b in blocks:
         if not number(gaps.get(b)):
             return f"it has no finite gap for block {b}"
