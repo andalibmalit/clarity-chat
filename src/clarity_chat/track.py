@@ -103,10 +103,9 @@ def labelled(entries: list[dict[str, Any]], labels: list[dict[str, Any]]) -> lis
     return [{**e, "held_out": held} for e, held in zip(entries, labels, strict=True)]
 
 
-def written_readings(readings: object, tables: list[list[int]], each_value: bool = True) -> bool:
+def written_readings(readings: object, tables: list[list[int]]) -> bool:
     """Whether a logged call's `track` is one Clarity writes for its tables, given by their
-    blocks: in their order, each a list of values for each block the table reads. Without
-    `each_value`, only that each is a list."""
+    blocks: in their order, each a list of values for each block the table reads."""
     return (
         isinstance(readings, list)
         and len(readings) == len(tables)
@@ -115,10 +114,7 @@ def written_readings(readings: object, tables: list[list[int]], each_value: bool
             and set(r) == {"values"}
             and isinstance(r["values"], dict)
             and set(r["values"]) == {str(b) for b in layers}
-            and all(
-                isinstance(v, list) and (not each_value or all(map(value, v)))
-                for v in r["values"].values()
-            )
+            and all(isinstance(v, list) and all(map(value, v)) for v in r["values"].values())
             for r, layers in zip(readings, tables, strict=True)
         )
     )
@@ -753,16 +749,13 @@ def label(held: dict[str, Any]) -> str:
     return TRACK_HELP["passed" if held["passed"] else "didn't pass"]
 
 
-def summary(
-    call: dict[str, Any], checked: bool | None = None
-) -> list[dict[str, Any]] | dict[str, str] | None:
+def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | None:
     """A tracked call's reading, one entry per table and block, as /history and Details give
     it: the value before the reply; the reply's mean, over the answer's values on a thinking
     model; how far the value before the reply sits from the negative side to the positive,
     when the vector passed; the label; and the steered blocks at or below the block. None
-    for an untracked call, and the reason for a cancelled or failed one. `checked` is the
-    call's `written_tracking`, as its conversation keeps it, so a reading /state asks for
-    again doesn't check each value again; None checks it now."""
+    for an untracked call, and the reason for a cancelled or failed one. Every read checks
+    each value, so a call changed in place since the last read has none."""
     from statistics import fmean
 
     from clarity_chat.thinking import ANSWER
@@ -772,11 +765,7 @@ def summary(
     if not isinstance(request, dict) or not request.get("track"):
         return None
     unreadable = {"unavailable": "unreadable"}
-    if not (
-        written_tracking(call)
-        if checked is None
-        else checked and written_tracking(call, each_value=False)
-    ):
+    if not written_tracking(call):
         return unreadable
     if "track" not in call:  # a failed call read nothing
         return {"unavailable": "failed"}
@@ -794,14 +783,12 @@ def summary(
                 answer = (k for s in spans if s["kind"] == ANSWER for k in range(*s["tokens"]))
                 reply = [values[k] for k in answer if k < len(values)]
             before = values[0] if values else None
-            if before is not None and not value(before):
-                return unreadable
+            floats = [NOT_FINITE[v] if isinstance(v, str) else v for v in reply]
             try:
-                floats = [NOT_FINITE[v] if isinstance(v, str) else v for v in reply]
                 # fsum refuses infinity less infinity, where the plain sum gives NaN
                 finite = all(map(math.isfinite, floats))
                 mean = (fmean(floats) if finite else sum(floats) / len(floats)) if reply else None
-            except (TypeError, ValueError, ArithmeticError, KeyError):
+            except OverflowError:  # finite values whose sum isn't, as 1e308 twice is
                 return unreadable
             sides = held["blocks"][str(b)] if held.get("passed") else None
             low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)
@@ -968,24 +955,10 @@ def written_label(held: object, layers: list[int]) -> bool:
     )
 
 
-def values_of(call: dict[str, Any]) -> list[list[Any]]:
-    """A copy of each list of values in a call's readings, as far as they're lists, to see
-    whether one changed since they were checked."""
-    readings = call.get("track")
-    return [
-        list(v)
-        for r in (readings if isinstance(readings, list) else [])
-        if isinstance(r, dict) and isinstance(r.get("values"), dict)
-        for v in r["values"].values()
-        if isinstance(v, list)
-    ]
-
-
-def written_tracking(call: dict[str, Any], each_value: bool = True) -> bool:
+def written_tracking(call: dict[str, Any]) -> bool:
     """Whether a logged call's tracking is one Clarity writes, so every reader of the chat
     can index it: each table's blocks and label, the readings for each or a cancel, and the
-    steered blocks a reading names. Without `each_value`, the readings' values aren't
-    checked one by one (`written_readings`)."""
+    steered blocks a reading names."""
     request = call.get("request")
     tables = request.get("track") if isinstance(request, dict) else None
     if tables is None and "track" not in call:
@@ -1008,7 +981,7 @@ def written_tracking(call: dict[str, Any], each_value: bool = True) -> bool:
         and (
             call.get("track") == {"unavailable": "cancelled"}
             or ("track" not in call and bool(call.get("error")))  # a failed call read nothing
-            or written_readings(call.get("track"), [t["layers"] for t in tables], each_value)
+            or written_readings(call.get("track"), [t["layers"] for t in tables])
         )
     )
 

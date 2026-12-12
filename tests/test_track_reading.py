@@ -257,28 +257,21 @@ def test_steering_at_two_blocks_names_those_at_or_below():
     ]
 
 
-def test_a_reading_doesn_t_check_each_value_again(session, monkeypatch):
-    """/state reads every reply's reading, so a check of each value on every read grew with
-    the chat: a conversation checks a call's values once."""
-    session.new_conversation(tracked(session.root, [CALM_AT_2]))
-    values = session.say("A made-up message.").record["track"][0]["values"]["2"]
-    assert only(reading_of(Commands(session).run("history", "", quiet)))["reply_mean"]
-    seen = []
-    real = tracking.number
-    monkeypatch.setattr(tracking, "number", lambda v: seen.append(v) or real(v))
-    for _ in range(2):
-        assert only(reading_of(Commands(session).run("history", "", quiet)))["reply_mean"]
-    assert len(seen) < len(values), f"{len(seen)} numbers checked again for {len(values)} values"
-
-
-def test_a_value_changed_in_place_after_a_read_leaves_no_reading(session):
-    """A conversation keeps each call's check, but not past a change to its values: a bool
-    averages as a number, so only the check of each value refuses it."""
+@pytest.mark.parametrize("reasoning", [False, True], ids=["used", "reasoning"])
+def test_a_value_changed_in_place_after_a_read_leaves_no_reading(session, reasoning):
+    """Each read checks every value, so a change in place after a read is seen: a bool
+    averages as a number, and a reasoning value isn't in the reply's mean at all."""
     session.new_conversation(tracked(session.root, [CALM_AT_2]))
     record = session.say("A made-up message.").record
-    assert only(reading_of(Commands(session).run("history", "", quiet)))["reply_mean"]
     assert session.conversation is not None
     assert any(c is record for c in session.conversation.calls.values()), "not the chat's own"
+    if reasoning:  # values 0 and 1 chose reasoning tokens, the rest the answer
+        n = len(record["track"][0]["values"]["2"])
+        record["output_spans"] = [
+            {"kind": "reasoning", "tokens": [0, 2], "text": "Made up."},
+            {"kind": "answer", "tokens": [2, n], "text": "Made up."},
+        ]
+    assert only(reading_of(Commands(session).run("history", "", quiet)))["reply_mean"]
     record["track"][0]["values"]["2"][1] = True
     again = Commands(session).run("history", "", quiet)
     assert again["turns"][-1].get("track") == {"unavailable": "unreadable"}
@@ -297,13 +290,6 @@ THOUGHT = [
     {"kind": "reasoning", "tokens": [0, 2], "text": "Made up."},
     {"kind": "answer", "tokens": [2, 3], "text": "Made up."},
 ]
-
-
-def test_a_value_before_the_reply_outside_the_answer_is_still_checked():
-    """On a thinking model value 0 chose a reasoning token, so the reply's mean doesn't use
-    it. A read that doesn't check each value again still checks the value it gives."""
-    c = call(["made up", 0.5, 1.0], output_spans=THOUGHT)
-    assert tracking.summary(c, checked=True) == {"unavailable": "unreadable"}
 
 
 def test_a_call_with_tables_and_no_readings_failed_only_when_it_says_so():
