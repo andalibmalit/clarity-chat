@@ -34,6 +34,8 @@ from clarity_chat.profiles import (
 from clarity_chat.profiles import joined as listed
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from clarity_chat.commands import Commands, Emit
 
 SHIPPED_PAIR = ("gemma-4-e4b-official", "gemma-4-e4b")  # the maker's model, the target's
@@ -240,27 +242,14 @@ def steered_profile_text(
     if inline or (target.raw_settings and not SETTINGS.search(rest)):
         raise refused("its settings aren't a [settings] table")
     one_line = joined(description)
-    line = f"description = {toml_string(one_line)}"
-    if DESCRIPTION.search(head):
-        head = DESCRIPTION.sub(lambda m: line, head, count=1)
-    else:
-        head = f"{line}\n{head}"
-    text = head + rest
-    if not text.endswith("\n"):
-        text += "\n"
+    text = described(text, one_line)
     strength = f"steering_scale = {float(scale)!r}"
     if SETTINGS.search(text):
         text = SETTINGS.sub(lambda m: f"{m.group(0)}\n{strength}", text, count=1)
     else:
         text += f"\n[settings]\n{strength}\n"
     text += f'\n[steering]\nfile = {toml_string(vector)}\nsha256 = "{digest}"\nlayers = [{block}]\n'
-    # Loaded as a log would hold it, and compared with the target but for the three changes:
-    # a line the edits above misread shows here, before anything is made.
-    logged = {"path": target.path.as_posix(), "toml": text, "files": {}}
-    try:
-        copy = load_profile(root, target.name, load_defaults(root), logged=logged)
-    except ConfigError as e:
-        raise refused(f"its copy doesn't load ({e})") from None
+    copy = loaded_back(root, target, text, refused)
     expected = (one_line, SteeringTable(vector, digest, [block]), float(scale))
     found = (copy.description, copy.steering, copy.raw_settings.get("steering_scale"))
     differ = differences(target, copy, COPY_CHANGES) + (
@@ -271,9 +260,77 @@ def steered_profile_text(
     return text
 
 
-def write_profile(root: Path, name: str, text: str, record: str) -> str:
-    """The steered profile, as local/profiles/NAME.toml in normal mode (it holds no pair),
-    through no link and never replacing a profile in either folder."""
+def appeared(path: str, record: str) -> str:
+    """The profile step found its name taken."""
+    return (
+        f"Didn't write the profile: {path} appeared while the vector was made. The vector is "
+        f"made; its lines to add are in its record, {record}."
+    )
+
+
+def described(text: str, description: str) -> str:
+    """A profile's text with its description line replaced, or one added first, and ending
+    in a newline."""
+    top = TABLE.search(text)
+    head, rest = (text[: top.start()], text[top.start() :]) if top else (text, "")
+    line = f"description = {toml_string(description)}"
+    if DESCRIPTION.search(head):
+        head = DESCRIPTION.sub(lambda m: line, head, count=1)
+    else:
+        head = f"{line}\n{head}"
+    text = head + rest
+    return text if text.endswith("\n") else text + "\n"
+
+
+def loaded_back(
+    root: Path, target: Profile, text: str, refused: Callable[[str], ConfigError]
+) -> Profile:
+    """A copy's text loaded as a log would hold it, to compare with the target: a line the
+    edits misread shows here, before anything is made or written."""
+    logged = {"path": target.path.as_posix(), "toml": text, "files": {}}
+    try:
+        return load_profile(root, target.name, load_defaults(root), logged=logged)
+    except ConfigError as e:
+        raise refused(f"its copy doesn't load ({e})") from None
+
+
+# A tracked copy may differ from its target in these fields only.
+TRACK_CHANGES = {"name", "path", "toml_text", "description", "track"}
+
+
+def tracked_profile_text(
+    root: Path, target: Profile, vector: str, digest: str, block: int, description: str
+) -> str:
+    """The target's file, byte for byte, with its description line replaced and a [[track]]
+    table appended; a steered target keeps its [steering]. Loaded back and compared with
+    the target, as a steered copy is."""
+
+    def refused(reason: str) -> ConfigError:
+        return ConfigError(f"{target.name} can't be copied into a tracked profile: {reason}.")
+
+    if target.files:
+        raise refused("it reads a file with { file = … }")
+    if any(table.file == vector for table in target.track):
+        raise refused(f"it tracks {vector} already")
+    one_line = joined(description)
+    text = described(target.toml_text, one_line)
+    text += f'\n[[track]]\nfile = {toml_string(vector)}\nsha256 = "{digest}"\nlayers = [{block}]\n'
+    copy = loaded_back(root, target, text, refused)
+    expected = (one_line, (*target.track, SteeringTable(vector, digest, [block])))
+    differ = differences(target, copy, TRACK_CHANGES) + (
+        ["description or tracking"] if (copy.description, copy.track) != expected else []
+    )
+    if differ:
+        raise refused(f"its copy reads differently ({', '.join(differ)})")
+    return text
+
+
+def write_profile(
+    root: Path, name: str, text: str, record: str, appeared: Callable[[str, str], str] = appeared
+) -> str:
+    """The steered or tracked profile, as local/profiles/NAME.toml in normal mode (it holds
+    no pair), through no link and never replacing a profile in either folder. `appeared`
+    says what was made when its name was taken meanwhile."""
     shown_path = f"local/profiles/{name}.toml"
     for taken in (root / "profiles" / f"{name}.toml", root / shown_path):
         if taken.exists() or taken.is_symlink():
@@ -290,14 +347,6 @@ def write_profile(root: Path, name: str, text: str, record: str) -> str:
     except OSError as e:
         raise ConfigError(f"Can't write {shown_path}: {e.strerror or e}.") from None
     return shown_path
-
-
-def appeared(path: str, record: str) -> str:
-    """The profile step found its name taken."""
-    return (
-        f"Didn't write the profile: {path} appeared while the vector was made. The vector is "
-        f"made; its lines to add are in its record, {record}."
-    )
 
 
 def wrote_line(path: str, target: str, scale: float, block: int) -> str:

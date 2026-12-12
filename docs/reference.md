@@ -444,6 +444,7 @@ The programs the install runs get these environments and settings:
 | `/vector make NAME PROFILE` | Makes a vector from `local/pairs/NAME.toml` with a Transformers chat profile. [`/vector make` command](#vector-make-command) |
 | `/steer NAME DRAFTER TARGET` | Steers TARGET, a chat profile, in one click. [`/steer` command](#steer-command) |
 | `/steer NAME TARGET` | Goes on to steer TARGET from `local/pairs/NAME.toml` if it exists, and from this chat's current reply if it doesn't. [`/steer` command](#steer-command) |
+| `/track NAME TARGET` | Tries the vector made from pairs NAME on TARGET's model on new messages, and opens a chat that tracks it. [`/track` command](#track-command) |
 | `/new` | Starts a new conversation (and log file) with the same profile, re-read from its file. [`/new` command](#new-command) |
 | `/profile NAME` | Starts a new conversation with another profile, by its name in `profiles/` or `local/profiles/`. [`/profile` command](#profile-command) |
 | `/state` | Shows where things are. [`/state` command](#state-command) |
@@ -884,6 +885,26 @@ Ctrl-C (or `/cancel`) stops the draft with nothing saved, or the make with the p
 
 `/steer NAME TARGET` goes on to steer TARGET from `local/pairs/NAME.toml` if it exists, and from this chat's current reply if it doesn't. It makes the same checks and files as `/steer NAME DRAFTER TARGET`, from the check step. Use it after a stopped make, after a draft that failed (**Regenerate** first), or with a pairs file of your own.
 
+### `/track` command
+
+`/track NAME TARGET` tries the vector made from pairs NAME on TARGET's model on new messages, then opens a chat that tracks it. TARGET is a Transformers chat profile, steered or not. It runs these steps:
+
+1. `check`: Clarity finds the vector by its make record: the one in `local/vectors/` made from pairs NAME on TARGET's model. It says "Using FILE: it was made from these pairs on this model."
+2. `held_out`: Clarity loads TARGET's model unsteered and tries the vector on new messages ([Tried on new messages](#tried-on-new-messages)). It says "Trying it on new messages: reading N prompts, about as long as the make.", counts the prompts as a make does, then says how the vector did and writes the try's record, `STEM.held-out.json`, beside the vector. A record from an earlier try is replaced, and the line says so.
+3. `profile`: Clarity writes `local/profiles/NAME-TARGET-tracked.toml`: TARGET's file with its description replaced and a `[[track]]` table added at the block the try picked, or came closest at. A TARGET that already ends in `-tracked` doesn't get the suffix twice, so a tracked profile can track a second vector. When the vector didn't pass, the line adds "Its readings will say it didn't pass."
+4. `open`: Clarity opens a chat on that profile.
+
+A chat open when the model loads ends, as a make ends it. Everything else that can refuse is checked before the model loads, and a refusal changes nothing:
+
+- A llama.cpp TARGET: "TARGET runs on llama.cpp, which can't be tracked. Track PROFILE, the Transformers profile that reads the same prompt." With no such profile, the refusal says how to make one, as `/steer`'s does.
+- No vector made from NAME on TARGET's model: "No vector named NAME was made on MODEL. Make one with /steer, then run this again." With more than one, Clarity names them all and asks for exactly one.
+- A text-mode TARGET, a name that's taken in `profiles/` or `local/profiles/`, a TARGET that tracks the vector already, and a vector whose file changed since its record.
+- Pairs with nothing to try: pairs that differ only in the message, or that hold one of the try's messages. The refusal says which, then "Nothing is tracked. To read it anyway, add this to a Transformers profile; its readings will say they weren't tried:" and a `[[track]]` table at the vector's middle block.
+
+Once the model has loaded, the try still stops if the pairs read differently than when the vector was made. Then nothing is written.
+
+Ctrl-C (or `/cancel`) stops it at the next step or prompt, and the line says what's kept: before the try's record is written, nothing; at the `profile` step, the record; at the `open` step, the record and the profile.
+
 ### `/new` command
 
 Starts a new conversation (and log file) with the same profile, re-read from its file.
@@ -909,7 +930,7 @@ Under `--json`, it returns the [`state` result](#state-result). `/state` runs du
 
 ### `/cancel` command
 
-Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/vector make` or a `/steer`.
+Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/vector make`, a `/steer` or a `/track`.
 
 - It runs during another command, as `/state` does, for scripts and the web interface.
 - It says which command it stopped, or why it stopped nothing: nothing was running, or the running command (such as a model start) can't be stopped.
@@ -955,9 +976,10 @@ Input is UTF-8, whatever the console's encoding. A line that isn't is an `InputE
 | `sweep_value` | before each value of `/sweep`. The terminal prints "— steering_scale 0.0 (1 of 3) —". A value whose seeds all have a reply, such as the chat's own strength in a default sweep, makes nothing and isn't counted | `name`, `value`, `k` (which value, from 1), `n`, `from_reply` (the reply the sweep started from and ends on); with the first, on llama.cpp, `starts`, the model starts the sweep needs |
 | `status` | a model is starting, ready, or has stopped. Stopped means its server exited: the call that found it fails, and resuming the conversation starts it again | `status`, and `profile` (its name), `log` or `conversation_id`. `log` is as `/resume` was given it: a log file's name, or for `--resume` the ID or path you typed |
 | `building` | a meaning search prepares a document whose vectors file isn't there or doesn't read: one before the first part, and one after each. The terminal prints "Preparing NAME for meaning search: N parts, saved in local/documents/NAME/." once | `name`, `done`, `total` |
-| `making` | `/vector make` has read a prompt, at the steps the terminal prints ("4 of 16"): up to ten, the last at the total | `done`, `total` |
+| `making` | `/vector make` or `/track`'s try has read a prompt, at the steps the terminal prints ("4 of 16"): up to ten, the last at the total | `done`, `total` |
 | `steer` | `/steer` begins a step, in this order: `draft` (once the draft chat has started), `check`, `save`, `make`, `profile`, `open`. The second form skips `draft`, and skips `save` when it reads `local/pairs/NAME.toml`. Between them come `notice` events and the make's `making` events | `step`; for `draft`, `conversation_id` (the draft chat's) |
-| `notice` | Clarity says a line: from a meaning search's embedder, `/vector make` or `/steer` | `text`. [`notice` event](#notice-event) |
+| `track` | `/track` begins a step, in this order: `check`, `held_out`, `profile`, `open`. Between them come `notice` events and the try's `making` events | `step` |
+| `notice` | Clarity says a line: from a meaning search's embedder, `/vector make`, `/steer` or `/track` | `text`. [`notice` event](#notice-event) |
 | `reading` | `/attach` starts reading a file (the terminal prints "Reading NAME…"); not when it reuses the text it read last, for the same bytes. With `--json --attach`, a `reading` line for each file comes before the session starts. `/documents add` sends one too. | `name` |
 | `writing` | `/documents add` is about to write the document's folder | `folder` (relative to the project) and `replacing` (whether a document of that name is there) |
 | `record` | a record is appended to the log | `record`: exactly what was written. Record events are the log, in order. |
@@ -978,6 +1000,7 @@ A `notice` event's `text` is a line Clarity says. It comes in these cases:
 - A meaning search starts the embedder, and finds its file's modified time changed and its bytes the same. The `text` is "The embedding model's file's modified time changed since it was fetched; its bytes still match, so the new time is recorded in local/models.lock." The terminal prints the line; the page doesn't show it.
 - `/vector make` says each line before it reads: the profile's warnings, then "Reading N prompts (n pairs) with MODEL on DEVICE…". Then come "This chat has ended: …", once its model has started with a chat open, and `not_kept` ([The attach sheet's sentences](#the-attach-sheets-sentences)) if attachments were waiting.
 - `/steer` names the drafter before its `draft` step, then the saved file and the profile written. The draft chat's warnings and the make's lines come as notices too.
+- `/track` names the vector it uses, the prompts its try reads and "This chat has ended: …", then how the vector did, the record written and the profile written.
 
 #### `error` event
 
@@ -1043,6 +1066,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | `pairs` | Without NAME, `files` and `profiles`; with NAME, the file's fields and `problem`; with PROFILE too, its `prompts`; for `save`, `saved` and `replaced`. [`pairs` result](#pairs-result) |
 | `vector` | The files written, the pairs, readout and snippet, and `ended`, the chat the make ended. [`vector` result](#vector-result) |
 | `steer` | `name`, `draft`, `pairs`, the vector's files, the steered profile and chat, and `weights_note`. [`steer` result](#steer-result) |
+| `track` | `name`, the vector, the try's record and verdict, the tracked profile and chat. [`track` result](#track-result) |
 | `attach` | `attached`, `pending`, `free`, `left` and `already_in_chat`; alone, `pending`; with `check`, `check`. [`attach` result](#attach-result) |
 | `detach` | `detached` and `pending`, as SUMMARYs |
 | `search` | `searching`, `origin`, `method` and `warnings`. [`search` result](#search-result) |
@@ -1277,6 +1301,21 @@ A problem the profile's check finds (a control token, a prompt longer than the c
 
 `steer`, `notice` and `making` events come before the result.
 
+#### `track` result
+
+`/track` returns these fields:
+
+- `name`
+- `vector`: the vector's path
+- `record`: the try's record's path
+- `passed` and `block`: the try's verdict, and the block the profile tracks
+- `profile`: the tracked profile's name
+- `conversation_id`: the tracked chat's
+- `ended`: the chat the try ended, as the `vector` result gives it
+- `warnings`: the tracked chat's
+
+`track`, `notice` and `making` events come before the result. The terminal ends with "Tracked chat open on PROFILE."
+
 #### `attach` result
 
 `/attach PATH` returns these fields:
@@ -1328,7 +1367,7 @@ A document that surely doesn't fit isn't counted whole. Then `tokens_whole` and 
 
 - `running`: null, or the command running, with `command` and `args`
   - For `/regen N`, it also has `k` and `n`: which reply of how many is being written.
-  - For `/steer`, it has `step`, as its last `steer` event gave it.
+  - For `/steer` and `/track`, it has `step`, as its last `steer` or `track` event gave it.
   - For `/sweep`, it has `sweep`, with `name`, `value`, `k`, `n` and `from_reply` as its last `sweep_value` event gave them, and `back`, true once the sweep is going back to the chat's setting.
 - `reply_so_far`, and `reply_end`, its length in code points. They're empty and 0 when nothing runs.
 - `reply_parts`: on a model with a thinking format, the same text by part, as `reasoning` and `answer`. Null until the reply's first piece, and when nothing runs.
@@ -2714,6 +2753,8 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 | `local/vectors/NAME.gguf` | A steering vector `clarity vector make` wrote ([Making a vector](#making-a-vector)). NAME is the pairs file's name without its extension, a hyphen, and the profile's name. Never replaced: a second make with the same names is refused. |
 | `local/vectors/NAME.json` | The vector's record: the pairs file, every prompt as the model read it, the numbers the readout printed, and what a log records about the model and the machine. Readable only by you on Linux and macOS (mode 0600). |
 | `local/profiles/NAME-TARGET.toml` | A steered copy of the profile TARGET that one click (`/steer`) wrote: TARGET's file with its description replaced, `steering_scale` added to its `[settings]` and a `[steering]` table added for the vector. [Steered copies of a profile](#steered-copies-of-a-profile) |
+| `local/vectors/STEM.held-out.json` | The record of `/track`'s try of the vector `STEM.gguf` on new messages ([Tried on new messages](#tried-on-new-messages)). Readable only by you on Linux and macOS (mode 0600). A second try replaces it, through a temporary file. |
+| `local/profiles/NAME-TARGET-tracked.toml` | A tracked copy of the profile TARGET that `/track` wrote: TARGET's file with its description replaced and a `[[track]]` table added for the vector. Written as a steered copy is, and never replaced. [Steered copies of a profile](#steered-copies-of-a-profile) |
 | `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
 | `local/clarity.json` | Who holds the lock: process ID, command and start time, and the running llama-server's port, process ID and key (`server`), and meaning search's embedder's (`embedder`). [The project lock](#the-project-lock) |
 | `local/documents/NAME/` | A document Clarity searches ([The library](#the-library)). |
@@ -2723,7 +2764,7 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 
 ### Steered copies of a profile
 
-A steered copy has the normal file mode, since it holds no pair. Clarity writes it through no link and never replaces it: it refuses a name already in `profiles/` or `local/profiles/`.
+A steered copy has the normal file mode, since it holds no pair. Clarity writes it through no link and never replaces it: it refuses a name already in `profiles/` or `local/profiles/`. A tracked copy is written the same way. Before writing either, Clarity loads the copy back and checks that it differs from TARGET only by what was added.
 
 [`/keep steering_scale`](#keep-command) changes one number in it, or in any steered profile in `local/profiles/`: the number on its `steering_scale` line. Every other byte and the file's mode are kept. Clarity refuses a read-only file.
 
@@ -3316,7 +3357,7 @@ The rule: at a block, a set passes when the positive setup's mean reading minus 
 
 Before it reads new messages, the try reads the vector's own prompts again. If their difference at a block isn't within a thousandth of the gap the vector's record holds, it stops: "These pairs read differently than when the vector was made (block 12: 9.39 then, 9.61 now), so the model, its dtype or a library has changed. Nothing is tracked."
 
-The try's record, `STEM.held-out.json`, sits beside the vector. It holds `clarity` (the version), `rule` (its `version`, `text`, `random_directions`, `seed` and `generator`), `vector` (`file`, `sha256`), `pairs` (`sha256`), `model` (the model's name, repos and revisions), `dtype`, `device`, `system` (each side's), `messages` and `prompt_ids` (by set, and by side), `blocks` and `verdict`. Each block has each side's `mean`, `lowest` and `highest`, `gap`, `difference` and `spread`. Its `first` and `second` sets have each side, the `values` by side, `largest_random`, `difference` and `passes`. The `verdict` is `block`, `picked` (whether the first set passed anywhere) and `passed`. The record holds no time, so two tries on one machine write the same bytes.
+[`/track`](#track-command) runs the try. The try's record, `STEM.held-out.json`, sits beside the vector. It holds `clarity` (the version), `rule` (its `version`, `text`, `random_directions`, `seed` and `generator`), `vector` (`file`, `sha256`), `pairs` (`sha256`), `model` (the model's name, repos and revisions), `dtype`, `device`, `system` (each side's), `messages` and `prompt_ids` (by set, and by side), `blocks` and `verdict`. Each block has each side's `mean`, `lowest` and `highest`, `gap`, `difference` and `spread`. Its `first` and `second` sets have each side, the `values` by side, `largest_random`, `difference` and `passes`. The `verdict` is `block`, `picked` (whether the first set passed anywhere) and `passed`. The record holds no time, so two tries on one machine write the same bytes.
 
 When a chat starts, Clarity reads the record as a file it didn't write, works the verdict out again from the record's own numbers, and labels each table with `held_out`:
 - **Passed**: `{"record", "passed": true, "block", "rule", "blocks"}`. `blocks` has the tracked block's numbers on the second set: `positive`, `negative` (each `mean`, `lowest`, `highest`), `spread`, `difference` and `largest_random`. A passed vector is labelled only when the table tracks just its block.

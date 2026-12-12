@@ -1841,6 +1841,7 @@ COVERAGE: dict[str, str] = {
     "chat: /pairs": "brief/pairs",
     "chat: /vector": "brief/vector",
     "chat: /steer": "steering/steer",
+    "chat: /track": pending("v0.5.3"),
     "chat: /new": "thread/chats-drawer",
     "chat: /profile": "quick-start/first-reply",
     "chat: /state": "around/cli",

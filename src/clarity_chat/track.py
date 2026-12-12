@@ -282,6 +282,27 @@ def first_system_pair(pairs_text: str, file: str) -> tuple[str, str] | None:
     return None
 
 
+def setup(made: dict[str, Any]) -> tuple[str, str]:
+    """The two system messages the try sends new messages under, from the vector's make
+    record. Refused when the pairs have none, or when a new message is one of the pairs' own,
+    so the try would read what made the vector."""
+    from clarity_chat import maker
+
+    text, file = made["pairs"]["text"], made["pairs"]["file"]
+    system = first_system_pair(text, file)
+    if system is None:
+        raise ConfigError(NO_SETUP)
+
+    def plain(message: str) -> str:
+        return " ".join(message.split()).casefold()
+
+    own = {plain(m) for pair in maker.parse_pairs(text, Path(file)).pairs for m in pair.message}
+    for n, message in enumerate((m for messages in MESSAGES for m in messages), 1):
+        if plain(message) in own:
+            raise ConfigError(f"Message {n} of the try is among these pairs' own.")
+    return system
+
+
 def new_prompts(
     prepared: Prepared, system: tuple[str, str], ctx_size: int
 ) -> dict[str, dict[str, list[list[int]]]]:
@@ -418,9 +439,7 @@ def try_vector(
 ) -> dict[str, Any]:
     """Try a vector on new messages, on the model unsteered: the record to write beside it.
     `made` is the vector's make record. It holds no time, so two runs give the same bytes."""
-    system = first_system_pair(made["pairs"]["text"], made["pairs"]["file"])
-    if system is None:
-        raise ConfigError(NO_SETUP)
+    system = setup(made)
     sets = new_prompts(prepared, system, ctx_size)  # its refusals come before any reading
     own = {s: [p["ids"] for p in made["prompts"] if p["side"] == s] for s in SIDES}
     total, done = sum(map(len, own.values())) + 4 * len(MESSAGES[0]), [0]
@@ -538,11 +557,195 @@ def label(held: dict[str, Any]) -> str:
     return "passed on new messages" if held["passed"] else "didn't pass on new messages"
 
 
+# --- /track ------------------------------------------------------------------------------
+
+
 def outcome(record: dict[str, Any]) -> str:
-    """The try's verdict as a sentence."""
-    return ""
+    """What the try found, from its record: the numbers of the set that decided."""
+    found = record["verdict"]
+    b = found["block"]
+    at = record["blocks"][str(b)]
+    which = at["second"] if found["picked"] else at["first"]
+    d, spread, randomly = which["difference"], at["spread"], which["largest_random"]
+    if found["passed"]:
+        return (
+            f"Under the pairs' own two system messages, {len(MESSAGES[1])} new messages told the "
+            f"two apart at block {b}: {d:.2f} against the pairs' own spread of {spread:.2f}."
+        )
+    numbers = (
+        f"{d:.2f} against the pairs' own spread of {spread:.2f}; a random direction reached "
+        f"{randomly:.2f}"
+    )
+    if found["picked"]:
+        return (
+            f"Block {b} passed on the first {len(MESSAGES[0])} messages and not on the second "
+            f"{len(MESSAGES[1])} ({numbers})."
+        )
+    return (
+        "On new messages no block told the pairs' two system messages apart by more than the "
+        f"pairs' own spread and every random direction; the closest was block {b}: {numbers}."
+    )
+
+
+def tried_appeared(path: str, record: str) -> str:
+    """The profile step found its name taken."""
+    return (
+        f"Didn't write the profile: {path} appeared while the vector was tried. The try's "
+        f"record is {record}."
+    )
 
 
 def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
-    """`/track NAME TARGET`: not built yet."""
-    return {}
+    """`/track NAME TARGET`: try the vector made from pairs NAME on TARGET's model on new
+    messages, on the model unsteered, then write the try's record and a tracked copy of
+    TARGET, and open a chat on it. Its steps: check, held_out, profile, open. Everything a
+    file or profile can refuse is checked before the model loads, so a refusal changes
+    nothing; once it loads, the open chat ends, as a make ends it."""
+    from clarity_chat import maker as mk
+    from clarity_chat import steer, steering
+    from clarity_chat.backends import MODEL_ERRORS, typed
+    from clarity_chat.commands import _start, end_chat, is_profile_name, named_profile
+    from clarity_chat.profiles import joined, load_models, load_profile
+
+    cancel = c.cancel_event
+
+    def stopped(sentence: str = STOPPED) -> None:
+        if cancel is not None and cancel.is_set():
+            raise ConfigError(sentence)
+
+    stopped()  # kept while it waited its turn
+    words = args.split()
+    if len(words) != 2:
+        raise ConfigError("Usage: /track NAME TARGET")
+    name, target_name = words
+    session, root = c.session, c.session.root
+
+    def step(which: str) -> None:
+        with c.progress:
+            c.step = which
+        emit({"event": "track", "step": which})
+
+    def say(text: str) -> None:
+        emit({"event": "notice", "text": text})
+
+    step("check")
+    mk.check_name(name)
+    if not is_profile_name(target_name):
+        raise ConfigError(
+            "/track takes a profile name from profiles/ or local/profiles/, not a path."
+        )
+    named_profile(c, target_name)  # "not found" as /profile says it
+    target = load_profile(root, target_name, session.defaults)
+    if target.mode != "chat":
+        raise ConfigError(
+            f"{target.name} is in text mode; /track tries a vector on a chat-mode profile."
+        )
+    if target.backend != "transformers":
+        lead = f"{target.name} runs on llama.cpp, which can't be tracked."
+        try:
+            reads = steer.maker_for(root, target, session.defaults).name
+        except ConfigError as e:
+            raise ConfigError(f"{lead} {e}") from None
+        raise ConfigError(
+            f"{lead} Track {reads}, the Transformers profile that reads the same prompt."
+        )
+    model = load_models(root)[target.model]
+    found = made_for(root, name, model)
+    if not found:
+        raise ConfigError(
+            f"No vector named {name} was made on {model.name}. Make one with /steer, then run "
+            "this again."
+        )
+    if len(found) > 1:
+        raise ConfigError(
+            f"{len(found)} vectors were made from {name} on {model.name}: {joined(found)}. "
+            "Clarity needs exactly one, so move the others out of local/vectors/."
+        )
+    vector = found[0]
+    data = read_record(root, Path(vector).with_suffix(".json").as_posix())
+    if isinstance(data, dict):  # it read a moment ago
+        raise ConfigError(data["unknown"])
+    made = json.loads(data)
+    digest = made["vector"]["sha256"]
+    loaded = steering.load(root / vector, digest)  # a vector changed since its record: refused
+    say(f"Using {vector}: it was made from these pairs on this model.")
+    profile = f"{name}-{target.name.removesuffix('-tracked')}-tracked"
+    for path in (f"profiles/{profile}.toml", f"local/profiles/{profile}.toml"):
+        if os.path.lexists(root / path):
+            raise ConfigError(steer.taken(path))
+    mk.local_folder(root, "profiles")
+    blocks = sorted(loaded.directions)
+    steer.tracked_profile_text(root, target, vector, digest, blocks[0], "A placeholder.")
+    prepared = mk.prepare(session, target.name)  # unsteered: the try reads the model as made
+    ctx_size = session.ctx_size_for(prepared.profile)
+    try:
+        system = setup(made)
+    except ConfigError as e:  # nothing to try; the table at the middle block, as /steer steers
+        table = (
+            f'[[track]]\nfile = {mk.toml_string(vector)}\nsha256 = "{digest}"\n'
+            f"layers = [{blocks[len(blocks) // 2]}]"
+        )
+        raise ConfigError(
+            f"{e} Nothing is tracked. To read it anyway, add this to a Transformers profile; "
+            f"its readings will say they weren't tried:\n{table}"
+        ) from None
+    new_prompts(prepared, system, ctx_size.value)  # a prompt past the context: refused now
+    stopped()
+    step("held_out")
+    total = len(made["prompts"]) + sum(2 * len(messages) for messages in MESSAGES)
+    say(f"Trying it on new messages: reading {total} prompts, about as long as the make.")
+    stopped()  # a Stop before the model starts keeps the chat
+    session.start_model(prepared, ctx_size)
+    try:
+        ended = end_chat(c, "trying a vector", emit)
+        try:
+            record = try_vector(
+                session.backend.model,  # ty: ignore[unresolved-attribute]  # Transformers only
+                prepared,
+                ctx_size.value,
+                vector,
+                loaded,
+                made,
+                on_progress=lambda k, n: emit({"event": "making", "done": k, "total": n}),
+                cancel=cancel,
+            )
+        except MODEL_ERRORS as e:  # MPS out of memory, say
+            raise BackendError(f"Reading the prompts failed ({typed(e)}).") from e
+    finally:
+        session.free_model()
+    again = os.path.lexists(root / Path(vector).with_suffix(TRIED))
+    written = write_try(root, vector, record)
+    say(outcome(record))
+    say(f"Wrote {written}{', in place of the earlier try' if again else ''}.")
+    found_block, passed = record["verdict"]["block"], record["verdict"]["passed"]
+    step("profile")
+    stopped(
+        "Stopped before the profile was written: nothing is tracked. The try's record is "
+        f"{written}."
+    )
+    said = f"Tracking {vector} at block {found_block}. {target.description or ''}"
+    text = steer.tracked_profile_text(root, target, vector, digest, found_block, said)
+    path = steer.write_profile(root, profile, text, written, appeared=tried_appeared)
+    didnt = "" if passed else " Its readings will say it didn't pass."
+    say(f"Wrote {path}: {target.name}, tracking block {found_block}.{didnt}")
+    step("open")
+    stopped(
+        f"Stopped before the chat opened: {path} is written; choose it in the picker to open it."
+    )
+    try:
+        opened = _start(c, named_profile(c, profile), emit)
+    except (ConfigError, BackendError) as e:
+        raise ConfigError(
+            f"{e} The profile {profile} is written; choose it in the picker to try again."
+        ) from e
+    return {
+        "name": name,
+        "vector": vector,
+        "record": written,
+        "passed": passed,
+        "block": found_block,
+        "profile": profile,
+        "conversation_id": opened["conversation_id"],
+        "ended": ended,
+        "warnings": opened["warnings"],
+    }

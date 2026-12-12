@@ -1189,6 +1189,10 @@ class ChatLoop:
                 self.write(f"! {warning}\n")
             if result["weights_note"]:  # a fact, not a warning
                 self.write(f"{result['weights_note']}\n")
+        elif name == "track":
+            self.write(f"Tracked chat open on {result['profile']}.\n")
+            for warning in result["warnings"]:
+                self.write(f"! {warning}\n")
         elif name == "chats":
             self.write(format_chats(result["chats"]) + "\n")
         elif name == "history":

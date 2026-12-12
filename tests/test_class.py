@@ -601,6 +601,15 @@ TERMINAL_ONLY = {
     "/steer takes profile names from profiles/ or local/profiles/, not paths.": (
         "no page sends /steer yet; the Steer a model page (Part 2) sends listed names"
     ),
+    **dict.fromkeys(
+        (
+            "Usage: /track NAME TARGET",
+            "/track takes a profile name from profiles/ or local/profiles/, not a path.",
+            " is in text mode; /track tries a vector on a chat-mode profile.",
+            "No vector named  was made on . Make one with /steer, then run this again.",
+        ),
+        "/track runs in a terminal chat; the page has no form that starts one",
+    ),
     "Unknown command /. /help lists them.": "the page sends only commands in the table",
     "--attach names  twice. Name each file once.": "clarity chat --attach only",
     "Usage: /cancel": "the page sends none, or an upload ID",
