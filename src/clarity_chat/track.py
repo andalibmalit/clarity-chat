@@ -569,6 +569,20 @@ def write_try(root: Path, file: str, record: dict[str, Any]) -> str:
     return path
 
 
+def not_a_number(name: str) -> float:
+    """json.loads reads NaN and Infinity, which aren't JSON; a record holding one doesn't
+    add up."""
+    raise ValueError(f"{name} isn't a number")
+
+
+def finite_float(text: str) -> float:
+    """A JSON float, which isn't finite when it's past a float's range, as 1e400 is."""
+    x = float(text)
+    if not math.isfinite(x):
+        raise ValueError(f"{text} isn't a finite number")
+    return x
+
+
 def held_out(
     root: Path, file: str, sha256: str, layers: list[int], model: ModelEntry
 ) -> dict[str, Any]:
@@ -583,13 +597,15 @@ def held_out(
     if isinstance(data, dict):
         return {"unavailable": data["unknown"]}
     try:
-        tried = json.loads(data)
+        tried = json.loads(data, parse_constant=not_a_number, parse_float=finite_float)
         if (
             tried["vector"]["sha256"] != sha256
             or tried["model"] != {k: getattr(model, k) for k in MADE_ON}
             or tried["rule"]["version"] != RULE_VERSION
         ):
             return {"unavailable": NO_TRY}
+        if any(str(int(b)) != b for b in tried["blocks"]):
+            return {"unavailable": UNSOUND}
         blocks = {int(b): at for b, at in tried["blocks"].items()}
         found = tried["verdict"]
         if any(filled(at) != at for at in blocks.values()) or verdict(blocks) != found:
@@ -606,7 +622,7 @@ def held_out(
             }
             for b in layers
         }
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, ZeroDivisionError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, ArithmeticError):
         return {"unavailable": UNSOUND}
     if found["passed"] and layers != [found["block"]]:
         return {"unavailable": f"its record is for block {found['block']}"}
