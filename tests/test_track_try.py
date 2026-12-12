@@ -180,8 +180,9 @@ def test_the_first_set_picks_the_widest_margin_and_the_second_confirms_only_ther
 
 def test_a_random_direction_reads_a_difference_close_to_0():
     """The guide's arithmetic: along a random direction at length 1, two setups' difference
-    reads about its length over the square root of the width, so beating 20 of them is a low
-    bar. Along the vector, the same difference reads its whole length."""
+    typically reads its length over the square root of the width, 1/64 of it at a width of
+    4,096, so beating 20 of them is a low bar. Along the vector, the same difference reads its
+    whole length."""
     from pathlib import Path
 
     width = 4096
@@ -192,7 +193,10 @@ def test_a_random_direction_reads_a_difference_close_to_0():
     read = tracking.on_set(positive, negative)
     length = float(np.linalg.norm(gap))
     assert read["positive"]["mean"] == pytest.approx(length)
-    assert read["largest_random"] < 4 * length / np.sqrt(width)  # under 1/16 of the length
+    typical = length / np.sqrt(width)
+    randoms = positive[0, 1:]
+    assert 0.7 * typical < np.sqrt(np.mean(randoms**2)) < 1.4 * typical
+    assert read["largest_random"] < 4 * typical  # under 1/16 of the length
 
 
 def test_a_spread_of_zero_is_a_margin_and_not_an_error():

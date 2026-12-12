@@ -5,6 +5,7 @@ tests/test_hf_passes.py pins on SmolLM2, on the CPU and on MPS."""
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -17,6 +18,7 @@ from clarity_chat.track import Reading, Tracked
 from tests.fakes import FakeBackend
 from tests.test_steering import PROMPT, SETTINGS, directions, sha, tiny, write
 
+REPO = Path(__file__).resolve().parents[1]
 TYPES = ["llama", "olmo3", "gemma4", "qwen3"]
 
 
@@ -162,6 +164,55 @@ def test_two_tables_on_one_block_each_read_their_own_vector(tmp_path, backend):
     assert [read(both, 0), read(both, 1)] == alone
     assert read(both, 0)["1"] != read(both, 1)["1"]
     assert both.checks["track"]["rows"] == {"1": len(both.token_ids), "3": len(both.token_ids)}
+
+
+def guide_reader() -> str:
+    """The lines in the guide's "Read a block's output from a logged call"."""
+    guides = REPO / "docs" / "guides.md"
+    section = guides.read_text(encoding="utf-8").split(
+        "\n## Read a block's output from a logged call\n", 1
+    )[1]
+    return section.split("```python\n", 1)[1].split("```", 1)[0]
+
+
+@pytest.mark.parametrize("steer", [False, True])
+def test_the_guide_s_lines_read_what_the_call_logged(tmp_path, backend, monkeypatch, steer):
+    """The guide's by-hand lines, run from the project folder on an export's call line, print
+    True: step by step, under the call's own steering, they read exactly the values it
+    logged. The hf tier runs them on SmolLM2 from a real export, on the CPU and on MPS."""
+    import contextlib
+    import io
+    import json
+
+    from clarity_chat.export import logged_steering, logged_track
+
+    folder = tmp_path / "local" / "vectors"
+    folder.mkdir(parents=True)
+    model_type = backend.model.config.model_type
+    calm = vector(folder, "calm.gguf", (1, 3), model_type=model_type)
+    tracked = Tracked("local/vectors/calm.gguf", calm, [1, 3])
+    steering = Steering(tracked.file, calm, 40.0, [1]) if steer else None
+    settings = {**SETTINGS, "steering_scale": 40.0} if steer else SETTINGS
+    result = backend.complete(PROMPT, settings, [], steering=steering, track=[tracked])
+    assert result.checks["track"]["ok"]
+    logged = {"request": result.request, "track": result.track}
+    call = {
+        "prompt_ids": PROMPT,
+        "output_ids": result.token_ids,
+        "steering": logged_steering(logged),
+        "track": logged_track(logged),
+    }
+    assert (call["steering"] != "none") == steer
+    exports = tmp_path / "logs" / "exports"
+    exports.mkdir(parents=True)
+    lines = [json.dumps({"made_up_header": True}), json.dumps(call)]
+    (exports / "ID.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        exec(guide_reader(), {"model": backend.model})
+    assert printed.getvalue() == "True\n"
+    assert hooks_left(backend.model) == 0
 
 
 def test_the_hooks_come_off_however_the_call_ends(tmp_path, backend, monkeypatch):
