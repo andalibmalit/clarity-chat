@@ -211,7 +211,7 @@ Every merged contribution of any kind counts: code, docs, design, testing, resea
 - **[`CONTRIBUTORS.md`](CONTRIBUTORS.md)** lists everyone with a merged contribution, with their roles from the [CRediT taxonomy](https://credit.niso.org/), such as Software, Validation or Writing – review & editing. Your pull request can add you, or the maintainer will.
 - **Authors in [`CITATION.cff`](CITATION.cff)**, and so in the citation and the Zenodo record, are people who made a substantial contribution: a feature, a meaningful part of a release, or sustained work. The bar is generous. You can ask to be added, decline, or add your ORCID.
 - **Order:** the maintainer comes first, then others in the order of their first substantial contribution.
-- **AI tools** are disclosed in an `Assisted-by: TOOL:MODEL` trailer on each commit they helped with, such as `Assisted-by: Claude Code:claude-opus-5-5`. They aren't credited as authors, because a tool can't take an author's responsibility for the work. Clarity is built with AI assistance, as [How decisions are made](#how-decisions-are-made) describes.
+- **AI tools** are disclosed in an `Assisted-by: TOOL:MODEL` trailer on each commit they helped with, such as `Assisted-by: Claude Code:claude-opus-5-5`. They aren't credited as authors, because a tool can't take an author's responsibility for the work. The tracked `.claude/settings.json` turns off Claude Code's own credit, its co-author line, "Generated with" text and session link, so Claude Code run in this repository, or in a cloud session, writes none of them. Clarity is built with AI assistance, as [How decisions are made](#how-decisions-are-made) describes.
 
 ## Reviews
 
