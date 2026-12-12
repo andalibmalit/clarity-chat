@@ -15,6 +15,7 @@ from clarity_chat.export import export_log
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import CancelledBeforeReply, Session
+from clarity_chat.track import written_label as written_label_shape
 from tests.fakes import FakeBackend
 from tests.test_steering import change_vector, directions, doctor, session, steered, write
 from tests.test_track_profile import CALM, digest, other_vector, tracked
@@ -333,15 +334,19 @@ def test_a_logged_reading_that_isn_t_a_number_clarity_writes_is_refused_in_words
         )
 
 
-def test_a_logged_label_whose_block_isn_t_a_whole_number_is_refused(session):
-    path, record = tracked_call(session)
+def written_label(**changes):
+    """A label Clarity writes for a table at block 2, changed."""
     side = {"mean": 1.0, "lowest": 0.0, "highest": 2.0}
     at = {"positive": side, "negative": side, "spread": 2.0, "difference": 0.0}
-    label = {"record": "a.held-out.json", "passed": False, "rule": 1}
-    label["blocks"] = {"2": {**at, "largest_random": 0.5}}
+    label = {"record": "a.held-out.json", "passed": False, "block": 2, "rule": 1}
+    return {**label, "blocks": {"2": {**at, "largest_random": 0.5}}, **changes}
+
+
+def test_a_logged_label_whose_block_isn_t_a_whole_number_is_refused(session):
+    path, record = tracked_call(session)
 
     def change(row):
-        row["request"]["track"][0]["held_out"] = {**label, "block": "2"}
+        row["request"]["track"][0]["held_out"] = written_label(block="2")
 
     doctor(path, record["call_id"], change)
     session.new_conversation(steered(session.root, scale="0"))
@@ -352,6 +357,46 @@ def test_a_logged_label_whose_block_isn_t_a_whole_number_is_refused(session):
         assert f"(TypeError: call {record['call_id']}'s track isn't one Clarity writes)" in str(
             refused.value
         )
+
+
+def test_a_logged_file_tracked_twice_is_refused(session):
+    """Details took the first table's label for the second's reading."""
+    path, record = tracked_call(session, [2], [1, 3])
+
+    def change(row):
+        row["request"]["track"][1]["file"] = CALM
+
+    doctor(path, record["call_id"], change)
+    session.new_conversation(steered(session.root, scale="0"))
+    for step in (lambda: session.resume(path), lambda: export_log(session, path)):
+        with pytest.raises(Exception) as refused:  # a refusal, not a crash
+            step()
+        assert refused.type is ConfigError, refused.exconly()
+        assert f"(TypeError: call {record['call_id']}'s track isn't one Clarity writes)" in str(
+            refused.value
+        )
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["made up", written_label(block="2"), written_label(note="A made-up note.")],
+    ids=["text", "block 2 as text", "an extra key"],
+)
+def test_a_replay_refuses_a_logged_label_clarity_doesn_t_write(session, label):
+    """The replay's record had copied it."""
+    path, record = tracked_call(session)
+    assert written_label_shape(written_label(), [2])  # unchanged, it's one Clarity writes
+
+    def change(row):
+        row["request"]["track"][0]["held_out"] = label
+
+    doctor(path, record["call_id"], change)
+    with pytest.raises(Exception) as refused:  # a refusal, not a crash
+        fresh(session).replay(path, record["call_id"])
+    assert refused.type is ConfigError, refused.exconly()
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']}'s logged request.track isn't one Clarity writes: "
+    )
 
 
 def test_a_tracked_chat_resumes_tracking_and_won_t_open_with_its_vector_gone(session):
