@@ -1408,6 +1408,13 @@ def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Pa
     return folder
 
 
+# Variables the converter runs without. Set for another tool, either lets a model file's
+# pickle run with no repo code: TRUST_REMOTE_CODE opens transformers' own vocabulary and
+# index loads to any file a tokenizer config names, and TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD
+# makes a torch.load that doesn't say weights_only unpickle in full.
+CONVERTER_ENV_REMOVED = ("TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD")
+
+
 def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
     checkout = git_state(server.llama_cpp_dir)
     if checkout.get("commit") is None:
@@ -1473,7 +1480,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         # transformers to load, from the folder, the cache or a path, and exits REFUSED.
         # No stdin: a "run the custom code?" prompt is refused, not left waiting in
         # convert.log.
-        code = _logged(command, log, env={**os.environ, "HF_HUB_OFFLINE": "1"})
+        env = {k: v for k, v in os.environ.items() if k not in CONVERTER_ENV_REMOVED}
+        code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
         if code == convert_shim.REFUSED:
             raise ConfigError(
                 f"{model.repo} at {model.revision[:12]} asks the converter to run code from a "
