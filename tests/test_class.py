@@ -274,6 +274,71 @@ def test_every_read_and_view_answers_when_a_found_field_is_missing(page_chat, ki
     assert answer.get("result") or str(answer.get("error") or "").strip(), answer
 
 
+# A tracked call's fields: its [[track]] tables, its readings and their check. Each is taken
+# out, or holds something Clarity doesn't write, in memory.
+TRACK_ROWS: list[tuple[Any, ...]] = [
+    ("request", "track"),
+    ("request", "track", 0, "file"),
+    ("request", "track", 0, "layers"),
+    ("request", "track", 0, "held_out"),
+    ("track",),
+    ("track", 0, "values"),
+    ("checks", "track"),
+]
+NOT_WRITTEN = [None, "made up", [None], {"unavailable": 5}]
+
+
+@pytest.fixture
+def tracked_page_chat(root, tiny_tokenizer):
+    from tests.test_steering import steer_root
+    from tests.test_track_profile import CALM, tracked
+
+    steer_root(root)
+    tracked(root, [f'file = "{CALM}"\nsha256 = "SHA"\nlayers = [2]'])
+    backend = FakeBackend([f" R{i}." for i in range(20)], tokenizer=tiny_tokenizer)
+    backend.name = "transformers"
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    app = web.make_app(session, SECRET.encode(), port=PORT)
+    with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
+        command(client, "profile", "tracked")
+        yield client, session
+
+
+@pytest.mark.parametrize("path", TRACK_ROWS, ids=lambda v: str(v))
+@pytest.mark.parametrize("change", ["missing", *range(len(NOT_WRITTEN))])
+def test_every_read_and_view_answers_when_a_track_field_is_missing_or_wrong(
+    tracked_page_chat, path, change
+):
+    """A tracked call's field taken out, or holding a value Clarity doesn't write, in memory:
+    each read answers with a result or a refusal, and each view with a page or a refusal."""
+    client, session = tracked_page_chat
+    call = command(client, "say", "A made-up message.").json()["result"]["call"]
+    assert session.conversation is not None
+    record = session.conversation.calls[call["call_id"]]
+    assert holds(record, path), f"the call has no {path}"
+    if change == "missing":
+        drop(record, path)
+    else:
+        node: Any = record
+        for key in path[:-1]:
+            node = node[key]
+        node[path[-1]] = NOT_WRITTEN[change]
+    stopped = []
+    asked = [(name, "") for name in READS] + [(n, call["call_id"]) for n in READS_OF_A_CALL]
+    for name, args in asked:
+        answer = command(client, name, args).json()
+        if answer.get("stopped") or not ("result" in answer or answer.get("type")):
+            stopped.append((name, answer))
+    views = [f"/view/{name}" for name in VIEWS]
+    views += [f"/view/{name}?call={call['call_id']}" for name in ("details", "compare")]
+    for view in views:
+        response = client.get(view, headers=GET)
+        if response.status_code not in (200, 503):
+            stopped.append((view, response.status_code, response.text[:200]))
+    assert command(client, "state").json().get("result"), "the session stopped"
+    assert stopped == []
+
+
 # The same for a meaning found (the Shapes table): each top-level field, each part's,
 # each document's and the query's, taken out; `engine` checked as one value (a leaf changed
 # breaks its setup hash); and a field of the other method's found, put in.

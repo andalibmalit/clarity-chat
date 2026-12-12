@@ -1,0 +1,269 @@
+"""A tracked chat's record: each call logs its [[track]] tables and what it read, a replay
+reads them again and compares, a cancel records no reading, and the export carries them.
+On the fake Transformers backend, whose readings are made up. Made-up text only.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+
+import pytest
+
+from clarity_chat.cli import format_replay
+from clarity_chat.export import export_log
+from clarity_chat.logs import read_records
+from clarity_chat.profiles import ConfigError
+from clarity_chat.session import CancelledBeforeReply, Session
+from tests.fakes import FakeBackend
+from tests.test_steering import change_vector, doctor, session, steered
+from tests.test_track_profile import CALM, digest, other_vector, tracked
+
+__all__ = ["session"]  # the tiny model's project on a fake Transformers backend
+
+NO_RECORD = {"unavailable": "no record"}
+
+
+def tables(root, *blocks):
+    """calm.gguf at `blocks`, and plain.gguf at block 3 when given two lists."""
+    out = [f'file = "{CALM}"\nsha256 = "SHA"\nlayers = {list(blocks[0])}']
+    if len(blocks) > 1:
+        plain = other_vector(root)
+        out.append(f'file = "{plain}"\nsha256 = "{digest(root, plain)}"\nlayers = {blocks[1]}')
+    return out
+
+
+def tracked_call(session, *blocks):
+    """A tracked chat's first reply: its log and call record."""
+    session.new_conversation(tracked(session.root, tables(session.root, *(blocks or ([2],)))))
+    record = session.say("A made-up message.").record
+    assert session.conversation is not None
+    return session.conversation.log.path, record
+
+
+def tables_of(row):
+    """A call record's logged [[track]] tables: a test that changes them needs them there."""
+    assert "track" in row["request"], "the call logged no [[track]] tables"
+    return row["request"]["track"]
+
+
+def readings_of(row):
+    """A call record's readings, which a test that changes them needs there."""
+    assert isinstance(row.get("track"), list), "the call logged no readings"
+    return row["track"]
+
+
+def fresh(session):
+    """A session with no chat open, as `clarity replay` runs, whose fake replies the same."""
+    backend = FakeBackend([" Hi."], tokenizer=session.backend.tokenizer)
+    backend.name = "transformers"
+    loader = session.tokenizer_loader
+    return Session(session.root, backend=backend, tokenizer_loader=loader)
+
+
+def test_a_tracked_call_logs_its_tables_and_its_readings(session):
+    root = session.root
+    _, record = tracked_call(session, [2], [1, 3])
+    sent = session.backend.calls[-1]["track"]
+    assert [(t.file, t.layers) for t in sent or []] == [
+        (CALM, [2]),
+        ("local/vectors/plain.gguf", [1, 3]),
+    ]
+    assert record["request"].get("track") == [
+        {"file": CALM, "sha256": digest(root), "layers": [2], "held_out": NO_RECORD},
+        {
+            "file": "local/vectors/plain.gguf",
+            "sha256": digest(root, "local/vectors/plain.gguf"),
+            "layers": [1, 3],
+            "held_out": NO_RECORD,
+        },
+    ]
+    n = len(record["output_ids"])
+    assert [sorted(t["values"]) for t in readings_of(record)] == [["2"], ["1", "3"]]
+    assert all(len(v) == n for t in record["track"] for v in t["values"].values())
+    assert (
+        record["checks"].get("track", {}).get("ok") and "check_failed:track" not in record["flags"]
+    )
+    logged = [r for r in read_records(session.conversation.log.path) if r["type"] == "call"]
+    assert logged[-1].get("track") == record["track"]
+
+
+def test_an_untracked_call_logs_no_track(session):
+    session.new_conversation(steered(session.root, scale="0"))
+    record = session.say("A made-up message.").record
+    assert session.backend.calls[-1]["track"] is None
+    assert "track" not in record and "track" not in record["request"]
+    assert "track" not in record["checks"]
+
+
+def test_a_call_stopped_before_its_reply_records_no_reading(session):
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    session.backend.cancel_after = 0
+    with pytest.raises(CancelledBeforeReply):
+        session.say("A made-up message.")
+    assert session.conversation is not None
+    call = [r for r in read_records(session.conversation.log.path) if r["type"] == "call"][-1]
+    assert call.get("track") == {"unavailable": "cancelled"}
+    assert "track" not in call["checks"]
+
+
+def test_a_call_stopped_while_its_prompt_is_built_records_no_reading(session):
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(CancelledBeforeReply):
+        session.say("A made-up message.", cancel=stop)
+    assert session.conversation is not None
+    call = [r for r in read_records(session.conversation.log.path) if r["type"] == "call"][-1]
+    assert call.get("track") == {"unavailable": "cancelled"}
+
+
+def test_a_reply_stopped_part_way_records_no_reading(session):
+    session.new_conversation(tracked(session.root, tables(session.root, [2])))
+    session.backend.replies = [" A longer made-up reply."]
+    session.backend.cancel_after = 3
+    record = session.say("A made-up message.").record
+    assert record["stop_type"] == "cancelled" and record["output_ids"]
+    assert record.get("track") == {"unavailable": "cancelled"}
+    assert tables_of(record)[0]["held_out"] == NO_RECORD
+
+
+def test_a_replay_reads_again_and_says_its_readings_are_the_same(session):
+    path, record = tracked_call(session, [2], [1, 3])
+    again = fresh(session)
+    replay = again.replay(path, record["call_id"])
+    assert replay["identical"] and replay.get("track_identical") is True
+    assert replay.get("track") == record.get("track")
+    assert [(t.file, t.layers) for t in again.backend.calls[-1]["track"] or []] == [
+        (CALM, [2]),
+        ("local/vectors/plain.gguf", [1, 3]),
+    ]
+    assert "Its readings are the same too." in format_replay(replay, record["settings"])
+
+
+def test_a_replay_whose_readings_differ_says_by_how_much(session):
+    path, record = tracked_call(session)
+    values = readings_of(record)[0]["values"]["2"]
+    changed = [values[0] + 0.5, *values[1:]]
+    doctor(path, record["call_id"], lambda row: row["track"][0]["values"].update({"2": changed}))
+    replay = fresh(session).replay(path, record["call_id"])
+    assert replay["identical"] and replay.get("track_identical") is False
+    assert replay.get("track_largest_difference") == pytest.approx(0.5)
+    assert (
+        "The reply is identical, but its readings differ: the largest difference is 0.5."
+        in format_replay(replay, record["settings"])
+    )
+
+
+def test_a_different_reply_s_readings_are_kept_and_not_compared(session):
+    path, record = tracked_call(session)
+    again = fresh(session)
+    again.backend.replies = [" Something else."]
+    replay = again.replay(path, record["call_id"])
+    assert not replay["identical"]
+    assert "track" in replay and "track_identical" not in replay
+    assert "readings" not in format_replay(replay, record["settings"])
+
+
+def test_a_replay_whose_vector_is_gone_runs_untracked_and_says_so(session):
+    path, record = tracked_call(session)
+    (session.root / CALM).unlink()
+    again = fresh(session)
+    replay = again.replay(path, record["call_id"])
+    assert replay["identical"] and again.backend.calls[-1]["track"] is None
+    assert replay.get("track_missing") == [CALM]
+    assert "track" not in replay and "track_identical" not in replay
+    assert f"The readings weren't taken again: {CALM} isn't there." in format_replay(
+        replay, record["settings"]
+    )
+
+
+def test_a_replay_whose_vector_changed_is_refused(session):
+    path, record = tracked_call(session)
+    sha256 = tables_of(record)[0]["sha256"]
+    change_vector(session.root)
+    with pytest.raises(ConfigError) as refused:
+        fresh(session).replay(path, record["call_id"])
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']} tracked {CALM} (sha256 {sha256}), and it can't be used now: "
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"file": "/etc/hosts"}, "outside the project folder"),
+        ({"file": "local\\vectors\\calm.gguf"}, "with / between folders"),
+        ({"extra": 1}, "unknown key extra in [[track]]"),
+        ({"layers": [9]}, "Block 9 doesn't exist"),
+        ({"layers": "2"}, "layers must be a list"),
+    ],
+)
+def test_a_doctored_logged_table_is_refused_by_the_profile_s_checks(session, change, message):
+    path, record = tracked_call(session)
+    doctor(path, record["call_id"], lambda row: tables_of(row)[0].update(change))
+    with pytest.raises(ConfigError) as refused:
+        fresh(session).replay(path, record["call_id"])
+    assert str(refused.value).startswith(f"Call {record['call_id']}")
+    assert message in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "track",
+    [[], "calm", ["calm"], [{"file": CALM, "sha256": None, "layers": [2]}]],
+    ids=["empty", "text", "not a table", "no sha256"],
+)
+def test_a_logged_request_track_clarity_doesnt_write_is_refused(session, track):
+    path, record = tracked_call(session)
+    tables_of(record)
+    doctor(path, record["call_id"], lambda row: row["request"].update(track=track))
+    with pytest.raises(ConfigError) as refused:
+        fresh(session).replay(path, record["call_id"])
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']}'s logged request.track isn't one Clarity writes: "
+    )
+
+
+@pytest.mark.parametrize(
+    "readings",
+    [None, "made up", [], [{"values": {"1": [0.5]}}], [{"values": {"2": ["a"]}}]],
+    ids=["none", "text", "empty", "another block", "not numbers"],
+)
+def test_doctored_logged_readings_are_refused(session, readings):
+    path, record = tracked_call(session)
+    readings_of(record)
+    doctor(path, record["call_id"], lambda row: row.update(track=readings))
+    with pytest.raises(ConfigError) as refused:
+        fresh(session).replay(path, record["call_id"])
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']}'s logged track isn't one Clarity writes: "
+    )
+
+
+def test_a_tracked_chat_resumes_tracking_and_won_t_open_with_its_vector_gone(session):
+    path, _ = tracked_call(session)
+    session.new_conversation(steered(session.root, scale="0"))
+    session.resume(path)
+    session.say("One more made-up message.")
+    assert [t.file for t in session.backend.calls[-1]["track"] or []] == [CALM]
+    change_vector(session.root)
+    with pytest.raises(ConfigError, match="sha256"):
+        session.resume(path)
+
+
+def test_the_export_carries_each_table_with_its_readings(session):
+    path, record = tracked_call(session, [2], [1, 3])
+    session.backend.replies = [" More."]
+    session.new_conversation(steered(session.root, scale="0"))
+    untracked = session.say("An untracked made-up message.").record
+    assert session.conversation is not None
+
+    def exported(log, call_id):
+        text = open(export_log(session, log)["path"], encoding="utf-8").read()
+        return next(r for r in map(json.loads, text.splitlines()) if r.get("call_id") == call_id)
+
+    assert exported(session.conversation.log.path, untracked["call_id"]).get("track") == "none"
+    assert exported(path, record["call_id"]).get("track") == [
+        {**{k: t[k] for k in ("file", "sha256", "layers")}, "values": v["values"]}
+        for t, v in zip(tables_of(record), readings_of(record), strict=True)
+    ]
