@@ -177,7 +177,7 @@ def test_settings_name_each_tracked_vector_with_its_blocks_and_label(session):
     ]
     session.new_conversation(tracked(root, tables))
     view = settings_view(session)
-    no_record = {"unavailable": "no record"}
+    no_record = {"unavailable": "no record of a try for this vector on this model"}
     assert view["track"] == [
         {"file": CALM, "sha256": digest(root), "layers": [2], "held_out": no_record},
         {"file": plain, "sha256": digest(root, plain), "layers": [1, 3], "held_out": no_record},
@@ -185,11 +185,11 @@ def test_settings_name_each_tracked_vector_with_its_blocks_and_label(session):
     text = format_settings(view)
     assert (
         f"track: calm (sha256 {digest(root)[:12]}…), block 2, not tried on new messages: "
-        "no record" in text
+        "no record of a try for this vector on this model" in text
     )
     assert (
         f"track: plain (sha256 {digest(root, plain)[:12]}…), blocks 1, 3, not tried on new "
-        "messages: no record" in text
+        "messages: no record of a try for this vector on this model" in text
     )
 
 

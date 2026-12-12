@@ -723,7 +723,7 @@ def test_the_v0_5_3_golden_log_holds_tracked_calls_and_a_replay_that_read_again(
             "file": file,
             "sha256": digests[Path(file).name],
             "layers": layers,
-            "held_out": {"unavailable": "no record"},
+            "held_out": {"unavailable": "no record of a try for this vector on this model"},
         }
         for file, layers in TRACKED
     ]

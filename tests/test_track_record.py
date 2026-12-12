@@ -21,7 +21,7 @@ from tests.test_track_profile import CALM, digest, other_vector, tracked
 
 __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
 
-NO_RECORD = {"unavailable": "no record"}
+NO_RECORD = {"unavailable": "no record of a try for this vector on this model"}
 
 
 def tables(root, *blocks):

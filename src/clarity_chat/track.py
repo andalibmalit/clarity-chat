@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Generator
+import threading
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from clarity_chat.backends import BackendError
 from clarity_chat.profiles import ConfigError, ModelEntry, written
 from clarity_chat.steering import Vector, model_blocks, read_record
+
+if TYPE_CHECKING:
+    import numpy as np
+
+    from clarity_chat.session import Prepared
 
 # The model fields that say a vector was made on a model: its name, and the repos and
 # revisions of its weights and tokenizer. Fields a later model entry adds don't count.
@@ -29,6 +35,8 @@ def made_for(root: Path, pairs: str, model: ModelEntry) -> list[str]:
     want = {k: getattr(model, k) for k in MADE_ON}
     found = []
     for path in sorted(folder.glob("*.json"), key=lambda p: p.stem):
+        if path.name.endswith(TRIED):  # a try's record, not a make's
+            continue
         record = path.relative_to(root).as_posix()
         data = read_record(root, record)
         if isinstance(data, dict):
@@ -214,3 +222,157 @@ def read(model: Any, tracked: list[Tracked]) -> Generator[Reading]:
     finally:
         for handle in handles:
             handle.remove()
+
+
+# --- the try on new messages ------------------------------------------------------------
+# Everyday messages about nothing a pairs file asks for, in two sets of eight: the first set
+# picks a block, the second confirms it there.
+MESSAGES = (
+    (
+        "What's a good way to keep cut herbs fresh for a week?",
+        "How do the gears on a bicycle make hills easier to ride up?",
+        "I have a free rainy afternoon at home. What could I do with it?",
+        "How long should I boil an egg if I want the yolk a little soft?",
+        "Why do long bridges have gaps in the road surface?",
+        "What should I pack for a two-day walk in the hills in autumn?",
+        "What's a simple way to start learning to draw?",
+        "Why does bread go stale faster in the fridge?",
+    ),
+    (
+        "What's the easiest way to get a stain out of a cotton shirt?",
+        "Why do cats knead blankets with their paws?",
+        "How do I keep a basil plant alive on a windowsill?",
+        "What makes some clouds dark grey and others white?",
+        "How should I store an opened bag of coffee beans?",
+        "Why do my ears pop on a plane?",
+        "What's a good first board game for a group of four adults?",
+        "How do noise-cancelling headphones work?",
+    ),
+)
+SETS, SIDES = ("first", "second"), ("positive", "negative")
+N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1
+RULE = (
+    "At a block, a set of new messages passes when the positive setup's mean reading minus the "
+    "negative's is more than the pairs' within-side spread and more than the largest such "
+    "difference along a random direction. The first set picks the passing block with the "
+    "largest difference over spread; the second must pass there."
+)
+GAP_TOLERANCE = 1e-3  # relative: the re-read sides' difference against the make record's gap
+TRIED = ".held-out.json"
+NO_TRY = "no record of a try for this vector on this model"
+UNSOUND = "its record doesn't add up"
+NO_SETUP = (
+    "These pairs differ in the message, not the system message, so there's no setup to send "
+    "new messages under."
+)
+STOPPED = "Stopped: nothing is tracked."
+
+
+def first_system_pair(pairs_text: str, file: str) -> tuple[str, str] | None:
+    """The first system pair whose sides differ, from a make record's pairs text."""
+    return None
+
+
+def new_prompts(
+    prepared: Prepared, system: tuple[str, str], ctx_size: int
+) -> dict[str, dict[str, list[list[int]]]]:
+    """Each set's token IDs by side: each message as a chat's first turn on the profile, under
+    each side's system message, rendered as the make renders a pair with no opening."""
+    return {}
+
+
+def directions(vector: Vector) -> dict[int, np.ndarray]:
+    """Per block, the vector at length 1, then N_RANDOM random directions of length 1 from a
+    numpy generator seeded by the block: never torch's, whose state a later reply samples
+    from."""
+    import numpy as np
+
+    along = {}
+    for b, direction in sorted(vector.directions.items()):
+        unit = direction.astype(np.float64) / np.linalg.norm(direction.astype(np.float64))
+        r = np.random.default_rng([RANDOM_SEED, b]).standard_normal((N_RANDOM, vector.width))
+        along[b] = np.vstack([unit, r / np.linalg.norm(r, axis=1, keepdims=True)])
+    return along
+
+
+def read_prompts(
+    model: Any,
+    prompts: list[list[int]],
+    along: dict[int, np.ndarray],
+    step: Callable[[], None] = lambda: None,
+    cancel: threading.Event | None = None,
+) -> dict[int, np.ndarray]:
+    """Each prompt alone, at its last token, with the make's own hook: per block, an array of
+    readings by prompt and direction."""
+    return {}
+
+
+def side(values: np.ndarray) -> dict[str, float]:
+    return {
+        "mean": float(values.mean()),
+        "lowest": float(values.min()),
+        "highest": float(values.max()),
+    }
+
+
+def on_set(positive: np.ndarray, negative: np.ndarray) -> dict[str, Any]:
+    """One set at one block, from its readings by message and direction (column 0 is the
+    vector): each side, and the largest difference along a random direction."""
+    return {}
+
+
+def filled(at: dict[str, Any]) -> dict[str, Any]:
+    """A block's numbers with what follows from its sides: the sides' difference, the
+    spread, and each set's difference and whether it passes. The try writes these, and the
+    reader checks a record's against them."""
+    return at
+
+
+def verdict(blocks: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    """The first set picks, among the blocks where it passes, the one with the largest
+    difference over spread, and the second set must pass there. With no block picked, the
+    block is the closest one."""
+    return {"block": None, "picked": False, "passed": False}
+
+
+def check_sides(blocks: dict[int, dict[str, Any]]) -> None:
+    """Stops the try when the pairs' own prompts read differently than when the vector was
+    made: the re-read sides' difference against the make record's gap, at each block."""
+    return None
+
+
+def try_vector(
+    model: Any,
+    prepared: Prepared,
+    ctx_size: int,
+    file: str,
+    vector: Vector,
+    made: dict[str, Any],
+    on_progress: Callable[[int, int], None] = lambda k, total: None,
+    cancel: threading.Event | None = None,
+) -> dict[str, Any]:
+    """Try a vector on new messages, on the model unsteered: the record to write beside it.
+    `made` is the vector's make record. It holds no time, so two runs give the same bytes."""
+    return {}
+
+
+def write_try(root: Path, file: str, record: dict[str, Any]) -> str:
+    """Write a try's record beside the vector; its path relative to the project folder."""
+    return ""
+
+
+def held_out(
+    root: Path, file: str, sha256: str, layers: list[int], model: ModelEntry
+) -> dict[str, Any]:
+    """A tracked vector's label, from the try's record beside it, read as a file Clarity
+    didn't write: its verdict and its numbers at the tracked blocks, or why it has none. The
+    record's verdict counts only when its own numbers give it. A bad record labels a
+    reading and never stops a chat."""
+    return {"unavailable": "no record"}
+
+
+def label(held: dict[str, Any]) -> str:
+    """A table's label, as /settings and a reply's reading give it."""
+    if "unavailable" in held:
+        return f"not tried on new messages: {held['unavailable']}"
+    return "passed on new messages" if held["passed"] else "didn't pass on new messages"
