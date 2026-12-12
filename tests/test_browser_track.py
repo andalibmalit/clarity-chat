@@ -61,7 +61,11 @@ def section_lines(page) -> list[str]:
     ("blocks", "verdict", "line"),
     [
         (PASSED, {"block": 2, "picked": True, "passed": True}, "Passed on new messages."),
-        (CONFIRM_FAILED, {"block": 2, "picked": True, "passed": False}, "Not placed between"),
+        (
+            CONFIRM_FAILED,
+            {"block": 2, "picked": True, "passed": False},
+            "Didn't pass on new messages, so this reading isn't placed between the sides.",
+        ),
         (None, None, "Not tried on new messages: no record of a try"),
     ],
     ids=["passed", "didn't pass", "not tried"],
@@ -138,7 +142,7 @@ def test_after_a_second_reply_the_bar_marks_the_first(tracked_chat, page):
         page.wait_for_selector(f"#thread .reply >> nth={n - 1}")
         settled(page)
     page.click(".reply.last [data-action=details]")
-    page.wait_for_selector(f"#panel:not([hidden]) {SECTION}")
+    page.wait_for_selector("#panel:not([hidden]) details[data-key=track]")
     assert page.locator(f"{SECTION} svg.bar line.mark").count() == 1
     so_far = page.text_content(f"{SECTION} p.so-far") or ""
     assert so_far.startswith("Faint: the replies before this one, oldest first: ")
