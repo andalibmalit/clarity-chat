@@ -1319,6 +1319,27 @@ def test_a_hidden_file_fetch_didn_t_link_stops_the_fetch(root, tmp_path, monkeyp
     assert (folder / ".notes").read_text("utf-8") == "made-up notes"
 
 
+def test_a_link_that_can_t_be_deleted_stops_the_fetch_with_a_sentence(root, tmp_path, monkeypatch):
+    """Deleting an earlier fetch's links can fail, in a folder made read-only, say. The fetch
+    stops with the reason and what to do, not a traceback."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.mkdir(parents=True)
+    os.symlink(tmp_path / "snapshot" / "README.md", folder / "README.md")
+
+    def refuse(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    with pytest.raises((ConfigError, OSError)) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert isinstance(stopped.value, ConfigError), repr(stopped.value)
+    assert "couldn't delete the links an earlier fetch made" in message, message
+    assert "Permission denied" in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert not (root / "models" / "embedder" / "converter-versions.json").exists()
+
+
 def test_the_lock_names_the_converter_s_folder_and_the_snapshot(root, tmp_path, monkeypatch):
     """The command the lock records is the one that ran, on the links folder; source_dir
     still names the snapshot, which the Transformers backend and the weights' hashes read."""
