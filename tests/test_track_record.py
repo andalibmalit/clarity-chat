@@ -115,7 +115,8 @@ def test_a_call_stopped_while_its_prompt_is_built_records_no_reading(session):
         session.say("A made-up message.", cancel=stop)
     assert session.conversation is not None
     call = [r for r in read_records(session.conversation.log.path) if r["type"] == "call"][-1]
-    assert call.get("track") == {"unavailable": "cancelled"}
+    # Sent nothing, so it tracked nothing: neither field, as for an untracked call.
+    assert "track" not in call and "track" not in (call.get("request") or {})
 
 
 def test_a_reply_stopped_part_way_records_no_reading(session):
