@@ -395,6 +395,22 @@ CONFIRM_FAILED = {"1": block(5.0, 3.0), "2": block(6.0, 3.0)}
 NONE_PICKED = {"1": block(1.0, 9.0), "2": block(3.0, 9.0)}
 
 
+def test_the_try_s_line_names_the_system_pair_it_read_under():
+    """When the pairs' first system pair has the same message on both sides, the try reads
+    under a later one, and its line names that one, not the first."""
+    head = 'description = "Two moods."\nauthor = "me"\n'
+    calm = '[[pair]]\nsystem = "Calm."\nmessage = { positive = "Yes!", negative = "No." }\n'
+    loud = '[[pair]]\nsystem = { positive = "Calm.", negative = "Loud." }\nmessage = "Hi."\n'
+    assert tracking.first_system_pair(head + calm + loud, "moods.toml") == ("Calm.", "Loud.")
+    line = tracking.outcome(
+        {"blocks": PASSED, "verdict": {"block": 2, "picked": True, "passed": True}}
+    )
+    assert line.startswith(
+        "Under the first system pair whose sides differ, 8 new messages read 6.00 higher on "
+        "average under the positive one at block 2."
+    ), line
+
+
 def write_tried(session, blocks, verdict, /, **changes):
     """A try's made-up record beside calm.gguf, for the tracked profile's model."""
     root = session.root
