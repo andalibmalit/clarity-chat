@@ -285,6 +285,29 @@ def test_fetched_gemma_and_gpt_oss_are_read_from_the_cache_with_their_profiles(c
     )
 
 
+def test_the_root_s_lock_gives_each_file_s_own_time_so_a_start_records_nothing(cached, repo):
+    """models.lock records each file's time as its fetch left it, in whichever folder ran
+    it, so a file here can have another. A start that finds another time hashes the file
+    and records the new one in the root's local/models.lock, which QA refuses: so the
+    root's lock gives the time of the file Clarity reads, its own copy or one read in
+    place."""
+    from clarity_chat.models import recheck_weights, weights_path
+
+    lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
+    for entry in lock["models"].values():
+        entry["gguf"]["mtime_ns"] = 2_000_000_000  # another folder's fetch
+    (repo / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    scratch = repo / "fresh"
+    qa.prepare_root(scratch, repo, init=False)
+    built = json.loads((scratch / "models.lock").read_text(encoding="utf-8"))
+    assert list(built["models"]) == [SMOL, BGE, GEMMA, GPT_OSS]
+    for name, entry in built["models"].items():
+        on_disk = weights_path(scratch, entry).stat()
+        assert entry["gguf"]["mtime_ns"] == on_disk.st_mtime_ns, name
+        assert recheck_weights(scratch, entry, "Its")[1] is None, name
+    assert not (scratch / "local" / "models.lock").exists()
+
+
 def test_fetched_gemma_and_gpt_oss_are_listed_under_their_shortlisted_models(cached, repo):
     """The root's shortlist keeps the entries its models.toml has: Gemma's official weights
     aren't there, so its model lists the Q4_0 file's profiles alone."""

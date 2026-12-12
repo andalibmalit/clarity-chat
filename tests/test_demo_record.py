@@ -193,6 +193,36 @@ def test_the_demo_root_is_rebuilt_with_its_own_weights_profiles_and_no_old_logs(
     assert "vendor/llama.cpp" in (root / "server.toml").read_text(encoding="utf-8")
 
 
+def test_the_root_s_lock_gives_each_copy_s_own_time_so_a_start_records_nothing(tmp_path, checkout):
+    """models.lock records each file's time as its fetch left it, in whichever folder ran
+    it, so this checkout's file can have another. A start that finds another time hashes
+    the file and records the new one in the root's local/models.lock, which the page's
+    steps refuse: so the root's lock gives the time its own copy has, on a first build
+    and on a rebuild that keeps the copy."""
+    from clarity_chat.models import recheck_weights
+
+    lock = json.loads((checkout / "models.lock").read_text(encoding="utf-8"))
+    for entry in lock["models"].values():
+        weights = Path(entry["gguf"]["path"])
+        size = (weights if weights.is_absolute() else checkout / weights).stat().st_size
+        entry["gguf"] |= {"size": size, "mtime_ns": 2_000_000_000}  # another folder's fetch
+    (checkout / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    base = tmp_path / "demo"
+    base.mkdir()
+    for _ in range(2):
+        demo.prepare({"profiles": []}, checkout, base, tmp_path / "own")
+        built = json.loads((base / "root" / "models.lock").read_text(encoding="utf-8"))
+        for name in demo.MODELS:
+            entry = built["models"][name]
+            copy = (base / "root" / entry["gguf"]["path"]).stat()
+            assert (entry["gguf"]["mtime_ns"], entry["gguf"]["size"]) == (
+                copy.st_mtime_ns,
+                copy.st_size,
+            )
+            assert recheck_weights(base / "root", entry, "Its")[1] is None
+        assert not (base / "root" / "local" / "models.lock").exists()
+
+
 def test_clarity_reads_the_profiles_of_a_root_the_recorder_built(tmp_path, checkout):
     """The root must hold every file Clarity needs to list its profiles, as the page does
     when it opens, so a file Clarity starts to need fails here before a take does."""
