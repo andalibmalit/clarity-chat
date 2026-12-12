@@ -377,7 +377,7 @@ def tiny(model_type, vocab_size=64):
         torch.manual_seed(0)
         model = transformers.Gemma4ForConditionalGeneration(gemma_config(vocab_size))
         return model.to(torch.bfloat16).eval(), torch
-    names = {"llama": "Llama", "olmo3": "Olmo3"}[model_type]
+    names = {"llama": "Llama", "olmo3": "Olmo3", "qwen3": "Qwen3"}[model_type]
     config = getattr(transformers, f"{names}Config")(
         vocab_size=vocab_size,
         hidden_size=WIDTH,
@@ -386,6 +386,7 @@ def tiny(model_type, vocab_size=64):
         num_attention_heads=4,
         num_key_value_heads=2,
         max_position_embeddings=64,
+        head_dim=WIDTH // 4,  # Qwen3's default is 128; the others work it out
     )
     torch.manual_seed(0)
     model = getattr(transformers, f"{names}ForCausalLM")(config)
@@ -424,7 +425,7 @@ def forward(model, torch, **kwargs):
         return model(torch.tensor(IDS), **kwargs)
 
 
-@pytest.fixture(params=["llama", "olmo3", "gemma4"])
+@pytest.fixture(params=["llama", "olmo3", "gemma4", "qwen3"])
 def model(request):
     return tiny(request.param)
 

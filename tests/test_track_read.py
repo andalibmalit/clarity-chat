@@ -17,7 +17,7 @@ from clarity_chat.track import Reading, Tracked
 from tests.fakes import FakeBackend
 from tests.test_steering import PROMPT, SETTINGS, directions, sha, tiny, write
 
-TYPES = ["llama", "olmo3", "gemma4"]
+TYPES = ["llama", "olmo3", "gemma4", "qwen3"]
 
 
 def vector(tmp_path, name, blocks, seed=0, model_type="llama"):
