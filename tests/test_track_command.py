@@ -57,8 +57,9 @@ def track(c: Commands, args: str, emit: Any = quiet) -> dict[str, Any]:
 
 def refused(c: Commands, args: str, emit: Any = quiet) -> str:
     assert "track" in COMMANDS, "no /track command"
-    with pytest.raises((ConfigError, BackendError)) as e:
+    with pytest.raises(Exception) as e:
         c.run("track", args, emit)
+    assert e.type in (ConfigError, BackendError), f"not refused in words: {e.exconly()}"
     return str(e.value)
 
 
@@ -358,6 +359,30 @@ def unreadable(root: Path) -> None:
     (root / RECORD).mkdir()
 
 
+def make_record(change: Any) -> Any:
+    """A change to the make record's fields, which /track reads as a file Clarity didn't
+    write: refused in words before the model loads."""
+
+    def edit(root: Path) -> None:
+        record = json.loads((root / RECORD).read_text("utf-8"))
+        change(record)
+        (root / RECORD).write_text(json.dumps(record), "utf-8")
+
+    return edit
+
+
+def side_only(record: dict[str, Any]) -> None:
+    record["prompts"] = [p for p in record["prompts"] if p["side"] == "negative"]
+
+
+def too_long(record: dict[str, Any]) -> None:
+    record["prompts"][1]["ids"] = record["prompts"][1]["ids"][:1] * 9000  # past server.toml's
+
+
+def can_t_use(reason: str) -> str:
+    return f"{RECORD} isn't a make record Clarity can use: {reason}."
+
+
 def none_usable(reason: str) -> str:
     return (
         f"No vector named brief was made on tiny that Clarity can use: {reason}. Make one "
@@ -432,6 +457,46 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
         message_only,
         lambda root: can_t_be_tried(root, tracking.NO_SETUP),
     ),
+    "a make record with no vector": (
+        "brief hf-chat",
+        make_record(lambda r: r.pop("vector")),
+        can_t_use("its vector's sha256 isn't text"),
+    ),
+    "pairs text that isn't text": (
+        "brief hf-chat",
+        make_record(lambda r: r["pairs"].update(text=5)),
+        can_t_use("its pairs' file, sha256 and text aren't all text"),
+    ),
+    "prompts that aren't prompts": (
+        "brief hf-chat",
+        make_record(lambda r: r.update(prompts=[1, 2])),
+        can_t_use("its prompts aren't each a side and a list of token IDs"),
+    ),
+    "a token ID that isn't a number": (
+        "brief hf-chat",
+        make_record(lambda r: r["prompts"][0]["ids"].append("7")),
+        can_t_use("its prompts aren't each a side and a list of token IDs"),
+    ),
+    "no positive prompts": (
+        "brief hf-chat",
+        make_record(side_only),
+        can_t_use("it has no positive prompts"),
+    ),
+    "a token ID past the vocabulary": (
+        "brief hf-chat",
+        make_record(lambda r: r["prompts"][0]["ids"].append(10**6)),
+        can_t_use("prompt 1 has token ID 1000000, which this model's tokenizer doesn't have"),
+    ),
+    "a block with no gap": (
+        "brief hf-chat",
+        make_record(lambda r: r["readout"]["blocks"].pop(0)),
+        can_t_use("it has no finite gap for block 1"),
+    ),
+    "a gap that isn't finite": (
+        "brief hf-chat",
+        make_record(lambda r: r["readout"]["blocks"][1].update(gap=float("nan"))),
+        can_t_use("it has no finite gap for block 2"),
+    ),
     "a message among the pairs' own": (
         "brief hf-chat",
         among,
@@ -456,6 +521,25 @@ def test_a_refused_track_changes_nothing(made, chat_tokenizer, case):
         c.session.close()
     if case != "the profile exists":
         assert nothing_written(made)
+
+
+def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loads(
+    made, chat_tokenizer
+):
+    make_record(too_long)(made)
+    n = len(json.loads((made / RECORD).read_text("utf-8"))["prompts"][1]["ids"])
+    c, server = mixed(made, chat_tokenizer)
+    try:
+        c.run("profile", "chat", quiet)
+        before = chat_state(c, server)
+        said = refused(c, "brief hf-chat")
+        assert chat_state(c, server) == before
+    finally:
+        c.session.close()
+    lead = can_t_use(f"prompt 2 is {n} tokens, more than this profile's context size, ")
+    assert said.startswith(lead[:-1]) and said.removeprefix(lead[:-1]).removesuffix(".").isdigit()
+    assert int(said.removeprefix(lead[:-1]).removesuffix(".")) < n
+    assert nothing_written(made)
 
 
 def test_pairs_that_read_differently_now_stop_after_the_model_loads(made, chat_tokenizer):
