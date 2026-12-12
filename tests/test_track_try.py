@@ -506,6 +506,28 @@ def test_a_record_with_a_number_that_isn_t_finite_doesn_t_add_up(session, where,
     assert label_or_stop(session) == DOESN_T_ADD_UP
 
 
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"verdict__passed": 1},  # 1 == True, so the verdict matches
+        {"verdict__block": 2.0},
+        {"blocks__2__positive__note": "A made-up note."},
+        {"blocks__2__second__largest_random": False},  # a bool, which compares as 0
+        {"blocks__2__second__largest_random": -(10**20)},  # an int past a float's exact ones
+    ],
+    ids=["passed 1", "block 2.0", "a side's extra key", "a bool", "a huge int"],
+)
+def test_a_record_that_gives_a_label_clarity_doesn_t_write_doesn_t_add_up(session, edit):
+    """Each reads as passed, and its label would be one the log's readers refuse."""
+    write_tried(
+        session,
+        json.loads(json.dumps(PASSED)),
+        {"block": 2, "picked": True, "passed": True},
+        **edit,
+    )
+    assert label_or_stop(session) == DOESN_T_ADD_UP
+
+
 @pytest.mark.parametrize("key", ["0_2", " 2", "02", "+2", "\u0662"])
 def test_a_record_whose_block_isn_t_written_as_a_number_doesn_t_add_up(session, key):
     blocks = json.loads(json.dumps(PASSED))

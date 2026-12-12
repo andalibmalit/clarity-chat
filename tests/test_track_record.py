@@ -23,6 +23,11 @@ __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
 
 NO_RECORD = {"unavailable": "no record of a try for this vector on this model"}
 
+# Numbers JSON can hold that Clarity never logs: an int past a float's range, one past the
+# ints a float holds exactly, NaN and infinity
+NOT_WRITTEN = [10**400, 2**53 + 1, float("nan"), float("inf")]
+NOT_WRITTEN_IDS = ["10**400", "2**53 + 1", "NaN", "Infinity"]
+
 
 def tables(root, *blocks):
     """calm.gguf at `blocks`, and plain.gguf at block 3 when given two lists."""
@@ -296,17 +301,54 @@ def test_a_logged_request_track_clarity_doesnt_write_is_refused(session, track):
         [{"values": {"1": [0.5]}}],
         [{"values": {"2": ["a"]}}],
         [{"values": {"2": [True]}}],
+        *([{"values": {"2": [x]}}] for x in NOT_WRITTEN),
     ],
-    ids=["none", "text", "empty", "another block", "not numbers", "true"],
+    ids=["none", "text", "empty", "another block", "not numbers", "true", *NOT_WRITTEN_IDS],
 )
 def test_doctored_logged_readings_are_refused(session, readings):
     path, record = tracked_call(session)
     readings_of(record)
     doctor(path, record["call_id"], lambda row: row.update(track=readings))
-    with pytest.raises(ConfigError) as refused:
+    with pytest.raises(Exception) as refused:  # a refusal, not a crash
         fresh(session).replay(path, record["call_id"])
+    assert refused.type is ConfigError, refused.exconly()
     assert str(refused.value).startswith(
         f"Call {record['call_id']}'s logged track isn't one Clarity writes: "
+    )
+
+
+@pytest.mark.parametrize("number", NOT_WRITTEN, ids=NOT_WRITTEN_IDS)
+def test_a_logged_reading_that_isn_t_a_number_clarity_writes_is_refused_in_words(session, number):
+    """Resumed, a reading past a float's range stopped Clarity at /history, /state and
+    Details; NaN and infinity reached the page's JSON."""
+    path, record = tracked_call(session)
+    doctor(path, record["call_id"], lambda row: readings_of(row)[0]["values"]["2"].append(number))
+    session.new_conversation(steered(session.root, scale="0"))
+    for step in (lambda: session.resume(path), lambda: export_log(session, path)):
+        with pytest.raises(Exception) as refused:  # a refusal, not a crash
+            step()
+        assert refused.type is ConfigError, refused.exconly()
+        assert f"(TypeError: call {record['call_id']}'s track isn't one Clarity writes)" in str(
+            refused.value
+        )
+
+
+def test_a_logged_label_whose_block_isn_t_a_whole_number_is_refused(session):
+    path, record = tracked_call(session)
+    side = {"mean": 1.0, "lowest": 0.0, "highest": 2.0}
+    at = {"positive": side, "negative": side, "spread": 2.0, "difference": 0.0}
+    label = {"record": "a.held-out.json", "passed": False, "rule": 1}
+    label["blocks"] = {"2": {**at, "largest_random": 0.5}}
+
+    def change(row):
+        row["request"]["track"][0]["held_out"] = {**label, "block": "2"}
+
+    doctor(path, record["call_id"], change)
+    with pytest.raises(Exception) as refused:  # a refusal, not a crash
+        fresh(session).replay(path, record["call_id"])
+    assert refused.type is ConfigError, refused.exconly()
+    assert str(refused.value).startswith(
+        f"Call {record['call_id']}'s logged request.track isn't one Clarity writes: "
     )
 
 
