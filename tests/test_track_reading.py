@@ -271,6 +271,19 @@ def test_a_reading_doesn_t_check_each_value_again(session, monkeypatch):
     assert len(seen) < len(values), f"{len(seen)} numbers checked again for {len(values)} values"
 
 
+def test_a_value_changed_in_place_after_a_read_leaves_no_reading(session):
+    """A conversation keeps each call's check, but not past a change to its values: a bool
+    averages as a number, so only the check of each value refuses it."""
+    session.new_conversation(tracked(session.root, [CALM_AT_2]))
+    record = session.say("A made-up message.").record
+    assert only(reading_of(Commands(session).run("history", "", quiet)))["reply_mean"]
+    assert session.conversation is not None
+    assert any(c is record for c in session.conversation.calls.values()), "not the chat's own"
+    record["track"][0]["values"]["2"][1] = True
+    again = Commands(session).run("history", "", quiet)
+    assert again["turns"][-1].get("track") == {"unavailable": "unreadable"}
+
+
 @pytest.mark.parametrize(
     "values",
     [[None, 1.0], ["1.0"], [1.0, "made up"], [1.0, None], [float("nan")], [1.0, float("inf")]],
