@@ -40,7 +40,7 @@ KEY = "Solid: before the reply. Hollow: the reply's mean, which wasn't tried on 
 LINK = "What a reading shows, in the guide"
 DOT = (
     "It has a dot on the bar and no fraction: the try on new messages reads only where a reply "
-    "starts."
+    "starts, and in one of Clarity's tests the mean moved far less."
 )
 
 

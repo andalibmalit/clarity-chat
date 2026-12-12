@@ -712,7 +712,7 @@ TRACK_HELP: dict[str, str] = {
     "not finite": "not a finite number ({name})",
     "no fraction": (
         "It has a dot on the bar and no fraction: the try on new messages reads only where a "
-        "reply starts."
+        "reply starts, and in one of Clarity's tests the mean moved far less."
     ),
     "side": "The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} "
     "to {highest}.",

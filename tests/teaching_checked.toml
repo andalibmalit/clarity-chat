@@ -1,9 +1,11 @@
-# Each setting's help text (SETTING_HELP in src/clarity_chat/profiles.py), as it was checked
-# against its sources. tests/test_teaching_checked.py fails when a help text doesn't match its
-# row's text, so a reworded sentence is checked again before it ships.
+# Each setting's help text (SETTING_HELP in src/clarity_chat/profiles.py), and each sentence
+# about a tracked reading that says how readings behave (TRACK_HELP in
+# src/clarity_chat/track.py, in the [track] table), as it was checked against its sources.
+# tests/test_teaching_checked.py fails when a text doesn't match its row's text, so a reworded
+# sentence is checked again before it ships.
 #
-# One table per setting:
-#   text     the help text, word for word, as it was checked
+# One table per setting, and one per TRACK_HELP sentence under [track]:
+#   text     the text, word for word, as it was checked
 #   sources  what the text was checked against: a public URL (a library's docs, a paper, a
 #            model card, or llama.cpp's code at the pinned commit), or a file in this repo,
 #            its line or lines and a short quote from them:
@@ -190,3 +192,14 @@ sources = [
     { lines = "src/clarity_chat/session.py:3245-3257", quote = "A mark whose label isn't in the set in force is made" },
 ]
 checked = 2026-12-10
+
+# The figures are from tests/test_measure.py's test_track_speed_and_readings, run at 9b24c702
+# with uv run pytest -m measure -v -s -k track; the design doc gives them.
+[track."no fraction"]
+text = "It has a dot on the bar and no fraction: the try on new messages reads only where a reply starts, and in one of Clarity's tests the mean moved far less."
+sources = [
+    { lines = "src/clarity_chat/track.py:451-452", quote = "Each prompt alone, at its last token, with the make's own hook" },
+    { lines = "docs/design.md:343", quote = "read 19.66 higher on average under the positive one before the reply, and 2.86 higher as the replies' means" },
+    { lines = "tests/test_measure.py:539", quote = 'for which, key in (("before the reply", "before"), ("as reply means", "reply_mean")):' },
+]
+checked = 2026-12-12
