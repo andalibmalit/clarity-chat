@@ -1433,23 +1433,50 @@ def test_a_second_fetch_of_a_model_stops_while_the_first_runs(root, monkeypatch)
     """Two fetches of one model would share its converter's outfile, versions file and
     convert.log, so one could record a sha256 the other's file doesn't have. A fetch holds
     the model's lock, and a second one stops at once, before its download, rather than wait
-    unseen."""
+    unseen: it never sleeps for the lock."""
+    import time
+
     from filelock import FileLock
+
+    def sleep(seconds):
+        raise AssertionError(f"The fetch waited {seconds} s for the lock.")
 
     (root / "models" / "embedder").mkdir(parents=True)
     first = FileLock(root / "models" / "embedder" / "fetch.lock")
     with first.acquire(blocking=False), pytest.raises(ConfigError) as stopped:
+        monkeypatch.setattr(time, "sleep", sleep)
         fetch_to_the_download(root, monkeypatch)
     message = str(stopped.value)
     assert message == "Another fetch of embedder is running; wait for it to finish.", message
 
 
-def test_a_fetch_that_stopped_frees_the_model_s_lock(root, monkeypatch):
-    """The lock goes when the fetch ends, however it ends, so the next fetch runs."""
+@pytest.mark.parametrize("ends", ["stopped", "finished"])
+def test_a_fetch_that_ended_frees_the_model_s_lock(root, monkeypatch, ends):
+    """The lock goes when the fetch ends, stopped or finished, so the next fetch runs. The
+    test keeps every lock fetch made, so a lock left held isn't freed by its object going."""
+    import filelock
+
+    made: list = []
+
+    def kept(*args, **kwargs):
+        lock = real(*args, **kwargs)
+        made.append(lock)
+        return lock
+
+    real = filelock.FileLock
+    monkeypatch.setattr(filelock, "FileLock", kept)
+    if ends == "finished":
+        monkeypatch.setattr(models, "fetch_convert", lambda root, model, server: None)
     for _ in range(2):
-        with pytest.raises(ConfigError) as stopped:
-            fetch_to_the_download(root, monkeypatch)
-        assert str(stopped.value) == "Made-up stop at the download.", stopped.value
+        if ends == "finished":
+            (root / "models.toml").write_text(WITH_WEIGHTS, encoding="utf-8")
+            models.fetch(root, load_models(root)["embedder"], load_server_config(root))
+        else:
+            with pytest.raises(ConfigError) as stopped:
+                fetch_to_the_download(root, monkeypatch)
+            assert str(stopped.value) == "Made-up stop at the download.", stopped.value
+    assert len(made) == 2
+    assert [lock.is_locked for lock in made] == [False, False]
 
 
 # --- The converter's environment, hashed ---------------------------
