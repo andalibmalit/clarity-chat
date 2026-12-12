@@ -179,6 +179,21 @@ def test_a_call_changed_in_memory_has_no_reading(session):
     assert reply_lines(result) == ["  No reading: this call's tracking isn't one Clarity writes."]
 
 
+def test_a_call_whose_values_sum_past_a_float_has_no_reading(session):
+    """Each value is finite, but their sum isn't, so there is no mean to give."""
+    session.new_conversation(tracked(session.root, [CALM_AT_2]))
+    session.say("A made-up message.")
+    assert session.conversation is not None
+    (call,) = session.conversation.calls.values()
+    call["track"][0]["values"]["2"] = [1e308, 1e308]
+    try:
+        result = Commands(session).run("history", "", quiet)
+    except OverflowError as e:
+        raise AssertionError(f"/history stopped: {e}") from None
+    assert result["turns"][-1].get("track") == {"unavailable": "unreadable"}
+    assert reply_lines(result) == ["  No reading: this call's tracking isn't one Clarity writes."]
+
+
 def test_an_untracked_reply_has_no_reading(session):
     from tests.test_steering import steered
 
