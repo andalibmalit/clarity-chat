@@ -1692,7 +1692,7 @@ For the main reading, the section shows these, in the sentences under [A reply's
 - The try's line: what the new messages read at the block under the pairs' first positive and negative system messages, and the rule it passed or failed: more than the pairs' own spread and more than every random direction. A vector that wasn't tried gives the reason.
 - The steering's line, when the call is steered at the block or below it
 
-Every other table and block is one line, as `/history` gives it. A stopped reply's section says so in its heading, and an untracked reply has none.
+Every other table and block is one line, as `/history` gives it. A stopped reply's section says so in its heading, as does a failed call's, and an untracked reply has none.
 
 #### The Attachments and Documents sections
 
@@ -3084,7 +3084,7 @@ The call goes ahead either way. A call before v0.5.0 has none. Replay neither co
 
 A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
 
-A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
+A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A failed call has its tables in `request.track` and no `track`. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
 
 `/resume` and export refuse a log whose tracking isn't one Clarity writes: "call CALL_ID's track isn't one Clarity writes".
 
@@ -3403,7 +3403,7 @@ A label never stops a chat: it can't change a reply.
 - **Before the reply** is value 0, read at the prompt's last token. When the vector passed, it's placed between the sides: (value 0 − the negative side's mean) ÷ (the positive side's mean − the negative side's mean), from the label's numbers. 0 is the negative side and 1 the positive. A reading past either side prints as it is, below 0 or above 1. Otherwise the line gives the value and the label.
 - **The reply's mean** is the mean of the call's values, one for each reply token. On a model with a thinking format, it's over the values that chose the answer's tokens. It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts. A reply with no answer has no mean.
 - **A steered call:** when the call is steered at the tracked block or below it, a line under the reading says so.
-- **A stopped reply** has no reading, and nor does a call whose tracking was changed, in a script's memory, to something Clarity doesn't write.
+- **A stopped reply** has no reading, and nor does a failed call, which logs its tables and no `track`, or a call whose tracking was changed, in a script's memory, to something Clarity doesn't write.
 
 Details gives the same reading in sentences, with a bar ([The Track section](#the-track-section)).
 
@@ -3419,6 +3419,7 @@ What a reading says:
 | `reply mean` | The reply's mean: {mean}, over {tokens}. |
 | `steered` | This call is steered at {blocks}, so part of this reading is the steering's own push. The vector was tried with steering off. |
 | `stopped` | No reading: the reply was stopped. |
+| `failed` | No reading: the call failed. |
 | `unreadable` | No reading: this call's tracking isn't one Clarity writes. |
 | `placed` | Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive. |
 | `before` | Before the reply: {before}, at the prompt's last token. |

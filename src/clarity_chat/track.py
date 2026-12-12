@@ -586,6 +586,7 @@ TRACK_HELP: dict[str, str] = {
         "The vector was tried with steering off."
     ),
     "stopped": "No reading: the reply was stopped.",
+    "failed": "No reading: the call failed.",
     "unreadable": "No reading: this call's tracking isn't one Clarity writes.",
     # Details' Track section says these too
     "placed": (
@@ -629,7 +630,7 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
     it: the value before the reply; the reply's mean, over the answer's values on a thinking
     model; how far the value before the reply sits from the negative side to the positive,
     when the vector passed; the label; and the steered blocks at or below the block. None
-    for an untracked call, and the reason for a cancelled one."""
+    for an untracked call, and the reason for a cancelled or failed one."""
     from statistics import fmean
 
     from clarity_chat.thinking import ANSWER
@@ -640,6 +641,8 @@ def summary(call: dict[str, Any]) -> list[dict[str, Any]] | dict[str, str] | Non
         return None
     if not written_tracking(call):  # changed in memory after it was logged
         return {"unavailable": "unreadable"}
+    if "track" not in call:  # a failed call read nothing
+        return {"unavailable": "failed"}
     if not isinstance(readings, list):
         return readings
     spans = call.get("output_spans")
@@ -689,8 +692,9 @@ OF_THE_WAY = "of the way from negative to positive"
 def reading_lines(reading: list[dict[str, Any]] | dict[str, str]) -> list[str]:
     """A reply's reading as /history and Details give it: one line per table and block, and
     the steering's line under one whose block is steered at or below."""
-    if isinstance(reading, dict):  # a reply that was stopped, or a call changed in memory
-        return [TRACK_HELP["stopped" if reading["unavailable"] == "cancelled" else "unreadable"]]
+    if isinstance(reading, dict):  # a reply that was stopped, a failed call, or a changed one
+        why = reading["unavailable"]
+        return [TRACK_HELP[{"cancelled": "stopped", "failed": "failed"}.get(why, "unreadable")]]
     lines = []
     for at in reading:
         before = "no value" if at["before"] is None else f"{at['before']:.2f}"
@@ -809,6 +813,7 @@ def written_tracking(call: dict[str, Any]) -> bool:
         and (steering is None or isinstance(steering, dict) and blocks_list(steering.get("layers")))
         and (
             call.get("track") == {"unavailable": "cancelled"}
+            or ("track" not in call and bool(call.get("error")))  # a failed call read nothing
             or written_readings(call.get("track"), [t["layers"] for t in tables])
         )
     )
