@@ -140,6 +140,9 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
     # v0.4.9's at its profile's 1.0, and v0.5.2's at the 0.5 it used after its sweeps.
     sent = backend.calls[-1]["steering"]
     assert (sent and sent.scale) == {"v0.4.7": 2.0, "v0.4.9": 1.0, "v0.5.2": 0.5}.get(golden.stem)
+    # and v0.5.3's goes on reading along its two tracked vectors.
+    tracked = [(t.file, t.layers) for t in backend.calls[-1]["track"] or []]
+    assert tracked == (TRACKED if golden.stem == "v0.5.3" else [])
 
 
 def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
@@ -692,3 +695,60 @@ def test_the_v0_5_2_golden_log_holds_a_sweep_a_cancelled_sweep_and_a_use():
     replay = next(r for r in rows if r["type"] == "replay")
     assert replay["identical"] and replay["call_id"] == used["call_id"]
     assert replay["server_id"] == starts[-1]["server_id"]
+
+
+TRACKED = [
+    ("local/vectors/brief-hf-chat.gguf", [15]),
+    ("local/vectors/smollm2-repeng.gguf", [10, 20]),
+]
+
+
+def test_the_v0_5_3_golden_log_holds_tracked_calls_and_a_replay_that_read_again():
+    """On the fake Transformers backend, a chat tracks brief-hf-chat at block 15 and
+    smollm2-repeng at blocks 10 and 20, neither tried on new messages. Its first reply has a
+    mark, a note and an identical replay whose readings are the same; a second reply is
+    tracked too. Tracking adds no record kind."""
+    path = GOLDEN / "v0.5.3.jsonl"
+    assert path.is_file(), f"no {path.name}"
+    rows = list(read_records(path))
+    assert {r["type"] for r in rows} == {
+        "conversation", "server_start", "turn", "call", "mark", "note", "replay",
+    }  # fmt: skip
+    digests = {
+        name: hashlib.sha256(vector.read_bytes()).hexdigest()
+        for name, vector in (("brief-hf-chat.gguf", MADE), ("smollm2-repeng.gguf", VECTOR))
+    }
+    tables = [
+        {
+            "file": file,
+            "sha256": digests[Path(file).name],
+            "layers": layers,
+            "held_out": {"unavailable": "no record"},
+        }
+        for file, layers in TRACKED
+    ]
+    calls = [r for r in rows if r["type"] == "call"]
+    assert len(calls) == 2
+    for call in calls:
+        assert call["backend"]["backend"] == "transformers"
+        assert call["request"]["track"] == tables
+        assert call["request"].get("steering") is None  # tracking doesn't steer
+        assert call["checks"]["track"]["ok"] and call["flags"] == []
+        assert call["stop_type"] == "eos"  # under max_tokens, so replay is exact
+        n = len(call["output_ids"])
+        blocks = [sorted(t["values"], key=int) for t in call["track"]]
+        assert blocks == [["15"], ["10", "20"]]
+        assert all(len(v) == n for t in call["track"] for v in t["values"].values())
+    first = calls[0]
+    assert [(r["type"], r["call_id"]) for r in rows if r["type"] in ("mark", "note")] == [
+        ("mark", first["call_id"]),
+        ("note", first["call_id"]),
+    ]
+    replay = next(r for r in rows if r["type"] == "replay")
+    assert replay["call_id"] == first["call_id"]
+    assert replay["identical"] and replay["track_identical"] is True
+    assert replay["track"] == first["track"]
+    assert replay["request"]["track"] == [
+        {k: t[k] for k in ("file", "sha256", "layers")} for t in tables
+    ]
+    assert "track_largest_difference" not in replay and "track_missing" not in replay
