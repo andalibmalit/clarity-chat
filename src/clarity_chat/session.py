@@ -591,6 +591,20 @@ class Conversation:
         return turn
 
 
+def gone_tracked(profile: Profile, file: str, resumed: bool) -> str:
+    """The refusal for a [[track]] vector that isn't there, with the way on: a resumed chat
+    needs it back, and a new one can also drop its table."""
+    if resumed:
+        return (
+            f"This chat's [[track]] table reads {file}, which doesn't exist. Put the file back "
+            "to resume the chat."
+        )
+    return (
+        f"{profile.name}'s [[track]] table reads {file}, which doesn't exist. Put the file back, "
+        f"or take the table out of {profile.path} to chat without tracking it."
+    )
+
+
 def start_key(backend: str, steer: steering.Steering | None) -> tuple | None:
     """The steering a start is made with: llama.cpp's start carries the vector and its
     strength; Transformers applies them per call, so its start has none."""
@@ -831,6 +845,9 @@ class Session:
                 scale = profile.settings["steering_scale"].value
                 steering.check_float32(profile.vector, profile.layers, scale)
         if steered:  # each [[track]] vector, checked as a steering vector is
+            for t in profile.track:
+                if not (self.root / t.file).exists():
+                    raise ConfigError(gone_tracked(profile, t.file, logged is not None))
             profile.tracked = [
                 self.load_vector(t.file, t.sha256, t.layers, weights, profile.backend)
                 for t in profile.track
