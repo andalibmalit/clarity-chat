@@ -727,12 +727,12 @@ TRACK_HELP: dict[str, str] = {
         "{difference} higher on average under the positive one at block {block}."
     ),
     "try beat": (
-        "That's more than the pairs' own spread, {spread}, and more than the largest of "
-        "{randoms} random directions, {largest_random}."
+        "That's more than the pairs' own spread, {spread}, and more than the largest "
+        "difference along any of {randoms} random directions, {largest_random}."
     ),
     "try rule": (
         "To pass, that must be more than the pairs' own spread there, {spread}, and more than "
-        "the largest of {randoms} random directions, {largest_random}."
+        "the largest difference along any of {randoms} random directions, {largest_random}."
     ),
     "not confirmed": "Block {block} passed on the first {first} messages and not on the second "
     "{second}.",

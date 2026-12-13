@@ -3449,8 +3449,8 @@ What a reading says:
 | `try passed` | Passed on new messages. |
 | `try didn't pass` | Didn't pass on new messages, so this reading isn't placed between the sides. |
 | `try read` | Under the first system pair whose sides differ, {messages} read {difference} higher on average under the positive one at block {block}. |
-| `try beat` | That's more than the pairs' own spread, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
-| `try rule` | To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}. |
+| `try beat` | That's more than the pairs' own spread, {spread}, and more than the largest difference along any of {randoms} random directions, {largest_random}. |
+| `try rule` | To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest difference along any of {randoms} random directions, {largest_random}. |
 | `not confirmed` | Block {block} passed on the first {first} messages and not on the second {second}. |
 | `none passed` | On new messages no block passed; the closest was block {block}. |
 | `bar` | Solid: before the reply. |
