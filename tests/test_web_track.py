@@ -20,8 +20,7 @@ from starlette.testclient import TestClient
 
 from clarity_chat import web
 from clarity_chat.backends import CHECK_HELP
-from tests.test_steering import session
-from tests.test_track_profile import CALM, digest, other_vector, tracked
+from tests.test_track_profile import CALM, digest, other_vector, session, tracked
 from tests.test_track_reading import CALM_AT_2, NO_TRY, PASSED_LABEL, call, strict
 from tests.test_track_try import CONFIRM_FAILED, PASSED, write_tried
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command

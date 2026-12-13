@@ -17,8 +17,8 @@ from clarity_chat.profiles import ConfigError
 from clarity_chat.session import CancelledBeforeReply, Session
 from clarity_chat.track import written_label as written_label_shape
 from tests.fakes import FakeBackend
-from tests.test_steering import change_vector, directions, doctor, session, steered, write
-from tests.test_track_profile import CALM, digest, other_vector, tracked
+from tests.test_steering import change_vector, directions, doctor, steered, write
+from tests.test_track_profile import CALM, digest, other_vector, session, tracked
 
 __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
 

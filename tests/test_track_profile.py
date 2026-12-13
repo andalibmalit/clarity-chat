@@ -8,9 +8,7 @@ from __future__ import annotations
 import pytest
 
 from clarity_chat.profiles import ConfigError, SteeringTable, load_defaults, load_profile
-from tests.test_steering import directions, session, sha, steer_root, write
-
-__all__ = ["session"]  # the tiny model's project on a fake Transformers backend
+from tests.test_steering import directions, sha, steer_root, write
 
 CALM = "local/vectors/calm.gguf"
 
@@ -19,12 +17,28 @@ def digest(root, file=CALM):
     return sha((root / file).read_bytes())
 
 
-def tracked(root, tables, backend="transformers", name="tracked", steering=""):
-    """A text profile on `backend` with these [[track]] tables, each a TOML body; SHA in one
-    stands for calm.gguf's sha256."""
-    from tests.conftest import TEXT_PROFILE
+@pytest.fixture
+def session(root, chat_tokenizer):
+    """The tiny model's project on a fake Transformers backend, with the tests' chat
+    template: a tracked profile is a chat profile."""
+    from clarity_chat.session import Session
+    from tests.fakes import FakeBackend
 
-    text = TEXT_PROFILE.replace('backend = "llama.cpp"', f'backend = "{backend}"')
+    steer_root(root)
+    backend = FakeBackend([" Hi."] * 20, tokenizer=chat_tokenizer)
+    backend.name = "transformers"
+    return Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+
+
+def tracked(root, tables, backend="transformers", name="tracked", steering="", mode="chat"):
+    """A chat profile on `backend` with these [[track]] tables, each a TOML body; SHA in one
+    stands for calm.gguf's sha256."""
+    from tests.conftest import CHAT_PROFILE, TEXT_PROFILE
+
+    text = CHAT_PROFILE.split("[settings]")[0] + "[settings]" + TEXT_PROFILE.split("[settings]")[1]
+    text = text.replace('backend = "llama.cpp"', f'backend = "{backend}"')
+    if mode == "text":
+        text = TEXT_PROFILE.replace('backend = "llama.cpp"', f'backend = "{backend}"')
     if steering:
         text = text.replace("[settings]", "[settings]\nsteering_scale = 4.0")
         text += f"\n[steering]\n{steering}\n"
@@ -95,6 +109,20 @@ def test_the_llama_cpp_profile_is_refused(root):
     assert str(error.value) == (
         f"{where}: [[track]] reads a block's output, which llama-server doesn't give. "
         "Track on a Transformers profile."
+    )
+
+
+def test_a_text_profile_is_refused(root):
+    """A vector's label comes from its try, which reads chat messages through the chat
+    template: a text-mode reading can't be placed against it."""
+    steer_root(root)
+    name = tracked(root, [f'file = "{CALM}"\nsha256 = "SHA"\nlayers = [2]'], mode="text")
+    with pytest.raises(ConfigError) as error:
+        load_profile(root, name, load_defaults(root))
+    where = root / "profiles" / "tracked.toml"
+    assert str(error.value) == (
+        f'{where}: [[track]] needs mode = "chat": a vector\'s label comes from chat messages '
+        "read through the chat template."
     )
 
 

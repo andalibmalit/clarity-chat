@@ -289,15 +289,15 @@ NOT_WRITTEN = [None, "made up", [None], {"unavailable": 5}]
 
 
 @pytest.fixture
-def tracked_page_chat(root, tiny_tokenizer):
+def tracked_page_chat(root, chat_tokenizer):
     from tests.test_steering import steer_root
     from tests.test_track_profile import CALM, tracked
 
     steer_root(root)
     tracked(root, [f'file = "{CALM}"\nsha256 = "SHA"\nlayers = [2]'])
-    backend = FakeBackend([f" R{i}." for i in range(20)], tokenizer=tiny_tokenizer)
+    backend = FakeBackend([f" R{i}." for i in range(20)], tokenizer=chat_tokenizer)
     backend.name = "transformers"
-    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     app = web.make_app(session, SECRET.encode(), port=PORT)
     with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as client:
         command(client, "profile", "tracked")

@@ -14,9 +14,8 @@ from clarity_chat import track as tracking
 from clarity_chat.cli import format_history
 from clarity_chat.commands import Commands, settings_view
 from clarity_chat.profiles import ConfigError
-from tests.test_steering import session
 from tests.test_think_tags import rewrite
-from tests.test_track_profile import CALM, digest, other_vector, tracked
+from tests.test_track_profile import CALM, digest, other_vector, session, tracked
 from tests.test_track_try import CONFIRM_FAILED, PASSED, write_tried
 
 __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
