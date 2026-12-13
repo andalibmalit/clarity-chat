@@ -209,12 +209,13 @@ checked = 2026-12-12
 text = "This call is steered at {blocks}, so part of this reading is the steering's own push. The vector was tried with steering off."
 sources = [
     { lines = "src/clarity_chat/track.py:215-217", quote = "The hooks go on after steering's, which is added first, so a steered call's reading holds the steering." },
+    { lines = "src/clarity_chat/steering.py:592", quote = "return output + delta" },
     { lines = "src/clarity_chat/steering.py:600", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
     { lines = "src/clarity_chat/track.py:808", quote = '"steered_at": [s for s in steered if s <= b],' },
     { lines = "src/clarity_chat/track.py:1111", quote = "unsteered: the try reads the model as made" },
     { lines = "docs/design.md:335", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
 ]
-checked = 2026-12-12
+checked = 2026-12-13
 
 [track."placed"]
 text = "Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive."
@@ -255,26 +256,28 @@ sources = [
 checked = 2026-12-12
 
 [track."try beat"]
-text = "That's more than the pairs' own spread, {spread}, and more than the largest of {randoms} random directions, {largest_random}."
+text = "That's more than the pairs' own spread, {spread}, and more than the largest difference along any of {randoms} random directions, {largest_random}."
 sources = [
     { lines = "src/clarity_chat/track.py:496", quote = 'spread = max(at[s]["highest"] - at[s]["lowest"] for s in SIDES)' },
     { lines = "src/clarity_chat/track.py:500", quote = 'passes = d > spread and d > at[which]["largest_random"]' },
     { lines = "src/clarity_chat/track.py:483", quote = "randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))" },
     { lines = "src/clarity_chat/track.py:291", quote = "N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1" },
+    { lines = "docs/reference.md:3398", quote = "more than the size of the same difference along each of 20 random directions" },
     { lines = "docs/reference.md:3398", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
 ]
-checked = 2026-12-12
+checked = 2026-12-13
 
 [track."try rule"]
-text = "To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest of {randoms} random directions, {largest_random}."
+text = "To pass, that must be more than the pairs' own spread there, {spread}, and more than the largest difference along any of {randoms} random directions, {largest_random}."
 sources = [
     { lines = "src/clarity_chat/track.py:496", quote = 'spread = max(at[s]["highest"] - at[s]["lowest"] for s in SIDES)' },
     { lines = "src/clarity_chat/track.py:500", quote = 'passes = d > spread and d > at[which]["largest_random"]' },
     { lines = "src/clarity_chat/track.py:483", quote = "randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))" },
     { lines = "src/clarity_chat/track.py:291", quote = "N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1" },
+    { lines = "docs/reference.md:3398", quote = "more than the size of the same difference along each of 20 random directions" },
     { lines = "docs/reference.md:3398", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
 ]
-checked = 2026-12-12
+checked = 2026-12-13
 
 [track."hollow"]
 text = "Hollow: the reply's mean, which wasn't tried on new messages."

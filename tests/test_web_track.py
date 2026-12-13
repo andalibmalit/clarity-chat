@@ -116,8 +116,8 @@ def test_a_passed_reading_is_placed_and_shows_its_arithmetic(session):
         DOT,
         "Passed on new messages. Under the first system pair whose sides differ, "
         "8 new messages read 6.00 higher on average under the positive one at block 2. That's "
-        "more than the pairs' own spread, 4.00, and more than the largest of 20 random "
-        "directions, 0.50.",
+        "more than the pairs' own spread, 4.00, and more than the largest difference along "
+        "any of 20 random directions, 0.50.",
         LINK,
     ]
 
@@ -158,8 +158,8 @@ def test_a_reading_whose_vector_didn_t_pass_isn_t_placed(session):
         "Didn't pass on new messages, so this reading isn't placed between the sides. Under "
         "the first system pair whose sides differ, 8 new messages read 3.00 "
         "higher on average under the positive one at block 2. To pass, that must be more than "
-        "the pairs' own spread there, 4.00, and more than the largest of 20 random directions, "
-        "0.50.",
+        "the pairs' own spread there, 4.00, and more than the largest difference along any of "
+        "20 random directions, 0.50.",
         LINK,
     ]
     assert "<svg" not in (section(page) or "")
