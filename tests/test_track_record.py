@@ -487,8 +487,12 @@ def test_a_tracked_chat_resumes_tracking_and_won_t_open_with_its_vector_gone(ses
     with pytest.raises(ConfigError, match="sha256"):
         session.resume(path)
     (session.root / CALM).unlink()
-    with pytest.raises(ConfigError, match="doesn't exist"):
+    with pytest.raises(ConfigError) as error:
         session.resume(path)
+    assert str(error.value) == (
+        f"This chat's [[track]] table reads {CALM}, which doesn't exist. Put the file back "
+        "to resume the chat."
+    )
 
 
 def test_a_failed_tracked_call_logs_its_tables_labelled(session):

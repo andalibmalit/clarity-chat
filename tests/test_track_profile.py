@@ -193,6 +193,21 @@ def test_prepare_refuses_a_vector_thats_missing_changed_or_doesnt_fit(session, t
     assert message in str(error.value)
 
 
+def test_a_gone_vector_names_its_table_and_the_way_out(session):
+    """As a chat starts, a tracked vector that isn't there is named with the table that
+    reads it, and the two ways on: put it back, or chat without tracking it."""
+    root = session.root
+    gone = "local/vectors/gone.gguf"
+    name = tracked(root, [f'file = "{gone}"\nsha256 = "{"0" * 64}"\nlayers = [2]'])
+    with pytest.raises(ConfigError) as error:
+        session.prepare(name)
+    assert str(error.value) == (
+        f"tracked's [[track]] table reads {gone}, which doesn't exist. Put the file back, or "
+        f"take the table out of {root / 'profiles' / 'tracked.toml'} to chat without "
+        "tracking it."
+    )
+
+
 def flat_vector(root):
     """A vector whose block 2 is all zeros, so there's no direction to read along there."""
     values = directions(1, 2, 3, width=8, seed=1)
