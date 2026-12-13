@@ -29,12 +29,13 @@ SECTION = "#panel details[data-key=track]"
 
 
 @pytest.fixture
-def tracked_chat(root, tiny_tokenizer):
-    """Clarity served on the fake Transformers backend: (the redirect file, the session)."""
+def tracked_chat(root, chat_tokenizer):
+    """Clarity served on the fake Transformers backend, with the tests' chat template, since a
+    tracked profile is a chat profile: (the redirect file, the session)."""
     steer_root(root)
-    backend = FakeBackend([" A made-up reply."] * 10, tokenizer=tiny_tokenizer)
+    backend = FakeBackend([" A made-up reply."] * 10, tokenizer=chat_tokenizer)
     backend.name = "transformers"
-    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
     profiles.set_hint_folder(root)
     try:
         for _, redirect in served(root, session):
