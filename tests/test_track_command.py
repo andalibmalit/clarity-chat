@@ -38,7 +38,12 @@ FIELDS |= {"ended", "warnings"}
 TRIED = "local/vectors/brief-hf-chat.held-out.json"
 TRACKED = "local/profiles/brief-hf-chat-tracked.toml"
 USING = f"Using {GGUF}: it was made from these pairs on this model."
-TRYING = "Trying it on new messages: reading 48 prompts, about as long as the make."
+# What the try reads, said once: the vector's own prompts again, then each new message under
+# each side of the system pair.
+TRYING = (
+    "Trying it on new messages: reading the vector's 16 prompts again, then 16 new messages "
+    "under each side, 48 prompts, about as long as the make."
+)
 NOTHING_TRACKED = "Stopped: nothing is tracked."
 
 
