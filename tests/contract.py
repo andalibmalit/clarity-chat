@@ -30,6 +30,24 @@ CANCELLED = frozenset({"cancelled"})
 # entry must still be a real difference in each scenario it names, so none goes stale.
 FAKE_DIFFERS: Allowances = {}
 
+# The ways a tracked chat reply ends: tracking needs chat mode, so no stop word.
+TRACKED = ("eos", "limit", "cancelled")
+
+# Where FakeBackend, as the Transformers backend, may differ from a tracked Transformers
+# call's record, why, and in which scenarios. Each entry must still be a real difference.
+FAKE_TRACKED_DIFFERS: Allowances = {}
+
+
+def tracking_parts(shape: dict[str, Any]) -> dict[str, Any]:
+    """What tracking adds to a call record's shape: the `track` field's type, request.track,
+    and checks.track's keys."""
+    return {
+        "track": shape["fields"].get("track"),
+        "request.track": "track" in shape["keys"].get("request", []),
+        "checks.track": shape["checks"].get("track"),
+    }
+
+
 # The live tests behind the fake's thinking replies (FakeBackend._pieces): llama-server
 # sends each marker's ID with the marker's text, each end token's ID with no text, and a
 # character split across IDs as one chunk with the character whole and an ID missing. The

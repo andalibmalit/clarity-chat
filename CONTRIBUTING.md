@@ -40,7 +40,7 @@ Offline tests run on a fake backend (`tests/fakes.py`). The live tiers keep it h
 - `-m live` and `-m hf` each record the shape of the call records their backend writes for every way a reply ends, in `tests/fixtures/backend_shapes.json`. `-m hf` also records a tracked chat's, as `transformers tracked`. `-m gptoss` records the shape of a gpt-oss reply's record the same way.
 - If a shape changes, or is new, the live test rewrites the file and fails. That's by design: read the diff, commit it, and run the tier again.
 
-Offline, `tests/test_contract.py` holds the fake to llama.cpp's shapes. It allows only the differences written down in `tests/contract.py`.
+Offline, `tests/test_contract.py` holds the fake to llama.cpp's shapes, and a tracked call's to `transformers tracked` in what tracking adds. It allows only the differences written down in `tests/contract.py`.
 
 A test waits on a condition, not for a fixed time. A fixed pause, such as `page.wait_for_timeout`, `time.sleep` or `asyncio.sleep`, can only show that nothing happens. A new one needs a comment on its line saying what it shows, or `tests/test_fixed_pauses.py` fails.
 

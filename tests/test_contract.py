@@ -45,6 +45,37 @@ def test_the_real_backends_differ_only_where_written_down(scenario):
     assert contract.allowed(contract.BACKENDS_DIFFER, scenario) <= set(found)
 
 
+@pytest.fixture
+def fake_tracked_shapes(root, chat_tokenizer):
+    """A tracked chat's scenarios on the fake Transformers backend, a made-up vector
+    tracked at one block."""
+    from tests.test_steering import steer_root
+    from tests.test_track_profile import tracked
+
+    steer_root(root)
+    backend = FakeBackend([" Blue.", LONG, LONG], tokenizer=chat_tokenizer)
+    backend.name = "transformers"
+    session = Session(root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    name = tracked(root, ['file = "local/vectors/calm.gguf"\nsha256 = "SHA"\nlayers = [2]'])
+    return {s: contract.run_one(session, s, name, "") for s in contract.TRACKED}
+
+
+@pytest.mark.parametrize("scenario", contract.TRACKED)
+def test_the_fake_backend_writes_a_tracked_call_s_record_shape(fake_tracked_shapes, scenario):
+    """Held to the shape `-m hf` keeps for a tracked SmolLM2 call on Transformers. The fake
+    writes llama.cpp's record, so it differs where the two backends do, and where
+    FAKE_TRACKED_DIFFERS says; what tracking adds (the `track` field, request.track and
+    checks.track) must match exactly, since those differences allow the whole of
+    `checks` and request's keys."""
+    saved = saved_shapes()["transformers tracked"][scenario]
+    fake = fake_tracked_shapes[scenario]
+    assert contract.tracking_parts(fake) == contract.tracking_parts(saved)
+    found = set(contract.differences(saved, fake))
+    allowed = contract.allowed(contract.FAKE_TRACKED_DIFFERS, scenario)
+    assert found - contract.allowed(contract.BACKENDS_DIFFER, scenario) - allowed == set()
+    assert allowed <= found
+
+
 def test_a_record_s_shape_is_the_same_whether_its_profile_takes_the_recommended_settings():
     """Two live tiers write the same key from different profiles: one with
     use_recommended, which logs `recommended` as a table, and one without, which logs
