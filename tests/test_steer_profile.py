@@ -169,6 +169,17 @@ def test_a_steered_transformers_target_s_maker_is_its_unsteered_twin(tmp_path):
     assert maker(root, "smol-steer-hf") == "smol-chat-hf"
 
 
+def test_a_tracked_copy_is_passed_over_as_a_steered_one_is(tmp_path):
+    """/track writes a copy of the Transformers profile with a [[track]] table. It reads the
+    same prompt, but it copies the maker, so the maker is still the one profile."""
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    table = f'\n[[track]]\nfile = "local/vectors/calm.gguf"\nsha256 = "{"1" * 64}"\nlayers = [2]\n'
+    write(root / "local" / "profiles" / "calm-smol-chat-hf-tracked.toml", hf + table)
+    assert load(root, "calm-smol-chat-hf-tracked").track
+    assert maker(root, "smol-chat") == "smol-chat-hf"
+
+
 def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")

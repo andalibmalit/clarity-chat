@@ -426,6 +426,17 @@ def tracking_gone(root: Path) -> None:
     (root / "profiles" / "hf-tracked.toml").write_text(text, "utf-8", newline="\n")
 
 
+def tracked_copy(root: Path) -> None:
+    """local/profiles/calm-hf-chat-tracked.toml: hf-chat with a [[track]] table, as /track
+    writes it. It reads hf-chat's prompt, but it copies hf-chat; it isn't a second maker."""
+    text = HF_CHAT.format(extra="ctx_size = 256") + (
+        f'\n[[track]]\nfile = "{GGUF}"\nsha256 = "{digest(root)}"\nlayers = [2]\n'
+    )
+    folder = root / "local" / "profiles"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "calm-hf-chat-tracked.toml").write_text(text, "utf-8", newline="\n")
+
+
 def other_width(root: Path) -> None:
     """The made vector replaced by one 5 wide, its record pinned to it: the tiny Llama is
     8 wide."""
@@ -474,6 +485,12 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
     "a llama.cpp profile": (
         "brief chat",
         None,
+        "chat runs on llama.cpp, which can't be tracked. Track hf-chat, the Transformers "
+        "profile that reads the same prompt.",
+    ),
+    "a llama.cpp profile after a /track": (
+        "brief chat",
+        tracked_copy,
         "chat runs on llama.cpp, which can't be tracked. Track hf-chat, the Transformers "
         "profile that reads the same prompt.",
     ),
