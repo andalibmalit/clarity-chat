@@ -591,17 +591,18 @@ class Conversation:
         return turn
 
 
-def gone_tracked(profile: Profile, file: str, resumed: bool) -> str:
-    """The refusal for a [[track]] vector that isn't there, with the way on: a resumed chat
-    needs it back, and a new one can also drop its table."""
+def gone_vector(profile: Profile, table: str, file: str, resumed: bool) -> str:
+    """The refusal for a [steering] or [[track]] vector that isn't there, with the way on: a
+    resumed chat needs it back, and a new one can also drop its table."""
     if resumed:
         return (
-            f"This chat's [[track]] table reads {file}, which doesn't exist. Put the file back "
+            f"This chat's {table} table reads {file}, which doesn't exist. Put the file back "
             "to resume the chat."
         )
+    without = "unsteered" if table == "[steering]" else "without tracking it"
     return (
-        f"{profile.name}'s [[track]] table reads {file}, which doesn't exist. Put the file back, "
-        f"or take the table out of {profile.path} to chat without tracking it."
+        f"{profile.name}'s {table} table reads {file}, which doesn't exist. Put the file back, "
+        f"or take the table out of {profile.path} to chat {without}."
     )
 
 
@@ -836,6 +837,8 @@ class Session:
             weights = self.weights_for(profile.backend, entry)
         if steered and profile.steering is not None:
             file = profile.steering.file
+            if not (self.root / file).exists():
+                raise ConfigError(gone_vector(profile, "[steering]", file, logged is not None))
             vector, profile.layers = self.load_vector(
                 file, profile.steering.sha256, profile.steering.layers, weights, profile.backend
             )
@@ -847,7 +850,7 @@ class Session:
         if steered:  # each [[track]] vector, checked as a steering vector is
             for t in profile.track:
                 if not (self.root / t.file).exists():
-                    raise ConfigError(gone_tracked(profile, t.file, logged is not None))
+                    raise ConfigError(gone_vector(profile, "[[track]]", t.file, logged is not None))
             profile.tracked = [
                 self.load_vector(t.file, t.sha256, t.layers, weights, profile.backend)
                 for t in profile.track
