@@ -684,7 +684,8 @@ def held_out(
     if not written_label(label, layers):  # the log's readers would refuse it
         return {"unavailable": UNSOUND}
     if label["passed"] and layers != [label["block"]]:
-        return {"unavailable": f"its record is for block {label['block']}"}
+        alone = " alone, and this table tracks more blocks" if label["block"] in layers else ""
+        return {"unavailable": f"its record is for block {label['block']}{alone}"}
     return label
 
 

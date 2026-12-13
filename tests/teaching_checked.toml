@@ -210,8 +210,8 @@ text = "This call is steered at {blocks}, so part of this reading is the steerin
 sources = [
     { lines = "src/clarity_chat/track.py:215-217", quote = "The hooks go on after steering's, which is added first, so a steered call's reading holds the steering." },
     { lines = "src/clarity_chat/steering.py:600", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
-    { lines = "src/clarity_chat/track.py:807", quote = '"steered_at": [s for s in steered if s <= b],' },
-    { lines = "src/clarity_chat/track.py:1110", quote = "unsteered: the try reads the model as made" },
+    { lines = "src/clarity_chat/track.py:808", quote = '"steered_at": [s for s in steered if s <= b],' },
+    { lines = "src/clarity_chat/track.py:1111", quote = "unsteered: the try reads the model as made" },
     { lines = "docs/design.md:335", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
 ]
 checked = 2026-12-12
@@ -220,9 +220,9 @@ checked = 2026-12-12
 text = "Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive."
 sources = [
     { lines = "src/clarity_chat/track.py:246", quote = "state = output[0, -1].float()" },
-    { lines = "src/clarity_chat/track.py:785", quote = "before = values[0] if values else None" },
-    { lines = "src/clarity_chat/track.py:794", quote = 'low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)' },
-    { lines = "src/clarity_chat/track.py:800", quote = '"fraction": (before - low) / (high - low)' },
+    { lines = "src/clarity_chat/track.py:786", quote = "before = values[0] if values else None" },
+    { lines = "src/clarity_chat/track.py:795", quote = 'low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)' },
+    { lines = "src/clarity_chat/track.py:801", quote = '"fraction": (before - low) / (high - low)' },
     { lines = "docs/design.md:336", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
 ]
 checked = 2026-12-12
@@ -231,7 +231,7 @@ checked = 2026-12-12
 text = "Before the reply: {before}, at the prompt's last token."
 sources = [
     { lines = "src/clarity_chat/track.py:246", quote = "state = output[0, -1].float()" },
-    { lines = "src/clarity_chat/track.py:785", quote = "before = values[0] if values else None" },
+    { lines = "src/clarity_chat/track.py:786", quote = "before = values[0] if values else None" },
     { lines = "docs/design.md:336", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
 ]
 checked = 2026-12-12
@@ -280,7 +280,7 @@ checked = 2026-12-12
 text = "Hollow: the reply's mean, which wasn't tried on new messages."
 sources = [
     { lines = "src/clarity_chat/track.py:451-452", quote = "Each prompt alone, at its last token, with the make's own hook" },
-    { lines = "src/clarity_chat/track.py:803", quote = '"reply_mean": None if mean is None else named(mean),' },
+    { lines = "src/clarity_chat/track.py:804", quote = '"reply_mean": None if mean is None else named(mean),' },
     { lines = "docs/reference.md:3418", quote = "It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts." },
 ]
 checked = 2026-12-12
