@@ -1,6 +1,6 @@
 """[[track]] tables on a profile: each names a vector to read during a Transformers chat, and
 the blocks to read it at. They load and are checked as [steering] is, table by table, with
-the table's name in each sentence; a llama.cpp profile can't track. Made-up text only.
+the table's name in each sentence; a llama.cpp or text profile can't track. Made-up text only.
 """
 
 from __future__ import annotations

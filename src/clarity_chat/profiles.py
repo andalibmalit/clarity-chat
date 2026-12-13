@@ -1135,6 +1135,11 @@ def load_profile(
                 "Track on a Transformers profile."
             )
         track = _track(data["track"], root, where)
+        if mode != "chat":
+            raise ConfigError(
+                f'{where}: [[track]] needs mode = "chat": a vector\'s label comes from chat '
+                "messages read through the chat template."
+            )
 
     documents_table = _documents(data.get("documents"), mode, where)
     raw_settings = check_settings_table(data.get("settings", {}), where)
