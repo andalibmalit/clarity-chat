@@ -13,6 +13,7 @@ To start:
 - On a Mac with Apple silicon, [install with one command](#install-on-a-mac).
 - On Linux or an Intel Mac, [install by hand](docs/getting-started.md#install-by-hand).
 - For a first chat and a first blind test, follow [Getting started](docs/getting-started.md).
+- To see Clarity at work first, watch the [18-minute demo video](https://youtu.be/QeBWZFHyT_E), in eleven chapters.
 
 ## The problem
 

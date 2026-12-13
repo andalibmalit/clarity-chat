@@ -2,6 +2,8 @@
 
 By the end, you've installed Clarity, chatted in the terminal and in your browser, and run a first blind test. On a Mac with Apple silicon, one command does the setup. Elsewhere, or to make your own build, install by hand.
 
+To see Clarity at work before you install it, watch the [18-minute demo video](https://youtu.be/QeBWZFHyT_E), in eleven chapters.
+
 ## Install with one command
 
 On a Mac with Apple silicon, this command installs Clarity in `~/Clarity`, sets it up and opens it in your browser:
