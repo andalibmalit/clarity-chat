@@ -8,6 +8,20 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-13
+
+Live tests on an M2 Max (macOS), 2026-12-12 and 13 (run by the AI-assisted build, not yet by the maintainer). Every tier ran at `b3298b86`, whose source is the release commit's, except `-m embed`, at `ed1dbd69`, which differs from it only in a guide. The counts:
+- `-m live`: 57 passed.
+- `-m embed`: 12 passed (bge-m3 on Metal).
+- `-m gate`: 1 passed (the first model's gate).
+- `-m gemma`: 4 passed.
+- `-m setup`: 2 passed.
+- `-m browser`: 415 passed (the web interface in Chrome; CI also runs it in Firefox and WebKit).
+- `-m hf`: 61 passed. New: a tracked SmolLM2 call changes no reply, on the CPU and on MPS, steered and not, for each way a chat reply ends, and replays Identical with the same readings; the tracked call's record shape; tracking on Gemma 4 E4B's official weights; the try renders each new message as a chat's first turn.
+- `-m gptoss`: 7 passed.
+- `-m olmo`: 23 passed. New: tracking changes no reply on OLMo 3 Instruct, the try renders each new message as a chat's first turn, and a vector made on it and tried twice writes the same record.
+- `-m qwen`: 11 passed. New: tracking changes no reply on Qwen3 8B, and the try renders each new message as a chat's first turn.
+
 ### Added
 - A Transformers profile can name vectors to track, each in a `[[track]]` table with `file`, `sha256` and the blocks to read in `layers`. A chat checks each vector against the model when it starts, as it checks a steering vector, and a vector that isn't there is named with its table and the way on. `/settings` names each with its blocks. Tracking doesn't steer, and a llama.cpp or text-mode profile with `[[track]]` is refused. [The `[[track]]` tables](docs/reference.md#the-track-tables)
 - On Transformers, a tracked call reads each tracked block's output along its vector at length 1: one value per reply token, the first at the prompt's last token. The reading is taken after any steering and changes nothing in the reply. `checks.track` checks that each block was read once a pass, the whole prompt and then one token at a time, and a failure flags the call `check_failed:track`. A vector with a direction of zeros at a tracked block is refused when the chat starts, before any message. [What each check records](docs/reference.md#what-each-check-records)
@@ -782,7 +796,8 @@ The first release.
 - Models at a pinned commit: converted from the official weights, or a ready-made GGUF checked by sha256.
 - A llama-server that Clarity starts and checks itself, and a Transformers backend for the same weights.
 
-[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/andalibmalit/clarity-chat/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/andalibmalit/clarity-chat/compare/v0.4.9...v0.5.0

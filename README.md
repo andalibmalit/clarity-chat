@@ -66,7 +66,7 @@ Compare lines up replies by seed, so a change of setting is the only difference 
 On a Mac with Apple silicon, paste this into Terminal:
 
 ```
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.2/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.3/install.sh | sh
 ```
 
 It checks the Mac, installs uv if it's missing, puts Clarity in `~/Clarity` and builds llama.cpp. It also fetches a first chat model and the model that searches your documents by meaning, and puts a `Clarity.command` launcher on your Desktop. It asks once, with the sizes, before it downloads anything.

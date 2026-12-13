@@ -9,7 +9,7 @@ To see Clarity at work before you install it, watch the [18-minute demo video](h
 On a Mac with Apple silicon, this command installs Clarity in `~/Clarity`, sets it up and opens it in your browser:
 
 ```
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.2/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.3/install.sh | sh
 ```
 
 1. Paste the command into Terminal and press Enter. It checks for Apple silicon and, unless `~/Clarity` already holds Clarity, for 16 GB free in your home folder. It writes nothing until these checks pass. It installs [uv](https://docs.astral.sh/uv/), which runs Clarity, if it's missing. Then it puts Clarity in `~/Clarity`, at this release's tag. On a first install, it prints a line that starts "Putting Clarity".
@@ -49,7 +49,7 @@ If those variables put the cache on another disk, neither check of free space lo
 To read the script before it runs, download it, read it, then run it:
 
 ```
-curl --proto '=https' --tlsv1.2 -fsSL -o install.sh https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.2/install.sh
+curl --proto '=https' --tlsv1.2 -fsSL -o install.sh https://raw.githubusercontent.com/andalibmalit/clarity-chat/v0.5.3/install.sh
 sh install.sh
 ```
 
