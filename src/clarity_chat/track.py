@@ -1109,17 +1109,11 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     blocks = sorted(loaded.directions)
     steer.tracked_profile_text(root, target, vector, digest, blocks[0], "A placeholder.")
     prepared = mk.prepare(session, target.name)  # unsteered: the try reads the model as made
-
-    # The copy's vectors, checked against the model as its chat's start will check them:
-    # TARGET's own, then the new one, so a copy that can't open is refused before the try.
-    def check(file: str, sha256: str | None, layers: object) -> tuple[Vector, list[int]]:
-        return session.load_vector(file, sha256, layers, prepared.weights, "transformers")
-
-    if target.steering is not None:
-        check(target.steering.file, target.steering.sha256, target.steering.layers)
-    for t in target.track:
-        refuse_zeros(t.file, *check(t.file, t.sha256, t.layers))
-    check(vector, digest, blocks)
+    # The copy's vectors, checked against the model as its chat's start will check them, so a
+    # copy that can't open is refused before the try: TARGET's own by that start's checks,
+    # then the new one.
+    session.prepare(target.name)
+    session.load_vector(vector, digest, blocks, prepared.weights, "transformers")
     ctx_size = session.ctx_size_for(prepared.profile)
     unusable(made_fits(made, blocks, len(prepared.tokenizer.tok)))
     past_context(made_path, made, target.name, ctx_size.value)
