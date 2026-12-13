@@ -710,6 +710,35 @@ def test_a_changed_vector_is_refused_by_resume(session):
         session.resume(path)
 
 
+def test_a_gone_vector_names_its_table_and_the_way_out(session):
+    """As a chat starts, a steering vector that isn't there is named with the table that
+    reads it, and the two ways on: put it back, or chat unsteered."""
+    root = session.root
+    gone = "local/vectors/gone.gguf"
+    name = steered(root, steering=f'file = "{gone}"\nsha256 = "{"0" * 64}"')
+    with pytest.raises(ConfigError) as error:
+        session.prepare(name)
+    assert str(error.value) == (
+        f"steered's [steering] table reads {gone}, which doesn't exist. Put the file back, or "
+        f"take the table out of {root / 'profiles' / 'steered.toml'} to chat unsteered."
+    )
+
+
+def test_a_steered_chat_won_t_resume_with_its_vector_gone(session):
+    root = session.root
+    session.new_conversation(steered(root))
+    session.say("Hi")
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    (root / "local" / "vectors" / "calm.gguf").unlink()
+    with pytest.raises(ConfigError) as error:
+        session.resume(path)
+    assert str(error.value) == (
+        "This chat's [steering] table reads local/vectors/calm.gguf, which doesn't exist. Put "
+        "the file back to resume the chat."
+    )
+
+
 def test_a_changed_vector_is_refused_by_a_batch_run(session):
     from clarity_chat.batch import check_run
 
