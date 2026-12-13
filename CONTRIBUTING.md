@@ -37,8 +37,8 @@ A `# noqa` that suppresses nothing fails (RUF100), so every reason left is live.
 Tests use made-up text. Never put anything from `logs/` or `runs/` in a test or an issue: they hold private conversations.
 
 Offline tests run on a fake backend (`tests/fakes.py`). The live tiers keep it honest:
-- `-m live` and `-m hf` each record the shape of the call records their backend writes for every way a reply ends, in `tests/fixtures/backend_shapes.json`. `-m gptoss` records the shape of a gpt-oss reply's record the same way.
-- If a shape changes, the live test rewrites the file and fails. Read the diff and commit it.
+- `-m live` and `-m hf` each record the shape of the call records their backend writes for every way a reply ends, in `tests/fixtures/backend_shapes.json`. `-m hf` also records a tracked chat's, as `transformers tracked`. `-m gptoss` records the shape of a gpt-oss reply's record the same way.
+- If a shape changes, or is new, the live test rewrites the file and fails. That's by design: read the diff, commit it, and run the tier again.
 
 Offline, `tests/test_contract.py` holds the fake to llama.cpp's shapes. It allows only the differences written down in `tests/contract.py`.
 
@@ -75,17 +75,20 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 - **`-m olmo`:** chat templates, end tokens and determinism on OLMo 3
   - On OLMo 3 Instruct: making a vector, and steering on both backends
   - On OLMo 3 Think: a reply that starts in reasoning, split at its tags on both backends. Also its stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
+  - Tracking on OLMo 3 Instruct: a tracked call changes no reply, for each way a reply ends; the try's new messages are each a chat's first turn; and a second try writes the same record. It prints how close the try's gaps came to the make record's.
   - It prints Think's memory at its 16,384-token context.
 - **`-m llama`:** one BOS, the template's dated system header, the same prompt token IDs on both backends, a chat at a context size of 16,384 on llama.cpp, and steering on Llama 3.1 Instruct on both backends
 - **`-m qwen`:** Qwen3 8B and Qwen3 8B Base on both backends
   - The thinking-off prompt's last token IDs, the checks after each call, and a thinking-off reply with no reasoning block
   - A vector made on Transformers steering on both backends, and repeat and replay on Transformers
   - With thinking on, on both backends: the reply split at its tags, repeat and replay, and the next prompt holding the answer alone. Also the Transformers stream's speed through a long reasoning.
+  - Tracking on Qwen3 8B on Transformers: a tracked call changes no reply, for each way a reply ends, and the try's new messages are each a chat's first turn.
   - It prints each model's memory and the stream's tokens per second.
 - **`-m gptoss`:** gpt-oss's end tokens, and a reply split into reasoning and an answer. Also its stream chunks as the fake sends them, the pinned date and reasoning effort in the prompt, repeat and replay, the next prompt holding the answer alone, an emoji answer whole, and a lower reasoning effort changing one line. It prints the model's memory, and how many of the emoji reply's IDs came with no chunk.
 - **`-m gemma`:** Gemma 4 E4B with thinking on, and with thinking off. With thinking on: each of three replies split by whether it opened a channel (it prints how many did), the stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
 - **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, that block N is the same block on both backends, and the forward passes `generate` makes for each way a reply ends
-  - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp.
+  - Tracking on SmolLM2, on MPS and CPU, steered or not: a tracked call changes no reply, for each way a reply ends, and replays Identical, readings included. Also the try's new messages, each a chat's first turn; the record shape of a tracked call; and the lines of [Read a block's output from a logged call](docs/guides.md#read-a-blocks-output-from-a-logged-call), which read the values the call logged.
+  - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp. Tracking too: a tracked call changes no reply, and the try's new messages are each a chat's first turn.
   - For a quick run, skip the Gemma tests with `-k "not gemma"`.
 - **`-m measure`:** prints timings and memory figures that design choices rest on (cancel, the memory check). It asserts almost nothing.
   - With `-k held_out`: whether a vector made on OLMo 3 Instruct from made-up pairs (`tests/fixtures/pairs/`, and the eight pairs the steering tiers use) tells its two setups apart on sixteen new messages, at each block. It writes each file's numbers and verdicts to `clarity-held-out/` in the system's temporary folder, and fails only if the re-read pairs disagree with the make record.
