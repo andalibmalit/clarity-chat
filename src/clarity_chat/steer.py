@@ -50,11 +50,11 @@ DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 
 
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
-    """The one unsteered, untracked Transformers chat profile that reads the same prompt as
-    `target`, in profiles/ or local/profiles/. A profile that doesn't load stops the search,
-    since it could be the maker. A target that is itself an unsteered Transformers chat
-    profile is its own maker, whatever else reads its prompt. A text-mode target is refused
-    first, since no profile reads its prompt."""
+    """The one unsteered Transformers chat profile that reads the same prompt as `target`, in
+    profiles/ or local/profiles/: an untracked one, or a tracked one when none is. A profile
+    that doesn't load stops the search, since it could be the maker. A target that is itself
+    an unsteered Transformers chat profile is its own maker, whatever else reads its prompt.
+    A text-mode target is refused first, since no profile reads its prompt."""
     if target.mode != "chat":
         raise ConfigError(f"{target.name} is in text mode; one click steers a chat-mode profile.")
     if target.backend == "transformers" and target.steering is None:
@@ -76,7 +76,7 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
         )
 
     wanted = prompt(target)
-    found = []
+    untracked, tracked = [], []
     for folder in (root / "profiles", root / "local" / "profiles"):
         for path in sorted(folder.glob("*.toml")):
             try:
@@ -88,10 +88,14 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                     f"{shown(path.relative_to(root).as_posix())} can't be read: "
                     f"{shown(str(e).rstrip('.'))}. Fix it, or move it out of its folder."
                 ) from e
-            # A copy /track wrote reads the same prompt, but it copies the maker.
-            if profile.backend == "transformers" and profile.steering is None and not profile.track:
+            if profile.backend == "transformers" and profile.steering is None:
                 if wanted is not None and prompt(profile) == wanted:
-                    found.append((path.relative_to(root).as_posix(), profile))
+                    (tracked if profile.track else untracked).append(
+                        (path.relative_to(root).as_posix(), profile)
+                    )
+    # A copy /track wrote reads the same prompt, but it copies the maker; a tracked profile
+    # makes the vector only when no untracked one reads the prompt.
+    found = untracked or tracked
     if not found:
         raise ConfigError(no_maker(root, target, models))
     if len(found) > 1:
