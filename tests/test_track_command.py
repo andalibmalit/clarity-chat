@@ -472,6 +472,16 @@ def other_width(root: Path) -> None:
     make_record(lambda r: r["vector"].update(sha256=hashlib.sha256(data).hexdigest()))(root)
 
 
+def flat_made(root: Path) -> None:
+    """The made vector replaced by one whose direction at block 2 is all zeros, its record
+    pinned to it: there's nothing to read along there."""
+    from clarity_chat import steering
+
+    data = steering.encode({1: np.ones(8, np.float32), 2: np.zeros(8, np.float32)}, "llama")
+    (root / GGUF).write_bytes(data)
+    make_record(lambda r: r["vector"].update(sha256=hashlib.sha256(data).hexdigest()))(root)
+
+
 REFUSALS: dict[str, tuple[str, Any, Any]] = {
     "a steered target whose vector is gone": (
         "brief hf-steered",
@@ -496,6 +506,11 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
         "brief hf-chat",
         other_width,
         lambda root: f"{root / GGUF} has width 5; this model's hidden size is 8.",
+    ),
+    "a made vector with a direction of zeros": (
+        "brief hf-chat",
+        flat_made,
+        f"{GGUF}: direction.2 is all zeros, so there's no direction to read along.",
     ),
     "no arguments": ("", None, "Usage: /track NAME TARGET"),
     "one word": ("brief", None, "Usage: /track NAME TARGET"),
