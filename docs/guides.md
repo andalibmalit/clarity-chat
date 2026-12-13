@@ -791,6 +791,8 @@ A reading is the block's output at the last token, dotted with the vector scaled
 - **Didn't pass on new messages:** the try ran and the vector didn't clear that bar. The chat still tracks it, and each reading gives its value without placing it between the sides.
 - **Not tried on new messages:** there's no try's record for this vector on this model, or Clarity can't use the one there. The label gives the reason.
 
+A reading that didn't pass or wasn't tried ends with its label. A passed reading gives its place between the sides instead; its label is at the top of `/history`, on the `track:` line that names the vector, and in `/settings` and the page's Settings and Details.
+
 What a reading doesn't show:
 - A pass shows that the vector tells the pairs' two system messages apart on messages it wasn't made from. It doesn't show that the reading follows the behaviour within one setup. The persona vectors paper says its own correlations "arise primarily from distinguishing between different prompt types" (Sec 3.3).
 - A reading doesn't say how well the vector steers: a direction can track a behaviour and not drive it. In AxBench, difference-in-means directions, the method Clarity uses, were among the best at detecting concepts, and prompting steered better than every method tried ([arXiv 2501.17148](https://arxiv.org/abs/2501.17148), abstract).
