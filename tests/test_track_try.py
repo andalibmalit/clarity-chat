@@ -614,6 +614,13 @@ def test_a_record_for_another_block_names_it(session):
     write_tried(session, PASSED, {"block": 2, "picked": True, "passed": True})
     reason = "its record is for block 2"
     assert label_of(session, (1,))[0] == {"unavailable": reason}
+
+
+def test_a_table_of_more_blocks_than_the_record_s_says_so(session):
+    """A passed vector is placed only at the block its try passed it on, so a table that
+    tracks that block and another says the record is for that block alone."""
+    write_tried(session, PASSED, {"block": 2, "picked": True, "passed": True})
+    reason = "its record is for block 2 alone, and this table tracks more blocks"
     assert label_of(session, (1, 2)) == (
         {"unavailable": reason},
         f"blocks 1, 2, not tried on new messages: {reason}",
