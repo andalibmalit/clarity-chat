@@ -821,3 +821,31 @@ def test_the_official_thinking_profile_repeats_and_replays(tmp_path):
         tmp_path, "gemma-4-e4b-official-think", "Why is the sea salty?", max_tokens=512
     )
     assert "<|think|>" in record["prompt_text"]  # the switch, on
+
+
+def test_tracking_changes_no_output_on_gemma(tmp_path):
+    """tests/test_hf.py's no-change test on the official weights on MPS, with a random
+    vector tracked at blocks 10 and 20: each way a reply ends, the same output_ids and
+    log-probabilities, and checks.track passes."""
+    from tests.test_hf import check_tracking_changes_nothing, tracking_a_random_vector
+
+    root = project(tmp_path)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    plain = official(folder)
+    tracked = tracking_a_random_vector(root, plain, OFFICIAL, [10, 20])
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked)
+
+
+def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_gemma(tmp_path):
+    """The try's token IDs for a new message are a first turn's prompt_ids on the official
+    weights, with each side's system message."""
+    from tests.test_hf import check_the_try_renders_as_a_chat
+
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    check_the_try_renders_as_a_chat(
+        project(tmp_path),
+        tmp_path,
+        lambda **extra: profile(folder, Q4_0, **{**ON_OFFICIAL, **extra}),
+    )

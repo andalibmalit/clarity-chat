@@ -249,3 +249,33 @@ def test_qwen3_s_transformers_stream_keeps_its_speed_through_a_long_reasoning(tm
     with capsys.disabled():
         print("\nqwen3-8b-think's stream on Transformers:\n" + "\n".join(lines))
     assert rates["long"] >= rates["short"] / 2, rates
+
+
+def test_tracking_changes_no_output_on_qwen3_on_transformers(tmp_path):
+    """tests/test_hf.py's no-change test on the thinking-off profile on MPS, with a random
+    vector tracked at blocks 10 and 20: each way a reply ends, the same output_ids and
+    log-probabilities, and checks.track passes."""
+    from tests.test_hf import check_tracking_changes_nothing, project, tracking_a_random_vector
+
+    need(INSTRUCT, "transformers")
+    root = project(tmp_path)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    plain = copy(folder, "qwen3-8b", "transformers")
+    tracked = tracking_a_random_vector(root, plain, INSTRUCT, [10, 20])
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked)
+
+
+def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_qwen3(tmp_path):
+    """The try's token IDs for a new message are a first turn's prompt_ids on the
+    thinking-off profile, with each side's system message."""
+    from tests.test_hf import check_the_try_renders_as_a_chat, project
+
+    need(INSTRUCT, "transformers")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    check_the_try_renders_as_a_chat(
+        project(tmp_path),
+        tmp_path,
+        lambda **extra: copy(folder, "qwen3-8b", "transformers", **extra),
+    )

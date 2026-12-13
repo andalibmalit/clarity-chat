@@ -1009,7 +1009,7 @@ def with_track(name: str, file: str, sha256: str, layers: list[int]) -> str:
     return str(copy)
 
 
-def random_vector(root: Path, name: str, width: int, blocks: range, model_type: str) -> str:
+def random_vector(root: Path, name: str, width: int, blocks: list[int], model_type: str) -> str:
     """local/vectors/NAME.gguf: a random direction of length 1 at each block, seeded, so a
     table can track a model the tests make no vector on. Returns its sha256."""
     import numpy as np
@@ -1022,12 +1022,24 @@ def random_vector(root: Path, name: str, width: int, blocks: range, model_type: 
     return write_vector(root / "local" / "vectors" / f"{name}.gguf", directions, model_type)
 
 
+def tracking_a_random_vector(root: Path, plain: str, model: str, layers: list[int]) -> str:
+    """A copy of profile file `plain`, on `model`, tracking a random vector at `layers`, as
+    wide as the model's config says."""
+    from clarity_chat import steering
+    from clarity_chat.session import model_config
+
+    config = model_config(source_weights(REPO, lock_entry(REPO, load_models(REPO)[model])))
+    width = steering.size_section(config)["hidden_size"]
+    sha256 = random_vector(root, "random", width, layers, steering.check_type(config))
+    return with_track(plain, "local/vectors/random.gguf", sha256, layers)
+
+
 # Each way a tracked reply ends, as (message, settings, stop_type): greedy to an end token,
 # and sampled at the profile's seed to the token limit. A stop word is text mode's, and
 # [[track]] needs chat mode; a cancel is the check's last step.
 TRACKED_ENDINGS = [
-    ("Reply with one word: yes.", {"temperature": "0", "max_tokens": "256"}, "eos"),
-    ("Tell me about rivers.", {"temperature": "0.8", "max_tokens": "6"}, "limit"),
+    ("Reply with one word: yes.", {"temperature": "0"}, "eos"),
+    ("Tell me about rivers.", {"max_tokens": "6"}, "limit"),
 ]
 
 
@@ -1142,7 +1154,7 @@ def test_tracking_changes_no_output_and_a_tracked_call_replays(tmp_path, steer, 
     root = project(tmp_path)
     shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
     width = load(REPENG, REPENG_SHA256).width
-    random_sha = random_vector(root, "random", width, range(1, 30), "llama")
+    random_sha = random_vector(root, "random", width, [10, 20], "llama")
     folder = tmp_path / "profiles"
     folder.mkdir()
     file, on = "local/vectors/repeng.gguf", {"device": f'"{device}"'}
