@@ -431,6 +431,18 @@ def tracking_gone(root: Path) -> None:
     (root / "profiles" / "hf-tracked.toml").write_text(text, "utf-8", newline="\n")
 
 
+def tracking_flat(root: Path) -> None:
+    """hf-flat: hf-chat tracking a vector whose direction at block 2 is all zeros."""
+    from tests.test_track_profile import digest as pinned
+    from tests.test_track_profile import flat_vector
+
+    flat = flat_vector(root)
+    text = HF_CHAT.format(extra="ctx_size = 256") + (
+        f'\n[[track]]\nfile = "{flat}"\nsha256 = "{pinned(root, flat)}"\nlayers = [2]\n'
+    )
+    (root / "profiles" / "hf-flat.toml").write_text(text, "utf-8", newline="\n")
+
+
 def only_twin_tracked(root: Path) -> None:
     """hf-chat, the one Transformers profile that reads chat's prompt, with a [[track]]
     table: it is still the profile to track."""
@@ -469,7 +481,16 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
     "a tracked target whose vector is gone": (
         "brief hf-tracked",
         tracking_gone,
-        lambda root: f"The vector file {root / 'local/vectors/other.gguf'} doesn't exist.",
+        lambda root: (
+            "hf-tracked's [[track]] table reads local/vectors/other.gguf, which doesn't exist. "
+            f"Put the file back, or take the table out of {root / 'profiles/hf-tracked.toml'} "
+            "to chat without tracking it."
+        ),
+    ),
+    "a tracked target with a direction of zeros": (
+        "brief hf-flat",
+        tracking_flat,
+        "local/vectors/flat.gguf: direction.2 is all zeros, so there's no direction to read along.",
     ),
     "a vector of another width": (
         "brief hf-chat",
