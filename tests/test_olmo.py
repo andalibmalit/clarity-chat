@@ -374,7 +374,7 @@ def test_tracking_changes_no_output_on_olmo_3_instruct_on_mps(session, tmp_path)
     folder.mkdir()
     plain = on_transformers(folder, "1a-stock")
     tracked = tracking_a_random_vector(root, plain, INSTRUCT, [10, 20])
-    check_tracking_changes_nothing(root, tmp_path, plain, tracked)
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked, [["10", "20"]])
 
 
 def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_olmo_3(session, tmp_path):
@@ -435,8 +435,13 @@ def test_a_vector_made_on_olmo_3_is_tried_twice_for_the_same_record(session, tmp
         records.append((root / result["record"]).read_bytes())
     assert records[0] == records[1]
     assert any(n.endswith(", in place of the earlier try.") for n in notices), notices
+    # The try itself stops when a re-read gap is off by more than GAP_TOLERANCE, so the
+    # result above already holds that; this prints how close they came, for the run's record.
     blocks = json.loads(records[0])["blocks"]
+    largest = 0.0
     for b, at in blocks.items():
         now = at["positive"]["mean"] - at["negative"]["mean"]
-        print(f"block {b}: gap {at['gap']:.6f} at the make, {now:.6f} at the try")
-        assert abs(now - at["gap"]) <= tracking.GAP_TOLERANCE * abs(at["gap"]), b
+        off = abs(now - at["gap"]) / abs(at["gap"])
+        largest = max(largest, off)
+        print(f"block {b}: gap {at['gap']:.6f} at the make, {now:.6f} at the try, {off:.2e} off")
+    print(f"largest relative gap: {largest:.2e}, against GAP_TOLERANCE {tracking.GAP_TOLERANCE}")

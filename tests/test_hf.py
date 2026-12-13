@@ -1044,12 +1044,18 @@ TRACKED_ENDINGS = [
 
 
 def check_tracking_changes_nothing(
-    root: Path, tmp_path: Path, plain: str, tracked: str, endings: list = TRACKED_ENDINGS
+    root: Path,
+    tmp_path: Path,
+    plain: str,
+    tracked: str,
+    blocks: list[list[str]],
+    endings: list = TRACKED_ENDINGS,
 ) -> None:
     """For each ending, the same call on profile `plain` and on its tracked copy, with
     `logprobs = 5`, ends the same way with equal output_ids and equal logged
     log-probabilities, bit for bit. The tracked call's checks pass, `checks.track` among
-    them, and it holds a reading per output ID at each tracked block. Then a tracked reply
+    them, and it holds a reading per output ID at each block of `blocks`, one list per
+    [[track]] table in the copy's order. Then a tracked reply
     stopped part way records no reading, and leaves no hook behind: the first plain call,
     made again, is unchanged."""
     import threading
@@ -1072,9 +1078,11 @@ def check_tracking_changes_nothing(
             checks_ok(after)
             assert "track" in after["checks"] and "track" not in before["checks"]
             stops = (before["stop_type"], after["stop_type"])
-            assert stops == (wanted, wanted), (message, stops, after["output_text"])
+            assert stops[0] == stops[1], ("tracking changed how it ended", message, stops)
+            assert stops[0] == wanted, ("not the ending this case is for", message, stops)
             assert after["output_ids"] == before["output_ids"], message
             assert after["logprobs"]["tokens"] == before["logprobs"]["tokens"], message
+            assert [sorted(t["values"], key=int) for t in after["track"]] == blocks, message
             n = len(after["output_ids"])
             assert all(len(v) == n for t in after["track"] for v in t["values"].values())
         cancel = threading.Event()
@@ -1118,8 +1126,8 @@ def check_tracked_replay(root: Path, tmp_path: Path, tracked: str, message: str)
 
 
 def check_the_try_renders_as_a_chat(root: Path, tmp_path: Path, make: Any) -> None:
-    """The try's token IDs for a new message, first and last of each set under each side,
-    are the prompt_ids of a first turn on the profile with that side's system message.
+    """The try's token IDs for each new message of each set under each side are the
+    prompt_ids of a first turn on the profile with that side's system message.
     `make(**extra)` writes the profile with `extra`'s keys and returns its path."""
     from clarity_chat import maker
     from clarity_chat import track as tracking
@@ -1131,10 +1139,10 @@ def check_the_try_renders_as_a_chat(root: Path, tmp_path: Path, make: Any) -> No
         for side, system in zip(("positive", "negative"), SYSTEM, strict=True):
             sided = make(system=json.dumps(system))
             for which, messages in zip(("first", "second"), tracking.MESSAGES, strict=True):
-                for i in (0, len(messages) - 1):
+                for i, message in enumerate(messages):
                     session.new_conversation(sided)
                     session.set_setting("max_tokens", "1")
-                    record = session.say(messages[i]).record
+                    record = session.say(message).record
                     assert sets[which][side][i] == record["prompt_ids"], (which, side, i)
     finally:
         session.close()
@@ -1169,7 +1177,7 @@ def test_tracking_changes_no_output_and_a_tracked_call_replays(tmp_path, steer, 
         "layers = [10, 20]\n",
         encoding="utf-8",
     )
-    check_tracking_changes_nothing(root, tmp_path, plain, tracked)
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked, [["15"], ["10", "20"]])
     check_tracked_replay(root, tmp_path, tracked, "Name three rivers.")
 
 

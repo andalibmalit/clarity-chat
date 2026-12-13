@@ -834,7 +834,7 @@ def test_tracking_changes_no_output_on_gemma(tmp_path):
     folder.mkdir()
     plain = official(folder)
     tracked = tracking_a_random_vector(root, plain, OFFICIAL, [10, 20])
-    check_tracking_changes_nothing(root, tmp_path, plain, tracked)
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked, [["10", "20"]])
 
 
 def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_gemma(tmp_path):
