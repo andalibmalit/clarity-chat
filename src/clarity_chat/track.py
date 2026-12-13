@@ -1111,9 +1111,11 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     prepared = mk.prepare(session, target.name)  # unsteered: the try reads the model as made
     # The copy's vectors, checked against the model as its chat's start will check them, so a
     # copy that can't open is refused before the try: TARGET's own by that start's checks,
-    # then the new one.
+    # then the new one by the same checks a [[track]] vector gets.
     session.prepare(target.name)
-    session.load_vector(vector, digest, blocks, prepared.weights, "transformers")
+    refuse_zeros(
+        vector, *session.load_vector(vector, digest, blocks, prepared.weights, "transformers")
+    )
     ctx_size = session.ctx_size_for(prepared.profile)
     unusable(made_fits(made, blocks, len(prepared.tokenizer.tok)))
     past_context(made_path, made, target.name, ctx_size.value)
