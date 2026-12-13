@@ -22,7 +22,7 @@ from clarity_chat import web
 from clarity_chat.backends import CHECK_HELP
 from tests.test_steering import session
 from tests.test_track_profile import CALM, digest, other_vector, tracked
-from tests.test_track_reading import CALM_AT_2, NO_TRY, call, strict
+from tests.test_track_reading import CALM_AT_2, NO_TRY, PASSED_LABEL, call, strict
 from tests.test_track_try import CONFIRM_FAILED, PASSED, write_tried
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command
 
@@ -465,3 +465,45 @@ def test_an_earlier_reading_past_the_sides_stays_on_the_bar(earlier):
     bar = drawn["bar"]
     assert bar.get("marks"), "no marks"
     assert all(0 <= x <= bar["width"] for x in bar["marks"])
+
+
+def two_tables(first: float, second: float, call_id: str) -> dict[str, Any]:
+    """A call tracking calm and plain, both passed at block 2 with other sides: plain's
+    negative side is calm's, its positive 10 higher."""
+    plain_sides = {
+        "positive": {"mean": 14.0, "lowest": 13.0, "highest": 15.0},
+        "negative": {"mean": -1.0, "lowest": -2.0, "highest": 0.0},
+    }
+    plain_label = {
+        **PASSED_LABEL,
+        "record": "local/vectors/plain.held-out.json",
+        "blocks": {"2": {"spread": 2.0, "difference": 5.0, "largest_random": 0.5, **plain_sides}},
+    }
+    c = call([first, 1.0])
+    c["request"]["track"].append(
+        {
+            "file": "local/vectors/plain.gguf",
+            "sha256": "1" * 64,
+            "layers": [2],
+            "held_out": plain_label,
+        }
+    )
+    c["track"].append({"values": {"2": [second, 1.0]}})
+    return {**c, "call_id": call_id}
+
+
+def test_the_marks_and_their_line_are_the_main_table_s_alone():
+    """Each earlier reply is marked on the main reading's table and block: a second passed
+    table at the same block adds no mark and no number."""
+    turns = [
+        {"role": "assistant", "call_id": c["call_id"], "track": web.tracking.summary(c)}
+        for c in (two_tables(0.0, 6.5, "c1"), two_tables(1.5, 9.0, "c2"))
+    ]
+    now = {**two_tables(1.0, 4.0, "c3")}
+    turns.append({"role": "assistant", "call_id": "c3", "track": web.tracking.summary(now)})
+    drawn = web.track_section(now, turns)
+    assert drawn is not None and drawn["bar"] is not None
+    assert len(drawn["bar"]["marks"]) == 2, "a mark per earlier reply, calm's only"
+    assert drawn["so_far"] == (
+        "Faint: the replies before this one, oldest first: 0.20 · 0.50 of the way."
+    )
