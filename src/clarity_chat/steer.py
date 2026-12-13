@@ -51,10 +51,11 @@ DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     """The one unsteered Transformers chat profile that reads the same prompt as `target`, in
-    profiles/ or local/profiles/: an untracked one, or a tracked one when none is. A profile
-    that doesn't load stops the search, since it could be the maker. A target that is itself
-    an unsteered Transformers chat profile is its own maker, whatever else reads its prompt.
-    A text-mode target is refused first, since no profile reads its prompt."""
+    profiles/ or local/profiles/: an untracked one, or a tracked one when none is (tracked
+    ones that differ only in description and tracking count once). A profile that doesn't
+    load stops the search, since it could be the maker. A target that is itself an unsteered
+    Transformers chat profile is its own maker, whatever else reads its prompt. A text-mode
+    target is refused first, since no profile reads its prompt."""
     if target.mode != "chat":
         raise ConfigError(f"{target.name} is in text mode; one click steers a chat-mode profile.")
     if target.backend == "transformers" and target.steering is None:
@@ -94,8 +95,14 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                         (path.relative_to(root).as_posix(), profile)
                     )
     # A copy /track wrote reads the same prompt, but it copies the maker; a tracked profile
-    # makes the vector only when no untracked one reads the prompt.
+    # makes the vector only when no untracked one reads the prompt. Tracked twins that
+    # differ only in description and tracking make the same vector, since a make reads the
+    # prompt untracked: the one with fewest tables stands for them.
     found = untracked or tracked
+    if not untracked and tracked:
+        first = min(tracked, key=lambda entry: len(entry[1].track))
+        if all(not differences(first[1], p, TRACK_CHANGES) for _, p in tracked):
+            found = [first]
     if not found:
         raise ConfigError(no_maker(root, target, models))
     if len(found) > 1:
