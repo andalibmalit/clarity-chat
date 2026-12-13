@@ -10,9 +10,10 @@ stays as it is, so v0.5.3's log can be written again on the code that wrote it.
 v0.5.3 reads how far a Transformers chat's blocks point along a steering vector. The log is
 a chat on the tiny model, shaped as the golden tests' steerable one, that tracks two
 vectors from `tests/fixtures/steering/`: brief-hf-chat at block 15 and smollm2-repeng at
-blocks 10 and 20. Neither has a held-out record, so each is logged as not tried on new
-messages. It holds a tracked reply with a mark, a note and an identical replay whose
-readings are the same, and a second tracked reply. The chat runs on FakeBackend, named
+blocks 10 and 20. Each has a made-up try's record beside it: brief-hf-chat's passed at block
+15, and smollm2-repeng's didn't pass. It holds a tracked reply with a mark, a note and an
+identical replay whose readings are the same; a second reply with a reading logged as "NaN";
+a third reply, stopped; and a fourth call, which fails. The chat runs on FakeBackend, named
 transformers, whose readings are made up and which reads no weights: the model folder
 holds only the config.json the golden tests write. Machine and client facts are made up;
 the temporary project path becomes "/project".
@@ -20,6 +21,7 @@ the temporary project path becomes "/project".
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import sys
@@ -31,6 +33,8 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from clarity_chat import session as session_module
+from clarity_chat import track as tracking
+from clarity_chat.backends import BackendError
 from clarity_chat.commands import Commands
 from clarity_chat.models import read_lock, write_lock_entry
 from tests.conftest import MODELS, REPO, STEERABLE, build_chat, fake_fetch
@@ -77,6 +81,61 @@ layers = [10, 20]
 FIXTURES = REPO / "tests" / "fixtures"
 
 
+def side(mean: float, lowest: float, highest: float) -> dict[str, float]:
+    return {"mean": mean, "lowest": lowest, "highest": highest}
+
+
+def block(first: float, second: float) -> dict[str, Any]:
+    """A block's made-up numbers in a try's record: the pairs' spread is 4, and each set of
+    new messages reads `first` or `second` higher under the positive side."""
+
+    def new(d: float) -> dict[str, Any]:
+        values = {"positive": [d - 1.0, d + 1.0], "negative": [-1.0, 1.0]}
+        return {
+            "positive": side(d, d - 1.0, d + 1.0),
+            "negative": side(0.0, -1.0, 1.0),
+            "values": values,
+            "largest_random": 0.5,
+        }
+
+    at = {
+        "positive": side(5.0, 3.0, 7.0),
+        "negative": side(-2.0, -4.0, 0.0),
+        "gap": 7.0,
+        "first": new(first),
+        "second": new(second),
+    }
+    return tracking.filled(at)
+
+
+def write_tried(root: Path, name: str, blocks: dict[int, Any], model: Any) -> None:
+    """A made-up try's record beside vector `name`, for the tiny model."""
+    vector = root / "local" / "vectors" / f"{name}.gguf"
+    record = {
+        "clarity": {"version": "0.5.3"},
+        "rule": {
+            "version": tracking.RULE_VERSION,
+            "text": tracking.RULE,
+            "random_directions": tracking.N_RANDOM,
+            "seed": tracking.RANDOM_SEED,
+        },
+        "vector": {"file": f"local/vectors/{name}.gguf", "sha256": sha256_of(vector)},
+        "pairs": {"sha256": "0" * 64},
+        "model": {k: getattr(model, k) for k in tracking.MADE_ON},
+        "dtype": "float32",
+        "device": "cpu",
+        "system": {"positive": "Be brief.", "negative": "Be thorough."},
+        "blocks": {str(b): at for b, at in blocks.items()},
+        "verdict": tracking.verdict(blocks),
+    }
+    path = vector.with_suffix(tracking.TRIED)
+    path.write_text(json.dumps(record, indent=2), encoding="utf-8", newline="\n")
+
+
+def sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def main(out: Path) -> None:
     if out.resolve().is_relative_to(FIXTURES.resolve()):
         sys.exit(f"{out} is under {FIXTURES}: write to a scratch folder and compare by hand.")
@@ -101,13 +160,18 @@ def main(out: Path) -> None:
         for name in ("brief-hf-chat.gguf", "smollm2-repeng.gguf"):
             shutil.copy(VECTORS / name, root / "local" / "vectors" / name)
         tokenizer = build_chat(Path(tmp) / "tok")
-        replies = [" Boil it.", " Boil it.", " Cool it."]  # under max_tokens: eos
-        backend = FakeBackend(replies, tokenizer=tokenizer)  # 2nd: the replay
+        # under max_tokens: eos; the 2nd is the replay; the 4th is stopped part way
+        replies = [" Boil it.", " Boil it.", " Cool it.", " Peel it under cold water."]
+        backend = FakeBackend(replies, tokenizer=tokenizer)
         backend.name = "transformers"
         session = session_module.Session(
             root, backend=backend, tokenizer_loader=lambda r, v: tokenizer
         )
         c = Commands(session)
+        model = session.prepare("tracked").model
+        # brief-hf-chat passed at block 15; smollm2-repeng passed at neither block
+        write_tried(root, "brief-hf-chat", {15: block(6.0, 6.0)}, model)
+        write_tried(root, "smollm2-repeng", {10: block(1.0, 9.0), 20: block(3.0, 9.0)}, model)
 
         def run(line: str) -> dict[str, Any]:
             return c.run(*line.partition(" ")[::2], lambda e: None)
@@ -117,7 +181,19 @@ def main(out: Path) -> None:
         run(f"mark {first} plain")
         run(f"note {first} Made by v0.5.3's code, read along two vectors.")
         replay = run(f"replay {first}")
+        backend.track_at = {0: "NaN"}  # the first reading of each block isn't a number
         second = run("say And then?")
+        backend.track_at = {}
+        backend.cancel_after = 3
+        run("say And after that?")
+        backend.cancel_after = None
+        backend.fail_with = "made-up failure"
+        try:
+            run("say One more?")
+        except BackendError:
+            pass
+        else:
+            sys.exit("the fourth call didn't fail")
         log = session.conversation.log.path
         text = log.read_text(encoding="utf-8").replace(str(root.resolve()), "/project")
         text = text.replace(str(root), "/project")

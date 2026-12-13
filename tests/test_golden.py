@@ -713,8 +713,9 @@ def test_the_v0_5_3_golden_log_holds_tracked_calls_and_a_replay_that_read_again(
     assert path.is_file(), f"no {path.name}"
     rows = list(read_records(path))
     assert {r["type"] for r in rows} == {
-        "conversation", "server_start", "turn", "call", "mark", "note", "replay",
+        "conversation", "server_start", "turn", "call", "mark", "note", "replay", "head",
     }  # fmt: skip
+    # "head": the failed call moves the chat back, as an untracked one does
     digests = {
         name: hashlib.sha256(vector.read_bytes()).hexdigest()
         for name, vector in (("brief-hf-chat.gguf", MADE), ("smollm2-repeng.gguf", VECTOR))
