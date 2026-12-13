@@ -1137,8 +1137,11 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     new_prompts(prepared, system, ctx_size.value)  # a prompt past the context: refused now
     stopped()
     step("held_out")
-    total = len(made["prompts"]) + sum(2 * len(messages) for messages in MESSAGES)
-    say(f"Trying it on new messages: reading {total} prompts, about as long as the make.")
+    own, new = len(made["prompts"]), sum(map(len, MESSAGES))
+    say(
+        f"Trying it on new messages: reading the vector's {own} prompts again, then {new} new "
+        f"messages under each side, {own + 2 * new} prompts, about as long as the make."
+    )
     stopped()  # a Stop before the model starts keeps the chat
     session.start_model(prepared, ctx_size)
     try:
