@@ -488,8 +488,8 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
         steered_by("local/vectors/other.gguf"),
         lambda root: (
             "hf-steered's [steering] table reads local/vectors/other.gguf, which doesn't exist. "
-            f"Put the file back, or take the table out of {root / 'profiles/hf-steered.toml'} "
-            "to chat unsteered."
+            "Put the file back, or take the [steering] table and its steering_scale out of "
+            f"{root / 'profiles/hf-steered.toml'} to chat unsteered."
         ),
     ),
     "a tracked target whose vector is gone": (

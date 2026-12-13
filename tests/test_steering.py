@@ -712,7 +712,8 @@ def test_a_changed_vector_is_refused_by_resume(session):
 
 def test_a_gone_vector_names_its_table_and_the_way_out(session):
     """As a chat starts, a steering vector that isn't there is named with the table that
-    reads it, and the two ways on: put it back, or chat unsteered."""
+    reads it, and the two ways on: put it back, or chat unsteered. The way out names
+    steering_scale too, since a profile with a scale and no table is refused."""
     root = session.root
     gone = "local/vectors/gone.gguf"
     name = steered(root, steering=f'file = "{gone}"\nsha256 = "{"0" * 64}"')
@@ -720,8 +721,11 @@ def test_a_gone_vector_names_its_table_and_the_way_out(session):
         session.prepare(name)
     assert str(error.value) == (
         f"steered's [steering] table reads {gone}, which doesn't exist. Put the file back, or "
-        f"take the table out of {root / 'profiles' / 'steered.toml'} to chat unsteered."
+        f"take the [steering] table and its steering_scale out of "
+        f"{root / 'profiles' / 'steered.toml'} to chat unsteered."
     )
+    steered(root, steering="", scale=None)
+    session.prepare(name)  # the way out leads to a chat
 
 
 def test_a_steered_chat_won_t_resume_with_its_vector_gone(session):
