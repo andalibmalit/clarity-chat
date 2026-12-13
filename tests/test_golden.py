@@ -704,10 +704,11 @@ TRACKED = [
 
 
 def test_the_v0_5_3_golden_log_holds_tracked_calls_and_a_replay_that_read_again():
-    """On the fake Transformers backend, a chat tracks brief-hf-chat at block 15 and
-    smollm2-repeng at blocks 10 and 20, neither tried on new messages. Its first reply has a
-    mark, a note and an identical replay whose readings are the same; a second reply is
-    tracked too. Tracking adds no record kind."""
+    """On the fake Transformers backend, a chat tracks brief-hf-chat at block 15, whose try
+    passed there, and smollm2-repeng at blocks 10 and 20, whose try didn't pass. Its first
+    reply has a mark, a note and an identical replay whose readings are the same. Its second
+    reply has a reading that isn't a number, "NaN"; its third is stopped and its fourth
+    fails, so neither has readings. Tracking adds no record kind."""
     path = GOLDEN / "v0.5.3.jsonl"
     assert path.is_file(), f"no {path.name}"
     rows = list(read_records(path))
@@ -718,27 +719,28 @@ def test_the_v0_5_3_golden_log_holds_tracked_calls_and_a_replay_that_read_again(
         name: hashlib.sha256(vector.read_bytes()).hexdigest()
         for name, vector in (("brief-hf-chat.gguf", MADE), ("smollm2-repeng.gguf", VECTOR))
     }
-    tables = [
-        {
-            "file": file,
-            "sha256": digests[Path(file).name],
-            "layers": layers,
-            "held_out": {"unavailable": "no record of a try for this vector on this model"},
-        }
-        for file, layers in TRACKED
-    ]
     calls = [r for r in rows if r["type"] == "call"]
-    assert len(calls) == 2
+    assert [c["stop_type"] for c in calls[:3]] == ["eos", "eos", "cancelled"]
+    assert calls[3]["error"] and "track" not in calls[3]
+    assert len(calls) == 4
     for call in calls:
         assert call["backend"]["backend"] == "transformers"
-        assert call["request"]["track"] == tables
+        tables = call["request"]["track"]
+        assert [(t["file"], t["layers"]) for t in tables] == [tuple(t) for t in TRACKED]
+        assert [t["sha256"] for t in tables] == [digests[Path(f).name] for f, _ in TRACKED]
         assert call["request"].get("steering") is None  # tracking doesn't steer
+        passed, didnt = (t["held_out"] for t in tables)
+        assert (passed["passed"], passed["block"], sorted(passed["blocks"])) == (True, 15, ["15"])
+        assert passed["record"] == "local/vectors/brief-hf-chat.held-out.json"
+        assert (didnt["passed"], sorted(didnt["blocks"])) == (False, ["10", "20"])
+    for call in calls[:2]:  # under max_tokens, so replay is exact
         assert call["checks"]["track"]["ok"] and call["flags"] == []
-        assert call["stop_type"] == "eos"  # under max_tokens, so replay is exact
         n = len(call["output_ids"])
         blocks = [sorted(t["values"], key=int) for t in call["track"]]
         assert blocks == [["15"], ["10", "20"]]
         assert all(len(v) == n for t in call["track"] for v in t["values"].values())
+    assert calls[1]["track"][0]["values"]["15"][0] == "NaN"
+    assert calls[2]["output_ids"] and calls[2]["track"] == {"unavailable": "cancelled"}
     first = calls[0]
     assert [(r["type"], r["call_id"]) for r in rows if r["type"] in ("mark", "note")] == [
         ("mark", first["call_id"]),
@@ -749,6 +751,6 @@ def test_the_v0_5_3_golden_log_holds_tracked_calls_and_a_replay_that_read_again(
     assert replay["identical"] and replay["track_identical"] is True
     assert replay["track"] == first["track"]
     assert replay["request"]["track"] == [
-        {k: t[k] for k in ("file", "sha256", "layers")} for t in tables
+        {k: t[k] for k in ("file", "sha256", "layers")} for t in first["request"]["track"]
     ]
     assert "track_largest_difference" not in replay and "track_missing" not in replay
