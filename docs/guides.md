@@ -652,7 +652,7 @@ This table lists the shipped makers. Each needs its model's weights fetched.
 | `qwen3-8b-think-llamacpp` | `qwen3-8b-think` |
 | `olmo-3-7b-think-llamacpp` | `olmo-3-7b-think` |
 
-If a profile of your own reads the same prompt as a shipped maker, one click names both and asks you to move yours. To steer a profile with its own system prompt, copy `gemma-4-e4b-official`'s profile into `local/profiles/` under a new name, set its `system`, and steer the copy: an unsteered Transformers profile is its own maker.
+If an untracked profile of your own reads the same prompt as a shipped maker, one click names both and asks you to move yours. To steer a profile with its own system prompt, copy `gemma-4-e4b-official`'s profile into `local/profiles/` under a new name, set its `system`, and steer the copy: an unsteered Transformers profile is its own maker.
 
 In the terminal:
 1. In a chat, name the pairs, the drafter and the profile to steer, and describe the behaviour on the lines after the first (Alt+Enter starts a new line):
