@@ -431,6 +431,14 @@ def tracking_gone(root: Path) -> None:
     (root / "profiles" / "hf-tracked.toml").write_text(text, "utf-8", newline="\n")
 
 
+def only_twin_tracked(root: Path) -> None:
+    """hf-chat, the one Transformers profile that reads chat's prompt, with a [[track]]
+    table: it is still the profile to track."""
+    path = root / "profiles" / "hf-chat.toml"
+    table = f'\n[[track]]\nfile = "{GGUF}"\nsha256 = "{digest(root)}"\nlayers = [2]\n'
+    path.write_text(path.read_text("utf-8") + table, "utf-8", newline="\n")
+
+
 def tracked_copy(root: Path) -> None:
     """local/profiles/calm-hf-chat-tracked.toml: hf-chat with a [[track]] table, as /track
     writes it. It reads hf-chat's prompt, but it copies hf-chat; it isn't a second maker."""
@@ -496,6 +504,12 @@ REFUSALS: dict[str, tuple[str, Any, Any]] = {
     "a llama.cpp profile after a /track": (
         "brief chat",
         tracked_copy,
+        "chat runs on llama.cpp, which can't be tracked. Track hf-chat, the Transformers "
+        "profile that reads the same prompt.",
+    ),
+    "a llama.cpp profile whose only twin is tracked": (
+        "brief chat",
+        only_twin_tracked,
         "chat runs on llama.cpp, which can't be tracked. Track hf-chat, the Transformers "
         "profile that reads the same prompt.",
     ),

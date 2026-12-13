@@ -180,6 +180,17 @@ def test_a_tracked_copy_is_passed_over_as_a_steered_one_is(tmp_path):
     assert maker(root, "smol-chat") == "smol-chat-hf"
 
 
+def test_a_tracked_twin_is_the_maker_when_no_untracked_one_reads_the_prompt(tmp_path):
+    """A tracked profile reads the same prompt, and a make reads it untracked, so when the
+    only twin tracks a vector, it makes the target's vector."""
+    root = qa_shaped(tmp_path)
+    twin = root / "profiles" / "smol-chat-hf.toml"
+    table = f'\n[[track]]\nfile = "local/vectors/calm.gguf"\nsha256 = "{"1" * 64}"\nlayers = [2]\n'
+    write(twin, twin.read_text(encoding="utf-8") + table)
+    assert load(root, "smol-chat-hf").track
+    assert maker(root, "smol-chat") == "smol-chat-hf"
+
+
 def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
