@@ -179,6 +179,20 @@ def test_the_first_set_picks_the_widest_margin_and_the_second_confirms_only_ther
     assert tracking.verdict(blocks) == {"block": 2, "picked": False, "passed": False}
 
 
+def test_each_block_s_random_directions_come_from_numpy_seeded_by_the_seed_and_block():
+    """The record says how its random directions were drawn, numpy's default_rng([7,
+    block]), so a notebook can draw them again: each block's are its own."""
+    from pathlib import Path
+
+    width = 16
+    made_up = {b: np.full(width, float(b), np.float32) for b in (2, 5)}
+    along = tracking.directions(steering.Vector(Path("made-up.gguf"), "", made_up, None))
+    for b in (2, 5):
+        drawn = np.random.default_rng([7, b]).standard_normal((20, width))
+        assert along[b][1:] == pytest.approx(drawn / np.linalg.norm(drawn, axis=1, keepdims=True))
+    assert not np.allclose(along[2][1:], along[5][1:]), "two blocks drew the same directions"
+
+
 def test_a_random_direction_reads_a_difference_close_to_0():
     """The guide's arithmetic: along a random direction at length 1, two setups' difference
     typically reads about its length over the square root of the width, 1/64 of it at a width of
