@@ -593,16 +593,20 @@ class Conversation:
 
 def gone_vector(profile: Profile, table: str, file: str, resumed: bool) -> str:
     """The refusal for a [steering] or [[track]] vector that isn't there, with the way on: a
-    resumed chat needs it back, and a new one can also drop its table."""
+    resumed chat needs it back, and a new one can also drop its table. A [steering] table
+    goes with its steering_scale, which a profile without one refuses."""
     if resumed:
         return (
             f"This chat's {table} table reads {file}, which doesn't exist. Put the file back "
             "to resume the chat."
         )
-    without = "unsteered" if table == "[steering]" else "without tracking it"
+    if table == "[steering]":
+        drop, without = "the [steering] table and its steering_scale", "unsteered"
+    else:
+        drop, without = "the table", "without tracking it"
     return (
         f"{profile.name}'s {table} table reads {file}, which doesn't exist. Put the file back, "
-        f"or take the table out of {profile.path} to chat {without}."
+        f"or take {drop} out of {profile.path} to chat {without}."
     )
 
 

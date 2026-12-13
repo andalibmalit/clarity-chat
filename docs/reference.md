@@ -3360,7 +3360,7 @@ A profile with `[steering]` must set `steering_scale` in `settings`. The `4.0` i
 ### The checks when a chat starts
 
 When a conversation starts, resumes or switches profile, and before a batch run, Clarity loads the file and checks these things:
-- That it's there: a file that isn't is named with its table. A new chat says "PROFILE's [steering] table reads FILE, which doesn't exist. Put the file back, or take the table out of PATH to chat unsteered.", and a resumed one to put the file back to resume the chat.
+- That it's there: a file that isn't is named with its table. A new chat says "PROFILE's [steering] table reads FILE, which doesn't exist. Put the file back, or take the [steering] table and its steering_scale out of PATH to chat unsteered.", and a resumed one to put the file back to resume the chat.
 - Its sha256: a vector that changed since the profile pinned it is refused.
 - The model type
 - The width
