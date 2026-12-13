@@ -10,7 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ## [0.5.3] - 2026-12-13
 
-Live tests on an M2 Max (macOS), 2026-12-12 and 13 (run by the AI-assisted build, not yet by the maintainer). Every tier ran at `b3298b86`, whose source is the release commit's, except `-m embed`, at `ed1dbd69`, which differs from it only in a guide. The counts:
+Live tests on an M2 Max (macOS), 2026-12-13 (run by the AI-assisted build, and `-m llama` by the maintainer). Every tier ran at `7ce69789`, whose source is the release's. The counts:
 - `-m live`: 57 passed.
 - `-m embed`: 12 passed (bge-m3 on Metal).
 - `-m gate`: 1 passed (the first model's gate).
@@ -21,6 +21,7 @@ Live tests on an M2 Max (macOS), 2026-12-12 and 13 (run by the AI-assisted build
 - `-m gptoss`: 7 passed.
 - `-m olmo`: 23 passed. New: tracking changes no reply on OLMo 3 Instruct, the try renders each new message as a chat's first turn, and a vector made on it and tried twice writes the same record.
 - `-m qwen`: 11 passed. New: tracking changes no reply on Qwen3 8B, and the try renders each new message as a chat's first turn.
+- `-m llama`: 7 passed.
 
 ### Added
 - A Transformers profile can name vectors to track, each in a `[[track]]` table with `file`, `sha256` and the blocks to read in `layers`. A chat checks each vector against the model when it starts, as it checks a steering vector, and a vector that isn't there is named with its table and the way on. `/settings` names each with its blocks. Tracking doesn't steer, and a llama.cpp or text-mode profile with `[[track]]` is refused. [The `[[track]]` tables](docs/reference.md#the-track-tables)
