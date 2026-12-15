@@ -28,6 +28,7 @@ Two headings are Clarity's own, used when they apply:
 - **Try strengths** and Compare's **Use V in this chat** showed a refusal with the terminal's command in front, as in "/set: unknown setting …". They now leave it off, as Settings' rows do.
 - The recompute check took a model loaded from a relative folder, such as `models/NAME/REVISION`, for a Hub ID and said "different weights: this is a different model". A folder that exists now counts as local, as `from_pretrained` reads it, so the weights read "unknown" until you pass `repo` and `revision`.
 - A search after the embedder's process had stopped was refused with "The embedder sent a vector Clarity can't use", though no vector was asked for. It now says "The embedder's process had stopped; the next search starts it again."
+- A model conversion that failed, or that Clarity refused, left its unfinished `.gguf.partial` in `models/NAME/`, up to the model's size. It's now deleted.
 
 ## [0.5.3] - 2026-12-13
 

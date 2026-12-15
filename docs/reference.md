@@ -173,6 +173,8 @@ The fetch keeps no earlier file in these cases:
 
 A hand-broken `earlier` list in `local/models.lock` stops the fetch before it downloads anything: "local/models.lock's entry for 'NAME' has a broken earlier list. Fix the list, or remove its earlier key: calls made on the files it lists then replay on the current file."
 
+A conversion that fails or is refused deletes its unfinished `models/NAME/NAME-….gguf.partial`; `convert.log` stays.
+
 A model whose files ask the converter to run code stops the fetch: "REPO at REVISION asks the converter to run code from a model repo, and Clarity doesn't run a model repo's code. Not converted or recorded in local/models.lock; PATH names the code. If the model is published as a GGUF, fetch that instead, with route = "gguf"." REVISION is the revision's first 12 characters, and PATH is the model's `convert.log`. A config or tokenizer file can name a class in a `.py` file: beside it, in another repo in the Hugging Face cache, or in a folder. The converter loads such classes with `trust_remote_code=True`, so Clarity refuses each one before its code is imported ([Models and files](design.md#models-and-files)). If the converter's transformers lacks either function the refusal replaces, the converter stops before it runs, and `convert.log` names the one missing.
 
 A pickle that names anything but a tokenizers pre-tokenizer or decoder class stops the fetch with the same sentence, and `convert.log` names the global: "convert_shim: refused to unpickle MODULE.NAME. Clarity doesn't run a model repo's code." Two tokenizers at the converter's pinned transformers, Bloom's and Cohere's, unpickle their own parts and still load. A numpy load of a pickled object array is refused the same way; llama.cpp's converter loads none.
