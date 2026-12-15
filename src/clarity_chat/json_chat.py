@@ -67,7 +67,7 @@ class JsonChat:
         for command in [*first, *then]:  # `then` (--attach) isn't a start: a refusal goes on
             pending.put(command)
         threading.Thread(target=self.read, args=(pending,), daemon=True).start()
-        while not self.closed:
+        while not (self.closed or self.failed):  # failed: also by a command run at once
             command = pending.get()
             if command is None:  # the end of input: say what isn't kept, as the terminal does
                 conversation = self.commands.session.conversation
@@ -89,7 +89,8 @@ class JsonChat:
                     continue
                 command = self.parse(line)
                 if self.commands.at_once_now(str(command.get("command"))):
-                    self.execute(command, at_once=True)
+                    if not self.execute(command, at_once=True):  # an unexpected error
+                        return
                 else:
                     pending.put(command)
         finally:
