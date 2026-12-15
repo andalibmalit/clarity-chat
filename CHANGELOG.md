@@ -22,6 +22,7 @@ Two headings are Clarity's own, used when they apply:
 - Declining `clarity setup`'s question exited 0, so the installer went on to open the page with no model and no llama-server. A declined setup now exits 1, and the installer stops there.
 - A Ctrl-C in the terminal chat could hang it, and every Ctrl-C after it, when it came while a streamed piece of the reply was being recorded. It now cancels the call as it does at any other moment.
 - In `clarity chat --json`, an unexpected error in `state`, `chats`, `profiles` or `cancel` sent its error event, but the session went on to the next lines and exited 1 only at the end. It now ends the session, as any other unexpected error does.
+- Settings' **Reset all** went on sending `/set` after a failed model restart had lost the chat, and showed only its last refusal. It now stops there and opens the profiles, as a single `/set` does, and shows every refusal together.
 
 ## [0.5.3] - 2026-12-13
 

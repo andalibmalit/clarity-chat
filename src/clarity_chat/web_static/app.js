@@ -3445,11 +3445,16 @@ const THREAD = {
   "replay-stop": () => command("cancel"),
   "reset-all": async (element) => {
     clarity.noEmbedder = false;
+    const chat = clarity.state && clarity.state.conversation_id;
+    const refused = []; // shown together after: a notice replaces the one before it
     for (const name of element.dataset.names.split(" ")) {
-      const answer = await command("set", name);
-      if (answer.error) notice("!", answer.error.replace(/^\/set: /, ""));
+      const answer = await command("set", name).catch(unanswered);
+      if (answer.handled || (await chatLost(answer, chat))) return; // a restart lost the chat
+      if (answer.error) refused.push(answer.error.replace(/^\/set: /, ""));
+      if (answer.dropped) break; // the rest would go unanswered too
       if ((answer.result?.warnings || []).some((w) => w.state === "no_embedder")) clarity.noEmbedder = true;
     }
+    if (refused.length) notice("!", refused.join(" "));
     if ($("keep-confirm")) $("keep-confirm").hidden = true; // its Save would write the profile's own strength
     await refresh();
     if (!$("compare").hidden) await redrawCompare(compareFor);

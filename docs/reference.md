@@ -1822,7 +1822,7 @@ A Labels group, last before More settings, shows when `local/labels.toml` has a 
 
 #### Reset all and waiting
 
-**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. A refusal shows as a notice.
+**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. Its refusals show together in one notice. If a model restart for `steering_scale` fails and so does the start back, the chat is gone: the rest aren't sent, and the profiles open with the failure above them, as Settings' rows do.
 
 While a reply is written, the controls wait: "Changes wait until this reply is done."
 
