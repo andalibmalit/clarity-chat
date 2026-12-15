@@ -1696,3 +1696,38 @@ def test_a_restart_on_a_touched_model_file_says_it_starts_before_it_hashes(
     session.set_setting("ctx_size", "4096", lambda: events.append("starting"))
     assert events == ["starting", "hashed"]
     session.close()
+
+
+def test_a_restart_s_line_about_a_touched_file_waits_out_a_failed_call(
+    root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys
+):
+    """The line goes with the next reply. A call that fails shows only its error, so the
+    line waits for the reply after it, rather than being said only in the failed record."""
+    from tests.fake_llama import fake_llama, startup
+    from tests.test_steering import steer_root, steered
+    from tests.test_steering_llama_cpp import model_like
+
+    steer_root(root)
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, chat_tokenizer)
+    steered(root, backend="llama.cpp")
+    world = RestartWorld(root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys)
+    hashed_in_lock(world)
+    session = world.session()
+    session.new_conversation("steered")
+    gguf_touched(world)
+    session.set_setting("ctx_size", "4096")
+    complete = session.backend.complete
+
+    def fails(*args, **kwargs):
+        monkeypatch.setattr(session.backend, "complete", complete)
+        raise BackendError("A made-up failure.")
+
+    monkeypatch.setattr(session.backend, "complete", fails)
+    with pytest.raises(BackendError):
+        session.say("Hello there")
+    assert session.say("Hello again").record["warnings"] == [
+        "The model file's modified time changed since it was fetched; its bytes still match, "
+        "so the new time is recorded in local/models.lock."
+    ]
+    session.close()
