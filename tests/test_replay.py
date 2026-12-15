@@ -206,6 +206,42 @@ def test_replay_command_exit_status(make_session, fetched_root, monkeypatch, cap
     assert "Different" in capsys.readouterr().out
 
 
+def _drop(path, kind, *keys):
+    """Rewrites the log with `keys` (a path into the record) gone from each `kind` record."""
+    import json
+
+    records = list(read_records(path))
+    for record in records:
+        if record["type"] == kind:
+            inner = record
+            for key in keys[:-1]:
+                inner = inner[key]
+            inner.pop(keys[-1])
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "kind, keys",
+    [("server_start", ("server_id",)), ("call", ("model", "tokenizer_repo"))],
+    ids=["server_id", "tokenizer_repo"],
+)
+def test_clarity_replay_refuses_a_log_with_a_field_left_out_before_the_model_starts(
+    make_session, fetched_root, monkeypatch, capsys, kind, keys
+):
+    first, _ = make_session([" Hello!"], logs_dir=fetched_root / "logs")
+    conversation = first.new_conversation("text")
+    call_id = first.say("Hi").record["call_id"]
+    _drop(conversation.log.path, kind, *keys)
+    second, backend = make_session([" Hello!"], logs_dir=fetched_root / "logs")
+    monkeypatch.setattr(cli, "Session", lambda root, logs_dir, on_server=None: second)
+    argv = ["--root", str(fetched_root), "replay", str(conversation.log.path), call_id]
+    assert cli.main(argv) == 1
+    said = capsys.readouterr().err
+    assert f"Can't read the records of {conversation.log.path}" in said
+    assert repr(keys[-1]) in said
+    assert backend.started == []
+
+
 # --- the replay record, what each backend compares, logged flags, a failed restart ---------
 
 
