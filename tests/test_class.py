@@ -1664,3 +1664,35 @@ def test_a_restart_records_a_touched_model_file_s_time_and_says_so(
     ]
     assert session.say("And again").record["warnings"] == []  # said once
     session.close()
+
+
+def test_a_restart_on_a_touched_model_file_says_it_starts_before_it_hashes(
+    root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys
+):
+    """Hashing a multi-GB file takes tens of seconds, so the starting state shows first:
+    otherwise /set ctx_size waits that long in silence."""
+    from clarity_chat import models
+    from tests.fake_llama import fake_llama, startup
+    from tests.test_steering import steer_root, steered
+    from tests.test_steering_llama_cpp import model_like
+
+    steer_root(root)
+    model_like(root)
+    fake_llama(monkeypatch, root, {"tiny": startup()}, chat_tokenizer)
+    steered(root, backend="llama.cpp")
+    world = RestartWorld(root, chat_tokenizer, harmony_dated_tokenizer, monkeypatch, capsys)
+    hashed_in_lock(world)
+    session = world.session()
+    session.new_conversation("steered")
+    gguf_touched(world)
+    events: list[str] = []
+    verify_gguf = models.verify_gguf
+
+    def hashed(*args, **kwargs):
+        events.append("hashed")
+        return verify_gguf(*args, **kwargs)
+
+    monkeypatch.setattr(models, "verify_gguf", hashed)
+    session.set_setting("ctx_size", "4096", lambda: events.append("starting"))
+    assert events == ["starting", "hashed"]
+    session.close()
