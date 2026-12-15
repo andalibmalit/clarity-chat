@@ -370,7 +370,9 @@ def test_a_binary_file_is_skipped_by_its_suffix(tmp_path):
     image = tmp_path / "shot.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n\0\xff")
     assert text_lines(str(image)) == []
-    assert text_lines("README.md")  # a text file is still read
+    notes = tmp_path / "notes.md"
+    notes.write_text("Made-up first line.\nMade-up second line.\n", encoding="utf-8")
+    assert text_lines(str(notes)) == ["Made-up first line.", "Made-up second line."]
 
 
 def test_every_kept_line_is_still_there():
