@@ -1520,7 +1520,7 @@ A full context in a chat that searches offers **New chat with these documents**.
 
 A reply with reasoning has it above the answer, in a disclosure labelled "Reasoning · N tokens", closed at first. Control characters in it show as ⟨U+0007⟩. While the reply is written, the disclosure is open and labelled "Reasoning…". It closes once, when the answer starts, and after that stays as you leave it. A reload draws it open while the reply reasons and closed after.
 
-A reply's answer shows control characters the same way, here, in Compare and while it streams. **Copy** gives the answer as the model wrote it.
+A reply's answer shows control characters the same way, here, in Compare and while it streams, and so does your message. **Copy** gives the answer as the model wrote it, and **Edit** your message as it was sent.
 
 A reply with reasoning and no answer has no **Copy**. A box under it says why: "The reply stopped at the token limit before its answer began." or "The reply ended without an answer."
 

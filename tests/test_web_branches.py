@@ -196,8 +196,7 @@ def test_untrusted_text_in_branches_is_escaped(chat):
 def test_the_replies_branches_and_show_both_show_a_reply_s_controls_as_the_thread_does(chat):
     """The Replies list, both Branches lists and Details' Show both draw a reply's U+202E and
     escape as the thread does: drawn raw, U+202E reorders the line. Each holds replies only:
-    a branch end is always a reply, so your own message, which the thread draws as typed,
-    never reaches the filter here."""
+    a branch end is always a reply, so your own message never reaches the filter here."""
     client, session = chat
     session.backend.replies = [" A‮b\x1b.", " C‮d\x1b.", " E‮f\x1b."]
     first = result(client, "say", "Hi‮")["call"]["call_id"]
