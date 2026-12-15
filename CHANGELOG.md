@@ -25,6 +25,7 @@ Two headings are Clarity's own, used when they apply:
 - Settings' **Reset all** went on sending `/set` after a failed model restart had lost the chat, and showed only its last refusal. It now stops there and opens the profiles, as a single `/set` does, and shows every refusal together.
 - On the page, a mark, a note, a `/set`, a reply switch, a pairs **Save**, a Stop or **Quit Clarity** whose request got no answer showed nothing, and after **Make** the pairs view stayed "making". Each now says Clarity didn't answer, and the view shows the make's end.
 - Details' **Replay** and Probabilities said "Waits until the reply is done." during a model start, an export or a switch too. They now say what they wait for, as the other views do.
+- **Try strengths** and Compare's **Use V in this chat** showed a refusal with the terminal's command in front, as in "/set: unknown setting …". They now leave it off, as Settings' rows do.
 
 ## [0.5.3] - 2026-12-13
 

@@ -2477,7 +2477,7 @@ async function tryStrengths() {
   const answer = await running;
   if (answer.handled || (await chatLost(answer, true))) return;
   if (answer.error) {
-    notice("!", answer.error);
+    notice("!", answer.error.replace(/^\/\w+: /, "")); // no command line here
     return;
   }
   const result = answer.result;
@@ -2556,7 +2556,7 @@ async function useStrength(element) {
   if (answer.handled || (await chatLost(answer, true))) return;
   await refresh();
   await redrawCompare(compareFor);
-  if (answer.error) compareSay("!", answer.error);
+  if (answer.error) compareSay("!", answer.error.replace(/^\/\w+: /, "")); // no command line here
   $("compare-back").focus();
 }
 
