@@ -2603,8 +2603,9 @@ class Session:
         ignored = [e["name"] for e in result.not_applied if e.get("affects_output")]
         if ignored:
             record["flags"].append("not_applied")
+            name = "Transformers" if self.backend.name == "transformers" else self.backend.name
             warnings.append(
-                f"{self.backend.name} can't apply {joined(ignored)} as set, so they had no "
+                f"{name} can't apply {joined(ignored)} as set, so they had no "
                 "effect or ran differently. The settings list has the reasons."
             )
         if prompt.special_in_content:

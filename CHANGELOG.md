@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Fixed
 - One click's search for the profile that makes a vector compares `template_date` too. Two profiles that pin different dates no longer count as reading the same prompt, so a vector made with one isn't taken for the other's, and a copy that differs only in its date isn't a second maker. [`/steer` command](docs/reference.md#steer-command)
+- The warning for settings the Transformers backend can't apply names it Transformers, as the docs do, not `transformers`.
 
 ## [0.5.3] - 2026-12-13
 
