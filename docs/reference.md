@@ -1227,7 +1227,7 @@ Plain `/branches` returns `head` and `forks`. With `all`, it returns `head`, `en
 - `steered_on_transformers`: true when a steered call ran on Transformers, so the file's note says to apply its vector before recomputing
 - `attachments`: true when the file holds the text of attached documents
 - `found`: true when it holds the text of parts search added
-- `unavailable`: what the file lacks for a call, and why. Each has `call_id`, `field` (`message_spans`, or `template_own_text` for an inspect sample) and `reason`. The terminal and the page say each one.
+- `unavailable`: what the file lacks for a call, and why. Each has `call_id`, `field` (`message_spans`, or `template_own_text` for an inspect sample) and `reason`. The terminal and the page say each one, a line for each reason; a line names the first five calls and how many more.
 
 #### `profiles` result
 
