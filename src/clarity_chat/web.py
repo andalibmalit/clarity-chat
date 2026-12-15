@@ -2468,7 +2468,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         if call.get("stop_type") == "cancelled"
         else None,
         replaying=replaying,
-        waits=running is not None and not replaying,
+        waits=waits_words(state),  # Replay's, once it isn't replaying; and Probabilities'
         settings=[
             (name, value_words(v["value"], name), at_rest(name, v["value"]), v["origin"])
             for name, v in call["settings"].items()

@@ -46,7 +46,7 @@
 {% if not error %}<details class="sec" data-key="replay" open><summary class="sh2">Replay <span class="n">{% if unreplayable %}can’t be replayed{% elif replaying %}replaying{% elif replays %}replayed {{ replays | length }}×{% if not replays[-1].identical %}, different{% endif %}{% else %}not replayed yet{% endif %}</span></summary>
 {% if unreplayable %}<p>{{ unreplayable }}</p>
 {% elif replaying %}<p class="st" role="status">Replaying…</p><button type="button" class="btn" data-action="replay-stop">Stop</button>
-{% elif waits %}<button type="button" class="btn" id="replay" data-action="replay" aria-disabled="true" aria-describedby="replay-waits">Replay</button><p class="waits" id="replay-waits">Waits until the reply is done.</p>
+{% elif waits %}<button type="button" class="btn" id="replay" data-action="replay" aria-disabled="true" aria-describedby="replay-waits">Replay</button><p class="waits" id="replay-waits">{{ waits }}</p>
 {% else %}<button type="button" class="btn" id="replay" data-action="replay">Replay</button>
 {% endif %}{% if not unreplayable %}<p class="d2">Sends the same prompt and settings again and compares the result with this reply.</p>{% endif %}
 {% if replays and not replaying %}{% set r = replays[-1] %}<p class="result">{{ r.label }}</p>
@@ -63,7 +63,7 @@
 <dl class="kv three">{% for name, value, rest, origin in settings %}<dt>{{ name }}</dt><dd>{{ value }}{% if rest %} ({{ rest }}){% endif %}{% if name == "seed" and seed_drawn %} (random){% endif %}</dd><dd class="o">{{ origin }}</dd>{% endfor %}<dt>context</dt><dd>{{ "{:,}".format(call.n_ctx) }}</dd><dd class="o"></dd></dl>
 </details>
 {% if not error %}{% set heading = {"waits": "waits", "off": "not recorded", "llama_cpp": "not on llama.cpp, for now", "cancelled": "none recorded", "unreadable": "can’t be read"} %}<details class="sec" data-key="probs" data-call="{{ call.call_id }}"><summary class="sh2">Probabilities <span class="n">{% if probs.reason is none %}{{ probs.n }} likeliest per token{% else %}{{ heading.get(probs.reason, "none") }}{% endif %}</span></summary>
-{% if probs.reason == "waits" %}<p class="d2">Waits until the reply is done.</p>
+{% if probs.reason == "waits" %}<p class="d2">{{ waits }}</p>
 {% elif probs.reason == "off" %}<p>No probabilities for this reply. They weren’t switched on when it was written, and replaying it won’t add them. Turn them on for the next reply.</p><button type="button" class="btn" data-set="logprobs 5">Record them from the next reply</button><p class="d2">Records the 5 likeliest tokens at each step. Change the number in Settings.</p>
 {% elif probs.reason == "llama_cpp" %}<p>Probabilities need a profile that runs on Transformers, such as qwen3-8b or gemma-4-e4b-official. <a data-docs="guides.md#use-the-transformers-backend" target="_blank" rel="noopener noreferrer">The guide</a> shows how to use one.</p>
 {% elif probs.reason == "cancelled" %}<p>None recorded: the reply was stopped, and Clarity can’t get the scores from a reply it stops part way.</p>

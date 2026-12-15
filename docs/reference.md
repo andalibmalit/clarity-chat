@@ -1722,7 +1722,7 @@ The summary gives these facts:
 
 #### The Replay section
 
-**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat. **Stop** sends `/cancel`.
+**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat, and says why, as the settings rows do. **Stop** sends `/cancel`.
 
 The result shows these parts:
 - A short label from the replay record
