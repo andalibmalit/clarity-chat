@@ -108,6 +108,7 @@ from clarity_chat.profiles import (
     as_listed,
     check_backend_settings,
     check_chat_setting,
+    check_ctx_size,
     check_label_snapshot,
     check_samplers,
     check_server_flags,
@@ -2777,6 +2778,7 @@ class Session:
             raise ConfigError(
                 f"Call {call_id} can't be replayed: its record has no {', '.join(missing)}."
             )
+        n_ctx = check_ctx_size(call["n_ctx"], f"{log_path}: call {call_id}'s context size")
         try:
             thinking.open_block(call)  # read again once the reply is in
         except ValueError as e:
@@ -2819,11 +2821,10 @@ class Session:
                 f"Call {call_id} used {name}, but this conversation uses {self.model.name}. "
                 "Resume the conversation it's from to replay it there."
             )
-        if self.conversation is not None and call["n_ctx"] != self.backend.n_ctx:
+        if self.conversation is not None and n_ctx != self.backend.n_ctx:
             raise ConfigError(  # the size is a condition the chat can meet
-                f"Call {call_id} ran with a context of {call['n_ctx']:,} tokens, but this chat "
-                f"uses {self.backend.n_ctx:,}. Set ctx_size to {call['n_ctx']} to replay it "
-                "here."
+                f"Call {call_id} ran with a context of {n_ctx:,} tokens, but this chat "
+                f"uses {self.backend.n_ctx:,}. Set ctx_size to {n_ctx} to replay it here."
             )
         device = described.get("device") if backend_name == "transformers" else None
         weights = self.weights_for(backend_name, entry)
@@ -2838,7 +2839,7 @@ class Session:
         tokenizer_pin = call["model"]["tokenizer_repo"], call["model"]["tokenizer_revision"]
         values = {k: v["value"] for k, v in call["settings"].items()}
         # the call's own size and steering, as logged
-        self._start((backend_name, device), model, weights, call["n_ctx"], steer)
+        self._start((backend_name, device), model, weights, n_ctx, steer)
         self.model, self.model_lock, self.weights = model, entry, weights
         tokenizer = self.load_tokenizer(*tokenizer_pin)
         result = self.backend.complete(
@@ -3014,6 +3015,8 @@ class Session:
         # from before that field) the last call's, else the profile's today. The base, what
         # a reset goes back to, is the logged one.
         n_ctx = (start.get("ctx_size") or {}).get("value") or (last["n_ctx"] if last else None)
+        if n_ctx:  # the server's flag, so checked as a /set ctx_size is
+            n_ctx = check_ctx_size(n_ctx, f"{path}: the logged context size")
         base = Setting(n_ctx, "log") if n_ctx else self.ctx_size_for(prepared.profile)
         where = f"{path}: a setting changed in the chat"
         chat = {k: check_chat_setting(k, v, where) for k, v in state.chat_settings.items()}

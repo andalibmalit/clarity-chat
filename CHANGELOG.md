@@ -14,6 +14,7 @@ Two headings are Clarity's own, used when they apply:
 - `/resume` said "Can't read the records of LOG" for an error raised after it had started the model and switched to the chat, so a bug in Clarity there read as a log another program edited. That sentence now covers only reading and checking the log, which all happens before the model starts.
 - `clarity replay LOG CALL` ended in a traceback on a log with a field left out, such as a `server_start` with no `server_id` or a call's `model` with no `tokenizer_repo`; the second came only after the model had started. It now says "Can't read the records of LOG" with the field, as resume does, and reads the call's tokenizer and settings before it starts the model.
 - A `local/models.lock` or `models.lock` that wasn't JSON, had no `models` table, or had an entry that wasn't a table gave a traceback on every command that reads it. Clarity now says which file it can't read and why.
+- Resume and `clarity replay` passed a logged context size to the server without the check a `/set ctx_size` gets, so a hand-edited `true` became a bare `--ctx-size` flag. A logged size that isn't a positive whole number is now refused before the model starts.
 
 ## [0.5.3] - 2026-12-13
 
