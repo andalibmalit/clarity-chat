@@ -24,9 +24,11 @@ LEAD = "The message box sends messages, and this one starts with a command's nam
 TAIL = "To send it as a message, add one more / in front."
 MARKS = "Marks and notes are on the bookmark beside each reply."
 SETTINGS = "Settings are under the Settings button below the message box."
+TRACK = "/track runs in a terminal chat; a tracked chat's readings show in Details."
 PLACES = {"mark": MARKS, "unmark": MARKS, "note": MARKS} | {
     "set": SETTINGS, "settings": SETTINGS, "sweep": SETTINGS  # Try strengths is in Settings
 }  # fmt: skip
+PLACES["track"] = TRACK  # the page has no control that starts a tracked chat
 
 # Sent as typed: no command's name as the first word, or not first.
 AS_TYPED = [
