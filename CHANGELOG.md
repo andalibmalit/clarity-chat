@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- One log with a malformed record, such as a message with no text, stopped the chat list with a traceback: `clarity chats`, `/chats`, `chats` under `--json`, and the page's home, which stopped Clarity. The log is now listed with its error, as a log that can't be read already was.
+
 ## [0.5.3] - 2026-12-13
 
 Live tests on an M2 Max (macOS), 2026-12-13 (run by the AI-assisted build, and `-m llama` by the maintainer). Every tier ran at `7ce69789`, whose source is the release's. The counts:

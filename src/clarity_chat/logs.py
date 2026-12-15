@@ -224,6 +224,9 @@ def list_chats(logs_dir: Path) -> list[dict[str, Any]]:
             chats.append(chat_summary(path))
         except (OSError, ValueError, ConfigError) as e:
             chats.append({**_blank_summary(path), "error": str(e)})
+        except (KeyError, TypeError, AttributeError) as e:  # a record missing a field
+            error = unreadable(e, f"the records of {path.as_posix()}")
+            chats.append({**_blank_summary(path), "error": error})
     return chats
 
 
