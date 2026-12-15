@@ -160,11 +160,16 @@ def write_lock_file(path: Path, lock: dict[str, Any]) -> None:
 
 def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
     """Record `entry` in local/models.lock, for a shipped model as for yours,
-    so no fetch changes a tracked file."""
+    so no fetch changes a tracked file. The read and the write hold a lock on
+    local/models.lock.lock, so two fetches that end at once both keep their records."""
+    from filelock import FileLock
+
     path = root / LOCAL_LOCK
-    lock = read_lock_file(path)
-    lock["models"][name] = entry
-    write_lock_file(path, lock)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(path.with_name(f"{path.name}.lock")):
+        lock = read_lock_file(path)
+        lock["models"][name] = entry
+        write_lock_file(path, lock)
 
 
 def moved_pin(entry: dict[str, Any], model: ModelEntry) -> str | None:

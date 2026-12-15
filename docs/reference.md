@@ -181,7 +181,7 @@ The converter runs without `TRUST_REMOTE_CODE` and `TORCH_FORCE_NO_WEIGHTS_ONLY_
 
 The converter reads `models/NAME/REVISION`, a folder of links to the files the fetch downloaded, not the snapshot folder in the Hugging Face cache, which other tools share ([Models and files](design.md#models-and-files)). The fetch deletes an earlier fetch's links there, then says "Linking N downloaded files into models/NAME/REVISION …". It stops if the folder holds a file that isn't a link (Finder's `.DS_Store` aside): "PATH isn't a link fetch made, so fetch won't delete it to link NAME's files again. Move it out of FOLDER. Not converted or recorded in local/models.lock." A link the system won't make or delete stops the fetch too, with the reason.
 
-One fetch of a model converts at a time. A converting fetch holds a lock on `models/NAME/fetch.lock`, and a second fetch of the model stops at once: "Another fetch of NAME is running; wait for it to finish."
+One fetch of a model converts at a time. A converting fetch holds a lock on `models/NAME/fetch.lock`, and a second fetch of the model stops at once: "Another fetch of NAME is running; wait for it to finish." Fetches of different models can run at once. Each write to `local/models.lock` holds a lock on `local/models.lock.lock`, so each keeps the others' records.
 
 A gated repo needs your own Hugging Face login first ([Fetch a gated model](guides.md#fetch-a-gated-model)). Without access, the fetch stops and says how to get it. Accept the repo's licence on its Hugging Face page, and wait until access is granted. Then run `uv run hf auth login` and fetch again.
 
@@ -2794,6 +2794,7 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 | `local/profiles/NAME-TARGET.toml` | A steered copy of the profile TARGET that one click (`/steer`) wrote: TARGET's file with its description replaced, `steering_scale` added to its `[settings]` and a `[steering]` table added for the vector. [Steered copies of a profile](#steered-copies-of-a-profile) |
 | `local/vectors/STEM.held-out.json` | The record of `/track`'s try of the vector `STEM.gguf` on new messages ([Tried on new messages](#tried-on-new-messages)). Readable only by you on Linux and macOS (mode 0600). A second try replaces it, through a temporary file. |
 | `local/profiles/NAME-TARGET-tracked.toml` | A tracked copy of the profile TARGET that `/track` wrote: TARGET's file with its description replaced and a `[[track]]` table added for the vector. A steered TARGET already named `NAME-…` gets `TARGET-steered-tracked.toml`. Written as a steered copy is, and never replaced. [Steered copies of a profile](#steered-copies-of-a-profile) |
+| `local/models.lock.lock` | Locked while a fetch, `verify` or a start writes `local/models.lock`, so two writes at once keep both records. Empty. |
 | `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
 | `local/clarity.json` | Who holds the lock: process ID, command and start time, and the running llama-server's port, process ID and key (`server`), and meaning search's embedder's (`embedder`). [The project lock](#the-project-lock) |
 | `local/documents/NAME/` | A document Clarity searches ([The library](#the-library)). |
