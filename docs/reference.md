@@ -3155,7 +3155,7 @@ A replay of a tracked call reads its vectors again, at the logged blocks. It che
 
 When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X." When they differ where one isn't a finite number, it says "The reply is identical, but its readings differ at block B, where one isn't a finite number: NaN logged, 0.25 now."
 
-`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit or the rendering libraries. Neither can change a replay, since it sends the logged IDs and request.
+`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit or the rendering libraries. Neither can change a replay, since it sends the logged IDs and request. It counts only the facts compared: when the log has no record of the call's server, or doesn't record a fact, the replay says "nothing compared that could change it" changed, under the note that names what wasn't compared.
 
 ### The `torn_line` record
 

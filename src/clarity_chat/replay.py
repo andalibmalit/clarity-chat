@@ -304,6 +304,12 @@ def unexplained(identical: bool, diffs: dict[str, Any]) -> bool:
     return not identical and set(diffs) <= CANNOT_CHANGE_OUTPUT
 
 
+def compared_all(record: dict[str, Any]) -> bool:
+    """Whether a replay compared every fact: not when the log lacks the server record or a
+    fact (replay_notes says which). An unexplained difference's sentence then says less."""
+    return record["logged_server_found"] and not record.get("not_recorded")
+
+
 def model_for_call(
     call_model: dict[str, Any], backend: str, lock: dict[str, dict[str, Any]]
 ) -> str | None:

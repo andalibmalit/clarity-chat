@@ -48,7 +48,7 @@ from clarity_chat.profiles import (
     shown,
     written,
 )
-from clarity_chat.replay import replay_notes
+from clarity_chat.replay import compared_all, replay_notes
 from clarity_chat.resume import render_line
 from clarity_chat.session import (
     NO_ANSWER,
@@ -953,10 +953,15 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             "client."
         )
     lines += replay_notes(record)  # what wasn't compared, and how the readings compared
-    if record["unexplained_difference"]:
+    if record["unexplained_difference"] and compared_all(record):
         lines.append(
             "! The output differs, but nothing that could change it does. That is the "
             "nondeterminism replay exists to catch: keep this log."
+        )
+    elif record["unexplained_difference"]:  # the notes above say what wasn't compared
+        lines.append(
+            "! The output differs, but nothing compared that could change it does. It may be "
+            "the nondeterminism replay exists to catch: keep this log."
         )
     lines += flag_lines(record, settings)
     return "\n".join(lines)

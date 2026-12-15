@@ -111,7 +111,12 @@ from clarity_chat.profiles import (
     run_line,
     run_where,
 )
-from clarity_chat.replay import CANNOT_CHANGE_OUTPUT, cancelled_refusal, replay_notes
+from clarity_chat.replay import (
+    CANNOT_CHANGE_OUTPUT,
+    cancelled_refusal,
+    compared_all,
+    replay_notes,
+)
 from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
 
 PORT = 8765  # fixed, a constant: server.toml describes llama-server only
@@ -2202,7 +2207,8 @@ def replay_result(replay: dict[str, Any]) -> dict[str, Any]:
     if replay["identical"]:
         label = "Identical"
     elif replay.get("unexplained_difference"):
-        label = "The replay differs, and nothing that could explain it changed"
+        which = "that" if compared_all(replay) else "compared that"  # its notes say what wasn't
+        label = f"The replay differs, and nothing {which} could explain it changed"
     else:
         noun = "thing" if len(facts) == 1 else "things"
         label = f"Different · {len(facts)} {noun} changed since"
