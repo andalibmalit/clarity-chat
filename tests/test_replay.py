@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from clarity_chat import cli
@@ -208,8 +210,6 @@ def test_replay_command_exit_status(make_session, fetched_root, monkeypatch, cap
 
 def _drop(path, kind, *keys):
     """Rewrites the log with `keys` (a path into the record) gone from each `kind` record."""
-    import json
-
     records = list(read_records(path))
     for record in records:
         if record["type"] == kind:
@@ -239,6 +239,25 @@ def test_clarity_replay_refuses_a_log_with_a_field_left_out_before_the_model_sta
     said = capsys.readouterr().err
     assert f"Can't read the records of {conversation.log.path}" in said
     assert repr(keys[-1]) in said
+    assert backend.started == []
+
+
+@pytest.mark.parametrize("value", [True, "4096", -5], ids=["true", "a string", "negative"])
+def test_a_call_s_logged_context_size_is_checked_before_the_model_starts(
+    make_session, tmp_path, value
+):
+    first, _ = make_session([" Hello!"], logs_dir=tmp_path)
+    conversation = first.new_conversation("text")
+    call_id = first.say("Hi").record["call_id"]
+    path = conversation.log.path
+    records = list(read_records(path))
+    for record in records:
+        if record["type"] == "call":
+            record["n_ctx"] = value
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    second, backend = make_session([" Hello!"])
+    with pytest.raises(ConfigError, match="ctx_size must be a positive integer"):
+        second.replay(path, call_id)
     assert backend.started == []
 
 
@@ -305,8 +324,6 @@ def test_transformers_calls_compare_the_attention_implementation():
 
 
 def test_logged_flags_only_for_llama_server_calls(fetched_root, capsys):
-    import json
-
     log = fetched_root / "logs" / "x.jsonl"
     log.parent.mkdir()
     rows = [
@@ -410,8 +427,6 @@ def test_end_tokens_an_older_log_lacks_are_listed_as_not_recorded():
 def test_logged_flags_get_every_check_server_toml_gets(fetched_root, capsys, change, error):
     """Every Clarity release required these flags and values, so only a log Clarity didn't
     write fails; it would otherwise start a server with context shift or cache reuse on."""
-    import json
-
     from clarity_chat.profiles import load_server_config
 
     log = fetched_root / "logs" / "x.jsonl"
@@ -438,8 +453,6 @@ def test_logged_flags_get_every_check_server_toml_gets(fetched_root, capsys, cha
 def test_logged_flags_outside_the_allowed_list_are_refused(fetched_root, capsys):
     """A shared or hand-edited log must not reach llama-server's argv: later flags win there,
     so `host`, `slots`, `webui`, `api-key` or `tools` would undo Clarity's own."""
-    import json
-
     from clarity_chat.profiles import load_server_config
 
     log = fetched_root / "logs" / "x.jsonl"
@@ -570,8 +583,6 @@ def test_a_call_missing_any_field_replay_reads_is_refused_naming_it(make_session
     record, gone from a log (as another program might write it), is refused before
     anything starts, naming it; the tests named four. Through session.replay, as
     `clarity replay` runs it."""
-    import json
-
     first, _ = make_session([" Hello!"])
     conversation = first.new_conversation("text")
     call_id = first.say("Hi").record["call_id"]
