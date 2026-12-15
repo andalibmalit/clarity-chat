@@ -355,6 +355,29 @@ def test_replay_waits_while_another_command_changes_the_chat(chat):
     assert "Waits until the reply is done." in fragment.split('data-key="replay"')[1]
 
 
+def test_replay_and_probabilities_say_what_they_wait_for_during_a_model_start(chat):
+    """A model start isn't a reply: the sentence names what Replay and Probabilities wait
+    for, as the other views' sentences do."""
+    from tests.test_web_shell import start_held
+
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]
+    chat_id = result(client, "state")["conversation_id"]
+    gate, worker = start_held(client, session, chat_id, how="resume")  # the same chat
+    try:
+        fragment = details(client, call["call_id"])
+    finally:
+        gate.set()
+        worker.join(10)
+    replay = fragment.split('data-key="replay"')[1].split("</details>")[0]
+    probs = fragment.split('data-key="probs"')[1].split("</details>")[0]
+    assert [("Waits until the model has started." in part) for part in (replay, probs)] == [
+        True,
+        True,
+    ]
+    assert "Waits until the reply is done." not in fragment
+
+
 def test_a_replay_s_own_flags_show_under_its_result(chat):
     """A failed check in the replay mustn't read as a plain result."""
     client, session = chat
