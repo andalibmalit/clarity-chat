@@ -38,6 +38,7 @@ from clarity_chat.profiles import (
     load_models,
     load_profile,
     model_files,
+    read_lock_json,
     read_models,
     read_toml,
     run_hint,
@@ -135,7 +136,7 @@ def map_generation_config(config: dict[str, Any], source: dict[str, Any]) -> dic
 def read_lock_file(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {"schema_version": LOCK_SCHEMA_VERSION, "models": {}}
-    return json.loads(read_text(path))
+    return read_lock_json(path)
 
 
 def read_lock(root: Path) -> dict[str, Any]:

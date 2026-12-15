@@ -1318,9 +1318,28 @@ def model_files(root: Path, name: str) -> tuple[str, str]:
     if local.is_file() and name in read_toml(local):
         return "local/models.toml", "local/models.lock"
     lock = root / LOCAL_LOCK
-    if lock.is_file() and name in json.loads(lock.read_text(encoding="utf-8"))["models"]:
+    if lock.is_file() and name in read_lock_json(lock)["models"]:
         return "models.toml", "local/models.lock"
     return "models.toml", "models.lock"
+
+
+def read_lock_json(path: Path) -> dict[str, Any]:
+    """A lock file, refused unless it has the shape Clarity writes: a JSON table whose
+    `models` table maps each name to a table. The entries' fields are checked where read."""
+    try:
+        lock = json.loads(read_text(path))
+    except (ValueError, RecursionError) as e:  # not JSON or not UTF-8; nested too deeply
+        raise ConfigError(broken_lock(path, str(e))) from e
+    if not isinstance(lock, dict) or not isinstance(lock.get("models"), dict):
+        raise ConfigError(broken_lock(path, 'it has no table of entries under "models"'))
+    for name, entry in lock["models"].items():
+        if not isinstance(entry, dict):
+            raise ConfigError(broken_lock(path, f"its entry for {name!r} isn't a table"))
+    return lock
+
+
+def broken_lock(path: Path, why: str) -> str:
+    return f"Can't read {path.as_posix()}: {why}. A hand edit can cause this; fix the file."
 
 
 def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:

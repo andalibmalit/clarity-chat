@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - When the page couldn't draw a part of itself from a chat's records, it said it couldn't read them and that the cause may be a bug in Clarity, but nothing reached the terminal. The terminal that runs `clarity ui` now prints the traceback, for a report. A logged context size of 0 gave a bare error 500; it's now said as a record that can't be read.
 - `/resume` said "Can't read the records of LOG" for an error raised after it had started the model and switched to the chat, so a bug in Clarity there read as a log another program edited. That sentence now covers only reading and checking the log, which all happens before the model starts.
 - `clarity replay LOG CALL` ended in a traceback on a log with a field left out, such as a `server_start` with no `server_id` or a call's `model` with no `tokenizer_repo`; the second came only after the model had started. It now says "Can't read the records of LOG" with the field, as resume does, and reads the call's tokenizer and settings before it starts the model.
+- A `local/models.lock` or `models.lock` that wasn't JSON, had no `models` table, or had an entry that wasn't a table gave a traceback on every command that reads it. Clarity now says which file it can't read and why.
 
 ## [0.5.3] - 2026-12-13
 
