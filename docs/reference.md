@@ -2807,7 +2807,7 @@ A steered copy has the normal file mode, since it holds no pair. Clarity writes 
 
 `local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
 
-`local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder.
+`local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder. If that file can't be read, the next start says so and stops nothing.
 
 ## Log records
 
