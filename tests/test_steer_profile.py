@@ -225,6 +225,26 @@ def test_two_tracked_twins_that_differ_in_more_than_tracking_are_refused(tmp_pat
     assert "profiles/smol-chat-hf.toml" in said
 
 
+def test_of_three_tracked_twins_the_refusal_names_one_per_maker(tmp_path):
+    """The twin, its /track copy, and one on another device: the copy makes the twin's
+    vector, so the refusal names the twin and the odd one, not the copy."""
+    root = qa_shaped(tmp_path)
+    twin = root / "profiles" / "smol-chat-hf.toml"
+    table = f'\n[[track]]\nfile = "local/vectors/calm.gguf"\nsha256 = "{"1" * 64}"\nlayers = [2]\n'
+    write(twin, twin.read_text(encoding="utf-8") + table)
+    copy = steer().tracked_profile_text(
+        root, load(root, "smol-chat-hf"), "local/vectors/brief.gguf", "2" * 64, 3, "A copy."
+    )
+    write(root / "local" / "profiles" / "brief-smol-chat-hf-tracked.toml", copy)
+    other = twin.read_text(encoding="utf-8").replace('device = "cpu"', 'device = "mps"', 1)
+    write(root / "local" / "profiles" / "my-smol.toml", other)
+    said = refusal(lambda: find(root, "smol-chat"))
+    assert said.startswith("Two profiles can make smol-chat's vector:"), said
+    assert "brief-smol-chat-hf-tracked" not in said, said
+    assert "local/profiles/my-smol.toml" in said
+    assert "profiles/smol-chat-hf.toml" in said
+
+
 def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
