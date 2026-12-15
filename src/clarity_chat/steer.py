@@ -98,12 +98,12 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     # A copy /track wrote reads the same prompt, but it copies the maker; a tracked profile
     # makes the vector only when no untracked one reads the prompt. Tracked twins that
     # differ only in description and tracking make the same vector, since a make reads the
-    # prompt untracked: the one with fewest tables stands for them.
-    found = untracked or tracked
-    if not untracked and tracked:
-        first = min(tracked, key=lambda entry: len(entry[1].track))
-        if all(not differences(first[1], p, TRACK_CHANGES) for _, p in tracked):
-            found = [first]
+    # prompt untracked: in each such group, the one with fewest tables stands for them.
+    found = untracked
+    if not untracked:
+        for entry in sorted(tracked, key=lambda entry: len(entry[1].track)):
+            if all(differences(kept, entry[1], TRACK_CHANGES) for _, kept in found):
+                found.append(entry)
     if not found:
         raise ConfigError(no_maker(root, target, models))
     if len(found) > 1:

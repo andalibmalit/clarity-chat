@@ -20,6 +20,7 @@ Two headings are Clarity's own, used when they apply:
 - In the terminal, `/sweep` prints each reply's status line under its value's heading as the reply ends. It used to list them all after the last heading, labelled by value. [`/sweep` command](docs/reference.md#sweep-command)
 - The help for `repeat_penalty`, `presence_penalty` and `frequency_penalty` gives the other direction too: a `repeat_penalty` below 1, or a presence or frequency penalty below 0, makes repeated tokens likelier. [Settings](docs/reference.md#settings)
 - `clarity run` names a profile given more than once as "named more than once", and a profile given by name and by path names each way once. A run stopped by changed documents lists them as "a and b". An embedder start whose server reports a slot count as text writes it quoted, so "1" doesn't read as the number 1.
+- When one click finds several tracked profiles that read the target's prompt, tracked profiles that differ only in description and `[[track]]` tables count as one maker even when another differs in more. The refusal used to name every one, a `/track` copy included. [`/steer` command](docs/reference.md#steer-command)
 
 ## [0.5.3] - 2026-12-13
 
