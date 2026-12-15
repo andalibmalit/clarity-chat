@@ -81,6 +81,7 @@ from clarity_chat.documents import (
 )
 from clarity_chat.logs import LogFile, client_git, machine, new_id, read_records, unreadable
 from clarity_chat.models import (
+    GENERATION_CONFIG_SETTINGS,
     check_weights_quick,
     lock_entry,
     no_bf16_weights,
@@ -792,9 +793,11 @@ class Session:
         if profile.use_recommended:
             recommended = entry.get("recommended")
             # A setting the profile doesn't set and the log (if any) lacks: the recommended
-            # values may give it, so it can't be known without them.
+            # values may give it, so it can't be known without them. They give only the
+            # settings generation_config.json has; the rest come from the defaults either way.
             known = set(profile.raw_settings) | set(logged_settings or ())
-            unknown = [name for name in SETTING_NAMES if name not in known]
+            recommends = set(GENERATION_CONFIG_SETTINGS.values())
+            unknown = [n for n in SETTING_NAMES if n in recommends and n not in known]
             if recommended is None and (logged_settings is None or unknown):
                 lacks = (
                     f", and this chat's log has no value for {joined(unknown)}"

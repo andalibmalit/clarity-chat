@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - The warning for settings the Transformers backend can't apply names it Transformers, as the docs do, not `transformers`.
 - When a chat's model starts again on llama.cpp, for a new `ctx_size` or strength, and its file's modified time changed, the starting state shows before the file is hashed. The hash of a large file takes tens of seconds, which used to pass in silence.
 - The line that a restart recorded a model file's new modified time waits out a failed call and shows with the next reply. It used to go only into the failed call's record.
+- Resuming a `use_recommended` chat without the model's recommended values in the lock is refused only for a setting the log lacks that a model can recommend, and the refusal names only those. A setting such as `presence_penalty`, which no `generation_config.json` gives, used to be named too. [A call's inputs](docs/reference.md#a-calls-inputs)
 
 ## [0.5.3] - 2026-12-13
 
