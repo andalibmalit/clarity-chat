@@ -20,6 +20,7 @@ Two headings are Clarity's own, used when they apply:
 - `clarity setup` could stop a llama-server a crashed Clarity left running and say nothing, unlike every other command that takes the project's lock. It now prints what it found.
 - A `local/clarity.json` left by a crash that wasn't a JSON object, or couldn't be parsed, read as no record, so a llama-server it named kept running and nothing said so. The next start now says the file can't be read and nothing was stopped.
 - Declining `clarity setup`'s question exited 0, so the installer went on to open the page with no model and no llama-server. A declined setup now exits 1, and the installer stops there.
+- A Ctrl-C in the terminal chat could hang it, and every Ctrl-C after it, when it came while a streamed piece of the reply was being recorded. It now cancels the call as it does at any other moment.
 
 ## [0.5.3] - 2026-12-13
 

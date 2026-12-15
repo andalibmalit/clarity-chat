@@ -105,7 +105,9 @@ class Commands:
         self.waiting: list[tuple[str, threading.Event]] = []
         # What /state reads while a command runs on another thread, kept consistent by
         # `progress`: the command, its args, which reply of /regen N, and the reply so far.
-        self.progress = threading.Lock()
+        # Reentrant: the terminal's Ctrl-C handler runs /cancel on the thread that may
+        # hold it while it records a streamed piece, and a plain lock would wait for itself.
+        self.progress = threading.RLock()
         self.streamed: list[str] = []
         self.streamed_end = 0  # characters (code points) streamed into the current reply
         self.streamed_parts: dict[str, str] | None = None  # the same by part, once one has one
