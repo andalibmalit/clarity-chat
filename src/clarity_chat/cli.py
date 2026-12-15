@@ -52,6 +52,7 @@ from clarity_chat.replay import gone_note, replay_notes
 from clarity_chat.resume import render_line
 from clarity_chat.session import (
     NO_ANSWER,
+    READ_AS_ONE_TOKEN,
     CancelledBeforeReply,
     ContextError,
     SearchRefused,
@@ -789,6 +790,8 @@ def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> 
         noun = "setting" if ignored == 1 else "settings"
         warn.append({"text": f"! {ignored} {noun} not applied", "details": True})
         said.add("not_applied")
+    if any(isinstance(w, str) and READ_AS_ONE_TOKEN in w for w in call.get("warnings") or []):
+        flags = [f for f in flags if f != "special_tokens_in_content"]  # the sentence says it
     warn += [{"text": text, "details": False} for f, text in FLAG_WARNINGS.items() if f in flags]
     warn += [{"text": text, "details": True} for f, text in FLAG_DETAILS.items() if f in flags]
     checks = [f.removeprefix(CHECK) for f in flags if f.startswith(CHECK)]

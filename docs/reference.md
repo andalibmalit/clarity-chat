@@ -1550,7 +1550,7 @@ The facts line sits under the last reply and comes from its call record. Its pla
 
 Each `!` item gets a line of its own:
 - Settings not applied, counting those that could change the reply
-- "text read as a single token"
+- "text read as a single token", unless the call's warning about your message or an attachment says it, naming the tokens
 - "some output token IDs are missing, so replay compares text"
 - "the text differs from its token IDs"
 - "Clarity couldn't tell where this prompt's messages end, so this reply isn't split into reasoning and answer."

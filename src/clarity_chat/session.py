@@ -163,6 +163,9 @@ from clarity_chat.replay import (
 from clarity_chat.resume import label_set_file, rebuild, settings_diff, what_differs
 
 CONTEXT_WARN_FRACTION = 0.8
+# The send's sentence for control tokens in your message or an attachment, which names them:
+# the facts line and the terminal then leave out the flag's shorter words for the same thing.
+READ_AS_ONE_TOKEN = "the tokenizer reads each of these as a single token, not as text"
 # A reply with reasoning and no answer: why there's none, by whether it hit the token limit.
 NO_ANSWER = (
     "The reply ended without an answer.",
@@ -2563,15 +2566,14 @@ class Session:
             new_message = self.tokenizer.flagged_in(user_turn.text)
             if new_message:
                 warnings.append(
-                    f"Your message contains {joined(new_message)}: the tokenizer reads each of "
-                    "these as a single token, not as text. The prompt's token IDs, in the "
-                    "call's details, show them."
+                    f"Your message contains {joined(new_message)}: {READ_AS_ONE_TOKEN}. The "
+                    "prompt's token IDs, in the call's details, show them."
                 )
             for a in user_turn.attachments:
                 if a["control_tokens"]:
                     warnings.append(
-                        f"{a['name']} contains {joined(a['control_tokens'])}: the tokenizer "
-                        "reads each of these as a single token, not as text. It's sent as it is."
+                        f"{a['name']} contains {joined(a['control_tokens'])}: "
+                        f"{READ_AS_ONE_TOKEN}. It's sent as it is."
                     )
             n_ctx = self.backend.n_ctx
             # Only a failed send puts its attachments back as chips, so removing one is
