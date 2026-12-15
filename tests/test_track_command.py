@@ -708,6 +708,28 @@ def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loa
     assert nothing_written(made)
 
 
+def test_the_untried_table_names_the_block_steer_steers_on_an_odd_block_count(
+    project, chat_tokenizer
+):
+    import torch
+    import transformers
+
+    weights = project / "models" / "tiny-hf"
+    config = transformers.LlamaConfig.from_pretrained(weights)
+    config.num_hidden_layers = 5  # a make reads blocks 1 to 4
+    torch.manual_seed(0)
+    transformers.LlamaForCausalLM(config).save_pretrained(weights)
+    test_vector_make.made(project, chat_tokenizer)
+    message_only(project)  # no system pair: the try can't run, so /track shows the table
+    c, _ = mixed(project, chat_tokenizer)
+    try:
+        said = refused(c, "brief hf-chat")
+    finally:
+        c.session.close()
+    # /steer, and the make's own snippet, steer block 5 // 2
+    assert said == can_t_be_tried(project, tracking.NO_SETUP)
+
+
 def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loads(
     made, chat_tokenizer
 ):
