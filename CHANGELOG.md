@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Fixed
+- One click's search for the profile that makes a vector compares `template_date` too. Two profiles that pin different dates no longer count as reading the same prompt, so a vector made with one isn't taken for the other's, and a copy that differs only in its date isn't a second maker. [`/steer` command](docs/reference.md#steer-command)
+
 ## [0.5.3] - 2026-12-13
 
 Live tests on an M2 Max (macOS), 2026-12-13 (run by the AI-assisted build, and `-m llama` by the maintainer). Every tier ran at `7ce69789`, whose source is the release's. The counts:

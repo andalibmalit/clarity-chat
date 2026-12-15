@@ -72,6 +72,7 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
             tokenizer,
             template if profile.template_repo else tokenizer,
             profile.template_kwargs,
+            profile.template_date,  # as written: a template that writes the date writes it
             profile.system,
             profile.priming_messages,
         )
