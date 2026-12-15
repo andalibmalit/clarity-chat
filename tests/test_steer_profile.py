@@ -430,7 +430,7 @@ GPT_OSS_WHY = (
         (
             "gpt-oss",
             "Steering hasn't been checked on llama.cpp architecture 'gpt-oss'; it runs on llama, "
-            "olmo2, gemma4 and qwen3. Ask for it to be added.",
+            "olmo2 (model type olmo3), gemma4 and qwen3. Ask for it to be added.",
         ),
         ("llama", None),  # the advice, as without the file
     ],
