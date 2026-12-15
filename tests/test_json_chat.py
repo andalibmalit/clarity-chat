@@ -254,6 +254,25 @@ def test_deeply_nested_input_is_an_input_error_and_reading_goes_on(make):
     assert any(e.get("id") == 2 and e["event"] == "result" for e in events)
 
 
+def test_an_unexpected_error_in_a_command_run_at_once_ends_the_session(make, monkeypatch):
+    """state, chats, profiles and cancel run as they're read, not in their turn: their
+    unexpected error ends the session too, so no later line runs."""
+    import dataclasses
+
+    def boom(c, args, emit):
+        raise OSError("disk full")
+
+    monkeypatch.setitem(COMMANDS, "state", dataclasses.replace(COMMANDS["state"], run=boom))
+    session, _ = make()
+    stdout = io.StringIO()
+    stdin = io.BytesIO((line("state", id=1) + "\n" + line("help", id=2) + "\n").encode())
+    chat = JsonChat(session, stdin, stdout)
+    chat.run([])
+    events = [json.loads(x) for x in stdout.getvalue().splitlines()]
+    assert chat.failed
+    assert [(e["event"], e.get("id")) for e in events] == [("error", 1)]
+
+
 def test_an_unexpected_error_is_reported_and_ends_the_session(make):
     session, backend = make([" Hi."])
 
