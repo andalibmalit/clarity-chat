@@ -317,11 +317,11 @@ class Setting:
 
 def read_toml(path: Path) -> dict:
     if not path.is_file():
-        raise ConfigError(f"{path}: file not found.")
+        raise ConfigError(f"{shown(str(path))}: file not found.")
     try:
         return tomllib.loads(read_text(path))
     except (ValueError, RecursionError) as e:  # RecursionError: nested too deeply
-        raise ConfigError(f"{path}: {e}") from e
+        raise ConfigError(f"{shown(str(path))}: {e}") from e
 
 
 LABELS_FILE = Path("local") / "labels.toml"  # the user's label sets; Clarity only reads it
@@ -630,10 +630,10 @@ def check_settings_table(table: object, where: str) -> dict[str, Any]:
 
 def load_defaults(root: Path) -> dict[str, Any]:
     path = root / "defaults.toml"
-    values = check_settings_table(read_toml(path), str(path))
+    values = check_settings_table(read_toml(path), shown(str(path)))
     missing = [name for name in SETTING_NAMES if name not in values]
     if missing:
-        raise ConfigError(f"{path}: missing a neutral value for {joined(missing)}.")
+        raise ConfigError(f"{shown(str(path))}: missing a neutral value for {joined(missing)}.")
     return values
 
 
@@ -859,7 +859,8 @@ def profile_path(root: Path, name_or_path: str) -> Path:
     own = root / "local" / "profiles" / f"{name_or_path}.toml"
     if shipped.is_file() and own.is_file():
         raise ConfigError(
-            f"Profile {name_or_path!r} is both {shipped} and {own}. Rename one of them."
+            f"Profile {name_or_path!r} is both {shown(str(shipped))} and {shown(str(own))}. "
+            "Rename one of them."
         )
     return own if own.is_file() else shipped
 
@@ -891,10 +892,12 @@ def _text_or_file(
             if not path.resolve().is_relative_to(root.resolve()):
                 raise ConfigError(
                     f"{where}: {key} file {value['file']!r} is outside the project folder "
-                    f"({root}). Copy it into the project, for example into local/."
+                    f"({shown(str(root))}). Copy it into the project, for example into local/."
                 )
             if not path.is_file():
-                raise ConfigError(f"{where}: {key} file {value['file']!r} not found ({path}).")
+                raise ConfigError(
+                    f"{where}: {key} file {value['file']!r} not found ({shown(str(path))})."
+                )
             try:
                 text = read_text(path)
             except (OSError, UnicodeDecodeError) as e:  # re-saved in another encoding, say
@@ -1074,13 +1077,14 @@ def load_profile(
     and files), from the text a conversation was logged with."""
     if logged is not None:
         path, toml_text = Path(logged["path"]), logged["toml"]
-        where = f"{path} (as logged)"
+        where = f"{shown(str(path))} (as logged)"
     else:
         path = profile_path(root, name_or_path)
-        where = str(path)
+        where = shown(str(path))
         if not path.is_file():
             raise ConfigError(
-                f"Profile {name_or_path!r} not found in profiles/ or local/profiles/ ({root})."
+                f"Profile {name_or_path!r} not found in profiles/ or local/profiles/ "
+                f"({shown(str(root))})."
             )
         try:
             toml_text = read_text(path)
@@ -1329,7 +1333,7 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
     data = read_toml(path)
     models = {}
     for name, entry in data.items():
-        where = f"{path} [{name}]"
+        where = f"{shown(str(path))} [{shown(name)}]"
         if not name or name.startswith(".") or "/" in name or "\\" in name:  # models/NAME
             raise ConfigError(
                 f"{where}: a model's name is one folder name, so it can't be empty, start "

@@ -15,6 +15,7 @@ Two headings are Clarity's own, used when they apply:
 - The line that a restart recorded a model file's new modified time waits out a failed call and shows with the next reply. It used to go only into the failed call's record.
 - Resuming a `use_recommended` chat without the model's recommended values in the lock is refused only for a setting the log lacks that a model can recommend, and the refusal names only those. A setting such as `presence_penalty`, which no `generation_config.json` gives, used to be named too. [A call's inputs](docs/reference.md#a-calls-inputs)
 - An export that lacks `message_spans` or a sample's system message for many calls with one reason names the first five calls and how many more, on screen. The line used to name every call. [`export` result](docs/reference.md#export-result)
+- A refusal while loading a profile, `defaults.toml` or `models.toml` prints a path's control characters escaped, as `\x1b`. A folder or file name could send the terminal an escape sequence. [Control characters and quoted labels](docs/reference.md#control-characters-and-quoted-labels)
 
 ## [0.5.3] - 2026-12-13
 
