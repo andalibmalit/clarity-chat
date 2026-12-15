@@ -194,7 +194,6 @@ class PageMachine(RuleBasedStateMachine):
         """A reloaded page in a new chat, with no reply held: a sequence before this one,
         even one that failed, leaves nothing behind. Errors are cleared before the reload, so
         one the page logs while it loads fails this sequence."""
-        self.checked = False
         self.idle()
         self.backend.gate, self.backend.piece_delay, self.backend.fail_with = None, 0.0, None
         self.errors.clear()

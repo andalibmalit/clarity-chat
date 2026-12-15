@@ -277,6 +277,7 @@ def test_no_other_source_file_copies_the_token_gloss():
         for path in tracked_files()
         if path.startswith("src/")
     }
+    assert "src/clarity_chat/profiles.py" in files, "the list of source files is empty"
     copies = gloss_copies(gloss, files)
     assert not copies, (
         f"These files copy max_tokens' token gloss ({gloss!r}); use profiles.TOKEN_GLOSS: "
