@@ -43,7 +43,7 @@ def test_what_the_model_got_comes_first_with_the_prompt_three_ways(chat):
     client, _ = chat
     call = result(client, "say", "Hi")["call"]
     fragment = details(client, call["call_id"])
-    assert "Details · reply 1 of 1" in fragment
+    assert "Details · this reply" in fragment
     n = call["n_prompt_client"]
     assert call["prompt_ids"][0] != call["bos"]["bos_token_id"]
     assert f"{n} tokens · no start token (BOS)" in fragment
@@ -785,6 +785,20 @@ def test_a_replay_of_a_call_missing_a_field_says_which_and_the_session_goes_on(c
         "error": f"Call {call} can't be replayed: its record has no {field}.",
         "type": "ConfigError",
     }
+
+
+def test_the_title_of_a_chat_s_third_reply_doesn_t_read_as_reply_1(chat):
+    """ "reply k of n" counts the replies to one message, so a reply with no others says
+    "this reply": "reply 1 of 1" on a chat's third reply reads as its first."""
+    client, session = chat
+    session.backend.replies = [" One.", " Two.", " Three.", " Three again."]
+    for message in ("Hi", "And?", "More?"):
+        third = result(client, "say", message)["call"]["call_id"]
+    fragment = details(client, third)
+    assert "Details · this reply" in fragment
+    assert "reply 1 of 1" not in fragment
+    again = result(client, "regen", "")["replies"][0]["call"]["call_id"]
+    assert "Details · reply 2 of 2" in details(client, again)
 
 
 def test_details_draws_when_its_probabilities_or_compare_are_refused(chat):
