@@ -8,6 +8,7 @@ gated live by `-m setup` (tests/test_setup_live.py).
 
 from __future__ import annotations
 
+import io
 import os
 import shutil
 from pathlib import Path
@@ -462,6 +463,120 @@ def test_the_end_says_how_to_start_next_time(two_models):
         "Setup is done. Next time, double-click Clarity.command on your Desktop to start "
         "Clarity, or run the same command again to check the setup."
     )
+
+
+class Terminal(io.StringIO):
+    """A terminal's screen for progress bars: it says it's a TTY, so tqdm draws, and
+    `screen` renders carriage returns and cursor-up moves as a terminal would."""
+
+    def isatty(self) -> bool:
+        return True
+
+    def screen(self) -> list[str]:
+        rows: list[list[str]] = [[]]
+        row = column = 0
+        text = self.getvalue().replace("\x1b[A", "\0")
+        for char in text:
+            if char == "\n":
+                row, column = row + 1, 0
+            elif char == "\r":
+                column = 0
+            elif char == "\0":
+                row -= 1
+            else:
+                while len(rows) <= row:
+                    rows.append([])
+                line = rows[row]
+                line.extend(" " * (column + 1 - len(line)))
+                line[column] = char
+                column += 1
+            while len(rows) <= row:
+                rows.append([])
+        return [shown for line in rows if (shown := "".join(line).rstrip())]
+
+
+def hub(downloads: int):
+    """huggingface_hub 2.4's snapshot_download, offline: it opens its two byte bars with
+    the class it's given, moves them by `downloads` bytes (0 when every file is already
+    cached), marks them complete, and leaves them open. A reference cycle keeps them until a
+    garbage collection, which may come after setup's last line."""
+    import logging
+
+    from huggingface_hub.utils.tqdm import _create_progress_bar, tqdm
+
+    def snapshot_download(repo, *, tqdm_class=None, **kwargs):
+        bars = [
+            _create_progress_bar(
+                cls=tqdm_class or tqdm,
+                log_level=logging.WARNING,
+                name=name,
+                desc=desc,
+                total=0,
+                initial=0,
+                unit="B",
+                unit_scale=True,
+            )
+            for name, desc in (
+                ("huggingface_hub.snapshot_download.transfer", "Downloading bytes"),
+                ("huggingface_hub.snapshot_download", "Reconstructing (incomplete total...)"),
+            )
+        ]
+        for bar in bars:
+            bar.total = downloads
+            bar.update(downloads)
+        bars[0].set_description_str("Download complete")
+        bars[1].set_description("Reconstruction complete")
+        cycle: list[Any] = [*bars]
+        cycle.append(cycle)
+        return str(Path(repo))
+
+    return snapshot_download
+
+
+def setup_through_the_hub(two_models, monkeypatch, downloads: int) -> tuple[list[str], list[str]]:
+    """Setup fetching `tiny2` through models' download of its tokenizer, on `hub`, with
+    setup's lines and the bars on one terminal: the screen after a garbage collection, and
+    the lines setup said."""
+    import gc
+
+    import huggingface_hub
+
+    from clarity_chat import models
+    from tests.conftest import fake_fetch
+
+    root, state = two_models
+    terminal = Terminal()
+    monkeypatch.setattr("sys.stderr", terminal)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", hub(downloads))
+
+    def fetch(root: Path, model: Any, server: Any) -> dict[str, Any]:
+        models._download("test/tokenizer", "a" * 40, ["*.json"])
+        fake_fetch(root, model.name)
+        return {}
+
+    said: list[str] = []
+    says = Says()
+    says.say = lambda line: (said.append(line), terminal.write(f"{line}\n"))  # ty: ignore[invalid-assignment]
+    made(root, says=says, state=state, models=("tiny2",), fetch=fetch).go()
+    gc.collect()  # as at exit: whatever was left open closes now
+    return terminal.screen(), said
+
+
+def test_a_cached_download_leaves_no_progress_lines(two_models, monkeypatch):
+    """Every file already in the Hugging Face cache: setup's output has no "Download
+    complete" or "Reconstruction complete" line, and ends with its own last line."""
+    screen, said = setup_through_the_hub(two_models, monkeypatch, downloads=0)
+    assert screen == said
+
+
+def test_a_download_s_progress_lines_come_before_setup_s_last_line(two_models, monkeypatch):
+    """A download that moved bytes keeps its bars' last lines, closed before setup goes on:
+    none comes after "Setup is done"."""
+    screen, said = setup_through_the_hub(two_models, monkeypatch, downloads=5)
+    bars = [line.split(":")[0] for line in screen if line not in said]
+    assert bars == ["Download complete", "Reconstruction complete"], screen
+    assert [line for line in screen if line in said] == said
+    assert screen[-1] == said[-1]
 
 
 def test_the_sizes_table_covers_setup_s_models_as_models_toml_has_them():
