@@ -310,6 +310,21 @@ def test_reset_all_stops_once_the_chat_is_lost_and_shows_every_refusal():
     assert ["chatLost(" in loop, "notice(" in loop, handler.count("notice(")] == [True, False, 1]
 
 
+def test_try_strengths_and_use_show_a_refusal_without_the_terminal_command():
+    """A refusal can start with the terminal's command ("/set: unknown setting …"); the
+    page says it without, as Settings' rows and Add a seed do."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    raw = []
+    for name in ("tryStrengths", "useStrength"):
+        start = code.index(f"async function {name}(")
+        body = code[start : code.index("\n}\n", start)]
+        if 'answer.error.replace(/^\\/\\w+: /, "")' not in body:
+            raw.append(name)
+    assert raw == []
+
+
 def test_every_command_call_in_the_javascript_handles_a_dropped_connection():
     """command() throws when its request fails, as on a dropped connection. Each call
     catches that with .catch(unanswered), or says on its line where it's caught ("caught
