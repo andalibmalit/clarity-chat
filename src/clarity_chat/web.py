@@ -54,9 +54,13 @@ from clarity_chat import track as tracking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import (
+    APPLY_VECTOR,
     CHECK,
     CONTEXT_FULL,
+    MACHINE_FACTS,
     NO_ANSWER_BOX,
+    NOT_INSPECTS,
+    SEND_VECTOR,
     compare_order,
     flag_words,
     made_elsewhere,
@@ -3176,8 +3180,12 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
             {**v, "file": shown(v["file"]), "can_copy": v["file"].isprintable()}
             for v in result["steered"]
         ],
-        "apply_vector": result["steered_on_transformers"],  # as the file's note says
+        "apply_vector": APPLY_VECTOR if result["steered_on_transformers"] else None,
         "gaps": gaps(result),
+        # The terminal's sentences, said here too.
+        "machine_facts": MACHINE_FACTS,
+        "send_vector": SEND_VECTOR,
+        "not_inspects": NOT_INSPECTS,
     }
 
 

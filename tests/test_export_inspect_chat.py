@@ -301,6 +301,10 @@ NOTE_LINE = (
     "Inspect didn't make these calls: running them again in Inspect won't send the same "
     "prompts. Each sample's metadata holds what the model got."
 )
+MACHINE_LINE = (
+    "It also records facts about this computer, such as its model and OS, and the model "
+    "file's path, which can include your user name."
+)
 
 
 def export(root: Path, *args: str) -> int:
@@ -319,6 +323,7 @@ def test_clarity_export_takes_a_conversations_id_or_its_log(make, capsys):
         assert capsys.readouterr().out.splitlines() == [
             f"Wrote {path}{replaced}: 1 call(s).",
             NOTE_LINE,
+            MACHINE_LINE,
         ]
 
 
@@ -371,12 +376,13 @@ def test_the_terminal_chat_says_where_the_log_went_and_whose_calls_they_are(make
     output.clear()
     loop.handle("/export inspect")
     path = session.logs_dir / "exports" / f"{session.conversation.log.path.stem}.eval"
-    assert "".join(output).splitlines() == [f"Wrote {path}: 1 call(s).", NOTE_LINE]
+    assert "".join(output).splitlines() == [f"Wrote {path}: 1 call(s).", NOTE_LINE, MACHINE_LINE]
     output.clear()
     loop.handle("/export")  # the plain export's line: the recompute check, and no note
     assert "".join(output).splitlines() == [
         f"Wrote {path.with_suffix('.jsonl')}: 1 call(s). Before recomputing it in a notebook, "
-        "run clarity_chat.recompute.check (docs/guides.md)."
+        "run clarity_chat.recompute.check (docs/guides.md).",
+        MACHINE_LINE,
     ]
     output.clear()
     loop.handle("/export notes.jsonl")
@@ -506,6 +512,7 @@ def test_a_chats_inspect_log_says_whose_text_it_holds(
     assert cli.format_export(result).splitlines() == [
         f"Wrote {result['path']}: 1 call(s).{said}",
         NOTE_LINE,
+        MACHINE_LINE,
     ]
 
 

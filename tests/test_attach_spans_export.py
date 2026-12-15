@@ -122,8 +122,10 @@ def test_an_export_says_it_holds_the_attached_documents_text(chat):
     session.edit("b2")  # the edit carries the same document: still a yes, not a count
     result, _ = exported(session)
     assert result["attachments"] is True
-    assert format_export(result).endswith(
-        " It holds the text of the documents attached in this chat."
+    assert (
+        format_export(result)
+        .splitlines()[0]
+        .endswith(" It holds the text of the documents attached in this chat.")
     )
 
 

@@ -1513,13 +1513,20 @@ def format_export(result: dict[str, Any]) -> str:
 
     attached = f" {said}" if (said := holds(result)) else ""
     line = f"Wrote {result['path']}{replaced}: {result['calls']} call(s){failed}."
+    # What the export sheet says too: whose facts the file holds, and the vectors to send.
+    vectors = [
+        v["file"] if v["file"].isprintable() else repr(v["file"])[1:-1] for v in result["steered"]
+    ]
+    after = [MACHINE_FACTS, *([f"{SEND_VECTOR} {', '.join(vectors)}."] if vectors else [])]
     if result["format"] == "inspect":
-        return "\n".join([f"{line}{attached}", NOT_INSPECTS, *gaps(result)])
+        return "\n".join([f"{line}{attached}", NOT_INSPECTS, *gaps(result), *after])
     return "\n".join(
         [
             f"{line} Before recomputing it in a notebook, run clarity_chat.recompute.check "
             f"(docs/guides.md).{attached}",
+            *([APPLY_VECTOR] if result["steered_on_transformers"] else []),
             *gaps(result),
+            *after,
         ]
     )
 
@@ -1528,6 +1535,13 @@ NOT_INSPECTS = (
     "Inspect didn't make these calls: running them again in Inspect won't send the same "
     "prompts. Each sample's metadata holds what the model got."
 )
+# The export's other sentences, said by the terminal and the page's sheet.
+MACHINE_FACTS = (
+    "It also records facts about this computer, such as its model and OS, and the model "
+    "file's path, which can include your user name."
+)
+SEND_VECTOR = "The file names the steering vector but doesn't contain it, so send the vector too:"
+APPLY_VECTOR = "Some replies were steered: apply the same vector before recomputing them."
 
 
 def format_inspect(result: dict[str, Any]) -> str:
