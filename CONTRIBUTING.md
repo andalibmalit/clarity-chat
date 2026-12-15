@@ -55,7 +55,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 | `uv run pytest` | Nothing: no network, model or server. | — |
 | `uv run pytest -m live` | The built llama-server and the fetched SmolLM2. It downloads a 145 MB GGUF once. | — |
 | `uv run pytest -m olmo` | The three OLMo 3 models fetched, Instruct, base and Think (about 87 GB: each keeps its download and a bf16 GGUF). Think reasons before every answer. | About 19 GB free. OLMo 3 7B Think's profiles run at a 16,384-token context. |
-| `uv run pytest -m llama` | Both Llama 3.1 8B models fetched (about 64 GB, gated), and the `hf` extra. | No figure measured yet. |
+| `uv run pytest -m llama` | Both Llama 3.1 8B models fetched (about 64 GB, gated), and the `hf` extra. | About 16 GB free. A run used 10.7 GiB; the bf16 weights the Transformers backend loads are 16 GB. |
 | `uv run pytest -m qwen -v -s` | Both Qwen3 8B models fetched (`uv run clarity fetch qwen3-8b`, then `qwen3-8b-base`), the built llama-server and the `hf` extra. | About 20 GB free. Each test loads one model. |
 | `uv run pytest -m gptoss -v -s` | The built llama-server and gpt-oss-20b fetched (`uv run clarity fetch gpt-oss-20b`: a 13.8 GB download, converted to a 13.8 GB file). | About 16 GB free. It loads more than its 13.8 GB file. |
 | `uv run pytest -m gemma -v -s` | The built llama-server and `gemma-4-e4b` fetched. | About 6 GB loaded. |
