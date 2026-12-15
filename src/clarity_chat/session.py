@@ -2519,7 +2519,8 @@ class Session:
             # Outside `request`, which replay compares: older steered calls replay as before.
             **({"vector_made_on": steer.vector.made_on} if steer is not None else {}),
         }
-        warnings, conversation.start_warnings = conversation.start_warnings, []
+        restarted, conversation.start_warnings = conversation.start_warnings, []
+        warnings = list(restarted)
         spans_failed: list[str] = []  # an error, not a known limit: flagged
         try:
             prompt = self.build_prompt(user_turn)
@@ -2596,6 +2597,8 @@ class Session:
                 labelled(record, profile)
             record["error"] = f"{type(e).__name__}: {e}"
             record["warnings"] = warnings
+            # A failed call shows only its error: a restart's lines wait for the next reply.
+            conversation.start_warnings = [*restarted, *conversation.start_warnings]
             # As logged (with its time), so it reads the same live and after a resume.
             record = conversation.log.append(record)
             # A failed message names its call, so a resume shows it in /prompt as the chat did.

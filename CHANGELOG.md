@@ -12,6 +12,7 @@ Two headings are Clarity's own, used when they apply:
 - One click's search for the profile that makes a vector compares `template_date` too. Two profiles that pin different dates no longer count as reading the same prompt, so a vector made with one isn't taken for the other's, and a copy that differs only in its date isn't a second maker. [`/steer` command](docs/reference.md#steer-command)
 - The warning for settings the Transformers backend can't apply names it Transformers, as the docs do, not `transformers`.
 - When a chat's model starts again on llama.cpp, for a new `ctx_size` or strength, and its file's modified time changed, the starting state shows before the file is hashed. The hash of a large file takes tens of seconds, which used to pass in silence.
+- The line that a restart recorded a model file's new modified time waits out a failed call and shows with the next reply. It used to go only into the failed call's record.
 
 ## [0.5.3] - 2026-12-13
 
