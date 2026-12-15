@@ -554,7 +554,17 @@ def custom_code_folder(folder):
     return folder
 
 
-def test_a_models_own_code_is_refused_never_asked_about(tmp_path, monkeypatch):
+@pytest.fixture
+def modules(tmp_path, monkeypatch):
+    """A scratch folder in place of ~/.cache/huggingface/modules, where Transformers copies a
+    folder's code before it imports it. A refusal that wrote there would write into the
+    user's own cache; here it writes into tmp_path, and the test sees it."""
+    folder = tmp_path / "modules"
+    monkeypatch.setattr("transformers.dynamic_module_utils.HF_MODULES_CACHE", str(folder))
+    return folder
+
+
+def test_a_models_own_code_is_refused_never_asked_about(tmp_path, monkeypatch, modules):
     """Transformers asks on stdin whether to run a folder's code; in the terminal a typed "y"
     would run it. Clarity runs only its own code and locked libraries (design.md)."""
     from clarity_chat.backends.transformers_hf import end_tokens
@@ -567,9 +577,10 @@ def test_a_models_own_code_is_refused_never_asked_about(tmp_path, monkeypatch):
         with pytest.raises(ConfigError, match="its own Python code"):
             load()
     assert asked == [] and not (folder / "custom.py.ran").exists()
+    assert not modules.exists()
 
 
-def test_the_model_loader_refuses_a_models_own_code(tmp_path, monkeypatch):
+def test_the_model_loader_refuses_a_models_own_code(tmp_path, monkeypatch, modules):
     from transformers import AutoModelForCausalLM
 
     from clarity_chat.render import from_pretrained
@@ -579,6 +590,7 @@ def test_the_model_loader_refuses_a_models_own_code(tmp_path, monkeypatch):
     with pytest.raises(ConfigError, match="its own Python code"):
         from_pretrained(AutoModelForCausalLM, folder)
     assert not (folder / "custom.py.ran").exists()
+    assert not modules.exists()
 
 
 def test_each_sampling_setting_reaches_its_own_generation_field():

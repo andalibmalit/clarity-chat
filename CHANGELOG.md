@@ -31,6 +31,7 @@ Two headings are Clarity's own, used when they apply:
 - Two fetches of different models that end at once both keep their record in `local/models.lock`: each write holds a lock on `local/models.lock.lock`. The later write could drop the earlier one's record. [`clarity fetch`](docs/reference.md#clarity-fetch)
 - `scripts/refresh_lock.py` ends by saying what another checkout that fetched the model before needs: `uv run clarity verify`, and a fetch of each model it fails. Until then, that checkout's live tests skip the model. [Release checklist](CONTRIBUTING.md#release-checklist)
 - CONTRIBUTING's Test table gives `-m llama` its memory figure: about 16 GB free. [Test](CONTRIBUTING.md#test)
+- For contributors: the tests that a model folder's own code is refused point Transformers' modules cache at a scratch folder and check that nothing was written there, so they never write into your `~/.cache/huggingface/modules`.
 
 ## [0.5.3] - 2026-12-13
 
