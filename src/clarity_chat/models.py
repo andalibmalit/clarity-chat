@@ -15,9 +15,12 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
 
+from clarity_chat import convert_shim
 from clarity_chat.files import read_text, sha256_file, write_text_atomic
 from clarity_chat.logs import git_state, now_utc
 from clarity_chat.profiles import (
@@ -237,7 +240,7 @@ def earlier_records(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
             and isinstance(gguf.get("path"), str)
             and type(gguf.get("size")) is int  # not a bool
             and type(gguf.get("mtime_ns")) is int
-            and SHA256_RE.match(str(gguf.get("sha256")))
+            and SHA256_RE.fullmatch(str(gguf.get("sha256")))
             and all(isinstance(record.get(k, {}), dict) for k in ("llama_cpp", "converter"))
         ):
             return None
@@ -335,7 +338,7 @@ def keep_earlier(
         )
         return []
     if not (
-        SHA256_RE.match(str(gguf.get("sha256")))
+        SHA256_RE.fullmatch(str(gguf.get("sha256")))
         and type(gguf.get("size")) is int
         and file_matches(path, gguf)
     ):
@@ -743,7 +746,7 @@ def source_files(entry: dict[str, Any], lock: str) -> list[dict[str, Any]]:
             and ".." not in PurePosixPath(item["file"]).parts
             and isinstance(item.get("size"), int)
             and isinstance(item.get("sha256"), str)
-            and SHA256_RE.match(item["sha256"])
+            and SHA256_RE.fullmatch(item["sha256"])
             for item in files
         )
         and LOADED_WEIGHTS & {item["file"] for item in files}
@@ -797,7 +800,7 @@ def weight_files(entry: dict[str, Any], lock: str, name: str) -> list[dict[str, 
         and is_weight_file(item["file"])
         and type(item.get("size")) is int  # not a bool
         and item["size"] >= 0
-        and ("sha256" not in item or SHA256_RE.match(str(item["sha256"])))
+        and ("sha256" not in item or SHA256_RE.fullmatch(str(item["sha256"])))
         for item in files
     ):
         raise ConfigError(
@@ -1096,10 +1099,30 @@ def _download(repo: str, revision: str, patterns: list[str], skip: list[str] | N
 def fetch(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
     refuse_broken_earlier(root, model.name)  # before any download
     if model.route == "convert":
-        return fetch_convert(root, model, server)
+        with one_fetch_of(root, model):
+            return fetch_convert(root, model, server)
     if model.route == SAFETENSORS_ROUTE:
         return fetch_safetensors(root, model)
     return fetch_gguf(root, model)
+
+
+@contextmanager
+def one_fetch_of(root: Path, model: ModelEntry) -> Generator[None]:
+    """Hold the model's lock, `models/NAME/fetch.lock`, or stop at once if another fetch
+    holds it: two conversions of one model share its outfile, versions file and convert.log.
+    The system frees the lock however the fetch ends."""
+    from filelock import FileLock, Timeout
+
+    folder = root / "models" / model.name
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        held = FileLock(folder / "fetch.lock").acquire(blocking=False)
+    except Timeout:
+        raise ConfigError(
+            f"Another fetch of {model.name} is running; wait for it to finish."
+        ) from None
+    with held:
+        yield
 
 
 def _download_file(repo: str, revision: str, filename: str) -> Path:
@@ -1362,6 +1385,86 @@ def hashed_weights(root: Path, model: ModelEntry, source: Path) -> list[dict[str
     return files
 
 
+def source_lists(model: ModelEntry) -> tuple[list[str], list[str]]:
+    """The allow and skip lists of a convert-route download: SOURCE_PATTERNS and the entry's
+    `weights`, without SOURCE_SKIPPED. link_source takes the same two, so the converter
+    reads exactly what was downloaded."""
+    weights = [] if model.weights is None else [model.weights]
+    return [*SOURCE_PATTERNS, *weights], SOURCE_SKIPPED
+
+
+def _not_a_link(path: Path, folder: Path, model: ModelEntry, stop: str) -> ConfigError:
+    return ConfigError(
+        f"{path} isn't a link fetch made, so fetch won't delete it to link {model.name}'s "
+        f"files again. Move it out of {folder}. {stop}"
+    )
+
+
+def _delete_links(folder: Path, model: ModelEntry, stop: str) -> None:
+    """Delete a links folder one entry at a time: its links, .DS_Store, then its emptied
+    folders. A file fetch didn't make stops the fetch and stays, even one put there while
+    the links are deleted."""
+    try:
+        for top, folders, files in os.walk(folder, topdown=False):
+            for name in [*folders, *files]:
+                path = Path(top, name)
+                if path.is_symlink() or (name in files and name == ".DS_Store"):
+                    os.unlink(path)
+                elif name in files:
+                    raise _not_a_link(path, folder, model, stop)
+                else:
+                    os.rmdir(path)
+        os.rmdir(folder)
+    except OSError as e:
+        raise ConfigError(
+            f"Clarity couldn't delete the links an earlier fetch made in {folder}: "
+            f"{e.strerror or e}. Delete that folder, then fetch again. {stop}"
+        ) from e
+
+
+def link_source(root: Path, model: ModelEntry, source: Path, folder: Path) -> Path:
+    """`folder`, holding an absolute link to each file in `source` that source_lists
+    selects. The snapshot folder is shared, and the converter reads more than it needs from
+    its model folder: a README.md another tool downloaded there puts its front matter in the
+    GGUF. An earlier fetch's links are deleted first, one at a time: only links (and
+    Finder's .DS_Store) go. A link the system refuses stops the fetch."""
+    from huggingface_hub.utils import filter_repo_objects
+
+    stop = "Not converted or recorded in local/models.lock."
+    patterns, skipped = source_lists(model)
+    found = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
+    names = list(filter_repo_objects(found, allow_patterns=patterns, ignore_patterns=skipped))
+    if folder.is_symlink() or folder.exists():
+        if folder.is_symlink() or not folder.is_dir():
+            raise ConfigError(f"{folder} isn't a folder fetch made. Move it. {stop}")
+        _delete_links(folder, model, stop)
+    print(f"Linking {len(names)} downloaded files into {folder.relative_to(root)} …", flush=True)
+    for name in names:
+        try:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(source.absolute() / name, folder / name)
+        except OSError as e:
+            raise ConfigError(
+                f"Clarity couldn't link {folder / name} to {source / name}: {e.strerror or e}. "
+                f"The converter is given only those links. {stop}"
+            ) from e
+    return folder
+
+
+# Variables the converter runs without. Set for another tool, either lets a model file's
+# pickle run with no repo code: TRUST_REMOTE_CODE lets transformers' own loaders unpickle
+# Transformer-XL's vocabulary and corpus, REALM's block records, and RAG's passages and
+# index metadata (for its legacy index, at any path the config's index_path names), and
+# TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD makes a torch.load that doesn't say weights_only
+# unpickle in full. At the pinned packages a fetch of a shipped model reaches none of
+# these loads; a later pin might.
+CONVERTER_ENV_REMOVED = ("TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD")
+# Set at all, even empty, it makes the converter write the file with the gguf package its
+# environment installed, not the one at the pinned commit. A fetch stops on it, and the
+# converter never gets it.
+CONVERTER_ENV_REFUSED = "NO_LOCAL_GGUF"
+
+
 def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:
     checkout = git_state(server.llama_cpp_dir)
     if checkout.get("commit") is None:
@@ -1380,9 +1483,14 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             f"{CONVERTER_REQUIREMENTS} is missing, so the converter's environment can't be "
             "made. It's part of Clarity: restore it with git restore in Clarity's folder."
         )
+    if CONVERTER_ENV_REFUSED in os.environ:
+        raise ConfigError(
+            f"{CONVERTER_ENV_REFUSED} is set, which makes llama.cpp's converter write the file "
+            "with an installed gguf package instead of the one at the pinned commit. Unset it, "
+            "then fetch again. Not converted or recorded in local/models.lock."
+        )
     print(f"Downloading {model.repo}@{model.revision[:12]} …", flush=True)
-    weights = [] if model.weights is None else [model.weights]
-    source = _download(model.repo, model.revision, [*SOURCE_PATTERNS, *weights], SOURCE_SKIPPED)
+    source = _download(model.repo, model.revision, *source_lists(model))
     if model.weights is not None:  # the reviewed bytes, before the converter loads them
         print(f"Hashing {model.weights} …", flush=True)
         digest = sha256_file(source / model.weights)
@@ -1397,6 +1505,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
 
     out_dir = root / "models" / model.name
     out_dir.mkdir(parents=True, exist_ok=True)
+    folder = link_source(root, model, source, out_dir / model.revision)
     # Asked for bf16, the converter keeps MXFP4 experts as they are; such an entry says so.
     held = {"quantization": model.quantization} if model.quantization else {"outtype": "bf16"}
     out = out_dir / f"{model.name}-{model.quantization or 'bf16'}.gguf"
@@ -1410,7 +1519,7 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         str(shim),
         str(versions),
         str(converter),
-        str(source),
+        str(folder),
         "--outtype",
         "bf16",
         "--outfile",
@@ -1423,10 +1532,21 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             root, setup, Path(python[0]), log, out_dir / "convert.log"
         )
         print("Converting:", " ".join(shown[-1]), flush=True)
-        # Offline: it reads only the snapshot, so a tokenizer's auto_map can't fetch code
-        # from another repo. No stdin: a "run the custom code?" prompt is refused, not left
-        # waiting in convert.log.
-        if _logged(command, log, env={**os.environ, "HF_HUB_OFFLINE": "1"}) != 0:
+        # Offline: it downloads nothing. The shim refuses any code a model folder asks
+        # transformers to load, from the folder, the cache or a path, and exits REFUSED.
+        # No stdin: a "run the custom code?" prompt is refused, not left waiting in
+        # convert.log.
+        left_out = (*CONVERTER_ENV_REMOVED, CONVERTER_ENV_REFUSED)
+        env = {k: v for k, v in os.environ.items() if k not in left_out}
+        code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
+        if code == convert_shim.REFUSED:
+            raise ConfigError(
+                f"{model.repo} at {model.revision[:12]} asks the converter to run code from a "
+                "model repo, and Clarity doesn't run a model repo's code. Not converted or "
+                f"recorded in local/models.lock; {out_dir / 'convert.log'} names the code. "
+                'If the model is published as a GGUF, fetch that instead, with route = "gguf".'
+            )
+        if code != 0:
             raise ConfigError(f"The converter failed; see {out_dir / 'convert.log'}.")
     print(f"Hashing {out.name} …", flush=True)
     digest = sha256_file(partial)
@@ -1445,7 +1565,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         **({"weights_sha256": model.weights_sha256} if model.weights else {}),
         "source_dir": portable_path(str(source), root),
         "tokenizer_dir": portable_path(str(tokenizer), root),
-        "weight_files": weights_listed,
+        # a pickle-only download has no file to list; an empty list would size it as 0 bytes
+        **({"weight_files": weights_listed} if weights_listed else {}),
         "gguf": {
             "path": out.relative_to(root).as_posix(),
             "size": stat.st_size,
@@ -1461,10 +1582,9 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
             "requirements_sha256": requirements,
             "torch": packages.get("torch"),
             "transformers": packages.get("transformers"),
-            # The converter imports gguf from the checkout's gguf-py unless NO_LOCAL_GGUF is set.
-            "gguf": packages.get("gguf")
-            if "NO_LOCAL_GGUF" in os.environ
-            else f"gguf-py at llama.cpp {checkout['commit'][:12]}",
+            # The converter imports gguf from the checkout's gguf-py: fetch stops on
+            # NO_LOCAL_GGUF, which would have it import the installed package.
+            "gguf": f"gguf-py at llama.cpp {checkout['commit'][:12]}",
             "packages": packages,
         },
     }

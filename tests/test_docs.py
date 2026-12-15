@@ -135,6 +135,20 @@ def test_every_check_has_its_lines_and_the_docs_show_the_same():
         assert table[name]["A failure means"] == fails, name
 
 
+def test_what_a_reading_says_lives_in_one_place_and_the_docs_show_the_same():
+    """Every sentence the terminal and the page show about a tracked reading lives in
+    track.TRACK_HELP; the docs' table repeats it."""
+    from clarity_chat import track
+
+    found = re.search(r"\nWhat a reading says:\n\n((?:\|.*\n)+)", REFERENCE)
+    assert found, "docs/reference.md has no table of what a reading says"
+    table = {}
+    for row in found.group(1).splitlines()[2:]:
+        name, sentence = (cell.strip().strip("`") for cell in row.strip("|").split("|"))
+        table[name] = sentence
+    assert table == getattr(track, "TRACK_HELP", {})
+
+
 def test_the_llama_cpp_commit_in_the_docs_is_the_pinned_one():
     pinned = tomllib.loads((REPO / "server.toml").read_text(encoding="utf-8"))["llama_cpp_commit"]
     for path in (REPO / "README.md", REPO / "docs" / "getting-started.md"):

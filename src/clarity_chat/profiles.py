@@ -149,6 +149,7 @@ PROFILE_KEYS_COMMON = {
     "device",
     "ctx_size",
     "steering",
+    "track",
     "documents",
     "label_set",
 }
@@ -768,6 +769,7 @@ class Profile:
     ctx_size: int | None = None  # None: server.toml's ctx-size
     label_set: str | None = None  # a set's name in local/labels.toml, read when a chat starts
     steering: SteeringTable | None = None  # the [steering] table, on either backend
+    track: tuple[SteeringTable, ...] = ()  # the [[track]] tables, in order: Transformers only
     # [documents]: None means Clarity's default; "" means none (no framing or marker line)
     framing: str | None = None
     excerpt_marker: str | None = None
@@ -778,6 +780,10 @@ class Profile:
     min_similarity: float | None = None
     vector: Vector | None = None  # its vector, loaded and checked by Session.prepare
     layers: list[int] | None = None  # the blocks it steers, from Session.prepare
+    # each [[track]] table's vector and the blocks it reads, in order, from Session.prepare
+    tracked: list[tuple[Vector, list[int]]] = field(default_factory=list)
+    # each [[track]] table's label: how its vector did when tried on new messages
+    held_out: list[dict[str, Any]] = field(default_factory=list)
     # chat mode
     system: str | None = None
     priming_messages: list[dict[str, str]] = field(default_factory=list)
@@ -903,32 +909,53 @@ def _text_or_file(
     )
 
 
-def _steering(table: object, root: Path, where: str) -> SteeringTable:
-    """The [steering] table. Its file is relative to the project folder, so the same text
-    works in the profile, the log and a replay, and must stay inside it, checked before
-    the file is touched."""
+def _steering(table: object, root: Path, where: str, name: str = "[steering]") -> SteeringTable:
+    """The [steering] table, or a [[track]] table, `name` in its sentences. Its file is
+    relative to the project folder, so the same text works in the profile, the log and a
+    replay, and must stay inside it, checked before the file is touched."""
     if not isinstance(table, dict):
-        raise ConfigError(f"{where}: [steering] must be a table.")
+        raise ConfigError(f"{where}: {name} must be a table.")
     unknown = sorted(set(table) - {"file", "sha256", "layers"})
     if unknown:
         raise ConfigError(
-            f"{where}: {unknown_keys(unknown)} in [steering]. Allowed: file, sha256 and layers."
+            f"{where}: {unknown_keys(unknown)} in {name}. Allowed: file, sha256 and layers."
         )
     file, sha256 = table.get("file"), table.get("sha256")
     if not isinstance(file, str):
         raise ConfigError(
-            f"{where}: [steering] needs file, the vector's path in the project folder, "
+            f"{where}: {name} needs file, the vector's path in the project folder, "
             'such as "local/vectors/calm.gguf".'
         )
     if sha256 is not None and not isinstance(sha256, str):
-        raise ConfigError(f"{where}: [steering] sha256 must be a string.")
+        raise ConfigError(f"{where}: {name} sha256 must be a string.")
     if "\\" in file:  # logged as written, so it must work on every system
         raise ConfigError(
-            f"{where}: write the [steering] file with / between folders, "
+            f"{where}: write the {name} file with / between folders, "
             f'such as "local/vectors/calm.gguf", on every system.'
         )
     steering_path(root, file, where)
     return SteeringTable(file, sha256, table.get("layers"))
+
+
+def _track(tables: object, root: Path, where: str) -> tuple[SteeringTable, ...]:
+    """The [[track]] tables: each a vector to read during a chat and the blocks to read."""
+    if not isinstance(tables, list):
+        raise ConfigError(f"{where}: [[track]] must be a list of tables, each under [[track]].")
+    track: list[SteeringTable] = []
+    for table in tables:
+        read = _steering(table, root, where, "[[track]]")
+        if read.layers is None:
+            raise ConfigError(f"{where}: [[track]] needs layers: the blocks to read, such as [18].")
+        for earlier in track:
+            if earlier.file == read.file:
+                raise ConfigError(f"{where}: [[track]] names {read.file} twice.")
+            if read.sha256 is not None and earlier.sha256 == read.sha256:
+                raise ConfigError(
+                    f"{where}: [[track]] names one vector twice: {earlier.file} and {read.file} "
+                    "have the same sha256."
+                )
+        track.append(read)
+    return tuple(track)
 
 
 def steering_path(root: Path, file: str, where: str) -> None:
@@ -1100,6 +1127,19 @@ def load_profile(
     steering = data.get("steering")
     if steering is not None:
         steering = _steering(steering, root, where)
+    track = ()
+    if "track" in data:
+        if data["backend"] != "transformers":
+            raise ConfigError(
+                f"{where}: [[track]] reads a block's output, which llama-server doesn't give. "
+                "Track on a Transformers profile."
+            )
+        track = _track(data["track"], root, where)
+        if mode != "chat":
+            raise ConfigError(
+                f'{where}: [[track]] needs mode = "chat": a vector\'s label comes from chat '
+                "messages read through the chat template."
+            )
 
     documents_table = _documents(data.get("documents"), mode, where)
     raw_settings = check_settings_table(data.get("settings", {}), where)
@@ -1139,6 +1179,7 @@ def load_profile(
         ctx_size=ctx_size,
         label_set=label_set,
         steering=steering,
+        track=track,
         framing=documents_table.framing,
         excerpt_marker=documents_table.excerpt_marker,
         search=documents_table.search,
@@ -1223,7 +1264,7 @@ SAFETENSORS_ROUTE = "safetensors"
 
 
 def check_commit(value: object, where: str) -> str:
-    if not isinstance(value, str) or not COMMIT_RE.match(value):
+    if not isinstance(value, str) or not COMMIT_RE.fullmatch(value):
         raise ConfigError(f"{where} must be a full 40-character commit hash, got {written(value)}.")
     return value
 
@@ -1322,7 +1363,7 @@ def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
         check_commit(entry["revision"], f"{where}: revision")
         check_commit(entry["tokenizer_revision"], f"{where}: tokenizer_revision")
         for key in keys & {"sha256", "weights_sha256"}:
-            if not (isinstance(entry[key], str) and re.match(r"^[0-9a-f]{64}$", entry[key])):
+            if not (isinstance(entry[key], str) and re.fullmatch(r"[0-9a-f]{64}", entry[key])):
                 raise ConfigError(f"{where}: {key} must be 64 lowercase hex characters.")
         models[name] = ModelEntry(name=name, **entry)
     return models

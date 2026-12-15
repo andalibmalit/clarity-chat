@@ -303,8 +303,9 @@ def test_a_reply_that_opens_a_block_the_prompt_opened_goes_on_reasoning(
 
 def test_a_reply_of_many_stray_tags_is_cut_in_linear_time(tokenizers):
     """OLMo 3 Think's 12,288 tokens of alternating stray `</think>` and a letter: one run
-    each. Counting each run's IDs once takes about 0.03 s; counting them run by run, about
-    2 s."""
+    each. Counting each run's IDs once takes about 0.03 s of CPU; counting them run by run,
+    about 1 to 2 s. The test reads this thread's CPU time, not the clock, so a loaded
+    machine that pauses the thread doesn't fail it."""
     import time
 
     tokenizer = tokenizers("single")
@@ -312,9 +313,9 @@ def test_a_reply_of_many_stray_tags_is_cut_in_linear_time(tokenizers):
     assert fmt is not None
     close, letter = tokenizer.encode("</think>")[0], tokenizer.encode("a")[0]
     ids, sent = [close, letter] * 6144, ["</think>", "a"] * 6144
-    began = time.perf_counter()
+    began = time.thread_time()
     cut = thinking.cut(fmt, tokenizer, ids, sent)
-    took = time.perf_counter() - began
+    took = time.thread_time() - began
     assert len(cut) == len(ids)
     assert took < 0.5, f"{took:.2f} s"
 

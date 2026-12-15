@@ -122,7 +122,7 @@ PART = re.compile(r"[A-Za-z0-9._-]+")  # one part of a Hub repo ID, or a file's 
 BLOB = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")  # a blob's name: git's sha1 or the file's sha256
 SHARED = re.compile(r"\.\./\.\./blobs/([0-9a-f]{2})/(\1[0-9a-f]{62})")  # huggingface_hub 2
 NAMED = {"profile", "resume", "export"}  # chat commands whose argument names a file
-NAMES = {"pairs", "vector", "steer"}  # each word is a name (names_only)
+NAMES = {"pairs", "vector", "steer", "track"}  # each word is a name (names_only)
 ID = re.compile(r"[A-Za-z0-9_-]+")  # a profile name or conversation ID: never a path
 AS_ID = "(letters, digits, - and _)"  # what ID matches, said in a refusal
 QUIET_S = 2.0  # output silent this long means the program is waiting for input
@@ -353,12 +353,10 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
     top.write("models.toml", ("\n".join(lines) + "\n").encode())
     top.write("shortlist.toml", shortlist_for(repo, {*QA_MODELS, *cached}))
     entries = {name: lock["models"][name] for name in QA_MODELS}
-    lock = {**lock, "models": {**entries, **found}}
-    top.write("models.lock", (json.dumps(lock, indent=2) + "\n").encode())
-    # The root's own copy of each model's weights, with the modified time models.lock
-    # recorded: QA renames a file over one to test the restart, which mustn't touch the
-    # checkout's. Checked by hash each run: Clarity checks only size and time, which can be
-    # set by hand.
+    # The root's own copy of each model's weights: QA renames a file over one to test the
+    # restart, which mustn't touch the checkout's. Checked by hash each run: Clarity checks
+    # only size and time, which can be set by hand. The root's models.lock, written after,
+    # gives each copy's own size and time (see on_disk).
     files = {name: Path(entry["gguf"]["path"]) for name, entry in entries.items()}
     for name, weights in files.items():  # nothing else may reach Folder.sub
         parts = weights.parts
@@ -384,6 +382,9 @@ def fill_root(top: Folder, repo: Path, init: bool) -> None:
                         f"{repo / weights} doesn't match models.lock; run clarity verify."
                     )
                 folder.write(weights.name, repo / weights, keep_time=True)
+            entries[name] = on_disk(entries[name], folder.lstat(weights.name), repo / weights)
+    lock = {**lock, "models": {**entries, **found}}
+    top.write("models.lock", (json.dumps(lock, indent=2) + "\n").encode())
     # Each chat profile again, steered by the repeng test vector: smol-steer-hf, and
     # smol-steer on llama.cpp. --init alone copies the vector into the root, and a copy of
     # smol-steer to local/profiles/smol-steer-mine.toml: QA renames the vector to test a
@@ -455,8 +456,18 @@ def check_cached(
         with cache() as hub:
             if hub is None or cached_sha256(hub, model) != entry["gguf"]["sha256"]:
                 raise Refused(f"{path} doesn't match models.lock; run clarity verify.")
-        found[name] = entry
+        found[name] = on_disk(entry, Path(path).expanduser().stat(), Path(path))  # its blob's
     return found
+
+
+def on_disk(entry: dict[str, Any], info: os.stat_result | None, path: Path) -> dict[str, Any]:
+    """`entry` with the size and modified time of the file at `path`, as a start in the
+    root finds them. models.lock has them as its fetch left them, in whichever folder ran
+    it; a start that finds another time hashes the file and records the new one in the
+    root's local/models.lock, which QA refuses. Each file was just checked by hash."""
+    if info is None:
+        raise Refused(f"{path} was there a moment ago and is gone.")
+    return {**entry, "gguf": {**entry["gguf"], "size": info.st_size, "mtime_ns": info.st_mtime_ns}}
 
 
 def converted(
@@ -482,6 +493,7 @@ def converted(
             raise Refused(f"{repo / relative} must be a plain file with one name, not a link.")
         if info is None or folder.sha256(file) != entry["gguf"]["sha256"]:
             raise mismatch
+    entry = on_disk(entry, info, repo / relative)
     return {**entry, "gguf": {**entry["gguf"], "path": str(repo / relative)}}
 
 

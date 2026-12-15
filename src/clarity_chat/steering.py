@@ -151,6 +151,26 @@ def made_on(root: Path, file: str, sha256: str) -> dict[str, Any]:
     inside the project folder after links, a regular file, up to a size, and checked for the
     fields it uses."""
     record = Path(file).with_suffix(".json").as_posix()
+    data = read_record(root, record)
+    if isinstance(data, dict):
+        return data
+    try:
+        made = json.loads(data)
+        digest, backend = made["vector"]["sha256"], made["backend"]
+        model, name = backend["model"]["name"], backend["backend"]
+    except (ValueError, KeyError, TypeError, RecursionError):  # a decode error is a ValueError
+        model = name = digest = None
+    if not (isinstance(model, str) and isinstance(name, str) and isinstance(digest, str)):
+        return {"unknown": f"{record} isn't a record clarity vector make writes"}
+    if digest != sha256:
+        return {"unknown": f"{record} is the record of another vector"}
+    return {"record": record, "model": model, "backend": name}
+
+
+def read_record(root: Path, record: str) -> bytes | dict[str, str]:
+    """The bytes of a record beside a vector, `record` relative to the project folder, read
+    as a file Clarity didn't write: inside the project folder after links, a regular file,
+    and up to a size. `{"unknown": reason}` when it can't be read so."""
     try:  # the vector's own check: the record may be a link out of the project
         steering_path(root, record, record)
     except ConfigError:
@@ -173,17 +193,7 @@ def made_on(root: Path, file: str, sha256: str) -> dict[str, Any]:
         os.close(fd)
     if len(data) > RECORD_BYTES:
         return {"unknown": f"{record} is over 64 MB"}
-    try:
-        made = json.loads(data)
-        digest, backend = made["vector"]["sha256"], made["backend"]
-        model, name = backend["model"]["name"], backend["backend"]
-    except (ValueError, KeyError, TypeError, RecursionError):  # a decode error is a ValueError
-        model = name = digest = None
-    if not (isinstance(model, str) and isinstance(name, str) and isinstance(digest, str)):
-        return {"unknown": f"{record} isn't a record clarity vector make writes"}
-    if digest != sha256:
-        return {"unknown": f"{record} is the record of another vector"}
-    return {"record": record, "model": model, "backend": name}
+    return data
 
 
 class ModelFile(NamedTuple):

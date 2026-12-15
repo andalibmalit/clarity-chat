@@ -23,6 +23,7 @@ from typing import Any, cast
 import jinja2
 
 from clarity_chat import steering, thinking
+from clarity_chat import track as tracking
 from clarity_chat.backends import (
     MODEL_ERRORS,
     READS_THE_FILE,
@@ -103,6 +104,7 @@ from clarity_chat.profiles import (
     Profile,
     ServerConfig,
     Setting,
+    _track,
     as_listed,
     check_backend_settings,
     check_chat_setting,
@@ -183,6 +185,12 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
         "reasoning_tokens": tokens,
         "stop_type": call.get("stop_type"),
     }
+
+
+def tracked_reading(conversation: Conversation, turn: Turn) -> Any:
+    """A reply's reading, if its call tracked a vector (`track.summary`)."""
+    call = conversation.calls.get(turn.call_id or "")
+    return tracking.summary(call) if call and turn.role == "assistant" else None
 
 
 def reply_format(tokenizer: Tokenizer, chat: bool, call: dict[str, Any]) -> thinking.Format | None:
@@ -583,6 +591,25 @@ class Conversation:
         return turn
 
 
+def gone_vector(profile: Profile, table: str, file: str, resumed: bool) -> str:
+    """The refusal for a [steering] or [[track]] vector that isn't there, with the way on: a
+    resumed chat needs it back, and a new one can also drop its table. A [steering] table
+    goes with its steering_scale, which a profile without one refuses."""
+    if resumed:
+        return (
+            f"This chat's {table} table reads {file}, which doesn't exist. Put the file back "
+            "to resume the chat."
+        )
+    if table == "[steering]":
+        drop, without = "the [steering] table and its steering_scale", "unsteered"
+    else:
+        drop, without = "the table", "without tracking it"
+    return (
+        f"{profile.name}'s {table} table reads {file}, which doesn't exist. Put the file back, "
+        f"or take {drop} out of {profile.path} to chat {without}."
+    )
+
+
 def start_key(backend: str, steer: steering.Steering | None) -> tuple | None:
     """The steering a start is made with: llama.cpp's start carries the vector and its
     strength; Transformers applies them per call, so its start has none."""
@@ -799,7 +826,8 @@ class Session:
         entry and lock, the weights (size and time only), tokenizers and chat template.
         `logged`: a log's `profile` field, to use the profile as it was logged. `recheck`
         (a new chat, a resume): a GGUF whose time alone changed is hashed.
-        `steered=False` (vector make) leaves its [steering] vector unread and unapplied.
+        `steered=False` (vector make) leaves its [steering] vector unread and unapplied, and
+        its [[track]] vectors unread.
         A chat template that writes the date with no template_date to give it is refused,
         unless `refuse_undated` is False (a log's profile, which may predate the key).
         `logged_settings`: as profile_for's."""
@@ -813,6 +841,8 @@ class Session:
             weights = self.weights_for(profile.backend, entry)
         if steered and profile.steering is not None:
             file = profile.steering.file
+            if not (self.root / file).exists():
+                raise ConfigError(gone_vector(profile, "[steering]", file, logged is not None))
             vector, profile.layers = self.load_vector(
                 file, profile.steering.sha256, profile.steering.layers, weights, profile.backend
             )
@@ -821,6 +851,20 @@ class Session:
             if profile.backend == "llama.cpp":
                 scale = profile.settings["steering_scale"].value
                 steering.check_float32(profile.vector, profile.layers, scale)
+        if steered:  # each [[track]] vector, checked as a steering vector is
+            for t in profile.track:
+                if not (self.root / t.file).exists():
+                    raise ConfigError(gone_vector(profile, "[[track]]", t.file, logged is not None))
+            profile.tracked = [
+                self.load_vector(t.file, t.sha256, t.layers, weights, profile.backend)
+                for t in profile.track
+            ]
+            for t, (vector, layers) in zip(profile.track, profile.tracked, strict=True):
+                tracking.refuse_zeros(t.file, vector, layers)
+            profile.held_out = [
+                tracking.held_out(self.root, t.file, vector.sha256, layers, model)
+                for t, (vector, layers) in zip(profile.track, profile.tracked, strict=True)
+            ]
         tokenizer, template_tokenizer = self.tokenizers_for(profile, model)
         if profile.mode == "chat":
             template = chat_template_source(template_tokenizer, profile)
@@ -923,6 +967,52 @@ class Session:
                 f"and it can't be used now: {e}"
             ) from e
         return steering.Steering(file, vector, scale, layers)
+
+    def logged_track(
+        self, call: dict[str, Any], backend: str, weights: Path
+    ) -> tuple[list[tracking.Tracked] | None, list[str]]:
+        """The vectors a logged call read along, checked like a profile's [[track]] tables,
+        and the files that are gone. A vector that's gone never changed the reply, so the call
+        replays untracked; one that changed or doesn't fit is refused, as steering's is, even
+        when another is gone."""
+        request = call.get("request")
+        logged = request.get("track") if isinstance(request, dict) else None
+        if logged is None:
+            return None, []
+        call_id = call["call_id"]
+        where = f"Call {call_id}'s logged request.track"
+        if (
+            backend != "transformers"
+            or not isinstance(logged, list)
+            or not logged
+            or not all(isinstance(t, dict) and isinstance(t.get("sha256"), str) for t in logged)
+        ):
+            raise ConfigError(f"{where} isn't one Clarity writes: {written(logged)}.")
+        tables = _track(tracking.unlabelled(logged), self.root, where)
+        if not all(tracking.written_label(t.get("held_out"), t["layers"]) for t in logged):
+            raise ConfigError(f"{where} isn't one Clarity writes: {written(logged)}.")
+        gone = [t.file for t in tables if not (self.root / t.file).is_file()]
+        tracked = []
+        for t in tables:
+            if t.file in gone:
+                continue
+            try:
+                vector, layers = self.load_vector(t.file, t.sha256, t.layers, weights, backend)
+                tracking.refuse_zeros(t.file, vector, layers)
+            except ConfigError as e:
+                raise ConfigError(
+                    f"Call {call_id} tracked {t.file} (sha256 {t.sha256}), and it can't be "
+                    f"used now: {e}"
+                ) from e
+            tracked.append(tracking.Tracked(t.file, vector, layers))
+        if gone:
+            return None, gone
+        if not tracking.written_readings(call.get("track"), [t.layers for t in tracked]):
+            raise ConfigError(
+                f"Call {call_id}'s logged track isn't one Clarity writes: "
+                f"{written(call.get('track'))}."
+            )
+        return tracked, []
 
     def ctx_size_for(self, profile: Profile) -> Setting:
         """The profile's context size, else server.toml's ctx-size."""
@@ -2192,6 +2282,7 @@ class Session:
                 "edit_of": t.edit_of,
                 **({"attachments": summaries(t.attachments)} if t.attachments else {}),
                 **({"found": found_summary(t.found)} if t.found is not None else {}),
+                **({"track": read} if (read := tracked_reading(conversation, t)) else {}),
                 "marks": [
                     {"mark_id": m.get("mark_id"), "label": m["label"]}
                     for m in notes.get(t.turn_id, {}).get("marks", [])
@@ -2367,6 +2458,10 @@ class Session:
         settings, seed_drawn = self.resolve_settings(conversation.settings, seed)
         values = {name: s.value for name, s in settings.items()}
         steer = self.steering_for(profile, values)
+        tracked = [
+            tracking.Tracked(t.file, vector, layers)
+            for t, (vector, layers) in zip(profile.track, profile.tracked, strict=True)
+        ]
         record: dict[str, Any] = {
             "type": "call",
             "conversation_id": conversation.conversation_id,
@@ -2460,7 +2555,7 @@ class Session:
                     stop_type="cancelled",
                     cancelled_during="prompt",
                     flags=["cancelled"],
-                )
+                )  # never sent, so it tracked nothing
             else:
                 chat = profile.mode == "chat"  # text mode: the reply stays whole
                 pieces = (
@@ -2475,6 +2570,7 @@ class Session:
                     on_text=pieces[0] if pieces else None,
                     cancel=cancel,
                     steering=steer,
+                    track=tracked or None,
                 )
                 if pieces:
                     pieces[1]()
@@ -2484,6 +2580,7 @@ class Session:
             partial = e.partial if isinstance(e, BackendError) else None
             if partial is not None:
                 record.update(result_fields(partial)[0])
+                labelled(record, profile)
             record["error"] = f"{type(e).__name__}: {e}"
             record["warnings"] = warnings
             # As logged (with its time), so it reads the same live and after a resume.
@@ -2502,6 +2599,7 @@ class Session:
             raise
         fields, server_prompt = result_fields(result)
         record.update(fields)
+        labelled(record, profile)
         ignored = [e["name"] for e in result.not_applied if e.get("affects_output")]
         if ignored:
             record["flags"].append("not_applied")
@@ -2730,6 +2828,10 @@ class Session:
         device = described.get("device") if backend_name == "transformers" else None
         weights = self.weights_for(backend_name, entry)
         steer = self.logged_steering(call, backend_name, weights)
+        tracked, gone = self.logged_track(call, backend_name, weights)
+        request = call["request"]
+        if gone:  # replayed untracked
+            request = {k: v for k, v in request.items() if k != "track"}
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
         # the call's own size and steering, as logged
@@ -2743,9 +2845,10 @@ class Session:
             call["prompt_ids"],
             values,
             call["stop"],
-            request=call["request"],
+            request=request,
             cancel=cancel,
             steering=steer,
+            track=tracked,
         )
         if result.stop_type == "cancelled":
             raise ConfigError(REPLAY_STOPPED)
@@ -2802,10 +2905,19 @@ class Session:
             },
             **{
                 k: fields[k]
-                for k in ("decoded_output_text", "logprobs", "thinking_format", "output_spans")
+                for k in (
+                    "decoded_output_text",
+                    "logprobs",
+                    "thinking_format",
+                    "output_spans",
+                    "track",
+                )
                 if k in fields
             },
+            **({"track_missing": gone} if gone else {}),
         }
+        if tracked and comparison["identical"] and isinstance(fields.get("track"), list):
+            record.update(tracking.compared(call["track"], fields["track"]))
         if not comparison["identical"]:
             record["logged_output_text"] = call["output_text"]
         log = log or LogFile(log_path)
@@ -3373,5 +3485,14 @@ def result_fields(result: Result) -> tuple[dict[str, Any], str | None]:
         "flags": list(result.flags),
         "checks": dict(result.checks),
         **({"logprobs": result.logprobs} if result.logprobs is not None else {}),
+        **({"track": result.track} if result.track is not None else {}),
     }
     return fields, server_prompt
+
+
+def labelled(record: dict[str, Any], profile: Profile) -> None:
+    """Label each of a call's tables with how its vector did when tried on new messages."""
+    request = record.get("request")
+    if isinstance(request, dict) and request.get("track"):
+        track = tracking.labelled(request["track"], profile.held_out)
+        record["request"] = {**request, "track": track}

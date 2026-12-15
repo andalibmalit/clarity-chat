@@ -1280,6 +1280,19 @@ def test_a_long_message_reaches_the_command_table_and_a_huge_one_is_refused_with
     assert tab.text == "Too big: Clarity takes at most 64 KB at a time."
 
 
+def test_details_opens_on_a_call_that_failed_before_it_was_sent(server):
+    """A message too long for the context fails before a request is built: its call logs no
+    request, and Details still opens on it."""
+    client, _, _ = server
+    command(client, "profile", "text")
+    assert command(client, "say", "a" * 100_000).json()["type"] == "ContextError"
+    failed = command(client, "prompt").json()["result"]["call"]
+    assert "request" not in failed
+    page = client.get(f"/view/details?call={failed['call_id']}", headers=GET)
+    assert page.status_code == 200, page.text
+    assert 'data-key="track"' not in page.text
+
+
 # --- the start value, Ctrl-C, hostile text, escaping only for the wait, Enter's file, rename
 
 

@@ -95,6 +95,12 @@ class FakeBackend:
         self.on_call: Callable[[], None] | None = None  # runs mid-call, e.g. a cancel
         self.start_warnings: list[str] = []
         self.result_flags: list[str] = []  # e.g. "check_failed:echo", added to every reply
+        # False: a tracked call's checks.track fails, as the Transformers backend flags a block
+        # read other than once a pass
+        self.track_ok = True
+        # Values logged in place of the made-up ones, by place: "NaN" for a reading that isn't
+        # finite, as the Transformers backend logs it
+        self.track_at: dict[int, Any] = {}
         self.not_applied: list[dict[str, Any]] = []  # reported with every reply
         self.logprobs: dict[str, Any] | None = None  # returned with every reply
         # True: the fake as the golden logs from before v0.2.3 recorded it. It ignores max_tokens
@@ -177,6 +183,7 @@ class FakeBackend:
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: Any = None,
+        track: Any = None,
     ) -> Result:
         self.calls.append(
             {
@@ -185,10 +192,13 @@ class FakeBackend:
                 "stop": stop,
                 "request": request,
                 "steering": steering,
+                "track": track,
             }
         )
-        if self.fail_with:
-            raise BackendError(self.fail_with, Result(text="", token_ids=[], stop_type="none"))
+        if self.fail_with:  # with the tables it was given, as the Transformers backend's
+            tables = {"track": [t.to_json() for t in track]} if track else {}
+            partial = Result(text="", token_ids=[], stop_type="none", request=tables)
+            raise BackendError(self.fail_with, partial)
         if self.stopped:  # as llama_cpp.py words it
             raise BackendError(
                 "llama-server has stopped (exit code -9), so nothing was sent. "
@@ -204,8 +214,12 @@ class FakeBackend:
             sent = build_request(token_ids, settings, stop)
             logged = {k: v for k, v in sent.items() if k != "prompt"}
             logged["steering"] = steering.to_json() if steering is not None else None
-        else:
-            logged = dict(request)
+            if track:
+                logged["track"] = [table.to_json() for table in track]
+        else:  # its tables as given, as the Transformers backend logs them: no labels
+            logged = {k: v for k, v in request.items() if k != "track"}
+            if track:
+                logged["track"] = [table.to_json() for table in track]
             sent = {
                 **{k: v for k, v in request.items() if k != "steering"},
                 "prompt": list(token_ids),
@@ -228,6 +242,7 @@ class FakeBackend:
                 backend_settings=backend_settings,
                 flags=["cancelled"],
                 checks={"model_file": {"ok": True}},  # as llama.cpp checks a cancelled reply
+                track={"unavailable": "cancelled"} if track else None,
             )
 
         cancel_after = self.cancel_after
@@ -290,6 +305,29 @@ class FakeBackend:
         checks["no_cache_reuse"] = {"ok": True, "cache_n": 0}
         checks["server_running"] = {"ok": True}
         checks["n_ctx"] = {"ok": True, "asked": self.n_ctx, "server": self.n_ctx}
+        values = None
+        if track:
+            # Made-up readings, one per output ID for each table's blocks, from passes shaped as
+            # tests/test_hf_passes.py pins them on SmolLM2: the prompt, then a token a pass.
+            n = len(ids)
+            blocks = sorted({b for table in track for b in table.layers})
+            checks["track"] = {
+                "ok": self.track_ok,
+                "model_passes": n,
+                "rows": {str(b): n for b in blocks},
+                "first_pass_tokens": {str(b): len(token_ids) for b in blocks},
+            }
+            values = [
+                {
+                    "values": {
+                        str(b): [
+                            self.track_at.get(k, round(b / 8 + (k - i) / 4, 4)) for k in range(n)
+                        ]
+                        for b in t.layers
+                    }
+                }
+                for i, t in enumerate(track)
+            ]
         checks["model_file"] = {"ok": True}  # last, as llama.cpp checks it
         response = {
             "content": reply,
@@ -322,11 +360,13 @@ class FakeBackend:
             backend_settings=backend_settings,
             flags=(["length"] if stop_type == "limit" else [])
             + (["incomplete_output_ids"] if len(ids) < generated else [])
-            + list(self.result_flags),
+            + list(self.result_flags)
+            + ([] if self.track_ok or not track else ["check_failed:track"]),
             checks=checks,
             not_applied=list(self.not_applied),
             logprobs=self.logprobs,
             token_texts=texts,
+            track=values,
         )
 
     @staticmethod

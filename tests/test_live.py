@@ -606,6 +606,137 @@ def test_a_call_made_on_an_earlier_file_replays_on_it(tmp_path):
     assert "gguf_sha256" not in replayed["differences"], replayed["differences"]
 
 
+def test_a_conversion_to_new_bytes_keeps_the_file_a_call_was_made_on(tmp_path):
+    """A conversion that writes other bytes, rehearsed on SmolLM2 with Clarity's commands,
+    offline, in a scratch project folder and a scratch Hugging Face cache holding a copy of
+    SmolLM2's snapshot: `clarity fetch`, one call, a made-up `_name_or_path` in the copy's
+    config.json (the converter names the model from it), `clarity fetch` again. The first
+    file is kept and listed under `earlier`; `clarity replay` of the call loads it and comes
+    back identical, and `clarity verify` passes both files. The scratch folder makes its own
+    converter environment, from uv's cache or the network."""
+    import json
+    import os
+    import shutil
+    import subprocess
+
+    import huggingface_hub.constants
+
+    from clarity_chat.models import read_lock
+
+    model = load_models(REPO)[MODEL]
+    cached = (
+        Path(huggingface_hub.constants.HF_HUB_CACHE) / f"models--{model.repo.replace('/', '--')}"
+    )
+    hub = tmp_path / "hf" / "hub"
+    snapshot = hub / cached.name / "snapshots" / model.revision
+    shutil.copytree(cached / "snapshots" / model.revision, snapshot)  # files, not links
+    root = tmp_path / "project"
+    root.mkdir()
+    for name in ("defaults.toml", "server.toml", "models.toml", "models.lock"):
+        shutil.copy(REPO / name, root / name)
+    shutil.copytree(REPO / "profiles", root / "profiles")
+    (root / "vendor").symlink_to(REPO / "vendor", target_is_directory=True)
+    env = {
+        **os.environ,
+        "HF_HOME": str(tmp_path / "hf"),
+        "HF_HUB_CACHE": str(hub),
+        "HF_HUB_OFFLINE": "1",
+    }
+
+    def clarity(*args: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-m", "clarity_chat.cli", "--root", str(root), *args],
+            cwd=tmp_path,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert done.returncode == 0, (args, done.stdout, done.stderr)
+        return done.stdout
+
+    clarity("fetch", MODEL)
+    first = read_lock(root)["models"][MODEL]
+    openings = tmp_path / "openings.txt"
+    openings.write_text("Name a river.\n", encoding="utf-8")
+    clarity("run", "--openings", str(openings), "--profiles", "smol-text")
+    (log,) = (root / "runs").glob("*/calls.jsonl")
+    (call,) = [r for r in read_records(log) if r["type"] == "call"]
+    assert call["model"]["gguf_sha256"] == first["gguf"]["sha256"]
+
+    config = json.loads((snapshot / "config.json").read_text(encoding="utf-8"))
+    config["_name_or_path"] = "made-up-org/made-up-model"
+    (snapshot / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    clarity("fetch", MODEL)
+    second = read_lock(root)["models"][MODEL]
+    assert second["gguf"]["sha256"] != first["gguf"]["sha256"]
+    (earlier,) = second["earlier"]
+    assert earlier["gguf"]["sha256"] == first["gguf"]["sha256"]
+    current = root / second["gguf"]["path"]
+    kept = current.with_name(f"{current.stem}.{first['gguf']['sha256'][:12]}.gguf")
+    assert earlier["gguf"]["path"] == kept.relative_to(root).as_posix()
+    assert kept.is_file()
+
+    replayed = clarity("replay", str(log), call["call_id"])
+    assert f"Replayed on {MODEL}'s earlier file, {earlier['gguf']['path']}," in replayed
+    verified = clarity("verify", MODEL).splitlines()
+    assert len(verified) == 2, verified
+    assert verified[0].startswith(
+        f"ok    {MODEL}: sha256 matches ({second['gguf']['sha256'][:16]}…)"
+    ), verified
+    assert verified[1] == f"ok    {MODEL}: earlier file {kept.name} matches its sha256."
+
+
+def test_a_model_card_beside_the_snapshot_leaves_the_converted_file_alone(tmp_path):
+    """The converter copies a model card's front matter into the GGUF, and fetch never
+    downloads one; another tool can leave one in the shared Hugging Face cache. Fetched
+    offline, from a scratch cache holding a copy of SmolLM2's snapshot with a made-up
+    README.md beside it, the file has the shipped sha256. The scratch folder makes its own
+    converter environment, from uv's cache or the network."""
+    import os
+    import shutil
+    import subprocess
+
+    import huggingface_hub.constants
+
+    from clarity_chat.models import read_lock
+
+    model = load_models(REPO)[MODEL]
+    cached = (
+        Path(huggingface_hub.constants.HF_HUB_CACHE) / f"models--{model.repo.replace('/', '--')}"
+    )
+    hub = tmp_path / "hf" / "hub"
+    snapshot = hub / cached.name / "snapshots" / model.revision
+    shutil.copytree(cached / "snapshots" / model.revision, snapshot)  # files, not links
+    (snapshot / "README.md").write_text(
+        "---\nlicense: mit\nlanguage:\n- en\n---\n\nA made-up model card.\n", encoding="utf-8"
+    )
+    root = tmp_path / "project"
+    root.mkdir()
+    for name in ("defaults.toml", "server.toml", "models.toml", "models.lock"):
+        shutil.copy(REPO / name, root / name)
+    (root / "vendor").symlink_to(REPO / "vendor", target_is_directory=True)
+    env = {
+        **os.environ,
+        "HF_HOME": str(tmp_path / "hf"),
+        "HF_HUB_CACHE": str(hub),
+        "HF_HUB_OFFLINE": "1",
+    }
+    done = subprocess.run(
+        [sys.executable, "-m", "clarity_chat.cli", "--root", str(root), "fetch", MODEL],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    fetched = read_lock(root)["models"][MODEL]["gguf"]["sha256"]
+    assert fetched == lock_entry(REPO, model)["gguf"]["sha256"]
+
+
 def test_the_backend_contract_on_llama_cpp(tmp_path):
     """The call record's shape for each stop type, kept in fixtures/backend_shapes.json."""
     session = Session(REPO, logs_dir=tmp_path)

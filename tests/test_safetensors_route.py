@@ -357,6 +357,7 @@ MALFORMED = {
     "an item without size": lambda e: e["source_files"][0].pop("size"),
     "an item without file": lambda e: e["source_files"][0].pop("file"),
     "a sha256 that isn't 64 hex": lambda e: e["source_files"][0].update(sha256="ABC"),
+    "a sha256 with a line break": lambda e: e["source_files"][0].update(sha256="0" * 64 + "\n"),
     "neither model.safetensors nor its index": lambda e: e.update(
         source_files=[f for f in e["source_files"] if f["file"] != "model.safetensors"]
     ),

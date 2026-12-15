@@ -2,6 +2,7 @@
 when each shot starts, for tools/demo-video/assemble.py. Run it as a command of its own,
 outside an agent's sandbox (below), after `uv sync --extra hf --group browser`:
 
+    uv run --project REPO --no-sync python REPO/scripts/demo_record.py setup CHAPTER
     uv run --project REPO --no-sync python REPO/scripts/demo_record.py dry CHAPTER
     uv run --project REPO --no-sync python REPO/scripts/demo_record.py take CHAPTER
 
@@ -19,10 +20,23 @@ page shot has no steps, a run's folder that is already there and not one it may 
 FREE_GB free. Then
 rebuilds the demo's root, /Users/Shared/clarity-demo/root, from the checkout: the three
 models below with their shortlist entries, the chapter's profiles, the documents its upload
-steps name, the demo's label sets and server.toml; its logs start empty each run. Then
+steps name, the demo's label sets and server.toml; its logs start empty each run. A chapter
+on Gemma's official weights lists them where the fetch put them, in the Hugging Face cache,
+after checking every file there is the cache's own. Then
 starts `clarity ui` and Chrome through scripts/qa_browser.py's guards and runs each shot's
 step lines, in that driver's grammar, while Chrome's screencast saves the page's frames:
 never the screen.
+
+`setup` runs a chapter's setup lines first, for the files a page starts from that take
+longer to make than a take's deadline allows: `/vector make NAME PROFILE` from the demo's
+local/pairs/NAME.toml, and `/track NAME PROFILE`, nothing else. It runs them in `clarity
+chat --json` on the rebuilt root and writes /Users/Shared/clarity-demo/setup/CHAPTER/:
+Clarity's output, the files the lines wrote below local/vectors/ and local/profiles/, and
+setup.jsonl, what each command printed, for a card. A line it prints with a denied term or
+a path outside the demo's root stops it. It is refused while a dry pass or take of that
+chapter is there, since they show the setup it would replace. A dry pass or a take of that
+chapter is refused until its setup has run, and copies those files into the root it
+rebuilds.
 
 `dry` writes /Users/Shared/clarity-demo/dry/CHAPTER/: the frames, a screenshot with its
 text after each action, and each call's output token IDs. Each run's folder holds
@@ -44,9 +58,10 @@ the page, never on the narration; a step's wait marked in the shot list as a cut
 written as one, for a card that says so. Each step's start is written too, numbered as in
 the shot list, so a narration line can play from the step it describes. The recorder
 never clicks Copy or Download, and never fills an endpoint, key, token or password
-field. It stops DEADLINE_S after it
-starts, so its cleanup runs inside a foreground command's 10 minutes, then names any
-llama-server or demo `clarity ui` still running: stopping one is yours to do.
+field. Each run, a setup's included, stops DEADLINE_S after it starts and says which ran
+out, so its cleanup runs inside a foreground command's 10 minutes, then names any
+llama-server or demo `clarity ui` or `clarity chat` still running: stopping one is yours
+to do.
 """
 
 from __future__ import annotations
@@ -58,11 +73,14 @@ import hashlib
 import importlib.util
 import json
 import os
+import queue
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 from dataclasses import dataclass
@@ -77,12 +95,23 @@ if TYPE_CHECKING:
 
 REPO = qa.REPO
 DEMO = Path("/Users/Shared/clarity-demo")
-ROOT, DRY, TAKES = DEMO / "root", DEMO / "dry", DEMO / "takes"
+ROOT, DRY, TAKES, SETUP = DEMO / "root", DEMO / "dry", DEMO / "takes", DEMO / "setup"
 SHOTS = REPO / "tools" / "demo-video" / "out" / "shots.json"
 OWN = REPO / "tools" / "demo-video" / "root"  # the demo's own profiles, over the shipped ones
 DOCUMENTS = Path("documents")  # below OWN and the root: the files the documents chapter uploads
 LABELS = Path("local", "labels.toml")  # below OWN and the root: the demo's label sets
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")  # as build.py's MODELS
+OFFICIAL = ("gemma-4-e4b-official",)  # as build.py's OFFICIAL: read in place, in the HF cache
+CLARITY = Path(sys.executable).parent / "clarity"  # the checkout's own, as qa_browser starts it
+# A setup line: one of the two commands a setup runs, on two names, never a path.
+SETUP_LINE = re.compile(r"/(vector make|track) ([A-Za-z0-9_-]{1,64}) ([A-Za-z0-9_-]{1,64})")
+LOCAL = ("vectors", "profiles")  # below local/: the folders a setup's lines write
+A_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")  # a file a setup wrote, one part
+FILE_MAX = 1 << 26  # a vector is a few hundred KB
+# A path in what a setup printed: not "/track" alone (it has one slash), nor the rest of
+# local/vectors/NAME, ./NAME/x or ../NAME/x; but after any other character, accented
+# letters and a word's "-" or "." included, and with any number of leading slashes.
+A_PATH = re.compile(r"(?<![A-Za-z0-9_/~])(?<!(?<![A-Za-z0-9_])\.)(~[\w.-]*/\S*|/+[^\s/]+/\S*)")
 DEADLINE_S = 8 * 60
 FREE_GB = 20  # the weights' copy is about 6 GB, and the frames have no cap of their own
 DOCUMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\.(md|txt)")  # a document's name, one part
@@ -100,10 +129,16 @@ A_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")  # one part of an input's pa
 
 @dataclass
 class Run:
-    """What main() and the recording share: the deadline, and whether the page leaked."""
+    """What main() and the recording share: the deadline, the phase it is for (a setup's
+    or a page's: each is its own command, with its own), and whether the page leaked."""
 
     deadline: float
     leaked: bool = False
+    phase: str = "page"
+
+    def check(self) -> None:
+        if time.monotonic() > self.deadline:
+            raise Stop(f"the {self.phase}'s {DEADLINE_S // 60}-minute deadline passed")
 
 
 class Stop(qa.Refused):
@@ -149,6 +184,7 @@ def clear(out: Path, *, delete: bool = True) -> None:
     again. Only DRY/CHAPTER or TAKES/CHAPTER, a folder of yours with no link on its path or
     in it, whose MARKER is a plain file of yours with one name that holds MARKER_TEXT.
     Anything else is refused in one line naming the folder, for you to delete by hand.
+    SETUP/CHAPTER too, as a setup run writes it.
     With `delete=False`, only checks: a run refuses early, then deletes last."""
 
     def refuse(why: str) -> NoReturn:
@@ -157,8 +193,8 @@ def clear(out: Path, *, delete: bool = True) -> None:
     def unreadable(error: OSError) -> NoReturn:
         refuse(f"a folder in it can't be read ({error.strerror})")
 
-    if out.parent not in (DRY, TAKES) or not A_NAME.fullmatch(out.name):
-        refuse(f"it isn't a chapter's folder in {DRY} or {TAKES}")
+    if out.parent not in (DRY, TAKES, SETUP) or not A_NAME.fullmatch(out.name):
+        refuse(f"it isn't a chapter's folder in {DRY}, {TAKES} or {SETUP}")
     if os.path.realpath(out) != os.path.abspath(out):
         refuse("a link is on its path")
     info = os.lstat(out)
@@ -265,6 +301,214 @@ def uploads(chap: dict[str, Any]) -> list[str]:
     return sorted(set(names))
 
 
+def setup_lines(chap: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """The chapter's setup lines, each as (command, its args, the pairs' name), as `clarity
+    chat --json` takes a command. Only `/vector make NAME PROFILE` and `/track NAME PROFILE`,
+    on names alone: a setup runs outside the sandbox, so it runs no other command."""
+    out = []
+    for line in chap.get("setup", []):
+        found = SETUP_LINE.fullmatch(line) if isinstance(line, str) else None
+        if found is None:
+            raise qa.Refused(
+                f"{line!r} isn't a setup line the recorder runs:"
+                " /vector make NAME PROFILE or /track NAME PROFILE"
+            )
+        command = found[1].split()[0]
+        out.append((command, line.removeprefix(f"/{command} "), found[2]))
+    return out
+
+
+def outside(text: str) -> str | None:
+    """The first path in `text` that isn't in the demo's root, or None. A setup's notices
+    go on a card, where a path may only be the demo's own: never one in your home."""
+    roots = {os.path.abspath(ROOT), os.path.realpath(ROOT)}
+    for found in A_PATH.finditer(text):
+        path = found[1].rstrip(".,;:!?)]}'\"")
+        if path.startswith("~"):
+            return path
+        normal = os.path.normpath(path)
+        if not any(normal == root or normal.startswith(root + os.sep) for root in roots):
+            return path
+    return None
+
+
+def own_bytes(folder: Folder, name: str) -> bytes:
+    """The file `name` in `folder`, read as qa_browser's read_own reads one, but as bytes (a
+    vector is binary): never through a link, a plain file with one name, at most FILE_MAX."""
+    path = folder.path / name
+    odd = f"{path} isn't a plain file of at most {FILE_MAX} bytes with one name"
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        with os.fdopen(os.open(name, flags, dir_fd=folder.fd), "rb") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > FILE_MAX:
+                raise qa.Refused(odd)
+            data = f.read(FILE_MAX + 1)  # it may have grown since
+    except OSError as e:
+        raise qa.Refused(f"{odd} ({e.strerror})") from e
+    if len(data) > FILE_MAX:
+        raise qa.Refused(odd)
+    return data
+
+
+def copy_local(source: Folder, target: Folder) -> list[str]:
+    """Copy local/vectors/ and local/profiles/ from `source` to `target`: what a setup's
+    lines wrote, from the root to the setup's folder, then from there to a run's root.
+    Every file is read before any is written, so a refusal copies nothing. Their names."""
+    files = []
+    for part in LOCAL:
+        with source.sub(Path("local", part), make=False) as folder:
+            for name in sorted(folder.names()):
+                if not A_FILE.fullmatch(name):
+                    raise qa.Refused(f"{folder.path / name} isn't a file name a setup writes")
+                files.append((part, name, own_bytes(folder, name)))
+    for part, name, data in files:
+        with target.sub(Path("local", part)) as folder:
+            folder.write(name, data)
+    return [name for _, name, _ in files]
+
+
+def local_names(folder: Path) -> list[str]:
+    """The names of the files a setup copied into `folder`, which the end check notes: a
+    vector's record names the weights it was made from, in your cache, and never reaches the
+    video. The page that shows what it holds is checked live."""
+    return [
+        name
+        for part in LOCAL
+        if (folder / "local" / part).is_dir()
+        for name in os.listdir(folder / "local" / part)
+    ]
+
+
+def read_events(stream: IO[str], log: Any, events: queue.Queue[dict[str, Any] | None]) -> None:
+    """Each line Clarity prints, to the transcript; each JSON event, to `events`; then None."""
+    try:
+        for line in stream:
+            log.write(line)
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue  # a warning on stderr, say: the transcript has it
+            if isinstance(event, dict):
+                events.put(event)
+    finally:
+        events.put(None)
+
+
+def run_setup(
+    lines: list[tuple[str, str, str]], out: Folder, run: Run, checks: Any, denied: Any
+) -> list[str]:
+    """Run the setup's lines in `clarity chat --json` on the demo's root, as a person types
+    them in a chat, each after the one before has its result. Clarity's output goes to
+    transcript.txt; the files the lines wrote below local/ are copied to `out`; then what
+    each command printed, its notices, to setup.jsonl, last, for a card. Stops at a
+    command's error, at a notice with a denied term or a path outside the root, at the
+    end of Clarity's output, and at the deadline; then Clarity is stopped as Ctrl-C does.
+    The names of the files copied."""
+    env = {  # as qa_browser starts `clarity ui`: no downloads, the cache it checked
+        **os.environ,
+        **qa.qa_session().hub_env(),
+        "PYTHONUNBUFFERED": "1",
+        "CLARITY_REQUIRE_LLAMA_CPP_DIR": str(REPO / "vendor" / "llama.cpp"),
+    }
+    said: list[dict[str, str]] = []
+    with qa.create(out, "transcript.txt", "x") as file:
+        log = qa.Transcript(file)
+        qa.stop_on_signals()
+        clarity = subprocess.Popen(
+            [str(CLARITY), "--root", str(ROOT), "chat", "--json"],
+            cwd=ROOT,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        assert clarity.stdin is not None and clarity.stdout is not None
+        events: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        reader = threading.Thread(
+            target=read_events, args=(clarity.stdout, log, events), daemon=True
+        )
+        reader.start()
+        try:
+            for n, (command, args, _) in enumerate(lines, 1):
+                sent = json.dumps({"command": command, "args": args, "id": n})
+                log.write(f"[demo: sent {sent}]\n")
+                clarity.stdin.write(sent + "\n")
+                clarity.stdin.flush()
+                while True:
+                    run.check()
+                    try:
+                        event = events.get(timeout=1)
+                    except queue.Empty:
+                        continue
+                    if event is None:
+                        raise Stop(
+                            f"clarity chat ended before /{command}'s result; see transcript.txt"
+                        )
+                    if event.get("event") == "error":
+                        raise Stop(
+                            f"/{command} failed ({event.get('type')}: {event.get('message')})"
+                        )
+                    if event.get("event") == "notice":
+                        text = str(event.get("text", ""))
+                        if outside(text) is not None:
+                            raise Stop(
+                                f"/{command} printed a path outside the demo's root;"
+                                " see transcript.txt"
+                            )
+                        if found := checks.hits(text, denied):
+                            raise Stop(
+                                f"/{command} printed a denied term ({', '.join(found)});"
+                                " see transcript.txt"
+                            )
+                        said.append({"command": command, "text": text})
+                    if event.get("event") == "result" and event.get("id") == n:
+                        break
+            clarity.stdin.close()  # the end of input: Clarity quits
+            while True:
+                run.check()
+                try:
+                    status = clarity.wait(timeout=1)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            if status != 0:
+                raise Stop(f"clarity chat exited with status {status}; see transcript.txt")
+        finally:
+            # As clarity_ui stops `clarity ui`: a second Ctrl-C, or a timeout's SIGTERM,
+            # during the wait must not skip the kill. The handlers are put back after.
+            ignored = {}
+            for name in ("SIGTERM", "SIGHUP", "SIGINT"):  # Windows has no SIGHUP
+                if (signum := getattr(signal, name, None)) is not None:
+                    ignored[signum] = signal.signal(signum, signal.SIG_IGN)
+            try:
+                if clarity.poll() is None:
+                    with contextlib.suppress(OSError):
+                        clarity.stdin.close()
+                    clarity.send_signal(signal.SIGINT)  # as Ctrl-C in its terminal
+                    try:
+                        clarity.wait(timeout=30)
+                    except subprocess.TimeoutExpired:
+                        clarity.kill()
+                        clarity.wait()
+                reader.join(timeout=5)
+                log.write(f"\n[demo: clarity chat exited with status {clarity.returncode}]\n")
+            finally:
+                for signum, handler in ignored.items():
+                    if handler is not None:  # None: set outside Python, so not put back
+                        signal.signal(signum, handler)
+    with qa.qa_session().Folder.reach(DEMO, ROOT, make=False) as root:
+        names = copy_local(root, out)
+    # As the card draws it: a term with a curly apostrophe must match here, not hide in a
+    # \u escape.
+    text = "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in said)
+    qa.new_file(out, "setup.jsonl", text)
+    return names
+
+
 def own_text(own: Path, path: Path) -> str | None:
     """The file at `path` below `own`, as text; None if it or a folder on the way isn't
     there. Read as Folder.read reads one: a plain UTF-8 file with one name, never through
@@ -288,7 +532,8 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
     session = qa.qa_session()
     lock = json.loads((repo / "models.lock").read_text(encoding="utf-8"))
     shipped = tomllib.loads((repo / "models.toml").read_text(encoding="utf-8"))
-    if missing := [m for m in MODELS if m not in lock["models"]]:
+    official = [m for m in chap.get("models", []) if m in OFFICIAL]
+    if missing := [m for m in (*MODELS, *official) if m not in lock["models"]]:
         raise qa.Refused(f"{', '.join(missing)} not fetched: run uv run clarity fetch NAME")
     for name in chap["profiles"]:
         if not qa.NAME.fullmatch(name):
@@ -301,6 +546,12 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         if (text := own_text(own, DOCUMENTS / name)) is None:
             raise qa.Refused(f"{DOCUMENTS / name} isn't in {own}")
         texts[name] = text
+    pairs = {}  # the pairs each /vector make line reads, as the brief chapter types them
+    for command, _, name in setup_lines(chap):
+        if command == "vector":
+            if (text := own_text(own, Path("local", "pairs", f"{name}.toml"))) is None:
+                raise qa.Refused(f"local/pairs/{name}.toml isn't in {own}")
+            pairs[name] = text
     with session.Folder.reach(base, base / "root") as top:
         session.no_links(top)
         session.left_server(top)  # a crashed run's server record stays until someone checks it
@@ -310,10 +561,10 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         top.write("defaults.toml", repo / "defaults.toml")
         tables = (
             f"[{m}]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in shipped[m].items())
-            for m in MODELS
+            for m in (*MODELS, *official)
         )
         top.write("models.toml", "\n".join(tables).encode())
-        top.write("shortlist.toml", session.shortlist_for(repo, set(MODELS)))
+        top.write("shortlist.toml", session.shortlist_for(repo, {*MODELS, *official}))
         entries = {}
         for m in MODELS:
             gguf = lock["models"][m]["gguf"]
@@ -329,6 +580,11 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
                     if sha256_file(source) != gguf["sha256"]:
                         raise qa.Refused(f"{m}'s weights don't match models.lock: clarity verify")
                     folder.write(source.name, source, keep_time=True)
+                # The copy's own size and time: a start that finds another one writes
+                # local/models.lock, which the page's steps refuse.
+                entries[m] = session.on_disk(entries[m], folder.lstat(source.name), source)
+        for m in official:  # 16 GB, read where the fetch put them: check_cache, below
+            entries[m] = lock["models"][m]
         top.write(
             "models.lock", (json.dumps({**lock, "models": entries}, indent=2) + "\n").encode()
         )
@@ -342,7 +598,13 @@ def prepare(chap: dict[str, Any], repo: Path = REPO, base: Path = DEMO, own: Pat
         if labels is not None:
             with top.sub(LABELS.parent) as local:
                 local.write(LABELS.name, labels.encode())
+        if pairs:
+            with top.sub(Path("local", "pairs")) as folder:
+                for name, text in pairs.items():
+                    folder.write(f"{name}.toml", text.encode())
         session.check_server_toml(top, repo, True)
+        if official:  # Transformers reads them outside the root: each must be the cache's own
+            session.check_cache(top)
 
 
 def checkout_state(repo: Path = REPO) -> dict[str, Any]:
@@ -467,8 +729,7 @@ class Recording:
     def check(self) -> None:
         if self.broken:
             raise Stop(self.broken)
-        if time.monotonic() > self.shared.deadline:
-            raise Stop(f"the {DEADLINE_S // 60}-minute deadline passed")
+        self.shared.check()
         if (why := qa.moved(self.out.path, self.out.path / "frames")) is not None:
             raise Stop(why)
         body = self.page.locator("body")
@@ -547,10 +808,11 @@ def record(chap: dict[str, Any], out: Path, expected: Any, denied: Any, run: Run
 def main(argv: list[str] | None = None) -> int:
     run = Run(deadline=time.monotonic() + DEADLINE_S)
     parser = argparse.ArgumentParser(description="Record one chapter of the demo video.")
-    parser.add_argument("kind", choices=("dry", "take"))
+    parser.add_argument("kind", choices=("setup", "dry", "take"))
     parser.add_argument("chapter")
     args = parser.parse_args(argv)
-    out = (DRY if args.kind == "dry" else TAKES) / args.chapter
+    out = {"setup": SETUP, "dry": DRY, "take": TAKES}[args.kind] / args.chapter
+    run.phase = "setup" if args.kind == "setup" else "page"
     checks = guard()
     try:
         denied = checks.terms()
@@ -560,13 +822,35 @@ def main(argv: list[str] | None = None) -> int:
     for line in checks.set_aside(denied):
         print(f"demo: {line}", file=sys.stderr)
     try:
-        for folder in (DEMO, ROOT, DRY, TAKES):
+        for folder in (DEMO, ROOT, DRY, TAKES, SETUP):
             own_folder(folder)
         text = read_file(SHOTS, 1 << 20)
         current(json.loads(text))
         chap = chapter(args.chapter, text)
         for shot in chap["shots"]:
             steps(shot, OWN)  # the root is rebuilt from OWN only after this check
+        lines = setup_lines(chap)
+        made = SETUP / args.chapter
+        if args.kind == "setup" and not lines:
+            raise qa.Refused(f"{args.chapter} has no setup lines")
+        if args.kind == "setup":  # what was recorded on the setup this would replace
+            if there := [
+                str(f / args.chapter) for f in (DRY, TAKES) if os.path.lexists(f / args.chapter)
+            ]:
+                were, them = ("was", "it") if len(there) == 1 else ("were", "them")
+                raise qa.Refused(
+                    f"{' and '.join(there)} {were} recorded on the setup this would replace:"
+                    f" delete {them} first"
+                )
+        if args.kind != "setup" and lines:
+            if not os.path.lexists(made / "setup.jsonl"):
+                raise qa.Refused(
+                    f"{args.chapter} has setup lines: run demo_record.py setup {args.chapter} first"
+                )
+            # The setup's end check, again: the page starts from what it wrote.
+            noted = ("transcript.txt", *local_names(made))
+            if found := checks.check(made, denied, noted=noted)[0]:
+                raise qa.Refused(f"the setup failed its end check ({', '.join(found)})")
         state = checkout_state()
         if os.path.lexists(out):  # refused before prepare() wipes the root
             clear(out, delete=False)
@@ -588,6 +872,12 @@ def main(argv: list[str] | None = None) -> int:
         with qa.qa_session().Folder.open(out) as folder:  # first, before anything else
             qa.new_file(folder, MARKER, MARKER_TEXT)
             qa.new_file(folder, "commit.json", json.dumps(state) + "\n")
+        if args.kind != "setup" and lines:
+            with (
+                qa.qa_session().Folder.reach(DEMO, made, make=False) as source,
+                qa.qa_session().Folder.reach(DEMO, ROOT) as root,
+            ):
+                copy_local(source, root)
     except FileExistsError:
         print(f"demo: {out} is there already; delete it first", file=sys.stderr)
         return 2
@@ -595,10 +885,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"demo: {e}", file=sys.stderr)
         return 2
     try:
-        record(chap, out, expected, denied, run=run)
+        if args.kind == "setup":
+            with qa.qa_session().Folder.open(out) as folder:
+                run_setup(lines, folder, run, checks, denied)
+        else:
+            record(chap, out, expected, denied, run=run)
         # The page was checked live; its files weren't. Clarity's output in transcript.txt
-        # never reaches the video, so a hit there is noted, not failed.
-        found, noted = checks.check(out, denied, noted=("transcript.txt",))
+        # never reaches the video, so a hit there is noted, not failed; so is one in the
+        # files a setup wrote (see local_names).
+        noted = ("transcript.txt", *local_names(out))
+        found, noted = checks.check(out, denied, noted=noted)
         for line in found + [f"{line} (noted, not failed)" for line in noted]:
             print(f"demo: {line}", file=sys.stderr)
         return 1 if found else 0
@@ -617,7 +913,11 @@ def main(argv: list[str] | None = None) -> int:
                     f" ({qa.scrub(str(e))}); delete it before sharing anything",
                     file=sys.stderr,
                 )
-        running = ("llama-server", "llama-server"), ("clarity ui", f"clarity --root {ROOT} ui")
+        running = (
+            ("llama-server", "llama-server"),
+            ("clarity ui", f"clarity --root {ROOT} ui"),
+            ("clarity chat", f"clarity --root {ROOT} chat"),
+        )
         for name, pattern in running:
             found = subprocess.run(["/usr/bin/pgrep", "-f", pattern], capture_output=True)
             if found.returncode == 0:

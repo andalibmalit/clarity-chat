@@ -146,10 +146,10 @@ def test_a_fetched_profile_says_nothing_of_fetching(frame):
 
 
 def test_a_row_larger_than_this_computer_s_memory_is_marked_and_one_just_under_isn_t(frame):
-    """qwen3-8b's GGUF is the largest shipped file; Qwen3 8B Base's is 512 bytes smaller."""
+    """qwen3-8b's GGUF is the largest shipped file; Qwen3 8B Base's is 96 bytes smaller."""
     result, _ = frame
     largest = gguf_size("qwen3-8b")
-    assert largest is not None and gguf_size("qwen3-8b-base") == largest - 512
+    assert largest is not None and gguf_size("qwen3-8b-base") == largest - 96
     result["memory_bytes"] = largest  # the same size: not larger
     assert MARK not in format_profiles(result)
     result["memory_bytes"] = largest - 1

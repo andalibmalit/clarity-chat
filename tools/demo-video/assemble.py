@@ -31,6 +31,7 @@ HERE = REPO / "tools" / "demo-video"
 OUT = HERE / "out"
 SHOTS = OUT / "shots.json"
 TAKES = Path("/Users/Shared/clarity-demo/takes")
+SETUP = Path("/Users/Shared/clarity-demo/setup")
 FFMPEG, FFPROBE = Path.home() / "homebrew/bin/ffmpeg", Path.home() / "homebrew/bin/ffprobe"
 
 TITLE_SECONDS, CUT_SECONDS, CARD_SECONDS = 3.0, 2.5, 3.0
@@ -400,6 +401,17 @@ def checks() -> Any:
     return guard
 
 
+def setup_hits(chapter: str, guard: Any, denied: Any) -> list[str]:
+    """What the guard finds in what the chapter's setup printed, which its card quotes: the
+    text of each line of setup.jsonl, decoded as cards.py draws it. The setup's transcript
+    and files never reach the video."""
+    path = SETUP / chapter / "setup.jsonl"
+    if not path.is_file():
+        return []
+    said = [json.loads(line)["text"] for line in path.read_text(encoding="utf-8").splitlines()]
+    return [f"setup/{chapter}/setup.jsonl: {kind}" for kind in guard.hits("\n".join(said), denied)]
+
+
 def main(argv: list[str]) -> int:
     """Assembles the named chapters, or all, then the full video from every chapter."""
     chapters = json.loads(SHOTS.read_text(encoding="utf-8"))["chapters"]
@@ -419,6 +431,7 @@ def main(argv: list[str]) -> int:
     for c in chosen:  # the cut labels in events.jsonl reach the cards; transcript.txt doesn't
         failed, _ = guard.check(TAKES / c["name"], denied, noted=("transcript.txt",))
         found += [f"{c['name']}/{hit}" for hit in failed]
+        found += setup_hits(c["name"], guard, denied)
     for line in [*guard.set_aside(denied), guard.counted(denied), *found]:
         print(f"assemble: {line}", file=sys.stderr)
     if found:

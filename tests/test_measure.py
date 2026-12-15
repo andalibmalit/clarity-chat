@@ -6,12 +6,13 @@ sizes, with flash attention on and off. The memory check needs it. Backend speed
 each backend chats with OLMo 3, to decide which one a steered model should run on. Quantized
 speed: how much faster llama.cpp gets on a quantized copy of the same model. Embedder beside
 the chat model: the embedder's memory, speed and vectors beside OLMo 3 (needs bge-m3 fetched
-too; `-k embedder`).
+too; `-k embedder`). Track: what the read-only hook costs in speed, the try's seconds, and how
+far a made-up vector's readings move between its two setups (`-k track`).
 
-Needs the built llama-server and OLMo 3 Instruct fetched (Backend speed's
-Transformers half also needs `uv sync --extra hf`). Measures and prints; asserts only that the
-servers started. Each test prints the power source and Low Power Mode first: on battery or in
-Low Power Mode, speeds drop.
+Needs the built llama-server and OLMo 3 Instruct fetched (Backend speed's Transformers half and
+Track also need `uv sync --extra hf`). Measures and prints; asserts only that the servers
+started, and Track that each tracked reply has a reading. Each test prints the power source and
+Low Power Mode first: on battery or in Low Power Mode, speeds drop.
 """
 
 from __future__ import annotations
@@ -390,3 +391,155 @@ def test_embedder_beside_the_chat_model(tmp_path):
         f"DS5: {len(changed)} of {len(ids)} gate texts gave other vectors beside the chat "
         f"model than with none loaded (texts {changed}): a Metal determinism failure."
     )
+
+
+# New everyday messages for the tracked chats, about nothing the pairs ask for. They aren't the
+# try's own, so the chats' readings aren't the numbers the try already holds.
+TRACKED_MESSAGES = (
+    "How do I keep a wooden chopping board from cracking?",
+    "Why do some trains tilt on bends?",
+    "What's a good way to sort a drawer full of cables?",
+    "How do bees find their way back to the hive?",
+    "What should I look for when buying a second-hand bicycle?",
+    "Why does popcorn pop?",
+    "How can I tell if a melon is ripe?",
+    "What's the difference between a lake and a pond?",
+)
+
+
+def mean(values: list[float]) -> float:
+    return sum(values) / len(values)
+
+
+def test_track_speed_and_readings(tmp_path):
+    """What tracking costs and what a reading moves with, on OLMo 3 7B Instruct with
+    Transformers and the made-up pairs tests/fixtures/pairs/cheerful.toml. It makes the
+    vector, runs /track on a copy of 1a-stock-transformers that replies in at most 128 tokens,
+    and prints: each step's seconds, held_out's with the model's load and free and open's with
+    the model's load; tokens per second with and without the hook, on the same two turns, after
+    one warm-up turn and alternating without, with, without, with; and, over eight new messages
+    sent once under each side of the pairs' first system pair whose sides differ, the setups'
+    difference before the reply and as reply means, beside the try's spread at its block.
+    Prints; asserts only that its profile edits applied and that each tracked reply has a
+    reading."""
+    pytest.importorskip("torch")
+    from clarity_chat import maker
+    from clarity_chat import track as tracking
+    from clarity_chat.commands import Commands
+    from tests.test_hf import project
+
+    try:
+        source_weights(REPO, lock_entry(REPO, load_models(REPO)[MODEL]))
+    except ConfigError as e:
+        pytest.skip(str(e))
+    root = project(tmp_path)
+    profiles = root / "local" / "profiles"
+    profiles.mkdir()
+    shipped = (REPO / "profiles" / "1a-stock-transformers.toml").read_text(encoding="utf-8")
+    assert shipped.count("max_tokens = 1024") == 1  # else replies run long and the times mislead
+    (profiles / "speed.toml").write_text(
+        shipped.replace("max_tokens = 1024", "max_tokens = 128"), encoding="utf-8"
+    )
+    pairs = root / "cheerful.toml"
+    pairs.write_bytes((REPO / "tests" / "fixtures" / "pairs" / "cheerful.toml").read_bytes())
+
+    session = Session(root, logs_dir=root / "logs")
+    try:
+        started = time.monotonic()
+        made = maker.make_vector(session, pairs, "speed")
+        seconds = {"make": time.monotonic() - started}
+
+        steps: list[tuple[str, float]] = []
+
+        def emit(event: dict) -> None:
+            if event.get("event") == "track":
+                steps.append((event["step"], time.monotonic()))
+            elif event.get("event") == "notice":
+                print(f"  /track: {event['text']}")
+
+        started = time.monotonic()
+        found = Commands(session).run("track", "cheerful speed", emit)
+        ended = time.monotonic()
+        marks = [*steps, ("end", ended)]
+        for (step, at), (_, after) in zip(marks, marks[1:], strict=False):
+            if step == "held_out":  # the try loads the model and frees it after
+                step = "held_out, with the model's load and free"
+            elif step == "open":  # the chat loads the model again
+                step = "open, with the model's load"
+            seconds[f"/track {step}"] = after - at
+        seconds["/track"] = ended - started
+        tried = json.loads((root / found["record"]).read_text(encoding="utf-8"))
+        block = found["block"]
+
+        def turns(profile: str) -> list[dict]:
+            session.new_conversation(profile)
+            return [
+                session.say(LONG_MESSAGE).record,
+                session.say("Now say that in one sentence.").record,
+            ]
+
+        # /track's open step loaded the model again, so its seconds hold the load. The first
+        # turn still pays the first cached generate's warm-up: one turn takes that, then the
+        # setups alternate, so a difference that comes from order alone shows between runs.
+        session.new_conversation("speed")
+        session.say("Say hello.")
+        runs = [("without", "speed"), ("with", found["profile"])] * 2
+        speed = [(hook, turns(profile)) for hook, profile in runs]
+
+        tracked = (profiles / f"{found['profile']}.toml").read_text(encoding="utf-8")
+        assert tracked.count('mode = "chat"\n') == 1  # else neither side gets its system message
+        made_record = json.loads((root / made.record).read_text(encoding="utf-8"))
+        system = dict(zip(tracking.SIDES, tracking.setup(made_record), strict=True))
+        readings: dict[str, list[dict]] = {}
+        for side, message in system.items():
+            line = f"system = {maker.toml_string(message)}\n"
+            (profiles / f"{side}.toml").write_text(
+                tracked.replace('mode = "chat"\n', f'mode = "chat"\n{line}', 1), encoding="utf-8"
+            )
+            readings[side] = []
+            for text in TRACKED_MESSAGES:
+                session.new_conversation(side)
+                record = session.say(text).record
+                reading = tracking.summary(record)
+                assert isinstance(reading, list) and len(reading) == 1, record.get("track")
+                readings[side].append(reading[0])
+    finally:
+        session.close()
+
+    print(f"\nTrack, OLMo 3 7B Instruct on Transformers, {power_state()}")
+    print("  " + ", ".join(f"{k} {v:.1f} s" for k, v in seconds.items()))
+    verdict = "passed" if found["passed"] else "didn't pass"
+    print(f"  the try: block {block}, {verdict}; {tracking.outcome(tried)}")
+    for run, (hook, records) in enumerate(speed, 1):
+        for turn, record in enumerate(records, 1):
+            t = record["timings"]
+            print(
+                f"  run {run}, {hook} the hook, turn {turn}: prompt {t['prompt_n']} tokens at "
+                f"{per_second(t['prompt_n'], t['prompt_ms'])} tokens/s; reply "
+                f"{t['predicted_n']} tokens at {per_second(t['predicted_n'], t['predicted_ms'])}"
+                " tokens/s"
+            )
+    same = all(
+        [r["output_ids"] for r in records] == [r["output_ids"] for r in speed[0][1]]
+        for _, records in speed
+    )
+    print(f"  replies with and without the hook: {'the same' if same else 'different'}")
+
+    at = tried["blocks"][str(block)]
+    print(
+        f"  the try's sides at block {block}: positive {at['positive']['mean']:.2f}, negative "
+        f"{at['negative']['mean']:.2f}, spread {at['spread']:.2f}"
+    )
+    print("  message  positive before, mean   negative before, mean")
+    for k, (p, n) in enumerate(zip(readings["positive"], readings["negative"], strict=True), 1):
+        print(
+            f"  {k:7}  {tracking.plain(p['before']):>8} {tracking.plain(p['reply_mean']):>8}"
+            f"   {tracking.plain(n['before']):>8} {tracking.plain(n['reply_mean']):>8}"
+        )
+    for which, key in (("before the reply", "before"), ("as reply means", "reply_mean")):
+        values = {s: [r[key] for r in readings[s]] for s in readings}
+        if all(isinstance(v, int | float) for s in values for v in values[s]):
+            difference = mean(values["positive"]) - mean(values["negative"])
+            print(f"  the setups' difference {which}: {difference:.2f}")
+        else:
+            print(f"  the setups' difference {which}: not a finite number")

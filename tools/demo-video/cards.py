@@ -8,8 +8,10 @@ first line is its title, and each line after it a paragraph; a line in backticks
 the mono font, and consecutive code lines are one block, as a command and its output are in
 a terminal. The title card names the commit the chapter's take was recorded at, from its
 commit.json in /Users/Shared/clarity-demo/takes/CHAPTER/; a chapter with no take yet gets
-no title card, and a line says so. Pillow is imported only to draw, so the tests read the
-layout without it.
+no title card, and a line says so. A setup card quotes what its command printed in the
+chapter's setup run, from setup.jsonl in /Users/Shared/clarity-demo/setup/CHAPTER/, as code
+lines under the command's own; it waits for that run. Pillow is imported only to draw, so
+the tests read the layout without it.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ HERE = REPO / "tools" / "demo-video"
 OUT = HERE / "out"
 SHOTS = OUT / "shots.json"
 TAKES = Path("/Users/Shared/clarity-demo/takes")
+SETUP = Path("/Users/Shared/clarity-demo/setup")
 
 WIDTH, HEIGHT, MARGIN = 1280, 900, 96  # the recorder's viewport, so cards and frames match
 GAP = 24  # between paragraphs
@@ -164,6 +167,20 @@ def take_commit(chapter: str) -> tuple[str, bool] | None:
     return state["commit"], state["dirty"]
 
 
+def with_setup(text: str, chapter: str, command: str) -> str | None:
+    """A setup card's text with each line its command printed in the chapter's setup run
+    as a code line under the command's own, as the terminal shows them; None before the
+    run."""
+    path = SETUP / chapter / "setup.jsonl"
+    if not path.is_file():
+        return None
+    said = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    printed = [f"`{line['text']}`" for line in said if line["command"] == command]
+    lines = text.splitlines()
+    at = next(n for n, line in enumerate(lines) if line.startswith(f"`/{command} ")) + 1
+    return "\n".join([*lines[:at], *printed, *lines[at:]])
+
+
 def render(text: str, path: Path) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
@@ -185,6 +202,22 @@ def main(argv: list[str]) -> int:
         print(f"cards: {name} has no text yet", file=sys.stderr)
     if empty:
         return 2
+    texts = {}
+    for c in chosen:
+        for s in c["shots"]:
+            if s.get("card"):
+                text = (
+                    s["card"] if "setup" not in s else with_setup(s["card"], c["name"], s["setup"])
+                )
+                if text is None:
+                    print(
+                        f"cards: {c['name']}/{s['name']} waits for its setup:"
+                        f" demo_record.py setup {c['name']}",
+                        file=sys.stderr,
+                    )
+                texts[c["name"], s["name"]] = text
+    if None in texts.values():
+        return 2
     for c in chosen:
         where = OUT / "cards" / c["name"]
         if (state := take_commit(c["name"])) is None:
@@ -192,8 +225,8 @@ def main(argv: list[str]) -> int:
         else:
             render(title_text(c["title"], *state), where / "title.png")
         for s in c["shots"]:
-            if s.get("card"):
-                render(s["card"], where / f"{s['name']}.png")
+            if (text := texts.get((c["name"], s["name"]))) is not None:
+                render(text, where / f"{s['name']}.png")
     return 0
 
 

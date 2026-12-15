@@ -1,6 +1,6 @@
 [project]
 name = "clarity-chat"
-version = "0.5.2"
+version = "0.5.3"
 description = "Clarity: a chat client for exact, replayable prompting experiments with local LLMs."
 readme = "README.md"
 license = "Apache-2.0"
@@ -8,6 +8,7 @@ license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Andalib Samandari", email = "andalibmalit@gmail.com" }]
 requires-python = ">=3.13"
 dependencies = [
+    "filelock>=4.3.3",
     "httpx>=0.28.1",
     "huggingface-hub>=2.4.0",
     "jinja2>=3.1.6",

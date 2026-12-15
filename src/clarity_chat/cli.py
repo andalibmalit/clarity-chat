@@ -9,9 +9,10 @@ import json
 import os
 import sys
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
+from clarity_chat import track as tracking
 from clarity_chat.backends import BackendError
 from clarity_chat.commands import (
     SENTENCES,
@@ -235,6 +236,7 @@ def format_settings(view: dict[str, Any]) -> str:
             f"steering vector {steering['file']} (sha256 {steering['sha256'][:12]}…, "
             f"blocks {blocks})" + ("  (off: steering_scale 0)" if off else "")
         )
+    lines += [track_line(track) for track in view.get("track") or []]
     if date := view.get("template_date"):
         origin = (
             "today, when this chat started" if date["origin"] == "today" else "from the profile"
@@ -331,12 +333,20 @@ def attached_lines(attachments: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+def track_line(track: dict[str, Any]) -> str:
+    """A tracked vector, its blocks and its label, as /settings and /history give them."""
+    return (
+        f"track: {PurePosixPath(track['file']).stem} (sha256 {track['sha256'][:12]}…), "
+        f"{tracking.table_words(track)}"
+    )
+
+
 def format_history(result: dict[str, Any]) -> str:
     """The conversation on the current branch, one block per turn, marks and notes under
-    each reply."""
+    each reply. A tracked chat says what it tracks first, and each reply its reading."""
+    lines = [track_line(track) for track in result.get("track") or []]
     if not result["turns"]:
-        return "Nothing yet: this conversation starts with your next message."
-    lines = []
+        return "\n".join([*lines, "Nothing yet: this conversation starts with your next message."])
     for turn in result["turns"]:
         who = "you" if turn["role"] == "user" else "model"
         if reasoning := turn.get("reasoning"):  # headed as the reply streamed
@@ -350,6 +360,7 @@ def format_history(result: dict[str, Any]) -> str:
             lines.append(searched_line(found))
         if turn["marks"]:
             lines.append("  marked: " + ", ".join(as_listed(m["label"]) for m in turn["marks"]))
+        lines += [f"  {line}" for line in tracking.reading_lines(turn.get("track") or [])]
         lines += [f"  note: {n['text']}" for n in turn["notes"]]
     return visible_controls("\n".join(lines))
 
@@ -941,7 +952,7 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             "Nothing recorded differs: build, flags, /props, environment, machine, model file, "
             "client."
         )
-    lines += replay_notes(record)  # what the log doesn't record, so wasn't compared
+    lines += replay_notes(record)  # what wasn't compared, and how the readings compared
     if record["unexplained_difference"]:
         lines.append(
             "! The output differs, but nothing that could change it does. That is the "
@@ -1180,6 +1191,10 @@ class ChatLoop:
                 self.write(f"! {warning}\n")
             if result["weights_note"]:  # a fact, not a warning
                 self.write(f"{result['weights_note']}\n")
+        elif name == "track":
+            self.write(f"Tracked chat open on {result['profile']}.\n")
+            for warning in result["warnings"]:
+                self.write(f"! {warning}\n")
         elif name == "chats":
             self.write(format_chats(result["chats"]) + "\n")
         elif name == "history":

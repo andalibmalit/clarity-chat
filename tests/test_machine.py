@@ -126,6 +126,9 @@ NOT_RULES = {
     "steer": "one click drafts in a new chat, makes a vector on a Transformers model and opens "
     "a steered chat; tests/test_steer_command.py checks that a refused click changes nothing "
     "and that the draft chat resumes and replays Identical",
+    "track": "a try needs a Transformers model, which the fake backend can't run; "
+    "tests/test_track_command.py checks that a refused try changes nothing and what a stop "
+    "at each step keeps",
     "export": "writes a copy of the log for Inspect; no guarantee here speaks of the copy",
     "help": "lists the commands; it reads and changes no chat",
     "sweep": "a /set and a /regen same at each value, then the setting and the head go "

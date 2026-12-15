@@ -16,7 +16,9 @@
 <p class="from">{{ applies }}</p>
 {% for r in documents %}{{ row(r) }}{% endfor %}{% endif %}{% if steering %}<h3 class="sh">Steering</h3>
 <dl class="kv"><dt>Vector</dt><dd>{{ steering.file.rsplit("/", 1)[-1] }}</dd><dt>sha256</dt><dd>{{ steering.sha256[:12] }}</dd><dt>Blocks</dt><dd>{% if steering.layers %}{{ steering.layers|join(", ") }}{% else %}every block{% endif %}</dd></dl>
-{{ row(strength) }}{% endif %}{% if logprobs %}<h3 class="sh">Probabilities</h3>
+{{ row(strength) }}{% endif %}{% if track %}<h3 class="sh">Track</h3>
+<dl class="kv">{% for t in track %}<dt>{{ t.name }}</dt><dd>{{ t.line }} · sha256 {{ t.sha256 }}…</dd>{% endfor %}</dl>
+{% endif %}{% if logprobs %}<h3 class="sh">Probabilities</h3>
 {{ row(logprobs, "While a reply is written, the scores take memory: about 0.4 MB per token for a model with a 100,000-token vocabulary.") }}{% endif %}{% if context %}<h3 class="sh">Context</h3>
 {{ row(context, memory) }}{% endif %}{% if labels %}<h3 class="sh">Labels</h3>
 <p class="from">{{ labels_keep }}</p>

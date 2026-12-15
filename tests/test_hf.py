@@ -949,6 +949,266 @@ def test_the_recompute_check_on_a_steered_export(tmp_path):
     assert plain.calls[0]["measured"]["largest_gap"] > 0
 
 
+@pytest.mark.parametrize("device", ["cpu", "mps"])
+@pytest.mark.parametrize("steer", [False, True])
+def test_the_guide_s_lines_read_a_tracked_call_as_it_ran(tmp_path, monkeypatch, steer, device):
+    """The guide's by-hand lines, run as a notebook would from the project folder, read
+    exactly the values a tracked SmolLM2 call logged, steered or not, on each device."""
+    import contextlib
+    import io
+    import shutil
+
+    import torch
+    from transformers import AutoModelForCausalLM
+
+    from clarity_chat.export import export_log
+    from tests.test_track_read import guide_reader
+
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    file = "local/vectors/repeng.gguf"
+    if steer:
+        name = steered(folder, "smol-chat", file, REPENG_SHA256, "4.0", device=f'"{device}"')
+    else:
+        name = profile(folder, "smol-chat", device=f'"{device}"')
+    with open(name, "a", encoding="utf-8") as f:
+        f.write(f'\n[[track]]\nfile = "{file}"\nsha256 = "{REPENG_SHA256}"\nlayers = [15]\n')
+    session = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation(name)
+        record = session.say("Name three rivers.").record
+        assert session.conversation is not None
+        export = Path(export_log(session, session.conversation.log.path)["path"])
+    finally:
+        session.close()
+    checks_ok(record)
+    assert (record["request"]["steering"] is not None) == steer
+    assert len(record["track"][0]["values"]["15"]) == len(record["output_ids"]) > 1
+    weights = source_weights(REPO, lock_entry(REPO, load_models(REPO)[MODEL]))
+    loaded = AutoModelForCausalLM.from_pretrained(
+        weights, dtype=torch.bfloat16, attn_implementation="sdpa"
+    ).to(device)
+    monkeypatch.chdir(root)
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        exec(guide_reader().replace("logs/exports/ID.jsonl", str(export)), {"model": loaded})
+    assert printed.getvalue() == "True\n"
+
+
+# --- tracking: the hook changes no output ------------------------------------------------
+
+
+def with_track(name: str, file: str, sha256: str, layers: list[int]) -> str:
+    """A copy of profile file `name` beside it, with a [[track]] table appended."""
+    path = Path(name)
+    copy = path.with_name(f"{path.stem}-tracked.toml")
+    table = f'\n[[track]]\nfile = "{file}"\nsha256 = "{sha256}"\nlayers = {layers}\n'
+    copy.write_text(path.read_text(encoding="utf-8") + table, encoding="utf-8")
+    return str(copy)
+
+
+def random_vector(root: Path, name: str, width: int, blocks: list[int], model_type: str) -> str:
+    """local/vectors/NAME.gguf: a random direction of length 1 at each block, seeded, so a
+    table can track a model the tests make no vector on. Returns its sha256."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    directions = {}
+    for n in blocks:
+        v = rng.standard_normal(width).astype(np.float32)
+        directions[n] = v / np.linalg.norm(v)
+    return write_vector(root / "local" / "vectors" / f"{name}.gguf", directions, model_type)
+
+
+def tracking_a_random_vector(root: Path, plain: str, model: str, layers: list[int]) -> str:
+    """A copy of profile file `plain`, on `model`, tracking a random vector at `layers`, as
+    wide as the model's config says."""
+    from clarity_chat import steering
+    from clarity_chat.session import model_config
+
+    config = model_config(source_weights(REPO, lock_entry(REPO, load_models(REPO)[model])))
+    width = steering.size_section(config)["hidden_size"]
+    sha256 = random_vector(root, "random", width, layers, steering.check_type(config))
+    return with_track(plain, "local/vectors/random.gguf", sha256, layers)
+
+
+# Each way a tracked reply ends, as (message, settings, stop_type): greedy to an end token,
+# and sampled at the profile's seed to the token limit. A stop word is text mode's, and
+# [[track]] needs chat mode; a cancel is the check's last step.
+TRACKED_ENDINGS = [
+    ("Reply with one word: yes.", {"temperature": "0"}, "eos"),
+    ("Tell me about rivers.", {"max_tokens": "6"}, "limit"),
+]
+
+
+def check_tracking_changes_nothing(
+    root: Path,
+    tmp_path: Path,
+    plain: str,
+    tracked: str,
+    blocks: list[list[str]],
+    endings: list = TRACKED_ENDINGS,
+) -> None:
+    """For each ending, the same call on profile `plain` and on its tracked copy, with
+    `logprobs = 5`, ends the same way with equal output_ids and equal logged
+    log-probabilities, bit for bit. The tracked call's checks pass, `checks.track` among
+    them, and it holds a reading per output ID at each block of `blocks`, one list per
+    [[track]] table in the copy's order. Then a tracked reply
+    stopped part way records no reading, and leaves no hook behind: the first plain call,
+    made again, is unchanged."""
+    import threading
+
+    session = Session(root, logs_dir=tmp_path / "track")
+    try:
+
+        def say(name: str, message: str, settings: dict[str, str], **kwargs: Any) -> dict:
+            session.new_conversation(name)
+            for key, value in {**settings, "logprobs": "5"}.items():
+                session.set_setting(key, value)
+            return session.say(message, **kwargs).record
+
+        firsts = []
+        for message, settings, wanted in endings:
+            before = say(plain, message, settings)
+            after = say(tracked, message, settings)
+            firsts.append(before)
+            checks_ok(before)
+            checks_ok(after)
+            assert "track" in after["checks"] and "track" not in before["checks"]
+            stops = (before["stop_type"], after["stop_type"])
+            assert stops[0] == stops[1], ("tracking changed how it ended", message, stops)
+            assert stops[0] == wanted, ("not the ending this case is for", message, stops)
+            assert after["output_ids"] == before["output_ids"], message
+            assert after["logprobs"]["tokens"] == before["logprobs"]["tokens"], message
+            assert [sorted(t["values"], key=int) for t in after["track"]] == blocks, message
+            n = len(after["output_ids"])
+            assert all(len(v) == n for t in after["track"] for v in t["values"].values())
+        cancel = threading.Event()
+        message, settings, _ = endings[0]
+        cut = say(
+            tracked,
+            "Write a long poem.",
+            {},
+            on_text=lambda text, part: cancel.set(),
+            cancel=cancel,
+        )
+        assert cut["stop_type"] == "cancelled" and cut["output_ids"]
+        assert cut["track"] == {"unavailable": "cancelled"}
+        again = say(plain, message, settings)
+        assert again["output_ids"] == firsts[0]["output_ids"]
+        assert again["logprobs"]["tokens"] == firsts[0]["logprobs"]["tokens"]
+    finally:
+        session.close()
+
+
+def check_tracked_replay(root: Path, tmp_path: Path, tracked: str, message: str) -> None:
+    """A tracked call, replayed in a new session after its model is unloaded, is Identical,
+    and so are its readings."""
+    session = Session(root, logs_dir=tmp_path / "tracked")
+    try:
+        session.new_conversation(tracked)
+        record = session.say(message).record
+        assert session.conversation is not None
+        log = session.conversation.log.path
+    finally:
+        session.close()
+    checks_ok(record)
+    other = Session(root, logs_dir=tmp_path / "replayed")
+    try:
+        replayed = other.replay(log, record["call_id"])
+    finally:
+        other.close()
+    assert replayed["identical"], replayed
+    assert replayed["track_identical"] is True, replayed
+    assert replayed["track"] == record["track"]
+
+
+def check_the_try_renders_as_a_chat(root: Path, tmp_path: Path, make: Any) -> None:
+    """The try's token IDs for each new message of each set under each side are the
+    prompt_ids of a first turn on the profile with that side's system message.
+    `make(**extra)` writes the profile with `extra`'s keys and returns its path."""
+    from clarity_chat import maker
+    from clarity_chat import track as tracking
+    from tests.test_track_try import SYSTEM
+
+    session = Session(root, logs_dir=tmp_path / "render")
+    try:
+        sets = tracking.new_prompts(maker.prepare(session, make()), SYSTEM, 4096)
+        for side, system in zip(("positive", "negative"), SYSTEM, strict=True):
+            sided = make(system=json.dumps(system))
+            for which, messages in zip(("first", "second"), tracking.MESSAGES, strict=True):
+                for i, message in enumerate(messages):
+                    session.new_conversation(sided)
+                    session.set_setting("max_tokens", "1")
+                    record = session.say(message).record
+                    assert sets[which][side][i] == record["prompt_ids"], (which, side, i)
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("device", ["cpu", "mps"])
+@pytest.mark.parametrize("steer", [False, True])
+def test_tracking_changes_no_output_and_a_tracked_call_replays(tmp_path, steer, device):
+    """On SmolLM2, steered by repeng's vector or not, tracking two tables (repeng's vector at
+    one block, a random one at two) changes no reply for each way it ends, and a tracked
+    call replays Identical, readings included. The steering is at scale 1.0, so the
+    greedy reply still ends on its end token."""
+    import shutil
+
+    from clarity_chat.steering import load
+
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    width = load(REPENG, REPENG_SHA256).width
+    random_sha = random_vector(root, "random", width, [10, 20], "llama")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    file, on = "local/vectors/repeng.gguf", {"device": f'"{device}"'}
+    if steer:
+        plain = steered(folder, "smol-chat", file, REPENG_SHA256, "1.0", **on)
+    else:
+        plain = profile(folder, "smol-chat", **on)
+    tracked = with_track(plain, file, REPENG_SHA256, [15])
+    Path(tracked).write_text(
+        Path(tracked).read_text(encoding="utf-8")
+        + f'\n[[track]]\nfile = "local/vectors/random.gguf"\nsha256 = "{random_sha}"\n'
+        "layers = [10, 20]\n",
+        encoding="utf-8",
+    )
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked, [["15"], ["10", "20"]])
+    check_tracked_replay(root, tmp_path, tracked, "Name three rivers.")
+
+
+def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_smollm2(tmp_path):
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    check_the_try_renders_as_a_chat(
+        project(tmp_path), tmp_path, lambda **extra: profile(folder, "smol-chat", **extra)
+    )
+
+
+def test_the_backend_contract_on_a_tracked_chat(tmp_path):
+    """A tracked call record's shape for each way a chat reply ends, kept in
+    fixtures/backend_shapes.json as "transformers tracked"."""
+    import shutil
+
+    root = project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    (tmp_path / "profiles").mkdir()
+    plain = profile(tmp_path / "profiles", "smol-chat")
+    tracked = with_track(plain, "local/vectors/repeng.gguf", REPENG_SHA256, [15])
+    session = Session(root, logs_dir=tmp_path / "logs")
+    try:
+        shapes = {
+            s: contract.run_one(session, s, tracked, "") for s in ("eos", "limit", "cancelled")
+        }
+    finally:
+        session.close()
+    contract.check_or_write("transformers tracked", shapes)
+
+
 def test_the_backend_contract_on_transformers(tmp_path):
     """The call record's shape for each stop type, kept in fixtures/backend_shapes.json."""
     session = Session(REPO, logs_dir=tmp_path / "logs")

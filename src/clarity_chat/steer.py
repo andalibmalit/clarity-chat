@@ -34,6 +34,8 @@ from clarity_chat.profiles import (
 from clarity_chat.profiles import joined as listed
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from clarity_chat.commands import Commands, Emit
 
 SHIPPED_PAIR = ("gemma-4-e4b-official", "gemma-4-e4b")  # the maker's model, the target's
@@ -48,11 +50,12 @@ DESCRIPTION = re.compile(r"^description\s*=[^\r\n]*", re.MULTILINE)
 
 
 def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
-    """The one unsteered Transformers chat profile that reads the same prompt as `target`,
-    in profiles/ or local/profiles/. A profile that doesn't load stops the search, since it
-    could be the maker. A target that is itself such a profile is its own maker, whatever
-    else reads its prompt. A text-mode target is refused first, since no profile reads its
-    prompt."""
+    """The one unsteered Transformers chat profile that reads the same prompt as `target`, in
+    profiles/ or local/profiles/: an untracked one, or a tracked one when none is (tracked
+    ones that differ only in description and tracking count once). A profile that doesn't
+    load stops the search, since it could be the maker. A target that is itself an unsteered
+    Transformers chat profile is its own maker, whatever else reads its prompt. A text-mode
+    target is refused first, since no profile reads its prompt."""
     if target.mode != "chat":
         raise ConfigError(f"{target.name} is in text mode; one click steers a chat-mode profile.")
     if target.backend == "transformers" and target.steering is None:
@@ -74,7 +77,7 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
         )
 
     wanted = prompt(target)
-    found = []
+    untracked, tracked = [], []
     for folder in (root / "profiles", root / "local" / "profiles"):
         for path in sorted(folder.glob("*.toml")):
             try:
@@ -88,7 +91,18 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
                 ) from e
             if profile.backend == "transformers" and profile.steering is None:
                 if wanted is not None and prompt(profile) == wanted:
-                    found.append((path.relative_to(root).as_posix(), profile))
+                    (tracked if profile.track else untracked).append(
+                        (path.relative_to(root).as_posix(), profile)
+                    )
+    # A copy /track wrote reads the same prompt, but it copies the maker; a tracked profile
+    # makes the vector only when no untracked one reads the prompt. Tracked twins that
+    # differ only in description and tracking make the same vector, since a make reads the
+    # prompt untracked: the one with fewest tables stands for them.
+    found = untracked or tracked
+    if not untracked and tracked:
+        first = min(tracked, key=lambda entry: len(entry[1].track))
+        if all(not differences(first[1], p, TRACK_CHANGES) for _, p in tracked):
+            found = [first]
     if not found:
         raise ConfigError(no_maker(root, target, models))
     if len(found) > 1:
@@ -240,27 +254,14 @@ def steered_profile_text(
     if inline or (target.raw_settings and not SETTINGS.search(rest)):
         raise refused("its settings aren't a [settings] table")
     one_line = joined(description)
-    line = f"description = {toml_string(one_line)}"
-    if DESCRIPTION.search(head):
-        head = DESCRIPTION.sub(lambda m: line, head, count=1)
-    else:
-        head = f"{line}\n{head}"
-    text = head + rest
-    if not text.endswith("\n"):
-        text += "\n"
+    text = described(text, one_line)
     strength = f"steering_scale = {float(scale)!r}"
     if SETTINGS.search(text):
         text = SETTINGS.sub(lambda m: f"{m.group(0)}\n{strength}", text, count=1)
     else:
         text += f"\n[settings]\n{strength}\n"
     text += f'\n[steering]\nfile = {toml_string(vector)}\nsha256 = "{digest}"\nlayers = [{block}]\n'
-    # Loaded as a log would hold it, and compared with the target but for the three changes:
-    # a line the edits above misread shows here, before anything is made.
-    logged = {"path": target.path.as_posix(), "toml": text, "files": {}}
-    try:
-        copy = load_profile(root, target.name, load_defaults(root), logged=logged)
-    except ConfigError as e:
-        raise refused(f"its copy doesn't load ({e})") from None
+    copy = loaded_back(root, target, text, refused)
     expected = (one_line, SteeringTable(vector, digest, [block]), float(scale))
     found = (copy.description, copy.steering, copy.raw_settings.get("steering_scale"))
     differ = differences(target, copy, COPY_CHANGES) + (
@@ -271,13 +272,81 @@ def steered_profile_text(
     return text
 
 
-def write_profile(root: Path, name: str, text: str, record: str) -> str:
-    """The steered profile, as local/profiles/NAME.toml in normal mode (it holds no pair),
-    through no link and never replacing a profile in either folder."""
+def described(text: str, description: str) -> str:
+    """A profile's text with its description line replaced, or one added first, and ending
+    in a newline."""
+    top = TABLE.search(text)
+    head, rest = (text[: top.start()], text[top.start() :]) if top else (text, "")
+    line = f"description = {toml_string(description)}"
+    if DESCRIPTION.search(head):
+        head = DESCRIPTION.sub(lambda m: line, head, count=1)
+    else:
+        head = f"{line}\n{head}"
+    text = head + rest
+    return text if text.endswith("\n") else text + "\n"
+
+
+def loaded_back(
+    root: Path, target: Profile, text: str, refused: Callable[[str], ConfigError]
+) -> Profile:
+    """A copy's text loaded as a log would hold it, to compare with the target: a line the
+    edits misread shows here, before anything is made or written."""
+    logged = {"path": target.path.as_posix(), "toml": text, "files": {}}
+    try:
+        return load_profile(root, target.name, load_defaults(root), logged=logged)
+    except ConfigError as e:
+        raise refused(f"its copy doesn't load ({e})") from None
+
+
+# A tracked copy may differ from its target in these fields only.
+TRACK_CHANGES = {"name", "path", "toml_text", "description", "track"}
+
+
+def tracked_profile_text(
+    root: Path, target: Profile, vector: str, digest: str, block: int, description: str
+) -> str:
+    """The target's file, byte for byte, with its description line replaced and a [[track]]
+    table appended; a steered target keeps its [steering]. Loaded back and compared with
+    the target, as a steered copy is."""
+
+    def refused(reason: str) -> ConfigError:
+        return ConfigError(f"{target.name} can't be copied into a tracked profile: {reason}.")
+
+    if target.files:
+        raise refused("it reads a file with { file = … }")
+    if any(table.file == vector for table in target.track):
+        raise refused(f"it tracks {vector} already")
+    one_line = joined(description)
+    text = described(target.toml_text, one_line)
+    text += f'\n[[track]]\nfile = {toml_string(vector)}\nsha256 = "{digest}"\nlayers = [{block}]\n'
+    copy = loaded_back(root, target, text, refused)
+    expected = (one_line, (*target.track, SteeringTable(vector, digest, [block])))
+    differ = differences(target, copy, TRACK_CHANGES) + (
+        ["description or tracking"] if (copy.description, copy.track) != expected else []
+    )
+    if differ:
+        raise refused(f"its copy reads differently ({', '.join(differ)})")
+    return text
+
+
+def write_profile(root: Path, name: str, text: str, record: str, tried: bool = False) -> str:
+    """The steered or tracked profile, as local/profiles/NAME.toml in normal mode (it holds
+    no pair), through no link and never replacing a profile in either folder. When its name
+    was taken meanwhile, the refusal says what's kept: the made vector's record, or the
+    try's (`tried`)."""
+
+    def appeared(path: str) -> str:
+        kept = (
+            f"tried. The try's record is {record}."
+            if tried
+            else f"made. The vector is made; its lines to add are in its record, {record}."
+        )
+        return f"Didn't write the profile: {path} appeared while the vector was {kept}"
+
     shown_path = f"local/profiles/{name}.toml"
     for taken in (root / "profiles" / f"{name}.toml", root / shown_path):
         if taken.exists() or taken.is_symlink():
-            raise ConfigError(appeared(taken.relative_to(root).as_posix(), record))
+            raise ConfigError(appeared(taken.relative_to(root).as_posix()))
     try:
         path = local_path(root, "profiles", f"{name}.toml")
     except NotPlain as e:
@@ -286,18 +355,10 @@ def write_profile(root: Path, name: str, text: str, record: str) -> str:
     try:
         write_new(path, text.encode("utf-8"))
     except FileExistsError:
-        raise ConfigError(appeared(shown_path, record)) from None
+        raise ConfigError(appeared(shown_path)) from None
     except OSError as e:
         raise ConfigError(f"Can't write {shown_path}: {e.strerror or e}.") from None
     return shown_path
-
-
-def appeared(path: str, record: str) -> str:
-    """The profile step found its name taken."""
-    return (
-        f"Didn't write the profile: {path} appeared while the vector was made. The vector is "
-        f"made; its lines to add are in its record, {record}."
-    )
 
 
 def wrote_line(path: str, target: str, scale: float, block: int) -> str:

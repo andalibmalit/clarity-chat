@@ -47,7 +47,7 @@ The guard prints how many names each rule left out, by kind.
 
 The guard cuts the links to Clarity's own repository before matching, since the account can hold a word of your name. They are `github.com/ACCOUNT/clarity-chat` and `raw.githubusercontent.com/ACCOUNT/clarity-chat`, with `ACCOUNT` read from the shipped `index.html`. The guard prints how many it cut, and the account anywhere else still hits. Any link key and any home path but `/Users/Shared` are hits too. A hit names its kind, never the word.
 
-The recorder runs the same check over the page as it runs, and over the take's text files at its end. The assembler runs it over `out/` and each take before it encodes.
+The recorder runs the same check over the page as it runs, and over the take's text files at its end. The assembler runs it over `out/`, each take, and what each setup printed before it encodes.
 
 ## scripts/demo_record.py
 
@@ -55,6 +55,7 @@ Sync first, then run the recorder as a command of its own, outside the agent's s
 
 ```
 uv sync --extra hf --group browser
+uv run --project REPO --no-sync python REPO/scripts/demo_record.py setup CHAPTER
 uv run --project REPO --no-sync python REPO/scripts/demo_record.py dry CHAPTER
 uv run --project REPO --no-sync python REPO/scripts/demo_record.py take CHAPTER
 ```
@@ -71,16 +72,20 @@ One chapter a run. The recorder refuses:
 A run does three things:
 1. It rebuilds the demo's root in `/Users/Shared/clarity-demo/root/`:
    - gemma-4-e4b, SmolLM2 and bge-m3, each copy checked by hash
+   - for a chapter that names them, Gemma 4 E4B's official weights, read in place in the Hugging Face cache once every file there is checked as the cache's own
    - the chapter's profiles, and `shortlist.toml` with only the demo's models
    - the files in `root/documents/` here that the chapter's upload steps name, each `documents/NAME`, and no other file there
    - `root/local/labels.toml` here, the label sets the brief chapter marks with
+   - for a chapter whose setup makes a vector, its pairs from `root/local/pairs/` here: `brief.toml` is the pairs the brief chapter types
    - empty logs
 
    The weights' copy, about 6 GB in `root/models/`, stays until you delete it. A run keeps a copy whose hash matches.
 2. It starts `clarity ui` and Chrome through the QA driver's guards.
 3. It runs each shot's steps while Chrome's screencast saves the page's frames.
 
-A run's first file in its folder, `dry/CHAPTER/` or `takes/CHAPTER/`, is a marker, `.recorder-run`. So a chapter that failed can run again: the next run of the same kind and chapter deletes the folder, and prints a line naming it, once nothing else can refuse the run. It does so only when the marker is a plain file of yours, with one name and the recorder's text, and no link is in the folder or on its path. Anything else stops the run before the root is rebuilt, with one line naming the folder, for you to delete by hand. A take clears its own folder, never the dry pass it compares against.
+A chapter can have setup lines: files its page starts from that take longer to make than a take's deadline allows. The track chapter's make a vector on Gemma and try it, several minutes on its own. `setup CHAPTER` rebuilds the root, then runs those lines in `clarity chat --json`, as a person types them, each once the one before has its result. It runs `/vector make NAME PROFILE` and `/track NAME PROFILE` on names alone, and refuses any other line. It writes `setup/CHAPTER/`: Clarity's output in `transcript.txt`, the files the lines wrote below `local/vectors/` and `local/profiles/`, and `setup.jsonl`, what each command printed, which the setup card quotes. A command's error stops it, and so does a line it prints with a term the guard denies or a path outside the demo's root, since that line goes on a card. A setup is refused while `dry/CHAPTER/` or `takes/CHAPTER/` is there, naming them: they show the setup it would replace, and it deletes that setup before the new one has worked. A dry pass or a take of the chapter is refused until its setup has run and passes the guard's end check, and then copies those files into the root it rebuilds, refusing a link or a file with more than one name.
+
+A run's first file in its folder, `setup/CHAPTER/`, `dry/CHAPTER/` or `takes/CHAPTER/`, is a marker, `.recorder-run`. So a chapter that failed can run again: the next run of the same kind and chapter deletes the folder, and prints a line naming it, once nothing else can refuse the run. It does so only when the marker is a plain file of yours, with one name and the recorder's text, and no link is in the folder or on its path. Anything else stops the run before the root is rebuilt, with one line naming the folder, for you to delete by hand. A take clears its own folder, never the dry pass it compares against.
 
 The dry pass writes `dry/CHAPTER/`, with a screenshot after each action and each call's output token IDs. Each run's folder holds `commit.json`: the checkout's commit, and whether a tracked file had changes, as Clarity's own records count them. git reads them with no hook, fsmonitor program, index write, fetch or user git config, and the recorder refuses a checkout whose `.git` isn't a plain folder or has a `commondir`, or whose index has a submodule, since each brings a git config of its own. A git call that doesn't answer in 30 seconds, or a commit that isn't 40 hex digits, is refused. A take writes `takes/CHAPTER/`, and stops when a call's output token IDs differ from the dry pass's.
 
@@ -89,8 +94,9 @@ The page's text goes through the guard each second and after each action. A hit 
 At the end, the guard reads the folder's text files:
 - A hit in the screenshots' text or the events fails the run and names the file. The folder stays for a look.
 - A hit in Clarity's output in `transcript.txt`, which never reaches the video, is noted by kind and doesn't fail the run.
+- So is a hit in the files a setup copied: a vector's record names the weights it was made from, in your cache. The page that shows them is checked live.
 
-The recorder never clicks Copy or Download, and never fills an endpoint or key field. It stops 8 minutes after it starts, and names any llama-server or demo `clarity ui` still running.
+The recorder never clicks Copy or Download, and never fills an endpoint or key field. Each run, a setup's included, stops 8 minutes after it starts and says which ran out, then names any llama-server or demo `clarity ui` or `clarity chat` still running.
 
 ## cards.py
 
@@ -98,7 +104,7 @@ The recorder never clicks Copy or Download, and never fills an endpoint or key f
 uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/cards.py [CHAPTER ...]
 ```
 
-Draws each chapter's title card and its card shots into `out/cards/CHAPTER/`, at the recorder's 1280 by 900, in the page's own IBM Plex fonts and light theme. A card's first line is its title; a line in backticks is code. The title card names the commit the chapter's take was recorded at, from the take's `commit.json`, and says when a tracked file had changes. A chapter with no take yet gets no title card, and a line says so. A cut card says what was cut and how long it ran. A word too wide for the card, a card too tall, a card with no text yet, or a font Pillow can't read stops the run.
+Draws each chapter's title card and its card shots into `out/cards/CHAPTER/`, at the recorder's 1280 by 900, in the page's own IBM Plex fonts and light theme. A card's first line is its title; a line in backticks is code. The title card names the commit the chapter's take was recorded at, from the take's `commit.json`, and says when a tracked file had changes. A chapter with no take yet gets no title card, and a line says so. A cut card says what was cut and how long it ran. A setup card quotes, under its command's line, what that command printed in the chapter's setup run, from `setup/CHAPTER/setup.jsonl`; before that run it stops the run, naming the command to run. A word too wide for the card, a card too tall, a card with no text yet, or a font Pillow can't read stops the run.
 
 ## tts.py
 
@@ -126,4 +132,4 @@ A chapter with no narration yet is refused.
 uv run --no-project --python 3.12 --with pillow==11.3.0 tools/demo-video/assemble.py [CHAPTER ...]
 ```
 
-Makes each chapter's clip from its take in `/Users/Shared/clarity-demo/takes/CHAPTER/`, its cards and its voice: the title card, then each shot held long enough for its narration, a cut card in place of a cut's frames. A cut under a second, such as a model that was already loaded, gets no card, and its page plays through, unless a line is cued on its step: that line may name the cut, so its card stays. A page shot plays to 0.3 s after the step each line's cue names, from the take's step events, or to the next step or cut if that's sooner, and holds the frame there until the line before has ended; a take with no step a cue names is refused. It writes `out/video/CHAPTER.mp4`, `CHAPTER.srt`, and `CHAPTER.json` with the clip's length, each shot's start in seconds and the captions. Once every chapter has a clip, it writes `clarity-demo.mp4` with a chapter mark for each, and `clarity-demo.srt`. ffmpeg keeps no metadata but the full video's chapter marks, and ffprobe checks each file's tags, length and streams, and the full video's stream tags and chapter titles, which mp4 keeps in a QuickTime chapter track of their own; a file that fails is deleted. A chapter with no take is refused, and so is a chapter whose `texts.json` is missing or differs from a line in `shots.json`, since that line's voice is from older text; run `tts.py CHAPTER` again. So is any run while the guard finds a hit in `out/` or a chosen take, its `transcript.txt` aside.
+Makes each chapter's clip from its take in `/Users/Shared/clarity-demo/takes/CHAPTER/`, its cards and its voice: the title card, then each shot held long enough for its narration, a cut card in place of a cut's frames. A cut under a second, such as a model that was already loaded, gets no card, and its page plays through, unless a line is cued on its step: that line may name the cut, so its card stays. A page shot plays to 0.3 s after the step each line's cue names, from the take's step events, or to the next step or cut if that's sooner, and holds the frame there until the line before has ended; a take with no step a cue names is refused. It writes `out/video/CHAPTER.mp4`, `CHAPTER.srt`, and `CHAPTER.json` with the clip's length, each shot's start in seconds and the captions. Once every chapter has a clip, it writes `clarity-demo.mp4` with a chapter mark for each, and `clarity-demo.srt`. ffmpeg keeps no metadata but the full video's chapter marks, and ffprobe checks each file's tags, length and streams, and the full video's stream tags and chapter titles, which mp4 keeps in a QuickTime chapter track of their own; a file that fails is deleted. A chapter with no take is refused, and so is a chapter whose `texts.json` is missing or differs from a line in `shots.json`, since that line's voice is from older text; run `tts.py CHAPTER` again. So is any run while the guard finds a hit in `out/`, a chosen take, its `transcript.txt` aside, or the text in its `setup/CHAPTER/setup.jsonl`, as the setup card draws it.

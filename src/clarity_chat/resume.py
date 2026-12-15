@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat import thinking
+from clarity_chat import track as tracking
 from clarity_chat.profiles import (
     ConfigError,
     check_label_snapshot,
@@ -88,6 +89,8 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
             out.failed_call = failed.get(record.get("call_id") or "")
         elif kind == "call":
             check_split(record)
+            if not tracking.written_tracking(record):
+                raise TypeError(f"call {record['call_id']}'s track isn't one Clarity writes")
             if record.get("turn_id"):
                 out.calls[record["call_id"]] = out.last_call = record
             else:

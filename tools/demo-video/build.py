@@ -9,7 +9,9 @@ and of each file the steps were made from, and the recorder refuses it once one 
 
 A shot is page steps (the QA driver's grammar: scripts/qa_browser.py) or a card (cards.py
 draws its text). A page shot with no steps isn't written yet, and the recorder refuses its
-chapter: steps are written against the shipped page at the release's close.
+chapter: steps are written against the shipped page at the release's close. A chapter's
+setup lines run before its pages, in `demo_record.py setup`; a setup card quotes what its
+command printed there.
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ class Shot:
     cuts: tuple[tuple[int, str], ...] = ()  # (step index, what its wait is): marked, not hidden
     card: str | None = None  # a card shot's text, title first ("" until written); no steps
     cues: tuple[tuple[str, int], ...] = ()  # (name, index of the step it names)
+    setup: str | None = None  # a card's: the setup command whose output cards.py quotes
 
 
 @dataclass(frozen=True)
@@ -82,11 +85,19 @@ class Chapter:
     profiles: tuple[str, ...]
     needs: str  # its prerequisites, said at its start: each chapter is its own clip
     shots: tuple[Shot, ...]
+    # Chat commands the recorder runs before the page, for files that take longer to make
+    # than a take allows: /vector make NAME PROFILE and /track NAME PROFILE only.
+    setup: tuple[str, ...] = ()
 
 
 # The models the demo's root holds; scripts/demo_record.py fixes the same list in its code.
 MODELS = ("gemma-4-e4b", "smollm2-135m-instruct", "bge-m3")
 GEMMA = ("gemma-4-e4b",)
+# Read in place from the Hugging Face cache, not copied to the root: a chapter that needs
+# the Transformers backend on Gemma names these. scripts/demo_record.py fixes the same list.
+OFFICIAL = ("gemma-4-e4b-official",)
+# A profile a chapter's setup writes, which has no file here to read: its model.
+WRITTEN = {"brief-gemma-4-e4b-official-tracked": "gemma-4-e4b-official"}
 SMOL = ("smollm2-135m-instruct",)
 REPLY_DONE = 'wait .reply.last .tb [data-action="details"]'  # its toolbar shows when it's done
 SEND_READY = 'wait #send:not([disabled]):not([aria-disabled="true"])'
@@ -134,7 +145,10 @@ def page(name: str, *steps: Step | Cue, narration: tuple[Line, ...] = ()) -> Sho
 
 def family(profile: str) -> str:
     """The picker's key for a profile's model: its family in shortlist.toml, else the model."""
-    model = tomllib.loads(read_input(profile_file(profile)))["model"]
+    if profile in WRITTEN:
+        model = WRITTEN[profile]
+    else:
+        model = tomllib.loads(read_input(profile_file(profile)))["model"]
     shortlist = tomllib.loads(read_input(REPO / "shortlist.toml"))
     for entry in shortlist["models"]:
         if any(e["model"] == model for e in entry.get("entries", [])):
@@ -217,6 +231,8 @@ BRIEF_PAIRS = (
     'negative = "You are a librarian. You make every answer long and elaborate."',
 )
 BLIND = ("brief-system", "brief-vector")  # one max_tokens, as clarity run requires
+TRACK_PROFILES = ("gemma-4-e4b-official",)
+TRACKED = "brief-gemma-4-e4b-official-tracked"  # the track chapter's setup writes it
 AROUND = ("smol-chat",)
 DOCS = ("gemma-4-e4b",)
 KITCHEN = "documents/kitchen-notes.md"  # each made up for the demo; README.md names them
@@ -1573,6 +1589,143 @@ CHAPTERS = (
         ),
     ),
     Chapter(
+        "track",
+        "Track a vector",
+        OFFICIAL,
+        TRACK_PROFILES,
+        "Gemma 4 E4B's official weights fetched, the hf extra, and about 16 GB free: the"
+        " Transformers backend loads about 16 GB on MPS. The brief chapter's pairs, which the"
+        " setup makes a vector from on these weights, then tries.",
+        (
+            Shot(
+                "setup",
+                card="Track a vector\n"
+                "`/track brief gemma-4-e4b-official`\n"
+                "Its vector was made first, from the brief chapter's pairs.",
+                setup="track",
+                narration=(
+                    Line(
+                        "Tracking reads how far the model's state points along a steering "
+                        "vector, before each reply and at each of its tokens, and logs the "
+                        "reading with the call.",
+                        "docs/guides.md#track-a-vector-while-you-chat",
+                    ),
+                    Line(
+                        "It runs on the Transformers backend only, so this chapter runs "
+                        "Gemma's official weights.",
+                        "docs/guides.md#track-a-vector-while-you-chat",
+                    ),
+                    Line(
+                        "track takes the pairs' name, then a Transformers chat profile, and "
+                        "tries the vector on 16 new messages.",
+                        "docs/guides.md#track-a-vector-while-you-chat",
+                    ),
+                    Line(
+                        "Then it writes a copy of the profile with a track table at the block "
+                        "the try picked, and opens a chat on it.",
+                        "docs/guides.md#track-a-vector-while-you-chat",
+                    ),
+                ),
+            ),
+            page(
+                "chat",
+                *pick(TRACKED, TRACK_PROFILES + (TRACKED,), first=True),
+                f'wait .intro:has-text("tracking {TRACKED.removesuffix("-tracked")}")',
+                Cue("intro"),
+                "click #message",
+                f"type {SKY}",
+                SEND_READY,
+                "press Enter",
+                ("gone #stop", "reply"),  # Gemma on MPS writes it at a few words a second
+                REPLY_DONE,
+                Cue("reply"),
+                "sleep 2",
+                narration=(
+                    Line(
+                        "Tracking doesn't steer, so a reading never changes a reply.",
+                        "docs/guides.md#track-a-vector-while-you-chat",
+                        cue="intro",
+                    ),
+                ),
+            ),
+            page(
+                "reading",
+                DETAILS,
+                "wait #panel-title",
+                'wait #panel details.sec[data-key="track"]',
+                # A click on the try's line does nothing but scroll the section into view.
+                "click #panel details.sec p.tline",  # not by data-key: no click names a key
+                Cue("section"),
+                "sleep 4",
+                Cue("pass"),
+                "sleep 4",
+                Cue("close"),
+                CLOSE,
+                narration=(
+                    Line(
+                        "A reading is the block's output at the last token, dotted with the "
+                        "vector scaled to length 1.",
+                        "docs/guides.md#what-a-reading-shows",
+                        cue="section",
+                    ),
+                    Line(
+                        "The main reading is the one at the prompt's last token, before the reply.",
+                        "docs/guides.md#what-a-reading-shows",
+                        cue="section",
+                    ),
+                    Line(
+                        "When the vector passed on new messages, the reading is placed between "
+                        "the sides, where 0 is the negative side's mean and 1 the positive "
+                        "side's.",
+                        "docs/guides.md#what-a-reading-shows",
+                        cue="section",
+                    ),
+                    Line(
+                        "The reply's mean is shown, but not placed between the sides: the try "
+                        "reads only where a reply starts.",
+                        "docs/guides.md#what-a-reading-shows",
+                        cue="pass",
+                    ),
+                    Line(
+                        "A pass shows that the vector tells the pairs' two system messages "
+                        "apart on new messages, not that the reading follows the behaviour "
+                        "within one setup.",
+                        "docs/guides.md#what-a-reading-shows",
+                        cue="pass",
+                    ),
+                ),
+            ),
+            page(
+                "verdict",
+                SETTINGS,
+                "wait #panel-title",
+                # A click on the group does nothing but scroll it into view.
+                'click #panel h3.sh:text-is("Track") + dl.kv',
+                Cue("group"),
+                "sleep 5",
+                Cue("close"),
+                CLOSE,
+                narration=(
+                    Line(
+                        "Settings' Track group says how the vector did on new messages.",
+                        "docs/guides.md#track-a-vector-while-you-chat",
+                        cue="group",
+                    ),
+                    Line(
+                        "A reading doesn't say how well the vector steers: a direction can "
+                        "track a behaviour and not drive it.",
+                        "docs/guides.md#what-a-reading-shows",
+                        cue="group",
+                    ),
+                ),
+            ),
+        ),
+        setup=(
+            "/vector make brief gemma-4-e4b-official",
+            "/track brief gemma-4-e4b-official",
+        ),
+    ),
+    Chapter(
         "around",
         "Around the page",
         SMOL,
@@ -1789,10 +1942,12 @@ COVERAGE: dict[str, str] = {
     "guides: Steer a chat with a vector": "steering/strength",
     "guides: Find a strength": "steering/strength",
     "guides: Keep a strength": "steering/strength",
+    "guides: Track a vector while you chat": "track/setup",
+    "guides: What a reading shows": "track/reading",
     "guides: Change the context size or a server flag": "settings/context-size",
     "guides: Fix a chat that doesn't fit": "settings/does-not-fit",
     "guides: Read your logs": "around/cli-replay",
-    "guides: Read activations from a logged call": NOT_SHOWN + "PyTorch code in a notebook",
+    "guides: Read a block's output from a logged call": NOT_SHOWN + "PyTorch code in a notebook",
     "guides: Troubleshooting": NOT_SHOWN + "entries for things that go wrong",
     "command: clarity chat": "around/cli",
     "command: clarity ui": "quick-start/start",
@@ -1841,6 +1996,7 @@ COVERAGE: dict[str, str] = {
     "chat: /pairs": "brief/pairs",
     "chat: /vector": "brief/vector",
     "chat: /steer": "steering/steer",
+    "chat: /track": "track/setup",
     "chat: /new": "thread/chats-drawer",
     "chat: /profile": "quick-start/first-reply",
     "chat: /state": "around/cli",
@@ -2045,10 +2201,16 @@ def shots_json(chapters: tuple[Chapter, ...] = CHAPTERS) -> dict[str, Any]:
                 "cues": dict(s.cues),
                 "narration": [asdict(line) for line in s.narration],
                 **({"card": s.card} if s.card is not None else {}),
+                **({"setup": s.setup} if s.setup is not None else {}),
             }
             for s in c.shots
         ]
-        out.append({**asdict(c), "models": list(c.models), "profiles": list(c.profiles)})
+        chapter = {**asdict(c), "models": list(c.models), "profiles": list(c.profiles)}
+        if c.setup:
+            chapter["setup"] = list(c.setup)
+        else:
+            del chapter["setup"]
+        out.append(chapter)
         out[-1]["shots"] = shots
     this = Path(__file__).resolve()
     built = {this.relative_to(REPO).as_posix(): hashlib.sha256(this.read_bytes()).hexdigest()}

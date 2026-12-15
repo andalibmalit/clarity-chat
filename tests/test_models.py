@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -372,7 +373,9 @@ def test_weights_and_its_hash_come_together(root, lines):
         load_models(root)
 
 
-@pytest.mark.parametrize("value", ['"0"', f'"{PICKLE_SHA256.upper()}"', '["x"]'])
+@pytest.mark.parametrize(
+    "value", ['"0"', f'"{PICKLE_SHA256.upper()}"', '["x"]', f'"{PICKLE_SHA256}\\n"']
+)
 def test_weights_sha256_is_64_lowercase_hex(root, value):
     toml = WITH_WEIGHTS.replace(f'"{PICKLE_SHA256}"', value)
     (root / "models.toml").write_text(toml, encoding="utf-8")
@@ -441,6 +444,15 @@ def test_a_pickle_with_another_hash_is_refused_before_the_converter(root, tmp_pa
 def test_the_pickle_s_hash_is_written_to_the_lock(root, tmp_path, monkeypatch):
     assert len(fetched_with(root, tmp_path, monkeypatch, PICKLE)) == 1
     assert models.read_lock(root)["models"]["embedder"].get("weights_sha256") == PICKLE_SHA256
+
+
+def test_a_download_with_only_a_pickle_records_no_weight_list(root, tmp_path, monkeypatch):
+    """A download whose weights are a pickle alone has no file for `weight_files` to list.
+    An empty list would say the download holds no weights, and setup would size it as 0
+    bytes; with none, setup sizes it from its own table."""
+    fetched_with(root, tmp_path, monkeypatch, PICKLE)
+    entry = models.read_lock(root)["models"]["embedder"]
+    assert "weight_files" not in entry, entry["weight_files"]
 
 
 def index(*files: str) -> bytes:
@@ -863,6 +875,7 @@ def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
         [{"file": "../model.safetensors", "size": 4}],
         [{"file": "pytorch_model.bin", "size": 4}],
         [{"file": "model.safetensors", "size": 4, "sha256": "abc"}],
+        [{"file": "model.safetensors", "size": 4, "sha256": "0" * 64 + "\n"}],
     ],
     ids=[
         "text",
@@ -874,6 +887,7 @@ def test_a_model_not_fetched_or_listed_has_no_weight_size(root):
         "up",
         "pickle",
         "sha256 not hex",
+        "sha256 with a line break",
     ],
 )
 def test_a_hand_broken_list_of_weight_files_is_refused_by_name(root, files):
@@ -955,10 +969,13 @@ def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeyp
     (llama.cpp's pins, first on sys.path, the one Python imports) and in the base environment
     under it. The record keeps the first on sys.path, as importlib.metadata.version() does, so
     it names the version the converter imports."""
-    import sys
+    import pickle
 
     from clarity_chat import convert_shim
 
+    stand_in_dynamic_modules(monkeypatch, GUARDED)  # the guard leaves this process's alone
+    for name in ("load", "loads"):  # and pickle's, which it replaces, come back after
+        monkeypatch.setattr(pickle, name, getattr(pickle, name))
     for folder, version in (("overlay", "4.57.6"), ("base", "5.22.2")):
         info = tmp_path / folder / f"made_up_transformers-{version}.dist-info"
         info.mkdir(parents=True)
@@ -974,6 +991,700 @@ def test_the_converter_record_keeps_the_version_python_imports(tmp_path, monkeyp
     convert_shim.main()
     packages = json.loads(versions.read_text("utf-8"))["packages"]
     assert packages["made-up-transformers"] == "4.57.6"
+
+
+# --- The converter runs no model repo's code ----------------------------------------------
+
+SHIM = Path(models.__file__).with_name("convert_shim.py")
+REFUSED = "Clarity doesn't run a model repo's code"
+TOKENIZER_LOAD = (
+    "import sys\nfrom transformers import AutoTokenizer\n",
+    "AutoTokenizer.from_pretrained(sys.argv[1], trust_remote_code=True)",
+)
+# The converter's own config load: LightGlue's config then asks for trust itself.
+CONFIG_LOAD = (
+    "import sys\nfrom transformers import AutoConfig\n",
+    "AutoConfig.from_pretrained(sys.argv[1], trust_remote_code=False)",
+)
+# A converter that lets the refusal through, or one of three that try to swallow it.
+HANDLERS = {
+    "plain": "{load}\n",
+    "except Exception": "try:\n    {load}\nexcept Exception:\n    pass\n",
+    "bare except": "try:\n    {load}\nexcept:\n    pass\n",
+    "exit 0": "try:\n    {load}\nexcept:\n    pass\nsys.exit(0)\n",
+    # A fallback, such as another loader for the same file: it writes `fallback` if it runs.
+    "fallback": "try:\n    {load}\nexcept Exception:\n    open('fallback', 'w').close()\n",
+}
+FORMS = ["beside the config", "another repo", "relative path", "absolute path"]
+GUARDED = ["get_cached_module_file", "get_class_in_module"]
+
+
+def stand_in_dynamic_modules(monkeypatch, names: list[str]) -> None:
+    """A made-up transformers.dynamic_module_utils with only `names`, for the shim to find
+    in place of the real one: a shim run in the test's process guards the stand-in."""
+    import types
+
+    dynamic = types.ModuleType("transformers.dynamic_module_utils")
+    for name in names:
+        setattr(dynamic, name, lambda *args, **kwargs: None)
+    monkeypatch.setitem(sys.modules, "transformers.dynamic_module_utils", dynamic)
+
+
+def code_asking_folder(tmp_path: Path, form: str) -> tuple[Path, tuple[str, str]]:
+    """A made-up model folder that asks transformers for code in custom.py, which writes
+    tmp_path/ran when imported. Its tokenizer_config.json names the class in each form
+    transformers resolves offline: beside the config, in another repo (`owner/repo--`, held
+    in a scratch hub cache), or in a folder path, relative to the working folder or absolute.
+    The "lightglue" form is a LightGlue config.json whose keypoint detector names a folder
+    whose config.json has an auto_map. Returns the folder and the load that reaches it."""
+    assert "--" not in str(tmp_path)  # the path forms split on the first "--"
+    code = (
+        f"from pathlib import Path\nPath({str(tmp_path / 'ran')!r}).write_text('ran')\n"
+        "class Tok:\n    pass\n"
+    )
+    folder = tmp_path / "model"
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps({"model_type": "llama"}), "utf-8")
+    snapshot = tmp_path / "hub" / "models--made-up--code" / "snapshots" / ("0" * 40)
+    places = {
+        "beside the config": ("custom.Tok", folder),
+        "another repo": ("made-up/code--custom.Tok", snapshot),
+        "relative path": ("elsewhere--custom.Tok", tmp_path / "elsewhere"),
+        "absolute path": (f"{tmp_path / 'elsewhere'}--custom.Tok", tmp_path / "elsewhere"),
+        "lightglue": ("", tmp_path / "elsewhere"),
+    }
+    reference, place = places[form]
+    place.mkdir(parents=True, exist_ok=True)
+    (place / "custom.py").write_text(code, "utf-8")
+    if form == "another repo":
+        (snapshot.parents[1] / "refs").mkdir()
+        (snapshot.parents[1] / "refs" / "main").write_text(snapshot.name, "utf-8")
+    if form != "lightglue":
+        auto_map = {"auto_map": {"AutoTokenizer": [reference, None]}}
+        (folder / "tokenizer_config.json").write_text(json.dumps(auto_map), "utf-8")
+        return folder, TOKENIZER_LOAD
+    detector = {"model_type": "made-up", "auto_map": {"AutoConfig": "custom.Tok"}}
+    (place / "config.json").write_text(json.dumps(detector), "utf-8")
+    config = {
+        "model_type": "lightglue",
+        "trust_remote_code": True,
+        "keypoint_detector_config": {"model_type": "made-up", "_name_or_path": str(place)},
+    }
+    (folder / "config.json").write_text(json.dumps(config), "utf-8")
+    return folder, CONFIG_LOAD
+
+
+def shimmed(
+    tmp_path: Path, form: str, handler: str = "plain", python: list[str] | None = None
+) -> subprocess.CompletedProcess:
+    """Run the shim on a converter that loads a code-asking folder, from tmp_path, offline,
+    with every Hugging Face folder a scratch one. Clarity's own environment has transformers
+    5.22.2 (a dependency), so this runs offline; `python` runs it in the converter's."""
+    folder, (imports, load) = code_asking_folder(tmp_path, form)
+    return run_shim(
+        tmp_path, imports + HANDLERS[handler].format(load=load), str(folder), python=python
+    )
+
+
+def run_shim(
+    tmp_path: Path, script: str, *args: str, python: list[str] | None = None
+) -> subprocess.CompletedProcess:
+    """Run the shim on a converter that is `script`, with `args`, as shimmed does."""
+    converter = tmp_path / "convert.py"
+    converter.write_text(script, "utf-8")
+    env = {
+        **os.environ,
+        "HF_HOME": str(tmp_path / "hf"),
+        "HF_HUB_CACHE": str(tmp_path / "hub"),
+        "HF_MODULES_CACHE": str(tmp_path / "modules"),
+        "HF_HUB_OFFLINE": "1",
+    }
+    versions = tmp_path / "versions.json"
+    python = python or [sys.executable, "-I"]
+    return subprocess.run(
+        [*python, str(SHIM), str(versions), str(converter), *args],
+        cwd=tmp_path,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def assert_refused(done: subprocess.CompletedProcess, tmp_path: Path) -> None:
+    """Exit code 3 and the shim's sentence; the code never imported, and nothing written to
+    the modules cache, where transformers copies code before it imports it."""
+    output = done.stdout + done.stderr
+    assert done.returncode == 3, output
+    assert REFUSED in done.stderr, output
+    assert not (tmp_path / "ran").exists(), output
+    modules = tmp_path / "modules"
+    assert not modules.exists() or list(modules.rglob("*")) == [], output
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_the_shim_refuses_a_tokenizer_s_code_in_every_form_transformers_resolves(tmp_path, form):
+    """A model folder can ask for a tokenizer class from code: beside its config (a .py
+    another tool left in the shared cache), from another repo the cache holds, or from a
+    folder path. The converter loads tokenizers with trust_remote_code=True, so the shim
+    refuses every dynamic code load: exit code 3, and the code is never imported."""
+    assert_refused(shimmed(tmp_path, form), tmp_path)
+
+
+@pytest.mark.parametrize("handler", ["except Exception", "bare except", "exit 0"])
+def test_the_shim_s_refusal_holds_whatever_the_converter_does_with_it(tmp_path, handler):
+    """Every handler on the converter's path today is `except Exception`, which the
+    refusal passes through. A later converter could catch everything, or carry on and exit
+    0: the shim still exits 3, since the refusal is recorded before it is raised."""
+    assert_refused(shimmed(tmp_path, "beside the config", handler), tmp_path)
+
+
+def test_the_converter_stops_at_a_refusal_rather_than_run_its_fallback(tmp_path):
+    """The refusal isn't an Exception, so the converter's `except Exception` around a load
+    lets it through rather than go on to a fallback: another way to load the same files,
+    which the guard may not cover. The converter stops at the refusal."""
+    done = shimmed(tmp_path, "beside the config", "fallback")
+    assert_refused(done, tmp_path)
+    assert not (tmp_path / "fallback").exists(), done.stdout + done.stderr
+
+
+# Pickles a model's files could reach: each calls code outside tokenizers' classes, and
+# writes tmp_path/ran if it runs.
+UNPICKLE = (
+    "import pickle, sys\n"
+    "data = bytes.fromhex(sys.argv[1])\n"
+    "if sys.argv[2] == 'loads':\n    pickle.loads(data)\n"
+    "else:\n    pickle.load(open(sys.argv[3], 'rb'))\n"
+)
+
+
+def stack_global(module: str, name: str, *calls: str) -> bytes:
+    """A protocol 4 pickle that looks up `name` in `module`, then calls the result with each
+    of `calls` in turn, one string each: name.lookup(call1)(call2)..."""
+
+    def text(value: str) -> bytes:
+        encoded = value.encode()
+        return b"X" + len(encoded).to_bytes(4, "little") + encoded
+
+    data = b"\x80\x04" + text(module) + text(name) + b"\x93"
+    for argument in calls:
+        data += text(argument) + b"\x85R"
+    return data + b"."
+
+
+def made_up_pickle(named: str, ran: Path) -> bytes:
+    """The pickle each refusal case loads: `named` is the global the refusal names. Those
+    after the first four run no code under a looser check, but are refused all the same."""
+    if named == "builtins.open":  # protocol 0
+        return f"cbuiltins\nopen\n(V{ran}\nVw\ntR.".encode()
+    if named == "os.system":
+        return f"cos\nsystem\n(Vtouch {ran}\ntR.".encode()
+    if named == "tokenizers.__builtins__.get":  # a dotted name: the module's builtins' eval
+        write = f"__import__('pathlib').Path({str(ran)!r}).write_text('ran')"
+        return stack_global("tokenizers", "__builtins__.get", "eval", write)
+    if named == "tokenizers.tools.visualizer.os.system":  # a module that imports os
+        return stack_global("tokenizers.tools.visualizer", "os.system", f"touch {ran}")
+    if named == "tokenizersmade.Made":  # a module whose name only starts like tokenizers'
+        code = f"from pathlib import Path\nPath({str(ran)!r}).write_text('ran')\n"
+        code += "class Made:\n    pass\n"
+        (ran.parent / "tokenizersmade.py").write_text(code, "utf-8")  # beside the converter
+        return b"ctokenizersmade\nMade\n."
+    if named == "tokenizers.Tokenizer":  # a tokenizers class, but not one those pickles name
+        return b"ctokenizers\nTokenizer\n."
+    if named == "tokenizers.pre_tokenizers.Metaspace.__base__":  # a dotted name to a class
+        return stack_global("tokenizers.pre_tokenizers", "Metaspace.__base__")
+    if named == "tokenizers.decoders.__class__":  # the module's type: a class, not tokenizers'
+        return b"ctokenizers.decoders\n__class__\n."
+    assert named == "tokenizers.pre_tokenizers.pre_tokenizers"  # a plain name, not a class
+    return b"ctokenizers.pre_tokenizers\npre_tokenizers\n."
+
+
+@pytest.mark.parametrize("call", ["loads", "load"])
+@pytest.mark.parametrize(
+    "named",
+    [
+        "builtins.open",
+        "os.system",
+        "tokenizers.__builtins__.get",
+        "tokenizers.tools.visualizer.os.system",
+        "tokenizersmade.Made",
+        "tokenizers.Tokenizer",
+        "tokenizers.pre_tokenizers.Metaspace.__base__",
+        "tokenizers.pre_tokenizers.pre_tokenizers",
+        "tokenizers.decoders.__class__",
+    ],
+)
+def test_the_shim_refuses_a_pickle_that_names_anything_but_a_tokenizers_class(
+    tmp_path, named, call
+):
+    """At the transformers llama.cpp pins, Bloom's and Cohere's fast tokenizers unpickle
+    bytes made from a model's tokenizer.json, with no variable to gate it. The shim lets
+    pickle.load and pickle.loads build only tokenizers' pre-tokenizer and decoder classes.
+    A pickle that names any other global is refused, naming it, before the global is looked
+    up: outside tokenizers, or inside it through a dotted name or another module's import."""
+    data = made_up_pickle(named, tmp_path / "ran")
+    (tmp_path / "made-up.pkl").write_bytes(data)
+    done = run_shim(tmp_path, UNPICKLE, data.hex(), call, str(tmp_path / "made-up.pkl"))
+    assert_refused(done, tmp_path)
+    assert f"unpickle {named}" in done.stderr, done.stdout + done.stderr
+
+
+def test_the_shim_still_unpickles_tokenizers_own_objects(tmp_path):
+    """The round trip Bloom's and Cohere's tokenizers make: a pre-tokenizer and a decoder,
+    pickled and unpickled, come back the same under the shim."""
+    script = (
+        "import pickle, sys\n"
+        "from tokenizers import decoders, pre_tokenizers\n"
+        "made = [pre_tokenizers.Sequence([pre_tokenizers.Digits(), pre_tokenizers.ByteLevel()]),"
+        " decoders.ByteLevel(), pre_tokenizers.Metaspace()]\n"
+        "back = [pickle.loads(pickle.dumps(m)) for m in made]\n"
+        "assert [b.__getstate__() for b in back] == [m.__getstate__() for m in made]\n"
+        "open(sys.argv[1], 'w').close()\n"
+    )
+    done = run_shim(tmp_path, script, str(tmp_path / "ran"))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "ran").exists()
+
+
+@pytest.mark.parametrize("kept", GUARDED)
+def test_the_shim_stops_when_transformers_lacks_a_function_it_guards(tmp_path, monkeypatch, kept):
+    """The guard replaces two functions every dynamic code load goes through. A transformers
+    without either could load code another way, so the shim stops before the converter
+    runs, naming what's missing, rather than convert unguarded."""
+    from clarity_chat import convert_shim
+
+    stand_in_dynamic_modules(monkeypatch, [kept])
+    converter = tmp_path / "convert.py"
+    converter.write_text(f"open({str(tmp_path / 'ran')!r}, 'w').close()\n", "utf-8")
+    versions = tmp_path / "versions.json"
+    monkeypatch.setattr(sys, "argv", ["convert_shim.py", str(versions), str(converter)])
+    with pytest.raises(SystemExit) as stopped:
+        convert_shim.main()
+    (missing,) = set(GUARDED) - {kept}
+    assert missing in str(stopped.value.code), stopped.value.code
+    assert not (tmp_path / "ran").exists()
+
+
+def test_fetch_turns_the_shim_s_refusal_into_its_own_sentence(tmp_path, monkeypatch):
+    """Exit code 3 is the shim's refusal: fetch names the repo and revision, says why, and
+    points to the ready-made GGUF route. Nothing is recorded."""
+    repo = Path(__file__).resolve().parents[1]
+    model = read_models(repo / "models.toml")["smollm2-135m-instruct"]
+    with pytest.raises(ConfigError) as refused:
+        converting(tmp_path, monkeypatch, fail="convert", code=3)
+    message = str(refused.value)
+    assert f"{model.repo} at {model.revision[:12]}" in message, message
+    assert REFUSED in message, message
+    assert 'route = "gguf"' in message, message
+    assert not (tmp_path / "local" / "models.lock").exists()
+
+
+@pytest.mark.parametrize("name", ["TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"])
+def test_the_converter_runs_without_a_variable_that_lets_a_model_file_s_pickle_run(
+    tmp_path, monkeypatch, name
+):
+    """Some loads run a pickle a model file holds only when a variable says so: transformers'
+    own vocabulary and index loads with TRUST_REMOTE_CODE set, and torch's loads that don't
+    say weights_only with TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD set. Set for another tool, neither
+    reaches the converter; the rest of the environment does, offline."""
+    monkeypatch.setenv(name, "1")
+    monkeypatch.setenv("MADE_UP_SETTING", "kept")
+    *_, (convert, kwargs) = converting(tmp_path, monkeypatch)
+    assert convert[1:3] == ["-I", str(SHIM)], convert
+    left_out = {name} - kwargs["env"].keys()  # not the environment: a failure would print it
+    assert left_out == {name}
+    assert kwargs["env"]["MADE_UP_SETTING"] == "kept"
+    assert kwargs["env"]["HF_HUB_OFFLINE"] == "1"
+
+
+@pytest.mark.parametrize("value", ["1", ""])
+def test_a_set_no_local_gguf_stops_the_fetch_before_the_download(tmp_path, monkeypatch, value):
+    """llama.cpp's converter writes the file with the installed gguf package, not the one at
+    the pinned commit, when NO_LOCAL_GGUF is set at all, even empty. Set for another tool, it
+    stops the fetch rather than change the bytes unseen."""
+    monkeypatch.setenv("NO_LOCAL_GGUF", value)
+    seen: list[list[str]] = []
+    with pytest.raises(ConfigError) as stopped:
+        converting(tmp_path, monkeypatch, seen=seen.append)
+    message = str(stopped.value)
+    assert "NO_LOCAL_GGUF is set" in message, message
+    assert "Unset it, then fetch again." in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert seen == []
+    assert not (tmp_path / "local" / "models.lock").exists()
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("form", [*FORMS, "lightglue"])
+def test_the_converter_s_own_environment_runs_no_model_repo_s_code(
+    converter_python, tmp_path, form
+):
+    """The guard in the converter's environment, at the transformers llama.cpp pins. There
+    LightGlue's config load also asks for trust, for a folder its config.json names (not so
+    in Clarity's transformers 5, so this form is live only). Live: it needs the converter's
+    environment."""
+    assert_refused(shimmed(tmp_path, form, python=converter_python), tmp_path)
+
+
+@pytest.mark.live
+def test_llama_cpp_s_converter_reaches_no_tokenizer_save_through_a_repo_s_code(
+    converter_python, tmp_path
+):
+    """At llama.cpp's pinned commit, a tokenizer_config.json naming HybridDNATokenizer makes
+    the converter load the tokenizer with trust_remote_code=True and later call its
+    save_pretrained, which at transformers 4.57.6 can write outside its folder
+    (GHSA-xrqw-3rrv-vx5w). The tokenizer is a repo's own code, so the shim refuses the load
+    before either runs: exit 3, and the code never imported. A made-up folder of JSON files
+    and one .py, converted vocabulary only, so it needs no weights. Live: it needs the
+    converter's environment and llama.cpp's converter."""
+    folder = tmp_path / "model"
+    folder.mkdir()
+    hparams = {
+        "architectures": ["LlamaForCausalLM"],
+        "model_type": "llama",
+        "hidden_size": 8,
+        "intermediate_size": 16,
+        "num_attention_heads": 2,
+        "num_hidden_layers": 1,
+        "num_key_value_heads": 2,
+        "vocab_size": 8,
+        "max_position_embeddings": 32,
+        "rms_norm_eps": 1e-6,
+    }
+    (folder / "config.json").write_text(json.dumps(hparams), "utf-8")
+    asked = {
+        "tokenizer_class": "HybridDNATokenizer",
+        "auto_map": {"AutoTokenizer": ["custom.Tok", None]},
+    }
+    (folder / "tokenizer_config.json").write_text(json.dumps(asked), "utf-8")
+    ran = str(tmp_path / "ran")
+    code = f"from pathlib import Path\nPath({ran!r}).write_text('ran')\nclass Tok:\n    pass\n"
+    (folder / "custom.py").write_text(code, "utf-8")
+    repo = Path(__file__).resolve().parents[1]
+    converter = load_server_config(repo).llama_cpp_dir / "convert_hf_to_gguf.py"
+    script = (
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {str(converter.parent)!r})\n"
+        f"sys.argv = [{str(converter)!r}, *sys.argv[1:]]\n"
+        f"runpy.run_path({str(converter)!r}, run_name='__main__')\n"
+    )
+    out = str(tmp_path / "out.gguf")
+    done = run_shim(
+        tmp_path, script, str(folder), "--vocab-only", "--outfile", out, python=converter_python
+    )
+    assert_refused(done, tmp_path)
+
+
+@pytest.mark.live
+@pytest.mark.parametrize(
+    ("model_type", "tokenizer_class"),
+    [("bloom", "BloomTokenizerFast"), ("cohere", "CohereTokenizerFast")],
+)
+def test_bloom_and_cohere_tokenizers_still_load_under_the_shim_in_the_converter_s_environment(
+    converter_python, tmp_path, model_type, tokenizer_class
+):
+    """At transformers 4.57.6, Bloom's and Cohere's fast tokenizers with add_prefix_space
+    unpickle their pre-tokenizer and decoder. Under the shim's restricted unpickler a made-up
+    folder of each still loads, with the prefix space set on both. Live: it needs the
+    converter's environment."""
+    from tokenizers import Tokenizer, decoders, pre_tokenizers
+    from tokenizers.models import BPE
+
+    folder = tmp_path / "model"
+    folder.mkdir()
+    made = Tokenizer(BPE(vocab={"a": 0, "b": 1, "<unk>": 2}, merges=[], unk_token="<unk>"))
+    made.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    made.decoder = decoders.ByteLevel()
+    made.save(str(folder / "tokenizer.json"))
+    (folder / "config.json").write_text(json.dumps({"model_type": model_type}), "utf-8")
+    asked = {"tokenizer_class": tokenizer_class, "add_prefix_space": True}
+    (folder / "tokenizer_config.json").write_text(json.dumps(asked), "utf-8")
+    script = (
+        "import json, sys\nfrom transformers import AutoTokenizer\n"
+        "loaded = AutoTokenizer.from_pretrained(sys.argv[1])\n"
+        "parts = [loaded.backend_tokenizer.pre_tokenizer, loaded.backend_tokenizer.decoder]\n"
+        "states = [json.loads(part.__getstate__()) for part in parts]\n"
+        "open(sys.argv[2], 'w').write(json.dumps([type(loaded).__name__, states]))\n"
+    )
+    seen = tmp_path / "seen.json"
+    done = run_shim(tmp_path, script, str(folder), str(seen), python=converter_python)
+    assert done.returncode == 0, done.stdout + done.stderr
+    name, states = json.loads(seen.read_text("utf-8"))
+    assert name == tokenizer_class
+    assert [state["add_prefix_space"] for state in states] == [True, True], states
+
+
+# --- The converter is given only the files fetch downloaded ------------------------------
+
+# A snapshot as other tools can leave it: the files fetch asks for (a module's folder and
+# the weights key's pickle among them), and a model card, code and a copy in original/ that
+# fetch never asks for.
+SNAPSHOT_FILES = {
+    "config.json": b"{}",
+    "tokenizer.json": b"{}",
+    "sentencepiece.bpe.model": b"made-up vocabulary",
+    "1_Pooling/config.json": b"{}",
+    "README.md": b"---\nlicense: mit\n---\n",
+    "custom.py": b"raise SystemExit('made-up code')\n",
+    "original/params.json": b"{}",
+    "original/tokenizer.model": b"made-up vocabulary",
+    "colbert_linear.pt": b"made-up pickle",
+}
+REVISION = "3123456789abcdef0123456789abcdef01234567"  # CONVERT_MODEL's
+CONVERTER_READS = {
+    "config.json",
+    "tokenizer.json",
+    "sentencepiece.bpe.model",
+    "1_Pooling/config.json",
+    "pytorch_model.bin",
+}
+
+
+def converter_folder(started: list[list[str]]) -> Path:
+    """The model folder the one converter started was given."""
+    (command,) = started
+    return Path(command[command.index("--outtype") - 1])
+
+
+def files_in(folder: Path) -> set[str]:
+    return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if not p.is_dir()}
+
+
+def test_the_converter_reads_only_the_files_fetch_asked_for(root, tmp_path, monkeypatch):
+    """The converter reads its model folder, and the snapshot folder in the Hugging Face
+    cache is shared: a file another tool downloaded there (a model card, which the
+    converter copies into the GGUF) would change the bytes. So it reads a folder of links to
+    the files fetch's own lists select, and nothing else."""
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert files_in(converter_folder(started)) == CONVERTER_READS
+
+
+def test_the_converter_s_folder_is_named_for_the_revision_and_links_to_the_snapshot(
+    root, tmp_path, monkeypatch
+):
+    """The converter falls back to its folder's name for the model's name, so the folder
+    keeps the snapshot's: the revision. Each link's target is absolute, so a moved Clarity
+    folder keeps them."""
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    folder = converter_folder(started)
+    model = load_models(root)["embedder"]
+    assert folder == root / "models" / "embedder" / model.revision
+    snapshot = tmp_path / "snapshot"
+    for name in CONVERTER_READS:
+        target = os.readlink(folder / name)
+        assert Path(target).is_absolute(), target
+        assert Path(target) == snapshot.absolute() / name, target
+
+
+def test_a_link_left_by_an_earlier_fetch_is_gone(root, tmp_path, monkeypatch):
+    """A file an earlier fetch linked, which the snapshot no longer has or fetch no longer
+    asks for, isn't in the folder the converter reads."""
+    folder = root / "models" / "embedder" / REVISION
+    (folder / "onnx").mkdir(parents=True)
+    os.symlink(tmp_path / "snapshot" / "README.md", folder / "README.md")
+    os.symlink(tmp_path / "snapshot" / "onnx" / "config.json", folder / "onnx" / "config.json")
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert files_in(converter_folder(started)) == CONVERTER_READS
+
+
+def test_a_file_fetch_didn_t_link_stops_the_fetch(root, tmp_path, monkeypatch):
+    """Fetch clears its links folder before it links again, and it deletes only what it
+    made: a regular file there, which fetch never writes, stops the fetch and stays."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.mkdir(parents=True)
+    (folder / "notes.txt").write_text("made-up notes", "utf-8")
+    with pytest.raises(ConfigError) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert f"{folder / 'notes.txt'} isn't a link" in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert (folder / "notes.txt").read_text("utf-8") == "made-up notes"
+
+
+@pytest.mark.parametrize("kind", ["a link", "a file"])
+def test_a_links_folder_that_isn_t_a_folder_stops_the_fetch(root, tmp_path, monkeypatch, kind):
+    """Fetch clears only a links folder it made. A link in its place would have it clear
+    the folder the link names, and a file isn't one it writes: either stops the fetch, and
+    nothing is deleted."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.parent.mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "notes.txt").write_text("made-up notes", "utf-8")
+    if kind == "a link":
+        os.symlink(elsewhere, folder)
+    else:
+        folder.write_text("made-up notes", "utf-8")
+    with pytest.raises((ConfigError, OSError)) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert f"{folder} isn't a folder fetch made. Move it." in message, repr(stopped.value)
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert (elsewhere / "notes.txt").read_text("utf-8") == "made-up notes"
+    assert folder.is_symlink() if kind == "a link" else folder.is_file()
+
+
+def test_finder_s_ds_store_goes_with_the_links(root, tmp_path, monkeypatch):
+    """Finder writes .DS_Store into a folder it shows, so fetch deletes it with the links
+    rather than stop."""
+    folder = root / "models" / "embedder" / REVISION
+    (folder / "1_Pooling").mkdir(parents=True)
+    for place in (folder, folder / "1_Pooling"):
+        (place / ".DS_Store").write_bytes(b"made-up Finder settings")
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert files_in(converter_folder(started)) == CONVERTER_READS
+
+
+def test_a_hidden_file_fetch_didn_t_link_stops_the_fetch(root, tmp_path, monkeypatch):
+    """.DS_Store is the one file fetch deletes without having made it. Another hidden file
+    is someone's, so it stops the fetch and stays."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.mkdir(parents=True)
+    (folder / ".notes").write_text("made-up notes", "utf-8")
+    with pytest.raises(ConfigError) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    assert f"{folder / '.notes'} isn't a link" in str(stopped.value), stopped.value
+    assert (folder / ".notes").read_text("utf-8") == "made-up notes"
+
+
+def test_a_link_that_can_t_be_deleted_stops_the_fetch_with_a_sentence(root, tmp_path, monkeypatch):
+    """Deleting an earlier fetch's links can fail, in a folder made read-only, say. The fetch
+    stops with the reason and what to do, not a traceback."""
+    folder = root / "models" / "embedder" / REVISION
+    folder.mkdir(parents=True)
+    os.symlink(tmp_path / "snapshot" / "README.md", folder / "README.md")
+
+    def refuse(path, *args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(os, "unlink", refuse)
+    with pytest.raises((ConfigError, OSError)) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert isinstance(stopped.value, ConfigError), repr(stopped.value)
+    assert "couldn't delete the links an earlier fetch made" in message, message
+    assert "Permission denied" in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert not (root / "models" / "embedder" / "converter-versions.json").exists()
+
+
+def test_a_file_put_in_the_folder_while_fetch_deletes_isn_t_deleted(root, tmp_path, monkeypatch):
+    """Fetch deletes only the links it made, file by file, not the folder whole: a file put
+    there while it deletes them stops the fetch and stays."""
+    started = fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    folder = converter_folder(started)
+    unlink = os.unlink
+
+    def delete(path, *args, **kwargs):
+        if not (folder / "notes.txt").exists():
+            (folder / "notes.txt").write_text("made-up notes", "utf-8")
+        unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", delete)
+    with pytest.raises(ConfigError) as stopped:
+        models.link_source(root, load_models(root)["embedder"], tmp_path / "snapshot", folder)
+    assert "couldn't delete the links an earlier fetch made" in str(stopped.value), stopped.value
+    assert (folder / "notes.txt").read_text("utf-8") == "made-up notes"
+
+
+def test_the_lock_names_the_converter_s_folder_and_the_snapshot(root, tmp_path, monkeypatch):
+    """The command the lock records is the one that ran, on the links folder; source_dir
+    still names the snapshot, which the Transformers backend and the weights' hashes read."""
+    fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    entry = models.read_lock(root)["models"]["embedder"]
+    model = load_models(root)["embedder"]
+    command = entry["converter"]["command"][-1]
+    assert command[command.index("--outtype") - 1] == f"models/embedder/{model.revision}"
+    assert entry["source_dir"] == portable_path(str(tmp_path / "snapshot"), root)
+
+
+def test_a_link_that_can_t_be_made_stops_the_fetch(root, tmp_path, monkeypatch):
+    """No silent fallback to the snapshot folder: a link the system refuses stops the fetch
+    before the converter, with the file and the reason."""
+
+    def refuse(target, link, *args, **kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "symlink", refuse)
+    with pytest.raises(ConfigError) as stopped:
+        fetched_with(root, tmp_path, monkeypatch, PICKLE, SNAPSHOT_FILES)
+    message = str(stopped.value)
+    assert "Operation not permitted" in message, message
+    assert "Not converted or recorded in local/models.lock." in message, message
+    assert not (root / "models" / "embedder" / "converter-versions.json").exists()
+    assert "embedder" not in models.read_lock(root)["models"]
+
+
+# --- One fetch of a model at a time ------------------------------------------------------
+
+
+def fetch_to_the_download(root: Path, monkeypatch) -> list[str]:
+    """models.fetch on WITH_WEIGHTS, stopped by a made-up refusal at the download. Returns
+    the repos it started to download."""
+    (root / "models.toml").write_text(WITH_WEIGHTS, encoding="utf-8")
+    server = load_server_config(root)
+    monkeypatch.setattr(models, "git_state", lambda path: {"commit": server.llama_cpp_commit})
+    monkeypatch.delenv("NO_LOCAL_GGUF", raising=False)
+    started: list[str] = []
+
+    def download(repo, revision, patterns, skip=None):
+        started.append(repo)
+        raise ConfigError("Made-up stop at the download.")
+
+    monkeypatch.setattr(models, "_download", download)
+    models.fetch(root, load_models(root)["embedder"], server)
+    return started
+
+
+def test_a_second_fetch_of_a_model_stops_while_the_first_runs(root, monkeypatch):
+    """Two fetches of one model would share its converter's outfile, versions file and
+    convert.log, so one could record a sha256 the other's file doesn't have. A fetch holds
+    the model's lock, and a second one stops at once, before its download, rather than wait
+    unseen: it never sleeps for the lock."""
+    import time
+
+    from filelock import FileLock
+
+    def sleep(seconds):
+        raise AssertionError(f"The fetch waited {seconds} s for the lock.")
+
+    (root / "models" / "embedder").mkdir(parents=True)
+    first = FileLock(root / "models" / "embedder" / "fetch.lock")
+    with first.acquire(blocking=False), pytest.raises(ConfigError) as stopped:
+        monkeypatch.setattr(time, "sleep", sleep)
+        fetch_to_the_download(root, monkeypatch)
+    message = str(stopped.value)
+    assert message == "Another fetch of embedder is running; wait for it to finish.", message
+
+
+@pytest.mark.parametrize("ends", ["stopped", "finished"])
+def test_a_fetch_that_ended_frees_the_model_s_lock(root, monkeypatch, ends):
+    """The lock goes when the fetch ends, stopped or finished, so the next fetch runs. The
+    test keeps every lock fetch made, so a lock left held isn't freed by its object going."""
+    import filelock
+
+    made: list = []
+
+    def kept(*args, **kwargs):
+        lock = real(*args, **kwargs)
+        made.append(lock)
+        return lock
+
+    real = filelock.FileLock
+    monkeypatch.setattr(filelock, "FileLock", kept)
+    if ends == "finished":
+        monkeypatch.setattr(models, "fetch_convert", lambda root, model, server: None)
+    for _ in range(2):
+        if ends == "finished":
+            (root / "models.toml").write_text(WITH_WEIGHTS, encoding="utf-8")
+            models.fetch(root, load_models(root)["embedder"], load_server_config(root))
+        else:
+            with pytest.raises(ConfigError) as stopped:
+                fetch_to_the_download(root, monkeypatch)
+            assert str(stopped.value) == "Made-up stop at the download.", stopped.value
+    assert len(made) == 2
+    assert [lock.is_locked for lock in made] == [False, False]
 
 
 # --- The converter's environment, hashed ---------------------------
@@ -994,10 +1705,11 @@ def converting(
     fail: str | None = None,
     seen=lambda command: None,
     requirements: Path | None = None,
+    code: int = 1,
 ) -> list[tuple[list[str], dict]]:
     """fetch_convert on the shipped SmolLM2 entry, into `root`, with every command stubbed:
     `uv venv` makes its folder and python; the converter writes its outfile and versions
-    file. `fail` names the command that exits 1 (venv, install or convert); `seen` is called
+    file. `fail` names the command that exits `code` (venv, install or convert); `seen` is called
     with each command as it starts, and with ["download", REPO] for the download. The requirements
     file is `requirements`, or a made-up one (made_up_requirements) written unless it's
     there. Returns the commands started, with their keyword arguments."""
@@ -1037,7 +1749,7 @@ def converting(
                 outfile.write_bytes(b"GGUF converted")
                 versions = {"python": "3.13", "packages": {"torch": "0", "transformers": "0"}}
                 (outfile.parent / "converter-versions.json").write_text(json.dumps(versions))
-            self.code = 1 if kind == fail else 0
+            self.code = code if kind == fail else 0
             self.stdout = iter(())
 
         def wait(self):
@@ -1076,6 +1788,13 @@ def test_the_converter_s_environment_is_made_from_the_hashed_requirements(tmp_pa
     assert install[install.index("--python") + 1] == str(env), install
     assert "--no-config" in install, install
     assert convert[:2] == [str(env_python(env)), "-I"], convert
+    # Through the shim, which guards the converter and records its versions, on the links
+    repo = Path(__file__).resolve().parents[1]
+    model = read_models(repo / "models.toml")["smollm2-135m-instruct"]
+    out_dir = tmp_path / "models" / model.name
+    converter = load_server_config(repo).llama_cpp_dir / "convert_hf_to_gguf.py"
+    expected = [SHIM, out_dir / "converter-versions.json", converter, out_dir / model.revision]
+    assert convert[2:6] == [str(part) for part in expected], convert
     lock = json.loads((tmp_path / "local" / "models.lock").read_text("utf-8"))
     recorded = lock["models"]["smollm2-135m-instruct"]["converter"]["command"]
     assert recorded == [
@@ -1126,6 +1845,17 @@ def test_the_lock_holds_the_requirements_hash_the_environment_was_checked_agains
     assert recorded == first
 
 
+def test_the_lock_names_the_gguf_package_at_the_pinned_commit(tmp_path, monkeypatch):
+    """The converter writes the file with the checkout's own gguf-py, since fetch stops on
+    NO_LOCAL_GGUF, so the record names that commit, not an installed version."""
+    monkeypatch.delenv("NO_LOCAL_GGUF", raising=False)
+    converting(tmp_path, monkeypatch)
+    lock = json.loads((tmp_path / "local" / "models.lock").read_text("utf-8"))
+    commit = load_server_config(Path(__file__).resolve().parents[1]).llama_cpp_commit
+    recorded = lock["models"]["smollm2-135m-instruct"]["converter"]["gguf"]
+    assert recorded == f"gguf-py at llama.cpp {commit[:12]}", recorded
+
+
 def test_the_converter_runs_the_uv_that_runs_clarity(tmp_path, monkeypatch):
     """install.sh runs Clarity under `env -i` with a PATH that doesn't hold ~/.local/bin,
     where uv's installer puts uv; uv sets UV to itself for what it runs, so the converter
@@ -1169,9 +1899,11 @@ def shipped_conversion(
 ) -> None:
     """A shipped models.lock in `root` with SmolLM2's real entry, converted at server.toml's
     llama.cpp commit (or another) from its revision (or another), with the GGUF sha256
-    `sha256`."""
+    `sha256`. Its weight list is left out: the made-up download's weights aren't SmolLM2's,
+    and a fetch refuses weights that don't match the list."""
     repo = Path(__file__).resolve().parents[1]
     entry = json.loads((repo / "models.lock").read_text("utf-8"))["models"]["smollm2-135m-instruct"]
+    entry.pop("weight_files", None)
     commit = load_server_config(repo).llama_cpp_commit if same_commit else "f" * 40
     entry = {**entry, "gguf": {**entry["gguf"], "sha256": sha256}, "llama_cpp": {"commit": commit}}
     if not same_revision:

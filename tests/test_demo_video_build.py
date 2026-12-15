@@ -4,6 +4,7 @@ shots.json the recorder reads. The docs and chapters here are made up."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -422,7 +423,8 @@ def test_pick_and_say_can_name_their_wait_and_their_send():
 def test_every_chapter_names_its_models_from_the_list_and_profiles_that_exist():
     assert build.CHAPTERS, "the shot list has chapters"
     for c in build.CHAPTERS:
-        assert c.models and set(c.models) <= set(build.MODELS), c.name
+        known = {*build.MODELS, *getattr(build, "OFFICIAL", ())}
+        assert c.models and set(c.models) <= known, c.name
         for name in c.profiles:
             assert build.profile_file(name).is_file(), (c.name, name)
 
@@ -483,7 +485,8 @@ def test_shots_json_records_the_sha256_of_build_py_and_of_each_file_its_steps_re
     assert inputs.get("tools/demo-video/build.py") == sha256(REPO / "tools/demo-video/build.py")
     assert "shortlist.toml" in inputs and "docs/getting-started.md" in inputs
     # A pick reads its profile for the picker's key, then waits for its intro; a profile
-    # the chapter makes on the page (plain-smol-chat-hf) has no file to read.
+    # the chapter makes on the page (plain-smol-chat-hf) or its setup writes has no file
+    # to read.
     picked = {
         m.group(1)
         for c in build.CHAPTERS
@@ -492,7 +495,7 @@ def test_shots_json_records_the_sha256_of_build_py_and_of_each_file_its_steps_re
         if (m := re.search(r'\.intro \.pname:text-is\("([^"]+)"\)', line))
     }
     assert picked, "the chapters pick profiles"
-    for name in picked - {"plain-smol-chat-hf"}:
+    for name in picked - {"plain-smol-chat-hf", *getattr(build, "WRITTEN", {})}:
         assert build.profile_file(name).relative_to(REPO).as_posix() in inputs, name
     for name, digest in inputs.items():
         path = REPO / name
@@ -693,3 +696,63 @@ def test_no_card_quotes_a_placeholder_for_a_real_id():
         if word in s.card
     ]
     assert found == []
+
+
+TRACKED = "brief-gemma-4-e4b-official-tracked"  # what the track chapter's /track writes
+
+
+def test_the_track_chapter_follows_blind_test_and_tracks_brief_s_pairs_on_the_official_weights():
+    """Tracking runs on Transformers only, so the chapter runs Gemma's official weights; its
+    vector is made from the pairs the brief chapter types, before the page is recorded. It
+    follows blind-test, which brief's last line calls the next chapter."""
+    names = [c.name for c in build.CHAPTERS]
+    assert "track" in names and names.index("track") == names.index("blind-test") + 1
+    track = build.CHAPTERS[names.index("track")]
+    assert track.models == getattr(build, "OFFICIAL", None) == ("gemma-4-e4b-official",)
+    assert getattr(track, "setup", None) == (
+        "/vector make brief gemma-4-e4b-official",
+        "/track brief gemma-4-e4b-official",
+    )
+    assert getattr(build, "WRITTEN", {}).get(TRACKED) == "gemma-4-e4b-official"
+    assert build.family(TRACKED) == build.family("gemma-4-e4b-official")
+
+
+def test_the_demo_s_brief_pairs_are_the_ones_the_brief_chapter_types():
+    """The track chapter's setup makes its vector from the demo's own copy of the pairs."""
+    path = REPO / "tools" / "demo-video" / "root" / "local" / "pairs" / "brief.toml"
+    assert path.is_file()
+    assert path.read_text(encoding="utf-8") == "\n".join(build.BRIEF_PAIRS) + "\n"
+
+
+def test_a_setup_card_names_the_setup_line_whose_output_it_quotes():
+    found = [
+        (c, s) for c in build.CHAPTERS for s in c.shots if getattr(s, "setup", None) is not None
+    ]
+    assert [(c.name, s.name) for c, s in found] == [("track", "setup")]
+    for c, s in found:
+        code = [line[1:-1] for line in (s.card or "").splitlines() if line.startswith("`")]
+        assert code[:1] == [f"/{s.setup} brief gemma-4-e4b-official"]
+        assert code[0] in c.setup
+
+
+def test_shots_json_gives_a_chapter_its_setup_lines_and_a_card_its_setup():
+    """The recorder runs a chapter's setup lines; cards.py quotes a setup card's command's
+    output. Without them, shots.json is as test_shots_json_holds_… gives it."""
+    assert "setup" in {f.name for f in dataclasses.fields(build.Chapter)}
+    assert "setup" in {f.name for f in dataclasses.fields(build.Shot)}
+    made = build.Chapter(
+        **{
+            **chapter(build.Line("Here.", "screen")).__dict__,
+            "setup": ("/track brief smol-chat",),
+            "shots": (
+                build.Shot("said", (), card="Said\n`/track brief smol-chat`", setup="track"),
+            ),
+        }
+    )
+    (written,) = build.shots_json((made,))["chapters"]
+    assert written["setup"] == ["/track brief smol-chat"]
+    assert written["shots"][0]["setup"] == "track"
+
+
+def test_no_docs_row_waits_for_its_shot():
+    assert build.pending_rows() == {}

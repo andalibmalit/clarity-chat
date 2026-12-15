@@ -359,3 +359,89 @@ def test_olmo_3_think_repeats_replays_and_leaves_its_reasoning_out(session, prof
     assert record["output_spans"][1]["text"] == "</think>\n\n"
     repeats_replays_and_leaves_out_its_reasoning(session, chunks, profile, message, first)
     keeps_its_shape(session, first)
+
+
+def test_tracking_changes_no_output_on_olmo_3_instruct_on_mps(session, tmp_path):
+    """tests/test_hf.py's no-change test, with a random vector tracked at blocks 10 and 20:
+    each way a reply ends, the same output_ids and log-probabilities, and checks.track
+    passes. Loads about 15 GB: the module's session closes first."""
+    session.close()  # a later test that needs it starts its model again
+
+    from tests.test_hf import check_tracking_changes_nothing, project, tracking_a_random_vector
+
+    root = project(tmp_path)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    plain = on_transformers(folder, "1a-stock")
+    tracked = tracking_a_random_vector(root, plain, INSTRUCT, [10, 20])
+    check_tracking_changes_nothing(root, tmp_path, plain, tracked, [["10", "20"]])
+
+
+def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_olmo_3(session, tmp_path):
+    """The try's token IDs for a new message are a first turn's prompt_ids on OLMo 3 7B
+    Instruct, with each side's system message. Loads about 15 GB."""
+    session.close()  # a later test that needs it starts its model again
+
+    from tests.test_hf import check_the_try_renders_as_a_chat, project
+    from tests.test_llama import copy, need
+
+    need(INSTRUCT, "transformers")
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    root = project(tmp_path)
+    check_the_try_renders_as_a_chat(
+        root, tmp_path, lambda **extra: copy(folder, "1a-stock", "transformers", **extra)
+    )
+
+
+def test_a_vector_made_on_olmo_3_is_tried_twice_for_the_same_record(session, tmp_path):
+    """/track on a vector made from the made-up pairs: the try's re-read sides match the make
+    record's gap at each block, and a second try, after the tracked copy is moved away,
+    writes the same record, in place of the first. Loads about 15 GB at a time."""
+    import json
+
+    session.close()  # a later test that needs it starts its model again
+
+    from clarity_chat import track as tracking
+    from clarity_chat.commands import Commands
+    from clarity_chat.maker import make
+    from tests.test_hf import project
+    from tests.test_llama import copy, need
+    from tests.test_maker_render import PAIRS
+
+    need(INSTRUCT, "transformers")
+    root = project(tmp_path)
+    (root / "profiles").mkdir()
+    target = Path(copy(root / "profiles", "1a-stock", "transformers"))
+    (root / "brief.toml").write_text(PAIRS, encoding="utf-8", newline="\n")
+    maker = Session(root, logs_dir=tmp_path / "make")
+    try:
+        assert make(maker, root / "brief.toml", str(target)) == 0
+    finally:
+        maker.close()
+    copied = root / "local" / "profiles" / f"brief-{target.stem}-tracked.toml"
+    records, notices = [], []
+    for _ in range(2):
+        copied.unlink(missing_ok=True)
+        c = Commands(Session(root, logs_dir=tmp_path / "track"))
+        try:
+            result = c.run(
+                "track",
+                f"brief {target.stem}",
+                lambda e: notices.append(e.get("text", "")) if e["event"] == "notice" else None,
+            )
+        finally:
+            c.session.close()
+        records.append((root / result["record"]).read_bytes())
+    assert records[0] == records[1]
+    assert any(n.endswith(", in place of the earlier try.") for n in notices), notices
+    # The try itself stops when a re-read gap is off by more than GAP_TOLERANCE, so the
+    # result above already holds that; this prints how close they came, for the run's record.
+    blocks = json.loads(records[0])["blocks"]
+    largest = 0.0
+    for b, at in blocks.items():
+        now = at["positive"]["mean"] - at["negative"]["mean"]
+        off = abs(now - at["gap"]) / abs(at["gap"])
+        largest = max(largest, off)
+        print(f"block {b}: gap {at['gap']:.6f} at the make, {now:.6f} at the try, {off:.2e} off")
+    print(f"largest relative gap: {largest:.2e}, against GAP_TOLERANCE {tracking.GAP_TOLERANCE}")

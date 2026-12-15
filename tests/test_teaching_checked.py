@@ -1,5 +1,6 @@
-"""Each setting's help text was checked against its sources, and tests/teaching_checked.toml
-records the check: one row per setting, with the text as it was checked, the sources and the date.
+"""Each setting's help text, and each sentence about a tracked reading that says how readings
+behave, was checked against its sources, and tests/teaching_checked.toml records the check: one
+row per setting or sentence, with the text as it was checked, the sources and the date.
 A reworded help text no longer matches its row, so it fails here until someone checks the new
 sentences against their sources and updates the row. Since the row holds the words, the table's
 diff shows a reworded sentence beside its sources and date. A source in this repo is a file's
@@ -18,6 +19,7 @@ import tomllib
 import pytest
 
 from clarity_chat.profiles import SETTING_HELP
+from clarity_chat.track import TRACK_HELP
 from tests.conftest import REPO
 from tests.test_comments import tracked_files
 
@@ -35,8 +37,38 @@ def squeezed(text: str) -> str:
     return " ".join(text.split())
 
 
+# The TRACK_HELP sentences that say how readings behave or what the try measured. Each has a
+# row in the table's [track] table. The rest name a label, a value or an outcome: the three
+# labels, the no-reading lines, "not finite", the try's lead and result lines, and the bar's
+# solid and faint keys.
+TRACK_TAUGHT = (
+    "steered",
+    "placed",
+    "before",
+    "no fraction",
+    "side",
+    "try read",
+    "try beat",
+    "try rule",
+    "hollow",
+)
+
+
 def rows() -> dict:
-    return tomllib.loads((REPO / TABLE).read_text(encoding="utf-8"))
+    """The settings' rows."""
+    table = tomllib.loads((REPO / TABLE).read_text(encoding="utf-8"))
+    table.pop("track", None)
+    return table
+
+
+def track_rows() -> dict:
+    """The rows for TRACK_HELP's sentences, by their TRACK_HELP name."""
+    return tomllib.loads((REPO / TABLE).read_text(encoding="utf-8")).get("track", {})
+
+
+def every_row() -> dict:
+    """The settings' rows and the [track] table's, each by the name a problem is reported under."""
+    return rows() | {f"track {name}": row for name, row in track_rows().items()}
 
 
 def unchecked(table: dict, help_texts: dict[str, str]) -> list[str]:
@@ -63,6 +95,15 @@ def test_every_help_text_has_a_row_for_its_words_as_they_read():
     )
 
 
+def test_every_track_sentence_that_teaches_has_a_row_for_its_words_as_they_read():
+    found = unchecked(track_rows(), {name: TRACK_HELP[name] for name in TRACK_TAUGHT})
+    assert not found, (
+        f"These sentences about a tracked reading weren't checked as they read now. Check each "
+        f"against its sources, then update its row under [track] in {TABLE}: its text, sources "
+        "and checked date.\n" + "\n".join(found)
+    )
+
+
 def test_a_reworded_help_text_fails_its_row():
     table = {"top_k": {"text": "Picks only from the k likeliest tokens. 0 is off."}}
     found = unchecked(table, {"top_k": "Picks only from the k likeliest tokens. 0 is off, always."})
@@ -76,6 +117,10 @@ def test_every_row_names_a_setting():
     gone = sorted(set(rows()) - set(SETTING_HELP))
     assert not gone, f"{TABLE} has rows for settings with no help text; take them out: " + (
         ", ".join(gone)
+    )
+    untaught = sorted(set(track_rows()) - set(TRACK_TAUGHT))
+    assert not untaught, f"{TABLE}'s [track] rows that TRACK_TAUGHT doesn't name: " + (
+        ", ".join(untaught)
     )
 
 
@@ -131,7 +176,7 @@ def row_problems(table: dict, tracked: set[str]) -> list[str]:
 
 
 def test_every_row_has_its_text_sources_and_date():
-    wrong = row_problems(rows(), set(tracked_files()))
+    wrong = row_problems(every_row(), set(tracked_files()))
     assert not wrong, f"{TABLE}'s rows:\n" + "\n".join(wrong)
 
 
@@ -189,7 +234,7 @@ def test_every_url_names_the_llama_cpp_and_transformers_clarity_pins():
     commit = tomllib.loads((REPO / "server.toml").read_text(encoding="utf-8"))["llama_cpp_commit"]
     lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
     version = next(p["version"] for p in lock["package"] if p["name"] == "transformers")
-    stale = stale_pins(rows(), commit, version)
+    stale = stale_pins(every_row(), commit, version)
     assert not stale, (
         f"These rows in {TABLE} were checked against another llama.cpp or Transformers than the "
         "one Clarity pins. Read each source again at the pin, then update its URL and the row's "

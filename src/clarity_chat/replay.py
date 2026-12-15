@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from clarity_chat.logs import read_records
-from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError
+from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError, shown, written
 
 # Differences that can't change a replay's output: it sends the logged IDs and request.
 CANNOT_CHANGE_OUTPUT = {"client", "libraries"}
@@ -254,14 +254,48 @@ def first_difference(old: Any, new: Any) -> int:
     )
 
 
+def value_words(x: object) -> str:
+    """A reading's value as a replay note gives it: a name, such as NaN, without quotes."""
+    return x if isinstance(x, str) and x in ("NaN", "Infinity", "-Infinity") else written(x)
+
+
 def replay_notes(record: dict[str, Any]) -> list[str]:
-    """What a replay couldn't compare, in the sentences the terminal and the web page show."""
+    """What a replay couldn't compare, and how its readings compared, in the sentences the
+    terminal and the web page show."""
     notes = []
     if not record["logged_server_found"]:
         notes.append("The log has no record of the server that made this call.")
     if record.get("not_recorded"):
         missing = ", ".join(record["not_recorded"])
         notes.append(f"Not compared, because the log doesn't record them: {missing}.")
+    if record.get("track_identical") is True:
+        notes.append("Its readings are the same too.")
+    elif isinstance(counts := record.get("track_counts"), dict):
+        notes.append(
+            "The reply is identical, but its readings differ in number at block "
+            f"{written(counts.get('block'))}: {written(counts.get('logged'))} logged, "
+            f"{written(counts.get('now'))} now."
+        )
+    elif isinstance(at := record.get("track_not_finite"), dict):
+        notes.append(
+            f"The reply is identical, but its readings differ at block {written(at.get('block'))}, "
+            f"where one isn't a finite number: {value_words(at.get('logged'))} logged, "
+            f"{value_words(at.get('now'))} now."
+        )
+    elif record.get("track_identical") is False:
+        x = record.get("track_largest_difference")
+        x = f"{x:.3g}" if isinstance(x, int | float) else written(x)
+        notes.append(
+            f"The reply is identical, but its readings differ: the largest difference is {x}."
+        )
+    gone = record.get("track_missing")
+    if isinstance(gone, list) and gone:
+        files = [shown(str(file)) for file in gone]
+        files = ", ".join(files[:-1]) + " and " + files[-1] if len(files) > 1 else files[0]
+        notes.append(
+            f"The readings weren't taken again: {files} {"isn't" if len(gone) == 1 else "aren't"} "
+            "there, so the replay read none of the call's vectors."
+        )
     return notes
 
 

@@ -652,7 +652,7 @@ This table lists the shipped makers. Each needs its model's weights fetched.
 | `qwen3-8b-think-llamacpp` | `qwen3-8b-think` |
 | `olmo-3-7b-think-llamacpp` | `olmo-3-7b-think` |
 
-If a profile of your own reads the same prompt as a shipped maker, one click names both and asks you to move yours. To steer a profile with its own system prompt, copy `gemma-4-e4b-official`'s profile into `local/profiles/` under a new name, set its `system`, and steer the copy: an unsteered Transformers profile is its own maker.
+If an untracked profile of your own reads the same prompt as a shipped maker, one click names both and asks you to move yours. To steer a profile with its own system prompt, copy `gemma-4-e4b-official`'s profile into `local/profiles/` under a new name, set its `system`, and steer the copy: an unsteered Transformers profile is its own maker.
 
 In the terminal:
 1. In a chat, name the pairs, the drafter and the profile to steer, and describe the behaviour on the lines after the first (Alt+Enter starts a new line):
@@ -773,6 +773,35 @@ On the page, Compare's column for the chat's strength has **Save V to the profil
 
 The profile must be your own, in `local/profiles/`. New chats on it start at the new strength; this chat and the chats already logged keep the profile they started with.
 
+## Track a vector while you chat
+
+Tracking reads how far the model's state points along a steering vector, before each reply and at each of its tokens, and logs the reading with the call. It runs on the Transformers backend only, since llama-server doesn't give a block's output ([why](design.md#tracking-a-vector)). Tracking doesn't steer, so a reading never changes a reply.
+
+1. Make a vector on the model you want to track, with `/steer` or `clarity vector make` ([Steer a model in one click](#steer-a-model-in-one-click)). A vector `/steer` makes for `gemma-4-e4b` is made on `gemma-4-e4b-official`, so that's the profile to track it on.
+2. In a chat, type `/track brief gemma-4-e4b-official`: the pairs' name, then a Transformers chat profile. It ends the open chat. Name a llama.cpp profile instead, and the refusal names the Transformers profile that reads the same prompt.
+3. Clarity tries the vector on new messages, which takes about as long as the make; its line says what it reads ([the try](reference.md#tried-on-new-messages)). It writes the try's record beside the vector. Then it writes `local/profiles/brief-gemma-4-e4b-official-tracked.toml`, a copy of the profile with a `[[track]]` table at the block the try picked, and opens a chat on it. Each step prints a line.
+4. Chat. `/history` gives each reply's reading after its marks. On the page, Details has a Track section with the same reading in sentences, and Settings has a Track group that says how the vector did on new messages.
+
+To track a second vector as well, name the tracked profile: `/track calm brief-gemma-4-e4b-official-tracked` writes `calm-brief-gemma-4-e4b-official-tracked`, which tracks both, and opens a chat on it. To track a vector by hand, add a `[[track]]` table to a Transformers profile ([The `[[track]]` tables](reference.md#the-track-tables)).
+
+### What a reading shows
+
+A reading is the block's output at the last token, dotted with the vector scaled to length 1: how far that output points along the vector's direction. The main reading is the one at the prompt's last token, before the reply. That's where the persona vectors paper monitors its vectors ([arXiv 2507.21509](https://arxiv.org/abs/2507.21509), Sec 3.3). Each reading carries one of three labels from the try:
+- **Passed on new messages:** at the tracked block, the new messages read higher under the pairs' positive system message than under the negative one, by more than the pairs' own spread and more than the size of the difference along each of 20 random directions ([the rule](reference.md#tried-on-new-messages)). The reading is then placed between the sides, where 0 is the negative side's mean and 1 the positive side's. The try passes a vector at one block, so a table that tracks that block and another places neither: it's labelled not tried, and the reason says why.
+- **Didn't pass on new messages:** the try ran and the vector didn't clear that bar. The chat still tracks it, and each reading gives its value without placing it between the sides.
+- **Not tried on new messages:** there's no try's record for this vector on this model, or Clarity can't use the one there. The label gives the reason.
+
+A reading that didn't pass or wasn't tried ends with its label. A passed reading gives its place between the sides instead; its label is at the top of `/history`, on the `track:` line that names the vector, and in `/settings` and the page's Settings and Details.
+
+What a reading doesn't show:
+- A pass shows that the vector tells the pairs' two system messages apart on messages it wasn't made from. It doesn't show that the reading follows the behaviour within one setup. The persona vectors paper says its own correlations "arise primarily from distinguishing between different prompt types" (Sec 3.3).
+- A reading doesn't say how well the vector steers: a direction can track a behaviour and not drive it. In AxBench, difference-in-means directions, the method Clarity uses, were among the best at detecting concepts, and prompting steered better than every method tried ([arXiv 2501.17148](https://arxiv.org/abs/2501.17148), abstract).
+- The reply's mean is shown, but not placed between the sides: the try reads only where a reply starts. Inside a reply, readings can follow the words on the page ([arXiv 2312.06681](https://arxiv.org/abs/2312.06681), Sec 8.1). In one test, the setups' difference was far smaller in the replies' means than before the reply ([the figures](design.md#tracking-a-vector)).
+- The sides are read from the vector's own prompts, and most prompts in a pairs file from `/steer` end in a reply's first words, such as "Well,". A chat's prompt ends before the reply starts. So a reading can land below 0 or above 1, and it prints as it is.
+- Beating the random directions is a low bar. Along a random direction at length 1, a difference typically reads about its length over the square root of the model's width: 1/64 of it at a width of 4,096. The pairs' spread is the strict part of the bar.
+- On a steered call, part of the reading is the steering's own push, and the vector was tried with steering off. The reading says so when the call is steered at the tracked block or below it.
+- A reading on Transformers is a reading of the weights that profile loads. It isn't a reading of the file a llama.cpp chat runs: `gemma-4-e4b`'s Q4_0 file isn't the official weights quantized ([One click](design.md#one-click)).
+
 ## Replay a call
 
 Replay a call in one of three ways:
@@ -873,15 +902,52 @@ A llama.cpp conversation ran on a GGUF file, so its weights never read as the sa
 
 The check gives facts and numbers, not a verdict: whether a difference matters depends on your experiment. [The Transformers backend](design.md#the-transformers-backend) has the gaps measured on SmolLM2.
 
-## Read activations from a logged call
+## Read a block's output from a logged call
 
-Clarity doesn't read activations itself, but a logged call holds everything you need to read them in PyTorch.
+Clarity reads a block's output only along a tracked vector, but a call logged on the Transformers backend holds everything you need to read any block in PyTorch. Read it step by step with the cache, as generation ran: in bf16, one pass over the whole sequence gives other numbers ([why](design.md#the-transformers-backend)). A llama.cpp call ran a GGUF file with llama.cpp's own kernels, so a Transformers model can't read what it read.
 
-1. Pick the call. A call made on the Transformers backend gives the closest match ([why](design.md#the-transformers-backend)).
-2. Load the weights named by `model.repo` and `model.revision`. These are the official weights only for a model fetched with the `convert` or `safetensors` route. A `gguf`-route model's source is usually `model.tokenizer_repo`.
-3. For a Transformers call, match its `backend.dtype`, `backend.device` and `backend.attn_implementation`, and the `backend.torch` and `backend.transformers` versions.
-4. Run one forward pass over `prompt_ids` followed by `output_ids`, so nothing is re-tokenized. For a steered call, run the pass inside `clarity_chat.steering.applied` with the call's `request.steering`, so you read the steered values ([why](design.md#steering-vectors)).
-5. Check the reading: confirm that it predicts the logged output IDs, and report how often it agrees. For a greedy call (temperature 0), the top token at each position should be the logged one. For a sampled call, the top token differs wherever the sampler picked another. Check instead that each logged token is one the call's sampler settings would keep.
+1. Export the conversation, load the model as Clarity did and run the recompute check ([Take a conversation to a notebook](#take-a-conversation-to-a-notebook), steps 1, 3 and 4, and step 5 for a steered call). The numbers match only under the same conditions.
+2. From the project folder, run these lines. They read a tracked call's first table at its first block as Clarity did, under the call's own steering, and print whether they match the logged values. For another block or direction, or a call that tracked nothing, set `block` and `direction` yourself in place of the lines that read them from `table`, and drop the last line: the values are then in `read`.
+
+```python
+import contextlib
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from clarity_chat.steering import applied, load, model_blocks
+
+with open("logs/exports/ID.jsonl", encoding="utf-8") as f:
+    call = [json.loads(line) for line in f][1]  # the first call; line 0 is the header
+table = call["track"][0]
+block = table["layers"][0]
+direction = load(Path(table["file"]), table["sha256"]).directions[block].astype(np.float64)
+unit = torch.tensor(direction / np.linalg.norm(direction), dtype=torch.float32, device=model.device)
+steering = contextlib.nullcontext()
+if (s := call["steering"]) != "none":  # a steered call runs under its own steering
+    steering = applied(model, load(Path(s["file"]), s["sha256"]), s["scale"], s["layers"])
+read = []
+hook = model_blocks(model)[block].register_forward_hook(
+    lambda module, args, output: read.append((unit @ output[0, -1].float()).item())
+)
+try:  # a hook left on after an error would read again on the next run
+    with torch.inference_mode(), steering:
+        ids = torch.tensor([call["prompt_ids"]], device=model.device)
+        out = model(ids, attention_mask=torch.ones_like(ids), use_cache=True)
+        for i, token in enumerate(call["output_ids"][:-1]):  # the pass that chose token i
+            step = torch.tensor([[token]], device=model.device)
+            mask = torch.ones(1, ids.shape[1] + i + 1, dtype=torch.long, device=model.device)
+            out = model(
+                step, attention_mask=mask, past_key_values=out.past_key_values, use_cache=True
+            )
+finally:
+    hook.remove()
+print(read == table["values"][str(block)])
+```
+
+The hook reads the block's output after any steering, since `applied` puts its hooks first. Value 0 is read at the prompt's last token, before the reply. The last reply token is never fed back, so there's one value for each reply token.
 
 ## Troubleshooting
 

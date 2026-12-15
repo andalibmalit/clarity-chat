@@ -4,8 +4,8 @@ What the next releases hold. Each release has a written plan, so later entries c
 
 ## Next releases
 
-- **Next: probe readings.** On a Transformers profile, how far the model's state points along a steering vector, read before each reply, logged with the call and shown in Details.
-- **v0.5.4, research features.** Prefill, and token probabilities on llama.cpp, whose profiles refuse `logprobs` until then.
+- **Next: v0.5.4, fixes.** Fixes from a review of the releases so far, and two parts of tracking held for it: a random direction tracked beside each vector, as a floor, and `/track` from a description of the behaviour, which drafts the pairs and makes the vector in one command, as `/steer` does.
+- **v0.5.5, research features.** Prefill, and token probabilities on llama.cpp, whose profiles refuse `logprobs` until then.
 - **v0.6.0, Linux.** CUDA, Vulkan and CPU builds, with the GPU driver and CUDA version logged. Check, on a real CUDA and Vulkan run, how the GPU placement check reads llama.cpp's `CUDA_Host` and `Vulkan_Host` buffers.
 - **v0.7.0, Windows.** Native Windows, with Windows CI back as its first item. Until then, run Clarity under WSL2, as on Linux.
 - **0.8.0, the reviewed candidate.** On macOS, Linux and Windows, easy to install for people who don't use a terminal. Before 0.8.0, a full-project review by parallel agents, each finding independently checked, plus a QA pass. 0.9 releases fix what extended use finds.
@@ -42,3 +42,4 @@ Each release's changes are in [`CHANGELOG.md`](CHANGELOG.md).
 - **v0.5.0:** thinking models. gpt-oss-20b and Gemma 4 with thinking on, each reply split into its reasoning and its answer, logged, compared and replayed, and a quantized model file flagged where you choose a profile.
 - **v0.5.1:** more models. Qwen3 8B, with thinking off and on, and OLMo 3 7B Think. Transformers profiles with the official weights for every shipped model but gpt-oss-20b, a picker that lists models first, with each one's size against this Mac's memory, and torch installed by setup.
 - **v0.5.2:** updates and the strength preview. The install command moving an install to a new release, and setup bringing llama.cpp and changed models along while replay keeps each call's earlier model file. And Try strengths, which answers your last message at several strengths side by side in Compare, to use one in the chat or save it to the profile.
+- **v0.5.3:** tracking a vector. On a Transformers profile, how far the model's state points along a steering vector, read before each reply, logged with the call and shown in Details. `/track` first tries the vector on new messages, and each reading says how it did.

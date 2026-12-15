@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -56,7 +57,9 @@ BUILD = "tools/demo-video/build.py"
 BUILT = {BUILD: hashlib.sha256((REPO / BUILD).read_bytes()).hexdigest()}  # as build.py records
 
 
-def shots(pending=None, steps=("click #send",), inputs: dict | None = BUILT) -> str:
+def shots(
+    pending=None, steps=("click #send",), inputs: dict | None = BUILT, setup: tuple = ()
+) -> str:
     chapter = {
         "name": "quick-start",
         "profiles": ["gemma-4-e4b"],
@@ -64,6 +67,7 @@ def shots(pending=None, steps=("click #send",), inputs: dict | None = BUILT) -> 
             {"name": "install", "steps": [], "cuts": {}, "card": "Install"},
             {"name": "first-reply", "steps": list(steps), "cuts": {}},
         ],
+        **({"setup": list(setup)} if setup else {}),
     }
     record = {} if inputs is None else {"inputs": inputs}
     return json.dumps({"chapters": [chapter], "pending": pending or {}, **record})
@@ -187,6 +191,36 @@ def test_the_demo_root_is_rebuilt_with_its_own_weights_profiles_and_no_old_logs(
     assert (root / "profiles" / "brief-limit.toml").read_text(encoding="utf-8") == f"# {FIX}\n"
     assert '[gemma-4-e4b]\nroute = "gguf"' in (root / "models.toml").read_text(encoding="utf-8")
     assert "vendor/llama.cpp" in (root / "server.toml").read_text(encoding="utf-8")
+
+
+def test_the_root_s_lock_gives_each_copy_s_own_time_so_a_start_records_nothing(tmp_path, checkout):
+    """models.lock records each file's time as its fetch left it, in whichever folder ran
+    it, so this checkout's file can have another. A start that finds another time hashes
+    the file and records the new one in the root's local/models.lock, which the page's
+    steps refuse: so the root's lock gives the time its own copy has, on a first build
+    and on a rebuild that keeps the copy."""
+    from clarity_chat.models import recheck_weights
+
+    lock = json.loads((checkout / "models.lock").read_text(encoding="utf-8"))
+    for entry in lock["models"].values():
+        weights = Path(entry["gguf"]["path"])
+        size = (weights if weights.is_absolute() else checkout / weights).stat().st_size
+        entry["gguf"] |= {"size": size, "mtime_ns": 2_000_000_000}  # another folder's fetch
+    (checkout / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    base = tmp_path / "demo"
+    base.mkdir()
+    for _ in range(2):
+        demo.prepare({"profiles": []}, checkout, base, tmp_path / "own")
+        built = json.loads((base / "root" / "models.lock").read_text(encoding="utf-8"))
+        for name in demo.MODELS:
+            entry = built["models"][name]
+            copy = (base / "root" / entry["gguf"]["path"]).stat()
+            assert (entry["gguf"]["mtime_ns"], entry["gguf"]["size"]) == (
+                copy.st_mtime_ns,
+                copy.st_size,
+            )
+            assert recheck_weights(base / "root", entry, "Its")[1] is None
+        assert not (base / "root" / "local" / "models.lock").exists()
 
 
 def test_clarity_reads_the_profiles_of_a_root_the_recorder_built(tmp_path, checkout):
@@ -386,6 +420,8 @@ def started(tmp_path, monkeypatch):
     for name, path in (("DEMO", base), ("ROOT", base / "root"), ("DRY", base / "dry")):
         monkeypatch.setattr(demo, name, path)
     monkeypatch.setattr(demo, "TAKES", base / "takes")
+    monkeypatch.setattr(demo, "SETUP", base / "setup", raising=False)
+    monkeypatch.setattr(demo.qa, "stop_on_signals", lambda: None)  # not pytest's own signals
     (tmp_path / "shots.json").write_text(shots(), encoding="utf-8")
     monkeypatch.setattr(demo, "SHOTS", tmp_path / "shots.json")
     checks = demo.guard()
@@ -1099,3 +1135,376 @@ def test_the_models_are_build_py_s():
     from tests.test_demo_video_build import build
 
     assert demo.MODELS == build.MODELS
+
+
+OFFICIAL = "gemma-4-e4b-official"
+SETUP = (f"/vector make brief {OFFICIAL}", f"/track brief {OFFICIAL}")  # as the track chapter's
+
+
+def test_the_official_models_are_build_py_s():
+    from tests.test_demo_video_build import build
+
+    assert getattr(demo, "OFFICIAL", None) == getattr(build, "OFFICIAL", None) == (OFFICIAL,)
+
+
+def officially(checkout: Path, monkeypatch) -> list[Path]:
+    """The checkout with Gemma's official weights fetched, as models.lock lists them: read in
+    place from the Hugging Face cache. The roots check_cache() was asked to check."""
+    shutil.copy(REPO / "profiles" / f"{OFFICIAL}.toml", checkout / "profiles")
+    lock = json.loads((checkout / "models.lock").read_text(encoding="utf-8"))
+    lock["models"][OFFICIAL] = {
+        "name": OFFICIAL,
+        "route": "safetensors",
+        "repo": "made-up/gemma",
+        "revision": "0" * 40,
+        "source_dir": f"~/.cache/huggingface/hub/models--made-up--gemma/snapshots/{'0' * 40}",
+    }
+    (checkout / "models.lock").write_text(json.dumps(lock), encoding="utf-8")
+    checked: list[Path] = []
+    monkeypatch.setattr(demo.qa.qa_session(), "check_cache", lambda root: checked.append(root.path))
+    return checked
+
+
+def test_a_chapter_on_the_official_weights_reads_them_in_the_cache(tmp_path, checkout, monkeypatch):
+    """Transformers reads Gemma's official weights where the fetch put them, 16 GB the root
+    doesn't copy, so every file it reads there is checked to be the cache's own."""
+    checked = officially(checkout, monkeypatch)
+    lock = json.loads((checkout / "models.lock").read_text(encoding="utf-8"))
+    (tmp_path / "demo").mkdir()
+    chap = {"profiles": [OFFICIAL], "models": [OFFICIAL]}
+    assert refusal(chap, checkout, tmp_path / "demo", tmp_path / "own") is None
+    root = tmp_path / "demo" / "root"
+    built = json.loads((root / "models.lock").read_text(encoding="utf-8"))
+    assert built["models"].get(OFFICIAL) == lock["models"][OFFICIAL]
+    assert not (root / "models" / OFFICIAL).exists()
+    assert checked == [root]
+    assert f"[{OFFICIAL}]" in (root / "models.toml").read_text(encoding="utf-8")
+    assert f'"{OFFICIAL}"' in (root / "shortlist.toml").read_text(encoding="utf-8")
+
+
+def test_a_chapter_on_the_gguf_models_alone_leaves_the_cache_unread(
+    tmp_path, checkout, monkeypatch
+):
+    checked = officially(checkout, monkeypatch)
+    (tmp_path / "demo").mkdir()
+    demo.prepare({"profiles": ["gemma-4-e4b"]}, checkout, tmp_path / "demo", tmp_path / "own")
+    built = json.loads((tmp_path / "demo" / "root" / "models.lock").read_text(encoding="utf-8"))
+    assert OFFICIAL not in built["models"]
+    assert checked == []
+
+
+def test_official_weights_not_fetched_are_refused(tmp_path, checkout):
+    (tmp_path / "demo").mkdir()
+    chap = {"profiles": [], "models": [OFFICIAL]}
+    found = refusal(chap, checkout, tmp_path / "demo", tmp_path / "own") or ""
+    assert f"{OFFICIAL} not fetched: run uv run clarity fetch NAME" in found
+
+
+def test_the_pairs_a_setup_makes_a_vector_from_are_copied_into_the_root(tmp_path, checkout):
+    own = tmp_path / "own"
+    (own / "local" / "pairs").mkdir(parents=True)
+    text = f'description = "{FIX}"\n'
+    (own / "local" / "pairs" / "brief.toml").write_text(text, encoding="utf-8")
+    (tmp_path / "demo").mkdir()
+    assert refusal({"profiles": [], "setup": list(SETUP)}, checkout, tmp_path / "demo", own) is None
+    copied = tmp_path / "demo" / "root" / "local" / "pairs" / "brief.toml"
+    assert copied.is_file() and copied.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize(
+    ("line", "why"),
+    [
+        (SETUP[0], "local/pairs/brief.toml isn't in"),
+        (f"/vector make ../brief {OFFICIAL}", "isn't a setup line"),
+        ("/steer brief", "isn't a setup line"),
+        (f"/track brief {OFFICIAL}; ls", "isn't a setup line"),
+    ],
+)
+def test_a_setup_line_the_recorder_can_t_run_as_written_is_refused(tmp_path, checkout, line, why):
+    """A setup runs /vector make and /track on names alone, and only from the demo's pairs."""
+    (tmp_path / "demo").mkdir()
+    chap = {"profiles": [], "setup": [line]}
+    assert why in (refusal(chap, checkout, tmp_path / "demo", tmp_path / "own") or "")
+
+
+FAKE_CLARITY = """#!PYTHON
+import json, os, sys
+
+answers = json.loads(ANSWERS)
+with open("sent.jsonl", "a", encoding="utf-8") as sent:
+    sent.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}) + "\\n")
+for line in sys.stdin:
+    command = json.loads(line)
+    with open("sent.jsonl", "a", encoding="utf-8") as sent:
+        sent.write(line)
+    if WAIT:
+        continue
+    print("a line on stderr, not an event", file=sys.stderr, flush=True)
+    events = answers.get(command["command"], [])
+    for event in events:
+        tagged = {**event, "id": command["id"]} if "command" in event else event
+        print(json.dumps(tagged), flush=True)
+    if not any(event["event"] == "error" for event in events):
+        result = {"event": "result", "command": command["command"], "id": command["id"]}
+        print(json.dumps({**result, "result": {}}), flush=True)
+"""
+
+
+def notice(text: str) -> dict:
+    return {"event": "notice", "text": text}
+
+
+ANSWERS = {
+    "vector": [{"event": "making", "done": 16, "total": 16}, notice("Reading 16 prompts.")],
+    "track": [
+        {"event": "track", "step": "check"},
+        notice("Using local/vectors/brief.gguf: made from these pairs, as /vector make says."),
+        notice(f"Wrote local/profiles/brief-tracked.toml: {FIX}."),
+    ],
+}
+
+
+def setting_up(started, monkeypatch, answers=ANSWERS, wait=False) -> Path:
+    """A chapter with the track chapter's setup lines, a stand-in for `clarity` that answers
+    each line, and the files /vector make and /track would leave in the root's local/.
+    The folder the setup writes."""
+    script = started.base.parent / "fake-clarity"
+    text = FAKE_CLARITY.replace("PYTHON", sys.executable).replace("WAIT", repr(wait))
+    script.write_text(text.replace("ANSWERS", repr(json.dumps(answers))), encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(demo, "CLARITY", script, raising=False)
+    demo.SHOTS.write_text(shots(setup=SETUP), encoding="utf-8")
+    for folder in (demo.DEMO, demo.ROOT):
+        demo.own_folder(folder)
+    (demo.ROOT / "local" / "vectors").mkdir(parents=True)
+    (demo.ROOT / "local" / "profiles").mkdir()
+    (demo.ROOT / "local" / "vectors" / "brief.gguf").write_bytes(b"GGUF\x00\xff made up")
+    (demo.ROOT / "local" / "profiles" / "brief-tracked.toml").write_text(f"# {FIX}\n", "utf-8")
+    return started.base / "setup" / "quick-start"
+
+
+def test_a_setup_runs_its_lines_in_clarity_chat_and_keeps_what_they_wrote(started, monkeypatch):
+    """The setup's lines run before the page, as a person types them in a chat, so the
+    take shows what they leave and a card quotes what they said."""
+    out = setting_up(started, monkeypatch)
+    assert main("setup", "quick-start") == 0
+    assert started.calls == ["prepare"]
+    sent = [json.loads(line) for line in (demo.ROOT / "sent.jsonl").read_text("utf-8").splitlines()]
+    assert sent == [
+        {"argv": ["--root", str(demo.ROOT), "chat", "--json"], "cwd": os.path.realpath(demo.ROOT)},
+        {"command": "vector", "args": f"make brief {OFFICIAL}", "id": 1},
+        {"command": "track", "args": f"brief {OFFICIAL}", "id": 2},
+    ]
+    said = (out / "setup.jsonl").read_text(encoding="utf-8") if out.is_dir() else ""
+    assert [json.loads(line) for line in said.splitlines()] == [
+        {"command": "vector", "text": "Reading 16 prompts."},
+        {"command": "track", "text": ANSWERS["track"][1]["text"]},
+        {"command": "track", "text": ANSWERS["track"][2]["text"]},
+    ]
+    assert (out / "local" / "vectors" / "brief.gguf").read_bytes() == b"GGUF\x00\xff made up"
+    assert (out / "local" / "profiles" / "brief-tracked.toml").read_text("utf-8") == f"# {FIX}\n"
+    assert json.loads((out / "commit.json").read_text(encoding="utf-8")) == STATE
+    assert "a line on stderr, not an event" in (out / "transcript.txt").read_text("utf-8")
+
+
+def main(*argv: str) -> int | str | None:
+    """main()'s status; argparse's own exit, for a kind it doesn't know, as its status too."""
+    try:
+        return demo.main(list(argv))
+    except SystemExit as e:
+        return e.code
+
+
+def test_a_setup_run_again_clears_the_one_before(started, monkeypatch, capsys):
+    out = setting_up(started, monkeypatch)
+    assert main("setup", "quick-start") == 0
+    assert main("setup", "quick-start") == 0
+    assert (
+        f"demo: deleted {out}, which an earlier run of this chapter left" in capsys.readouterr().err
+    )
+
+
+def test_a_setup_on_a_chapter_with_no_setup_lines_is_refused(started, capsys):
+    assert main("setup", "quick-start") == 2
+    assert "demo: quick-start has no setup lines" in capsys.readouterr().err
+    assert started.calls == []
+
+
+def test_a_setup_stops_at_a_command_s_error(started, monkeypatch, capsys):
+    error = {"event": "error", "command": "track", "type": "ConfigError", "message": FIX}
+    out = setting_up(started, monkeypatch, {**ANSWERS, "track": [error]})
+    assert main("setup", "quick-start") == 1
+    assert f"demo: /track failed (ConfigError: {FIX})" in capsys.readouterr().err
+    assert not (out / "setup.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/Users/made-up/brief.gguf",
+        "~/brief.gguf",
+        "/tmp/a/b.gguf",
+        "file:///Users/made-up/brief.gguf",
+        "//made-up/a/b.gguf",
+        "x-/Users/made-up/brief.gguf",
+        "x./Users/made-up/brief.gguf",
+        "\u00e9/Users/made-up/brief.gguf",
+    ],
+)
+def test_a_setup_that_prints_a_path_outside_the_root_is_stopped(started, monkeypatch, capsys, path):
+    """Its lines go on a card: a path there may only be the demo's own."""
+    told = [notice(f"Wrote {demo.ROOT}/local/a.gguf and {path}.")]
+    out = setting_up(started, monkeypatch, {**ANSWERS, "track": told})
+    assert main("setup", "quick-start") == 1
+    assert "demo: /track printed a path outside the demo's root" in capsys.readouterr().err
+    assert not (out / "setup.jsonl").exists()
+
+
+@pytest.mark.parametrize("text", ["local/vectors/brief.gguf", "./local/a/b", "../a/b", "/track"])
+def test_a_relative_path_or_a_command_in_what_a_setup_printed_isn_t_outside(started, text):
+    assert demo.outside(f"Wrote {text}.") is None
+
+
+def test_a_setup_stops_at_a_denied_term_in_what_it_printed(started, monkeypatch, capsys):
+    """What a setup printed goes on a card, so a denied term stops it there, before
+    setup.jsonl is written."""
+    out = setting_up(started, monkeypatch, {**ANSWERS, "track": [notice("By jqpublic.")]})
+    assert main("setup", "quick-start") == 1
+    told = "demo: /track printed a denied term (user); see transcript.txt"
+    assert told in capsys.readouterr().err
+    assert not (out / "setup.jsonl").exists()
+    assert out.is_dir()  # for a look at why
+
+
+def test_what_a_setup_printed_is_kept_as_it_was_printed(started, monkeypatch):
+    """setup.jsonl holds the text a card draws, so the guard reads it as drawn: a curly
+    apostrophe is written as itself, not as an escape a denied term can't match."""
+    told = [notice("Wrote brief\u2019s profile.")]
+    out = setting_up(started, monkeypatch, {**ANSWERS, "track": told})
+    assert main("setup", "quick-start") == 0
+    assert "brief\u2019s profile" in (out / "setup.jsonl").read_text(encoding="utf-8")
+
+
+def test_a_setup_s_cleanup_ignores_further_signals_until_clarity_is_stopped(started, monkeypatch):
+    """Clarity is stopped as Ctrl-C does, then killed if it lingers: a second Ctrl-C or a
+    timeout's SIGTERM during that wait would skip the kill and leave its model loaded. The
+    handlers are put back after."""
+    setting_up(started, monkeypatch, wait=True)
+    clock = [1000.0]
+
+    def monotonic():
+        clock[0] += 100
+        return clock[0]
+
+    monkeypatch.setattr(demo, "time", SimpleNamespace(monotonic=monotonic))
+    quiet = {getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP")}  # not on Windows
+    handlers = {signum: signal.getsignal(signum) for signum in quiet}
+    before = dict(handlers)
+    calls = []
+
+    def set_handler(signum, handler):
+        calls.append((signum, handler))
+        old, handlers[signum] = handlers.get(signum), handler
+        return old
+
+    sent = subprocess.Popen.send_signal
+
+    def send_signal(self, signum):
+        calls.append(("sent", signum))
+        return sent(self, signum)
+
+    monkeypatch.setattr(demo.signal, "signal", set_handler)
+    monkeypatch.setattr(subprocess.Popen, "send_signal", send_signal)
+    assert main("setup", "quick-start") == 1
+    assert ("sent", signal.SIGINT) in calls
+    stop = calls.index(("sent", signal.SIGINT))
+    assert {signum for signum, handler in calls[:stop] if handler == signal.SIG_IGN} == quiet
+    assert handlers == before
+
+
+@pytest.mark.parametrize("kinds", [("dry",), ("takes",), ("dry", "takes")])
+def test_a_setup_is_refused_while_a_dry_pass_or_take_recorded_on_it_is_there(
+    started, monkeypatch, capsys, kinds
+):
+    """A dry pass and a take show what the setup wrote, and the card quotes what it said:
+    a new setup would leave them on the old one, and would delete it before the new one
+    worked."""
+    out = setting_up(started, monkeypatch)
+    assert main("setup", "quick-start") == 0
+    there = [{"dry": demo.DRY, "takes": demo.TAKES}[kind] / "quick-start" for kind in kinds]
+    for folder in there:
+        demo.own_folder(folder.parent)
+        folder.mkdir()
+    capsys.readouterr()
+    assert main("setup", "quick-start") == 2
+    named = " and ".join(str(folder) for folder in there)
+    were, them = ("was", "it") if len(there) == 1 else ("were", "them")
+    told = f"demo: {named} {were} recorded on the setup this would replace: delete {them} first"
+    assert told in capsys.readouterr().err
+    assert started.calls == ["prepare"]
+    assert (out / "setup.jsonl").is_file()
+
+
+def test_each_deadline_names_its_phase(started, monkeypatch, capsys, tmp_path):
+    """A setup is its own command with its own deadline, so a make that runs long can't
+    eat a take's time unseen: each says which phase ran out."""
+    setting_up(started, monkeypatch, wait=True)
+    clock = [1000.0]
+
+    def monotonic():
+        clock[0] += 100
+        return clock[0]
+
+    monkeypatch.setattr(demo, "time", SimpleNamespace(monotonic=monotonic))
+    assert main("setup", "quick-start") == 1
+    assert "demo: the setup's 8-minute deadline passed" in capsys.readouterr().err
+    page = demo.Recording(
+        page_showing(""), opened(tmp_path), None, None, None, {}, run=demo.Run(0.0)
+    )
+    with pytest.raises(demo.Stop, match="the page's 8-minute deadline passed"):
+        page.check()
+
+
+def made(started, link: bool = False) -> None:
+    """The setup's folder as a setup run leaves it; with `link`, its vector a link."""
+    for folder in (demo.DEMO, demo.SETUP):  # as a run makes them: only you can read them
+        demo.own_folder(folder)
+    out = demo.SETUP / "quick-start"
+    (out / "local" / "vectors").mkdir(parents=True)
+    (out / "local" / "profiles").mkdir()
+    (out / "setup.jsonl").write_text(json.dumps({"command": "track", "text": FIX}) + "\n", "utf-8")
+    vector = out / "local" / "vectors" / "brief.gguf"
+    if link:
+        (started.base.parent / "elsewhere.gguf").write_bytes(b"GGUF elsewhere")
+        vector.symlink_to(started.base.parent / "elsewhere.gguf")
+    else:
+        vector.write_bytes(b"GGUF\x00\xff made up")
+    (out / "local" / "profiles" / "brief-tracked.toml").write_text(f"# {FIX}\n", "utf-8")
+
+
+def test_a_dry_pass_of_a_chapter_with_setup_lines_waits_for_its_setup(started, capsys):
+    demo.SHOTS.write_text(shots(setup=SETUP), encoding="utf-8")
+    assert main("dry", "quick-start") == 2
+    err = capsys.readouterr().err
+    assert "demo: quick-start has setup lines: run demo_record.py setup quick-start first" in err
+    assert started.calls == []
+
+
+def test_a_dry_pass_starts_from_what_its_setup_wrote(started):
+    demo.SHOTS.write_text(shots(setup=SETUP), encoding="utf-8")
+    made(started)
+    assert main("dry", "quick-start") == 0
+    assert started.calls == ["prepare", "record"]
+    local = demo.ROOT / "local"
+    assert (local / "vectors" / "brief.gguf").is_file()
+    assert (local / "vectors" / "brief.gguf").read_bytes() == b"GGUF\x00\xff made up"
+    assert (local / "profiles" / "brief-tracked.toml").read_text("utf-8") == f"# {FIX}\n"
+
+
+def test_a_link_among_the_setup_s_files_is_refused(started, capsys):
+    demo.SHOTS.write_text(shots(setup=SETUP), encoding="utf-8")
+    made(started, link=True)
+    assert main("dry", "quick-start") == 2
+    assert "isn't a plain file" in capsys.readouterr().err
+    assert not (demo.ROOT / "local" / "vectors" / "brief.gguf").exists()
+    assert started.calls == ["prepare"]

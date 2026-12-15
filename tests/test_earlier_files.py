@@ -190,6 +190,20 @@ def test_an_earlier_file_unlike_its_record_isn_t_kept(root, monkeypatch, capsys)
     ) in capsys.readouterr().out
 
 
+def test_a_record_whose_sha256_has_a_line_break_isn_t_kept(root, monkeypatch, capsys):
+    """The file is as recorded, by size and time, but its record's sha256 isn't 64 hex
+    digits alone, so the record can't name a kept file."""
+    convert(root, monkeypatch, ONE)
+    edit_local(root, lambda entry: entry["gguf"].update(sha256=sha(ONE) + "\n"))
+    capsys.readouterr()
+    convert(root, monkeypatch, TWO)
+    assert gguf_files(root) == ["tiny-bf16.gguf"]
+    assert "earlier" not in local_entry(root)
+    assert (
+        "models/tiny/tiny-bf16.gguf differs from its record in local/models.lock, so it isn't kept."
+    ) in capsys.readouterr().out
+
+
 def test_a_deleted_gguf_has_nothing_to_keep(root, monkeypatch):
     convert(root, monkeypatch, ONE)
     (root / "models/tiny/tiny-bf16.gguf").unlink()
@@ -436,6 +450,7 @@ def test_read_lock_and_a_start_s_check_still_read_an_entry_with_earlier(root, mo
         [{"gguf": {"path": 1, "size": 1, "mtime_ns": 1, "sha256": "0" * 64}}],
         [{"gguf": {"path": "x.gguf", "size": "1", "mtime_ns": 1, "sha256": "0" * 64}}],
         [{"gguf": {"path": "x.gguf", "size": 1, "mtime_ns": 1, "sha256": "../../x"}}],
+        [{"gguf": {"path": "x.gguf", "size": 1, "mtime_ns": 1, "sha256": "0" * 64 + "\n"}}],
         [{"gguf": {"path": "x.gguf", "size": 1, "mtime_ns": "1", "sha256": "0" * 64}}],
         [
             {
@@ -458,6 +473,7 @@ def test_read_lock_and_a_start_s_check_still_read_an_entry_with_earlier(root, mo
         "path",
         "size",
         "sha256",
+        "sha256-line-break",
         "mtime_ns",
         "llama_cpp",
         "converter",

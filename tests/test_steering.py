@@ -377,15 +377,16 @@ def tiny(model_type, vocab_size=64):
         torch.manual_seed(0)
         model = transformers.Gemma4ForConditionalGeneration(gemma_config(vocab_size))
         return model.to(torch.bfloat16).eval(), torch
-    names = {"llama": "Llama", "olmo3": "Olmo3"}[model_type]
+    names = {"llama": "Llama", "olmo3": "Olmo3", "qwen3": "Qwen3"}[model_type]
     config = getattr(transformers, f"{names}Config")(
-        vocab_size=64,
+        vocab_size=vocab_size,
         hidden_size=WIDTH,
         intermediate_size=64,
         num_hidden_layers=4,
         num_attention_heads=4,
         num_key_value_heads=2,
         max_position_embeddings=64,
+        head_dim=WIDTH // 4,  # Qwen3's default is 128; the others work it out
     )
     torch.manual_seed(0)
     model = getattr(transformers, f"{names}ForCausalLM")(config)
@@ -424,7 +425,7 @@ def forward(model, torch, **kwargs):
         return model(torch.tensor(IDS), **kwargs)
 
 
-@pytest.fixture(params=["llama", "olmo3", "gemma4"])
+@pytest.fixture(params=["llama", "olmo3", "gemma4", "qwen3"])
 def model(request):
     return tiny(request.param)
 
@@ -707,6 +708,39 @@ def test_a_changed_vector_is_refused_by_resume(session):
     change_vector(root)
     with pytest.raises(ConfigError, match="not the pinned"):
         session.resume(path)
+
+
+def test_a_gone_vector_names_its_table_and_the_way_out(session):
+    """As a chat starts, a steering vector that isn't there is named with the table that
+    reads it, and the two ways on: put it back, or chat unsteered. The way out names
+    steering_scale too, since a profile with a scale and no table is refused."""
+    root = session.root
+    gone = "local/vectors/gone.gguf"
+    name = steered(root, steering=f'file = "{gone}"\nsha256 = "{"0" * 64}"')
+    with pytest.raises(ConfigError) as error:
+        session.prepare(name)
+    assert str(error.value) == (
+        f"steered's [steering] table reads {gone}, which doesn't exist. Put the file back, or "
+        f"take the [steering] table and its steering_scale out of "
+        f"{root / 'profiles' / 'steered.toml'} to chat unsteered."
+    )
+    steered(root, steering="", scale=None)
+    session.prepare(name)  # the way out leads to a chat
+
+
+def test_a_steered_chat_won_t_resume_with_its_vector_gone(session):
+    root = session.root
+    session.new_conversation(steered(root))
+    session.say("Hi")
+    assert session.conversation is not None
+    path = session.conversation.log.path
+    (root / "local" / "vectors" / "calm.gguf").unlink()
+    with pytest.raises(ConfigError) as error:
+        session.resume(path)
+    assert str(error.value) == (
+        "This chat's [steering] table reads local/vectors/calm.gguf, which doesn't exist. Put "
+        "the file back to resume the chat."
+    )
 
 
 def test_a_changed_vector_is_refused_by_a_batch_run(session):

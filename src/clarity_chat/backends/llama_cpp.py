@@ -44,6 +44,7 @@ from clarity_chat.profiles import (
     run_where,
     written,
 )
+from clarity_chat.track import Tracked
 
 NAME = "llama.cpp"
 
@@ -1178,6 +1179,7 @@ class LlamaCppBackend:
         request: dict[str, Any] | None = None,
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
+        track: list[Tracked] | None = None,
     ) -> Result:
         """`request`: a logged request body (prompt left out) to send exactly as it was,
         for replay; otherwise it is built from `settings` and `stop`. `cancel` is checked
@@ -1190,6 +1192,8 @@ class LlamaCppBackend:
         # Every call passes here. The session checks first, before it logs anything.
         if said := self.weights_changed():
             raise changed_under_server(said)
+        if track:
+            raise BackendError("[[track]] reads a block's output, which llama-server doesn't give.")
         if vectors.start_key(self.server.steering) != vectors.start_key(steering):
             raise BackendError("This server wasn't started with the call's steering.")
         logged_steering = steering.to_json() if steering is not None else None

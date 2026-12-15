@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -823,3 +824,14 @@ def test_ci_skips_the_subject_rules_for_dependabot(
         assert status == 0, out
     else:
         assert status == 1 and refused in out, out
+
+
+def test_the_tracked_claude_code_settings_write_no_credit():
+    """Claude Code reads .claude/settings.json in a contributor's checkout and in a cloud
+    session. Left unset, attribution writes its co-author line on commits and its "Generated
+    with" line on pull requests, and a cloud session adds its session trailer and link. The
+    empty strings and sessionUrl turn each off. `false` would too, but versions before 2.1.281
+    reject it and skip the whole file, its deny rules included."""
+    settings = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert settings.get("attribution") == {"commit": "", "pr": "", "sessionUrl": False}
+    assert "Read(/logs/**)" in settings["permissions"]["deny"]

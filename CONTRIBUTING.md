@@ -37,10 +37,10 @@ A `# noqa` that suppresses nothing fails (RUF100), so every reason left is live.
 Tests use made-up text. Never put anything from `logs/` or `runs/` in a test or an issue: they hold private conversations.
 
 Offline tests run on a fake backend (`tests/fakes.py`). The live tiers keep it honest:
-- `-m live` and `-m hf` each record the shape of the call records their backend writes for every way a reply ends, in `tests/fixtures/backend_shapes.json`. `-m gptoss` records the shape of a gpt-oss reply's record the same way.
-- If a shape changes, the live test rewrites the file and fails. Read the diff and commit it.
+- `-m live` and `-m hf` each record the shape of the call records their backend writes for every way a reply ends, in `tests/fixtures/backend_shapes.json`. `-m hf` also records a tracked chat's, as `transformers tracked`. `-m gptoss` records the shape of a gpt-oss reply's record the same way.
+- If a shape changes, or is new, the live test rewrites the file and fails. That's by design: read the diff, commit it, and run the tier again.
 
-Offline, `tests/test_contract.py` holds the fake to llama.cpp's shapes. It allows only the differences written down in `tests/contract.py`.
+Offline, `tests/test_contract.py` holds the fake to llama.cpp's shapes, and a tracked call's to `transformers tracked` in what tracking adds. It allows only the differences written down in `tests/contract.py`.
 
 A test waits on a condition, not for a fixed time. A fixed pause, such as `page.wait_for_timeout`, `time.sleep` or `asyncio.sleep`, can only show that nothing happens. A new one needs a comment on its line saying what it shows, or `tests/test_fixed_pauses.py` fails.
 
@@ -75,19 +75,23 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 - **`-m olmo`:** chat templates, end tokens and determinism on OLMo 3
   - On OLMo 3 Instruct: making a vector, and steering on both backends
   - On OLMo 3 Think: a reply that starts in reasoning, split at its tags on both backends. Also its stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
+  - Tracking on OLMo 3 Instruct: a tracked call changes no reply, for each way a reply ends; the try's new messages are each a chat's first turn; and a second try writes the same record. It prints how close the try's gaps came to the make record's.
   - It prints Think's memory at its 16,384-token context.
 - **`-m llama`:** one BOS, the template's dated system header, the same prompt token IDs on both backends, a chat at a context size of 16,384 on llama.cpp, and steering on Llama 3.1 Instruct on both backends
 - **`-m qwen`:** Qwen3 8B and Qwen3 8B Base on both backends
   - The thinking-off prompt's last token IDs, the checks after each call, and a thinking-off reply with no reasoning block
   - A vector made on Transformers steering on both backends, and repeat and replay on Transformers
   - With thinking on, on both backends: the reply split at its tags, repeat and replay, and the next prompt holding the answer alone. Also the Transformers stream's speed through a long reasoning.
+  - Tracking on Qwen3 8B on Transformers: a tracked call changes no reply, for each way a reply ends, and the try's new messages are each a chat's first turn.
   - It prints each model's memory and the stream's tokens per second.
 - **`-m gptoss`:** gpt-oss's end tokens, and a reply split into reasoning and an answer. Also its stream chunks as the fake sends them, the pinned date and reasoning effort in the prompt, repeat and replay, the next prompt holding the answer alone, an emoji answer whole, and a lower reasoning effort changing one line. It prints the model's memory, and how many of the emoji reply's IDs came with no chunk.
 - **`-m gemma`:** Gemma 4 E4B with thinking on, and with thinking off. With thinking on: each of three replies split by whether it opened a channel (it prints how many did), the stream chunks as the fake sends them, repeat and replay, and the next prompt holding the answer alone.
-- **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, and that block N is the same block on both backends
-  - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp.
+- **`-m hf`:** the Transformers backend on MPS and CPU, that both backends get the same prompt token IDs, making a vector, that block N is the same block on both backends, and the forward passes `generate` makes for each way a reply ends
+  - Tracking on SmolLM2, on MPS and CPU, steered or not: a tracked call changes no reply, for each way a reply ends, and replays Identical, readings included. Also the try's new messages, each a chat's first turn; the record shape of a tracked call; and the lines of [Read a block's output from a logged call](docs/guides.md#read-a-blocks-output-from-a-logged-call), which read the values the call logged.
+  - On Gemma 4 E4B's official weights: a chat that repeats and replays, making a vector and steering with it, and the same prompt token IDs as `gemma-4-e4b` on llama.cpp. With thinking on, the same prompt token IDs and a reply split as on llama.cpp. Tracking too: a tracked call changes no reply, and the try's new messages are each a chat's first turn.
   - For a quick run, skip the Gemma tests with `-k "not gemma"`.
 - **`-m measure`:** prints timings and memory figures that design choices rest on (cancel, the memory check). It asserts almost nothing.
+  - With `-k held_out`: whether a vector made on OLMo 3 Instruct from made-up pairs (`tests/fixtures/pairs/`, and the eight pairs the steering tiers use) tells its two setups apart on sixteen new messages, at each block. It writes each file's numbers and verdicts to `clarity-held-out/` in the system's temporary folder, and fails only if the re-read pairs disagree with the make record.
 - **`-m browser`:** the web interface in a real browser: its secret, a page on another port, the live tab, a reply joined after a reload
   - CI uses Playwright's Chromium. It runs the tier again in WebKit on macOS and Firefox on Linux, allowed to fail, with the counts in the job summary.
   - To run those locally, run `uv run playwright install webkit firefox`, then add `--browser webkit` or `--browser firefox`.
@@ -210,7 +214,7 @@ Every merged contribution of any kind counts: code, docs, design, testing, resea
 - **[`CONTRIBUTORS.md`](CONTRIBUTORS.md)** lists everyone with a merged contribution, with their roles from the [CRediT taxonomy](https://credit.niso.org/), such as Software, Validation or Writing – review & editing. Your pull request can add you, or the maintainer will.
 - **Authors in [`CITATION.cff`](CITATION.cff)**, and so in the citation and the Zenodo record, are people who made a substantial contribution: a feature, a meaningful part of a release, or sustained work. The bar is generous. You can ask to be added, decline, or add your ORCID.
 - **Order:** the maintainer comes first, then others in the order of their first substantial contribution.
-- **AI tools** are disclosed in an `Assisted-by: TOOL:MODEL` trailer on each commit they helped with, such as `Assisted-by: Claude Code:claude-opus-5-5`. They aren't credited as authors, because a tool can't take an author's responsibility for the work. Clarity is built with AI assistance, as [How decisions are made](#how-decisions-are-made) describes.
+- **AI tools** are disclosed in an `Assisted-by: TOOL:MODEL` trailer on each commit they helped with, such as `Assisted-by: Claude Code:claude-opus-5-5`. They aren't credited as authors, because a tool can't take an author's responsibility for the work. The tracked `.claude/settings.json` turns off Claude Code's own credit, its co-author line, "Generated with" text and session link, so Claude Code run in this repository, or in a cloud session, writes none of them. Clarity is built with AI assistance, as [How decisions are made](#how-decisions-are-made) describes.
 
 ## Reviews
 
@@ -296,3 +300,5 @@ The converter's packages are pinned, with hashes, in `src/clarity_chat/converter
 3. Compile them with `uv pip compile --no-config --default-index https://pypi.org/simple --universal --python-version 3.13 --generate-hashes`.
 
 The file's header has the whole command. [Models and files](docs/design.md#models-and-files) says why the file pins sentencepiece 0.2.2.
+
+A package llama.cpp's files don't pin, such as filelock, can move on its own for a security advisory. Add its new version to PINS and compile the file again with the header's first command. If that moves any other package, add that package at its current version to PINS too, so the advisory's package is the only change, and name the pin in the header. A package llama.cpp's files pin moves only when those files do, at a new llama.cpp pin. Either way, the release converts every shipped convert-route model again: see step 5 of the [Release checklist](#release-checklist).

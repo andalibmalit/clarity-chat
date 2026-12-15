@@ -140,6 +140,7 @@ REFUSED = {
     "vector": "Usage: /vector make NAME PROFILE",  # a make ends the chat: only its refusal here
     "steer": "Usage: /steer NAME DRAFTER TARGET, then the description on the next lines; "
     "or /steer NAME TARGET",  # a click ends the chat too
+    "track": "Usage: /track NAME TARGET",  # a try ends the chat too
 }
 EVERY_COMMAND = [
     ("help", lambda s: ""),
@@ -177,6 +178,7 @@ EVERY_COMMAND = [
     ("pairs", lambda s: ""),
     ("vector", lambda s: ""),
     ("steer", lambda s: ""),
+    ("track", lambda s: ""),
     ("state", lambda s: ""),
     ("quit", lambda s: ""),
 ]

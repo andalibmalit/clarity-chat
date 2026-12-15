@@ -50,6 +50,7 @@ from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
 from clarity_chat import maker, thinking
+from clarity_chat import track as tracking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import (
@@ -1073,6 +1074,12 @@ def steering_words(settings: dict[str, Any]) -> str | None:
     return setting_words("steering_scale", settings["settings"]["steering_scale"]["value"])
 
 
+def tracking_words(settings: dict[str, Any]) -> str | None:
+    """How a new chat says what it tracks: "tracking calm, plain", or nothing."""
+    names = [PurePosixPath(t["file"]).stem for t in settings["track"] or []]
+    return f"tracking {', '.join(names)}" if names else None
+
+
 async def context_figure(
     worker: Worker, state: dict[str, Any], read: Read = result_of
 ) -> dict[str, Any] | None:
@@ -1256,7 +1263,11 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
         settings = await result_of(worker, "settings")
         in_force = label_set_in_force(settings)
         if not any(turn["role"] == "user" for turn in turns):
-            intro = {"backend": settings["backend"], "steering": steering_words(settings)}
+            intro = {
+                "backend": settings["backend"],
+                "steering": steering_words(settings),
+                "tracking": tracking_words(settings),
+            }
         versions(turns, (await result_of(worker, "branches"))["forks"])
         if turns and turns[-1]["role"] == "assistant" and turns[-1]["controls"]:
             call = (await result_of(worker, "prompt", turns[-1]["call_id"]))["call"]
@@ -1998,6 +2009,14 @@ def settings_panel(
         if settings["steering"]
         else None,
         "try_strengths": try_strengths(settings, running) if settings["steering"] else None,
+        "track": [
+            {
+                "name": PurePosixPath(t["file"]).stem,
+                "line": tracking.table_words(t),
+                "sha256": t["sha256"][:12],
+            }
+            for t in settings["track"] or []
+        ],
         "logprobs": setting_row("logprobs", values["logprobs"], model) if transformers else None,
         "more": [setting_row(n, values[n], model) for n in more],
         "labels": labels_row(settings["label_set"]),
@@ -2259,6 +2278,94 @@ async def read_or_refusal(worker: Worker, name: str, args: str) -> dict[str, Any
     return answer
 
 
+BAR_WIDTH = 400  # the Track bar's viewBox, scaled to the panel
+
+
+def track_section(
+    call: dict[str, Any], turns: list[dict[str, Any]] | tuple[()] = ()
+) -> dict[str, Any] | None:
+    """Details' Track section for a tracked call, or None. The main reading is the first
+    table and block whose vector passed, or the first: its sentences, and its bar when it
+    passed, whose axis is the reading itself, with a mark for each earlier reply in `turns`
+    (/state's branch) read on the same table and block. Every other table and block is a
+    line, as /history gives it. A failed track check comes first: the reading may sit beside
+    the wrong token."""
+    reading = tracking.summary(call)
+    if reading is None:
+        return None
+    if isinstance(reading, dict):  # stopped, or changed in memory
+        (line,) = tracking.reading_lines(reading)  # the heading says it: no lines under it
+        return {
+            "summary": line,
+            "lines": [],
+            "bar": None,
+            "key": None,
+            "so_far": None,
+            "check": None,
+        }
+    main = next((at for at in reading if at["fraction"] is not None), reading[0])
+    held = next(t["held_out"] for t in call["request"]["track"] if t["file"] == main["file"])
+    lines = tracking.reading_sentences(main, held)
+    lines += tracking.reading_lines([main])[1:]  # the steering's line
+    lines += tracking.reading_lines([at for at in reading if at is not main])
+    ids = [t["call_id"] for t in turns]
+    before = turns[: ids.index(call["call_id"])] if call["call_id"] in ids else []
+    earlier = [
+        at
+        for t in before
+        if isinstance(t.get("track"), list)  # not a stopped reply's
+        for at in t["track"]
+        if (at["file"], at["block"]) == (main["file"], main["block"]) and at["fraction"] is not None
+    ]
+    bar = so_far = key = None
+    if main["fraction"] is not None:
+        sides = held["blocks"][str(main["block"])]
+        dots = [v for v in (main["before"], main["reply_mean"]) if tracking.number(v)]
+        dots += [at["before"] for at in earlier]
+        values = [*dots, *(sides[s][k] for s in tracking.SIDES for k in ("lowest", "highest"))]
+        low, high = min(values), max(values)
+        pad = (high - low) * 0.06 or 1.0
+
+        def x(v: float) -> float:
+            return round(8 + (BAR_WIDTH - 16) * (v - low + pad) / (high - low + 2 * pad), 1)
+
+        bar = {
+            "width": BAR_WIDTH,
+            "before": x(main["before"]),
+            "reply": x(main["reply_mean"]) if tracking.number(main["reply_mean"]) else None,
+            "marks": [x(at["before"]) for at in earlier],
+            **{
+                s: {
+                    "lowest": x(sides[s]["lowest"]),
+                    "width": round(x(sides[s]["highest"]) - x(sides[s]["lowest"]), 1),
+                    "mean": x(sides[s]["mean"]),
+                }
+                for s in tracking.SIDES
+            },
+        }
+        key = tracking.TRACK_HELP["bar"]
+        if bar["reply"] is not None:  # a reply with a mean has its hollow dot
+            key += " " + tracking.TRACK_HELP["hollow"]
+        so_far = earlier and tracking.TRACK_HELP["so far"].format(
+            fractions=" · ".join(tracking.typeset(at["fraction"]) for at in earlier)
+        )
+    return {
+        "summary": tracking.reading_lines([main])[0],
+        "lines": lines,
+        "bar": bar,
+        "key": key,
+        "so_far": so_far or None,
+        "check": CHECK_HELP["track"][1] if failed_check(call, "track") else None,
+    }
+
+
+def failed_check(call: dict[str, Any], name: str) -> bool:
+    """Whether the call's check failed, by its flag or its own entry, as Details' summary
+    counts it."""
+    entry = (call.get("checks") or {}).get(name)
+    return CHECK + name in (call.get("flags") or []) or (entry is not None and not entry.get("ok"))
+
+
 async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
     """Details for one call: what the model got, the summary, Replay, the settings as logged
     and the whole record. /state comes first, so the queued reads after it (/compare,
@@ -2321,6 +2428,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         if first[0] is None or (call.get("bos") or {}).get("bos_token_id") is None
         else first[0] == call["bos"]["bos_token_id"],
         pieces=prompt_pieces(call),
+        track=track_section(call, turns),
         not_highlighted=unhighlighted(call),
         template_date=call_date(call),
         earlier_reasoning=earlier_reasoning_line(seen, "’") if seen else None,
