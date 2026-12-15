@@ -1017,6 +1017,26 @@ class Session:
             )
         return tracked, []
 
+    def held_out_changes(
+        self, call: dict[str, Any], gone: list[str], model: ModelEntry
+    ) -> list[dict[str, Any]]:
+        """How each tracked vector's label now differs from the call's, as a replay lists
+        it: in the label's words when they differ, else the numbers that do. Its try record
+        was made again, edited or taken away since. Called after logged_track's checks."""
+        changes = []
+        for t in call["request"].get("track") or []:
+            if t["file"] in gone:  # the replay ran untracked, and says so
+                continue
+            was = t["held_out"]
+            now = tracking.held_out(self.root, t["file"], t["sha256"], t["layers"], model)
+            if tracking.label(was) != tracking.label(now):
+                changes.append(
+                    {"path": t["file"], "logged": tracking.label(was), "now": tracking.label(now)}
+                )
+            else:
+                changes += [{**d, "path": f"{t['file']} {d['path']}"} for d in deep_diff(was, now)]
+        return changes
+
     def ctx_size_for(self, profile: Profile) -> Setting:
         """The profile's context size, else server.toml's ctx-size."""
         if profile.ctx_size is not None:
@@ -2885,6 +2905,8 @@ class Session:
         logged_facts = facts_from_call(call, server)
         now_facts = self._facts_now(model, entry)
         diffs = environment_diff(logged_facts, now_facts)
+        if held := self.held_out_changes(call, gone, model):
+            diffs["held_out"] = held
         missing = not_recorded(logged_facts, now_facts)
         comparison = compare_output(call, fields)
         # The open-block test reads the logged prompt_text, which nothing checks against the

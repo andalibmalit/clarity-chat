@@ -17,8 +17,9 @@ from typing import Any
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import SAFETENSORS_ROUTE, ConfigError, shown, written
 
-# Differences that can't change a replay's output: it sends the logged IDs and request.
-CANNOT_CHANGE_OUTPUT = {"client", "libraries"}
+# Differences that can't change a replay's output: it sends the logged IDs and request, and
+# a try record only labels the readings.
+CANNOT_CHANGE_OUTPUT = {"client", "libraries", "held_out"}
 MAX_DIFFS = 50  # per fact; a /props diff can be long
 # /props fields that can't affect output, so they aren't compared: media_marker is a random
 # string per start that marks images in a text prompt (checked live; Clarity sends IDs);

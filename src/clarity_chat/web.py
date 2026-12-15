@@ -2196,7 +2196,10 @@ def replay_result(replay: dict[str, Any]) -> dict[str, Any]:
     call (changed_lines), its notes and its own flags."""
     differences = replay.get("differences") or {}
     facts = [n for n in differences if n not in CANNOT_CHANGE_OUTPUT]
-    changed = changed_lines({n: differences[n] for n in facts}, "the replay record")
+    # A changed try record isn't counted, since it can't change the reply, but it's listed:
+    # it changes what the readings say. The client and the libraries aren't.
+    shown = [n for n in differences if n in facts or n == "held_out"]
+    changed = changed_lines({n: differences[n] for n in shown}, "the replay record")
     if replay["identical"]:
         label = "Identical"
     elif replay.get("unexplained_difference"):

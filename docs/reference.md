@@ -3152,6 +3152,7 @@ A replay compares the output token IDs and stop type, or the text if the logged 
   - A line known on one side only, or in a form Clarity doesn't read, is listed under `not_recorded` (`build`, `build.line` or `build.features`), not as a difference.
 - Transformers: the torch and Transformers versions, device, dtype, attention implementation, `PYTORCH_*` and `TORCH_*` variables, deterministic-mode state, and the weights' commit
 - Both: the machine, the client's commit, and the rendering libraries
+- A tracked call: each vector's label from its try record, as `held_out`, in the label's words, or the numbers that differ when the words don't. A record edited, made again or taken away since the call is listed this way. A vector that's gone isn't read, so its label isn't compared.
 
 A replay of a steered call applies the logged vector at the logged scale and blocks. It checks the logged steering like a profile's: the file must be inside the project folder, have the logged sha256 and fit the model, or Clarity refuses the replay. It never replays a steered call unsteered. On llama.cpp, each `clarity replay` starts llama-server with its call's vector, strength and blocks. Clarity before v0.2.2 ignores `request.steering`, so it replays a steered call unsteered.
 
@@ -3159,7 +3160,7 @@ A replay of a tracked call reads its vectors again, at the logged blocks. It che
 
 When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X." When they differ where one isn't a finite number, it says "The reply is identical, but its readings differ at block B, where one isn't a finite number: NaN logged, 0.25 now."
 
-`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit or the rendering libraries. Neither can change a replay, since it sends the logged IDs and request.
+`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit, the rendering libraries or a try record. None of them can change a replay, since it sends the logged IDs and request, and a try record only labels the readings.
 
 ### The `torn_line` record
 
