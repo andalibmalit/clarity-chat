@@ -21,7 +21,7 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L403-L406",
     "https://huggingface.co/docs/transformers/v5.22.2/en/internal/generation_utils#transformers.TemperatureLogitsWarper",
     { lines = "src/clarity_chat/backends/transformers_hf.py:158-164", quote = '"temperature": temperature if sampling else 1.0' },
-    { lines = "src/clarity_chat/profiles.py:674-688", quote = 'if sampler not in samplers and setting.value != NEUTRAL[name]:' },
+    { lines = "src/clarity_chat/profiles.py:675-689", quote = 'if sampler not in samplers and setting.value != NEUTRAL[name]:' },
 ]
 checked = 2026-12-10
 
@@ -118,7 +118,7 @@ sources = [
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/sampling.cpp#L348-L389",
     { lines = "src/clarity_chat/backends/llama_cpp.py:181", quote = '"samplers": list(settings["samplers"])' },
     { lines = "src/clarity_chat/profiles.py:117-136", quote = 'SAMPLER_OF = {' },
-    { lines = "src/clarity_chat/profiles.py:674-688", quote = "Reject a non-neutral setting whose sampler isn't in `samplers`: it would do nothing." },
+    { lines = "src/clarity_chat/profiles.py:675-689", quote = "Reject a non-neutral setting whose sampler isn't in `samplers`: it would do nothing." },
     { lines = "src/clarity_chat/backends/transformers_hf.py:228-242", quote = 'order = [s for s in settings["samplers"] if s in FIXED_ORDER]' },
 ]
 checked = 2026-12-10
@@ -128,7 +128,7 @@ text = "0 is off. N records, for each token of the reply, its log-probability an
 sources = [
     { lines = "src/clarity_chat/backends/transformers_hf.py:174", quote = '"output_logits": settings["logprobs"] > 0' },
     { lines = "src/clarity_chat/backends/transformers_hf.py:194-211", quote = 'tokens.append({"id": token, "logprob": logprob, "top": pairs})' },
-    { lines = "src/clarity_chat/profiles.py:667-670", quote = 'but token probabilities run' },
+    { lines = "src/clarity_chat/profiles.py:668-671", quote = 'but token probabilities run' },
 ]
 checked = 2026-12-10
 
@@ -159,7 +159,7 @@ sources = [
     { lines = "src/clarity_chat/documents/search.py:222-255", quote = 'The dot product of two vectors, which for L2-normalized ones is their similarity, from -1 to 1.' },
     { lines = "src/clarity_chat/documents/embedder.py:233", quote = '"embd_normalize": 2' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L1951",
-    { lines = "src/clarity_chat/profiles.py:738", quote = 'not -1 <= value <= 1' },
+    { lines = "src/clarity_chat/profiles.py:739", quote = 'not -1 <= value <= 1' },
 ]
 checked = 2026-12-10
 

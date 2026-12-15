@@ -547,7 +547,7 @@ SETTING_HELP = {
     "repeat_penalty": (
         "Makes tokens already used less likely, counting the prompt as well as the reply so "
         "far. On Transformers it looks at everything; on llama.cpp only the last tokens set by "
-        "repeat_last_n. 1 is off."
+        "repeat_last_n. 1 is off; below 1, it makes them likelier instead."
     ),
     "repeat_last_n": (
         "How many of the latest tokens, prompt included, the penalties look at (64 by "
@@ -555,11 +555,12 @@ SETTING_HELP = {
     ),
     "presence_penalty": (
         "Lowers the chance of every token that appeared in the last repeat_last_n tokens, by "
-        "the same amount however often it appeared. 0 is off."
+        "the same amount however often it appeared. 0 is off; below 0, it raises their chance "
+        "instead."
     ),
     "frequency_penalty": (
         "Lowers a token’s chance more for each time it appeared in the last repeat_last_n "
-        "tokens. 0 is off."
+        "tokens. 0 is off; below 0, it raises the chance instead."
     ),
     "samplers": "The samplers that run, in order. A sampler not listed doesn’t run.",
     "logprobs": (
