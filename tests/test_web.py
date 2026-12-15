@@ -297,6 +297,19 @@ def test_the_javascript_has_no_empty_catch():
     )
 
 
+def test_reset_all_stops_once_the_chat_is_lost_and_shows_every_refusal():
+    """Reset all's /set steering_scale can restart the model; if that start and the start
+    back both fail, the chat is gone and the rest would run without one. A refusal from
+    each name shows together, not each replacing the last."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    start = code.index('"reset-all": async')
+    handler = code[start : code.index("\n  },\n", start)]
+    loop = handler[handler.index("for (const name of") : handler.index("\n    }\n")]
+    assert ["chatLost(" in loop, "notice(" in loop, handler.count("notice(")] == [True, False, 1]
+
+
 def test_untrusted_text_in_the_thread_is_escaped(server):
     """A message holding markup and a template expression."""
     client, session, _ = server
