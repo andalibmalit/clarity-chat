@@ -219,3 +219,28 @@ def test_a_logged_profile_tomllib_cant_read_has_no_description(toml):
     except Exception as e:
         got = e
     assert got is None, f"not None: {got!r}"
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        [{"type": "turn", "role": "user"}],  # a message with no text
+        [{"type": "turn", "role": "user", "text": 5}],  # text that isn't a string
+        [{"type": "title"}],  # a title record with no title
+        [{"type": "conversation", "conversation_id": "c", "profile": "p"}],  # not a table
+    ],
+)
+def test_a_log_with_a_malformed_record_is_listed_with_its_error(tmp_path, records):
+    from clarity_chat.logs import list_chats
+
+    good = LogFile(tmp_path / "20200101-000000-aaa.jsonl")
+    good.append({"type": "conversation", "conversation_id": "c", "profile": {"name": "p"}})
+    good.append({"type": "turn", "role": "user", "text": "made-up first message"})
+    bad = LogFile(tmp_path / "20200102-000000-bbb.jsonl")
+    bad.append({"type": "conversation", "conversation_id": "d", "profile": {"name": "p"}})
+    for record in records:
+        bad.append(record)
+    newest, oldest = list_chats(tmp_path)
+    assert oldest["error"] is None and oldest["title"] == "made-up first message"
+    assert newest["log_id"] == "20200102-000000-bbb"
+    assert newest["error"].startswith(f"Can't read the records of {bad.path.as_posix()} (")
