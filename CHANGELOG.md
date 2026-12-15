@@ -23,6 +23,7 @@ Two headings are Clarity's own, used when they apply:
 - A Ctrl-C in the terminal chat could hang it, and every Ctrl-C after it, when it came while a streamed piece of the reply was being recorded. It now cancels the call as it does at any other moment.
 - In `clarity chat --json`, an unexpected error in `state`, `chats`, `profiles` or `cancel` sent its error event, but the session went on to the next lines and exited 1 only at the end. It now ends the session, as any other unexpected error does.
 - Settings' **Reset all** went on sending `/set` after a failed model restart had lost the chat, and showed only its last refusal. It now stops there and opens the profiles, as a single `/set` does, and shows every refusal together.
+- On the page, a mark, a note, a `/set`, a reply switch, a pairs **Save**, a Stop or **Quit Clarity** whose request got no answer showed nothing, and after **Make** the pairs view stayed "making". Each now says Clarity didn't answer, and the view shows the make's end.
 
 ## [0.5.3] - 2026-12-13
 

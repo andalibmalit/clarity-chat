@@ -2100,7 +2100,7 @@ Below 1,100 px wide, a side panel opens over the thread. Below 760 px, **Branche
 
 **Quit Clarity** in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does. It doesn't cancel anything itself.
 
-A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
+A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. A control whose command got no answer says "Clarity didn't answer (REASON)." where it shows a refusal, and a Stop where it shows a notice. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
 
 A load that fails after Clarity answered says "The page didn't finish loading", with the reason: on its own page if nothing was drawn yet, else above the message box. A redraw that fails says why above the message box, on the first load too. After a reload while a reply is written, the page checks each second whether the reply has ended; after three checks that fail, it says it stopped checking, so the reply shown may be out of date.
 
