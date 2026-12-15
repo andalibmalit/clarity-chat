@@ -170,8 +170,7 @@ class Embedder:
             if proc is None or proc.poll() is not None:
                 self.close()
                 raise EmbedderFailed(
-                    "The embedder sent a vector Clarity can't use: its process had stopped; the "
-                    "next search starts it again."
+                    "The embedder's process had stopped; the next search starts it again."
                 )
             return self.engine
         model = self.entry()
