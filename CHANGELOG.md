@@ -17,6 +17,7 @@ Two headings are Clarity's own, used when they apply:
 - An export that lacks `message_spans` or a sample's system message for many calls with one reason names the first five calls and how many more, on screen. The line used to name every call. [`export` result](docs/reference.md#export-result)
 - A refusal while loading a profile, `defaults.toml` or `models.toml` prints a path's control characters escaped, as `\x1b`. A folder or file name could send the terminal an escape sequence. [Control characters and quoted labels](docs/reference.md#control-characters-and-quoted-labels)
 - `clarity replay` says why it left a kept earlier file for the current one: the file is gone, has another size or other bytes than its record, or sits in a home folder this computer doesn't have. It used to list only the sha256 among the differences. [`clarity replay`](docs/reference.md#clarity-replay)
+- In the terminal, `/sweep` prints each reply's status line under its value's heading as the reply ends. It used to list them all after the last heading, labelled by value. [`/sweep` command](docs/reference.md#sweep-command)
 
 ## [0.5.3] - 2026-12-13
 

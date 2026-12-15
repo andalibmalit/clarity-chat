@@ -987,7 +987,9 @@ class ChatLoop:
         self.listed = False  # the waiting line was just printed: not again before the prompt
         self.mid_line = False  # streamed text ended without a newline (/steer's draft)
         self.part: str | None = None  # the part of the reply streaming, once one has one
-        self.sweep_n = 0  # the values a running /sweep makes replies at, from its events
+        self.sweep_n = (
+            0  # the values a running /sweep makes replies at, from its events; 0: none runs
+        )
         self.commands = Commands(session)
         self.attach = attach or {}  # --attach's files, read before the start
 
@@ -1085,7 +1087,7 @@ class ChatLoop:
 
     def command(self, name: str, args: str) -> bool:
         """Run a registry command and show its result. Returns False to quit."""
-        self.mid_line, self.part = False, None
+        self.mid_line, self.part, self.sweep_n = False, None, 0
         try:
             result = self.run_cancellable(name, args)
         except CancelledBeforeReply as e:
@@ -1269,7 +1271,8 @@ class ChatLoop:
         return self.command("keep", "steering_scale")
 
     def show_sweep(self, result: dict[str, Any]) -> None:
-        """Each value's replies, where the sweep stopped, and where the chat is now."""
+        """Where the sweep stopped, and where the chat is now. Each reply's status line
+        was printed under its value's heading as the reply ended."""
         self.line_end()
         name = result["name"]
         if not result["values"]:  # a sweep that stops has said where
@@ -1278,10 +1281,6 @@ class ChatLoop:
             )
             return
         self.write("\n")
-        for value in result["values"]:
-            for reply in value["replies"]:  # its status line says the seed
-                self.write(f"{name} {setting_text(value['value'])}: ")
-                self.show_call(reply)
         if "stopped" in result or "cancelled" in result:
             last = result["values"][-1]  # where it stopped
             k = len(result["values"])  # each value listed was announced by its event
@@ -1369,8 +1368,9 @@ class ChatLoop:
             value = setting_text(event["value"])
             self.write(f"{gap}— {event['name']} {value} ({event['k']} of {event['n']}) —\n")
         elif event["event"] == "reply_start" and event["n"] > 1:
-            self.mid_line, self.part = False, None  # the heading below ends its line
-            gap = "\n\n" if event["k"] > 1 else ""
+            self.line_end()
+            self.part = None
+            gap = "\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")
         elif event["event"] == "building" and event["done"] == 0:  # said once
             self.write(preparing_line(event["name"], event["total"]) + "\n")
@@ -1382,6 +1382,15 @@ class ChatLoop:
             self.write(f"{event['done']} of {event['total']}\n")
         elif event["event"] == "writing":
             self.write(writing_words(event["folder"], event["replacing"]) + "\n")
+        elif (
+            event["event"] == "record"
+            and event["record"]["type"] == "call"
+            and "error" not in event["record"]
+            and self.sweep_n
+        ):  # a sweep's reply: its status line under its value's heading, not at the end
+            self.line_end()
+            record = event["record"]
+            self.show_call({"call": record, "warnings": record["warnings"]})
         elif event["event"] == "record" and event["record"]["type"] == "torn_line":
             self.write(f"\n! {torn_message(event['record'], "this conversation's log")}\n")
 

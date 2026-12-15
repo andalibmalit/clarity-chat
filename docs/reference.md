@@ -608,6 +608,8 @@ A value whose seeds all have a reply makes nothing. If every value is like that,
 
 On llama.cpp, a sweep of `steering_scale` starts the model again for each new strength, and once more at the end. It says how many starts before the first.
 
+The terminal heads each value, as in "— steering_scale 2.0 (2 of 4) —", and prints each reply's status line under its value's heading as the reply ends.
+
 When the sweep ends, after a cancel or a failure too, the setting is back as it was, with its origin. The current reply is the one it started from. Cancels and failed starts work like this:
 
 - A cancel keeps the reply it cut short, and `/compare` lists it with the others, its stop `cancelled`. The terminal says where it stopped ("Cancelled at steering_scale 8.0 (2 of 3).").
