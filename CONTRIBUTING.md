@@ -251,6 +251,7 @@ A release is done when every item is checked.
 5. Lock entries are copied, each with `uv run python scripts/refresh_lock.py NAME …`:
    - A shipped model fetched at a new pin, or newly added, has its entry copied to `models.lock`, committed on its own.
    - A release that moves llama.cpp's pinned commit or the converter's requirements converts every shipped convert-route model again, and copies each entry the same way. `clarity setup` compares what you have against the shipped `models.lock`, so an entry left from the old conversion converts nothing again.
+   - Another checkout that fetched the model before keeps the earlier files, and its live tests skip the model. The script ends by saying so: run `uv run clarity verify` there, and fetch each model it fails.
 
    To compile the converter's requirements again, see [The converter's requirements](#the-converters-requirements).
 6. A new llama.cpp commit in `server.toml` is on ggml-org's `master`. GitHub serves a fork's commit through the parent repository's URL, so the hash fixes the code but not whose it is.

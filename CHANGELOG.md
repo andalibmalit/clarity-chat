@@ -29,6 +29,7 @@ Two headings are Clarity's own, used when they apply:
 - With every file already in the Hugging Face cache, a fetch prints no "Download complete" or "Reconstruction complete" progress lines, and a download's progress lines end before the next line Clarity prints. Setup used to show them with nothing downloaded, some after "Setup is done".
 - The install's refusal for a `~/Clarity` with changes names a renamed file by its new name and a name with a space as it is. It used to show `old -> "new name"`. [The install command](docs/reference.md#the-install-command)
 - Two fetches of different models that end at once both keep their record in `local/models.lock`: each write holds a lock on `local/models.lock.lock`. The later write could drop the earlier one's record. [`clarity fetch`](docs/reference.md#clarity-fetch)
+- `scripts/refresh_lock.py` ends by saying what another checkout that fetched the model before needs: `uv run clarity verify`, and a fetch of each model it fails. Until then, that checkout's live tests skip the model. [Release checklist](CONTRIBUTING.md#release-checklist)
 
 ## [0.5.3] - 2026-12-13
 
