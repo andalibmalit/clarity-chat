@@ -30,6 +30,7 @@ Two headings are Clarity's own, used when they apply:
 - A search after the embedder's process had stopped was refused with "The embedder sent a vector Clarity can't use", though no vector was asked for. It now says "The embedder's process had stopped; the next search starts it again."
 - A model conversion that failed, or that Clarity refused, left its unfinished `.gguf.partial` in `models/NAME/`, up to the model's size. It's now deleted.
 - The terminal's export line didn't say what the page's export sheet says: to send a steering vector with the file, to apply it before recomputing, and that the file records this computer's facts and the model file's path, which can include your user name. The sheet didn't say that Inspect didn't make an Inspect export's calls. Both now say all of it.
+- On a model with an odd number of blocks, `/track`'s table for a vector it couldn't try named the block after the one `/steer` steers. It now names the same block.
 
 ## [0.5.3] - 2026-12-13
 

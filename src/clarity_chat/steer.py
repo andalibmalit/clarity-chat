@@ -696,7 +696,7 @@ def first_checks(c: Commands, words: list[str]) -> Checked:
     config = matched(maker, found.maker_weights, target, found.target_weights)
     prepared = mk.prepare(session, maker.name)  # the tokenizer, for the check step
     # The readout's middle block: block 21 on Gemma 4 E4B, where a live run steered visibly.
-    block = steering.size_section(config)["num_hidden_layers"] // 2
+    block = steering.middle_block(steering.size_section(config)["num_hidden_layers"])
     return Checked(name, drafter, target, maker, reply, block, prepared)
 
 

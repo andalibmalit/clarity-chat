@@ -135,8 +135,8 @@ checked = 2026-12-10
 [steering_scale]
 text = "Strength: the profile’s vector is multiplied by it before it’s added."
 sources = [
-    { lines = "src/clarity_chat/steering.py:577-578", quote = 'scaled = np.float32(scale) * vector.directions[n] delta = torch.from_numpy(scaled).to(model.dtype)' },
-    { lines = "src/clarity_chat/steering.py:592", quote = 'return output + delta' },
+    { lines = "src/clarity_chat/steering.py:583-584", quote = 'scaled = np.float32(scale) * vector.directions[n] delta = torch.from_numpy(scaled).to(model.dtype)' },
+    { lines = "src/clarity_chat/steering.py:598", quote = 'return output + delta' },
     { lines = "src/clarity_chat/backends/llama_cpp.py:147-159", quote = '"--control-vector-scaled"' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/common/common.cpp#L2071",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-adapter.cpp#L24-L30",
@@ -209,8 +209,8 @@ checked = 2026-12-12
 text = "This call is steered at {blocks}, so part of this reading is the steering's own push. The vector was tried with steering off."
 sources = [
     { lines = "src/clarity_chat/track.py:215-217", quote = "The hooks go on after steering's, which is added first, so a steered call's reading holds the steering." },
-    { lines = "src/clarity_chat/steering.py:592", quote = "return output + delta" },
-    { lines = "src/clarity_chat/steering.py:600", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
+    { lines = "src/clarity_chat/steering.py:598", quote = "return output + delta" },
+    { lines = "src/clarity_chat/steering.py:606", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
     { lines = "src/clarity_chat/track.py:808", quote = '"steered_at": [s for s in steered if s <= b],' },
     { lines = "src/clarity_chat/track.py:1111", quote = "unsteered: the try reads the model as made" },
     { lines = "docs/design.md:335", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
