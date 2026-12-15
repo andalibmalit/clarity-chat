@@ -37,6 +37,7 @@ Two headings are Clarity's own, used when they apply:
 - Details for a reply whose message brought an attachment no longer shows an empty "Documents" section. The attachments' list took the name of what search found, so Documents showed with nothing under it, even in place of what a search found. [The Details panel](docs/reference.md#the-details-panel)
 - A message or attachment holding control-token text gets one warning under its reply, the sentence that names the tokens, on the page and in the terminal. The flag's shorter "text read as a single token" said the same thing beside it. It still shows for such text elsewhere in the prompt. [The facts line](docs/reference.md#the-facts-line)
 - Details' heading says "this reply" for a reply with no others to its message. "Reply 1 of 1" on a chat's third reply read as its first. [The Details panel](docs/reference.md#the-details-panel)
+- The message box's answer to `/track` says a tracked chat starts in a terminal chat, and that its readings show in Details. It said only that the message starts with a command's name. [The message box](docs/reference.md#the-message-box)
 
 ## [0.5.3] - 2026-12-13
 

@@ -356,9 +356,11 @@ class Refused(Exception):
         self.status = status
 
 
-# Where a command's control is on the page; the others name no place.
+# Where a command's control is on the page, or for /track, which has none, where it runs;
+# the others name no place.
 PLACES = {"mark": "box_marks", "unmark": "box_marks", "note": "box_marks"} | {
-    "set": "box_settings", "settings": "box_settings", "sweep": "box_settings"  # Try strengths
+    "set": "box_settings", "settings": "box_settings", "sweep": "box_settings",  # Try strengths
+    "track": "box_track",
 }  # fmt: skip
 
 

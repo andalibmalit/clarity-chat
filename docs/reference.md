@@ -1845,7 +1845,7 @@ While a reply is written, the controls wait: "Changes wait until this reply is d
 ### The message box
 
 The message box sends messages. It has one rule `--json` doesn't have, since its commands are named. [The web layer](design.md#the-web-layer) says why.
-- A message whose first word is `/` and a command's name (`/mark sunny`, say) isn't sent. The text stays in the box. The line above it says where that control is on the page: the bookmark beside each reply for `mark`, `unmark` and `note`, the **Settings** button for `set` and `settings`.
+- A message whose first word is `/` and a command's name (`/mark sunny`, say) isn't sent. The text stays in the box. The line above it says where that control is on the page: the bookmark beside each reply for `mark`, `unmark` and `note`, the **Settings** button for `set` and `settings`. For `track`, which has no control on the page, it says the command runs in a terminal chat.
 - Two slashes send the message with one removed, as in the terminal: `//mark sunny` sends "/mark sunny".
 - Any other text goes as typed, `/usr/bin` and the terminal's `/exit` and `/q` included.
 - The rule is `POST /command`'s, for `say`: a script that posts a `say` there gets it too.
@@ -2280,6 +2280,7 @@ The page, the terminal and this list share these sentences and phrases, from one
 - `box_command`: The message box sends messages, and this one starts with a command's name.{place} To send it as a message, add one more / in front.
 - `box_marks`: Marks and notes are on the bookmark beside each reply.
 - `box_settings`: Settings are under the Settings button below the message box.
+- `box_track`: A tracked chat starts in a terminal chat; its readings show in Details.
 - `labels_keep`: A chat keeps a label set as it was when you chose it, and logs it. Choose the set again to take an edit to local/labels.toml.
 - `stopped_counting`: Stopped counting {name}.
 - `empty_excerpt`: {Units} {first} to {last} of {name} have no text Clarity can read.
