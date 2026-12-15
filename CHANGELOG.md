@@ -32,6 +32,7 @@ Two headings are Clarity's own, used when they apply:
 - `scripts/refresh_lock.py` ends by saying what another checkout that fetched the model before needs: `uv run clarity verify`, and a fetch of each model it fails. Until then, that checkout's live tests skip the model. [Release checklist](CONTRIBUTING.md#release-checklist)
 - CONTRIBUTING's Test table gives `-m llama` its memory figure: about 16 GB free. [Test](CONTRIBUTING.md#test)
 - For contributors: the tests that a model folder's own code is refused point Transformers' modules cache at a scratch folder and check that nothing was written there, so they never write into your `~/.cache/huggingface/modules`.
+- For contributors: the test that reads /state, /settings and /chats from another thread across the commands no longer fails now and then with "Another command is still running". Its reader runs each command at once only when the page would, as the page's queue decides, so it never holds the lock the test's next command needs.
 
 ## [0.5.3] - 2026-12-13
 
