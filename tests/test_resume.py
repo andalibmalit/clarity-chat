@@ -483,6 +483,47 @@ def test_a_resume_needs_the_recommended_values_only_for_a_setting_it_didn_t_log(
     )
 
 
+def without_logged(log: Path, *names: str) -> None:
+    """The chat's log, as if it had been logged before these settings were added."""
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for record in records:
+        if record["type"] == "conversation":
+            for name in names:
+                del record["settings"][name]
+    log.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+
+
+def test_the_resume_s_refusal_names_only_settings_a_model_recommends(new_session, fetched_root):
+    """generation_config.json gives only five settings, so the recommended values can't
+    supply the others: the refusal names only those the lock would."""
+    from clarity_chat.profiles import fetch_hint
+
+    log = recommended_chat(new_session, fetched_root)
+    without_logged(log, "min_p", "presence_penalty", "repeat_last_n")
+    resumed, _ = new_session([" Again."])
+    with pytest.raises(ConfigError) as refused:
+        resumed.resume(log)
+    assert str(refused.value) == (
+        "local/models.lock has no recommended settings for tiny, and this chat's log has no "
+        f"value for min_p. {fetch_hint('tiny')}"
+    )
+
+
+def test_a_resume_needs_no_recommended_values_for_a_setting_no_model_recommends(
+    new_session, fetched_root
+):
+    """A setting generation_config.json never gives comes from the profile or Clarity's
+    defaults, with or without the recommended values, so lacking it in the log isn't a
+    reason to refuse."""
+    log = recommended_chat(new_session, fetched_root)
+    without_logged(log, "presence_penalty", "repeat_last_n")
+    resumed, _ = new_session([" Again."])
+    try:
+        resumed.resume(log)
+    except ConfigError as e:
+        pytest.fail(f"the resume was refused: {e}")
+
+
 def test_the_differ_count_counts_each_changed_models_toml_key():
     """One sentence, as many things as it names."""
     from clarity_chat.resume import what_differs
