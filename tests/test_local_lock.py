@@ -15,7 +15,7 @@ import pytest
 
 from clarity_chat.files import sha256_file
 from clarity_chat.models import lock_entry, read_lock, verify, write_lock_entry
-from clarity_chat.profiles import ConfigError, load_models
+from clarity_chat.profiles import ConfigError, load_models, model_files
 from tests.conftest import REPO
 
 SCRIPT = REPO / "scripts" / "refresh_lock.py"
@@ -129,6 +129,24 @@ def refresh():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"models": {"tiny": {},}}',
+        '{"schema_version": 1}',
+        '{"models": []}',
+        '{"models": {"tiny": 1}}',
+        "[]",
+    ],
+    ids=["a stray comma", "no models", "models not a table", "an entry not a table", "not a table"],
+)
+def test_a_broken_local_lock_is_refused_with_its_name(fetched_root, text):
+    (fetched_root / LOCAL_LOCK).write_text(text, encoding="utf-8")
+    for read in (lambda: read_lock(fetched_root), lambda: model_files(fetched_root, "tiny")):
+        with pytest.raises(ConfigError, match="local/models.lock"):
+            read()
 
 
 def test_the_refresh_script_copies_named_entries_to_the_shipped_lock(fetched_root, capsys):
