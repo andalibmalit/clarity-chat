@@ -385,6 +385,18 @@ def test_setup_while_clarity_runs_is_refused(root, capsys, monkeypatch):
     assert "Clarity is already running in this project" in capsys.readouterr().err
 
 
+def test_setup_says_what_it_found_left_by_a_clarity_that_crashed(root, capsys, monkeypatch):
+    """As chat, ui, run, replay and vector make say it: the lock's record may stop a
+    llama-server, and setup deletes the record when it exits."""
+    from clarity_chat import cli, setup
+
+    (root / "local").mkdir(exist_ok=True)
+    (root / "local" / "clarity.json").write_text('{"server": 5}', encoding="utf-8")
+    monkeypatch.setattr(setup, "cmd_setup", lambda root, steering: 0)
+    assert cli.main(["--root", str(root), "setup"]) == 0
+    assert "can't be read; nothing was stopped" in capsys.readouterr().err
+
+
 # --- The models and the end
 
 TINY2 = """
