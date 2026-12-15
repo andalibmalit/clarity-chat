@@ -632,8 +632,11 @@ def test_changed_files_are_refused_with_the_two_commands(bench, changed, named):
         f"back with: {BRING_BACK}.",
     )
     untouched(bench)
-    (status,) = [line for line in bench.ran("git ") if " status " in line]
-    assert status.endswith(" --no-optional-locks status --porcelain --untracked-files=no"), status
+    statuses = [line for line in bench.ran("git ") if " status " in line]
+    assert [line.split(" --no-optional-locks ")[1] for line in statuses] == [
+        "status --porcelain --untracked-files=no",  # whether anything changed
+        "status --porcelain -z --untracked-files=no",  # the names, as they are
+    ], statuses
 
 
 def venv_python(clarity: Path) -> None:

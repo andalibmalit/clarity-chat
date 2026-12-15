@@ -170,7 +170,12 @@ main() {
             # Clarity's own folders (local/, logs/, models/), which no release tracks.
             changed=$(git_in_clarity --no-optional-locks status --porcelain --untracked-files=no)
             if [ -n "$changed" ]; then
-                named=$(printf '%s\n' "$changed" | cut -c 4- | some_names)
+                # -z gives each name as it is, unquoted; a rename's old name follows its new
+                # one as a field of its own, which is skipped.
+                named=$(git_in_clarity --no-optional-locks status --porcelain -z --untracked-files=no |
+                    tr '\0' '\n' |
+                    awk 'old { old = 0; next } { old = substr($0, 1, 2) ~ /[RC]/; print substr($0, 4) }' |
+                    some_names)
                 refuse "~/Clarity has changes to Clarity's own files ($named), so the install leaves it at $moving_from. Your chats, documents and models are in folders it never touches. To set your changes aside, run: git -C ~/Clarity -c user.name=Clarity -c user.email=clarity@localhost stash. Then paste this command again, and bring them back with: git -C ~/Clarity stash pop."
             fi
             check_lock
