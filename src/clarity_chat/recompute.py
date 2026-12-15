@@ -139,7 +139,9 @@ def facts(
     repo = repo or config.name_or_path
     weights = logged.get("weights") or {}
     here = f"{repo}@{revision}" if revision else repo
-    local = not repo or repo.startswith(("/", ".", "~")) or Path(repo).is_absolute()
+    # A folder that exists is local, as from_pretrained reads it: models/NAME/REVISION too.
+    path = Path(repo or ".").expanduser()
+    local = not repo or repo.startswith(("/", ".", "~")) or path.is_absolute() or path.is_dir()
     gguf = logged.get("backend") != "transformers" or "gguf_sha256" in weights
     if not local and repo != weights.get("repo"):
         says, same = DIFFERENT, False

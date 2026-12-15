@@ -26,6 +26,7 @@ Two headings are Clarity's own, used when they apply:
 - On the page, a mark, a note, a `/set`, a reply switch, a pairs **Save**, a Stop or **Quit Clarity** whose request got no answer showed nothing, and after **Make** the pairs view stayed "making". Each now says Clarity didn't answer, and the view shows the make's end.
 - Details' **Replay** and Probabilities said "Waits until the reply is done." during a model start, an export or a switch too. They now say what they wait for, as the other views do.
 - **Try strengths** and Compare's **Use V in this chat** showed a refusal with the terminal's command in front, as in "/set: unknown setting …". They now leave it off, as Settings' rows do.
+- The recompute check took a model loaded from a relative folder, such as `models/NAME/REVISION`, for a Hub ID and said "different weights: this is a different model". A folder that exists now counts as local, as `from_pretrained` reads it, so the weights read "unknown" until you pass `repo` and `revision`.
 
 ## [0.5.3] - 2026-12-13
 
