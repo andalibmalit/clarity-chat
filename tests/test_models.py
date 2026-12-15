@@ -228,11 +228,14 @@ def test_verify_records_a_new_time_when_the_bytes_match(gguf_root):
     check_weights_quick(root, lock_entry(root, model))
 
 
-def test_verify_racing_a_fetch_keeps_the_fetch_s_record(gguf_root, monkeypatch):
+@pytest.mark.parametrize("touched", [False, True])
+def test_verify_racing_a_fetch_keeps_the_fetch_s_record(gguf_root, monkeypatch, touched):
     """`verify` hashes a model's file, and a fetch of the same model replaces the file and
     records the new one before verify writes. verify mustn't then record the old sha256
     with the new file's size and time: the quick check at a server start would pass, and
-    each call would log a sha256 that isn't the file's. It writes nothing and says why."""
+    each call would log a sha256 that isn't the file's. Its size and time are the hashed
+    file's, so an untouched one needs no record; when it was touched, so verify would
+    record its new time, verify writes nothing and says why."""
     root, write = gguf_root
     model = write()
     models.fetch(root, model, load_server_config(root))
@@ -254,8 +257,13 @@ def test_verify_racing_a_fetch_keeps_the_fetch_s_record(gguf_root, monkeypatch):
         return digest
 
     monkeypatch.setattr(models, "sha256_file", hash_then_fetch)
+    if touched:
+        os.utime(path, ns=(1, 1))  # verify would record the hashed file's new time
     ok, message = models.verify(root, "ready")
     assert models.read_lock(root)["models"]["ready"]["gguf"] == fetched[0]["gguf"]
+    if not touched:
+        assert (ok, message) == (True, f"ready: sha256 matches ({entry['gguf']['sha256'][:16]}…)")
+        return
     assert (ok, message) == (
         False,
         "ready: its entry in local/models.lock changed while its file was hashed, so "

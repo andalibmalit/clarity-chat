@@ -9,6 +9,7 @@ import stat
 import threading
 import time
 from pathlib import Path
+from typing import BinaryIO
 
 
 def read_text(path: Path) -> str:
@@ -134,11 +135,14 @@ def read_local(root: Path, *parts: str, limit: int) -> tuple[bytes, int]:
         os.close(fd)
 
 
-def sha256_file(path: Path, chunk_size: int = 16 * 1024 * 1024) -> str:
+def sha256_file(source: Path | BinaryIO, chunk_size: int = 16 * 1024 * 1024) -> str:
+    """A file's sha256, by its path or from an open file, read from where it stands."""
+    if isinstance(source, Path):
+        with source.open("rb") as f:
+            return sha256_file(f, chunk_size)
     digest = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(chunk_size):
-            digest.update(chunk)
+    while chunk := source.read(chunk_size):
+        digest.update(chunk)
     return digest.hexdigest()
 
 

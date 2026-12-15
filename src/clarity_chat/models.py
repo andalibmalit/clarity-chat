@@ -158,15 +158,22 @@ def write_lock_file(path: Path, lock: dict[str, Any]) -> None:
     write_text_atomic(path, json.dumps(lock, indent=2, ensure_ascii=False) + "\n")
 
 
-def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
-    """Record `entry` in local/models.lock, for a shipped model as for yours,
-    so no fetch changes a tracked file. The read and the write hold a lock on
-    local/models.lock.lock, so two fetches that end at once both keep their records."""
+@contextmanager
+def lock_file_held(root: Path) -> Generator[Path]:
+    """local/models.lock, held from a read to its write by a lock on local/models.lock.lock,
+    so two writers that end at once both keep their records."""
     from filelock import FileLock
 
     path = root / LOCAL_LOCK
     path.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(path.with_name(f"{path.name}.lock")):
+        yield path
+
+
+def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
+    """Record `entry` in local/models.lock, for a shipped model as for yours,
+    so no fetch changes a tracked file."""
+    with lock_file_held(root) as path:
         lock = read_lock_file(path)
         lock["models"][name] = entry
         write_lock_file(path, lock)
@@ -1067,15 +1074,24 @@ def verify_gguf(root: Path, entry: dict[str, Any], lock: str) -> tuple[bool, str
     path = weights_path(root, entry)
     if not path.is_file():
         return False, f"{name}: {path} is missing"
-    digest = sha256_file(path)
+    with path.open("rb") as f:  # the size and time are the hashed file's, if a fetch renames
+        digest, stat = sha256_file(f), os.fstat(f.fileno())  # another into its place
     if digest != entry["gguf"]["sha256"]:
         return False, f"{name}: sha256 {digest} != {lock} {entry['gguf']['sha256']}"
-    stat = path.stat()
     if (stat.st_size, stat.st_mtime_ns) != (entry["gguf"]["size"], entry["gguf"]["mtime_ns"]):
         # The bytes are the same (say, after a copy or `touch`): record the new time, so
-        # the quick check at server start passes again.
-        entry["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
-        write_lock_entry(root, name, entry)
+        # the quick check at server start passes again. Only on the entry that was hashed:
+        # a fetch may have recorded another file meanwhile.
+        with lock_file_held(root) as local:
+            if read_lock(root)["models"].get(name) != entry:
+                return False, (
+                    f"{name}: its entry in local/models.lock changed while its file was "
+                    "hashed, so nothing was recorded. Run verify again."
+                )
+            entry["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            written = read_lock_file(local)
+            written["models"][name] = entry
+            write_lock_file(local, written)
         return True, f"{name}: sha256 matches ({digest[:16]}…); size and time updated"
     return True, f"{name}: sha256 matches ({digest[:16]}…)"
 
