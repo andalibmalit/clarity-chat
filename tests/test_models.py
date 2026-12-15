@@ -228,6 +228,41 @@ def test_verify_records_a_new_time_when_the_bytes_match(gguf_root):
     check_weights_quick(root, lock_entry(root, model))
 
 
+def test_verify_racing_a_fetch_keeps_the_fetch_s_record(gguf_root, monkeypatch):
+    """`verify` hashes a model's file, and a fetch of the same model replaces the file and
+    records the new one before verify writes. verify mustn't then record the old sha256
+    with the new file's size and time: the quick check at a server start would pass, and
+    each call would log a sha256 that isn't the file's. It writes nothing and says why."""
+    root, write = gguf_root
+    model = write()
+    models.fetch(root, model, load_server_config(root))
+    entry = lock_entry(root, model)
+    path = weights_path(root, entry)
+    hashed = models.sha256_file
+    fetched: list[dict[str, Any]] = []
+
+    def hash_then_fetch(source):
+        digest = hashed(source)
+        if not fetched:  # the fetch, once: a new file by rename, then its record
+            spare = path.with_name("spare.gguf")
+            spare.write_bytes(b"Made-up newer weights.")
+            os.replace(spare, path)
+            stat = path.stat()
+            new = {"sha256": hashed(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+            fetched.append({**entry, "gguf": {**entry["gguf"], **new}})
+            models.write_lock_entry(root, "ready", fetched[0])
+        return digest
+
+    monkeypatch.setattr(models, "sha256_file", hash_then_fetch)
+    ok, message = models.verify(root, "ready")
+    assert models.read_lock(root)["models"]["ready"]["gguf"] == fetched[0]["gguf"]
+    assert (ok, message) == (
+        False,
+        "ready: its entry in local/models.lock changed while its file was hashed, so "
+        "nothing was recorded. Run verify again.",
+    )
+
+
 def test_the_shipped_models_toml_loads():
     from clarity_chat.models import read_lock_file
     from clarity_chat.profiles import read_models
