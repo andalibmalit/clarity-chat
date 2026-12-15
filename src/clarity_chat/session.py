@@ -2833,7 +2833,13 @@ class Session:
         model = self.models[name]
         entry, earlier = lock_entry(self.root, model), None
         if self.conversation is None and backend_name != "transformers":  # the call's GGUF
-            entry, earlier = on_earlier_file(self.root, entry, call["model"].get("gguf_sha256"))
+            sha256 = call["model"].get("gguf_sha256")
+            entry, earlier, left = on_earlier_file(self.root, entry, sha256)
+            if left and self.on_notice:  # the differences list the file; this says why
+                self.on_notice(
+                    f"Replayed on {name}'s current file: the earlier file this call was made "
+                    f"with, {left[0]}, {left[1]}."
+                )
         if self.conversation is not None and self.model is not None and self.model.name != name:
             raise ConfigError(
                 f"Call {call_id} used {name}, but this conversation uses {self.model.name}. "

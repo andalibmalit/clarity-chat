@@ -1622,6 +1622,8 @@ def cmd_replay(
             raise ConfigError(f"{log_path} has no server record for {call_id}'s server.")
         session.use_server_flags(server["flags"])
         flags_from = f"logged ({server['server_id']})"
+    notices: list[str] = []  # why replay left a kept earlier file
+    session.on_notice = notices.append
     try:
         record = session.replay(log_path, call_id, flags_from=flags_from, found=found)
     finally:
@@ -1634,6 +1636,8 @@ def cmd_replay(
                 "this call was made with."
             )
         )
+    for notice in notices:
+        print(visible_controls(notice))
     if record["model_used"] != found[0]["model"]["name"]:  # the call's name is the log's
         print(
             visible_controls(

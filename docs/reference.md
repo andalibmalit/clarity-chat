@@ -114,7 +114,7 @@ Replay runs the call on the model entry that has the call's file. The file is th
 - If no entry has the file, replay uses the call's own name, and lists the file among the differences. If that name is gone too, replay stops and lists the call's pins.
 - The entry it uses must match its lock entry's pins. If a pin in `models.toml` moved since the fetch, replay refuses with the fetch hint, as a start does, even though the lock still has the call's file.
 - On llama.cpp, a call made on an earlier file a fetch kept ([Earlier files](#earlier-files)) runs on that file, after a start's check. Replay says "Replayed on NAME's earlier file, PATH, the one this call was made with."
-- A kept file that's gone or changed is listed among the differences, and the call runs on the current file.
+- A kept file that's gone or changed is listed among the differences, and the call runs on the current file. Replay says why, such as "Replayed on NAME's current file: the earlier file this call was made with, PATH, is gone." A changed file has another size than its record in `local/models.lock`, or doesn't match its sha256 there.
 - A replay in a chat runs on the chat's model.
 
 Replay can take three more things from the call's record:

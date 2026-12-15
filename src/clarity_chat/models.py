@@ -250,24 +250,35 @@ def earlier_records(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
 def file_matches(path: Path, gguf: dict[str, Any]) -> bool:
     """A start's check of a file against its gguf record: there, at its size, and at its
     time or else, hashed, at its sha256."""
+    return file_mismatch(path, gguf) is None
+
+
+def file_mismatch(path: Path, gguf: dict[str, Any]) -> str | None:
+    """Why a file fails a start's check against its local/models.lock record, as the end of
+    a sentence about it ("is gone"), or None when it passes."""
     if not path.is_file():
-        return False
+        return "is gone"
     stat = path.stat()
     if stat.st_size != gguf["size"]:
-        return False
-    return stat.st_mtime_ns == gguf["mtime_ns"] or sha256_file(path) == gguf["sha256"]
+        return f"has another size than its record in {LOCAL_LOCK.as_posix()}"
+    if stat.st_mtime_ns == gguf["mtime_ns"] or sha256_file(path) == gguf["sha256"]:
+        return None
+    return f"doesn't match its sha256 in {LOCAL_LOCK.as_posix()}"
 
 
 def on_earlier_file(
     root: Path, entry: dict[str, Any], sha256: str | None
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
+) -> tuple[dict[str, Any], dict[str, Any] | None, tuple[str, str] | None]:
     """For `clarity replay` of a call made on the file with `sha256`: when that is one of
     the entry's earlier files and it passes a start's check, the entry with that file's
-    records in place of the current file's, and its gguf record. A changed time whose bytes
-    match is recorded in local/models.lock. Otherwise the entry as it is, and None. Two
-    copies of a file can be listed: the first that passes is taken."""
+    records in place of the current file's, its gguf record, and None. A changed time whose
+    bytes match is recorded in local/models.lock. Otherwise the entry as it is, None, and
+    for a listed file that failed the check, its path and why (file_mismatch()). Two
+    copies of a file can be listed: the first that passes is taken, else the first's why
+    is given."""
     if not sha256 or entry.get("gguf", {}).get("sha256") == sha256:
-        return entry, None
+        return entry, None, None
+    left = None
     for record in earlier_records(entry) or []:
         gguf = record["gguf"]
         if gguf["sha256"] != sha256:
@@ -275,15 +286,17 @@ def on_earlier_file(
         try:
             path = _in_root(root, gguf["path"])
         except ConfigError:
+            left = left or (gguf["path"], "is in a home folder this computer doesn't have")
             continue
-        if not file_matches(path, gguf):
+        if why := file_mismatch(path, gguf):
+            left = left or (gguf["path"], why)
             continue
         if (mtime := path.stat().st_mtime_ns) != gguf["mtime_ns"]:  # hashed, and it matched
             gguf["mtime_ns"] = mtime
             write_lock_entry(root, entry["name"], entry)
         current = {k: v for k, v in entry.items() if k not in ("gguf", "llama_cpp", "converter")}
-        return current | record, gguf
-    return entry, None
+        return current | record, gguf, None
+    return entry, None, left
 
 
 def is_search_model(name: str) -> bool:

@@ -425,8 +425,9 @@ def test_replay_takes_the_kept_copy_still_there_when_one_has_gone(root, monkeypa
     convert(root, monkeypatch, TWO)
     gone = {**local_entry(root)["earlier"][0]["gguf"], "path": "models/tiny/gone.gguf"}
     edit_local(root, lambda entry: entry["earlier"].insert(0, {"gguf": gone}))
-    _, gguf = models.on_earlier_file(root, local_entry(root), sha(ONE))
+    _, gguf, left = models.on_earlier_file(root, local_entry(root), sha(ONE))
     assert gguf is not None and gguf["path"] == kept_name(ONE)
+    assert left is None  # a copy was used, so replay has nothing to explain
 
 
 # --- the lock ---------------------------------------------------------------------------------
