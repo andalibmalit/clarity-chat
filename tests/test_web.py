@@ -310,6 +310,29 @@ def test_reset_all_stops_once_the_chat_is_lost_and_shows_every_refusal():
     assert ["chatLost(" in loop, "notice(" in loop, handler.count("notice(")] == [True, False, 1]
 
 
+def test_every_command_call_in_the_javascript_handles_a_dropped_connection():
+    """command() throws when its request fails, as on a dropped connection. Each call
+    catches that with .catch(unanswered), or says on its line where it's caught ("caught
+    below" by a try, "caught by NAME" by a caller); else the page shows nothing, or a view
+    stays waiting."""
+    import re
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    starts = [
+        m.start()
+        for m in re.finditer(r"(?<!function )\bcommand\(", code)
+        if "//" not in code[code.rfind("\n", 0, m.start()) : m.start()]  # not a comment
+    ]
+    bare = []
+    for at, end in zip(starts, [*starts[1:], len(code)], strict=True):
+        statement = code[at : min(code.index(";", at), end)]
+        line = code[code.rfind("\n", 0, at) + 1 : code.index("\n", at)]
+        if not (".catch(" in statement or "// caught " in line):
+            bare.append(code.count("\n", 0, at) + 1)
+    assert bare == [], f"app.js calls command() with no catch at line {bare}"
+
+
 def test_untrusted_text_in_the_thread_is_escaped(server):
     """A message holding markup and a template expression."""
     client, session, _ = server
