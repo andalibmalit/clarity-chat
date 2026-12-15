@@ -116,6 +116,30 @@ def test_a_different_output_with_nothing_changed_is_flagged(make_session):
     assert "Different" in text and "nondeterminism" in text
 
 
+@pytest.mark.parametrize(
+    "unread",
+    [{"logged_server_found": False}, {"logged_server_found": True, "not_recorded": ["gpu"]}],
+    ids=["no server record", "a fact not recorded"],
+)
+def test_a_difference_with_facts_not_compared_says_nothing_compared_changed(make_session, unread):
+    """The flag counts the facts that differ, so it stays; the sentence says it covers only
+    what was compared, which the notes above it list."""
+    from clarity_chat.web import replay_result
+
+    session, _ = make_session([" Hello!", " Bye"])
+    session.new_conversation("text")
+    call = session.say("Hi").record
+    record = {**session.replay_current(), **unread}
+    assert record["unexplained_difference"]
+    terminal = format_replay(record, call["settings"])
+    page = replay_result(record)["label"]
+    assert [
+        "nothing that could change it does" in terminal,
+        "nothing compared that could change it does" in terminal,
+        page,
+    ] == [False, True, "The replay differs, and nothing compared that could explain it changed"]
+
+
 def test_replay_from_a_log_file_in_a_new_session(make_session, tmp_path):
     first, _ = make_session([" Hello!"], logs_dir=tmp_path)
     conversation = first.new_conversation("text")
