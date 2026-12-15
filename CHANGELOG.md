@@ -19,6 +19,7 @@ Two headings are Clarity's own, used when they apply:
 - A replay whose output differed said nothing that could change it did, even when the log had no record of the call's server or didn't record a fact, so the build, flags or that fact were never compared. It now says nothing *compared* that could change it did, under the note that says what wasn't, and the terminal says this may be nondeterminism, not that it is.
 - `clarity setup` could stop a llama-server a crashed Clarity left running and say nothing, unlike every other command that takes the project's lock. It now prints what it found.
 - A `local/clarity.json` left by a crash that wasn't a JSON object, or couldn't be parsed, read as no record, so a llama-server it named kept running and nothing said so. The next start now says the file can't be read and nothing was stopped.
+- Declining `clarity setup`'s question exited 0, so the installer went on to open the page with no model and no llama-server. A declined setup now exits 1, and the installer stops there.
 
 ## [0.5.3] - 2026-12-13
 

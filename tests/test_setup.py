@@ -954,8 +954,8 @@ def test_uv_s_path_keeps_its_link(root, monkeypatch, tmp_path):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             seen.update(kwargs)
 
-        def go(self) -> None:
-            pass
+        def go(self) -> bool:
+            return True
 
     monkeypatch.setenv("UV", str(link))
     monkeypatch.setattr(clarity_setup, "Setup", Recorded)

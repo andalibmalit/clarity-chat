@@ -43,7 +43,7 @@ Output sent to a file or a pipe is UTF-8 on every system. On Windows, Python wou
 Clarity exits with one of four statuses:
 
 - `0`: success, or `replay` found the output identical
-- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
+- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, a `setup` whose question you declined, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
 - `2`: wrong command-line arguments
 - `130`: interrupted with Ctrl-C
 

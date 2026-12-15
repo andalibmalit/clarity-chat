@@ -359,7 +359,7 @@ def test_the_flag_reaches_setup(official, tmp_path, monkeypatch, capsys):
         code = cli.main(["--root", str(root), "setup", "--steering"])
     except SystemExit as e:  # an unknown flag
         code = e.code
-    assert code == 0
+    assert code == 1  # the question declined; an unknown flag would be 2
     out = capsys.readouterr().out
     total = f"{(SIZES['source'][0] + SIZES['build'][0] + TORCH[0] + WEIGHTS) / 1e9:.1f}"
     assert f"Setup will download about {total} GB" in out
