@@ -48,7 +48,7 @@ from clarity_chat.profiles import (
     shown,
     written,
 )
-from clarity_chat.replay import replay_notes
+from clarity_chat.replay import gone_note, replay_notes
 from clarity_chat.resume import render_line
 from clarity_chat.session import (
     NO_ANSWER,
@@ -938,6 +938,7 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             f"  now:    {short(record['output_text'], 200)}",
         ]
     diffs = record["differences"]
+    notes = replay_notes(record)  # what wasn't compared, and how the readings compared
     if diffs:
         lines.append("Differs from the logged call:")
         for fact, entries in diffs.items():
@@ -948,11 +949,16 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             if len(entries) > 5:
                 lines.append(f"  {fact}: {len(entries) - 5} more (see the replay record)")
     else:
+        # A gone vector is a difference too: it comes first, so the two lines don't read as
+        # opposite.
+        if gone := gone_note(record):
+            lines.append(gone)
+            notes.remove(gone)
         lines.append(
-            "Nothing recorded differs: build, flags, /props, environment, machine, model file, "
-            "client."
+            f"Nothing {'else ' if gone else ''}recorded differs: build, flags, /props, "
+            "environment, machine, model file, client."
         )
-    lines += replay_notes(record)  # what wasn't compared, and how the readings compared
+    lines += notes
     if record["unexplained_difference"]:
         lines.append(
             "! The output differs, but nothing that could change it does. That is the "

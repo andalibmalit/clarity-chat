@@ -288,15 +288,22 @@ def replay_notes(record: dict[str, Any]) -> list[str]:
         notes.append(
             f"The reply is identical, but its readings differ: the largest difference is {x}."
         )
-    gone = record.get("track_missing")
-    if isinstance(gone, list) and gone:
-        files = [shown(str(file)) for file in gone]
-        files = ", ".join(files[:-1]) + " and " + files[-1] if len(files) > 1 else files[0]
-        notes.append(
-            f"The readings weren't taken again: {files} {"isn't" if len(gone) == 1 else "aren't"} "
-            "there, so the replay read none of the call's vectors."
-        )
+    if gone := gone_note(record):
+        notes.append(gone)
     return notes
+
+
+def gone_note(record: dict[str, Any]) -> str | None:
+    """The note that a replay ran untracked because a tracked file is gone, or None."""
+    gone = record.get("track_missing")
+    if not (isinstance(gone, list) and gone):
+        return None
+    files = [shown(str(file)) for file in gone]
+    files = ", ".join(files[:-1]) + " and " + files[-1] if len(files) > 1 else files[0]
+    return (
+        f"The readings weren't taken again: {files} {"isn't" if len(gone) == 1 else "aren't"} "
+        "there, so the replay read none of the call's vectors."
+    )
 
 
 def unexplained(identical: bool, diffs: dict[str, Any]) -> bool:
