@@ -193,16 +193,11 @@ def test_profiles_with_different_max_tokens_are_refused_before_any_call(batch, f
     assert not (fetched_root / "runs").exists()
 
 
-def test_a_profile_listed_twice_is_refused(batch):
+@pytest.mark.parametrize("names", [("text", "text2", "text"), ("text", "text", "text2", "text")])
+def test_a_profile_listed_more_than_once_is_refused(batch, names):
     with pytest.raises(ConfigError) as refused:
-        batch(profile_names=("text", "text2", "text"))
-    assert str(refused.value) == "text is named twice. Name each profile once."
-
-
-def test_a_profile_listed_three_times_says_how_many(batch):
-    with pytest.raises(ConfigError) as refused:
-        batch(profile_names=("text", "text", "text2", "text"))
-    assert str(refused.value) == "text is named 3 times. Name each profile once."
+        batch(profile_names=names)
+    assert str(refused.value) == "text is named more than once. Name each profile once."
 
 
 def test_an_opening_too_long_for_the_context_is_refused_before_any_call(batch, fetched_root):
@@ -328,6 +323,13 @@ def test_the_same_profile_by_name_and_by_path_is_refused(batch, fetched_root):
     assert str(refused.value) == f"text and {path} are the same file. Name each profile once."
 
 
+def test_a_name_given_twice_and_its_path_name_the_file_once_each(batch, fetched_root):
+    path = str(fetched_root / "profiles" / "text.toml")
+    with pytest.raises(ConfigError) as refused:
+        batch(profile_names=("text", "text", path))
+    assert str(refused.value) == f"text and {path} are the same file. Name each profile once."
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
@@ -449,4 +451,4 @@ def test_a_profile_named_twice_shows_a_control_character_escaped(batch, fetched_
     with pytest.raises(ConfigError) as refused:
         batch(profile_names=(path, path))
     escaped = f"{profiles.as_posix()}/te\\u202ext.toml"
-    assert str(refused.value) == f"{escaped} is named twice. Name each profile once."
+    assert str(refused.value) == f"{escaped} is named more than once. Name each profile once."
