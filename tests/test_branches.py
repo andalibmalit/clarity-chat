@@ -515,6 +515,23 @@ def test_settings_a_backend_cannot_apply_are_flagged_and_warned(make_session):
     assert any("can't apply presence_penalty as set," in w for w in outcome.warnings)
 
 
+@pytest.mark.parametrize(
+    ("key", "said"), [("transformers", "Transformers"), ("llama.cpp", "llama.cpp")]
+)
+def test_the_warning_names_the_backend_as_the_docs_do(make_session, key, said):
+    """The warning opens a sentence with the backend's name as prose writes it, not its key."""
+    session, backend = make_session([" one"])
+    backend.name = key
+    backend.not_applied = [
+        {"name": "presence_penalty", "value": 0.5, "reason": "none", "affects_output": True}
+    ]
+    warned = [w for w in session.say("Hi").warnings if "can't apply" in w]
+    assert warned == [
+        f"{said} can't apply presence_penalty as set, so they had no effect or ran "
+        "differently. The settings list has the reasons."
+    ]
+
+
 def test_a_review_mark_after_a_torn_line_says_so(make_session, monkeypatch, capsys):
     session, _ = make_session([" one"])
     call = session.say("a").record
