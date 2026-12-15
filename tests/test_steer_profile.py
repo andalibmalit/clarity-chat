@@ -235,6 +235,18 @@ def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_pat
     )
 
 
+def test_a_twin_that_pins_another_date_doesn_t_read_the_same_prompt(tmp_path):
+    """A template that writes the date writes template_date's, so two profiles that pin
+    different dates send different prompts: a vector made with one can't steer the other."""
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    dated = hf.replace('device = "cpu"', 'device = "cpu"\ntemplate_date = "2025-01-01"', 1)
+    write(root / "local" / "profiles" / "my-smol.toml", dated)
+    assert load(root, "my-smol").template_date == "2025-01-01"
+    assert load(root, "smol-chat").template_date is None
+    assert maker(root, "smol-chat") == "smol-chat-hf"
+
+
 def test_no_maker_is_refused(tmp_path):
     root = shipped(tmp_path)
     assert refusal(lambda: find(root, "smol-chat")) == (
