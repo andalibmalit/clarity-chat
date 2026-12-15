@@ -170,6 +170,40 @@ def test_a_gated_repo_without_access_is_refused_with_what_to_do(
     assert asked and all(k.get("token") is None for k in asked), asked
 
 
+def test_two_writers_at_once_keep_both_records(tmp_path, monkeypatch):
+    """Two fetches of different models end at once: each reads local/models.lock, adds its
+    record and writes the file. Each write holds a lock from its read to its write, so the
+    second reads the first's record and keeps it. The first writer waits after its read for
+    the second's, which comes only when nothing holds the lock."""
+    import threading
+
+    read = models.read_lock_file
+    second_read = threading.Event()
+
+    def slow_read(path):
+        lock = read(path)
+        if threading.current_thread().name == "first":
+            second_read.wait(timeout=1)
+        else:
+            second_read.set()
+        return lock
+
+    monkeypatch.setattr(models, "read_lock_file", slow_read)
+    (tmp_path / "local").mkdir()
+    writers = [
+        threading.Thread(
+            name=name, target=models.write_lock_entry, args=(tmp_path, name, {"name": name})
+        )
+        for name in ("first", "second")
+    ]
+    writers[0].start()
+    writers[1].start()
+    for writer in writers:
+        writer.join()
+    lock = json.loads((tmp_path / "local" / "models.lock").read_text(encoding="utf-8"))
+    assert list(lock["models"]) == ["first", "second"]
+
+
 def test_portable_path_can_keep_a_symlinks_name(tmp_path):
     root = tmp_path / "repo"
     (root / "blobs").mkdir(parents=True)
