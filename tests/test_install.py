@@ -66,6 +66,7 @@ class Bench:
                     "FETCH": "", "CHECKOUT": ""}  # fmt: skip
         self.real_git = False  # the system's git, for the tests with a made-up GitHub
         self.sync_fails = False  # uv sync exits 2, as on a network error
+        self.setup_declined = False  # clarity setup exits 1, as when its question is declined
         self.uv_on_path = True
         self.stub_uv = tmp_path / "uv-stub"
         self.installer = INSTALLER.format(stub_uv=self.stub_uv, log=self.log).encode()
@@ -139,6 +140,7 @@ class Bench:
             'echo "uv $*" >> "$LOG"\n'
             'case "$*" in *clarity*) echo "stdin $* $(head -n 1)" >> "$LOG";; esac\n'
             + ('[ "$1" = sync ] && { echo "error: made up" >&2; exit 2; }\n' * self.sync_fails)
+            + ('case "$*" in *" clarity setup"*) exit 1;; esac\n' * self.setup_declined)
             + "echo \"env $(env | cut -d= -f1 | sort | tr '\\n' ' ')\" >> \"$LOG\"\n"
             + 'echo "caches'
             + "".join(f" {name}=[${{{name}-unset}}]" for name in CACHES)
@@ -773,6 +775,14 @@ def test_a_sync_that_fails_without_a_move_exits_as_uv_did(bench):
     bench.sync_fails = True
     done = bench.run()
     assert done.returncode == 2 and done.stderr == "error: made up\n", done.stderr
+
+
+def test_a_declined_setup_doesn_t_open_the_page(bench):
+    """With no model and no llama-server, the page could only refuse: stop at setup."""
+    bench.setup_declined = True
+    done = bench.run()
+    assert done.returncode == 1, done.stderr
+    assert bench.ran("uv run")[-1] == "uv run --locked --no-dev --group setup clarity setup"
 
 
 # --- the move with real git, offline: a temporary repository stands in for GitHub

@@ -737,8 +737,8 @@ def cli_setup(root: Path, monkeypatch, stdin: str) -> int:
 @pytest.mark.parametrize("stdin", ["", "no\n", "n\n"], ids=["eof", "no", "n"])
 def test_eof_or_no_at_the_question_stops_with_nothing_downloaded(root, monkeypatch, capsys, stdin):
     """Under `curl | sh` without a terminal, input() meets EOF: that's "no", not a
-    traceback."""
-    assert cli_setup(root, monkeypatch, stdin) == 0
+    traceback. Status 1, so install.sh (set -e) stops before it opens a page with no model."""
+    assert cli_setup(root, monkeypatch, stdin) == 1
     out = capsys.readouterr().out
     assert "Setup stopped. Nothing was downloaded." in out
     assert not load_server_config(root).llama_cpp_dir.parent.exists()
