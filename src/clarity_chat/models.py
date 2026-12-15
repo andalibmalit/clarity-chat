@@ -1108,13 +1108,46 @@ def _download(repo: str, revision: str, patterns: list[str], skip: list[str] | N
     from huggingface_hub.errors import GatedRepoError
 
     try:
-        return Path(
-            snapshot_download(
-                repo, revision=revision, allow_patterns=patterns, ignore_patterns=skip
+        with closed_bars() as bar:
+            return Path(
+                snapshot_download(
+                    repo,
+                    revision=revision,
+                    allow_patterns=patterns,
+                    ignore_patterns=skip,
+                    tqdm_class=bar,
+                )
             )
-        )
     except GatedRepoError as e:
         raise ConfigError(gated_refusal(repo)) from e
+
+
+@contextmanager
+def closed_bars() -> Generator[type[Any]]:
+    """A progress-bar class for snapshot_download that closes its bars when the download
+    returns. huggingface_hub leaves its byte bars open for Python to close later, so their
+    last lines ("Download complete", "Reconstruction complete") would come after whatever
+    was printed next, even after setup's last line. A bar that moved no bytes (every file
+    already cached) is cleared rather than left. Bars left close top first, in their
+    order; bars cleared close bottom first, since tqdm returns the cursor to the line's
+    start only when it clears the top one."""
+    from huggingface_hub.utils import tqdm
+
+    opened: list[tqdm] = []
+
+    class Bar(tqdm):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            opened.append(self)
+
+    try:
+        yield Bar
+    finally:
+        cleared = [bar for bar in opened if not bar.n]
+        for bar in cleared:
+            bar.leave = False
+        for bar in [*(bar for bar in opened if bar.n), *reversed(cleared)]:
+            bar.close()
 
 
 def fetch(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:

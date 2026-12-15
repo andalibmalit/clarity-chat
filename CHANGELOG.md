@@ -26,6 +26,7 @@ Two headings are Clarity's own, used when they apply:
 - A replay of a tracked call lists a try record edited, made again or taken away since the call, under `held_out` in its differences, with the label's words then and now. It used to say nothing. A try record can't change the reply, so it never explains a reply that differs. [What a replay compares](docs/reference.md#what-a-replay-compares)
 - The refusal for a GGUF whose architecture steering hasn't been checked on lists OLMo's as "olmo2 (model type olmo3)", so it matches the model types other refusals list. [Model types steering runs on](docs/reference.md#model-types-steering-runs-on)
 - Docs: the design's sentence on the try's bar says the setups' difference must beat the largest difference along any of 20 random directions, as the try's own line does. It used to say "beat 20 random directions". [Design](docs/design.md)
+- With every file already in the Hugging Face cache, a fetch prints no "Download complete" or "Reconstruction complete" progress lines, and a download's progress lines end before the next line Clarity prints. Setup used to show them with nothing downloaded, some after "Setup is done".
 
 ## [0.5.3] - 2026-12-13
 
