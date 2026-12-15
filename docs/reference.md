@@ -1669,6 +1669,8 @@ However **Add a seed** ends, the tab that pressed it puts the thread back on the
 
 `details?call=CALL_ID` is the Details panel for one call, from `/prompt CALL_ID`. Its last section is the whole record. A failed call shows its error and no Replay or Probabilities.
 
+The heading names the reply "reply k of n" among the replies to its message, or "this reply" when it's the only one.
+
 #### What the model got
 
 This section comes first. It shows the prompt three ways:

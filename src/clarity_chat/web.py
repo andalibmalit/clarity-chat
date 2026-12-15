@@ -2390,8 +2390,9 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
     k = n = None
     if call.get("turn_id") and running is None:  # /compare waits its turn
         compared = await read_or_refusal(worker, "compare", params["call"])
-        if "result" in compared:  # refused (a log another program wrote): no "reply k of n"
-            replies = compared["result"]["replies"]
+        # Refused (a log another program wrote), or the message's only reply: no "reply k of
+        # n", which on a chat's third reply would read "reply 1 of 1".
+        if "result" in compared and len(replies := compared["result"]["replies"]) > 1:
             k = next((r["k"] for r in replies if r["call_id"] == call["call_id"]), None)
             n = len(replies)
     flags = call.get("flags") or []
