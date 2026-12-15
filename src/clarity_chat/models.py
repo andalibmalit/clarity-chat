@@ -15,7 +15,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
@@ -939,10 +939,16 @@ def fetched_size(root: Path, entry: dict[str, Any]) -> bool:
     return path.is_file() and path.stat().st_size == entry["gguf"]["size"]
 
 
-def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path, str | None]:
+def recheck_weights(
+    root: Path,
+    entry: dict[str, Any],
+    whose: str,
+    before_hash: Callable[[], None] | None = None,
+) -> tuple[Path, str | None]:
     """check_weights_quick for a start: a file of the fetched size whose
     modified time changed is hashed, as `clarity verify` does, and if its bytes match, the
-    new time is recorded. Returns the GGUF and the line that says so, or None."""
+    new time is recorded. Returns the GGUF and the line that says so, or None.
+    `before_hash` is called just before a hash, which takes a while on a large file."""
     path, name = weights_path(root, entry), entry["name"]
     if not path.is_file():
         raise NotFetched(name, path)
@@ -950,6 +956,8 @@ def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path
     check_size(root, entry, path)
     if path.stat().st_mtime_ns == entry["gguf"]["mtime_ns"]:
         return path, None
+    if before_hash:
+        before_hash()
     if not verify_gguf(root, entry, lock)[0]:
         raise ConfigError(
             f"{path} changed since it was fetched: its sha256 isn't the one in {lock}. "

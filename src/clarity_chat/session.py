@@ -2120,9 +2120,11 @@ class Session:
 
         `on_start` says a start is under way. On llama.cpp the backend calls it once the
         weights file is found and the vector passes its checks, just before the old server
-        stops. On Transformers a new ctx_size calls it once the value's checks pass, since
-        nothing reloads. It isn't called for a value refused before any start, or on llama.cpp
-        when the same server runs on at the same size and steering."""
+        stops; a file whose modified time changed calls it before its hash instead, since
+        that takes a while, even if the file then fails its check. On Transformers a new
+        ctx_size calls it once the value's checks pass, since nothing reloads. It isn't
+        called for a value refused before any start, or on llama.cpp when the same server
+        runs on at the same size and steering, unless the file was hashed first."""
         conversation = self._require_conversation()
         if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
@@ -2224,13 +2226,22 @@ class Session:
         """Run the chat's model at `size`, steered as `settings` say, starting it again if
         either is new. On llama.cpp the model file and its lock entry are checked first, as
         for a new chat (see rechecked_lock). A refusal leaves the server running as it was,
-        unless the file it runs on changed in place (see weights_changed): then it stops."""
+        unless the file it runs on changed in place (see weights_changed): then it stops.
+        `on_start` is called once: before a hash of the file, which takes a while, or else as
+        the backend starts the model."""
         model, entry, weights = self.model, self.model_lock, self.weights
         tokenizer, template_tokenizer = self.tokenizer, self.template_tokenizer
         assert model and weights and tokenizer and template_tokenizer  # a chat runs
+        said_start: list[bool] = []
+
+        def starting() -> None:
+            if on_start and not said_start:
+                said_start.append(True)
+                on_start()
+
         if conversation.profile.backend == "llama.cpp":
             try:
-                entry, weights, rechecked = self.rechecked_lock(model)
+                entry, weights, rechecked = self.rechecked_lock(model, starting)
             except ConfigError as e:
                 if said := self.backend.weights_changed():  # a moved pin's refusal won't say
                     raise BackendError(f"{e} {said} {READS_THE_FILE}", server_stopped=True) from e
@@ -2242,7 +2253,7 @@ class Session:
             tokenizer, template_tokenizer, self.template,
         )  # fmt: skip
         # None at the same size: the server runs on, and so do its warnings.
-        started = self.start_model(running, size, settings, on_start)
+        started = self.start_model(running, size, settings, starting)
         conversation.started_server = started or conversation.started_server
 
     def _check_weights(self) -> None:
@@ -2252,14 +2263,16 @@ class Session:
         if said := self.backend.weights_changed():
             raise changed_under_server(said)
 
-    def rechecked_lock(self, model: ModelEntry) -> tuple[dict[str, Any], Path, str | None]:
+    def rechecked_lock(
+        self, model: ModelEntry, before_hash: Callable[[], None] | None = None
+    ) -> tuple[dict[str, Any], Path, str | None]:
         """For a llama.cpp start inside a chat: the model's lock entry read again, refused
         if its pins moved, and its GGUF checked as a new chat checks it (recheck_weights).
         The GGUF can change while a chat runs (a fetch in another terminal, a copy over it),
         and the next call must not log the old file's sha256 for it. Returns the entry, the
-        GGUF and recheck_weights' line, or None."""
+        GGUF and recheck_weights' line, or None. `before_hash`: recheck_weights'."""
         entry = lock_entry(self.root, model)
-        weights, rechecked = recheck_weights(self.root, entry, "The model file's")
+        weights, rechecked = recheck_weights(self.root, entry, "The model file's", before_hash)
         return entry, weights, rechecked
 
     def history(
