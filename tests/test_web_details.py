@@ -941,17 +941,18 @@ def test_a_log_with_older_wordings_reads_as_logged(chat):
 
 def test_a_view_that_can_t_read_a_record_prints_its_traceback(chat, capsys):
     """The page shows one sentence, which may come from a bug in Clarity: the terminal that
-    runs it gets the traceback, so the bug can be reported."""
+    runs it gets the traceback, so the bug can be reported. Here the view's own code (the
+    picker's context figure) reads a field the record lacks."""
     client, session = chat
     call = result(client, "say", "Hi")["call"]["call_id"]
     assert session.conversation is not None
-    session.conversation.calls[call].pop("output_ids")
+    session.conversation.calls[call].pop("n_ctx")
     capsys.readouterr()
-    answer = client.get(f"/view/compare?call={call}", headers={**AUTH, **SAME})
+    answer = client.get("/view/picker", headers={**AUTH, **SAME})
     assert answer.status_code == 503
     printed = capsys.readouterr().err
     assert "Traceback (most recent call last):" in printed
-    assert "KeyError: 'output_ids'" in printed
+    assert "KeyError: 'n_ctx'" in printed
 
 
 def test_a_logged_context_size_of_zero_is_a_record_that_can_t_be_read(chat):

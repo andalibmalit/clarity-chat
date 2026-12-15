@@ -620,7 +620,9 @@ def make_app(
             try:
                 html = await renderer(worker, params)
                 return Response(status_code=204) if html is None else HTMLResponse(html)
-            except (KeyError, TypeError, AttributeError, ValueError) as e:  # as a read refuses
+            # As a read refuses; a log's n_ctx of 0 is one Clarity didn't write.
+            except (KeyError, TypeError, AttributeError, ValueError, ZeroDivisionError) as e:
+                traceback.print_exc()  # the page's sentence allows a bug in Clarity
                 raise Refused(503, unreadable(e)) from e
         except Refused as e:
             return PlainTextResponse(str(e), e.status)

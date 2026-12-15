@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Fixed
 - One log with a malformed record, such as a message with no text, stopped the chat list with a traceback: `clarity chats`, `/chats`, `chats` under `--json`, and the page's home, which stopped Clarity. The log is now listed with its error, as a log that can't be read already was.
+- When the page couldn't draw a part of itself from a chat's records, it said it couldn't read them and that the cause may be a bug in Clarity, but nothing reached the terminal. The terminal that runs `clarity ui` now prints the traceback, for a report. A logged context size of 0 gave a bare error 500; it's now said as a record that can't be read.
 
 ## [0.5.3] - 2026-12-13
 
