@@ -637,6 +637,38 @@ def test_a_kept_file_gone_or_changed_replays_on_the_current_file(
     ]
 
 
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ("deleted", "is gone"),
+        ("size", "has another size than its record in local/models.lock"),
+        ("bytes", "doesn't match its sha256 in local/models.lock"),
+        ("home", "is in a home folder this computer doesn't have"),
+    ],
+)
+def test_replay_says_why_it_left_a_kept_file(
+    logged_on_one, monkeypatch, tiny_tokenizer, capsys, change, why
+):
+    """The difference list shows the call ran on another file; this line says why the kept
+    one wasn't used."""
+    root, log, call_id = logged_on_one
+    kept = root / kept_name(ONE)
+    path = kept_name(ONE)
+    if change == "deleted":
+        kept.unlink()
+    elif change == "size":
+        kept.write_bytes(ONE + b"!")
+    elif change == "bytes":  # the same size, a new time: hashed, and unlike the record
+        kept.write_bytes(THREE)
+    else:
+        path = "~made-up-nobody/tiny.gguf"
+        edit_local(root, lambda entry: entry["earlier"][0]["gguf"].update(path=path))
+    _, out, _, _ = replay(monkeypatch, tiny_tokenizer, root, log, call_id, capsys)
+    assert (
+        f"Replayed on tiny's current file: the earlier file this call was made with, {path}, {why}."
+    ) in out.out.splitlines()
+
+
 def test_replay_inside_a_chat_runs_on_the_chat_s_file(logged_on_one, tiny_tokenizer):
     root, log, call_id = logged_on_one
     backend = FakeBackend([" Hello!"], tokenizer=tiny_tokenizer)
