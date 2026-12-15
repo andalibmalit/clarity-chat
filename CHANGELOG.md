@@ -17,6 +17,7 @@ Two headings are Clarity's own, used when they apply:
 - Resume and `clarity replay` passed a logged context size to the server without the check a `/set ctx_size` gets, so a hand-edited `true` became a bare `--ctx-size` flag. A logged size that isn't a positive whole number is now refused before the model starts.
 - The page drew your message's control characters raw, in the thread and at the head of Compare, so a text-direction control in a message from someone else's log could reorder the line. They now show as ⟨U+202E⟩, as a reply's do. The Edit box keeps the message as it was sent.
 - A replay whose output differed said nothing that could change it did, even when the log had no record of the call's server or didn't record a fact, so the build, flags or that fact were never compared. It now says nothing *compared* that could change it did, under the note that says what wasn't, and the terminal says this may be nondeterminism, not that it is.
+- `clarity setup` could stop a llama-server a crashed Clarity left running and say nothing, unlike every other command that takes the project's lock. It now prints what it found.
 
 ## [0.5.3] - 2026-12-13
 

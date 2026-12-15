@@ -2101,7 +2101,9 @@ def run_command(args: argparse.Namespace) -> int:
             from clarity_chat import instance
             from clarity_chat.setup import cmd_setup
 
-            with instance.hold(root, "setup"):
+            with instance.hold(root, "setup") as held:
+                if held.orphan:
+                    print(f"clarity: {held.orphan}", file=sys.stderr)
                 return cmd_setup(root, args.steering)
         if args.command == "document":
             return cmd_document(root, args)
