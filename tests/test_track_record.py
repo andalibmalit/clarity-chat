@@ -269,6 +269,20 @@ def test_a_replay_whose_vector_is_gone_runs_untracked_and_says_so(session):
     assert GONE.format(files=f"{CALM} isn't") in format_replay(replay, record["settings"])
 
 
+def test_a_replay_whose_vector_is_gone_says_so_before_what_else_matched(session):
+    """The missing vector is a difference, so the line that nothing differs follows it and
+    says "else": the two don't read as opposite."""
+    path, record = tracked_call(session)
+    (session.root / CALM).unlink()
+    replay = fresh(session).replay(path, record["call_id"])
+    lines = format_replay(replay, record["settings"]).splitlines()
+    assert lines[1:3] == [
+        GONE.format(files=f"{CALM} isn't"),
+        "Nothing else recorded differs: build, flags, /props, environment, machine, model "
+        "file, client.",
+    ]
+
+
 def test_a_replay_with_a_vector_gone_names_it_and_reads_none(session):
     path, record = tracked_call(session, [2], [1, 3])
     (session.root / CALM).unlink()
