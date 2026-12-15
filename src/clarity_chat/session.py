@@ -2834,13 +2834,13 @@ class Session:
             request = {k: v for k, v in request.items() if k != "track"}
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
+        # Read before the model starts, so a log missing them is refused first.
+        tokenizer_pin = call["model"]["tokenizer_repo"], call["model"]["tokenizer_revision"]
+        values = {k: v["value"] for k, v in call["settings"].items()}
         # the call's own size and steering, as logged
         self._start((backend_name, device), model, weights, call["n_ctx"], steer)
         self.model, self.model_lock, self.weights = model, entry, weights
-        tokenizer = self.load_tokenizer(
-            call["model"]["tokenizer_repo"], call["model"]["tokenizer_revision"]
-        )
-        values = {k: v["value"] for k, v in call["settings"].items()}
+        tokenizer = self.load_tokenizer(*tokenizer_pin)
         result = self.backend.complete(
             call["prompt_ids"],
             values,

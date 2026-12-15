@@ -33,7 +33,7 @@ from clarity_chat.commands import (
     summaries,
     way_out,
 )
-from clarity_chat.logs import torn_message
+from clarity_chat.logs import torn_message, unreadable
 from clarity_chat.models import NO_GENERATION_CONFIG, gb, mark_words, marked
 from clarity_chat.profiles import (
     NAME_RULE,
@@ -1613,17 +1613,20 @@ def cmd_replay(
     atexit.register(session.close)
     flags_from = ""
     session.on_record = say_if_torn(log_path)
-    found = find_call(log_path, call_id)
-    if logged_flags:
-        server = found[1]
-        if server is not None and server.get("backend", "llama.cpp") != "llama.cpp":
-            raise ConfigError("--logged-flags applies only to calls made with llama-server.")
-        if server is None:
-            raise ConfigError(f"{log_path} has no server record for {call_id}'s server.")
-        session.use_server_flags(server["flags"])
-        flags_from = f"logged ({server['server_id']})"
     try:
+        found = find_call(log_path, call_id)
+        if logged_flags:
+            server = found[1]
+            if server is not None and server.get("backend", "llama.cpp") != "llama.cpp":
+                raise ConfigError("--logged-flags applies only to calls made with llama-server.")
+            if server is None:
+                raise ConfigError(f"{log_path} has no server record for {call_id}'s server.")
+            session.use_server_flags(server["flags"])
+            flags_from = f"logged ({server['server_id']})"
         record = session.replay(log_path, call_id, flags_from=flags_from, found=found)
+    except (KeyError, TypeError, AttributeError, ValueError) as e:
+        # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
+        raise ConfigError(unreadable(e, f"the records of {log_path}")) from e
     finally:
         session.close()
     print(visible_controls(format_replay(record, found[0]["settings"])))
