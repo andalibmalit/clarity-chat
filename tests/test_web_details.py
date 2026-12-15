@@ -937,3 +937,32 @@ def test_a_log_with_older_wordings_reads_as_logged(chat):
     for words in [*OLDER_WORDINGS, OLDER_REASON]:
         assert words in shown, words
     assert OLDER_ERROR in details(client, failed)
+
+
+def test_a_view_that_can_t_read_a_record_prints_its_traceback(chat, capsys):
+    """The page shows one sentence, which may come from a bug in Clarity: the terminal that
+    runs it gets the traceback, so the bug can be reported."""
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]["call_id"]
+    assert session.conversation is not None
+    session.conversation.calls[call].pop("output_ids")
+    capsys.readouterr()
+    answer = client.get(f"/view/compare?call={call}", headers={**AUTH, **SAME})
+    assert answer.status_code == 503
+    printed = capsys.readouterr().err
+    assert "Traceback (most recent call last):" in printed
+    assert "KeyError: 'output_ids'" in printed
+
+
+def test_a_logged_context_size_of_zero_is_a_record_that_can_t_be_read(chat):
+    """The picker's context figure divides by the call's n_ctx: 0 is a record Clarity didn't
+    write, said as such, not a bare 500."""
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]["call_id"]
+    assert session.conversation is not None
+    session.conversation.calls[call]["n_ctx"] = 0
+    answer = TestClient(client.app, base_url=ORIGIN, raise_server_exceptions=False).get(
+        "/view/picker", headers={**AUTH, **SAME}
+    )
+    assert answer.status_code == 503
+    assert answer.text.startswith("Can't read this chat's records (ZeroDivisionError: ")
