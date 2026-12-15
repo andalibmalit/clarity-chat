@@ -1100,7 +1100,13 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     digest = made["vector"]["sha256"]
     loaded = steering.load(root / vector, digest)  # a vector changed since its record: refused
     say(f"Using {vector}: it was made from these pairs on this model.")
-    profile = f"{name}-{target.name.removesuffix('-tracked')}-tracked"
+    base = target.name.removesuffix("-tracked")
+    if target.steering is not None and base.startswith(f"{name}-"):
+        # One click's copy steered by NAME is NAME-MAKER: "steered", not NAME again, which
+        # also keeps it apart from /track NAME MAKER's copy.
+        profile = f"{base}-steered-tracked"
+    else:
+        profile = f"{name}-{base}-tracked"
     for path in (f"profiles/{profile}.toml", f"local/profiles/{profile}.toml"):
         if os.path.lexists(root / path):
             raise ConfigError(steer.taken(path))

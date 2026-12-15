@@ -212,7 +212,7 @@ sources = [
     { lines = "src/clarity_chat/steering.py:592", quote = "return output + delta" },
     { lines = "src/clarity_chat/steering.py:600", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
     { lines = "src/clarity_chat/track.py:808", quote = '"steered_at": [s for s in steered if s <= b],' },
-    { lines = "src/clarity_chat/track.py:1111", quote = "unsteered: the try reads the model as made" },
+    { lines = "src/clarity_chat/track.py:1117", quote = "unsteered: the try reads the model as made" },
     { lines = "docs/design.md:335", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
 ]
 checked = 2026-12-13

@@ -22,6 +22,7 @@ Two headings are Clarity's own, used when they apply:
 - `clarity run` names a profile given more than once as "named more than once", and a profile given by name and by path names each way once. A run stopped by changed documents lists them as "a and b". An embedder start whose server reports a slot count as text writes it quoted, so "1" doesn't read as the number 1.
 - When one click finds several tracked profiles that read the target's prompt, tracked profiles that differ only in description and `[[track]]` tables count as one maker even when another differs in more. The refusal used to name every one, a `/track` copy included. [`/steer` command](docs/reference.md#steer-command)
 - A replay whose tracked vector is gone names the missing file first, then says "Nothing else recorded differs". It used to say "Nothing recorded differs" above the missing file. [What a replay compares](docs/reference.md#what-a-replay-compares)
+- `/track cheer cheer-smol-chat-hf`, on one click's copy steered by cheer, writes `cheer-smol-chat-hf-steered-tracked`. It used to write `cheer-cheer-smol-chat-hf-tracked`. [`/track` command](docs/reference.md#track-command)
 
 ## [0.5.3] - 2026-12-13
 
