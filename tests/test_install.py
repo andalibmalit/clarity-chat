@@ -901,6 +901,25 @@ def test_the_two_commands_carry_an_edited_server_toml_across_the_move(bench, git
     assert git(clarity, "tag", "--points-at", "HEAD") == "v0.0.2"
 
 
+def test_a_renamed_file_and_a_spaced_name_are_named_as_they_are_with_real_git(bench, github):
+    """git's own status for a rename to a name with a space: the file is named once, by its
+    new name, without quotes or an arrow. (An untracked defaults.toml takes the old name's
+    place, so ~/Clarity still reads as Clarity.)"""
+    clarity = clone(bench, github, "v0.0.1")
+    git(clarity, "mv", "defaults.toml", "my defaults.toml")
+    (clarity / "defaults.toml").write_text("", encoding="utf-8")
+    with (clarity / "server.toml").open("a", encoding="utf-8") as f:
+        f.write("# mine\n")
+    done = bench.run(from_github(bench, github))
+    refused(
+        done,
+        "~/Clarity has changes to Clarity's own files (my defaults.toml and server.toml), "
+        "so the install leaves it at v0.0.1. Your chats, documents and models are in folders "
+        f"it never touches. To set your changes aside, run: {SET_ASIDE}. Then paste this "
+        f"command again, and bring them back with: {BRING_BACK}.",
+    )
+
+
 @pytest.mark.parametrize("case", ["no-tag", "backwards"])
 def test_what_it_can_t_move_is_left_as_it_was_with_real_git(bench, github, case):
     clarity = clone(bench, github, "v0.0.2" if case == "backwards" else "v0.0.1")
