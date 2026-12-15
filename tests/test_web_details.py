@@ -450,6 +450,31 @@ def test_what_changed_since_the_call_shows_old_and_new_values():
     assert web.replay_result(replay)["changed"] == ["machine · macos.version 26.0.1 → 26.1"]
 
 
+def test_a_try_record_changed_since_the_call_is_shown_but_not_counted():
+    """A try record can't change the reply, so it isn't one of the things that changed
+    since, but Details lists it as the terminal does."""
+    held = {
+        "path": "local/vectors/calm.gguf",
+        "logged": "passed on new messages",
+        "now": "not tried on new messages: its record doesn't add up",
+    }
+    replay = {
+        **REPLAY,
+        "identical": False,
+        "unexplained_difference": True,
+        "first_different_token": 2,
+        "differences": {"held_out": [held]},
+        "logged_output_text": "a",
+        "output_text": "b",
+    }
+    result = web.replay_result(replay)
+    assert result["label"] == "The replay differs, and nothing that could explain it changed"
+    assert result["changed"] == [
+        "held_out · local/vectors/calm.gguf passed on new messages → not tried on new "
+        "messages: its record doesn't add up"
+    ]
+
+
 def test_a_change_s_ids_stay_plain_and_its_amounts_have_separators():
     """A seed, a token ID or any *_id/*_ids value stays as the log
     has it, so it can be copied; an amount of 1,000 or more has separators."""
