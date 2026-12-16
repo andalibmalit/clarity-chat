@@ -35,6 +35,7 @@ Two headings are Clarity's own, used when they apply:
 - The text extractor's byte-order-mark check held a literal, invisible U+FEFF, so it read as `startswith("")`. It's written as the escape `"\ufeff"` now; it works as before.
 - `/help` said `/resume` takes a conversation's ID or log file. In a chat it takes only the ID from `/chats`, and `/help` now says so.
 - `/cancel`'s help now names everything it stops: `/replay`, `/sweep` and an `/attach`'s read were missing. The reference's `/cancel` section adds `/sweep` and `/attach`.
+- `/help` and the reference now say when `/documents add PATH NAME` reads the last word as the name: only when the whole isn't a file and the rest is.
 
 ## [0.5.3] - 2026-12-13
 

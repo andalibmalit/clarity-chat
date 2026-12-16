@@ -681,7 +681,7 @@ Removes waiting attachment N, or all of them.
 
 Shows the library, as [`clarity document list`](#clarity-document-list) gives it. It needs no chat.
 
-`/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced.
+`/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced. The last word is NAME only when the whole isn't a file and the rest is, so a path with a space reads as one.
 
 ### `/try` command
 

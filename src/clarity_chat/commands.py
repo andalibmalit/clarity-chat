@@ -1974,7 +1974,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "documents": Command(
         "/documents [add PATH [NAME]]",
-        "the documents Clarity can search; add: add a file (one of that name is replaced)",
+        "the documents Clarity can search. With add, add a file, replacing one of that name. "
+        "The last word is NAME only when the whole isn't a file and the rest is",
         _documents,
         needs_conversation=False,
     ),
