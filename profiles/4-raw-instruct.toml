@@ -1,9 +1,8 @@
 # The instruct model continuing a plain document, with no chat template.
-description = "Plain text, with no chat template. The instruct model continues a written conversation."
+description = "Plain text, with no chat template. The instruct model sees your messages as User: and Assistant: lines, with nothing before them."
 backend = "llama.cpp"
 model = "olmo-3-7b-instruct"
 mode = "text"
-header = { file = "../prompts/header.txt" }
 user_name = "User"
 assistant_name = "Assistant"
 

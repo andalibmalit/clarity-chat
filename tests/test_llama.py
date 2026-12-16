@@ -55,14 +55,10 @@ def checks_ok(record: dict) -> None:
 
 
 def copy(folder: Path, base: str, backend: str, **extra: str) -> str:
-    """profiles/<base>.toml on `backend`, outside the repo, so its prompt file path is made
-    absolute."""
+    """profiles/<base>.toml on `backend`, outside the repo."""
     from tests.test_hf import profile
 
-    path = Path(profile(folder, base, backend, **extra))
-    text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace('"../prompts/', f'"{(REPO / "prompts").as_posix()}/'), "utf-8")
-    return str(path)
+    return profile(folder, base, backend, **extra)
 
 
 @pytest.mark.parametrize("profile", ["llama-3.1-8b-chat", "llama-3.1-8b-base"])

@@ -37,11 +37,10 @@ def shipped_profile(name: str):
 
 
 def shipped_root(root: Path) -> Path:
-    """A scratch root with the shipped config, prompts and profiles, and no local/."""
+    """A scratch root with the shipped config and profiles, and no local/."""
     for name in ("defaults.toml", "server.toml", "models.toml"):
         shutil.copy(REPO / name, root / name)
-    for name in ("profiles", "prompts"):
-        shutil.copytree(REPO / name, root / name)
+    shutil.copytree(REPO / "profiles", root / "profiles")
     return root
 
 

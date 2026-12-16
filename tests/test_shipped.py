@@ -24,14 +24,10 @@ from tests.conftest import REPO
 
 PROFILES = sorted((REPO / "profiles").glob("*.toml"))
 # Every file Clarity reads from the checkout, other than code.
-SHIPPED = (
-    [
-        REPO / name
-        for name in ("defaults.toml", "models.toml", "models.lock", "server.toml", "shortlist.toml")
-    ]
-    + PROFILES
-    + sorted((REPO / "prompts").glob("*"))
-)
+SHIPPED = [
+    REPO / name
+    for name in ("defaults.toml", "models.toml", "models.lock", "server.toml", "shortlist.toml")
+] + PROFILES
 
 
 def test_the_config_files_load():

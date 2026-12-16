@@ -79,12 +79,11 @@ WREN = (
 
 
 def shipped_root(root: Path) -> Path:
-    """A scratch root with the shipped config, lock, shortlist, prompts and profiles."""
+    """A scratch root with the shipped config, lock, shortlist and profiles."""
     for name in ("defaults.toml", "server.toml", "models.toml", LOCK_FILE, SHORTLIST_FILE):
         assert (REPO / name).is_file(), f"no {name}"
         shutil.copy(REPO / name, root / name)
-    for name in ("profiles", "prompts"):
-        shutil.copytree(REPO / name, root / name)
+    shutil.copytree(REPO / "profiles", root / "profiles")
     return root
 
 

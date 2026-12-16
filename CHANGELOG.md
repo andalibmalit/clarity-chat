@@ -42,8 +42,11 @@ Two headings are Clarity's own, used when they apply:
 - For contributors: CONTRIBUTING's [Reading the history](CONTRIBUTING.md#reading-the-history) says the repository on GitHub was created again in December 2026, with its history and tags, and that a pull request number in a commit made before then points into the archived earlier repository.
 - The README's DOI badge, citation sentence and BibTeX, and `CITATION.cff`'s `doi`, give Clarity's new Zenodo concept DOI, 10.5281/zenodo.25254279, which covers every version from 0.5.3 on. `CITATION.cff` lists 0.5.3's own DOI too, and keeps 0.1.0's, which sits in the earlier record. [Licence and citation](README.md#licence-and-citation)
 
+### Migration
+- `prompts/header.txt` is gone, since no shipped profile reads it. A profile of yours that read it stops loading, with an error that names the file. Write its text in the profile instead: `header = "A conversation between User and Assistant.\n\n"`. [Profile keys](docs/reference.md#profile-keys)
+
 ### Output may change
-- The base-model profiles (`5-raw-base`, `llama-3.1-8b-base`, `qwen3-8b-base` and their twins on the other backend) no longer start the prompt with "A conversation between User and Assistant." The base model continues the conversation's `User:` and `Assistant:` lines alone, so its replies on these profiles change. `4-raw-instruct` keeps the line. [Next steps](docs/getting-started.md#next-steps)
+- The plain-text profiles on OLMo 3, Llama 3.1 and Qwen3 (`4-raw-instruct`, `5-raw-base`, `llama-3.1-8b-base`, `qwen3-8b-base` and their twins on the other backend) no longer start the prompt with "A conversation between User and Assistant." The model sees your messages as `User:` and `Assistant:` lines with nothing before them, so its replies on these eight profiles change. [Next steps](docs/getting-started.md#next-steps)
 
 ## [0.5.3] - 2026-12-13
 
