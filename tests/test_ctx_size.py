@@ -237,6 +237,36 @@ def test_the_transformers_backend_says_a_start_only_for_a_size_it_takes(tmp_path
     assert said == [16384], "a size taken said no start"
 
 
+def test_the_transformers_backend_says_a_first_load_s_start_once_its_checks_pass(
+    tmp_path, monkeypatch
+):
+    """With no model loaded, the start is said after the device checks and before the
+    load: a device the checks refuse says none, and a load that then fails has said one."""
+    from types import SimpleNamespace
+
+    import torch
+
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    model: Any = SimpleNamespace(name="tiny")
+    said: list[str] = []
+    refused = raised(
+        lambda: TransformersBackend("cuda", 8192).start(
+            model, tmp_path, 8192, on_start=lambda: said.append("cuda")
+        )
+    )
+    assert isinstance(refused, ConfigError), f"not refused: {refused!r}"
+    assert said == [], "a device the checks refuse said a start"
+    backend = TransformersBackend("cpu", 8192)
+    assert backend.model is None
+    failed = raised(
+        lambda: backend.start(model, tmp_path, 8192, on_start=lambda: said.append("cpu"))
+    )
+    assert failed is not None  # tmp_path holds no weights
+    assert said == ["cpu"], "a load past the checks said no start"
+
+
 def test_the_transformers_backend_reads_gemmas_positions_from_its_text_config(tmp_path):
     """Gemma 4's config has no max_position_embeddings at its top level: the check reads
     text_config's, so a size past it is refused, not passed as if there were no limit."""
