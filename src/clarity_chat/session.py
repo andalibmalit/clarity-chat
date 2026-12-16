@@ -2196,7 +2196,7 @@ class Session:
         trial.update({k: Setting(v, "chat") for k, v in chat.items() if k in SETTING_NAMES})
         check_samplers(trial, where)
         steered = conversation.profile.steering is not None
-        check_backend_settings(trial, conversation.profile.backend, where, steered)
+        check_backend_settings(trial, where, steered)
         return trial
 
     def _set_label_set(self, conversation: Conversation, chat: dict[str, Any]) -> dict[str, Any]:
@@ -3083,9 +3083,7 @@ class Session:
         merged = {**prepared.profile.settings, **sampling}
         check_samplers(merged, f"{path}: a setting changed in the chat")
         steered = prepared.profile.steering is not None
-        check_backend_settings(
-            merged, prepared.profile.backend, f"{path}: a setting changed in the chat", steered
-        )
+        check_backend_settings(merged, f"{path}: a setting changed in the chat", steered)
         # Everything from the log is built before the model starts, so a log that can't be
         # read leaves the current conversation and its model as they were.
         log = LogFile(path)

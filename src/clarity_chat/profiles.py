@@ -656,9 +656,7 @@ def resolve_settings(
     return resolved
 
 
-def check_backend_settings(
-    resolved: dict[str, Setting], backend: str, where: str, steered: bool
-) -> None:
+def check_backend_settings(resolved: dict[str, Setting], where: str, steered: bool) -> None:
     """Refuse a setting the backend or profile can't honour, rather than return a reply
     without it. `steered`: the profile has a [steering] table."""
     scale = resolved["steering_scale"].value
@@ -666,11 +664,6 @@ def check_backend_settings(
         raise ConfigError(
             f"{where}: steering_scale is {scale}, but this profile has no [steering] vector. "
             "Set it to 0, or add a [steering] table."
-        )
-    if backend == "llama.cpp" and resolved["logprobs"].value > 0:
-        raise ConfigError(
-            f"{where}: logprobs is {resolved['logprobs'].value}, but token probabilities run "
-            "on the Transformers backend only."
         )
 
 
@@ -1176,7 +1169,7 @@ def load_profile(
         raise ConfigError(f"{where}: use_recommended must be true or false.")
     # With use_recommended, the session resolves again once it knows the model's values.
     settings = resolve_settings(raw_settings, defaults, where)
-    check_backend_settings(settings, data["backend"], where, steering is not None)
+    check_backend_settings(settings, where, steering is not None)
     files: dict[str, str] = {}
     base = path.parent
     logged_files = logged["files"] if logged is not None else None

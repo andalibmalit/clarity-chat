@@ -8,6 +8,9 @@ Two headings are Clarity's own, used when they apply:
 
 ## [Unreleased]
 
+### Added
+- Token probabilities work on llama.cpp profiles: `logprobs` is sent as `n_probs` and recorded per token, in the shape Transformers records. A new check, `logprobs`, fails when llama-server sends a token without its entry or with a value that isn't a number; the reply is kept. A llama.cpp call's `backend_settings` no longer lists `n_probs`. [The `logprobs` setting](docs/reference.md#the-logprobs-setting)
+
 ### Changed
 - The descriptions of `olmo-3-7b-think`, `olmo-3-7b-think-llamacpp` and `gpt-oss-20b` quote the text their chat template writes of its own. OLMo 3 Think's template writes a system message that names the model, or adds a line about functions to the end of the one you set. gpt-oss-20b's says "You are ChatGPT", with a knowledge cutoff, the profile's pinned date and the reasoning effort, and puts your system message after "# Instructions". Only Details showed this text before. [Chat with a thinking model](docs/guides.md#chat-with-a-thinking-model)
 - The facts line under a reply, and the terminal after it, say when the chat template removed spaces and line breaks from the ends of a message, as Llama 3.1's and Gemma 4's templates do. The call record already marked such a message `trimmed`; nothing showed it. [The facts line](docs/reference.md#the-facts-line)

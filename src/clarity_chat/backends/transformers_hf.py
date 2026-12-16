@@ -29,7 +29,7 @@ from typing import Any
 
 from clarity_chat import steering as vectors
 from clarity_chat import track as tracking
-from clarity_chat.backends import BackendError, Result, steering_words, typed
+from clarity_chat.backends import LOGPROBS_VIEW, BackendError, Result, steering_words, typed
 from clarity_chat.logs import machine, new_id
 from clarity_chat.models import folder_weight_size
 from clarity_chat.profiles import ConfigError, ModelEntry, joined
@@ -176,7 +176,6 @@ def generation_values(
     }
 
 
-LOGPROBS_VIEW = "raw logits, before any sampler"
 LOGPROBS_CHUNK = 256  # steps reduced at once; each step's logits are a vocabulary of float32s
 
 

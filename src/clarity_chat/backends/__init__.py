@@ -133,6 +133,18 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
         ),
         "The server wasn’t started with this call’s vector, scale or block range.",
     ),
+    "logprobs": (
+        (
+            "llama.cpp only, with logprobs on: each token came with one probability entry, for "
+            "that token’s ID, holding a number and as many alternatives as asked, each an ID "
+            "and a number."
+        ),
+        (
+            "A token came without its entry, with another token’s, or with a value that isn’t a "
+            "number. The call’s probabilities are unavailable, with the reason. The reply is "
+            "complete."
+        ),
+    ),
     "track": (
         (
             "Transformers only, on a tracked call: each tracked block was read once per forward "
@@ -184,6 +196,10 @@ MODEL_ERRORS = (RuntimeError, MemoryError, OSError)
 def typed(error: BaseException) -> str:
     """An unexpected error's type and message, as a failed start or read says them."""
     return f"{type(error).__name__}: {error}"
+
+
+# What a call's `logprobs` are computed from, on both backends.
+LOGPROBS_VIEW = "raw logits, before any sampler"
 
 
 @dataclass

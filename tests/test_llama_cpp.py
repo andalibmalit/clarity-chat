@@ -874,6 +874,7 @@ REQUEST_FIELD = {
     "seed": "seed",
     "max_tokens": "n_predict",
     "samplers": "samplers",
+    "logprobs": "n_probs",
 }
 
 
@@ -894,6 +895,7 @@ def any_settings():
             "seed": st.integers(0, 2**31 - 1),
             "max_tokens": st.integers(1, 4096),
             "samplers": st.permutations(["top_k", "top_p", "min_p", "temperature"]),
+            "logprobs": st.integers(0, 20),
         }
     )
 

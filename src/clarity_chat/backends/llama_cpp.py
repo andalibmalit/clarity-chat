@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import os
 import platform
 import re
@@ -25,6 +26,7 @@ import httpx
 
 from clarity_chat import steering as vectors
 from clarity_chat.backends import (
+    LOGPROBS_VIEW,
     START_AGAIN,
     BackendError,
     Result,
@@ -72,11 +74,10 @@ NEUTRAL_REQUEST: dict[str, Any] = {
     "n_discard": 0,
     "ignore_eos": False,
     "logit_bias": [],  # acts even though it is not in samplers
-    "n_probs": 0,
     "min_keep": 0,
     "grammar": "",  # acts even though it is not in samplers
     "grammar_lazy": False,
-    "post_sampling_probs": False,
+    "post_sampling_probs": False,  # probabilities from the raw scores, as on Transformers
     "backend_sampling": False,
     "lora": [],
     "n_indent": 0,
@@ -205,12 +206,12 @@ def stopped_during(code: int, partial: Result) -> BackendError:
 def build_request(token_ids: list[int], settings: dict[str, Any], stop: list[str]) -> dict:
     if not isinstance(settings["seed"], int):
         raise BackendError(f"Seed must be an integer, got {written(settings['seed'])}.")
-    return {
-        "prompt": list(token_ids),
-        **map_settings(settings, stop),
-        **NEUTRAL_REQUEST,
-        **PROTOCOL_REQUEST,
-    }
+    request = {"prompt": list(token_ids), **map_settings(settings, stop)}
+    for name, value in NEUTRAL_REQUEST.items():
+        request[name] = value
+        if name == "logit_bias":  # n_probs keeps the place it had when it was always 0
+            request["n_probs"] = settings["logprobs"]
+    return {**request, **PROTOCOL_REQUEST}
 
 
 def check_generation_settings(request: dict, gs: dict) -> dict[str, dict[str, Any]]:
@@ -238,6 +239,45 @@ def check_generation_settings(request: dict, gs: dict) -> dict[str, dict[str, An
         "settings_echo": {"ok": not mismatched, "mismatched": mismatched},
         "unaccounted_settings": {"ok": not unaccounted, "keys": unaccounted},
     }
+
+
+def is_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def is_number(value: Any) -> bool:
+    """A finite number. llama-server's -3.4e38, for a probability below float32's range, is one."""
+    return is_id(value) or (isinstance(value, float) and math.isfinite(value))
+
+
+def read_logprobs(arrived: list[tuple[list[int], Any]], n: int) -> dict[str, Any]:
+    """The probabilities llama-server sent with each token, in the shape Transformers
+    records. `arrived` holds each chunk's token IDs and its `completion_probabilities`. Each
+    entry is read by its ID: its `token` and `bytes` are the chunk's text, which is empty for a
+    token held back and joins it to the next. The server's reply is untrusted, so one entry
+    that's missing, for another token, or not a number makes them all unavailable."""
+    tokens: list[dict[str, Any]] = []
+    for ids, entries in arrived:
+        if not isinstance(entries, list) or len(entries) != len(ids):
+            entries = [None] * len(ids)  # not one entry per token
+        for token, entry in zip(ids, entries, strict=True):
+            where = f"token {len(tokens) + 1}"
+            if not isinstance(entry, dict):
+                return {"unavailable": f"{where} (ID {token}) came with no probabilities"}
+            if (got := entry.get("id")) != token or not is_id(got):
+                return {"unavailable": f"{where}'s probabilities are for ID {got}, not {token}"}
+            if not is_number(logprob := entry.get("logprob")):
+                return {"unavailable": f"{where}'s log-probability isn't a number: {logprob!r}"}
+            top = entry.get("top_logprobs")
+            if not isinstance(top, list) or len(top) != n:
+                found = len(top) if isinstance(top, list) else 0
+                return {"unavailable": f"{where} has {found} alternatives, not {n}"}
+            pairs = [[a.get("id"), a.get("logprob")] if isinstance(a, dict) else [] for a in top]
+            for i, pair in enumerate(pairs, 1):
+                if len(pair) != 2 or not (is_id(pair[0]) and is_number(pair[1])):
+                    return {"unavailable": f"{where}'s alternative {i} isn't an ID and a number"}
+            tokens.append({"id": token, "logprob": logprob, "top": pairs})
+    return {"view": LOGPROBS_VIEW, "n": n, "tokens": tokens}
 
 
 def sse_lines(chunks: Iterable[bytes]) -> Iterator[str]:
@@ -1267,6 +1307,7 @@ class LlamaCppBackend:
         ids: list[int] = []
         pieces: list[str] = []  # each ID's text: a chunk's goes with its last ID
         lead = ""  # text that came before any ID
+        arrived: list[tuple[list[int], Any]] = []  # each chunk's IDs and their probabilities
 
         def partial(stop_type: str, flags: list[str]) -> Result:
             checks = {}
@@ -1330,6 +1371,7 @@ class LlamaCppBackend:
                     new = chunk.get("tokens", [])
                     ids.extend(new)
                     if new:
+                        arrived.append((new, chunk.get("completion_probabilities")))
                         pieces += [""] * (len(new) - 1) + [lead + text]
                         lead = ""
                     elif pieces:
@@ -1380,6 +1422,10 @@ class LlamaCppBackend:
             checks["prompt_echo"] = {"ok": False, "server": None}
         if banned:  # the reply and the list are in the same record, so only ok is logged
             checks["suppress_tokens"] = {"ok": not set(ids) & set(banned)}
+        logprobs = None
+        if n_probs := request.get("n_probs"):  # a call logged before they ran here sends 0
+            logprobs = read_logprobs(arrived, n_probs)
+            checks["logprobs"] = {"ok": "unavailable" not in logprobs}
         if steering is not None:  # the server's start passed check_vector_start
             checks["steering_start"] = {"ok": True, "server_id": self.server.server_id}
         # Last: a failure stops the server, which the checks above would count.
@@ -1407,6 +1453,7 @@ class LlamaCppBackend:
             not_applied=[],
             flags=flags,
             checks=checks,
+            logprobs=logprobs,
             token_texts=pieces,
         )
 

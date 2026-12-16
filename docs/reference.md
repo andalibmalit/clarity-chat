@@ -2392,7 +2392,7 @@ Settings use the same names on every backend. A chat changes them with the [`/se
 - `regen`: a `/regen` seed
 - `run`: a batch-run seed
 
-Fixed values Clarity sends for a backend's other fields have origin `backend`. On llama.cpp, a model file that bans tokens adds `suppress_tokens` to `backend_settings` with origin `model file`.
+Fixed values Clarity sends for a backend's other fields have origin `backend`. On llama.cpp, `n_probs` isn't one: it follows `logprobs`. On llama.cpp, a model file that bans tokens adds `suppress_tokens` to `backend_settings` with origin `model file`.
 
 | Setting | What it does | Value | Neutral (`defaults.toml`) | Needs sampler |
 |---|---|---|---|---|
@@ -2419,7 +2419,7 @@ Fixed values Clarity sends for a backend's other fields have origin `backend`. O
 
 A log-probability is the natural log of the probability the model gave the token, so 0 is certain and more negative is less likely. The probabilities come from the model's raw scores (logits) before any sampler, so they don't show what temperature, `top_k` or the penalties did.
 
-`logprobs` works on the Transformers backend only for now. Clarity refuses a llama.cpp profile with it above 0. While a reply is written, the scores take memory: about 0.4 MB per token for a model with a 100,000-token vocabulary.
+On llama.cpp, Clarity sends `logprobs` as `n_probs`, with `post_sampling_probs` off, so llama-server also reports the probabilities from the raw scores. On Transformers, the scores take memory while a reply is written: about 0.4 MB per token for a model with a 100,000-token vocabulary.
 
 ### The `steering_scale` setting
 
@@ -3082,12 +3082,14 @@ A think-tags reply's end token is a marker when it's the tokenizer's EOS token, 
 
 #### A call's probabilities
 
-`logprobs` is there with the `logprobs` setting on (Transformers only). It holds these fields:
+`logprobs` is there with the `logprobs` setting on. It holds these fields:
 - `view`: `raw logits, before any sampler`
 - `n`
 - `tokens`, one per output token: `id`, `logprob` (natural log) and `top`, the `n` likeliest tokens as `[id, logprob]` pairs, likeliest first
 
-A cancelled call has `{"unavailable": "cancelled"}` instead: Clarity can't get the scores from a reply it stops part way. A replay of a call with probabilities records them too.
+On llama.cpp, the numbers are recorded as llama-server sent them, as float32 values. A `logprob` of about -3.4e38 is float32's lowest number: llama-server sends it when the probability is too small for float32 to hold. Transformers records a finite number for the same token. Each token's entry is read by its ID, so a token llama-server holds back while it checks for a stop string gets its own numbers. If an entry is missing, belongs to another token or holds something that isn't a number, `checks.logprobs` fails, and `logprobs` is `{"unavailable": REASON}`. The reply is kept.
+
+On Transformers, a cancelled call has `{"unavailable": "cancelled"}` instead: Clarity can't get the scores from a reply it stops part way. A replay of a call with probabilities records them too.
 
 #### A call's steering
 
@@ -3685,6 +3687,7 @@ Checks after each call:
 | `generation_config` | Transformers only: the effective generation config equals what was sent. | Transformers’ generation settings differed from what was sent. |
 | `steering` | Transformers only, on a steered call: every forward pass ran each steered block exactly once, and there was a pass for every generated token. | A forward pass didn’t run each steered block exactly once, or a generated token had no pass. |
 | `steering_start` | llama.cpp only, on a steered call: the server that answered was started with this call’s vector, scale and block range. Its start log showed the vector’s blocks in the graph. | The server wasn’t started with this call’s vector, scale or block range. |
+| `logprobs` | llama.cpp only, with logprobs on: each token came with one probability entry, for that token’s ID, holding a number and as many alternatives as asked, each an ID and a number. | A token came without its entry, with another token’s, or with a value that isn’t a number. The call’s probabilities are unavailable, with the reason. The reply is complete. |
 | `track` | Transformers only, on a tracked call: each tracked block was read once per forward pass, the whole prompt first and then one token at a time. | The tracked blocks weren’t read once per token, so a reading may sit beside the wrong token. |
 
 A batch run stops on any error, any `check_failed:*` flag, a cancelled call, or a server restart. Other flags are logged, and each flagged call is named on screen with its flags; other warnings print once.
