@@ -277,7 +277,7 @@ Where they part is where the new setting first changed a pick; it doesn't show h
 
 ## See a reply's token probabilities
 
-Record how likely the model found each token of a reply. You need a Transformers profile ([Use the Transformers backend](#use-the-transformers-backend)); llama.cpp profiles refuse the setting for now.
+Record how likely the model found each token of a reply. It works on llama.cpp and Transformers profiles.
 
 In the terminal:
 1. Type `/set logprobs 5`. For each token of the next replies, Clarity records the probability the model gave it and its five likeliest alternatives.

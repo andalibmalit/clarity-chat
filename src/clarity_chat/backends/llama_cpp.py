@@ -1310,10 +1310,14 @@ class LlamaCppBackend:
         arrived: list[tuple[list[int], Any]] = []  # each chunk's IDs and their probabilities
 
         def partial(stop_type: str, flags: list[str]) -> Result:
-            checks = {}
+            checks: dict[str, Any] = {}
+            logprobs = None
             if stop_type == "cancelled":  # logged as a reply, so checked as one
+                if n_probs := request.get("n_probs"):  # those of the tokens that arrived
+                    logprobs = read_logprobs(arrived, n_probs)
+                    checks["logprobs"] = {"ok": "unavailable" not in logprobs}
                 checks["model_file"] = self.check_model_file()
-                flags = flags if checks["model_file"]["ok"] else [*flags, "check_failed:model_file"]
+                flags = [*flags, *(f"check_failed:{k}" for k, v in checks.items() if not v["ok"])]
             return Result(
                 text="".join(texts),
                 token_ids=list(ids),
@@ -1325,6 +1329,7 @@ class LlamaCppBackend:
                 backend_settings=backend_settings,
                 flags=flags,
                 checks=checks,
+                logprobs=logprobs,
                 token_texts=list(pieces),
             )
 

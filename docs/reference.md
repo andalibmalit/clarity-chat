@@ -1123,7 +1123,7 @@ Each command's `result` holds the fields below. Two shapes recur:
   - `start` and `end` are null for every token if the tokenizer's decoder doesn't build the text up token by token, or its text doesn't begin with the reply's.
 - `least_likely`: up to 10 of the same entries, in reply order
 
-With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `failed`, `llama_cpp`, `off`, `cancelled` or `other`), and `unavailable` says why.
+With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `failed`, `off`, `cancelled` or `other`), and `unavailable` says why.
 
 #### `settings` result
 
@@ -1757,7 +1757,7 @@ Probabilities comes from `/probs CALL_ID`. While the section is open, the reply 
 
 Picking a token, or moving with the arrow keys, shows its chance, its log-probability and the likeliest tokens the record holds.
 
-Without probabilities, the section says why, by `reason`. On Transformers it offers to record them from the next reply (`/set logprobs 5`). `/probs` runs once per call while the server runs, since the record doesn't change.
+Without probabilities, the section says why, by `reason`. When they were off, it offers to record them from the next reply (`/set logprobs 5`). `/probs` runs once per call while the server runs, since the record doesn't change.
 
 A record another program wrote can be refused:
 - If `/probs` refuses it, the section says "can’t be read" with the sentence.
@@ -1783,7 +1783,7 @@ A row sends [`/set NAME VALUE`](#set-command) when a slider is released, or on E
 
 Amounts of 1,000 or more that the page writes itself have separators ("Back to 1,500 (default)"). A box keeps the plain number, and so does an ID, such as a seed or a token ID, so it can be copied.
 
-The seed box takes `random` as well as a number. Without `penalties` in the samplers, the four penalty rows are one line. On Transformers, the logprobs row shows, and every entry in `not_applied` is listed with its reason, the sampler order included.
+The seed box takes `random` as well as a number. Without `penalties` in the samplers, the four penalty rows are one line. On Transformers, the logprobs row adds its memory sentence, and every entry in `not_applied` is listed with its reason, the sampler order included.
 
 #### Steering and Try strengths
 
@@ -3089,7 +3089,7 @@ A think-tags reply's end token is a marker when it's the tokenizer's EOS token, 
 
 On llama.cpp, the numbers are recorded as llama-server sent them, as float32 values. A `logprob` of about -3.4e38 is float32's lowest number: llama-server sends it when the probability is too small for float32 to hold. Transformers records a finite number for the same token. Each token's entry is read by its ID, so a token llama-server holds back while it checks for a stop string gets its own numbers. If an entry is missing, belongs to another token or holds something that isn't a number, `checks.logprobs` fails, and `logprobs` is `{"unavailable": REASON}`. The reply is kept.
 
-On Transformers, a cancelled call has `{"unavailable": "cancelled"}` instead: Clarity can't get the scores from a reply it stops part way. A replay of a call with probabilities records them too.
+On llama.cpp, a cancelled call keeps the probabilities of the tokens that arrived, and `checks.logprobs` covers them. One cancelled while its prompt was read has `tokens` empty. On Transformers, a cancelled call has `{"unavailable": "cancelled"}` instead: Clarity can't get the scores from a reply it stops part way. A replay of a call with probabilities records them too.
 
 #### A call's steering
 

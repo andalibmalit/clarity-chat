@@ -218,7 +218,7 @@ class Result:
     not_applied: list[dict[str, Any]] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
     checks: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> {ok, ...}
-    logprobs: dict[str, Any] | None = None  # with the logprobs setting on (Transformers only)
+    logprobs: dict[str, Any] | None = None  # with the logprobs setting on
     # Each output ID's text, as the backend sent it beside the ID (llama.cpp: the chunk's).
     # Empty when the backend sends none (Transformers): a split reply's spans are decoded.
     token_texts: list[str] = field(default_factory=list)

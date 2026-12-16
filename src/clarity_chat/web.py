@@ -2052,7 +2052,7 @@ def settings_panel(
             }
             for t in settings["track"] or []
         ],
-        "logprobs": setting_row("logprobs", values["logprobs"], model) if transformers else None,
+        "logprobs": setting_row("logprobs", values["logprobs"], model),
         "more": [setting_row(n, values[n], model) for n in more],
         "labels": labels_row(settings["label_set"]),
         "labels_keep": SENTENCES["labels_keep"],

@@ -1426,8 +1426,6 @@ def _probs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         return unavailable("failed", "the call failed, so there is no reply")
     logprobs = call.get("logprobs")
     if logprobs is None:
-        if (call.get("backend") or {}).get("backend", "llama.cpp") == "llama.cpp":
-            return unavailable("llama_cpp", "llama.cpp doesn't record them, for now")
         why = (
             "they weren't switched on when it was written, and replaying it won't add them. "
             "Turn on logprobs for your next message"

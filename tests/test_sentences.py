@@ -117,7 +117,7 @@ def test_the_busy_refusal(make):
     assert "still running" in str(caught.value) and names_no_command(str(caught.value))
 
 
-def test_the_two_reasons_for_no_probabilities_are_worded_apart(make):
+def test_no_probabilities_reads_the_same_on_both_backends(make):
     session, backend = make()
     c = Commands(session)
     backend.name = "llama.cpp"
@@ -125,9 +125,7 @@ def test_the_two_reasons_for_no_probabilities_are_worded_apart(make):
     backend.name = "transformers"
     off = c.run("say", "b", lambda e: None)["call"]
     sentences = [c.run("probs", x["call_id"], lambda e: None)["unavailable"] for x in (llama, off)]
-    assert sentences[0] != sentences[1]
-    assert all(names_no_command(s) for s in sentences)
-    assert "llama.cpp" in sentences[0]
+    assert sentences[0] == sentences[1] and names_no_command(sentences[0])
 
 
 def test_a_prompt_that_starts_with_bos_is_not_labelled_without_one():
