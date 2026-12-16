@@ -161,6 +161,16 @@ def test_a_drop_that_isn_t_a_number_is_refused_not_sent(make, args):  # noqa: F8
     assert len(backend.calls) == calls
 
 
+@pytest.mark.parametrize("args", ["", "--", "-- ", "--drop 1 --"])
+def test_an_edit_with_no_text_is_refused_not_sent(make, args):  # noqa: F811
+    """`--` alone ends the drops before an empty message: it isn't the message."""
+    client, _, backend = make()
+    sent(client)
+    calls = len(backend.calls)
+    assert command(client, "edit", args).json().get("error") == USAGE
+    assert len(backend.calls) == calls
+
+
 def test_text_after_the_end_marker_is_your_message_as_typed(make):  # noqa: F811
     """`--` ends the drops, so a message may itself start with `--drop 1`."""
     client, _, _ = make()
