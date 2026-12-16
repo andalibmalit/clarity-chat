@@ -357,6 +357,51 @@ def test_asking_llama_cpp_for_probabilities_leaves_the_reply_unchanged(
         session.close()
 
 
+def test_llama_cpp_sends_one_probability_entry_per_token_chunk(tmp_path, monkeypatch):
+    """With n_probs 5, each stream chunk that carries a token carries one
+    completion_probabilities entry, for that token. That holds too for a chunk whose text is
+    held back because it may start a stop string: the chunk has its token and no text. The
+    stop strings here start with common words, so the reply runs into them and out again.
+    With CLARITY_G2_OUT set, the parsed chunks are written there as JSON."""
+    import os
+
+    from clarity_chat.backends import llama_cpp
+
+    chunks: list[dict] = []
+
+    def parse_and_keep(line: str):
+        chunk = parse_sse_line(line)
+        if chunk is not None:
+            chunks.append(chunk)
+        return chunk
+
+    parse_sse_line = llama_cpp.parse_sse_line
+    stop = [" the zqxj", " a zqxj"]
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation("smol-chat")
+        first = session.say("Tell me a short story about a robot.").record
+        settings = {name: s["value"] for name, s in first["settings"].items()}
+        monkeypatch.setitem(llama_cpp.NEUTRAL_REQUEST, "n_probs", 5)
+        monkeypatch.setattr(llama_cpp, "parse_sse_line", parse_and_keep)
+        result = session.backend.complete(first["prompt_ids"], settings, stop)
+    finally:
+        session.close()
+    if out := os.environ.get("CLARITY_G2_OUT"):
+        Path(out).write_text(json.dumps({"stop": stop, "chunks": chunks}, indent=1), "utf-8")
+    failed = {name: c for name, c in result.checks.items() if not c["ok"]}
+    assert not failed, failed
+    with_token = [c for c in chunks if c.get("tokens")]
+    for chunk in with_token:
+        assert len(chunk["tokens"]) == 1, chunk
+        entries = chunk.get("completion_probabilities")
+        assert isinstance(entries, list) and len(entries) == 1, chunk
+        assert entries[0]["id"] == chunk["tokens"][0], chunk
+        assert len(entries[0]["top_logprobs"]) == 5, chunk
+    held = [c for c in with_token if c.get("content") == ""]
+    assert held, "no chunk held its text back; pick stop strings the reply runs into"
+
+
 def test_replay_on_the_running_server_is_identical_and_nothing_differs(session):
     session.say("Name a fruit.")
     record = session.replay_current()
