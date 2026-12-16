@@ -609,6 +609,7 @@ gpt-oss's template stops when an earlier answer or reasoning holds `<|channel|>a
 
 **The message box refuses a command's name rather than run it.** `/mark sunny` typed on the page went to the model as a message, with no warning. Running it would make the box a second command line, which the page doesn't show (the UI shows no terminal equivalents). Sending it as typed hides the mistake. Instead, Clarity doesn't send a message whose first word is `/` and a name in the command table, and its sentence says where that control is.
 - `//` escapes, as in the terminal.
+- The rule covers the message box only. The Edit box, like the terminal's `/edit`, sends its text as typed, a leading `/` included.
 - The terminal's aliases `/exit` and `/q` aren't in the table, so the page sends them.
 - The rule is in the web layer, not the command table: `--json` names its commands, so nothing there can be misread.
 
