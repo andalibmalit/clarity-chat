@@ -33,7 +33,8 @@ def key_of(build_id: str, setup: str) -> str:
 
 
 def split(data: bytes) -> Sequence[Sequence[float]] | None:
-    """The file's vectors, read as untrusted: each finite and of length 1 within 1e-3."""
+    """The file's vectors, read as untrusted: each finite and of length 1 within 1e-3. Read
+    in the machine's byte order, which is little-endian on every machine Clarity runs on."""
     values = memoryview(data).cast("f")
     vectors = [values[i : i + DIMENSIONS] for i in range(0, len(values), DIMENSIONS)]
     for v in vectors:
