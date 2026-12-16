@@ -10,6 +10,7 @@ mode = "text"
 user_name = "User"
 assistant_name = "Assistant"
 # A reply ends where the model starts a new line with "User:". [] sends no stop string.
+# Change it with user_name, or delete the line to follow user_name.
 stop = ["\nUser:"]
 
 # The settings the OLMo 3 Instruct and Base profiles share: OLMo 3's generation_config.json
