@@ -20,6 +20,7 @@ from importlib.metadata import version
 from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
+from clarity_chat import thinking
 from clarity_chat.export import (
     RECOMPUTE_NOTE,
     STEERED_NOTE,
@@ -399,9 +400,10 @@ def sample(
                             id=f"{call_id}-0", content=before[mine], metadata={"clarity": entry}
                         )
                     )
-        for span in (s for s in spans if s["kind"] == "message"):
+        # A prefill is the last message: the reply's start, yours, which the model went on from.
+        for span in (s for s in spans if s["kind"] in ("message", "prefill")):
             start, end = span["chars"]
-            kind = roles[span["role"]]
+            kind = roles[span["role"]] if span["kind"] == "message" else ChatMessageAssistant
             messages.append(
                 kind(
                     id=f"{call_id}-{len(messages)}",
@@ -427,10 +429,20 @@ def sample(
         else []
     )
     # On a model with a thinking format, the reply's answer, after its reasoning if it has any.
-    answer = turns[row["turn_id"]]["text"] if "thinking_format" in row else row["output_text"]
+    # The output is the model's part: a prefill's part of each is in the input.
+    yours = {
+        kind: "".join(p["text"] for p in row.get("prefill_parts") or [] if p["kind"] == kind)
+        for kind in (thinking.ANSWER, thinking.REASONING)
+    }
+    answer = (
+        turns[row["turn_id"]]["text"].removeprefix(yours[thinking.ANSWER])
+        if "thinking_format" in row
+        else row["output_text"]
+    )
     content: Any = answer
     if "reasoning" in row:
-        content = [ContentReasoning(reasoning=row["reasoning"]), ContentText(text=answer)]
+        reasoning = row["reasoning"].removeprefix(yours[thinking.REASONING])
+        content = [ContentReasoning(reasoning=reasoning), ContentText(text=answer)]
     reply = ChatMessageAssistant(id=f"{call_id}-{len(messages)}", content=content, model=model)
     reason = STOP_REASONS.get(row["stop_type"], "unknown")
     if row["stop_type"] == "limit":

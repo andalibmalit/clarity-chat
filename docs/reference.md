@@ -593,12 +593,14 @@ The current reply is then the last one made.
 
 Answers your last message again at each value of one setting, in the order given. At each value, it runs `/set NAME VALUE`, then makes what `/regen same` would make, so every value gets the same seeds. [`/compare`](#compare-command) then shows the replies. Under `--json`, it returns the [`sweep` result](#sweep-result).
 
+Values are split at spaces. A `prefill` value can hold spaces: quote it, as a shell would, as in `/sweep prefill "Well," " So, then"`. An unclosed quote is refused.
+
 With no values, `/sweep steering_scale` tries 0, half the chat's strength, the strength itself and 1.5 times it. It uses the profile's strength when the chat's is 0. Half and 1.5 times are rounded to 6 significant digits. Any other setting needs its values, and so does a strength of 0 in the chat and the profile. With no vector, there's no strength to try.
 
 Clarity checks each value, given or not, before anything is made. It refuses:
 
 - A value the setting refuses, or one given twice, by name
-- A reply that wouldn't fit the context, at each `max_tokens` swept or at the chat's own for any other setting, with the call's own sentence
+- A reply that wouldn't fit the context, at each `max_tokens` or `prefill` swept or at the chat's own for any other setting, with the call's own sentence
 
 `/sweep` doesn't take these settings:
 
@@ -1712,7 +1714,7 @@ When the call's `track` check failed, the section's first line says so: a readin
 
 For the main reading, the section shows these, in the sentences under [A reply's reading](#a-replys-reading):
 - When the vector passed, a bar. Its axis is the reading itself. Each side is a band from the lowest to the highest reading of that side's prompts in the pairs, with a line at its mean. The reading before the reply is a solid dot, and the reply's mean, when the reply has one and it's finite, a hollow one; the key under the bar names only the dots drawn. Each earlier reply on this branch, read on the same table and block, is a faint mark at its reading before the reply, and a line under the bar lists their fractions, oldest first: "Faint: the replies before this one, oldest first: 0.91 · 0.85 of the way." The marks are drawn from the log when Details opens; they don't move.
-- The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic.
+- The reading before the reply. When the vector passed, it's placed between the sides, with the arithmetic. On a prefilled call, a line says it was read at the prefill's last token.
 - Each side's mean and range, when the vector was tried
 - The reply's mean. When the vector passed, a line says why its dot has no fraction.
 - The try's line: what the new messages read at the block under the first system pair whose sides differ, and the rule it passed or failed: more than the pairs' own spread and more than every random direction. A vector that wasn't tried gives the reason.
@@ -2446,6 +2448,8 @@ The reply is the prefill and then the model's part. The turn's `text` holds both
 
 On a model with a thinking format, the reply is split as if the model wrote all of it. A prefill that opens a think block, such as `<think>\n`, or a channel, such as gpt-oss's `<|channel|>analysis<|message|>`, puts the model's part in it. The call's `prefill_parts` gives the prefill's parts, and `output_spans` the model's ([A call's thinking fields](#a-calls-thinking-fields)). The stream sends the prefill's parts first, a part at a time. A marker split across the seam, such as `<thi` from you and `nk>` from the model, is read as one on think tags, since their split reads characters. The other formats read IDs, and there it isn't.
 
+Whatever rebuilds a prefilled call's prompt uses the call's own prefill, not the chat's: replay, the render check at resume and at a `switch`, and the plain export's message spans for a call logged without them. A replay record copies `prefill_parts`. `/regen same` compares the prefill with the other settings. `clarity run` checks each opening's fit with the profile's prefill before the model loads.
+
 Two checks run on a prefilled call. `prefill_placed` fails when part of the prefill is outside the answer and reasoning, which then shows in neither. `reply_seam`, on Transformers, fails when decoding the reply alone changes its start, such as a leading space a tokenizer drops, so the reply wouldn't join the prefill as the model wrote it ([Call flags](#call-flags)).
 
 ### Search keys
@@ -3146,7 +3150,7 @@ The call goes ahead either way. A call before v0.5.0 has none. Replay neither co
 
 #### A call's tracking
 
-A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. A model can read NaN or infinity, on a float16 overflow, say; JSON has no such number, so the value is logged by the name Python's `json` gives it, as text: `"NaN"`, `"Infinity"` or `"-Infinity"`. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
+A call on a profile with [`[[track]]` tables](#the-track-tables) logs each table in `request.track`, in order: `file`, `sha256`, `layers`, and `held_out`, as `/settings` gives it. It logs what it read in `track`, a list in the same order. Each entry is `{"values": {B: [...]}}`: for each block B, one value per reply token. A value is the block's output at the last position, dotted with the vector at length 1. Value 0 is read at the prompt's last token, and chose the reply's first token. A prefilled call's prompt ends with the prefill, so value 0 is read at the prefill's last token. A model can read NaN or infinity, on a float16 overflow, say; JSON has no such number, so the value is logged by the name Python's `json` gives it, as text: `"NaN"`, `"Infinity"` or `"-Infinity"`. `checks.track` says each block was read once a pass ([What each check records](#what-each-check-records)).
 
 A cancelled call has `{"unavailable": "cancelled"}` in `track` instead, and no check: a cancel can land mid-pass. A failed call has its tables in `request.track` and no `track`. A call that tracked nothing has neither field, and so has one stopped while its prompt was built, since it was never sent.
 
@@ -3249,7 +3253,7 @@ It also holds `steering`: the `sha256`, `scale` and `layers` the calls were stee
 
 Then comes one line per call that produced a reply, `"type": "call"`, in log order:
 - **Where it sits:** `call_id`, `turn_id` (the reply), `parent_id` (your message), `regen_of`, `edit_of` (your message replaced an earlier one), and `path`, the turn IDs from the start of the conversation to this reply
-- **What went in and came out:** `prompt_ids` as sent (with any BOS), `output_ids` as generated, `prompt_text`, `output_text`, `stop_type`, and `cancelled` (true for a reply cut short; its output is incomplete). On a model with a thinking format, also `thinking_format` and `output_spans`, as in the call record, and `reasoning`, the reply's reasoning as its turn holds it, when it has any. The answer is the text of the `answer` spans ([Take a conversation to a notebook](guides.md#take-a-conversation-to-a-notebook) has the lines).
+- **What went in and came out:** `prompt_ids` as sent (with any BOS), `output_ids` as generated, `prompt_text`, `output_text`, `stop_type`, and `cancelled` (true for a reply cut short; its output is incomplete). A prefilled call has `prefill_parts`, as in the call record. On a model with a thinking format, also `thinking_format` and `output_spans`, as in the call record, and `reasoning`, the reply's reasoning as its turn holds it, when it has any. The answer is the text of the `answer` spans ([Take a conversation to a notebook](guides.md#take-a-conversation-to-a-notebook) has the lines).
 - **Settings:** `settings` (each with its value and origin), `n_ctx` and `flags`, as logged
 - **Message spans:** `message_spans`, as in [the call record](#a-calls-message-spans). A call logged before v0.2.1 has none, so the export works them out with the profile and tokenizers as logged. It checks that the result rebuilds the logged prompt exactly. If it can't, the field is `{"unavailable": REASON}`, never a guess. The field is unavailable too for a `tokenizer_revision` that isn't a commit hash, since tokenizers are read from the Hugging Face cache only by commit. A template that writes the date renders the call's logged `template.date`, so the check holds on any day. A call on such a template logged without one gets `unavailable`, with the reason "the chat template writes the date, and the call was logged before Clarity pinned it". The terminal and the page's export sheet say which calls have no `message_spans`, and why, one line for each reason.
 - **Attachments:** `attachments`, each document attached on the call's path: `turn_id` (its message), `name`, `how`, `range`, `sha256`, `extracted_sha256`, and `tokens`, where its block sits in `prompt_ids` (null when the message spans are unavailable). The text itself is in `prompt_text`.
@@ -3321,7 +3325,7 @@ Each opening is a sample, `id` its number (1, 2, … as in `key.json`), and each
 
 #### Inspect messages
 
-In chat mode, each message span becomes a message with its role, holding exactly that span's part of `prompt_text`. A message's ID is the call ID and its place, and its metadata is `{"clarity": SPAN}`, the span as logged.
+In chat mode, each message span becomes a message with its role, holding exactly that span's part of `prompt_text`. A `prefill` span becomes the last message, from the assistant. A message's ID is the call ID and its place, and its metadata is `{"clarity": SPAN}`, the span as logged.
 
 A call with no system message of its own gets a system message first if its chat template wrote text of its own before the first message, such as OLMo 3's default system message or Llama 3.1's dated system header. These rules apply to it:
 - The message holds that text exactly, markers included, and its metadata is `{"clarity": {"kind": "template", "chars": [START, END]}}`.
@@ -3331,7 +3335,7 @@ A call with no system message of its own gets a system message first if its chat
 
 Other text the chat template adds is in `prompt_text` only. A text-mode prompt, or a call whose spans are unavailable, is one user message holding the whole `prompt_text`, with metadata `{"clarity": {"whole_prompt": REASON}}`.
 
-The reply is an assistant message holding `output_text`. On a model with a thinking format, it holds the answer, after a reasoning part when the reply has reasoning. `input` is the opening's message as the model got it, which includes any parts search added.
+The reply is an assistant message holding `output_text`. On a model with a thinking format, it holds the answer, after a reasoning part when the reply has reasoning. A prefilled reply holds the model's part only: the answer and the reasoning less the prefill's parts of them, which are in the input. `input` is the opening's message as the model got it, which includes any parts search added.
 
 #### Inspect scores
 
@@ -3496,6 +3500,7 @@ What a reading says:
 | `unreadable` | No reading: this call's tracking isn't one Clarity writes. |
 | `placed` | Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive. |
 | `before` | Before the reply: {before}, at the prompt's last token. |
+| `prefilled` | This call's prompt ends with its prefill, so that's the prefill's last token. |
 | `not finite` | not a finite number ({name}) |
 | `no fraction` | It has a dot on the bar and no fraction: the try on new messages reads only where a reply starts, and in one of Clarity's tests the mean moved far less. |
 | `side` | The {side} side: the pairs' {side} prompts read {mean} on average, from {lowest} to {highest}. |

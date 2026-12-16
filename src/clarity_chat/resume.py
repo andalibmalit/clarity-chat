@@ -94,6 +94,7 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
             out.failed_call = failed.get(record.get("call_id") or "")
         elif kind == "call":
             check_split(record)
+            check_prefill(record)
             if not tracking.written_tracking(record):
                 raise TypeError(f"call {record['call_id']}'s track isn't one Clarity writes")
             if record.get("turn_id"):
@@ -137,6 +138,34 @@ def check_split(call: dict[str, Any]) -> None:
         n = len(call.get("output_ids") or [])
         if not (isinstance(spans, list) and all(map(is_span, spans)) and thinking.covers(spans, n)):
             raise TypeError(f"call {call['call_id']}'s output_spans isn't one Clarity writes")
+
+
+def check_prefill(call: dict[str, Any]) -> None:
+    """A call's prefill and its `prefill_parts` as Clarity writes them, or a TypeError: the
+    parts are the prefill's characters in order, which the page sets apart in the reply."""
+    try:
+        prefill = thinking.prefill_of(call)
+    except ValueError:
+        raise TypeError(f"call {call['call_id']}'s prefill isn't one Clarity writes") from None
+    if "prefill_parts" not in call:  # none on a failed call
+        return
+    parts, at = call["prefill_parts"], 0
+    for part in parts if isinstance(parts, list) and prefill else [{}]:
+        chars = part.get("chars") if isinstance(part, dict) else None
+        if not (
+            isinstance(chars, list)
+            and len(chars) == 2
+            and all(type(end) is int for end in chars)
+            and chars[0] == at <= chars[1]
+            and part.get("kind") in KINDS
+            and part.get("text") == prefill[at : chars[1]]
+        ):
+            break
+        at = chars[1]
+    else:
+        if at == len(prefill):
+            return
+    raise TypeError(f"call {call['call_id']}'s prefill_parts isn't one Clarity writes")
 
 
 def is_span(span: Any) -> bool:

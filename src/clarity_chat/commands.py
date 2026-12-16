@@ -16,6 +16,7 @@ import hashlib
 import os
 import re
 import secrets
+import shlex
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ from clarity_chat.profiles import (
     CALL_ID,
     CHAT_KEYS,
     SETTING_NAMES,
+    SETTING_RANGES,
     ConfigError,
     Profile,
     Setting,
@@ -365,6 +367,17 @@ def regen_replies(c: Commands, emit: Emit, seeds: Sequence[int | None]) -> dict[
 SWEEP_USAGE = "Usage: /sweep NAME [VALUE …]"
 
 
+def quoted_values(typed: str) -> list[str]:
+    """A text setting's values, split as a shell splits words: quote a value with spaces."""
+    try:
+        return shlex.split(typed)
+    except ValueError:  # the only one shlex raises: a quote left open
+        raise ConfigError(
+            '/sweep: a quote in the values isn\'t closed. Close it, as in /sweep prefill "Well," '
+            '"So,".'
+        ) from None
+
+
 def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """Your last message answered again at each value of one setting: for each, /set
     then what /regen same makes, the same seeds at every value. Every value is checked
@@ -372,7 +385,10 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     it was, its origin too, and the head on the reply it started from. If a failed start
     leaves the session with no chat, it ends with that error once the chat's log has the
     head and the setting back."""
-    name, *texts = needs(args, SWEEP_USAGE.removeprefix("Usage: ")).split()
+    typed = needs(args, SWEEP_USAGE.removeprefix("Usage: "))
+    name, *texts = typed.split()
+    if texts and SETTING_RANGES.get(name, ("",))[0] == "text":  # prefill: values hold spaces
+        texts = quoted_values(typed.split(None, 1)[1])
     session, conversation = c.session, c.session.conversation
     assert conversation is not None
     if name == "seed":
@@ -431,7 +447,8 @@ def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     # Refused before anything is set or made, as each call would be: at each max_tokens
     # swept, or at the chat's own for any other setting.
     fits = values if name == "max_tokens" else [conversation.settings["max_tokens"].value]
-    session.check_fit([int(v) for v in fits])  # each checked as a whole number
+    prefills = [str(v) for v in values] if name == "prefill" else [None]  # None: the chat's
+    session.check_fit([int(v) for v in fits], prefills)  # each checked as a whole number
     planned = sweep_plan(session, name, values)
     plan = [(v["value"], v["seeds"]) for v in planned["values"] if v["seeds"]]
     had = conversation.chat_settings.get(name)  # None: the profile's value

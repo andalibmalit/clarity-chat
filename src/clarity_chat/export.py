@@ -12,6 +12,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from clarity_chat import thinking
 from clarity_chat.documents import added_ranges, checked_attachments, message_content
 from clarity_chat.files import write_text_atomic
 from clarity_chat.logs import LOG_NAME, client_git, read_records, unreadable
@@ -314,7 +315,7 @@ def export_call(
     return {
         "type": "call",
         **{k: call.get(k) for k in CALL_FIELDS},
-        **{k: call[k] for k in ("thinking_format", "output_spans") if k in call},
+        **{k: call[k] for k in ("thinking_format", "output_spans", "prefill_parts") if k in call},
         **({"reasoning": reply["reasoning"]} if "reasoning" in reply else {}),
         "edit_of": turns.get(call["parent_id"], {}).get("edit_of"),  # on the message
         "path": path,
@@ -415,6 +416,7 @@ def derive_spans(
             bos=call["bos"],
             template=None,
             special_in_content=[],
+            prefill=thinking.prefill_of(call),
         )
         return message_spans(
             tokenizer,

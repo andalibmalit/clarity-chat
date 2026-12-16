@@ -2352,7 +2352,7 @@ def track_section(
         }
     main = next((at for at in reading if at["fraction"] is not None), reading[0])
     held = next(t["held_out"] for t in call["request"]["track"] if t["file"] == main["file"])
-    lines = tracking.reading_sentences(main, held)
+    lines = tracking.reading_sentences(main, held, bool(thinking.prefill_of(call)))
     lines += tracking.reading_lines([main])[1:]  # the steering's line
     lines += tracking.reading_lines([at for at in reading if at is not main])
     ids = [t["call_id"] for t in turns]

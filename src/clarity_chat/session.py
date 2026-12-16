@@ -2460,9 +2460,10 @@ class Session:
         user_turn: Turn,
         conversation: Conversation | None = None,
         prepared: Prepared | None = None,
+        prefill: str | None = None,
     ) -> Prompt:
-        """The prompt for `user_turn`, ending with the chat's prefill, with the running
-        model's tokenizers, or `prepared`'s (to check a conversation before its model
+        """The prompt for `user_turn`, ending with `prefill` or else the chat's, with the
+        running model's tokenizers, or `prepared`'s (to check a conversation before its model
         starts)."""
         conversation = conversation or self._require_conversation()
         tokenizer = prepared.tokenizer if prepared else self.tokenizer
@@ -2471,7 +2472,8 @@ class Session:
         path = prompt_turns(conversation, user_turn)
         turns = [(t.role, t.content) for t in path]
         reasoning = [t.reasoning for t in path]
-        prefill = conversation.settings["prefill"].value
+        if prefill is None:
+            prefill = conversation.settings["prefill"].value
         profile = conversation.profile
         prompt = build_prompt(tokenizer, profile, turns, template_tokenizer, reasoning, prefill)
         for i, t in enumerate(path):  # control tokens in an attachment: name it
@@ -2504,18 +2506,22 @@ class Session:
             f"was sent. {SENTENCES['too_long'].format(over=f'{over:,}')} {advice}"
         )
 
-    def check_fit(self, max_tokens: Sequence[int]) -> None:
+    def check_fit(
+        self, max_tokens: Sequence[int], prefills: Sequence[str | None] = (None,)
+    ) -> None:
         """Refuse, as the call would, the first of `max_tokens` with which a reply to the
-        current message wouldn't fit: so /sweep refuses before it makes anything."""
+        current message wouldn't fit, at each of `prefills` (None: the chat's): so /sweep
+        refuses before it makes anything."""
         conversation = self._require_conversation()
         message = conversation.current_reply("regenerate").parent_id
         assert message is not None
         user = conversation.turns[message]
-        prompt = self.build_prompt(user)
-        spans = self.message_spans(user, prompt)
-        for value in max_tokens:
-            if error := self.misfit(user, prompt, spans, value, waiting=False):
-                raise error
+        for prefill in prefills:
+            prompt = self.build_prompt(user, prefill=prefill)
+            spans = self.message_spans(user, prompt)
+            for value in max_tokens:
+                if error := self.misfit(user, prompt, spans, value, waiting=False):
+                    raise error
 
     def message_spans(
         self, user_turn: Turn, prompt: Prompt, failures: list[str] | None = None
@@ -3047,6 +3053,7 @@ class Session:
                     "logprobs",
                     "thinking_format",
                     "output_spans",
+                    "prefill_parts",
                     "track",
                 )
                 if k in fields
@@ -3318,15 +3325,17 @@ class Session:
     def check_render(
         self, conversation: Conversation, reply: Turn | None, prepared: Prepared | None = None
     ) -> dict[str, Any] | None:
-        """Render the prompt of `reply`'s call again, with today's template and libraries,
-        and compare the token IDs with the logged ones. None if there's no reply."""
+        """Render the prompt of `reply`'s call again, with today's template and libraries and
+        the call's own prefill, and compare the token IDs with the logged ones. None if
+        there's no reply."""
         call = conversation.calls.get(reply.call_id or "") if reply else None
         if reply is None or call is None:
             return None
         assert reply.parent_id is not None
         try:
             user_turn = conversation.turns[reply.parent_id]
-            ids = self.build_prompt(user_turn, conversation, prepared).ids
+            prefill = thinking.prefill_of(call)  # resume refused one Clarity doesn't write
+            ids = self.build_prompt(user_turn, conversation, prepared, prefill).ids
         except ConfigError as e:
             return {"call_id": call["call_id"], "identical": False, "error": str(e)}
         logged = call["prompt_ids"]

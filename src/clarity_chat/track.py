@@ -710,6 +710,7 @@ TRACK_HELP: dict[str, str] = {
         "negative side to the positive."
     ),
     "before": "Before the reply: {before}, at the prompt's last token.",
+    "prefilled": "This call's prompt ends with its prefill, so that's the prefill's last token.",
     "not finite": "not a finite number ({name})",
     "no fraction": (
         "It has a dot on the bar and no fraction: the try on new messages reads only where a "
@@ -849,10 +850,13 @@ def plain(x: float | str) -> str:
     return TRACK_HELP["not finite"].format(name=x) if isinstance(x, str) else f"{x:.2f}"
 
 
-def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
+def reading_sentences(
+    at: dict[str, Any], held: dict[str, Any], prefilled: bool = False
+) -> list[str]:
     """One table and block's reading as Details gives it, from its summary entry and its
     table's label: the reading before the reply, placed between the sides with its
-    arithmetic when the vector passed; each side; the reply's mean; and the try's line."""
+    arithmetic when the vector passed, and where it was read on a `prefilled` call; each
+    side; the reply's mean; and the try's line."""
     before, fraction = at["before"], at["fraction"]
     lines = []
     if fraction is not None:
@@ -864,6 +868,8 @@ def reading_sentences(at: dict[str, Any], held: dict[str, Any]) -> list[str]:
         ]
     elif before is not None:
         lines.append(TRACK_HELP["before"].format(before=typeset(before)))
+    if prefilled and before is not None:
+        lines.append(TRACK_HELP["prefilled"])
     if "blocks" in held:
         lines += [
             TRACK_HELP["side"].format(

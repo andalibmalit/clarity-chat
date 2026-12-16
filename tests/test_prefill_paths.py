@@ -200,8 +200,9 @@ def test_a_prefill_sweep_with_a_quote_left_open_is_refused(fetched_root, chat_to
     said(session, "Hello")
     refused = raised(lambda: c.run("sweep", 'prefill "Well, So', quiet))
     assert isinstance(refused, ConfigError), refused
-    assert str(refused) == "/sweep: a quote in the values isn't closed. Close it, as in "
-    '/sweep prefill "Well," "So,".'
+    assert str(refused) == (
+        '/sweep: a quote in the values isn\'t closed. Close it, as in /sweep prefill "Well," "So,".'
+    )
     assert len(records(session, "call")) == 1
 
 

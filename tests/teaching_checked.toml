@@ -185,7 +185,7 @@ checked = 2026-12-10
 text = "The context size in tokens: the prompt and the reply together must fit in it. A larger context usually takes more memory."
 sources = [
     { lines = "src/clarity_chat/session.py:300-307", quote = 'So a call needs n_prompt + max_tokens < n_ctx' },
-    { lines = "src/clarity_chat/session.py:2489-2503", quote = 'over = -room_left(n_ctx, len(prompt.ids), max_tokens)' },
+    { lines = "src/clarity_chat/session.py:2491-2505", quote = 'over = -room_left(n_ctx, len(prompt.ids), max_tokens)' },
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/tools/server/server-context.cpp#L2191-L2195",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-kv-cache.cpp#L233-L234",
     "https://github.com/ggml-org/llama.cpp/blob/b1b770d90d94cad9e9ea5b993bdbc383a522fb28/src/llama-model.cpp#L3496-L3505",
@@ -199,7 +199,7 @@ sources = [
     { lines = "src/clarity_chat/profiles.py:329", quote = 'LABELS_FILE = Path("local") / "labels.toml"' },
     { lines = "src/clarity_chat/profiles.py:368-420", quote = 'def one_line_or_empty(' },
     { lines = "src/clarity_chat/web.py:1171-1174", quote = "The popover's set, from /settings: the chat's own, not the file's." },
-    { lines = "src/clarity_chat/session.py:3424-3436", quote = "A mark whose label isn't in the set in force is made" },
+    { lines = "src/clarity_chat/session.py:3433-3445", quote = "A mark whose label isn't in the set in force is made" },
 ]
 checked = 2026-12-10
 
@@ -221,8 +221,8 @@ sources = [
     { lines = "src/clarity_chat/track.py:215-217", quote = "The hooks go on after steering's, which is added first, so a steered call's reading holds the steering." },
     { lines = "src/clarity_chat/steering.py:602", quote = "return output + delta" },
     { lines = "src/clarity_chat/steering.py:610", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
-    { lines = "src/clarity_chat/track.py:808", quote = '"steered_at": [s for s in steered if s <= b],' },
-    { lines = "src/clarity_chat/track.py:1117", quote = "unsteered: the try reads the model as made" },
+    { lines = "src/clarity_chat/track.py:809", quote = '"steered_at": [s for s in steered if s <= b],' },
+    { lines = "src/clarity_chat/track.py:1123", quote = "unsteered: the try reads the model as made" },
     { lines = "docs/design.md:347", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
 ]
 checked = 2026-12-13
@@ -231,9 +231,9 @@ checked = 2026-12-13
 text = "Before the reply: {before}, at the prompt's last token, {fraction} of the way from the negative side to the positive."
 sources = [
     { lines = "src/clarity_chat/track.py:246", quote = "state = output[0, -1].float()" },
-    { lines = "src/clarity_chat/track.py:786", quote = "before = values[0] if values else None" },
-    { lines = "src/clarity_chat/track.py:795", quote = 'low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)' },
-    { lines = "src/clarity_chat/track.py:801", quote = '"fraction": (before - low) / (high - low)' },
+    { lines = "src/clarity_chat/track.py:787", quote = "before = values[0] if values else None" },
+    { lines = "src/clarity_chat/track.py:796", quote = 'low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)' },
+    { lines = "src/clarity_chat/track.py:802", quote = '"fraction": (before - low) / (high - low)' },
     { lines = "docs/design.md:348", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
 ]
 checked = 2026-12-12
@@ -242,7 +242,7 @@ checked = 2026-12-12
 text = "Before the reply: {before}, at the prompt's last token."
 sources = [
     { lines = "src/clarity_chat/track.py:246", quote = "state = output[0, -1].float()" },
-    { lines = "src/clarity_chat/track.py:786", quote = "before = values[0] if values else None" },
+    { lines = "src/clarity_chat/track.py:787", quote = "before = values[0] if values else None" },
     { lines = "docs/design.md:348", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
 ]
 checked = 2026-12-12
@@ -261,7 +261,7 @@ text = "Under the first system pair whose sides differ, {messages} read {differe
 sources = [
     { lines = "src/clarity_chat/track.py:370", quote = "The first system pair whose sides differ, from a make record's pairs text." },
     { lines = "src/clarity_chat/track.py:499", quote = 'd = at[which]["positive"]["mean"] - at[which]["negative"]["mean"]' },
-    { lines = "docs/reference.md:3449", quote = "under each side of the first system pair whose sides differ: the positive setup and the negative" },
+    { lines = "docs/reference.md:3453", quote = "under each side of the first system pair whose sides differ: the positive setup and the negative" },
 ]
 checked = 2026-12-12
 
@@ -272,8 +272,8 @@ sources = [
     { lines = "src/clarity_chat/track.py:500", quote = 'passes = d > spread and d > at[which]["largest_random"]' },
     { lines = "src/clarity_chat/track.py:483", quote = "randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))" },
     { lines = "src/clarity_chat/track.py:291", quote = "N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1" },
-    { lines = "docs/reference.md:3451", quote = "more than the size of the same difference along each of 20 random directions" },
-    { lines = "docs/reference.md:3451", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
+    { lines = "docs/reference.md:3455", quote = "more than the size of the same difference along each of 20 random directions" },
+    { lines = "docs/reference.md:3455", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
 ]
 checked = 2026-12-13
 
@@ -284,8 +284,8 @@ sources = [
     { lines = "src/clarity_chat/track.py:500", quote = 'passes = d > spread and d > at[which]["largest_random"]' },
     { lines = "src/clarity_chat/track.py:483", quote = "randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))" },
     { lines = "src/clarity_chat/track.py:291", quote = "N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1" },
-    { lines = "docs/reference.md:3451", quote = "more than the size of the same difference along each of 20 random directions" },
-    { lines = "docs/reference.md:3451", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
+    { lines = "docs/reference.md:3455", quote = "more than the size of the same difference along each of 20 random directions" },
+    { lines = "docs/reference.md:3455", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
 ]
 checked = 2026-12-13
 
@@ -293,7 +293,7 @@ checked = 2026-12-13
 text = "Hollow: the reply's mean, which wasn't tried on new messages."
 sources = [
     { lines = "src/clarity_chat/track.py:451-452", quote = "Each prompt alone, at its last token, with the make's own hook" },
-    { lines = "src/clarity_chat/track.py:804", quote = '"reply_mean": None if mean is None else named(mean),' },
-    { lines = "docs/reference.md:3474", quote = "It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts." },
+    { lines = "src/clarity_chat/track.py:805", quote = '"reply_mean": None if mean is None else named(mean),' },
+    { lines = "docs/reference.md:3478", quote = "It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts." },
 ]
 checked = 2026-12-12

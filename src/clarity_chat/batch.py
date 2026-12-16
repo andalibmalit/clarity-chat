@@ -122,9 +122,9 @@ def check_run(
     session: Session, profile_names: list[str], openings: list[str], n_seeds: int
 ) -> list[Prepared]:
     """Everything that can be checked before a model loads: the profiles load, are distinct
-    and share max_tokens, every opening fits every profile's context, every document a
-    profile searches is ready and can be searched for every opening, and every profile's label
-    set can be read."""
+    and share max_tokens, every opening fits every profile's context with its prefill, every
+    document a profile searches is ready and can be searched for every opening, and every
+    profile's label set can be read."""
     if n_seeds < 1 or FIRST_SEED + n_seeds - 1 > SEED_MAX:
         raise ConfigError(f"--seeds must be from 1 to {SEED_MAX - FIRST_SEED + 1}.")
     prepared = [session.prepare(name) for name in profile_names]
@@ -155,7 +155,13 @@ def check_run(
         n_ctx = session.ctx_size_for(p.profile).value
         limit = p.profile.settings["max_tokens"].value
         for i, opening in enumerate(openings, 1):
-            prompt = build_prompt(p.tokenizer, p.profile, [("user", opening)], p.template_tokenizer)
+            prompt = build_prompt(
+                p.tokenizer,
+                p.profile,
+                [("user", opening)],
+                p.template_tokenizer,
+                prefill=p.profile.settings["prefill"].value,
+            )
             if room_left(n_ctx, len(prompt.ids), limit) < 0:
                 raise ConfigError(
                     f"Opening {i} with profile {name} is {len(prompt.ids)} tokens; with "

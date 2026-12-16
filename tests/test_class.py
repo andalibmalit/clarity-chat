@@ -550,6 +550,8 @@ TERMINAL_ONLY = {
             "name, as in /sweep temperature 0.2 1.2.",
             "Only steering_scale has values to try by default: give the values after the "
             "name, as in /sweep samplers top_k,temperature min_p,temperature.",
+            '/sweep: a quote in the values isn\'t closed. Close it, as in /sweep prefill "Well," '
+            '"So,".',
         ),
         "the page sends /sweep with no setting but steering_scale",
     ),
