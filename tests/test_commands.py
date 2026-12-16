@@ -595,3 +595,15 @@ def test_resume_s_help_names_only_what_a_chat_takes(commands):
         c.run("resume", "logs/a-chat.jsonl", lambda e: None)
     lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", lambda e: None)["commands"]}
     assert "log file" not in lines["/resume ID"]
+
+
+def test_cancel_s_help_and_reference_name_every_command_it_stops():
+    """A reply covers /say, /regen and /edit; every other command /cancel stops is named."""
+    from clarity_chat.commands import COMMANDS
+
+    stops = sorted(n for n, cmd in COMMANDS.items() if cmd.cancellable)
+    named = [f"/{n}" for n in stops if n not in ("say", "regen", "edit")]
+    reference = (Path(__file__).parents[1] / "docs" / "reference.md").read_text()
+    section = reference.split("### `/cancel` command")[1].split("\n### ")[0]
+    assert [n for n in named if n not in COMMANDS["cancel"].help] == []
+    assert [n for n in named if f"`{n}" not in section] == []
