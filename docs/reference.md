@@ -1133,7 +1133,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `model_name`: the last part of the model's tokenizer repo
 - `backend`, `backend_settings`, `eog_tokens` and `recommended`
 - `not_applied`: what the backend can't apply at the current values, as the next call will report. Empty on llama.cpp.
-- `ctx_size`: its value, origin and `base`, the value and origin `/set ctx_size` goes back to
+- `ctx_size`: its value, origin and `base`, the value and origin `/set ctx_size` goes back to, and `trained`, the size the running model was trained on, as its start recorded it (`n_ctx_train` on llama.cpp, `max_position_embeddings` on Transformers). Null before a model runs.
 - `memory`: on a Mac's GPU, what the running model measured at its start: `total_mib`, `model_mib`, `kv_mib`, `compute_mib`, `limit_mib` and `text`, the sentence `/set ctx_size` says. Null elsewhere.
 - `stop`
 - `template_date`: the date the chat template is given, as `value` and `origin` (`today` or `profile`). Null when the template writes no date.
@@ -1814,7 +1814,7 @@ In a chat-mode chat, a Documents group after Common has the search keys. Its lin
 
 #### The Context group
 
-A Context group before More settings has `ctx_size`. Its buttons are 4,096, 8,192, 16,384 and 32,768. When the size in use isn't one of them, it joins them, in size order.
+A Context group before More settings has `ctx_size`. Its buttons are 4,096, 8,192, 16,384 and 32,768, up to the size the running model was trained on, since a larger size is refused. When the size in use isn't one of them, it joins them, in size order.
 
 On llama.cpp, choosing one starts the model again. The chat stays, and **Send** and the panel wait ("Waits until the model has started."). Then, on a Mac's GPU, the row says the memory the model measured at its start, as `/set ctx_size` does.
 
@@ -2872,6 +2872,7 @@ On llama.cpp, it has these other main fields:
 - `memory`, per GPU: `limit_mib`, and the model, context cache and compute buffers on it. `limit_mib` is Metal's recommended maximum working-set size on a Mac. On other GPUs, it's the memory llama.cpp reported free when the model loaded.
 - `graph_splits`: how many pieces llama.cpp cut the compute graph into, for the prompt and the reply. Null if the log has no reservation while the model loads.
 - `props` and `startup_output`
+- `n_ctx_train`: the context size the model was trained on, from llama-server's `/v1/models`. Older logs have none.
 
 On Transformers, it has these other main fields, and similar ones:
 - `device`, `dtype`, `attn_implementation`, `torch` and `transformers`

@@ -78,6 +78,7 @@ Two headings are Clarity's own, used when they apply:
 - A message of only spaces and line breaks had a different answer on each front end, and the page's **Send** and `--json` sent it to the model. Each now refuses it: "Type a message to send."
 - `gemma-4-e4b-official` had no `samplers` line, so a call at a temperature other than 1 was flagged for an order Transformers can't apply. It now lists Transformers' own order, as the other Transformers profiles do. No reply changes: Transformers applies that order either way.
 - `gemma-4-e4b-think` and `gemma-4-e4b-official-think` refused a prompt over 4,095 tokens, so a chat that searches documents stopped near its third question. They now start at 16,384 tokens.
+- The Settings panel's Context row offered sizes larger than the model was trained on, which a start always refuses. Its buttons now stop at that size. A llama.cpp start records it from `/v1/models` as `n_ctx_train`, and `/settings` gives it as `ctx_size`'s `trained`. [The Context group](docs/reference.md#the-context-group)
 
 ### Migration
 - The four OLMo 3 profiles with numbered names are named after the model: `1a-stock` is now `olmo-3-7b-chat`, `1b-blank` is `olmo-3-7b-chat-blank`, `4-raw-instruct` is `olmo-3-7b-instruct-text` and `5-raw-base` is `olmo-3-7b-base`, each with its `-transformers` twin. Only the names change. A chat logged under an old name shows `profile_file: missing`.

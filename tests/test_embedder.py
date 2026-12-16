@@ -29,7 +29,7 @@ from clarity_chat.documents import embedder as embedder_module
 from clarity_chat.profiles import ConfigError, load_server_config
 from clarity_chat.render import Tokenizer
 from tests.conftest import fake_fetch
-from tests.fake_llama import LOADED, PREFIX, Running, loading, startup
+from tests.fake_llama import LOADED, MODELS, PREFIX, Running, loading, startup
 from tests.test_llama_cpp import running_server
 
 BGE_M3 = """
@@ -149,6 +149,7 @@ def fake(monkeypatch) -> Fake:
     monkeypatch.setattr(llama_cpp, "server_binary", lambda d: Path("llama-server"))
     monkeypatch.setattr(llama_cpp.LlamaServer, "_launch", launch)
     monkeypatch.setattr(llama_cpp.LlamaServer, "get_props", props)
+    monkeypatch.setattr(llama_cpp.LlamaServer, "get_models", lambda self: MODELS)
     monkeypatch.setattr(embedder_module.httpx, "post", post)
     return seen
 

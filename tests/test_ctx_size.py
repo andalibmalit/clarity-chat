@@ -451,6 +451,7 @@ def test_settings_carry_the_memory_measured_at_the_start(llama):
         "value": 16384,
         "origin": "chat",
         "base": {"value": 8192, "origin": "server.toml"},  # The row's Back to
+        "trained": 32768,  # the fake server's /v1/models
     }
 
 

@@ -1885,6 +1885,13 @@ def labels_row(view: dict[str, Any]) -> dict[str, Any] | None:
 CTX_PRESETS = (4096, 8192, 16384, 32768)  # the four sizes the row offers
 
 
+def ctx_choices(size: dict[str, Any]) -> list[int]:
+    """The Context row's sizes: the presets up to the size the running model was trained on
+    (all four before a model runs), and the size in use, in size order."""
+    most = size["trained"] or max(CTX_PRESETS)
+    return sorted({*(c for c in CTX_PRESETS if c <= most), size["value"]})
+
+
 def choice_row(
     name: str, setting: dict[str, Any], choices: list[Any] | None, integer: bool
 ) -> dict[str, Any]:
@@ -2016,7 +2023,7 @@ def settings_panel(
         "documents": documents,
         "applies": SENTENCES["searching_applies"],
         "context": (size := settings.get("ctx_size"))
-        and choice_row("ctx_size", size, sorted({*CTX_PRESETS, size["value"]}), integer=True),
+        and choice_row("ctx_size", size, ctx_choices(size), integer=True),
         "memory": (settings.get("memory") or {}).get("text"),  # Metal's figures only
         "no_embedder": problem_words(
             {"state": "no_embedder"}, terminal=False, where="chat", at_send=False

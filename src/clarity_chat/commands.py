@@ -1808,6 +1808,13 @@ def earlier_reasoning_line(seen: str | dict[str, str], apostrophe: str = "'") ->
     return f"Earlier replies{a} reasoning: {said}."
 
 
+def trained_size(started: dict[str, Any] | None) -> int | None:
+    """The context size a running model was trained on, as its start recorded it, or None
+    before a model runs."""
+    started = started or {}
+    return started.get("n_ctx_train", started.get("max_position_embeddings"))
+
+
 def settings_view(session: Session) -> dict[str, Any]:
     """Everything /settings shows, as data: each value with its origin."""
     conversation = session.conversation
@@ -1861,8 +1868,13 @@ def settings_view(session: Session) -> dict[str, Any]:
         }
         if profile.mode == "chat"
         else None,
-        # The size in use and the base its row's Back to returns to.
-        "ctx_size": {**conversation.ctx_size.to_json(), "base": conversation.ctx_base.to_json()},
+        # The size in use, the base its row's Back to returns to, and the size the running
+        # model was trained on, which its row's presets stop at.
+        "ctx_size": {
+            **conversation.ctx_size.to_json(),
+            "base": conversation.ctx_base.to_json(),
+            "trained": trained_size(session.backend.server_record),
+        },
         "label_set": label_set_view(session),
         "memory": memory_view(session),
         "stop": profile.stop,

@@ -20,7 +20,16 @@ from clarity_chat.backends.llama_cpp import (
     server_env,
     start_warnings,
 )
-from tests.fake_llama import DEVICE_LINES, ERROR, LOADED, PREFIX, loaded, loading, startup
+from tests.fake_llama import (
+    DEVICE_LINES,
+    ERROR,
+    LOADED,
+    MODELS,
+    PREFIX,
+    loaded,
+    loading,
+    startup,
+)
 from tests.fakes import echoed
 
 SETTINGS = {
@@ -416,8 +425,12 @@ def test_a_done_line_in_a_crlf_body_is_skipped(monkeypatch, root):
     assert read_whole(backend).text == "Hi"
 
 
-def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, build_info=None):
-    """A LlamaServer.start() with every outside step faked: what it launched, and the record."""
+def started_server(
+    monkeypatch, root, startup, props_ok=True, on_change=None, build_info=None, models=None
+):
+    """A LlamaServer.start() with every outside step faked: what it launched, and the record.
+    /v1/models answers `models`, else a model trained on 32,768 tokens; `launched["asked"]`
+    holds the URLs it was asked at."""
     import json
     from pathlib import Path
 
@@ -446,6 +459,7 @@ def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, bu
     }
     monkeypatch.setattr(server, "get_props", lambda: props)
     monkeypatch.setattr(server, "check_props", lambda p: [] if props_ok else ["n_ctx differs"])
+    launched["asked"] = models_answer(monkeypatch, MODELS if models is None else models)
     record = server.start()
     return server, launched, json.dumps(record)
 
@@ -586,9 +600,12 @@ def test_a_start_records_the_size_the_model_was_trained_on(monkeypatch, root):
     import json
 
     meta = {"n_ctx": 4096, "n_ctx_train": 8192, "n_vocab": 49152}
-    asked = models_answer(monkeypatch, {"object": "list", "data": [{"id": "m", "meta": meta}]})
-    server, _, record = started_server(monkeypatch, root, STARTUP_GPU)
-    assert (json.loads(record).get("n_ctx_train"), asked) == (8192, [f"{server.url}/v1/models"])
+    body = {"object": "list", "data": [{"id": "m", "meta": meta}]}
+    server, launched, record = started_server(monkeypatch, root, STARTUP_GPU, models=body)
+    assert (json.loads(record).get("n_ctx_train"), launched["asked"]) == (
+        8192,
+        [f"{server.url}/v1/models"],
+    )
 
 
 @pytest.mark.parametrize(
@@ -605,9 +622,8 @@ def test_a_start_whose_model_list_has_no_trained_size_is_stopped(monkeypatch, ro
     """As a /props that can't be read: the start stops the server and says so."""
     from clarity_chat.backends import llama_cpp
 
-    models_answer(monkeypatch, body)
     with pytest.raises(BackendError, match="^llama-server's /v1/models failed after startup: "):
-        started_server(monkeypatch, root, STARTUP_GPU)
+        started_server(monkeypatch, root, STARTUP_GPU, models=body)
     assert not [s for s in llama_cpp.RUNNING if s.gguf == root / "model.gguf"]
 
 
@@ -949,6 +965,7 @@ def running_server(monkeypatch, root, startup, embedder=False):
     props = {"build_info": "b1-" + config.llama_cpp_commit[:7]}
     monkeypatch.setattr(server, "get_props", lambda: props)
     monkeypatch.setattr(server, "check_props", lambda p: [])
+    monkeypatch.setattr(server, "get_models", lambda: MODELS)
     try:
         server.start()
     except ConfigError as e:

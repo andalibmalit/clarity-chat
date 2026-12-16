@@ -237,6 +237,10 @@ class Stream:
             yield line.encode("utf-8") + b"\n"
 
 
+# /v1/models' answer for a model trained on 32,768 tokens, more than any size a test starts at.
+MODELS = {"object": "list", "data": [{"id": "model.gguf", "meta": {"n_ctx_train": 32768}}]}
+
+
 def fake_llama(
     monkeypatch, root: Path, startups: dict[str, str], tokenizer: Any, replies=None
 ) -> dict:
@@ -255,7 +259,9 @@ def fake_llama(
     - `seen["chunks"]`, if a test sets it: gives a reply's chunks before the final one.
     - `seen["final"]`, if a test sets it: called with each reply's final chunk, to change it.
     - `seen["props"]`, if a test sets it: called with what /props would return, and returns what it
-      does instead (or raises)."""
+      does instead (or raises).
+    - `seen["n_ctx_train"]`: the size /v1/models says the model was trained on (32,768 unless
+      set)."""
     import json
 
     from clarity_chat.profiles import load_server_config
@@ -295,6 +301,11 @@ def fake_llama(
         }
         return seen["props"](found) if seen.get("props") else found
 
+    def models(self) -> dict[str, Any]:
+        seen["reads"].append("/v1/models")
+        meta = {"n_ctx": self.config.ctx_size, "n_ctx_train": seen.get("n_ctx_train", 32768)}
+        return {"object": "list", "data": [{"id": self.gguf.name, "meta": meta}]}
+
     def stream(method, url, headers, json, **kwargs):  # json: httpx's own name
         seen["requests"].append(json)
         seen["reads"].append("/completion")
@@ -328,6 +339,7 @@ def fake_llama(
     monkeypatch.setattr(llama_cpp, "server_binary", lambda d: Path("llama-server"))
     monkeypatch.setattr(llama_cpp.LlamaServer, "_launch", launch)
     monkeypatch.setattr(llama_cpp.LlamaServer, "get_props", props)
+    monkeypatch.setattr(llama_cpp.LlamaServer, "get_models", models)
     monkeypatch.setattr(llama_cpp.LlamaServer, "check_props", lambda self, p: [])
     monkeypatch.setattr(llama_cpp.httpx, "stream", stream)
     return seen
