@@ -11,3 +11,5 @@ template_kwargs = { enable_thinking = false }
 
 [settings]
 seed = 42
+# The order Transformers applies them in, so no call is flagged for an order it can't apply.
+samplers = ["penalties", "temperature", "top_k", "top_p", "min_p"]
