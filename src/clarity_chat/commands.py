@@ -64,6 +64,7 @@ from clarity_chat.session import (
     Session,
     label_warning,
     log_setting,
+    searching_needs_chat,
 )
 
 Emit = Callable[[dict[str, Any]], None]
@@ -305,7 +306,11 @@ def _say(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     if not args.strip() and pending:
         names = [a["name"] for a in pending]
         raise ConfigError(SENTENCES["empty_with_attachments"].format(names=joined(names)))
-    if not args.strip():  # one sentence for every front end, spaces and line breaks too
+    conversation = c.session.conversation
+    whole = conversation is not None and conversation.profile.mode == "continuation"
+    # one sentence for every front end, spaces and line breaks too; a continuation-mode
+    # chat sends what you type as it is, nothing included
+    if not whole and not args.strip():
         raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.say(args, **kw))
 
@@ -888,7 +893,7 @@ def _try(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """/try TEXT: what a message with TEXT would find now, with no model call."""
     conversation = c.session.conversation
     if conversation is not None and conversation.profile.mode != "chat":  # no search in text mode
-        raise ConfigError(SENTENCES["text_mode_search"].format(profile=conversation.profile.name))
+        raise ConfigError(searching_needs_chat(conversation.profile))
     found, problem = c.session.try_search(needs(args, "/try TEXT"))
     # The one result worded by the front end that asked: the page serves
     # uploads, so its Commands has them; the terminal and --json name their commands.

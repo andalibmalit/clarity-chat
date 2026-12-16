@@ -54,10 +54,12 @@ def maker_for(root: Path, target: Profile, defaults: dict[str, Any]) -> Profile:
     profiles/ or local/profiles/: an untracked one, or a tracked one when none is (tracked
     ones that differ only in description and tracking count once). A profile that doesn't
     load stops the search, since it could be the maker. A target that is itself an unsteered
-    Transformers chat profile is its own maker, whatever else reads its prompt. A text-mode
-    target is refused first, since no profile reads its prompt."""
+    Transformers chat profile is its own maker, whatever else reads its prompt. A target
+    in another mode is refused first, since no profile reads its prompt."""
     if target.mode != "chat":
-        raise ConfigError(f"{target.name} is in text mode; one click steers a chat-mode profile.")
+        raise ConfigError(
+            f"{target.name} is in {target.mode} mode; one click steers a chat-mode profile."
+        )
     if target.backend == "transformers" and target.steering is None:
         return target
     models = load_models(root)
@@ -687,8 +689,11 @@ def first_checks(c: Commands, words: list[str]) -> Checked:
                 f"{pairs_file} doesn't exist and the current turn isn't a reply, so there's "
                 "nothing to steer from."
             )
-    if drafter is not None and load_profile(root, drafter, session.defaults).mode != "chat":
-        raise ConfigError(f"{drafter} is in text mode; a draft needs a chat-mode profile.")
+    drafting = load_profile(root, drafter, session.defaults) if drafter is not None else None
+    if drafting is not None and drafting.mode != "chat":
+        raise ConfigError(
+            f"{drafter} is in {drafting.mode} mode; a draft needs a chat-mode profile."
+        )
     steered_profile_text(root, target, vector, "0" * 64, 1, STRENGTH, "A placeholder.")
     found = gathered(c, maker, drafter, target)
     if found.missing:

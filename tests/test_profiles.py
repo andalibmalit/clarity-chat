@@ -146,9 +146,12 @@ CHAT = 'backend = "llama.cpp"\nmodel = "tiny"\nmode = "chat"\n'
         (BASE + "header = true\n", 'header must be a string or { file = "..." }, got true.'),
         (
             BASE.replace('mode = "text"', 'mode = "poem"'),
-            'mode must be "chat" or "text", got "poem".',
+            'mode must be "chat", "text" or "continuation", got "poem".',
         ),
-        (BASE.replace('mode = "text"\n', ""), 'mode must be "chat" or "text", got none.'),
+        (
+            BASE.replace('mode = "text"\n', ""),
+            'mode must be "chat", "text" or "continuation", got none.',
+        ),
         (BASE.replace('"llama.cpp"', '"vllm"'), 'backend must be "llama.cpp" or "transformers".'),
         (
             BASE + 'description = ["two", "lines"]\n',

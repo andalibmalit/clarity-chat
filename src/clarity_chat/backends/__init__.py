@@ -147,13 +147,14 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
     ),
     "reply_seam": (
         (
-            "Transformers only, on a prefilled call: the prompt’s last token decoded with the "
+            "Transformers only, on a prefilled or continuation-mode call: the prompt’s last "
+            "token decoded with the "
             "reply’s tokens gives that token’s text and then the reply’s, before any stop "
             "string is cut."
         ),
         (
             "Decoding the reply alone changed its start, such as a dropped leading space, so "
-            "the reply’s text may not join your prefill as the model wrote it."
+            "the reply’s text may not join your prefill or document as the model wrote it."
         ),
     ),
     "prefill_placed": (
@@ -291,13 +292,16 @@ class Backend(Protocol):
         cancel: threading.Event | None = None,
         steering: Steering | None = None,
         track: list[Tracked] | None = None,
+        seam: bool = False,
     ) -> Result:
         """Generate a reply. `on_text` gets each piece as it streams: its text and the IDs
         it came with. `request`, for replay, is a logged request body: send it
         exactly as logged, or raise BackendError; never rebuild it from `settings`.
         `cancel`, set from any thread, stops the call and returns what arrived so far.
         `steering`: the vector to add, live or on replay; a backend that can't apply it
-        raises BackendError."""
+        raises BackendError. `seam`: the reply continues text in the prompt (a prefill, or
+        a continuation-mode document), so a backend that decodes the reply alone checks
+        that it joins that text as written."""
         ...
 
     def describe(self) -> dict[str, Any]:

@@ -159,7 +159,7 @@ SENTENCES = {
     "{minimum}, {origin}), best match first",
     "searching_some": "Searching: {documents}",
     "searching_none": "Searching: no documents",
-    "searching_off": "Searching: off (text mode)",
+    "searching_off": "Searching: off ({mode} mode)",
     "searching_head": "Searched by words for each message you send",
     "searching_head_meaning": "Searched by meaning for each message you send",
     "searching_applies": "A change applies from your next message. Regenerate keeps the parts a "
@@ -173,7 +173,7 @@ SENTENCES = {
     "searching_empty": 'No documents yet. Press the paperclip and choose "Search it".',
     "edit_searched": "The new text will be searched again. The parts found before stay with the "
     "old version.",
-    "text_mode_search": "Searching needs a chat-mode profile; {profile} is in text mode.",
+    "text_mode_search": "Searching needs a chat-mode profile; {profile} is in {mode} mode.",
     # "From documents" above a reply, and Details' Documents section
     "found_footer": "Found when you sent this message. Regenerating reuses these parts; it "
     "doesn't search again.",

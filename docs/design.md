@@ -19,7 +19,7 @@ Why Clarity works the way it does: each choice, what it costs, and what is out o
 - Cost: the tokenizer and template files must be in the Hugging Face cache, and `transformers` is a dependency (without torch).
 - Check: on llama.cpp, after each call, the server's own decoding of the IDs must equal the prompt text, which shows that the tokenizer and the GGUF agree. [Call flags](reference.md#call-flags) gives this check, `prompt_echo`, with the other checks.
 
-**BOS is decided per mode and logged.** Text mode follows `add_bos_token` in `tokenizer_config.json`, cross-checked by probing the tokenizer. If they disagree, the profile won't load. Chat mode never adds BOS, because the chat template decides.
+**BOS is decided per mode and logged.** Text and continuation mode follow `add_bos_token` in `tokenizer_config.json`, cross-checked by probing the tokenizer. If they disagree, the profile won't load. Chat mode never adds BOS, because the chat template decides.
 
 **A text-mode reply stops where the model starts your next line.** A text-mode prompt is a plain document of `User:` and `Assistant:` lines, and nothing in it ends the reply. With a header line before the conversation, SmolLM2 goes on after its reply to write the next `User:` line in Clarity's live tests; on the conversation alone it ended at its end token. So text mode's default stop string is a new line with `user_name` and a colon, and the stop string is left out of the reply.
 - Each shipped text profile writes it as its `stop` key, so the setting is in the file, not hidden. `stop = []` sends none, to see the whole continuation.
@@ -50,6 +50,16 @@ The spans come from each call as it was rendered, never from rendering the conve
 - llama-server, sent a final assistant message to continue, renders the messages before it with the generation prompt. For a model whose reasoning markers it knows, it then cuts the generation prompt at the reasoning start and writes the think block around your text (`common/chat-auto-parser-generator.cpp` at the pinned commit). On Qwen3 with thinking on, `Sure` goes after an empty think block, so the model is told it has finished reasoning.
 - Cost: what a plain prefill means depends on where the template stops. It starts the answer on most models, the reasoning on OLMo 3 Think, and nothing a reply can start with on gpt-oss, which the `prefill_placed` check flags. The guide's table gives each shipped model ([Prefill a reply](guides.md#prefill-a-reply)).
 - Cost: the prefill's first characters can join the template's last token into one, so the model starts from a token it wouldn't see there otherwise. The span before the prefill says `edge_token`.
+
+**Continuation mode sends the document and nothing else.** A base model isn't tuned for turns, so its natural prompt is a document it continues. In continuation mode the prompt is the profile's `priming`, then your parts and the model's, joined with nothing between, after BOS where the tokenizer adds one. Your part is sent exactly as typed, spaces and line breaks included, and a send with no text continues the document. Text mode keeps its name and its `User:`/`Assistant:` transcript, so every profile and log written before reads as it did.
+
+The document is tokenized whole for every call, as every other mode's prompt is. The other way, keeping the model's own token IDs and appending to them, was not chosen:
+- The same text would give different IDs depending on how many sends built it, so what you see would no longer decide what the model gets.
+- `/edit` and resume would need a second rule for text that has no IDs of its own.
+- On llama.cpp a token that ends inside a character has no ID in the stream, so some replies couldn't be appended at all.
+- Chat and text mode already tokenize every earlier reply again from its text.
+- Cost: the model's earlier text can come back as other tokens than the ones it wrote. It may have written an unusual split, or its last token may join your next character. Each model part's span records `as_written`, so the record says when.
+- Cost: there's no stop string by default, so a reply runs to `max_tokens` unless the model writes an end token or the profile sets `stop`.
 
 **What you see of a prompt can't change your screen.** A prompt holds whatever text was sent, which can include control characters. An escape sequence can recolour or rewrite the terminal, and a text-direction control such as U+202E can reorder text on screen. The terminal's `/prompt` shows each control character but newline and tab, and each text-direction control, as ⟨U+001B⟩, the notation the web page uses for text-direction controls. The text sent and logged is unchanged, and so are `/prompt repr`, which shows each line as a Python string, and `--json`, whose JSON escapes them.
 

@@ -175,9 +175,10 @@ class Tokenizer:
 def bos_decision(tokenizer: Tokenizer, mode: str) -> dict[str, Any]:
     """Whether to prepend BOS, decided from the tokenizer's config and logged with every call.
 
-    Text mode: as the tokenizer config says (`add_bos_token`), cross-checked against what
-    the tokenizer does; a disagreement is an error. Chat mode: never; the chat template
-    writes any BOS itself, and Hugging Face adds none when it tokenizes a chat.
+    Text and continuation mode: as the tokenizer config says (`add_bos_token`),
+    cross-checked against what the tokenizer does; a disagreement is an error. Chat mode:
+    never; the chat template writes any BOS itself, and Hugging Face adds none when it
+    tokenizes a chat.
     """
     bos_token, bos_id = tokenizer.bos
     config_add = tokenizer.config.get("add_bos_token")
@@ -248,6 +249,12 @@ def render_text(profile: Profile, turns: list[tuple[str, str]]) -> str:
             parts.append(f"{profile.assistant_name}:{text}\n")
     parts.append(f"{profile.assistant_name}:")
     return "".join(parts)
+
+
+def render_continuation(profile: Profile, turns: list[tuple[str, str]]) -> str:
+    """The continuation-mode document: priming, then every part, yours and the model's, as
+    written, with nothing between and nothing after."""
+    return profile.priming_text + "".join(text for _, text in turns)
 
 
 def chat_template_source(template: Tokenizer, profile: Profile) -> dict[str, Any]:
@@ -467,6 +474,8 @@ def prompt_text(
     turns, then `prefill`, the text the reply starts from."""
     if profile.mode == "text":
         return render_text(profile, turns) + prefill
+    if profile.mode == "continuation":
+        return render_continuation(profile, turns) + prefill
     return render_chat(template, profile, turns, clock, reasoning) + prefill
 
 
@@ -483,9 +492,9 @@ def build_prompt(
     turn's reasoning or None. `prefill` follows the generation prompt, and the whole text is
     tokenized at once, so a token can run across the seam."""
     # The same render prompt_text gives the bound's frame, so the two can't drift.
-    if profile.mode == "text":
+    if profile.mode != "chat":
         text = prompt_text(profile, turns, tokenizer, prefill=prefill)
-        ids, bos = tokenize(tokenizer, text, "text")
+        ids, bos = tokenize(tokenizer, text, profile.mode)
         found = special_in_content(tokenizer, profile, turns, prefill=prefill)
         return Prompt(text, ids, bos, None, found, prefill)
     source = template or tokenizer
@@ -514,6 +523,7 @@ def message_spans(
     added: Sequence[list[dict[str, Any]]] | None = None,
     reasoning: Reasoning = None,
     failures: list[str] | None = None,
+    written: Sequence[dict[str, Any] | None] | None = None,
 ) -> list[dict[str, Any]] | dict[str, str]:
     """Where each message, and the text around it, sits in `prompt`: a list of entries that
     covers every prompt token in order, each with half-open `chars` (in `prompt.text`) and
@@ -521,7 +531,9 @@ def message_spans(
     an error, since a call must not fail over its spans. `added`, for each turn: where its
     block's pieces sit in its content (documents.added_ranges); a message's entry lists them
     with their own ranges. `failures` gets the reason when it's an error, not a known limit,
-    so the call can be flagged."""
+    so the call can be flagged. `written`, in continuation mode: for each model turn, the
+    output IDs, stop type and incompleteness of the call that wrote it, so its entry says
+    whether its tokens here are the model's own (`as_written`)."""
     try:
         prefill = prompt.prefill
         if not prompt.text.endswith(prefill):
@@ -529,6 +541,8 @@ def message_spans(
         rendered = prompt.text[: len(prompt.text) - len(prefill)]
         if profile.mode == "text":
             parts: list[Part] | str = _text_parts(profile, turns, turn_ids)
+        elif profile.mode == "continuation":
+            parts = _continuation_parts(profile, turns, turn_ids)
         else:
             source = template or tokenizer
             parts = _chat_parts(source, profile, turns, turn_ids, rendered, added, reasoning)
@@ -544,7 +558,10 @@ def message_spans(
                 merged[-1] = (info, merged[-1][1] + text)
             else:
                 merged.append((info, text))
-        return _token_ranges(tokenizer, merged, prompt)
+        entries = _token_ranges(tokenizer, merged, prompt)
+        if written is not None and isinstance(entries, list):
+            _as_written(entries, written, prompt.ids)
+        return entries
     except Exception as e:  # noqa: BLE001 - a template failing on placeholders, an odd tokenizer
         if str(e) == undated(profile.name):  # its advice can't help a call already logged
             return {"unavailable": UNDATED_CALL}
@@ -587,6 +604,49 @@ def _text_parts(
         parts.append((profile_text, "\n"))
     parts.append((profile_text, f"{profile.assistant_name}:"))
     return [(info, text) for info, text in parts if text or info.get("turn_id") is not None]
+
+
+def _continuation_parts(
+    profile: Profile, turns: list[tuple[str, str]], turn_ids: Sequence[str | None]
+) -> list[Part]:
+    """render_continuation's pieces: priming, then each message. The profile writes nothing."""
+    parts: list[Part] = [({"kind": "message", "source": "priming"}, profile.priming_text)]
+    for (role, text), turn_id in zip(turns, turn_ids, strict=True):
+        parts.append(({"kind": "message", "role": role, "turn_id": turn_id}, text))
+    return [(info, text) for info, text in parts if text or info.get("turn_id") is not None]
+
+
+def _as_written(
+    entries: list[dict[str, Any]], written: Sequence[dict[str, Any] | None], ids: list[int]
+) -> None:
+    """Mark each model part with whether its tokens in this prompt are the ones the model
+    wrote. A token shared with a neighbour, at either end, makes them another split."""
+    turns = [k for k, e in enumerate(entries) if "turn_id" in e]
+    for k, facts in zip(turns, written, strict=True):
+        if facts is None:
+            continue
+        entry = entries[k]
+        start, end = entry["tokens"]
+        before = next((e for e in reversed(entries[:k]) if e["chars"][1] > e["chars"][0]), None)
+        shared = "edge_token" in entry or (
+            before is not None and "edge_token" in before and end > start
+        )
+        entry["as_written"] = written_as(ids[start:end], facts, shared)
+
+
+def written_as(tokens: list[int], facts: dict[str, Any], shared: bool) -> str:
+    """One model part's `as_written`: `yes`, `end token`, `stop string`, `incomplete` or
+    `retokenized`."""
+    out, stop_type = facts["output_ids"], facts["stop_type"]
+    if facts["incomplete"]:
+        return "incomplete"
+    if shared:
+        return "retokenized"
+    if stop_type == "word" and tokens == out[: len(tokens)]:
+        return "stop string"
+    if stop_type == "eos" and out and tokens == out[:-1]:
+        return "end token"
+    return "yes" if tokens == out else "retokenized"
 
 
 def _chat_parts(

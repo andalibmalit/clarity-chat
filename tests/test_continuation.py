@@ -19,7 +19,7 @@ from clarity_chat import steer, web
 from clarity_chat.backends import Result
 from clarity_chat.commands import Commands
 from clarity_chat.maker import prepare
-from clarity_chat.profiles import ConfigError, load_profile
+from clarity_chat.profiles import ConfigError, load_defaults, load_profile
 from clarity_chat.session import Session
 from tests.conftest import build_tokenizer
 from tests.fakes import FakeBackend
@@ -84,7 +84,7 @@ class ByteSplit(FakeBackend):
     words."""
 
     def _encode(self, text: str) -> list[int]:
-        return [self.tokenizer.tok.convert_tokens_to_ids(c) for c in text]
+        return [i for c in text for i in self.tokenizer.tok.encode(c, add_special_tokens=False)]
 
 
 class ControlMidReply(FakeBackend):
@@ -107,7 +107,7 @@ class ControlMidReply(FakeBackend):
 
 def test_a_continuation_profile_loads_with_priming_and_stop(root):
     write(root, extra='priming = "Once"\nstop = ["\\n\\n"]\n')
-    profile = load_profile(root, "cont", {})
+    profile = load_profile(root, "cont", load_defaults(root))
     assert profile.mode == "continuation"
     assert profile.priming_text == "Once"
     assert profile.stop == ["\n\n"]
@@ -120,7 +120,7 @@ def test_a_continuation_profile_loads_with_priming_and_stop(root):
 def test_a_continuation_profile_refuses_text_mode_s_names(root, line):
     write(root, extra=line + "\n")
     with pytest.raises(ConfigError) as e:
-        load_profile(root, "cont", {})
+        load_profile(root, "cont", load_defaults(root))
     assert "for a continuation-mode profile" in str(e.value)
     assert "Allowed:" in str(e.value)
 
@@ -129,7 +129,7 @@ def test_a_continuation_profile_refuses_a_prefill(root):
     path = root / "profiles" / f"{write(root)}.toml"
     path.write_text(path.read_text(encoding="utf-8") + 'prefill = " Then"\n', encoding="utf-8")
     with pytest.raises(ConfigError) as e:
-        load_profile(root, "cont", {})
+        load_profile(root, "cont", load_defaults(root))
     assert NO_PREFILL in str(e.value)
 
 
@@ -448,7 +448,7 @@ def test_search_names_the_mode(fetched_root, tiny_tokenizer):
 
 def test_one_click_steering_names_the_mode(root):
     write(root)
-    target = load_profile(root, "cont", {})
+    target = load_profile(root, "cont", load_defaults(root))
     with pytest.raises(ConfigError) as e:
         steer.maker_for(root, target, {})
     assert str(e.value) == "cont is in continuation mode; one click steers a chat-mode profile."

@@ -1278,6 +1278,7 @@ class LlamaCppBackend:
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
         track: list[Tracked] | None = None,
+        seam: bool = False,
     ) -> Result:
         """`request`: a logged request body (prompt left out) to send exactly as it was,
         for replay; otherwise it is built from `settings` and `stop`. `cancel` is checked

@@ -419,8 +419,8 @@ def prepare(session: Session, name: str) -> Prepared:
             )
         if profile.mode != "chat":
             raise ConfigError(
-                f"Profile {shown(profile.name)} is in text mode; make needs a chat-mode profile, "
-                "whose system message each pair replaces."
+                f"Profile {shown(profile.name)} is in {profile.mode} mode; make needs a chat-mode "
+                "profile, whose system message each pair replaces."
             )
 
     usable(load_profile(session.root, name, session.defaults))

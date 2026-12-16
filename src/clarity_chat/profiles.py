@@ -301,7 +301,13 @@ PROFILE_KEYS_CHAT = {
     "priming",
 }
 PROFILE_KEYS_TEXT = {"header", "user_name", "assistant_name", "priming", "stop"}
-MODES = ("chat", "text")
+PROFILE_KEYS_CONTINUATION = {"priming", "stop"}
+PROFILE_KEYS = {
+    "chat": PROFILE_KEYS_CHAT,
+    "text": PROFILE_KEYS_TEXT,
+    "continuation": PROFILE_KEYS_CONTINUATION,
+}
+MODES = ("chat", "text", "continuation")
 BACKENDS = ("llama.cpp", "transformers")
 DEVICES = ("mps", "cpu", "cuda")  # the Transformers backend's `device`; default "mps"
 
@@ -854,9 +860,12 @@ class Profile:
     def stop(self) -> list[str]:
         """What each call sends as stop strings. Text mode's default is a new line that
         starts with the user's name, so a reply ends where the model starts your next line.
-        Chat mode sends none: the template's end token ends a reply."""
-        if self.mode != "text":
+        Chat mode sends none: the template's end token ends a reply. Continuation mode sends
+        the profile's own, and none by default."""
+        if self.mode == "chat":
             return []
+        if self.mode == "continuation":
+            return list(self.stop_strings or ())
         return [f"\n{self.user_name}:"] if self.stop_strings is None else list(self.stop_strings)
 
     @property
@@ -1148,7 +1157,7 @@ def load_profile(
         raise ConfigError(
             f"{where}: mode must be {joined(map(written, MODES), 'or')}, got {written(mode)}."
         )
-    allowed = PROFILE_KEYS_COMMON | (PROFILE_KEYS_CHAT if mode == "chat" else PROFILE_KEYS_TEXT)
+    allowed = PROFILE_KEYS_COMMON | PROFILE_KEYS[mode]
     unknown = sorted(set(data) - allowed)
     if unknown:
         raise ConfigError(
@@ -1289,13 +1298,15 @@ def load_profile(
             profile.template_date = given
             profile.date = today() if given == "today" else given
     else:
-        for key in ("user_name", "assistant_name"):
-            value = data.get(key)
-            if not isinstance(value, str) or not value or value != value.strip():
-                raise ConfigError(
-                    f"{where}: {key} is required: a non-empty name without outer spaces."
-                )
-        profile.user_name, profile.assistant_name = data["user_name"], data["assistant_name"]
+        if mode == "text":
+            for key in ("user_name", "assistant_name"):
+                value = data.get(key)
+                if not isinstance(value, str) or not value or value != value.strip():
+                    raise ConfigError(
+                        f"{where}: {key} is required: a non-empty name without outer spaces."
+                    )
+            profile.user_name = data["user_name"]
+            profile.assistant_name = data["assistant_name"]
         if "stop" in data:
             stop = data["stop"]
             if (
@@ -1314,11 +1325,23 @@ def load_profile(
         profile.priming_text = _text_or_file(
             data.get("priming", ""), "priming", base, root, files, where, logged_files
         )
+    check_prefill_mode(profile.settings["prefill"].value, mode, where)
     check_prefill_stop(profile.settings["prefill"].value, profile.stop, where)
     return profile
 
 
-def check_prefill_stop(prefill: str, stop: Sequence[str], where: str) -> None:
+NO_PREFILL = "Continuation mode has no prefill: what you send is the start of the model's text."
+
+
+def check_prefill_mode(prefill: str, mode: str, where: str) -> None:
+    """Refuse a prefill in continuation mode, where the whole prompt is the model's text."""
+    if prefill and mode == "continuation":
+        raise ConfigError(f"{where}: {NO_PREFILL}")
+
+
+def check_prefill_stop(
+    prefill: str, stop: Sequence[str], where: str, what: str = "prefill"
+) -> None:
     """Refuse a prefill that ends with the start of a stop string. Transformers looks for a
     stop string in the tail of the whole sequence, prompt included, and llama-server in the
     reply alone, so a stop string that starts in the prefill and ends in the reply would stop
@@ -1328,9 +1351,9 @@ def check_prefill_stop(prefill: str, stop: Sequence[str], where: str) -> None:
         overlap = next((s[:n] for n in range(len(s) - 1, 0, -1) if prefill.endswith(s[:n])), "")
         if overlap:
             raise ConfigError(
-                f"{where}: this prefill ends with {written(overlap)}, the start of the stop "
+                f"{where}: this {what} ends with {written(overlap)}, the start of the stop "
                 f"string {written(s)}. The two backends would stop in different places. "
-                "Change the prefill's end or the profile's `stop`."
+                f"Change the {what}'s end or the profile's `stop`."
             )
 
 

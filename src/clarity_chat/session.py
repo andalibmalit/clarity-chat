@@ -111,6 +111,7 @@ from clarity_chat.profiles import (
     check_chat_setting,
     check_ctx_size,
     check_label_snapshot,
+    check_prefill_mode,
     check_prefill_stop,
     check_samplers,
     check_server_flags,
@@ -138,6 +139,7 @@ from clarity_chat.render import (
     Prompt,
     TemplateClock,
     Tokenizer,
+    bos_decision,
     build_prompt,
     chat_template_source,
     earlier_reasoning,
@@ -168,6 +170,7 @@ CONTEXT_WARN_FRACTION = 0.8
 # The send's sentence for control tokens in your message or an attachment, which names them:
 # the facts line and the terminal then leave out the flag's shorter words for the same thing.
 READ_AS_ONE_TOKEN = "the tokenizer reads each of these as a single token, not as text"
+NOTHING_TO_CONTINUE = "There's nothing to continue yet. Type the start of the document."
 # A reply with reasoning and no answer: why there's none, by whether it hit the token limit.
 NO_ANSWER = (
     "The reply ended without an answer.",
@@ -1326,6 +1329,8 @@ class Session:
         block fields, already found (a batch run searches once per opening and profile)."""
         conversation = self._require_conversation()
         self._check_weights()
+        if not text and conversation.profile.mode == "continuation":
+            self._check_something_to_continue(conversation)
         if block is None:
             attached, refused = self._block(text, conversation.pending, conversation.head, True)
         else:
@@ -1333,6 +1338,17 @@ class Session:
         user = conversation.add_turn("user", "user", text, conversation.head, **attached)
         conversation.head, conversation.pending = user.turn_id, []
         return self.call(user, seed=seed, on_text=on_text, cancel=cancel, refused=refused)
+
+    def _check_something_to_continue(self, conversation: Conversation) -> None:
+        """Refuse an empty send with nothing before it: no priming, no part and no BOS
+        token. The server would refuse the empty prompt; Clarity says why first."""
+        assert self.tokenizer is not None
+        head = conversation.head
+        path = conversation.path_to(head) if head else []
+        if conversation.profile.priming_text or any(t.text for t in path):
+            return
+        if not bos_decision(self.tokenizer, "continuation")["add"]:
+            raise ConfigError(NOTHING_TO_CONTINUE)
 
     def _block(
         self,
@@ -1561,7 +1577,7 @@ class Session:
             raise ConfigError("Name each document once.")
         profile, model, _ = self.profile_for(profile_name, loads=False)
         if profile.mode != "chat":  # no search in text mode, as /search says it
-            raise ConfigError(SENTENCES["text_mode_search"].format(profile=profile.name))
+            raise ConfigError(searching_needs_chat(profile))
         search = search_bases(profile)  # a new chat's values, not this chat's /set ones
         method = search["search_method"].value
         if where == "try" and method == "meaning":  # no embedder, no lock
@@ -1685,7 +1701,7 @@ class Session:
         profile = conversation.profile
         if profile.mode != "chat":
             raise ConfigError(
-                f"Attaching needs a chat-mode profile; {profile.name} is in text mode."
+                f"Attaching needs a chat-mode profile; {profile.name} is in {profile.mode} mode."
             )
         return conversation, profile, framing_of(profile)[0]
 
@@ -2178,7 +2194,7 @@ class Session:
         conversation = self._require_conversation()
         profile = conversation.profile
         if profile.mode != "chat":  # no search in text mode
-            raise ConfigError(SENTENCES["text_mode_search"].format(profile=profile.name))
+            raise ConfigError(searching_needs_chat(profile))
         for name in names:
             checked_library_name(name)
             if name in conversation.searching:
@@ -2289,9 +2305,7 @@ class Session:
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
             raise ConfigError(f"/set: unknown setting {name!r}. Known: {joined(known)}.")
         if name in CHAT_KEYS and conversation.profile.mode != "chat":  # no search in text mode
-            raise ConfigError(
-                SENTENCES["text_mode_search"].format(profile=conversation.profile.name)
-            )
+            raise ConfigError(searching_needs_chat(conversation.profile))
         chat = dict(conversation.chat_settings)
         if name == "label_set" and len(text.split(maxsplit=1)) > 1:  # /set label_set takes one name
             rest = text.split(maxsplit=1)[1]
@@ -2328,6 +2342,7 @@ class Session:
         check_samplers(trial, where)
         steered = conversation.profile.steering is not None
         check_backend_settings(trial, where, steered)
+        check_prefill_mode(trial["prefill"].value, conversation.profile.mode, where)
         check_prefill_stop(trial["prefill"].value, conversation.profile.stop, where)
         return trial
 
@@ -2590,6 +2605,9 @@ class Session:
         conversation = self._require_conversation()
         assert self.tokenizer is not None
         path = prompt_turns(conversation, user_turn)
+        written = None
+        if conversation.profile.mode == "continuation":
+            written = [written_facts(conversation.calls.get(t.call_id or "")) for t in path]
         return message_spans(
             self.tokenizer,
             conversation.profile,
@@ -2600,6 +2618,7 @@ class Session:
             [added_ranges(t.text, t.attached_fields()) for t in path],
             [t.reasoning for t in path],
             failures,
+            written,
         )
 
     @staticmethod
@@ -2706,6 +2725,8 @@ class Session:
         spans_failed: list[str] = []  # an error, not a known limit: flagged
         try:
             prompt = self.build_prompt(user_turn, prefill=values["prefill"])
+            if profile.mode == "continuation":
+                check_prefill_stop(prompt.text, profile.stop, "This chat", "document")
             if continues is not None:
                 self._check_yours(prompt, conversation.turns[continues])
             record.update(
@@ -2768,6 +2789,7 @@ class Session:
                     cancel=cancel,
                     steering=steer,
                     track=tracked or None,
+                    seam=bool(values["prefill"]) or profile.mode == "continuation",
                 )
                 # A cancel before the first token shows nothing: not even the prefill.
                 if pieces and (result.stop_type != "cancelled" or result.token_ids):
@@ -2899,7 +2921,9 @@ class Session:
             checks["prefill_placed"] = {"ok": placed}
             if not placed:
                 flags.append("check_failed:prefill_placed")
-        if not answer.strip():
+        # In a document, spaces and line breaks are text the next call sends.
+        whole = (call.get("bos") or {}).get("mode") == "continuation"
+        if not (answer if whole else answer.strip()):
             flags.append("empty_reply")
         compared = result.stop_type in ("eos", "limit") and "incomplete_output_ids" not in flags
         if result.stop_type in ("eos", "limit") and fmt is None:
@@ -3070,6 +3094,7 @@ class Session:
             cancel=cancel,
             steering=steer,
             track=tracked,
+            seam=bool(values.get("prefill")) or bos.get("mode") == "continuation",
         )
         if result.stop_type == "cancelled":
             raise ConfigError(REPLAY_STOPPED)
@@ -3261,6 +3286,7 @@ class Session:
         check_samplers(merged, f"{path}: a setting changed in the chat")
         steered = prepared.profile.steering is not None
         check_backend_settings(merged, f"{path}: a setting changed in the chat", steered)
+        check_prefill_mode(merged["prefill"].value, prepared.profile.mode, where)
         check_prefill_stop(merged["prefill"].value, prepared.profile.stop, where)
         # Everything from the log is built before the model starts, so a log that can't be
         # read leaves the current conversation and its model as they were.
@@ -3696,6 +3722,22 @@ def found_summary(found: dict[str, Any]) -> dict[str, Any]:
         "left_out": left_out_counts(found),
         "considered": found["considered"],
     }
+
+
+def written_facts(call: dict[str, Any] | None) -> dict[str, Any] | None:
+    """What render's `as_written` compares a model part with: the output IDs of the call
+    that wrote it, how it stopped, and whether its IDs were all there."""
+    if call is None or "output_ids" not in call:
+        return None
+    return {
+        "output_ids": call["output_ids"],
+        "stop_type": call.get("stop_type"),
+        "incomplete": "incomplete_output_ids" in call.get("flags", []),
+    }
+
+
+def searching_needs_chat(profile: Profile) -> str:
+    return SENTENCES["text_mode_search"].format(profile=profile.name, mode=profile.mode)
 
 
 def prompt_turns(conversation: Conversation, user_turn: Turn) -> list[Turn]:

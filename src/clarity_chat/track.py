@@ -1070,7 +1070,7 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     target = load_profile(root, target_name, session.defaults)
     if target.mode != "chat":
         raise ConfigError(
-            f"{target.name} is in text mode; /track tries a vector on a chat-mode profile."
+            f"{target.name} is in {target.mode} mode; /track tries a vector on a chat-mode profile."
         )
     if target.backend != "transformers":
         lead = f"{target.name} runs on llama.cpp, which can't be tracked."

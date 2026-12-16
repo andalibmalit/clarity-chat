@@ -144,7 +144,9 @@ def test_a_text_mode_chat_refuses_a_search_key(fetched_root, tiny_tokenizer):
     c = Commands(session)
     ran(c, "profile text")
     _, refused = attempt(c, "set budget 800")
-    assert str(refused) == SENTENCES["text_mode_search"].format(profile="text"), refused
+    assert str(refused) == SENTENCES["text_mode_search"].format(profile="text", mode="text"), (
+        refused
+    )
 
 
 # --- reset to the base --------------------------------------------

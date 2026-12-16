@@ -553,6 +553,7 @@ class TransformersBackend:
         cancel: threading.Event | None = None,
         steering: vectors.Steering | None = None,
         track: list[tracking.Tracked] | None = None,
+        seam: bool = False,
     ) -> Result:
         """`cancel` is checked as each token arrives, so it can't stop the prompt pass: a
         cancel during it takes effect at the first token. `steering` is added to its blocks'
@@ -736,9 +737,10 @@ class TransformersBackend:
             flags.append("check_failed:generation_config")
         checks = {"generation_config": check}
         # The reply is decoded alone, so a tokenizer that changes a text's start (dropping a
-        # leading space, say) would change where it joins a prefill. Decoding it after the
+        # leading space, say) would change where it joins a prefill or a continuation-mode
+        # document (`seam`). Decoding it after the
         # prompt's last token shows whether it did, before a stop string cuts the text.
-        if settings.get("prefill") and ids and token_ids:
+        if (seam or settings.get("prefill")) and ids and token_ids:
             plain = {"skip_special_tokens": True, "clean_up_tokenization_spaces": False}
             joined = decode([token_ids[-1], *ids], **plain)
             apart = decode([token_ids[-1]], **plain) + full

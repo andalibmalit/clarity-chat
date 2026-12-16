@@ -1406,8 +1406,10 @@ def searching_chooser(state: dict[str, Any], docs: list[dict[str, Any]] | None) 
     hot = any(d["state"] != "ready" for d in searching)
     chooser: dict[str, Any] = {"label": label, "hot": hot, "rows": [], "text_mode": None}
     if state["mode"] != "chat":  # pressing Searching in a text-mode chat; its label
-        chooser["label"] = SENTENCES["searching_off"]
-        chooser["text_mode"] = SENTENCES["text_mode_search"].format(profile=state["profile"])
+        chooser["label"] = SENTENCES["searching_off"].format(mode=state["mode"])
+        chooser["text_mode"] = SENTENCES["text_mode_search"].format(
+            profile=state["profile"], mode=state["mode"]
+        )
         return chooser
     unread, docs = docs is None, docs or []  # unread: /documents waits behind a reply
     library = {d["name"]: d for d in docs}
@@ -2037,12 +2039,12 @@ def settings_panel(
         "context": (size := settings.get("ctx_size"))
         and choice_row("ctx_size", size, ctx_choices(size), integer=True),
         "memory": (settings.get("memory") or {}).get("text"),  # Metal's figures only
-        # Text mode's stop strings, as the profile writes them; chat mode sends none.
+        # The profile's stop strings, as it writes them; chat mode sends none.
         "stop": {
             "strings": ", ".join(map(written, settings["stop"])) or "none",
             "origin": settings["stop_origin"],
         }
-        if settings["profile"]["mode"] == "text"
+        if settings["profile"]["mode"] != "chat"
         else None,
         "no_embedder": problem_words(
             {"state": "no_embedder"}, terminal=False, where="chat", at_send=False
@@ -2493,7 +2495,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         documents=documents_section(call, read["found"], read["placement"]),
         attachments_caption=SENTENCES["attachments_caption"],
         attached=bool(read["prompt_attachments"]),  # a message in this prompt had some
-        text_mode=(call.get("bos") or {}).get("mode") == "text",
+        prompt_mode=(call.get("bos") or {}).get("mode"),
         stopped=stopped_words(call, settings.get("eog_tokens")),
         length=f"{produced} tokens · " + (f"{seconds:.1f} s" if known else "time unknown"),
         model_line=f"{call['model']['tokenizer_repo'].rsplit('/', 1)[-1]} · runs on "

@@ -1278,7 +1278,7 @@ Each of `profiles` has:
 - `name` and `model`
 - `model_name`: the last part of the model's tokenizer repo
 - `backend`
-- `mode`: `chat` or `text`
+- `mode`: `chat`, `text` or `continuation`
 - `description` and `steered`
 - `local`: in `local/profiles/`
 - `fetched`
@@ -1436,7 +1436,7 @@ The rest are the conversation's. Before any conversation, they're null or empty:
 - `unanswered`: `turn_id` and `text` of your last message if its call failed, else null
 - `warnings`
 - `resume_differ`: after a resume, what differs today, as `/resume`'s `differ`; else null. It lasts until your next message, answered or not. A **Regenerate** or **Edit** that fails keeps it.
-- `mode`: the chat's profile mode, `chat` or `text`
+- `mode`: the chat's profile mode, `chat`, `text` or `continuation`
 - `pending`: the attachments waiting for your next message, as SUMMARYs
 - `reading`: `name`, while `/attach` reads a file; else null
 - `searching`: as the [`search` result](#search-result) gives it
@@ -1866,7 +1866,7 @@ A refused size shows its sentence under the row, and the old size keeps running,
 
 #### The Stop group
 
-In text mode, a Stop group after Context has `stop`: "Stop strings:" and each string as a profile writes it, or "none". Its tag says `profile` when the profile's `stop` key sets them, or `default`. Chat mode sends no stop strings, so the group isn't there.
+In text and continuation mode, a Stop group after Context has `stop`: "Stop strings:" and each string as a profile writes it, or "none". Its tag says `profile` when the profile's `stop` key sets them, or `default`. Chat mode sends no stop strings, so the group isn't there.
 
 #### The Labels group
 
@@ -2171,7 +2171,7 @@ All profiles:
 
 | Key | Required | Value |
 |---|---|---|
-| `mode` | yes | `"chat"` (the model's chat template) or `"text"` (a plain document). |
+| `mode` | yes | `"chat"` (the model's chat template), `"text"` (a `User:`/`Assistant:` transcript in plain text) or `"continuation"` (your text and the model's, with nothing added). |
 | `backend` | yes | `"llama.cpp"` or `"transformers"`. |
 | `model` | yes | A model name from `models.toml` or `local/models.toml`. |
 | `description` | no | One line saying what the profile is for, shown by `/profiles` and `clarity chats`. It's logged with the profile's file, like every key. |
@@ -2203,6 +2203,15 @@ Text mode:
 | `stop` | no | The stop strings each call sends: a list of different, non-empty strings. Generation stops where the reply writes one, and the string is left out of the reply. Default `["\nUSER_NAME:"]`, from `user_name`; `[]` sends none. Each shipped text profile writes it. |
 | `header` | no | Text at the top of the document: a string or `{ file = "PATH" }`. Default empty. |
 | `priming` | no | Text placed after the header, before the conversation: a string or `{ file = "PATH" }`. Default empty. |
+
+Continuation mode, all optional:
+
+| Key | Value |
+|---|---|
+| `priming` | The start of the document, before your first part: a string or `{ file = "PATH" }`. Default empty. |
+| `stop` | The stop strings each call sends, as in text mode. Default `[]`: a reply ends at `max_tokens`, at one of the model's end tokens, or when you press Stop. |
+
+A continuation profile refuses `header`, `user_name` and `assistant_name`, and a `prefill` in its settings: "Continuation mode has no prefill: what you send is the start of the model's text." `/set prefill` and a resume refuse one the same way.
 
 ### The `device` key
 
@@ -2247,6 +2256,18 @@ A text-mode prompt has three parts, in this order:
 1. `header + priming`
 2. `user_name: MESSAGE` and `assistant_name:REPLY` lines. The reply keeps the leading space the model wrote.
 3. A final `assistant_name:`
+
+### A continuation-mode prompt
+
+A continuation-mode prompt is the document, with nothing else:
+1. `priming`, if the profile sets it.
+2. Every part on the path to this call, yours and the model's, with nothing between them.
+
+BOS goes first where the tokenizer adds one, as in text mode. Your part is your text exactly as typed, leading and trailing spaces and line breaks included. The model's part is its `output_text` exactly as returned. The whole text is tokenized again for each call.
+
+A send with no text is a part with no text: the model continues the document so far. A first send with no text is refused when there's nothing to send, with no `priming` and a tokenizer that adds no BOS: "There's nothing to continue yet. Type the start of the document." A document that ends with the start of a stop string the profile sets is refused at the call, as a prefill is ([The `prefill` setting](#the-prefill-setting)), with "document" for "prefill".
+
+The reply isn't split into reasoning and answer, as in text mode. `empty_reply` means no characters at all: a reply of only spaces or line breaks is text the next call sends. Attachments, search, one-click steering, `/track` and making pairs need chat mode, and their refusals name the chat's mode.
 
 ## What Clarity reads from a file
 
@@ -2371,7 +2392,7 @@ The attach sheet's "Search it", the Searching chooser, a reply's "From documents
 - `keeps_copy`: Clarity keeps a copy in local/documents/, under the name in the box. A document that already has that name is replaced.
 - `searches_next`: This chat searches {name} from your next message.
 - `replaced`: Clarity replaced {name} in your documents with this file.
-- `text_mode_search`: Searching needs a chat-mode profile; {profile} is in text mode.
+- `text_mode_search`: Searching needs a chat-mode profile; {profile} is in {mode} mode.
 - `found_parts`: {parts} · {tokens} tokens
 - `found_already_more`: {n} more already in the chat
 - `found_nothing_words`: nothing to search for
@@ -2394,7 +2415,7 @@ The attach sheet's "Search it", the Searching chooser, a reply's "From documents
 - `search_it`: For each message you send, Clarity adds the parts of this document {how}. A message gets at most {considered} parts and {budget} tokens ({origin}), shared by every document this chat searches. Added parts stay in the chat with that message.
 - `searching_some`: Searching: {documents}
 - `searching_none`: Searching: no documents
-- `searching_off`: Searching: off (text mode)
+- `searching_off`: Searching: off ({mode} mode)
 - `search_it_words`: that share a word with your message, best match first; common words such as "the" don't count
 - `search_it_meaning`: whose meaning is close enough to your message (similarity at least {minimum}, {origin}), best match first
 - `searching_head`: Searched by words for each message you send
@@ -3083,19 +3104,26 @@ Written for every call, including failed and cancelled ones. A call refused beca
 
 - `prompt_text` and `prompt_ids`
 - `n_prompt_client`
-- `bos`: whether BOS was prepended and why
+- `bos`: whether BOS was prepended and why. Its `mode` is the profile's: `chat`, `text` or `continuation`.
 - `special_tokens_in_content`: where any control-token or one-token think-tag text was found. An entry for a message with attachments also has `attachments`, each with its `index`, `name` and `tokens`, when the text is in one.
 
 #### A call's message spans
 
 `message_spans` is a list that covers every prompt token in order, or `{"unavailable": REASON}`. Calls logged before v0.2.1 have none. Each entry has `chars` (in `prompt_text`) and `tokens` (in `prompt_ids`), both half-open `[start, end)`, and one of these `kind`s:
-- `message`: with `role`, and `turn_id` for a conversation turn or `source` (`system` or `priming N`) for the profile's own. Text mode's priming is one block with `source: "priming"` and no `role`, since it holds lines from both speakers.
+- `message`: with `role`, and `turn_id` for a conversation turn or `source` (`system` or `priming N`) for the profile's own. Text and continuation mode's priming is one block with `source: "priming"` and no `role`, since it holds lines from both speakers. In continuation mode a model part's span has `as_written`, below.
 - `template`: text the chat template wrote: role headers, end tokens, default system messages, dates, empty thinking blocks
 - `profile`: text mode's header, names and line ends
 - `bos`: a prepended BOS, with no characters
 - `prefill`: the `prefill` setting's text, last. The span before it has `edge_token: "end"` when its last token runs into the prefill, so the prefill's tokens start after that token.
 
 `trimmed: true` means the template dropped the message's edge whitespace, so the span holds the stripped text. `edge_token: "end"` means the span's last token runs into the next span. An empty message has a zero-length span.
+
+In continuation mode the document is tokenized again for each call, so the model's earlier text can come back as other tokens than the ones it wrote. A model part's span has `as_written`, which compares its tokens in this prompt with the `output_ids` of the call that wrote it:
+- `yes`: the same IDs, and no token shared with a neighbouring part.
+- `end token`: the same but for the model's final end token. That call stopped on its end token, which isn't text, so it's never in the document.
+- `stop string`: that call was cut at a stop string, and the part's tokens match the model's up to the cut.
+- `incomplete`: that call's IDs were incomplete (`incomplete_output_ids`), so there's nothing to compare.
+- `retokenized`: anything else. The model wrote another split of the same text, a token at the part's edge joined a neighbour's text, or the model wrote a control token that its text doesn't hold.
 
 A message sent with attachments or found parts also has `added`. Each of its entries has its own `chars` and `tokens` (and `edge_token`), by the same rules. They come in prompt order:
 1. `{"what": "framing"}`, when there is a framing line
@@ -3761,7 +3789,7 @@ Checks after each call:
 | `steering` | Transformers only, on a steered call: every forward pass ran each steered block exactly once, and there was a pass for every generated token. | A forward pass didn’t run each steered block exactly once, or a generated token had no pass. |
 | `steering_start` | llama.cpp only, on a steered call: the server that answered was started with this call’s vector, scale and block range. Its start log showed the vector’s blocks in the graph. | The server wasn’t started with this call’s vector, scale or block range. |
 | `logprobs` | llama.cpp only, with logprobs on: each token came with one probability entry, for that token’s ID, holding a log-probability and as many alternatives as asked, each an ID and a log-probability. | A token came without its entry, with another token’s, with the wrong number of alternatives, or with an ID or log-probability out of range. The call’s probabilities are unavailable, with the reason. The reply is complete. |
-| `reply_seam` | Transformers only, on a prefilled call: the prompt’s last token decoded with the reply’s tokens gives that token’s text and then the reply’s, before any stop string is cut. | Decoding the reply alone changed its start, such as a dropped leading space, so the reply’s text may not join your prefill as the model wrote it. |
+| `reply_seam` | Transformers only, on a prefilled or continuation-mode call: the prompt’s last token decoded with the reply’s tokens gives that token’s text and then the reply’s, before any stop string is cut. | Decoding the reply alone changed its start, such as a dropped leading space, so the reply’s text may not join your prefill or document as the model wrote it. |
 | `prefill_placed` | On a prefilled call: every part of the prefill reads as answer, reasoning or a marker under the model’s reply format. | Part of the prefill reads as neither answer nor reasoning under the model’s reply format, so it isn’t shown in either. |
 | `track` | Transformers only, on a tracked call: each tracked block was read once per forward pass, the whole prompt first and then one token at a time. | The tracked blocks weren’t read once per token, so a reading may sit beside the wrong token. |
 

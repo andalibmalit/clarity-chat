@@ -608,7 +608,7 @@ TERMINAL_ONLY = {
         (
             "Usage: /track NAME TARGET",
             "/track takes a profile name from profiles/ or local/profiles/, not a path.",
-            " is in text mode; /track tries a vector on a chat-mode profile.",
+            " is in  mode; /track tries a vector on a chat-mode profile.",
             "No vector named  was made on . Make one with /steer, then run this again.",
         ),
         "/track runs in a terminal chat; the page has no form that starts one",
