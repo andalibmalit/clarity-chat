@@ -40,3 +40,20 @@ def test_no_shipped_profile_has_a_header_or_priming(path):
     """Text a shipped profile puts before the chat is a default the user didn't choose."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     assert {"header", "priming"}.isdisjoint(data), f"{path.name}: {data.get('header')!r}"
+
+
+@pytest.mark.parametrize("name", PLAIN)
+def test_a_plain_text_profile_s_stop_says_it_doesn_t_follow_user_name(name):
+    """Each writes its stop string out, so a copy that renames the user still stops at
+    "\\nUser:" and lets the model write the user's side. The comment above the key says to
+    change it with user_name, or delete it for the default, which follows user_name."""
+    lines = (REPO / "profiles" / f"{name}.toml").read_text(encoding="utf-8").splitlines()
+    at = lines.index('stop = ["\\nUser:"]')
+    above = []
+    for line in reversed(lines[:at]):
+        if not line.startswith("#"):
+            break
+        above.insert(0, line)
+    assert "Change it with user_name, or delete the line to follow user_name." in " ".join(above), (
+        above
+    )
