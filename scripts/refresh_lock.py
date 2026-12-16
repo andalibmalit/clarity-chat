@@ -8,7 +8,8 @@ local/models.lock, or not in the shipped models.toml (your own entries never go 
 shipped lock), is refused, and nothing is written. So is an entry models.toml no longer
 pins (lock_entry's check), or one with a path outside Clarity's folder and the home folder,
 which would carry this computer's layout into the shipped lock; a command's first word, the
-program that ran it, may be anywhere.
+program that ran it, may be anywhere. It ends by saying what another checkout that fetched
+the models before needs: `clarity verify`, and a fetch of each model it fails.
 """
 
 from __future__ import annotations
@@ -77,6 +78,15 @@ def main(argv: list[str]) -> int:
     write_lock_file(args.root / LOCK_FILE, lock)
     for name in args.names:
         print(f"models.lock: {name} copied from local/models.lock")
+    # Another checkout with files fetched before this pin or conversion no longer matches:
+    # lock_entry or the weights check refuses them, and the live tests skip the model.
+    *first, last = args.names
+    names = f"{', '.join(first)} or {last}" if first else last
+    print(
+        f"In another checkout of Clarity that fetched {names} before, run "
+        "`uv run clarity verify` and fetch each model it fails: until then, the live tests "
+        "skip it."
+    )
     return 0
 
 

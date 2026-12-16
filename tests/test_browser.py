@@ -1276,7 +1276,7 @@ def test_details_on_a_reply_and_its_replay(clarity, page):
     page.click(".reply.last [data-action=details]")
     page.wait_for_selector("#panel:not([hidden]) .sec")
     call = page.evaluate("clarity.command('prompt')")["result"]["call"]
-    assert page.text_content("#panel-title") == "Details · reply 1 of 1"
+    assert page.text_content("#panel-title") == "Details · this reply"
     assert focused(page) == "panel-title"
     assert page.is_visible("#panel pre[data-pane=text]")
     page.click("#panel .seg [data-pane=ids]")

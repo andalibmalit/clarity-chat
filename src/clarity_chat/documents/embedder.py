@@ -25,7 +25,13 @@ from clarity_chat.backends import READS_THE_FILE, BackendError
 from clarity_chat.backends.llama_cpp import LlamaServer
 from clarity_chat.logs import machine
 from clarity_chat.models import SEARCH_MODEL, lock_entry, recheck_weights, weights_path
-from clarity_chat.profiles import ConfigError, ModelEntry, ServerConfig, load_models
+from clarity_chat.profiles import (
+    ConfigError,
+    ModelEntry,
+    ServerConfig,
+    load_models,
+    written,
+)
 
 MODEL = SEARCH_MODEL
 DIMENSIONS = 1024
@@ -184,7 +190,7 @@ class Embedder:
             slots = record["props"].get("total_slots")
             if slots != 1:
                 raise BackendError(
-                    f"llama-server reports {slots if slots is not None else 'no'} slots, not 1"
+                    f"llama-server reports {'no' if slots is None else written(slots)} slots, not 1"
                 )
             # The setup records neither of these, and either can change a vector.
             reasons = []

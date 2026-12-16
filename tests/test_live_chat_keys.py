@@ -145,7 +145,9 @@ def test_a_new_size_after_the_chat_s_file_was_deleted_leaves_the_old_server_answ
         os.link(real, link)
     except OSError:  # another volume
         shutil.copyfile(real, link)
-    monkeypatch.setattr(session_module, "recheck_weights", lambda root, entry, whose: (link, None))
+    monkeypatch.setattr(
+        session_module, "recheck_weights", lambda root, entry, whose, before_hash=None: (link, None)
+    )
     session = Session(REPO, logs_dir=tmp_path / "logs")
     c = Commands(session)
     try:

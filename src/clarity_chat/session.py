@@ -81,6 +81,7 @@ from clarity_chat.documents import (
 )
 from clarity_chat.logs import LogFile, client_git, machine, new_id, read_records, unreadable
 from clarity_chat.models import (
+    GENERATION_CONFIG_SETTINGS,
     check_weights_quick,
     lock_entry,
     no_bf16_weights,
@@ -163,6 +164,9 @@ from clarity_chat.replay import (
 from clarity_chat.resume import label_set_file, rebuild, settings_diff, what_differs
 
 CONTEXT_WARN_FRACTION = 0.8
+# The send's sentence for control tokens in your message or an attachment, which names them:
+# the facts line and the terminal then leave out the flag's shorter words for the same thing.
+READ_AS_ONE_TOKEN = "the tokenizer reads each of these as a single token, not as text"
 # A reply with reasoning and no answer: why there's none, by whether it hit the token limit.
 NO_ANSWER = (
     "The reply ended without an answer.",
@@ -793,9 +797,11 @@ class Session:
         if profile.use_recommended:
             recommended = entry.get("recommended")
             # A setting the profile doesn't set and the log (if any) lacks: the recommended
-            # values may give it, so it can't be known without them.
+            # values may give it, so it can't be known without them. They give only the
+            # settings generation_config.json has; the rest come from the defaults either way.
             known = set(profile.raw_settings) | set(logged_settings or ())
-            unknown = [name for name in SETTING_NAMES if name not in known]
+            recommends = set(GENERATION_CONFIG_SETTINGS.values())
+            unknown = [n for n in SETTING_NAMES if n in recommends and n not in known]
             if recommended is None and (logged_settings is None or unknown):
                 lacks = (
                     f", and this chat's log has no value for {joined(unknown)}"
@@ -1014,6 +1020,26 @@ class Session:
                 f"{written(call.get('track'))}."
             )
         return tracked, []
+
+    def held_out_changes(
+        self, call: dict[str, Any], gone: list[str], model: ModelEntry
+    ) -> list[dict[str, Any]]:
+        """How each tracked vector's label now differs from the call's, as a replay lists
+        it: in the label's words when they differ, else the numbers that do. Its try record
+        was made again, edited or taken away since. Called after logged_track's checks."""
+        changes = []
+        for t in call["request"].get("track") or []:
+            if t["file"] in gone:  # the replay ran untracked, and says so
+                continue
+            was = t["held_out"]
+            now = tracking.held_out(self.root, t["file"], t["sha256"], t["layers"], model)
+            if tracking.label(was) != tracking.label(now):
+                changes.append(
+                    {"path": t["file"], "logged": tracking.label(was), "now": tracking.label(now)}
+                )
+            else:
+                changes += [{**d, "path": f"{t['file']} {d['path']}"} for d in deep_diff(was, now)]
+        return changes
 
     def ctx_size_for(self, profile: Profile) -> Setting:
         """The profile's context size, else server.toml's ctx-size."""
@@ -2122,9 +2148,11 @@ class Session:
 
         `on_start` says a start is under way. On llama.cpp the backend calls it once the
         weights file is found and the vector passes its checks, just before the old server
-        stops. On Transformers it calls it once a new ctx_size passes the positions check,
-        though nothing reloads. It isn't called for a value refused before any start, or on
-        llama.cpp when the same server runs on at the same size and steering."""
+        stops; a file whose modified time changed calls it before its hash instead, since
+        that takes a while, even if the file then fails its check. On Transformers it calls
+        it once a new ctx_size passes the positions check, though nothing reloads. It isn't
+        called for a value refused before any start, or on llama.cpp when the same server
+        runs on at the same size and steering, unless the file was hashed first."""
         conversation = self._require_conversation()
         if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
@@ -2221,13 +2249,22 @@ class Session:
         """Run the chat's model at `size`, steered as `settings` say, starting it again if
         either is new. On llama.cpp the model file and its lock entry are checked first, as
         for a new chat (see rechecked_lock). A refusal leaves the server running as it was,
-        unless the file it runs on changed in place (see weights_changed): then it stops."""
+        unless the file it runs on changed in place (see weights_changed): then it stops.
+        `on_start` is called once: before a hash of the file, which takes a while, or else as
+        the backend starts the model."""
         model, entry, weights = self.model, self.model_lock, self.weights
         tokenizer, template_tokenizer = self.tokenizer, self.template_tokenizer
         assert model and weights and tokenizer and template_tokenizer  # a chat runs
+        said_start: list[bool] = []
+
+        def starting() -> None:
+            if on_start and not said_start:
+                said_start.append(True)
+                on_start()
+
         if conversation.profile.backend == "llama.cpp":
             try:
-                entry, weights, rechecked = self.rechecked_lock(model)
+                entry, weights, rechecked = self.rechecked_lock(model, starting)
             except ConfigError as e:
                 if said := self.backend.weights_changed():  # a moved pin's refusal won't say
                     raise BackendError(f"{e} {said} {READS_THE_FILE}", server_stopped=True) from e
@@ -2239,7 +2276,7 @@ class Session:
             tokenizer, template_tokenizer, self.template,
         )  # fmt: skip
         # None at the same size: the server runs on, and so do its warnings.
-        started = self.start_model(running, size, settings, on_start)
+        started = self.start_model(running, size, settings, starting)
         conversation.started_server = started or conversation.started_server
 
     def _check_weights(self) -> None:
@@ -2249,14 +2286,16 @@ class Session:
         if said := self.backend.weights_changed():
             raise changed_under_server(said)
 
-    def rechecked_lock(self, model: ModelEntry) -> tuple[dict[str, Any], Path, str | None]:
+    def rechecked_lock(
+        self, model: ModelEntry, before_hash: Callable[[], None] | None = None
+    ) -> tuple[dict[str, Any], Path, str | None]:
         """For a llama.cpp start inside a chat: the model's lock entry read again, refused
         if its pins moved, and its GGUF checked as a new chat checks it (recheck_weights).
         The GGUF can change while a chat runs (a fetch in another terminal, a copy over it),
         and the next call must not log the old file's sha256 for it. Returns the entry, the
-        GGUF and recheck_weights' line, or None."""
+        GGUF and recheck_weights' line, or None. `before_hash`: recheck_weights'."""
         entry = lock_entry(self.root, model)
-        weights, rechecked = recheck_weights(self.root, entry, "The model file's")
+        weights, rechecked = recheck_weights(self.root, entry, "The model file's", before_hash)
         return entry, weights, rechecked
 
     def history(
@@ -2503,7 +2542,8 @@ class Session:
             # Outside `request`, which replay compares: older steered calls replay as before.
             **({"vector_made_on": steer.vector.made_on} if steer is not None else {}),
         }
-        warnings, conversation.start_warnings = conversation.start_warnings, []
+        restarted, conversation.start_warnings = conversation.start_warnings, []
+        warnings = list(restarted)
         spans_failed: list[str] = []  # an error, not a known limit: flagged
         try:
             prompt = self.build_prompt(user_turn)
@@ -2523,15 +2563,14 @@ class Session:
             new_message = self.tokenizer.flagged_in(user_turn.text)
             if new_message:
                 warnings.append(
-                    f"Your message contains {joined(new_message)}: the tokenizer reads each of "
-                    "these as a single token, not as text. The prompt's token IDs, in the "
-                    "call's details, show them."
+                    f"Your message contains {joined(new_message)}: {READ_AS_ONE_TOKEN}. The "
+                    "prompt's token IDs, in the call's details, show them."
                 )
             for a in user_turn.attachments:
                 if a["control_tokens"]:
                     warnings.append(
-                        f"{a['name']} contains {joined(a['control_tokens'])}: the tokenizer "
-                        "reads each of these as a single token, not as text. It's sent as it is."
+                        f"{a['name']} contains {joined(a['control_tokens'])}: "
+                        f"{READ_AS_ONE_TOKEN}. It's sent as it is."
                     )
             n_ctx = self.backend.n_ctx
             # Only a failed send puts its attachments back as chips, so removing one is
@@ -2580,6 +2619,8 @@ class Session:
                 labelled(record, profile)
             record["error"] = f"{type(e).__name__}: {e}"
             record["warnings"] = warnings
+            # A failed call shows only its error: a restart's lines wait for the next reply.
+            conversation.start_warnings = [*restarted, *conversation.start_warnings]
             # As logged (with its time), so it reads the same live and after a resume.
             record = conversation.log.append(record)
             # A failed message names its call, so a resume shows it in /prompt as the chat did.
@@ -2600,8 +2641,9 @@ class Session:
         ignored = [e["name"] for e in result.not_applied if e.get("affects_output")]
         if ignored:
             record["flags"].append("not_applied")
+            name = "Transformers" if self.backend.name == "transformers" else self.backend.name
             warnings.append(
-                f"{self.backend.name} can't apply {joined(ignored)} as set, so they had no "
+                f"{name} can't apply {joined(ignored)} as set, so they had no "
                 "effect or ran differently. The settings list has the reasons."
             )
         if prompt.special_in_content:
@@ -2811,7 +2853,13 @@ class Session:
         model = self.models[name]
         entry, earlier = lock_entry(self.root, model), None
         if self.conversation is None and backend_name != "transformers":  # the call's GGUF
-            entry, earlier = on_earlier_file(self.root, entry, call["model"].get("gguf_sha256"))
+            sha256 = call["model"].get("gguf_sha256")
+            entry, earlier, left = on_earlier_file(self.root, entry, sha256)
+            if left and self.on_notice:  # the differences list the file; this says why
+                self.on_notice(
+                    f"Replayed on {name}'s current file: the earlier file this call was made "
+                    f"with, {left[0]}, {left[1]}."
+                )
         if self.conversation is not None and self.model is not None and self.model.name != name:
             raise ConfigError(
                 f"Call {call_id} used {name}, but this conversation uses {self.model.name}. "
@@ -2856,6 +2904,8 @@ class Session:
         logged_facts = facts_from_call(call, server)
         now_facts = self._facts_now(model, entry)
         diffs = environment_diff(logged_facts, now_facts)
+        if held := self.held_out_changes(call, gone, model):
+            diffs["held_out"] = held
         missing = not_recorded(logged_facts, now_facts)
         comparison = compare_output(call, fields)
         # The open-block test reads the logged prompt_text, which nothing checks against the

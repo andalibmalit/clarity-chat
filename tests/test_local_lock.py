@@ -162,6 +162,20 @@ def test_the_refresh_script_copies_named_entries_to_the_shipped_lock(fetched_roo
     assert "models.lock: tiny copied from local/models.lock" in capsys.readouterr().out
 
 
+def test_the_refresh_script_says_other_checkouts_need_verify_or_a_fetch(fetched_root, capsys):
+    """A refreshed entry is for files fetched at the new pin or conversion. Another checkout
+    that fetched the model before has the earlier files, which no longer match: its live
+    tests skip the model. The script ends by saying so, and what to run there."""
+    (fetched_root / "models.lock").write_text(
+        json.dumps({"schema_version": 1, "models": {}}), encoding="utf-8"
+    )
+    assert refresh().main(["--root", str(fetched_root), "tiny"]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "In another checkout of Clarity that fetched tiny before, run `uv run clarity verify` "
+        "and fetch each model it fails: until then, the live tests skip it."
+    )
+
+
 def test_the_refresh_script_leaves_out_the_earlier_files_this_computer_kept(fetched_root):
     """An earlier file is one this computer kept from an earlier fetch: the shipped lock,
     which describes the file a fetch gets now, never lists one."""

@@ -48,10 +48,11 @@ from clarity_chat.profiles import (
     shown,
     written,
 )
-from clarity_chat.replay import compared_all, replay_notes
+from clarity_chat.replay import compared_all, gone_note, replay_notes
 from clarity_chat.resume import render_line
 from clarity_chat.session import (
     NO_ANSWER,
+    READ_AS_ONE_TOKEN,
     CancelledBeforeReply,
     ContextError,
     SearchRefused,
@@ -789,6 +790,8 @@ def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> 
         noun = "setting" if ignored == 1 else "settings"
         warn.append({"text": f"! {ignored} {noun} not applied", "details": True})
         said.add("not_applied")
+    if any(isinstance(w, str) and READ_AS_ONE_TOKEN in w for w in call.get("warnings") or []):
+        flags = [f for f in flags if f != "special_tokens_in_content"]  # the sentence says it
     warn += [{"text": text, "details": False} for f, text in FLAG_WARNINGS.items() if f in flags]
     warn += [{"text": text, "details": True} for f, text in FLAG_DETAILS.items() if f in flags]
     checks = [f.removeprefix(CHECK) for f in flags if f.startswith(CHECK)]
@@ -938,6 +941,7 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             f"  now:    {short(record['output_text'], 200)}",
         ]
     diffs = record["differences"]
+    notes = replay_notes(record)  # what wasn't compared, and how the readings compared
     if diffs:
         lines.append("Differs from the logged call:")
         for fact, entries in diffs.items():
@@ -948,11 +952,16 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             if len(entries) > 5:
                 lines.append(f"  {fact}: {len(entries) - 5} more (see the replay record)")
     else:
+        # A gone vector is a difference too: it comes first, so the two lines don't read as
+        # opposite.
+        if gone := gone_note(record):
+            lines.append(gone)
+            notes.remove(gone)
         lines.append(
-            "Nothing recorded differs: build, flags, /props, environment, machine, model file, "
-            "client."
+            f"Nothing {'else ' if gone else ''}recorded differs: build, flags, /props, "
+            "environment, machine, model file, client."
         )
-    lines += replay_notes(record)  # what wasn't compared, and how the readings compared
+    lines += notes
     if record["unexplained_difference"] and compared_all(record):
         lines.append(
             "! The output differs, but nothing that could change it does. That is the "
@@ -992,7 +1001,8 @@ class ChatLoop:
         self.listed = False  # the waiting line was just printed: not again before the prompt
         self.mid_line = False  # streamed text ended without a newline (/steer's draft)
         self.part: str | None = None  # the part of the reply streaming, once one has one
-        self.sweep_n = 0  # the values a running /sweep makes replies at, from its events
+        # The values a running /sweep makes replies at, from its events; 0: none runs.
+        self.sweep_n = 0
         self.commands = Commands(session)
         self.attach = attach or {}  # --attach's files, read before the start
 
@@ -1090,7 +1100,7 @@ class ChatLoop:
 
     def command(self, name: str, args: str) -> bool:
         """Run a registry command and show its result. Returns False to quit."""
-        self.mid_line, self.part = False, None
+        self.mid_line, self.part, self.sweep_n = False, None, 0
         try:
             result = self.run_cancellable(name, args)
         except CancelledBeforeReply as e:
@@ -1274,7 +1284,8 @@ class ChatLoop:
         return self.command("keep", "steering_scale")
 
     def show_sweep(self, result: dict[str, Any]) -> None:
-        """Each value's replies, where the sweep stopped, and where the chat is now."""
+        """Where the sweep stopped, and where the chat is now. Each reply's status line
+        was printed under its value's heading as the reply ended."""
         self.line_end()
         name = result["name"]
         if not result["values"]:  # a sweep that stops has said where
@@ -1283,10 +1294,6 @@ class ChatLoop:
             )
             return
         self.write("\n")
-        for value in result["values"]:
-            for reply in value["replies"]:  # its status line says the seed
-                self.write(f"{name} {setting_text(value['value'])}: ")
-                self.show_call(reply)
         if "stopped" in result or "cancelled" in result:
             last = result["values"][-1]  # where it stopped
             k = len(result["values"])  # each value listed was announced by its event
@@ -1374,8 +1381,9 @@ class ChatLoop:
             value = setting_text(event["value"])
             self.write(f"{gap}— {event['name']} {value} ({event['k']} of {event['n']}) —\n")
         elif event["event"] == "reply_start" and event["n"] > 1:
-            self.mid_line, self.part = False, None  # the heading below ends its line
-            gap = "\n\n" if event["k"] > 1 else ""
+            self.line_end()
+            self.part = None
+            gap = "\n" if event["k"] > 1 else ""
             self.write(f"{gap}— reply {event['k']} of {event['n']}, seed {event['seed']} —\n")
         elif event["event"] == "building" and event["done"] == 0:  # said once
             self.write(preparing_line(event["name"], event["total"]) + "\n")
@@ -1387,6 +1395,15 @@ class ChatLoop:
             self.write(f"{event['done']} of {event['total']}\n")
         elif event["event"] == "writing":
             self.write(writing_words(event["folder"], event["replacing"]) + "\n")
+        elif (
+            event["event"] == "record"
+            and event["record"]["type"] == "call"
+            and "error" not in event["record"]
+            and self.sweep_n
+        ):  # a sweep's reply: its status line under its value's heading, not at the end
+            self.line_end()
+            record = event["record"]
+            self.show_call({"call": record, "warnings": record["warnings"]})
         elif event["event"] == "record" and event["record"]["type"] == "torn_line":
             self.write(f"\n! {torn_message(event['record'], "this conversation's log")}\n")
 
@@ -1633,6 +1650,8 @@ def cmd_replay(
     atexit.register(session.close)
     flags_from = ""
     session.on_record = say_if_torn(log_path)
+    notices: list[str] = []  # why replay left a kept earlier file
+    session.on_notice = notices.append
     try:
         found = find_call(log_path, call_id)
         if logged_flags:
@@ -1657,6 +1676,8 @@ def cmd_replay(
                 "this call was made with."
             )
         )
+    for notice in notices:
+        print(visible_controls(notice))
     if record["model_used"] != found[0]["model"]["name"]:  # the call's name is the log's
         print(
             visible_controls(

@@ -93,6 +93,8 @@ def test_no_two_shipped_profiles_read_the_same_prompt_on_transformers(tmp_path):
             steer.maker_for(root, profile, defaults)
         except ConfigError as e:
             if profile.mode == "text":  # refused before any maker is looked for
+                if not str(e).endswith("is in text mode; one click steers a chat-mode profile."):
+                    refused[path.stem] = str(e)
                 continue
             if not str(e).startswith("No unsteered Transformers chat profile"):
                 refused[path.stem] = str(e)

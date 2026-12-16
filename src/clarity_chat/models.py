@@ -15,7 +15,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO
@@ -159,13 +159,25 @@ def write_lock_file(path: Path, lock: dict[str, Any]) -> None:
     write_text_atomic(path, json.dumps(lock, indent=2, ensure_ascii=False) + "\n")
 
 
+@contextmanager
+def lock_file_held(root: Path) -> Generator[Path]:
+    """local/models.lock, held from a read to its write by a lock on local/models.lock.lock,
+    so two writers that end at once both keep their records."""
+    from filelock import FileLock
+
+    path = root / LOCAL_LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(path.with_name(f"{path.name}.lock")):
+        yield path
+
+
 def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
     """Record `entry` in local/models.lock, for a shipped model as for yours,
     so no fetch changes a tracked file."""
-    path = root / LOCAL_LOCK
-    lock = read_lock_file(path)
-    lock["models"][name] = entry
-    write_lock_file(path, lock)
+    with lock_file_held(root) as path:
+        lock = read_lock_file(path)
+        lock["models"][name] = entry
+        write_lock_file(path, lock)
 
 
 def moved_pin(entry: dict[str, Any], model: ModelEntry) -> str | None:
@@ -251,24 +263,35 @@ def earlier_records(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
 def file_matches(path: Path, gguf: dict[str, Any]) -> bool:
     """A start's check of a file against its gguf record: there, at its size, and at its
     time or else, hashed, at its sha256."""
+    return file_mismatch(path, gguf) is None
+
+
+def file_mismatch(path: Path, gguf: dict[str, Any]) -> str | None:
+    """Why a file fails a start's check against its local/models.lock record, as the end of
+    a sentence about it ("is gone"), or None when it passes."""
     if not path.is_file():
-        return False
+        return "is gone"
     stat = path.stat()
     if stat.st_size != gguf["size"]:
-        return False
-    return stat.st_mtime_ns == gguf["mtime_ns"] or sha256_file(path) == gguf["sha256"]
+        return f"has another size than its record in {LOCAL_LOCK.as_posix()}"
+    if stat.st_mtime_ns == gguf["mtime_ns"] or sha256_file(path) == gguf["sha256"]:
+        return None
+    return f"doesn't match its sha256 in {LOCAL_LOCK.as_posix()}"
 
 
 def on_earlier_file(
     root: Path, entry: dict[str, Any], sha256: str | None
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
+) -> tuple[dict[str, Any], dict[str, Any] | None, tuple[str, str] | None]:
     """For `clarity replay` of a call made on the file with `sha256`: when that is one of
     the entry's earlier files and it passes a start's check, the entry with that file's
-    records in place of the current file's, and its gguf record. A changed time whose bytes
-    match is recorded in local/models.lock. Otherwise the entry as it is, and None. Two
-    copies of a file can be listed: the first that passes is taken."""
+    records in place of the current file's, its gguf record, and None. A changed time whose
+    bytes match is recorded in local/models.lock. Otherwise the entry as it is, None, and
+    for a listed file that failed the check, its path and why (file_mismatch()). Two
+    copies of a file can be listed: the first that passes is taken, else the first's why
+    is given."""
     if not sha256 or entry.get("gguf", {}).get("sha256") == sha256:
-        return entry, None
+        return entry, None, None
+    left = None
     for record in earlier_records(entry) or []:
         gguf = record["gguf"]
         if gguf["sha256"] != sha256:
@@ -276,15 +299,17 @@ def on_earlier_file(
         try:
             path = _in_root(root, gguf["path"])
         except ConfigError:
+            left = left or (gguf["path"], "is in a home folder this computer doesn't have")
             continue
-        if not file_matches(path, gguf):
+        if why := file_mismatch(path, gguf):
+            left = left or (gguf["path"], why)
             continue
         if (mtime := path.stat().st_mtime_ns) != gguf["mtime_ns"]:  # hashed, and it matched
             gguf["mtime_ns"] = mtime
             write_lock_entry(root, entry["name"], entry)
         current = {k: v for k, v in entry.items() if k not in ("gguf", "llama_cpp", "converter")}
-        return current | record, gguf
-    return entry, None
+        return current | record, gguf, None
+    return entry, None, left
 
 
 def is_search_model(name: str) -> bool:
@@ -940,10 +965,16 @@ def fetched_size(root: Path, entry: dict[str, Any]) -> bool:
     return path.is_file() and path.stat().st_size == entry["gguf"]["size"]
 
 
-def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path, str | None]:
+def recheck_weights(
+    root: Path,
+    entry: dict[str, Any],
+    whose: str,
+    before_hash: Callable[[], None] | None = None,
+) -> tuple[Path, str | None]:
     """check_weights_quick for a start: a file of the fetched size whose
     modified time changed is hashed, as `clarity verify` does, and if its bytes match, the
-    new time is recorded. Returns the GGUF and the line that says so, or None."""
+    new time is recorded. Returns the GGUF and the line that says so, or None.
+    `before_hash` is called just before a hash, which takes a while on a large file."""
     path, name = weights_path(root, entry), entry["name"]
     if not path.is_file():
         raise NotFetched(name, path)
@@ -951,6 +982,8 @@ def recheck_weights(root: Path, entry: dict[str, Any], whose: str) -> tuple[Path
     check_size(root, entry, path)
     if path.stat().st_mtime_ns == entry["gguf"]["mtime_ns"]:
         return path, None
+    if before_hash:
+        before_hash()
     if not verify_gguf(root, entry, lock)[0]:
         raise ConfigError(
             f"{path} changed since it was fetched: its sha256 isn't the one in {lock}. "
@@ -1042,15 +1075,24 @@ def verify_gguf(root: Path, entry: dict[str, Any], lock: str) -> tuple[bool, str
     path = weights_path(root, entry)
     if not path.is_file():
         return False, f"{name}: {path} is missing"
-    digest = sha256_file(path)
+    with path.open("rb") as f:  # the size and time are the hashed file's, if a fetch renames
+        digest, stat = sha256_file(f), os.fstat(f.fileno())  # another into its place
     if digest != entry["gguf"]["sha256"]:
         return False, f"{name}: sha256 {digest} != {lock} {entry['gguf']['sha256']}"
-    stat = path.stat()
     if (stat.st_size, stat.st_mtime_ns) != (entry["gguf"]["size"], entry["gguf"]["mtime_ns"]):
         # The bytes are the same (say, after a copy or `touch`): record the new time, so
-        # the quick check at server start passes again.
-        entry["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
-        write_lock_entry(root, name, entry)
+        # the quick check at server start passes again. Only on the entry that was hashed:
+        # a fetch may have recorded another file meanwhile.
+        with lock_file_held(root) as local:
+            if read_lock(root)["models"].get(name) != entry:
+                return False, (
+                    f"{name}: its entry in local/models.lock changed while its file was "
+                    "hashed, so nothing was recorded. Run verify again."
+                )
+            entry["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            written = read_lock_file(local)
+            written["models"][name] = entry
+            write_lock_file(local, written)
         return True, f"{name}: sha256 matches ({digest[:16]}…); size and time updated"
     return True, f"{name}: sha256 matches ({digest[:16]}…)"
 
@@ -1088,13 +1130,46 @@ def _download(repo: str, revision: str, patterns: list[str], skip: list[str] | N
     from huggingface_hub.errors import GatedRepoError
 
     try:
-        return Path(
-            snapshot_download(
-                repo, revision=revision, allow_patterns=patterns, ignore_patterns=skip
+        with closed_bars() as bar:
+            return Path(
+                snapshot_download(
+                    repo,
+                    revision=revision,
+                    allow_patterns=patterns,
+                    ignore_patterns=skip,
+                    tqdm_class=bar,
+                )
             )
-        )
     except GatedRepoError as e:
         raise ConfigError(gated_refusal(repo)) from e
+
+
+@contextmanager
+def closed_bars() -> Generator[type[Any]]:
+    """A progress-bar class for snapshot_download that closes its bars when the download
+    returns. huggingface_hub leaves its byte bars open for Python to close later, so their
+    last lines ("Download complete", "Reconstruction complete") would come after whatever
+    was printed next, even after setup's last line. A bar that moved no bytes (every file
+    already cached) is cleared rather than left. Bars left close top first, in their
+    order; bars cleared close bottom first, since tqdm returns the cursor to the line's
+    start only when it clears the top one."""
+    from huggingface_hub.utils import tqdm
+
+    opened: list[tqdm] = []
+
+    class Bar(tqdm):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            opened.append(self)
+
+    try:
+        yield Bar
+    finally:
+        cleared = [bar for bar in opened if not bar.n]
+        for bar in cleared:
+            bar.leave = False
+        for bar in [*(bar for bar in opened if bar.n), *reversed(cleared)]:
+            bar.close()
 
 
 def fetch(root: Path, model: ModelEntry, server: ServerConfig) -> dict[str, Any]:

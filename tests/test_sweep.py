@@ -992,6 +992,26 @@ def test_the_terminal_heads_each_value_and_says_where_the_chat_is(root, tiny_tok
     assert "starts again" not in text
 
 
+def test_each_reply_s_status_line_is_under_its_own_heading(root, tiny_tokenizer):
+    """As a reply ends, its status line follows it, so the line about a value's reply is
+    under that value's heading, not gathered after the last one."""
+    from clarity_chat.cli import format_status
+
+    c, _ = transformers_chat(root, tiny_tokenizer)
+    loop, output = terminal(c)
+    loop.handle("Hi")
+    output.clear()
+    loop.handle("/sweep temperature 0.9 0.3")
+    conversation = c.session.conversation
+    assert conversation is not None
+    made = list(conversation.calls.values())[-2:]
+    statuses = [format_status(call, True) for call in made]
+    lines = [line for line in "".join(output).splitlines() if line]
+    wanted = ["— temperature 0.9 (1 of 2) —", statuses[0]]
+    wanted += ["— temperature 0.3 (2 of 2) —", statuses[1]]
+    assert [line for line in lines if line in wanted] == wanted
+
+
 def test_the_terminal_says_when_every_value_was_made_already(root, tiny_tokenizer):
     assert "sweep" in COMMANDS, NO_SWEEP
     c, _ = transformers_chat(root, tiny_tokenizer)

@@ -488,7 +488,11 @@ def file_config(facts: ModelFile, model_hint: str | None) -> dict[str, Any]:
     file's architecture; `check` refuses a hint of any other type."""
     types = [name for name, kind in MODEL_TYPES.items() if kind.arch == facts.arch]
     if not types:
-        *others, last = dict.fromkeys(kind.arch for kind in MODEL_TYPES.values())
+        # OLMo's two names differ, so each architecture says which model type it's from
+        *others, last = dict.fromkeys(
+            kind.arch if kind.arch == name else f"{kind.arch} (model type {name})"
+            for name, kind in MODEL_TYPES.items()
+        )
         raise ConfigError(
             f"Steering hasn't been checked on llama.cpp architecture {facts.arch!r}; it runs "
             f"on {', '.join(others)} and {last}. Ask for it to be added."

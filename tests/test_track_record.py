@@ -19,6 +19,7 @@ from clarity_chat.track import written_label as written_label_shape
 from tests.fakes import FakeBackend
 from tests.test_steering import change_vector, directions, doctor, steered, write
 from tests.test_track_profile import CALM, digest, other_vector, session, tracked
+from tests.test_track_try import PASSED, write_tried
 
 __all__ = ["session"]  # the tiny model's project on a fake Transformers backend
 
@@ -267,6 +268,59 @@ def test_a_replay_whose_vector_is_gone_runs_untracked_and_says_so(session):
     assert replay.get("track_missing") == [CALM]
     assert "track" not in replay and "track_identical" not in replay
     assert GONE.format(files=f"{CALM} isn't") in format_replay(replay, record["settings"])
+
+
+EDITED = {
+    "path": CALM,
+    "logged": "passed on new messages",
+    "now": "not tried on new messages: its record doesn't add up",
+}
+
+
+def edited_since(session):
+    """A call tracking calm.gguf after its try passed, whose try record was then edited
+    so that its verdict no longer follows from its numbers."""
+    write_tried(session, PASSED, {"block": 2, "picked": True, "passed": True})
+    path, record = tracked_call(session)
+    assert tables_of(record)[0]["held_out"].get("passed") is True
+    write_tried(session, PASSED, {"block": 2, "picked": True, "passed": False})
+    return path, record
+
+
+def test_a_replay_lists_a_try_record_edited_since_the_call(session):
+    path, record = edited_since(session)
+    replay = fresh(session).replay(path, record["call_id"])
+    assert replay["identical"]
+    assert replay["differences"].get("held_out") == [EDITED]
+    lines = format_replay(replay, record["settings"]).splitlines()
+    assert lines[1:3] == [
+        "Differs from the logged call:",
+        f"  held_out: {CALM}: 'passed on new messages' -> \"not tried on new messages: its "
+        "record doesn't add up\"",
+    ]
+
+
+def test_a_try_record_edited_since_can_t_explain_a_different_reply(session):
+    path, record = edited_since(session)
+    again = fresh(session)
+    again.backend.replies = [" Something else."]
+    replay = again.replay(path, record["call_id"])
+    assert not replay["identical"] and replay["differences"].get("held_out") == [EDITED]
+    assert replay["unexplained_difference"]
+
+
+def test_a_replay_whose_vector_is_gone_says_so_before_what_else_matched(session):
+    """The missing vector is a difference, so the line that nothing differs follows it and
+    says "else": the two don't read as opposite."""
+    path, record = tracked_call(session)
+    (session.root / CALM).unlink()
+    replay = fresh(session).replay(path, record["call_id"])
+    lines = format_replay(replay, record["settings"]).splitlines()
+    assert lines[1:3] == [
+        GONE.format(files=f"{CALM} isn't"),
+        "Nothing else recorded differs: build, flags, /props, environment, machine, model "
+        "file, client.",
+    ]
 
 
 def test_a_replay_with_a_vector_gone_names_it_and_reads_none(session):

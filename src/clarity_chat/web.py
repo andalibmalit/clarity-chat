@@ -364,9 +364,11 @@ class Refused(Exception):
         self.status = status
 
 
-# Where a command's control is on the page; the others name no place.
+# Where a command's control is on the page, or for /track, which has none, where it runs;
+# the others name no place.
 PLACES = {"mark": "box_marks", "unmark": "box_marks", "note": "box_marks"} | {
-    "set": "box_settings", "settings": "box_settings", "sweep": "box_settings"  # Try strengths
+    "set": "box_settings", "settings": "box_settings", "sweep": "box_settings",  # Try strengths
+    "track": "box_track",
 }  # fmt: skip
 
 
@@ -2204,7 +2206,10 @@ def replay_result(replay: dict[str, Any]) -> dict[str, Any]:
     call (changed_lines), its notes and its own flags."""
     differences = replay.get("differences") or {}
     facts = [n for n in differences if n not in CANNOT_CHANGE_OUTPUT]
-    changed = changed_lines({n: differences[n] for n in facts}, "the replay record")
+    # A changed try record isn't counted, since it can't change the reply, but it's listed:
+    # it changes what the readings say. The client and the libraries aren't.
+    shown = [n for n in differences if n in facts or n == "held_out"]
+    changed = changed_lines({n: differences[n] for n in shown}, "the replay record")
     if replay["identical"]:
         label = "Identical"
     elif replay.get("unexplained_difference"):
@@ -2396,8 +2401,9 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
     k = n = None
     if call.get("turn_id") and running is None:  # /compare waits its turn
         compared = await read_or_refusal(worker, "compare", params["call"])
-        if "result" in compared:  # refused (a log another program wrote): no "reply k of n"
-            replies = compared["result"]["replies"]
+        # Refused (a log another program wrote), or the message's only reply: no "reply k of
+        # n", which on a chat's third reply would read "reply 1 of 1".
+        if "result" in compared and len(replies := compared["result"]["replies"]) > 1:
             k = next((r["k"] for r in replies if r["call_id"] == call["call_id"]), None)
             n = len(replies)
     flags = call.get("flags") or []

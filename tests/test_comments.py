@@ -266,8 +266,10 @@ def readable(line: str) -> str:
 
 @pytest.mark.parametrize("part", PARTS)
 def test_no_line_cites_a_plan_or_a_review(part):
+    paths = read(part)
+    assert paths, f"no tracked file read under {part}"
     found = []
-    for path in read(part):
+    for path in paths:
         for number, line in enumerate(text_lines(path), 1):
             if LABEL.search(readable(line)) and line.strip() not in KEPT.get(path, ()):
                 found.append(f"{path}:{number}: {line.strip()[:120]}")
@@ -368,7 +370,9 @@ def test_a_binary_file_is_skipped_by_its_suffix(tmp_path):
     image = tmp_path / "shot.png"
     image.write_bytes(b"\x89PNG\r\n\x1a\n\0\xff")
     assert text_lines(str(image)) == []
-    assert text_lines("README.md")[0] == "# Clarity"
+    notes = tmp_path / "notes.md"
+    notes.write_text("Made-up first line.\nMade-up second line.\n", encoding="utf-8")
+    assert text_lines(str(notes)) == ["Made-up first line.", "Made-up second line."]
 
 
 def test_every_kept_line_is_still_there():

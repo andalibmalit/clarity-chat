@@ -247,6 +247,50 @@ def test_bad_values_are_rejected(root, setting, value):
         load_profile(root, "p", load_defaults(root))
 
 
+ESCAPE = "a\x1b[2Jb"  # a folder or file name that would clear the terminal
+
+
+def unreadable_profile(root):
+    folder = root / ESCAPE
+    folder.mkdir()
+    (folder / "p.toml").write_text("mode = ", encoding="utf-8")
+    load_profile(root, str(folder / "p.toml"), load_defaults(root))
+
+
+def missing_header(root):
+    write_profile(root, "p", BASE + 'header = { file = "a\\u001b[2Jb.txt" }\n')
+    load_profile(root, "p", load_defaults(root))
+
+
+def in_both_folders(root):
+    write_profile(root, ESCAPE, BASE)
+    (root / "local" / "profiles").mkdir(parents=True)
+    (root / "local" / "profiles" / f"{ESCAPE}.toml").write_text(BASE, encoding="utf-8")
+    load_profile(root, ESCAPE, load_defaults(root))
+
+
+def not_in_this_folder(root):
+    load_profile(root / ESCAPE, "p", load_defaults(root))
+
+
+def no_defaults_here(root):
+    load_defaults(root / ESCAPE)
+
+
+@pytest.mark.parametrize(
+    "refused",
+    [unreadable_profile, missing_header, in_both_folders, not_in_this_folder, no_defaults_here],
+)
+def test_a_profile_s_refusal_escapes_the_control_characters_in_a_path(root, refused):
+    """A path in a refusal prints as shown() gives it, so a file or folder name can't send
+    the terminal escape sequences."""
+    with pytest.raises(ConfigError) as e:
+        refused(root)
+    said = str(e.value)
+    assert "\x1b" not in said
+    assert "a\\x1b[2Jb" in said
+
+
 def test_files_are_read_byte_for_byte_relative_to_the_profile(root):
     (root / "prompts").mkdir()
     (root / "prompts" / "header.txt").write_bytes(b"Line one\r\nline two\n\n")

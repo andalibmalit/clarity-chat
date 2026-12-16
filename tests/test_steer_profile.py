@@ -229,6 +229,26 @@ def test_two_tracked_twins_that_differ_in_more_than_tracking_are_refused(tmp_pat
     assert "profiles/smol-chat-hf.toml" in said
 
 
+def test_of_three_tracked_twins_the_refusal_names_one_per_maker(tmp_path):
+    """The twin, its /track copy, and one on another device: the copy makes the twin's
+    vector, so the refusal names the twin and the odd one, not the copy."""
+    root = qa_shaped(tmp_path)
+    twin = root / "profiles" / "smol-chat-hf.toml"
+    table = f'\n[[track]]\nfile = "local/vectors/calm.gguf"\nsha256 = "{"1" * 64}"\nlayers = [2]\n'
+    write(twin, twin.read_text(encoding="utf-8") + table)
+    copy = steer().tracked_profile_text(
+        root, load(root, "smol-chat-hf"), "local/vectors/brief.gguf", "2" * 64, 3, "A copy."
+    )
+    write(root / "local" / "profiles" / "brief-smol-chat-hf-tracked.toml", copy)
+    other = twin.read_text(encoding="utf-8").replace('device = "cpu"', 'device = "mps"', 1)
+    write(root / "local" / "profiles" / "my-smol.toml", other)
+    said = refusal(lambda: find(root, "smol-chat"))
+    assert said.startswith("Two profiles can make smol-chat's vector:"), said
+    assert "brief-smol-chat-hf-tracked" not in said, said
+    assert "local/profiles/my-smol.toml" in said
+    assert "profiles/smol-chat-hf.toml" in said
+
+
 def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_path):
     root = qa_shaped(tmp_path)
     hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
@@ -237,6 +257,18 @@ def test_a_llama_cpp_target_with_two_transformers_twins_is_still_refused(tmp_pat
     assert refusal(lambda: find(root, "smol-chat")).startswith(
         "Two profiles can make smol-chat's vector:"
     )
+
+
+def test_a_twin_that_pins_another_date_doesn_t_read_the_same_prompt(tmp_path):
+    """A template that writes the date writes template_date's, so two profiles that pin
+    different dates send different prompts: a vector made with one can't steer the other."""
+    root = qa_shaped(tmp_path)
+    hf = (root / "profiles" / "smol-chat-hf.toml").read_text(encoding="utf-8")
+    dated = hf.replace('device = "cpu"', 'device = "cpu"\ntemplate_date = "2025-01-01"', 1)
+    write(root / "local" / "profiles" / "my-smol.toml", dated)
+    assert load(root, "my-smol").template_date == "2025-01-01"
+    assert load(root, "smol-chat").template_date is None
+    assert maker(root, "smol-chat") == "smol-chat-hf"
 
 
 def test_no_maker_is_refused(tmp_path):
@@ -402,7 +434,7 @@ GPT_OSS_WHY = (
         (
             "gpt-oss",
             "Steering hasn't been checked on llama.cpp architecture 'gpt-oss'; it runs on llama, "
-            "olmo2, gemma4 and qwen3. Ask for it to be added.",
+            "olmo2 (model type olmo3), gemma4 and qwen3. Ask for it to be added.",
         ),
         ("llama", None),  # the advice, as without the file
     ],

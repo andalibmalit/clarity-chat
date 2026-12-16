@@ -55,7 +55,7 @@ The Memory column's figures are in GB of 10^9 bytes. With `-s`, the tiers print 
 | `uv run pytest` | Nothing: no network, model or server. | — |
 | `uv run pytest -m live` | The built llama-server and the fetched SmolLM2. It downloads a 145 MB GGUF once. | — |
 | `uv run pytest -m olmo` | The three OLMo 3 models fetched, Instruct, base and Think (about 87 GB: each keeps its download and a bf16 GGUF). Think reasons before every answer. | About 19 GB free. OLMo 3 7B Think's profiles run at a 16,384-token context. |
-| `uv run pytest -m llama` | Both Llama 3.1 8B models fetched (about 64 GB, gated), and the `hf` extra. | No figure measured yet. |
+| `uv run pytest -m llama` | Both Llama 3.1 8B models fetched (about 64 GB, gated), and the `hf` extra. | About 16 GB free. A run used 10.7 GiB; the bf16 weights the Transformers backend loads are 16 GB. |
 | `uv run pytest -m qwen -v -s` | Both Qwen3 8B models fetched (`uv run clarity fetch qwen3-8b`, then `qwen3-8b-base`), the built llama-server and the `hf` extra. | About 20 GB free. Each test loads one model. |
 | `uv run pytest -m gptoss -v -s` | The built llama-server and gpt-oss-20b fetched (`uv run clarity fetch gpt-oss-20b`: a 13.8 GB download, converted to a 13.8 GB file). | About 16 GB free. It loads more than its 13.8 GB file. |
 | `uv run pytest -m gemma -v -s` | The built llama-server and `gemma-4-e4b` fetched. | About 6 GB loaded. |
@@ -183,6 +183,8 @@ git log v0.5.1..v0.5.2 -- CHANGELOG.md
 
 Not every commit that changed the code wrote one: a commit of failing tests often carried the line for the fix after it. `git log v0.5.1..v0.5.2 -- src` lists every commit that changed the code.
 
+The repository on GitHub was created again from 2026-12-13 to 2026-12-15, with its history and tags. Its pull request numbers started again at 1. A pull request number in a commit made before then, such as a merge's subject, points into the earlier repository, now archived and private as `clarity-chat-archive`.
+
 ## Add a backend
 
 A backend turns token IDs plus settings into a reply. Write a module in `src/clarity_chat/backends/` with a class that implements the `Backend` protocol in `backends/__init__.py`. Then add its name to `BACKENDS` in `profiles.py` and to `Session.backend_for`. Other code branches on the backend's name, such as `Session.weights_for`, which picks the files a backend loads. `grep -rn '"transformers"' src/` finds each place.
@@ -251,6 +253,7 @@ A release is done when every item is checked.
 5. Lock entries are copied, each with `uv run python scripts/refresh_lock.py NAME …`:
    - A shipped model fetched at a new pin, or newly added, has its entry copied to `models.lock`, committed on its own.
    - A release that moves llama.cpp's pinned commit or the converter's requirements converts every shipped convert-route model again, and copies each entry the same way. `clarity setup` compares what you have against the shipped `models.lock`, so an entry left from the old conversion converts nothing again.
+   - Another checkout that fetched the model before keeps the earlier files, and its live tests skip the model. The script ends by saying so: run `uv run clarity verify` there, and fetch each model it fails.
 
    To compile the converter's requirements again, see [The converter's requirements](#the-converters-requirements).
 6. A new llama.cpp commit in `server.toml` is on ggml-org's `master`. GitHub serves a fork's commit through the parent repository's URL, so the hash fixes the code but not whose it is.

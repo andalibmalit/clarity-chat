@@ -304,6 +304,27 @@ def test_a_steered_target_keeps_its_steering_and_is_tried_unsteered(made, chat_t
     assert copy == f'description = "Tracking {GGUF} at block {b}."\n' + steered + table(made, b)
 
 
+def test_a_copy_steered_by_the_vector_it_tracks_says_so_once_in_its_name(made, chat_tokenizer):
+    """One click names its steered copy VECTOR-TARGET, so /track VECTOR on that copy would
+    write VECTOR-VECTOR-TARGET-tracked. The new name says "steered" instead, which can't
+    clash with /track VECTOR on the unsteered TARGET."""
+    steered = HF_CHAT.format(extra="ctx_size = 256") + (
+        f'steering_scale = 1.0\n\n[steering]\nfile = "{GGUF}"\nsha256 = "{digest(made)}"\n'
+        "layers = [2]\n"
+    )
+    (made / "local" / "profiles").mkdir(parents=True, exist_ok=True)
+    (made / "local" / "profiles" / "brief-hf-chat.toml").write_text(steered, "utf-8", newline="\n")
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        result = track(c, "brief brief-hf-chat")
+        unsteered = track(c, "brief hf-chat")
+    finally:
+        c.session.close()
+    assert result["profile"] == "brief-hf-chat-steered-tracked"
+    assert unsteered["profile"] == "brief-hf-chat-tracked"
+    assert (made / "local" / "profiles" / "brief-hf-chat-steered-tracked.toml").exists()
+
+
 def test_a_tracked_profile_tracks_a_second_vector_without_a_second_suffix(made, chat_tokenizer):
     terse = PAIRS.replace("Boil an egg?", "Fold a shirt?")
     (made / "terse.toml").write_text(terse, encoding="utf-8", newline="\n")

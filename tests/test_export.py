@@ -261,6 +261,27 @@ def test_two_calls_with_one_reason_share_a_line(make, monkeypatch):
     ) in lines
 
 
+@pytest.mark.parametrize(
+    ("field", "said"),
+    [
+        ("message_spans", "Calls {ids} have no message_spans in the export"),
+        (
+            "template_own_text",
+            "The samples of calls {ids} have no system message for the text their templates "
+            "wrote of their own",
+        ),
+    ],
+)
+def test_many_calls_with_one_reason_name_the_first_five_and_how_many_more(field, said):
+    """A line naming 400 call IDs would fill the terminal; the file names every one."""
+    from clarity_chat.export import gaps
+
+    ids = [f"made-up-{n}" for n in range(400)]
+    result = {"unavailable": [{"call_id": i, "field": field, "reason": "made up"} for i in ids]}
+    first = ", ".join(ids[:5])
+    assert gaps(result) == [said.format(ids=f"{first} and 395 more") + ": made up."]
+
+
 def test_a_dated_template_logged_before_its_date_was_pinned_has_no_spans(fetched_root, tmp_path):
     template = (
         "Today is {{ strftime_now('%Y-%m-%d') }}.\n"

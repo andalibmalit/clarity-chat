@@ -138,9 +138,9 @@ def check_run(
     if twice is not None:
         same = [name for name, f in zip(profile_names, files, strict=True) if f == twice]
         if len(set(same)) == 1:
-            times = "twice" if len(same) == 2 else f"{len(same)} times"
-            raise ConfigError(f"{shown(same[0])} is named {times}. Name each profile once.")
-        raise ConfigError(f"{joined(same)} are the same file. Name each profile once.")
+            raise ConfigError(f"{shown(same[0])} is named more than once. Name each profile once.")
+        once = dict.fromkeys(same)  # each way of naming it, once, in the order given
+        raise ConfigError(f"{joined(once)} are the same file. Name each profile once.")
     max_tokens = {
         name: p.profile.settings["max_tokens"].value
         for name, p in zip(profile_names, prepared, strict=True)
@@ -302,7 +302,7 @@ def run_batch(
                         ]
                         if changed:
                             raise RunError(
-                                f"{', '.join(changed)} changed during the run (before {where}), "
+                                f"{joined(changed)} changed during the run (before {where}), "
                                 "so its openings weren't all searched in one build."
                             )
                     block = blocks[i, name]

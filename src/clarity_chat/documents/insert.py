@@ -110,6 +110,7 @@ SENTENCES = {
     "name.{place} To send it as a message, add one more / in front.",
     "box_marks": "Marks and notes are on the bookmark beside each reply.",
     "box_settings": "Settings are under the Settings button below the message box.",
+    "box_track": "A tracked chat starts in a terminal chat; its readings show in Details.",
     # Settings' Labels section's first line.
     "labels_keep": "A chat keeps a label set as it was when you chose it, and logs it. "
     "Choose the set again to take an edit to local/labels.toml.",

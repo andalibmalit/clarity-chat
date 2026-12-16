@@ -233,6 +233,30 @@ def test_a_build_that_changes_mid_run_stops_it(root, chat_tokenizer):
         run(root, chat_tokenizer, seeds=1, setup=change_after_first)
 
 
+def test_two_documents_that_change_mid_run_are_named_in_a_list(root, chat_tokenizer):
+    library_add(root, b"## Owl\nThe owl hunts at night near water.\n", "birds.md")
+    profile = root / "profiles" / "chat.toml"
+    text = profile.read_text(encoding="utf-8")
+    profile.write_text(text.replace('["glossary"]', '["glossary", "birds"]'), encoding="utf-8")
+
+    def change_both_after_first(session):
+        real = session.block
+        calls = []
+
+        def block(text, where="chat"):
+            calls.append(text)
+            if len(calls) == 2:  # the second opening: both documents were added again
+                library_add(root, GLOSSARY + b"\n## Owl\nNew.\n", "glossary.md")
+                library_add(root, b"## Owl\nThe owl hunts at dusk.\n", "birds.md")
+            return real(text, where)
+
+        session.block = block
+
+    with pytest.raises(RunError) as stopped:
+        run(root, chat_tokenizer, seeds=1, setup=change_both_after_first)
+    assert str(stopped.value).startswith("glossary and birds changed during the run (before ")
+
+
 def test_two_profiles_that_got_different_parts_are_said(root, chat_tokenizer):
     _, _, output = run(root, chat_tokenizer, profiles=("chat", "small"), seeds=1)
     assert "Opening 1: the profiles got different parts (chat: glossary:1; small: none)." in output

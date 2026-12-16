@@ -412,10 +412,11 @@ def test_settings_waits_while_a_model_starts(commands):
 
 
 def test_state_and_settings_from_another_thread_across_the_commands(commands):
-    """Any exception in the reader, other than the refusal while a command can't share,
-    fails the test."""
-    from clarity_chat.profiles import ConfigError
-
+    """The reader sends what the page sends beside a running command: /state and /chats at
+    any time, /settings while a reply is written. As the page's queue does, it decides once
+    whether each runs at once and passes the decision; one that would wait its turn is left
+    out, since on the page it runs on the same thread as the commands, after them. Any
+    exception in the reader fails the test."""
     c, backend = commands
     c.run("profile", "text", lambda e: None)
     backend.replies = [" word" * 3] * 200
@@ -425,11 +426,10 @@ def test_state_and_settings_from_another_thread_across_the_commands(commands):
     def reader():
         while not done.is_set():
             for name in ("state", "settings", "chats"):
+                if not c.at_once_now(name):
+                    continue
                 try:
-                    c.run(name, "", lambda e: None)
-                except ConfigError as e:
-                    if "still running" not in str(e):
-                        errors.append(e)
+                    c.run(name, "", lambda e: None, at_once=True)
                 except BaseException as e:  # any error here is the finding
                     errors.append(e)
 

@@ -138,6 +138,16 @@ def test_details_lists_the_attachments_in_this_prompt(make):
         assert f"{start:,} to {end - 1:,}" in page
 
 
+def test_details_of_an_attachment_without_a_search_shows_no_documents_section(make):
+    """Documents is what search found for the message. A chat that searches nothing has no
+    such section, though Attachments lists what the message brought."""
+    client, _, _ = make()
+    sent(client)
+    page = details(client)
+    assert 'data-key="attachments"' in page
+    assert 'data-key="documents"' not in page
+
+
 def test_without_spans_nothing_is_highlighted_or_listed_and_details_says_why(make, monkeypatch):
     import clarity_chat.session as session_module
 

@@ -58,8 +58,8 @@ def locked_gguf(root: Path, name: str = "tiny") -> dict:
 
 
 def no_hashing(monkeypatch) -> None:
-    def refuse(path: Path, *args, **kwargs) -> str:
-        raise AssertionError(f"{path} was hashed")
+    def refuse(source, *args, **kwargs) -> str:  # a path, or the file verify opened
+        raise AssertionError(f"{getattr(source, 'name', source)} was hashed")
 
     monkeypatch.setattr(models, "sha256_file", refuse)
 
@@ -68,9 +68,9 @@ def counted_hashes(monkeypatch) -> list[Path]:
     seen: list[Path] = []
     real = models.sha256_file
 
-    def count(path: Path, *args, **kwargs) -> str:
-        seen.append(path)
-        return real(path, *args, **kwargs)
+    def count(source, *args, **kwargs) -> str:  # a path, or the file verify opened
+        seen.append(source if isinstance(source, Path) else Path(source.name))
+        return real(source, *args, **kwargs)
 
     monkeypatch.setattr(models, "sha256_file", count)
     return seen

@@ -170,6 +170,40 @@ def test_a_gated_repo_without_access_is_refused_with_what_to_do(
     assert asked and all(k.get("token") is None for k in asked), asked
 
 
+def test_two_writers_at_once_keep_both_records(tmp_path, monkeypatch):
+    """Two fetches of different models end at once: each reads local/models.lock, adds its
+    record and writes the file. Each write holds a lock from its read to its write, so the
+    second reads the first's record and keeps it. The first writer waits after its read for
+    the second's, which comes only when nothing holds the lock."""
+    import threading
+
+    read = models.read_lock_file
+    second_read = threading.Event()
+
+    def slow_read(path):
+        lock = read(path)
+        if threading.current_thread().name == "first":
+            second_read.wait(timeout=1)
+        else:
+            second_read.set()
+        return lock
+
+    monkeypatch.setattr(models, "read_lock_file", slow_read)
+    (tmp_path / "local").mkdir()
+    writers = [
+        threading.Thread(
+            name=name, target=models.write_lock_entry, args=(tmp_path, name, {"name": name})
+        )
+        for name in ("first", "second")
+    ]
+    writers[0].start()
+    writers[1].start()
+    for writer in writers:
+        writer.join()
+    lock = json.loads((tmp_path / "local" / "models.lock").read_text(encoding="utf-8"))
+    assert list(lock["models"]) == ["first", "second"]
+
+
 def test_portable_path_can_keep_a_symlinks_name(tmp_path):
     root = tmp_path / "repo"
     (root / "blobs").mkdir(parents=True)
@@ -192,6 +226,49 @@ def test_verify_records_a_new_time_when_the_bytes_match(gguf_root):
     ok, message = models.verify(root, "ready")
     assert ok and "updated" in message
     check_weights_quick(root, lock_entry(root, model))
+
+
+@pytest.mark.parametrize("touched", [False, True])
+def test_verify_racing_a_fetch_keeps_the_fetch_s_record(gguf_root, monkeypatch, touched):
+    """`verify` hashes a model's file, and a fetch of the same model replaces the file and
+    records the new one before verify writes. verify mustn't then record the old sha256
+    with the new file's size and time: the quick check at a server start would pass, and
+    each call would log a sha256 that isn't the file's. Its size and time are the hashed
+    file's, so an untouched one needs no record; when it was touched, so verify would
+    record its new time, verify writes nothing and says why."""
+    root, write = gguf_root
+    model = write()
+    models.fetch(root, model, load_server_config(root))
+    entry = lock_entry(root, model)
+    path = weights_path(root, entry)
+    hashed = models.sha256_file
+    fetched: list[dict[str, Any]] = []
+
+    def hash_then_fetch(source):
+        digest = hashed(source)
+        if not fetched:  # the fetch, once: a new file by rename, then its record
+            spare = path.with_name("spare.gguf")
+            spare.write_bytes(b"Made-up newer weights.")
+            os.replace(spare, path)
+            stat = path.stat()
+            new = {"sha256": hashed(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+            fetched.append({**entry, "gguf": {**entry["gguf"], **new}})
+            models.write_lock_entry(root, "ready", fetched[0])
+        return digest
+
+    monkeypatch.setattr(models, "sha256_file", hash_then_fetch)
+    if touched:
+        os.utime(path, ns=(1, 1))  # verify would record the hashed file's new time
+    ok, message = models.verify(root, "ready")
+    assert models.read_lock(root)["models"]["ready"]["gguf"] == fetched[0]["gguf"]
+    if not touched:
+        assert (ok, message) == (True, f"ready: sha256 matches ({entry['gguf']['sha256'][:16]}…)")
+        return
+    assert (ok, message) == (
+        False,
+        "ready: its entry in local/models.lock changed while its file was hashed, so "
+        "nothing was recorded. Run verify again.",
+    )
 
 
 def test_the_shipped_models_toml_loads():

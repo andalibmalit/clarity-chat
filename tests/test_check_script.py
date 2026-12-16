@@ -226,9 +226,14 @@ def record(root: Path) -> Path:
 
 
 def test_a_clean_run_records_the_index_tree(clarity: Path):
+    """The index's tree, the commit to come, not HEAD's: a staged file tells them apart."""
+    (clarity / "staged.txt").write_text("made up\n", encoding="utf-8")
+    git(clarity, "add", "staged.txt")
     out = check(clarity)
     assert out.returncode == 0, out.stdout + out.stderr
-    assert record(clarity).read_text(encoding="utf-8") == git(clarity, "write-tree") + "\n"
+    tree = git(clarity, "write-tree")
+    assert tree != git(clarity, "rev-parse", "HEAD^{tree}")
+    assert record(clarity).read_text(encoding="utf-8") == tree + "\n"
     assert out.stdout.splitlines()[-1] == "pytest: 3 passed in 0.01s"
 
 

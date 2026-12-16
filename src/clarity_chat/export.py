@@ -145,14 +145,19 @@ def unavailable(rows: list[dict[str, Any]], samples: Iterable[Any] = ()) -> list
     return spans + own
 
 
+SHOWN_GAP_CALLS = 5  # the file names every call; a line on screen names this many
+
+
 def gaps(result: dict[str, Any]) -> list[str]:
-    """A sentence for each thing the export lacks and each reason, naming the calls."""
+    """A sentence for each thing the export lacks and each reason, naming the first few
+    calls and how many more."""
     grouped: dict[tuple[str, str], list[str]] = {}
     for gap in result["unavailable"]:
         grouped.setdefault((gap["field"], gap["reason"]), []).append(gap["call_id"])
     said = []
     for (field, reason), ids in grouped.items():
-        one, calls = len(ids) == 1, joined(ids)
+        one, more = len(ids) == 1, len(ids) - SHOWN_GAP_CALLS
+        calls = joined([*ids[:SHOWN_GAP_CALLS], f"{more:,} more"] if more > 0 else ids)
         if field == "message_spans":
             what = f"Call {calls} has" if one else f"Calls {calls} have"
             what += " no message_spans in the export"

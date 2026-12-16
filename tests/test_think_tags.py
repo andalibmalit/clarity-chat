@@ -529,6 +529,37 @@ def test_a_tag_in_an_attachment_is_scanned_and_named_on_the_call(fetched_root, t
     assert any("notes.md" in w and "</think>" in w for w in outcome.warnings)
 
 
+@pytest.mark.parametrize("where", ["message", "attachment"])
+def test_tokens_in_your_text_get_one_warning_under_the_reply(fetched_root, tokenizers, where):
+    """The call's sentence names the tokens and where they are, so the facts line and the
+    terminal leave out the flag's shorter words for the same thing."""
+    from clarity_chat.cli import flag_lines
+    from clarity_chat.web import facts_line
+
+    session, _ = run(fetched_root, tokenizers("single"), ["Made-up answer."])
+    if where == "attachment":
+        session.attach(doc("Made-up </think> text.\n"))
+    call = session.say("Say <think> here." if where == "message" else "a").record
+    assert "special_tokens_in_content" in call["flags"]
+    sentence = [w for w in call["warnings"] if "a single token" in w]
+    assert len(sentence) == 1
+    assert [w["text"] for w in facts_line(call, steerable=False)["warn"]] == [f"! {sentence[0]}"]
+    assert flag_lines(call) == []
+
+
+def test_tokens_elsewhere_in_the_prompt_keep_the_flag_s_words():
+    """A control token in the system prompt or an earlier reply gets no sentence at the
+    send, so the flag's words say it."""
+    from clarity_chat.cli import flag_lines
+    from clarity_chat.web import facts_line
+
+    call = {"flags": ["special_tokens_in_content"], "warnings": []}
+    assert [w["text"] for w in facts_line(call, steerable=False)["warn"]] == [
+        "! text read as a single token"
+    ]
+    assert flag_lines(call) == ["! text read as a single token"]
+
+
 def test_a_found_part_is_refused_for_special_tokens_only(tokenizers):
     from clarity_chat.documents.refused import control_token_problem
 
