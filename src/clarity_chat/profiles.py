@@ -1454,7 +1454,8 @@ REQUIRED_VALUES = {
 }
 # Every flag server.toml may set: the required ones, plus the few the shipped file uses. Any
 # other flag is refused, including aliases, so a new one is added deliberately, with a reason
-# and a test. Clarity itself passes --model, --host, --port, --no-slots and --no-webui.
+# and a test. Clarity itself passes --model, --host, --port, --no-slots and --no-webui, and
+# for a steered profile --control-vector-scaled and --control-vector-layer-range.
 ALLOWED_FLAGS = {*REQUIRED_FLAGS, "kv-unified", "no-kv-unified", "no-jinja", "chat-template"}
 # Allowed switches that must be true when set: false would leave the flag out, and
 # llama.cpp's default would decide.

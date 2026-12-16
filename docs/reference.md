@@ -2638,7 +2638,7 @@ Only these flags are allowed:
 - The ones the shipped `server.toml` sets: `ctx-size`, `n-gpu-layers`, `flash-attn`, `cache-type-k`, `cache-type-v`, `batch-size`, `ubatch-size`, `fit`, `parallel`, `no-context-shift`, `swa-full`, `ctx-checkpoints`, `cache-ram`, `no-cache-idle-slots`, `cache-reuse`, `threads`, `threads-batch`, `log-verbosity`, `no-jinja` and `chat-template`
 - `kv-unified` or `no-kv-unified`, exactly one
 
-Clarity refuses any other flag, including another name for an allowed one, so a new flag is added on purpose, with a test. Clarity passes `--model`, `--host`, `--port`, `--no-slots` and `--no-webui` itself.
+Clarity refuses any other flag, including another name for an allowed one, so a new flag is added on purpose, with a test. Clarity passes `--model`, `--host`, `--port`, `--no-slots` and `--no-webui` itself, and for a steered profile `--control-vector-scaled` and `--control-vector-layer-range`.
 
 The values follow these rules:
 - Clarity refuses `auto` and `-1` as values.
