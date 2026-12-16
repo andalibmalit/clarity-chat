@@ -271,6 +271,20 @@ def test_a_title_and_a_note_show_their_controls_as_a_reply_does(chat):
     assert box == "Made-up\x1b note\u202e."
 
 
+def test_the_header_shows_a_title_s_controls_as_the_chats_list_does():
+    """The page draws the header's title itself, from /state: it shows the title's controls
+    with app.js's `controls`, as the chats list does. Rename's box keeps the title as written."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    drawn = [line.strip() for line in code.splitlines() if "state.title" in line]
+    assert drawn == [
+        '$("title-text").textContent = controls(state.title || "New chat");',
+        '$("title").classList.toggle("fresh", !state.title);',
+        '$("rename-text").value = clarity.state.title || "";',
+    ]
+
+
 def test_while_a_model_starts_the_panel_says_so(chat):
     """Not "Waits until the reply is done." during a start."""
     from tests.test_web_shell import start_held
