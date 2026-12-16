@@ -826,8 +826,6 @@ Read = Callable[..., Awaitable[dict[str, Any] | None]]  # result_of or result_no
 # it runs (another view's /branches, say), but the chat isn't changing: a view mustn't wait
 # for it. app.js keeps the same list (test_web_thread). /chats and /profiles answer at once,
 # so they never wait their turn.
-
-
 def changing(state: dict[str, Any]) -> dict[str, Any] | None:
     """The running command that changes the chat, or None when nothing does."""
     running = state["running"]
