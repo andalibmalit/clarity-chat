@@ -2715,7 +2715,7 @@ The library's own folder, `local/documents/`, may be a link, to keep it on anoth
 
 ### Parts, version 1
 
-`text.md` is split at blank lines into paragraphs.
+`text.md` is split at blank lines into paragraphs. A blank line inside a fenced code block doesn't split it.
 
 A line of one to six `#`, a space and text is a heading. That holds outside a fenced code block (between ` ``` ` lines), and except in a code file: a text file whose name ends in a common code extension, such as `.py` or `.js`.
 
