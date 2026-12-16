@@ -1,13 +1,12 @@
 """Every chat command in one table, for the terminal, `clarity chat --json` and the web UI.
 
 `Commands(session).run(name, args, emit)` runs one command and returns a JSON-able result.
-`emit` receives events while it runs: `text` (reply text as it streams), `reply_start`
-(before each reply of `/regen N`, with `k`, `n` and its `seed`), `status` (a model starting,
-ready) and `record` (every record appended to the log). Errors are raised
-(ConfigError, ContextError, BackendError); each front end shows them its own way.
+`emit` receives the command's events while it runs (the reference's Scripting with --json
+lists them). Errors are raised (ConfigError, ContextError, BackendError); each front end
+shows them its own way.
 
-Commands run one at a time, except `cancel`, `state`, `chats` and `profiles`, which run at
-once, and `settings` and `prompt`, which run at once while a reply is written or replayed.
+Commands run one at a time, except those the table marks `during_call` or `during_reply`,
+which run at once: always, or while a reply is written or replayed.
 """
 
 from __future__ import annotations

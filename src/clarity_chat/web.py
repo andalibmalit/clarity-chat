@@ -165,8 +165,8 @@ templates.filters["controls"] = visible_controls
 
 class Worker:
     """Owns the Session's command table on one thread. Each command waits its turn; the
-    commands the table lets run during another (state, cancel, chats, profiles; settings
-    during a reply) run at once on the caller's thread."""
+    commands the table lets run during another (its `during_call` and `during_reply`
+    flags) run at once on the caller's thread."""
 
     def __init__(self, session: Session) -> None:
         # The upload waiting to be attached, by its ID: one for the app, in memory, replaced

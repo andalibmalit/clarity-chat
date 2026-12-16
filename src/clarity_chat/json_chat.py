@@ -13,9 +13,8 @@ back. Each output line is one JSON object with an `event`:
 
 A command's own records arrive as `record` events before its `result`, which may repeat
 some of them; rely on `record` events for the log and on `result` for the answer.
-Commands run one at a time, in order, except `cancel`, `state`, `chats` and `profiles`, which
-run as soon as read (so `cancel` can stop a reply being written and the rest answer during
-one), and `settings` and `prompt`, which do while a reply is written or a file is read. End
+Commands run one at a time, in order, except those the command table lets run as soon as
+read, so `cancel` can stop a reply being written and some reads answer during one. End
 of input quits, like `quit`; with attachments waiting, it sends `quit`'s result, which lists
 them as `dropped`.
 """
@@ -80,9 +79,8 @@ class JsonChat:
                 return
 
     def read(self, pending: queue.Queue[dict[str, Any] | None]) -> None:
-        """Read input lines. The commands that run at once (`cancel`, `state`, `chats`,
-        `profiles`, and `settings` and `prompt` during a reply or a file's read) run here;
-        everything else, including a line that isn't a command, waits its turn."""
+        """Read input lines. The commands the table lets run at once run here; everything
+        else, including a line that isn't a command, waits its turn."""
         try:
             for line in self.lines():
                 if not line.strip():
