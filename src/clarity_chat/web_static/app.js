@@ -468,7 +468,7 @@ async function draw(number) {
   // Its reason, shown when pressed while it waits; hidden again on each redraw.
   $("title-waits").textContent = changing(state.running) ? waitsFor(state.running) : "";
   $("title-waits").classList.add("vh");
-  $("title-text").textContent = state.title || "New chat";
+  $("title-text").textContent = controls(state.title || "New chat");
   $("title").classList.toggle("fresh", !state.title);
   $("message").disabled = !chat && !starting; // you can type while a model starts
   if (clarity.focusBox && starting) {
