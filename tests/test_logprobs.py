@@ -1,4 +1,4 @@
-"""Token probabilities (the `logprobs` setting): Transformers only, refused on llama.cpp."""
+"""Token probabilities (the `logprobs` setting), and `/probs`, which shows them."""
 
 from __future__ import annotations
 
@@ -19,29 +19,17 @@ from tests.fakes import FakeBackend
 VOCAB = 258  # the tiny tokenizer: 256 bytes, <s> and </s>
 
 
-def test_logprobs_on_a_llama_cpp_profile_is_refused_at_load(root):
-    (root / "profiles" / "p.toml").write_text(
-        TEXT_PROFILE.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
-    )
-    with pytest.raises(ConfigError, match="on the Transformers backend only"):
-        load_profile(root, "p", load_defaults(root))
-    hf = TEXT_PROFILE.replace('backend = "llama.cpp"', 'backend = "transformers"')
-    (root / "profiles" / "hf.toml").write_text(
-        hf.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
-    )
-    assert load_profile(root, "hf", load_defaults(root)).settings["logprobs"].value == 5
-
-
-def test_the_refusal_says_what_is_true_now_and_names_no_release(root):
-    (root / "profiles" / "p.toml").write_text(
-        TEXT_PROFILE.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
-    )
-    with pytest.raises(ConfigError) as refused:
-        load_profile(root, "p", load_defaults(root))
-    assert str(refused.value) == (
-        f"{root / 'profiles' / 'p.toml'}: logprobs is 5, but token probabilities run on the "
-        "Transformers backend only."
-    )
+def test_logprobs_loads_on_both_backends(root):
+    for backend in ("llama.cpp", "transformers"):
+        profile = TEXT_PROFILE.replace('backend = "llama.cpp"', f'backend = "{backend}"')
+        (root / "profiles" / "p.toml").write_text(
+            profile.replace("[settings]", "[settings]\nlogprobs = 5"), encoding="utf-8"
+        )
+        try:
+            loaded = load_profile(root, "p", load_defaults(root)).settings["logprobs"].value
+        except ConfigError as e:
+            loaded = f"refused: {e}"
+        assert loaded == 5, backend
 
 
 # "come in v0.4.0", "until v0.7.0": a promise that outlives its release.
@@ -86,10 +74,14 @@ def commands(fetched_root, tiny_tokenizer):
     return c
 
 
-def test_set_logprobs_on_a_llama_cpp_profile_is_refused(commands):
-    with pytest.raises(ConfigError, match="on the Transformers backend only"):
+def test_set_logprobs_on_a_llama_cpp_profile(commands):
+    try:
         commands.run("set", "logprobs 5", lambda e: None)
-    commands.run("set", "logprobs 0", lambda e: None)  # off is fine everywhere
+        refused = None
+    except ConfigError as e:
+        refused = str(e)
+    assert refused is None
+    assert commands.session.conversation.settings["logprobs"].value == 5
 
 
 def test_probs_lists_the_least_likely_tokens_in_reply_order(commands):

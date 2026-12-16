@@ -350,9 +350,8 @@ def _with_unread(prepared):
     return prepared
 
 
-def test_resume_refuses_logprobs_on_a_llama_cpp_conversation(new_session):
-    """A hand-edited log can't make a llama.cpp chat claim logprobs it never records: on
-    llama.cpp the setting would be ignored silently."""
+def test_resume_keeps_logprobs_on_a_llama_cpp_conversation(new_session):
+    """llama.cpp records token probabilities too, so a chat that set logprobs resumes with it."""
     session, _ = new_session([" one"])
     session.new_conversation("text")
     session.say("a")
@@ -360,10 +359,13 @@ def test_resume_refuses_logprobs_on_a_llama_cpp_conversation(new_session):
         {"type": "settings", "conversation_id": "c", "name": "logprobs", "value": 5,
          "chat_settings": {"logprobs": 5}}
     )  # fmt: skip
-    resumed, backend = new_session()
-    with pytest.raises(ConfigError, match="on the Transformers backend only"):
+    resumed, _ = new_session()
+    try:
         resumed.resume(session.conversation.log.path)
-    assert backend.ctx_sizes == []
+        kept = resumed.conversation.settings["logprobs"].value
+    except ConfigError as e:
+        kept = f"refused: {e}"
+    assert kept == 5
 
 
 def test_a_logged_profile_path_outside_the_project_isnt_read(new_session, fetched_root, tmp_path):

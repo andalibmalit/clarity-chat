@@ -1,0 +1,527 @@
+{
+ "about": "The first six chunks llama-server streamed for SmolLM2-135M-Instruct (bf16) at llama.cpp b1b770d, asked for n_probs 5, with the made-up message \"Tell me a short story about a robot.\" and the stop strings below. The second chunk holds a token back as a possible start of a stop string: its content is empty, and the next chunk sends the held text with its own.",
+ "n_probs": 5,
+ "stop": [
+  " the zqxj",
+  " a zqxj"
+ ],
+ "chunks": [
+  {
+   "index": 0,
+   "content": "In",
+   "tokens": [
+    788
+   ],
+   "stop": false,
+   "id_slot": -1,
+   "tokens_predicted": 1,
+   "tokens_evaluated": 39,
+   "completion_probabilities": [
+    {
+     "id": 788,
+     "token": "In",
+     "bytes": [
+      73,
+      110
+     ],
+     "logprob": -2.7345011234283447,
+     "top_logprobs": [
+      {
+       "id": 504,
+       "token": "The",
+       "bytes": [
+        84,
+        104,
+        101
+       ],
+       "logprob": -2.142313241958618
+      },
+      {
+       "id": 6403,
+       "token": "Once",
+       "bytes": [
+        79,
+        110,
+        99,
+        101
+       ],
+       "logprob": -2.1873838901519775
+      },
+      {
+       "id": 49,
+       "token": "A",
+       "bytes": [
+        65
+       ],
+       "logprob": -2.2928125858306885
+      },
+      {
+       "id": 57,
+       "token": "I",
+       "bytes": [
+        73
+       ],
+       "logprob": -2.502943277359009
+      },
+      {
+       "id": 2122,
+       "token": "There",
+       "bytes": [
+        84,
+        104,
+        101,
+        114,
+        101
+       ],
+       "logprob": -2.5118162631988525
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 0,
+   "content": "",
+   "tokens": [
+    253
+   ],
+   "stop": false,
+   "id_slot": -1,
+   "tokens_predicted": 2,
+   "tokens_evaluated": 39,
+   "completion_probabilities": [
+    {
+     "id": 253,
+     "token": "",
+     "bytes": [],
+     "logprob": -0.7306078672409058,
+     "top_logprobs": [
+      {
+       "id": 253,
+       "token": " a",
+       "bytes": [
+        32,
+        97
+       ],
+       "logprob": -0.7306078672409058
+      },
+      {
+       "id": 260,
+       "token": " the",
+       "bytes": [
+        32,
+        116,
+        104,
+        101
+       ],
+       "logprob": -0.8034056425094604
+      },
+      {
+       "id": 451,
+       "token": " this",
+       "bytes": [
+        32,
+        116,
+        104,
+        105,
+        115
+       ],
+       "logprob": -3.9444217681884766
+      },
+      {
+       "id": 354,
+       "token": " an",
+       "bytes": [
+        32,
+        97,
+        110
+       ],
+       "logprob": -4.344046592712402
+      },
+      {
+       "id": 216,
+       "token": " ",
+       "bytes": [
+        32
+       ],
+       "logprob": -5.08057975769043
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 0,
+   "content": " a small",
+   "tokens": [
+    1165
+   ],
+   "stop": false,
+   "id_slot": -1,
+   "tokens_predicted": 3,
+   "tokens_evaluated": 39,
+   "completion_probabilities": [
+    {
+     "id": 1165,
+     "token": " a small",
+     "bytes": [
+      32,
+      97,
+      32,
+      115,
+      109,
+      97,
+      108,
+      108
+     ],
+     "logprob": -1.4542478322982788,
+     "top_logprobs": [
+      {
+       "id": 905,
+       "token": " world",
+       "bytes": [
+        32,
+        119,
+        111,
+        114,
+        108,
+        100
+       ],
+       "logprob": -0.9186432361602783
+      },
+      {
+       "id": 1165,
+       "token": " small",
+       "bytes": [
+        32,
+        115,
+        109,
+        97,
+        108,
+        108
+       ],
+       "logprob": -1.4542478322982788
+      },
+      {
+       "id": 1774,
+       "token": " future",
+       "bytes": [
+        32,
+        102,
+        117,
+        116,
+        117,
+        114,
+        101
+       ],
+       "logprob": -2.941190004348755
+      },
+      {
+       "id": 37048,
+       "token": " futuristic",
+       "bytes": [
+        32,
+        102,
+        117,
+        116,
+        117,
+        114,
+        105,
+        115,
+        116,
+        105,
+        99
+       ],
+       "logprob": -3.3068268299102783
+      },
+      {
+       "id": 9931,
+       "token": " distant",
+       "bytes": [
+        32,
+        100,
+        105,
+        115,
+        116,
+        97,
+        110,
+        116
+       ],
+       "logprob": -3.5224716663360596
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 0,
+   "content": ",",
+   "tokens": [
+    28
+   ],
+   "stop": false,
+   "id_slot": -1,
+   "tokens_predicted": 4,
+   "tokens_evaluated": 39,
+   "completion_probabilities": [
+    {
+     "id": 28,
+     "token": ",",
+     "bytes": [
+      44
+     ],
+     "logprob": -0.38685721158981323,
+     "top_logprobs": [
+      {
+       "id": 28,
+       "token": ",",
+       "bytes": [
+        44
+       ],
+       "logprob": -0.38685721158981323
+      },
+      {
+       "id": 3102,
+       "token": " town",
+       "bytes": [
+        32,
+        116,
+        111,
+        119,
+        110
+       ],
+       "logprob": -2.0040314197540283
+      },
+      {
+       "id": 6560,
+       "token": " village",
+       "bytes": [
+        32,
+        118,
+        105,
+        108,
+        108,
+        97,
+        103,
+        101
+       ],
+       "logprob": -2.9269907474517822
+      },
+      {
+       "id": 7915,
+       "token": " coastal",
+       "bytes": [
+        32,
+        99,
+        111,
+        97,
+        115,
+        116,
+        97,
+        108
+       ],
+       "logprob": -4.219490051269531
+      },
+      {
+       "id": 2240,
+       "token": " city",
+       "bytes": [
+        32,
+        99,
+        105,
+        116,
+        121
+       ],
+       "logprob": -4.311864852905273
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 0,
+   "content": " quaint",
+   "tokens": [
+    37209
+   ],
+   "stop": false,
+   "id_slot": -1,
+   "tokens_predicted": 5,
+   "tokens_evaluated": 39,
+   "completion_probabilities": [
+    {
+     "id": 37209,
+     "token": " quaint",
+     "bytes": [
+      32,
+      113,
+      117,
+      97,
+      105,
+      110,
+      116
+     ],
+     "logprob": -2.695833683013916,
+     "top_logprobs": [
+      {
+       "id": 14339,
+       "token": " seas",
+       "bytes": [
+        32,
+        115,
+        101,
+        97,
+        115
+       ],
+       "logprob": -2.177450656890869
+      },
+      {
+       "id": 3633,
+       "token": " dim",
+       "bytes": [
+        32,
+        100,
+        105,
+        109
+       ],
+       "logprob": -2.4985508918762207
+      },
+      {
+       "id": 37209,
+       "token": " quaint",
+       "bytes": [
+        32,
+        113,
+        117,
+        97,
+        105,
+        110,
+        116
+       ],
+       "logprob": -2.695833683013916
+      },
+      {
+       "id": 15428,
+       "token": " cram",
+       "bytes": [
+        32,
+        99,
+        114,
+        97,
+        109
+       ],
+       "logprob": -2.9117703437805176
+      },
+      {
+       "id": 8807,
+       "token": " isolated",
+       "bytes": [
+        32,
+        105,
+        115,
+        111,
+        108,
+        97,
+        116,
+        101,
+        100
+       ],
+       "logprob": -3.1216816902160645
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 0,
+   "content": " town",
+   "tokens": [
+    3102
+   ],
+   "stop": false,
+   "id_slot": -1,
+   "tokens_predicted": 6,
+   "tokens_evaluated": 39,
+   "completion_probabilities": [
+    {
+     "id": 3102,
+     "token": " town",
+     "bytes": [
+      32,
+      116,
+      111,
+      119,
+      110
+     ],
+     "logprob": -0.15231597423553467,
+     "top_logprobs": [
+      {
+       "id": 3102,
+       "token": " town",
+       "bytes": [
+        32,
+        116,
+        111,
+        119,
+        110
+       ],
+       "logprob": -0.15231597423553467
+      },
+      {
+       "id": 6560,
+       "token": " village",
+       "bytes": [
+        32,
+        118,
+        105,
+        108,
+        108,
+        97,
+        103,
+        101
+       ],
+       "logprob": -2.7635765075683594
+      },
+      {
+       "id": 2240,
+       "token": " city",
+       "bytes": [
+        32,
+        99,
+        105,
+        116,
+        121
+       ],
+       "logprob": -4.117409706115723
+      },
+      {
+       "id": 6434,
+       "token": " shop",
+       "bytes": [
+        32,
+        115,
+        104,
+        111,
+        112
+       ],
+       "logprob": -4.964808464050293
+      },
+      {
+       "id": 19081,
+       "token": " Tokyo",
+       "bytes": [
+        32,
+        84,
+        111,
+        107,
+        121,
+        111
+       ],
+       "logprob": -5.312821388244629
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
