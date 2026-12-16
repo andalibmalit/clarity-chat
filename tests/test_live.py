@@ -7,6 +7,7 @@ Only the `gpu`-marked test needs the model on a GPU; CI runs the rest on a Linux
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -87,12 +88,13 @@ def test_the_server_refuses_requests_without_its_key(session):
     assert "api_keys: (redacted by Clarity)" in session.backend.server.output_text()
 
 
-def test_text_mode_reply_stops_before_the_next_user_line(session):
-    session.new_conversation("smol-text")
+def test_text_mode_reply_stops_before_the_next_user_line(session, tmp_path):
+    session.new_conversation(text_with_header(tmp_path))
     session.say("What is the capital of France?")
     outcome = session.say("And of Italy?")
     record = outcome.record
     all_checks_ok(record)
+    assert contract.STOP_HEADER in record["prompt_text"]
     assert record["stop_type"] == "word", record["output_text"]
     assert record["stopping_word"] == "\nUser:"
     assert "\nUser:" not in record["output_text"]
@@ -152,24 +154,25 @@ def test_over_long_prompt_is_refused_before_sending(session):
     assert "output_ids" not in calls[-1]
 
 
-def long_reply_text(tmp_path) -> str:
-    """smol-text with a header of its own. On the conversation alone, SmolLM2 can end its
-    reply before its first piece arrives, so no Ctrl-C lands; with this header it writes on."""
+def text_with_header(tmp_path) -> str:
+    """smol-text with contract.STOP_HEADER. On the conversation alone, SmolLM2 can end its
+    reply at once with its end token: no Ctrl-C lands, and no stop string fires. Under the
+    header it writes on, into the next "User:" line."""
     text = (REPO / "profiles" / "smol-text.toml").read_text(encoding="utf-8")
-    header = 'mode = "text"\nheader = "A conversation between User and Assistant.\\n\\n"\n'
+    header = f'mode = "text"\nheader = {json.dumps(contract.STOP_HEADER)}\n'
     path = tmp_path / "smol-text-header.toml"
     path.write_text(text.replace('mode = "text"\n', header), encoding="utf-8", newline="\n")
     return str(path)
 
 
 def test_ctrl_c_cancels_the_reply_and_the_server_keeps_working(session, tmp_path):
-    session.new_conversation(long_reply_text(tmp_path))
+    session.new_conversation(text_with_header(tmp_path))
 
     def interrupt(_text: str, _part: str | None) -> None:
         raise KeyboardInterrupt
 
     outcome = session.say("Write a long poem about the sea.", on_text=interrupt)
-    assert "A conversation between User and Assistant." in outcome.record["prompt_text"]
+    assert contract.STOP_HEADER in outcome.record["prompt_text"]
     assert outcome.record["stop_type"] == "cancelled", outcome.record["output_text"]
     assert "cancelled" in outcome.record["flags"]
     all_checks_ok(session.say("Thanks.").record)
@@ -752,7 +755,8 @@ def test_the_backend_contract_on_llama_cpp(tmp_path):
     """The call record's shape for each stop type, kept in fixtures/backend_shapes.json."""
     session = Session(REPO, logs_dir=tmp_path)
     try:
-        shapes = contract.run_scenarios(session, chat="smol-chat", text="smol-text")
+        text = text_with_header(tmp_path)
+        shapes = contract.run_scenarios(session, "smol-chat", text, contract.STOP_HEADER)
     finally:
         session.close()
     contract.check_or_write("llama.cpp", shapes)

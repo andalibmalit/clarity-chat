@@ -21,6 +21,11 @@ NESTED = ("request", "backend", "backend_settings", "timings", "response", "gene
 # The four ways a reply ends (Result.stop_type). "word" runs in text mode, the rest in chat.
 SCENARIOS = ("eos", "word", "limit", "cancelled")
 
+# On the conversation alone, SmolLM2 in text mode can end its reply with its end token, so
+# no stop string fires. Under this header it goes on to write the next "User:" line, which
+# the text profile's stop string cuts. The live tiers' text profile adds it.
+STOP_HEADER = "A conversation between User and Assistant.\n\n"
+
 Allowances = dict[tuple[str, ...], tuple[str, frozenset[str]]]  # difference -> why, where
 ALL = frozenset(SCENARIOS)
 REPLIED = frozenset({"eos", "word", "limit"})  # llama.cpp's final chunk came
@@ -124,12 +129,15 @@ def shape(record: dict[str, Any], pieces: list[str], end_ids: list[int]) -> dict
     }
 
 
-def run_scenarios(session: Any, chat: str, text: str) -> dict[str, dict[str, Any]]:
-    """Each scenario on `session`, with the chat-mode and text-mode profiles given."""
-    return {scenario: run_one(session, scenario, chat, text) for scenario in SCENARIOS}
+def run_scenarios(
+    session: Any, chat: str, text: str, header: str = ""
+) -> dict[str, dict[str, Any]]:
+    """Each scenario on `session`, with the chat-mode and text-mode profiles given. `header`
+    is text the text profile's prompt must hold for its stop string to fire."""
+    return {scenario: run_one(session, scenario, chat, text, header) for scenario in SCENARIOS}
 
 
-def run_one(session: Any, scenario: str, chat: str, text: str) -> dict[str, Any]:
+def run_one(session: Any, scenario: str, chat: str, text: str, header: str = "") -> dict[str, Any]:
     pieces: list[str] = []
     cancel = threading.Event()
 
@@ -145,6 +153,7 @@ def run_one(session: Any, scenario: str, chat: str, text: str) -> dict[str, Any]
         session.new_conversation(text)
         session.say("What is the capital of France?")
         record = session.say("And of Italy?", on_text=on_text).record
+        assert header in record["prompt_text"], record["prompt_text"]
     else:
         session.new_conversation(chat)
         if scenario == "limit":

@@ -1213,9 +1213,11 @@ def test_the_backend_contract_on_transformers(tmp_path):
     """The call record's shape for each stop type, kept in fixtures/backend_shapes.json."""
     session = Session(REPO, logs_dir=tmp_path / "logs")
     (tmp_path / "profiles").mkdir()
-    chat, text = (profile(tmp_path / "profiles", base) for base in ("smol-chat", "smol-text"))
+    folder = tmp_path / "profiles"
+    chat = profile(folder, "smol-chat")
+    text = profile(folder, "smol-text", header=json.dumps(contract.STOP_HEADER))
     try:
-        shapes = contract.run_scenarios(session, chat=chat, text=text)
+        shapes = contract.run_scenarios(session, chat, text, contract.STOP_HEADER)
     finally:
         session.close()
     contract.check_or_write("transformers", shapes)
