@@ -181,6 +181,7 @@ LIMIT = {"max_tokens": {"value": 16}}
         ({"flags": [], "message_spans": {"unavailable": "made-up reason"}}, [], []),
         ({"flags": [], "stop_type": "word", "stopping_word": "\nUser:"}, ['cut at "\\nUser:"'], []),
         ({"flags": [], "stop_type": "word"}, ["cut at a stop string"], []),  # a hand edit
+        ({"flags": [], "stop_type": "word", "stopping_word": ""}, ["cut at a stop string"], []),
         ({"flags": [], "stop_type": "eos", "stopping_word": ""}, [], []),
     ],
 )
