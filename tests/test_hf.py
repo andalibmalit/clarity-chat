@@ -832,9 +832,15 @@ def test_block_numbering_matches_on_both_backends(tmp_path, capsys):
     session = Session(root, logs_dir=tmp_path / "logs")
 
     def llama_cpp(profile_path: str, n_probs: int) -> tuple[list[int], dict[int, float]]:
-        """Start llama-server through Clarity, then ask it directly for the first token's
-        top `n_probs` log-probabilities, before sampling."""
+        """llama.cpp's top `n_probs` log-probabilities for the first token, before sampling.
+        Up to 20 come through Clarity's `logprobs`. The whole vocabulary, which `gap` reads
+        for the unsteered numbers, is beyond that, so it's asked of llama-server directly."""
         session.new_conversation(profile_path)
+        if n_probs <= 20:
+            session.set_setting("logprobs", str(n_probs))
+            record = session.say(message).record
+            checks_ok(record)
+            return record["prompt_ids"], dict(record["logprobs"]["tokens"][0]["top"])
         record = session.say(message).record
         checks_ok(record)
         backend = session.backends["llama.cpp", None]
@@ -899,6 +905,33 @@ def test_block_numbering_matches_on_both_backends(tmp_path, capsys):
         session.close()
         with capsys.disabled():
             print("\n" + "\n".join(said))
+
+
+def test_both_backends_give_the_first_token_the_same_probability(tmp_path):
+    """Through Clarity's own path on each backend: smol-chat at temperature 0 with
+    `logprobs` 5, on llama.cpp and on Transformers (bf16, on the CPU). The first token is the
+    same, and its log-probability agrees within 0.15. Unsteered, the two backends' top 10
+    were measured at most 0.114 apart with Transformers in bf16 (the block-numbering test)."""
+    from clarity_chat.backends import LOGPROBS_VIEW
+
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    firsts = {}
+    try:
+        for backend, extra in (("llama.cpp", {}), ("transformers", {"device": '"cpu"'})):
+            path = profile(folder, "smol-chat", backend, temperature="0.0", max_tokens="8", **extra)
+            session.new_conversation(path)
+            session.set_setting("logprobs", "5")
+            record = session.say("Tell me about rivers.").record
+            checks_ok(record)
+            assert record["logprobs"]["view"] == LOGPROBS_VIEW
+            firsts[backend] = record["logprobs"]["tokens"][0]
+    finally:
+        session.close()
+    llama, hf = firsts["llama.cpp"], firsts["transformers"]
+    assert llama["id"] == hf["id"], (llama, hf)
+    assert abs(llama["logprob"] - hf["logprob"]) < 0.15, (llama, hf)
 
 
 def test_the_recompute_check_on_a_steered_export(tmp_path):

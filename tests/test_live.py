@@ -327,16 +327,13 @@ def test_a_run_exported_for_inspect_holds_each_calls_prompt_ids(tmp_path):
     ],
     ids=["temperature-0", "temperature-1", "top-k-1-last"],
 )
-def test_asking_llama_cpp_for_probabilities_leaves_the_reply_unchanged(
-    tmp_path, monkeypatch, change
-):
-    """Asking llama-server for probabilities (n_probs above 0) changes how it builds its
-    sampler chain. By its source, that can change a reply only where the chain would end
-    greedy: temperature last at 0 (smol-chat's samplers end in temperature), or top_k last at
-    1. Temperature 1 never ends greedy and is the control. Each reply, seed 42 and 128 tokens,
-    must be the same token for token with n_probs 0 and 5."""
-    from clarity_chat.backends import llama_cpp
-
+def test_asking_llama_cpp_for_probabilities_leaves_the_reply_unchanged(tmp_path, change):
+    """Asking llama-server for probabilities (`logprobs` above 0, sent as `n_probs`) changes
+    how it builds its sampler chain. By its source, that can change a reply only where the
+    chain would end greedy: temperature last at 0 (smol-chat's samplers end in temperature),
+    or top_k last at 1. Temperature 1 never ends greedy and is the control. Each reply, seed
+    42 and 128 tokens, must be the same token for token with `logprobs` 0 and 5, and with 5
+    each token's entry is that token's."""
     session = Session(REPO, logs_dir=tmp_path / "logs")
     try:
         session.new_conversation("smol-chat")
@@ -344,26 +341,52 @@ def test_asking_llama_cpp_for_probabilities_leaves_the_reply_unchanged(
         settings = {name: s["value"] for name, s in first["settings"].items()} | change
         assert (settings["seed"], settings["max_tokens"]) == (42, 128)
         replies = {}
-        for n_probs in (0, 5):
-            monkeypatch.setitem(llama_cpp.NEUTRAL_REQUEST, "n_probs", n_probs)
-            result = session.backend.complete(first["prompt_ids"], settings, first["stop"])
-            assert result.request["n_probs"] == n_probs
+        for logprobs in (0, 5):
+            result = session.backend.complete(
+                first["prompt_ids"], settings | {"logprobs": logprobs}, first["stop"]
+            )
+            assert result.request["n_probs"] == logprobs
             failed = {name: c for name, c in result.checks.items() if not c["ok"]}
             assert not failed, failed
-            replies[n_probs] = result.token_ids
+            replies[logprobs] = result.token_ids
         assert len(replies[0]) > 16, replies[0]
         assert replies[5] == replies[0]
+        assert result.logprobs is not None
+        assert [t["id"] for t in result.logprobs["tokens"]] == result.token_ids
+    finally:
+        session.close()
+
+
+def test_a_llama_cpp_call_records_a_probability_entry_for_each_output_token(tmp_path):
+    """Through the chat, as a user would: `logprobs` 5, then a message. The call records one
+    entry per output token, each with the token's ID and its top 5, every check passes, and
+    `/probs` reads them back. Its own session, so the setting stays out of other tests."""
+    from clarity_chat.commands import Commands
+
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation("smol-chat")
+        session.set_setting("logprobs", "5")
+        call = session.say("Name three colours.").record
+        all_checks_ok(call)
+        assert "logprobs" in call["checks"]
+        tokens = call["logprobs"]["tokens"]
+        assert [t["id"] for t in tokens] == call["output_ids"]
+        assert all(len(t["top"]) == 5 for t in tokens)
+        probs = Commands(session).run("probs", call["call_id"], lambda e: None)
+        assert probs.get("reason") is None
+        assert [t["id"] for t in probs["tokens"]] == call["output_ids"]
     finally:
         session.close()
 
 
 def test_llama_cpp_sends_one_probability_entry_per_token_chunk(tmp_path, monkeypatch):
-    """With n_probs 5, each stream chunk that carries a token carries one
+    """With `logprobs` 5, each stream chunk that carries a token carries one
     completion_probabilities entry, for that token. That holds too for a chunk whose text is
     held back because it may start a stop string: the chunk has its token and no text. The
     stop strings here start with common words, so the reply runs into them and out again.
-    The parsed chunks are written to g2-chunks.json in the test's tmp_path, which pytest
-    keeps for its last few runs."""
+    These chunks are the shape the fake server plays. They're written to g2-chunks.json in
+    the test's tmp_path, which pytest keeps for its last few runs."""
     from clarity_chat.backends import llama_cpp
 
     chunks: list[dict] = []
@@ -381,14 +404,13 @@ def test_llama_cpp_sends_one_probability_entry_per_token_chunk(tmp_path, monkeyp
         session.new_conversation("smol-chat")
         first = session.say("Tell me a short story about a robot.").record
         settings = {name: s["value"] for name, s in first["settings"].items()}
-        monkeypatch.setitem(llama_cpp.NEUTRAL_REQUEST, "n_probs", 5)
         monkeypatch.setattr(llama_cpp, "parse_sse_line", parse_and_keep)
-        result = session.backend.complete(first["prompt_ids"], settings, stop)
+        result = session.backend.complete(first["prompt_ids"], settings | {"logprobs": 5}, stop)
     finally:
         session.close()
     out = tmp_path / "g2-chunks.json"
     out.write_text(json.dumps({"stop": stop, "chunks": chunks}, indent=1), "utf-8")
-    print(f"G2 chunks: {out}")
+    print(f"Probability chunks: {out}")
     failed = {name: c for name, c in result.checks.items() if not c["ok"]}
     assert not failed, failed
     with_token = [c for c in chunks if c.get("tokens")]
