@@ -228,10 +228,10 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - Some settings can't run on Transformers as written (see [Settings](reference.md#settings)). They are recorded as not applied rather than refused, so a profile still runs on both backends and the record says how they differed.
 - Clarity refuses `PYTORCH_ENABLE_MPS_FALLBACK` on MPS, because it would run unsupported operations on the CPU without notice.
 - On MPS, Clarity refuses a start whose weight files are larger than Metal's recommended maximum, `torch.mps.recommended_max_memory()`. The weight files are those Transformers loads: `model.safetensors`, or the files its index names. The refusal comes before anything loads, with both figures, and before the weights are fetched, from the lock's sizes.
-  - Clarity also refuses a start that finds no such files, saying it can't check their size. The load would fail anyway, and Clarity doesn't load what it can't check.
+  - A start on any device that finds no such files is refused before anything loads, with the folder's name. Transformers' own load would fail with an error of its own.
   - One click makes the same check on its maker, and so does `clarity setup --steering` once torch is installed (before its question, when torch was there already), so nobody downloads weights Clarity would refuse to load. That check needs torch: without it, one click asks for torch and makes no memory claim.
   - Only the weight files are counted, Gemma 4's towers too (about 0.96 GB that doesn't load). The context and the activations aren't, and neither are other processes, the embedder's server included, so the check catches a model that can't fit, not one that a busy machine can't fit right now.
-  - The CPU and CUDA get no check.
+  - The CPU and CUDA get no memory check.
 - PyTorch's deterministic mode is never turned on: in inference it makes nothing deterministic on MPS or CPU and can only raise errors. Its state is logged.
 
 **Token probabilities come from the raw scores, on Transformers first.** With `logprobs` on, `generate` also returns each step's logits, taken before any sampler, and Clarity turns them into log-probabilities after the reply is done. That means the numbers say what the model itself gave each token, not what temperature or `top_k` did to it. One view is recorded, and the record names it.

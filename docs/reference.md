@@ -2173,11 +2173,10 @@ Text mode:
 On `"mps"`, Clarity checks that the weights fit before it loads them:
 - It refuses a start whose weight files are larger than Metal's recommended maximum (`torch.mps.recommended_max_memory()`) before anything loads, and gives both figures.
 - When torch is installed, it makes the same check before the weights are fetched, from the lock's sizes.
-- It refuses a start that finds neither `model.safetensors` nor an index naming files that are there, since it can't check their size.
 
 If a start is refused before its weights load, a model already loaded stays loaded. A start refused after they load (a missing tensor, say) has already freed it, so Clarity loads the chat's model again. A make's start makes the same checks.
 
-Other devices aren't checked. On any device, a torch that's there but won't import stops the start, a replay's and a resume's too. Clarity gives its error and the line that reinstalls it.
+Other devices' memory isn't checked. On any device, a torch that's there but won't import stops the start, a replay's and a resume's too. Clarity gives its error and the line that reinstalls it.
 
 ### The `template_date` key
 
@@ -2584,7 +2583,7 @@ One click and `clarity setup --steering` give that size as the weights' download
 
 ### What a start checks
 
-A Transformers start checks that each listed file is there at its size. On a converted model, it also checks that the folder loads no weight file the list doesn't name. A converted model's entry from an earlier fetch, which lists no weight files, is checked against the shipped `models.lock`'s list at the same revision. With neither list, nothing is checked.
+A Transformers start on any device refuses a folder with neither `model.safetensors` nor an index naming files that are there. It also checks that each listed file is there at its size. On a converted model, it also checks that the folder loads no weight file the list doesn't name. A converted model's entry from an earlier fetch, which lists no weight files, is checked against the shipped `models.lock`'s list at the same revision. With neither list, no size is checked.
 
 A llama.cpp start that finds a GGUF's modified time changed hashes the GGUF alone.
 

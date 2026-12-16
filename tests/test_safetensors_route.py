@@ -487,8 +487,8 @@ def test_an_entry_with_no_source_dir_has_no_usable_file_list_not_a_gguf(official
 
 
 def test_the_transformers_load_takes_safetensors_only(tmp_path, monkeypatch):
-    """With use_safetensors=True, a folder with no model.safetensors or its index can't
-    fall back to a pytorch_model.bin that was never listed or hashed."""
+    """With use_safetensors=True, the load never takes a pytorch_model.bin beside the
+    weights, one that was never listed or hashed."""
     pytest.importorskip("torch")
     from transformers import AutoModelForCausalLM
 
@@ -507,6 +507,8 @@ def test_the_transformers_load_takes_safetensors_only(tmp_path, monkeypatch):
 
     monkeypatch.setattr(transformers_hf, "from_pretrained", from_pretrained)
     monkeypatch.setattr(transformers_hf, "end_tokens", lambda weights: ([1], "made up"))
+    for name in ("model.safetensors", "pytorch_model.bin"):
+        (tmp_path / name).write_bytes(b"made-up")
     model = ModelEntry("official", "safetensors", "test/official", REVISION, "t/t", REVISION)
     with pytest.raises(Loaded):
         transformers_hf.TransformersBackend("cpu", 64).start(model, tmp_path, 64)
