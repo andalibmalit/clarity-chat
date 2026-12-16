@@ -96,7 +96,7 @@ def utf8(data: bytes, name: str) -> tuple[str, bool]:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         raise Refused(f"{name} isn't UTF-8 text. {SAVE_AS}") from None
-    bom = text.startswith("﻿")
+    bom = text.startswith("\ufeff")
     return (text[1:] if bom else text), bom
 
 

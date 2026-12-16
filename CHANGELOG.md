@@ -32,6 +32,7 @@ Two headings are Clarity's own, used when they apply:
 - The terminal's export line didn't say what the page's export sheet says: to send a steering vector with the file, to apply it before recomputing, and that the file records this computer's facts and the model file's path, which can include your user name. The sheet didn't say that Inspect didn't make an Inspect export's calls. Both now say all of it.
 - On a model with an odd number of blocks, `/track`'s table for a vector it couldn't try named the block after the one `/steer` steers. It now names the same block.
 - A new chat whose log Clarity couldn't create restarted the server first, so the open chat went on with the new profile's model or context size. A new chat now checks it can write its log before the model starts, as resume does, and the open chat stays as it was.
+- The text extractor's byte-order-mark check held a literal, invisible U+FEFF, so it read as `startswith("")`. It's written as the escape `"\ufeff"` now; it works as before.
 
 ## [0.5.3] - 2026-12-13
 
