@@ -600,8 +600,9 @@ class TransformersBackend:
         eos = values["eos_token_id"]
         eos_ids = [eos] if isinstance(eos, int) else list(eos)
         eos_origin = "log" if request is not None else self.eos_from
+        # What was sent: on a replay, the logged values, not today's table.
         backend_settings = {
-            k: {"value": v, "origin": "backend"} for k, v in NEUTRAL_CONFIG.items()
+            k: {"value": values[k], "origin": "backend"} for k in NEUTRAL_CONFIG if k in values
         } | {"eos_token_id": {"value": eos_ids, "origin": eos_origin}}
         stop_words = values["stop_strings"] or []
         ids: list[int] = []
