@@ -164,7 +164,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
   - The search model's file is replaced, since no call replays on it.
   - Cost: disk. Each kept file is a whole model, and Clarity never deletes one. The fetch gives its size and says that you can delete it.
 - **The `safetensors` route fetches a model's official weights and converts nothing,** for a model whose weights llama.cpp's converter can't convert. Gemma 4 E4B is one: the converter pins transformers 4.57.6, which can't read Gemma 4's tokenizer config.
-  - Fetch hashes each file it downloads from `repo` and records it in `source_files`. It checks them against the shipped `models.lock`'s entry for the same route, repo and revision. A convert-route model has its GGUF's sha256 as that witness, and this route has no GGUF.
+  - Fetch hashes each file in the model's Hugging Face snapshot folder that the source patterns match and records it in `source_files`. Unlike the convert route, it doesn't leave out `original/`, and the folder is shared, so a matching file another tool downloaded there is hashed too. It checks them against the shipped `models.lock`'s entry for the same route, repo and revision. A convert-route model has its GGUF's sha256 as that witness, and this route has no GGUF.
   - A start compares each listed file's size, and only `clarity verify` re-hashes.
   - Cost: with no file for llama.cpp, the two backends can't be compared on that model's weights.
   - Clarity never hashes a convert-route model's safetensors, only its converted GGUF. A Transformers call on SmolLM2, OLMo 3 or Llama 3.1 loads weights Clarity hasn't hashed.
