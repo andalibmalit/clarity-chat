@@ -974,8 +974,8 @@ def steering_path(root: Path, file: str, where: str) -> None:
         inside = False
     if not inside:
         raise ConfigError(
-            f"{where}: the steering file {file!r} is outside the project folder ({root}). "
-            "Copy it into the project, for example into local/vectors/."
+            f"{where}: the steering file {file!r} is outside the project folder "
+            f"({shown(str(root))}). Copy it into the project, for example into local/vectors/."
         )
 
 
