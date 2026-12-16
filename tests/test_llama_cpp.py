@@ -618,13 +618,25 @@ def test_a_start_records_the_size_the_model_was_trained_on(monkeypatch, root):
     ],
     ids=["no-model", "no-meta", "not-a-number", "not-an-object"],
 )
-def test_a_start_whose_model_list_has_no_trained_size_is_stopped(monkeypatch, root, body):
-    """As a /props that can't be read: the start stops the server and says so."""
-    from clarity_chat.backends import llama_cpp
+def test_a_start_whose_model_list_has_no_trained_size_says_so(monkeypatch, root, body):
+    """The size only caps the page's presets, so the start goes on: its record has null and
+    a warning that says why, rather than a guess."""
+    import json
 
-    with pytest.raises(BackendError, match="^llama-server's /v1/models failed after startup: "):
-        started_server(monkeypatch, root, STARTUP_GPU, models=body)
-    assert not [s for s in llama_cpp.RUNNING if s.gguf == root / "model.gguf"]
+    stopped, record = None, "{}"
+    try:
+        _, _, record = started_server(monkeypatch, root, STARTUP_GPU, models=body)
+    except BackendError as e:
+        stopped = str(e)
+    assert stopped is None
+    start = json.loads(record)
+    said = [w for w in start["warnings"] if "/v1/models" in w]
+    assert (start["n_ctx_train"], len(said)) == (None, 1)
+    assert said[0].startswith(
+        "llama-server's /v1/models didn't give the size this model was trained on: its answer "
+        "holds no n_ctx_train in data[0].meta: "
+    ), said
+    assert said[0].endswith(". The Context row offers every size."), said
 
 
 def test_the_server_key_goes_in_the_environment_and_is_never_logged(monkeypatch, root):
