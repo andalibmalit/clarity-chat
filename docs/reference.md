@@ -1216,6 +1216,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
 - A message searched by meaning has `found`, with no text: `method` (`meaning`), `documents`, `matched`, `tokens`, `budget`, `considered`, `min_similarity` and `parts`. Each of `parts` has `id`, `title`, `page`, `rank` and `score`, its similarity.
 - A reply with reasoning has `reasoning`, `reasoning_tokens` (the reasoning's own tokens, markers left out) and its call's `stop_type`.
 - A prefilled reply has `prefilled`: how many characters of its `text` (`answer`) and of its `reasoning` (`reasoning`) the prefill supplied. They're the start of each.
+- A reply from `/continue` has `continues`, the turn ID of the reply it edited.
 - A reply whose call tracked a vector has `track`, its reading ([A reply's reading](#a-replys-reading)).
 
 #### `compare` result
@@ -1223,7 +1224,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
 `/compare` returns these fields:
 
 - `message`: `turn_id` and `text`
-- `replies`, oldest first. Each has `k`, `call_id`, `turn_id`, `text`, `seed`, `steering_scale`, `stop_type`, `output_tokens`, `group`, `marks`, `notes`, `current` and `later_turns`. With reasoning, it also has `reasoning` and `reasoning_tokens`, and a prefilled reply has `prefilled`, as in `history`.
+- `replies`, oldest first. Each has `k`, `call_id`, `turn_id`, `text`, `seed`, `steering_scale`, `stop_type`, `output_tokens`, `group`, `marks`, `notes`, `current` and `later_turns`. With reasoning, it also has `reasoning` and `reasoning_tokens`, and a prefilled reply has `prefilled` and a reply from `/continue` has `continues`, as in `history`.
   - `output_tokens`: how many `output_ids` the call has, as [Log records](#log-records) describes them
   - `group`: its place in `groups`
   - `current`: on the path to head
@@ -1443,6 +1444,7 @@ The rest are the conversation's. Before any conversation, they're null or empty:
 - `budget`: `tokens` and `origin` (`default` or `profile`): what search may add to a message
 - `min_similarity`: `value` and `origin` (`default` or `profile`): the lowest similarity meaning search adds
 - `keep`: the file `/keep steering_scale` would write, as `path`, and `value`, the strength it says now, null when `/keep` would refuse the file. `keep` is null when the chat isn't steered or its profile isn't in `local/profiles/`.
+- `prefill`: the chat's `prefill` setting, as `/settings` gives a setting: `value`, `origin`, and for one `/set` changed, `profile`, the profile's own. It's null before a chat.
 
 ## The web interface
 
@@ -1556,6 +1558,14 @@ A reply with reasoning has it above the answer, in a disclosure labelled "Reason
 A reply's answer shows control characters the same way, here, in Compare and while it streams, and so does your message. **Copy** gives the answer as the model wrote it, and **Edit** your message as it was sent.
 
 A reply with reasoning and no answer has no **Copy**. A box under it says why: "The reply stopped at the token limit before its answer began." or "The reply ended without an answer."
+
+#### Edit on the reply, and the prefill
+
+The last reply's toolbar has **Edit** when the reply has an answer and nothing is running. It opens a box headed "Editing the reply" in place of the answer, with the answer in it. **Continue** sends what `/continue` sends: the model goes on from the end of your text, as a new reply. **Cancel** closes the box and sends nothing. A refused Continue opens the box again with your text.
+
+The part of a reply you wrote is shaded, with the tooltip "You wrote this part": a prefill, or Continue's text. Reasoning that Continue kept is shaded in the Reasoning block, with the tooltip "Kept from the reply you edited". Compare's cards shade them the same way, from `prefilled` and `continues`.
+
+While the chat has a prefill, a line above the message box says "Replies start with:" and the text, on one line, with line breaks as ↵ and a long one cut. **Clear** removes it: a prefill `/set` changed goes back to the profile's, or to none (`/set prefill ""`) when the profile has one. It waits while a command changes the chat. The notices `/set prefill` gives show on the page too.
 
 #### The bookmark
 
@@ -1705,7 +1715,7 @@ The heading names the reply "reply k of n" among the replies to its message, or 
 #### What the model got
 
 This section comes first. It shows the prompt three ways:
-- As **Text**, with what the template or the profile wrote highlighted. The framing line and documents Clarity put in your message are highlighted apart (`message_spans` and their `added`). Without them, the prompt is unhighlighted and the panel says why.
+- As **Text**, with what the template or the profile wrote highlighted. The framing line and documents Clarity put in your message are highlighted apart (`message_spans` and their `added`), and so is a prefill (its `prefill` span), with a key line: "The prefill: the start of the reply." Without them, the prompt is unhighlighted and the panel says why.
 - As **Whitespace**, with each line end shown
 - As **Token IDs**, with the count and whether the prompt starts with the start token. That's its first ID against `bos.bos_token_id`. It isn't said for a call with no `bos` record or prompt IDs.
 
@@ -1774,11 +1784,13 @@ A reply you stopped can't be replayed. Its section says so ("can’t be replayed
 
 #### Settings as logged
 
-This section comes next. It's closed at first, and gives each setting with its origin. A sampler at its neutral value is marked "(neutral)". `logprobs` or `steering_scale` at 0 is marked "(off)".
+This section comes next. It's closed at first, and gives each setting with its origin. A sampler at its neutral value is marked "(neutral)". `logprobs` or `steering_scale` at 0 is marked "(off)". A long prefill shows its end, where your text is; What the model got shows it whole. A prefill from `/continue` has origin `continue`.
 
 #### The Probabilities section
 
 Probabilities comes from `/probs CALL_ID`. While the section is open, the reply is shaded token by token: under 10%, 10–30% and 30–60%, with over 60% unshaded. When the tokens can't be placed in the reply's text, they're listed in the panel, unshaded.
+
+The probabilities cover the model's part of a prefilled reply. The prefill leads the shaded reply, shaded as the part you wrote, and a line says "The prefill has no probabilities: its tokens were part of the prompt, so the model didn’t choose them."
 
 Picking a token, or moving with the arrow keys, shows its chance, its log-probability and the likeliest tokens the record holds.
 
@@ -2430,7 +2442,7 @@ Fixed values Clarity sends for a backend's other fields have origin `backend`. O
 | `repeat_last_n` | How many of the latest tokens, prompt included, the penalties look at (64 by default). 0 turns all three penalties off. | integer ≥ 0 | 64 | |
 | `presence_penalty` | Lowers the chance of every token that appeared in the last repeat_last_n tokens, by the same amount however often it appeared. 0 is off; below 0, it raises their chance instead. | number | 0.0 | `penalties` |
 | `frequency_penalty` | Lowers a token’s chance more for each time it appeared in the last repeat_last_n tokens. 0 is off; below 0, it raises the chance instead. | number | 0.0 | `penalties` |
-| `seed` | The same seed, settings and conversation give the same reply on the same computer and software. Used for the next message you send or edit. Regenerate and More replies take the next seed up instead. To run a reply again with its own seed, use Replay in Details. At temperature 0 nothing is random, so the seed changes nothing. | integer from 0 to 4294967294, or `"random"` (Clarity draws one per call and logs it) | `42` | |
+| `seed` | The same seed, settings and conversation give the same reply on the same computer and software. Used for the next message you send or edit. Regenerate, More replies and Continue take the next seed up instead. To run a reply again with its own seed, use Replay in Details. At temperature 0 nothing is random, so the seed changes nothing. | integer from 0 to 4294967294, or `"random"` (Clarity draws one per call and logs it) | `42` | |
 | `max_tokens` | The most tokens a reply can have (a token is a short piece of text, often a word or part of one). It can stop sooner. | integer ≥ 1: the longest reply | 1024 (a cap, not a neutral value) | |
 | `samplers` | The samplers that run, in order. A sampler not listed doesn’t run. | the order and membership of the sampler chain, from `penalties`, `top_k`, `top_p`, `min_p`, `temperature`. [Samplers and neutral values](#samplers-and-neutral-values) | all five, in that order | |
 | `logprobs` | 0 is off. N records, for each token of the reply, its log-probability and the N likeliest tokens with theirs. | integer from 0 to 20, recorded in the call's `logprobs` field. [The `logprobs` setting](#the-logprobs-setting) | 0 | |

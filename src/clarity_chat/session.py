@@ -1972,6 +1972,7 @@ class Session:
                     - len(conversation.path_to(turn.turn_id)),
                     **reasoning_fields(turn, call),
                     **prefilled_fields(call),
+                    **({"continues": turn.continues} if turn.continues else {}),
                 }
             )
         # A prefilled reply starts with its prefill, so its IDs and text are compared from
@@ -2448,6 +2449,7 @@ class Session:
                 "call_id": t.call_id,
                 "regen_of": t.regen_of,
                 "edit_of": t.edit_of,
+                **({"continues": t.continues} if t.continues else {}),
                 **({"attachments": summaries(t.attachments)} if t.attachments else {}),
                 **({"found": found_summary(t.found)} if t.found is not None else {}),
                 **({"track": read} if (read := tracked_reading(conversation, t)) else {}),

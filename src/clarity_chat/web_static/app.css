@@ -189,6 +189,10 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .msgbar .iconbtn[disabled] { opacity: 0.35; cursor: default; }
 .msgbar .n { font-variant-numeric: tabular-nums; padding: 0 4px; }
 .editbox { width: 78%; display: flex; flex-direction: column; gap: 8px; background: var(--user); border-radius: var(--r-lg); padding: 10px 12px; }
+.reply .editbox { width: 100%; box-sizing: border-box; }
+.editbox .eh { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+/* The part you wrote, in a reply and its reasoning: the colour of your messages */
+.you-wrote { background: var(--user); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .editbox textarea, .pop textarea { width: 100%; min-height: 64px; resize: vertical; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: 15px/1.5 var(--sans); padding: 8px 10px; box-sizing: border-box; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row .spacer { flex: 1; }
@@ -428,6 +432,8 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel .key { display: flex; align-items: center; gap: 6px; }
 #panel .key .sw { flex: none; width: 22px; height: 12px; border-radius: 2px; background: var(--you); }
 #panel .key .sw.added { background: var(--added); border-bottom: 2px solid var(--added-line); }
+#panel .pre mark.prefill { background: var(--user); text-decoration: underline dotted 1px var(--muted); text-underline-offset: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+#panel .key .sw.prefill { background: var(--user); border-bottom: 2px dotted var(--muted); }
 #panel .tline { font-size: 13px; color: var(--ink); }
 /* Details' Track bar: its axis is the reading; each side a band with a line at its mean */
 #panel svg.bar { display: block; width: 100%; max-width: 480px; height: auto; overflow: visible; }
@@ -669,6 +675,11 @@ html.scenic .pn { z-index: 1; }
 .clip[aria-disabled="true"]:hover { background: none; color: var(--muted); }
 .clipwhy { font-size: var(--small); color: var(--muted); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+/* The prefill above the message box: one line, cut at the end, Clear beside it */
+.starts { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.starts .lbl { flex: none; }
+.starts .txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink); background: var(--user); border-radius: 2px; padding: 0 3px; }
+.starts .linkbtn { flex: none; font-size: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--hover); font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: min(14ch, 100%); }
 .chip .m { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

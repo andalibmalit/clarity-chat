@@ -61,6 +61,7 @@ from clarity_chat.cli import (
     NO_ANSWER_BOX,
     SEND_VECTOR,
     compare_order,
+    ending,
     flag_words,
     made_elsewhere,
     memory_line,
@@ -2137,8 +2138,8 @@ def call_date(call: dict[str, Any]) -> dict[str, str] | None:
 def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
     """The prompt text in pieces, each with who put it there: "template" when the template
     or the profile wrote it, "added" for a framing line or a document Clarity put in your
-    message (`added`), else None; one piece when the spans aren't there (see
-    unhighlighted)."""
+    message (`added`), "prefill" for the start of the reply you gave, else None; one piece
+    when the spans aren't there (see unhighlighted)."""
     text, pieces, at = call.get("prompt_text") or "", [], 0
     spans = call.get("message_spans")
     for span in spans if isinstance(spans, list) else []:
@@ -2147,6 +2148,8 @@ def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
             pieces.append((text[at:start], None))
         if span["kind"] in ("template", "profile"):
             pieces.append((text[start:end], "template"))
+        elif span["kind"] == "prefill":
+            pieces.append((text[start:end], "prefill"))
         else:
             inner = start
             for added in span.get("added", []):
@@ -2510,13 +2513,32 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         replaying=replaying,
         waits=waits_words(state),  # Replay's, once it isn't replaying; and Probabilities'
         settings=[
-            (name, value_words(v["value"], name), at_rest(name, v["value"]), v["origin"])
+            (name, listed_value(name, v["value"]), at_rest(name, v["value"]), v["origin"])
             for name, v in call["settings"].items()
         ],
         seed_drawn=call.get("seed_drawn"),
         record=record_text(call),
         probs=probs_section(probs, call.get("output_text") or ""),
+        # The reply's probabilities cover the model's part: the answer's start you gave
+        # leads the shaded copy, unshaded.
+        prefilled=bool(thinking.prefill_of(call)),
+        prefilled_answer=prefilled_answer(call),
     )
+
+
+def listed_value(name: str, value: Any) -> str:
+    """A value in Details' settings list: a long text setting (prefill) by its end, where
+    your text is; the prompt view above shows it whole."""
+    if SETTING_RANGES.get(name, ("",))[0] == "text":
+        return ending(value)
+    return value_words(value, name)
+
+
+def prefilled_answer(call: dict[str, Any]) -> str:
+    """The start of a prefilled reply's answer you gave, as the thread shows it; "" with
+    none."""
+    given = call.get("prefill_parts")
+    return thinking.parts(given, call.get("thinking_format", ""))[0] if given else ""
 
 
 # --- Branches, from /branches all

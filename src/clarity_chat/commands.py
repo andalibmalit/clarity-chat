@@ -1769,6 +1769,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "budget": None,
         "min_similarity": None,
         "keep": None,
+        "prefill": None,
     }
     if conversation is None:
         return out
@@ -1803,6 +1804,8 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "resume_differ": conversation.resume_differ,
         "pending": summaries(conversation.pending),
         "keep": kept(session.root, conversation.profile, session.defaults),  # for Save
+        # The line above the message box, and its Clear: as /settings gives a setting.
+        "prefill": setting_view(conversation, "prefill"),
     }
 
 
@@ -1873,6 +1876,14 @@ def earlier_reasoning_line(seen: str | dict[str, str], apostrophe: str = "'") ->
     return f"Earlier replies{a} reasoning: {said}."
 
 
+def setting_view(conversation: Conversation, name: str) -> dict[str, Any]:
+    """A setting's value and origin, and a changed one's own value from the profile, to go
+    back to."""
+    s = conversation.settings[name]
+    profile = conversation.profile.settings[name]
+    return {**s.to_json(), **({"profile": profile.to_json()} if s.origin == "chat" else {})}
+
+
 def settings_view(session: Session) -> dict[str, Any]:
     """Everything /settings shows, as data: each value with its origin."""
     conversation = session.conversation
@@ -1909,14 +1920,7 @@ def settings_view(session: Session) -> dict[str, Any]:
             recommended = {**recommended, "not_applied": not_applied}
     return {
         "profile": {"name": profile.name, "mode": profile.mode, "model": profile.model},
-        "settings": {
-            name: {
-                **s.to_json(),
-                # A changed row's own value from the profile, to go back to.
-                **({"profile": profile.settings[name].to_json()} if s.origin == "chat" else {}),
-            }
-            for name, s in conversation.settings.items()
-        },
+        "settings": {name: setting_view(conversation, name) for name in conversation.settings},
         "model_name": session.model.display_name if session.model else None,
         "backend": session.backend.name,
         "backend_settings": backend_settings,

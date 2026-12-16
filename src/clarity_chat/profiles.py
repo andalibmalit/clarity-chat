@@ -547,9 +547,9 @@ SETTING_HELP = {
     ),
     "seed": (
         "The same seed, settings and conversation give the same reply on the same computer and "
-        "software. Used for the next message you send or edit. Regenerate and More replies "
-        "take the next seed up instead. To run a reply again with its own seed, use Replay in "
-        "Details. At temperature 0 nothing is random, so the seed changes nothing."
+        "software. Used for the next message you send or edit. Regenerate, More replies and "
+        "Continue take the next seed up instead. To run a reply again with its own seed, use "
+        "Replay in Details. At temperature 0 nothing is random, so the seed changes nothing."
     ),
     "repeat_penalty": (
         "Makes tokens already used less likely, counting the prompt as well as the reply so "

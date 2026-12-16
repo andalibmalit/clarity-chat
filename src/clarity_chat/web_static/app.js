@@ -410,6 +410,20 @@ function refresh() {
   return newest;
 }
 
+function drawStarts(state) {
+  // "Replies start with:" while the chat has a prefill, its text on one line with line
+  // breaks shown, and Clear, which waits while the chat changes, as Settings' rows do.
+  const value = state.prefill ? state.prefill.value : "";
+  $("starts").hidden = !value;
+  $("starts-text").textContent = controls(value).replaceAll("\n", "↵");
+  $("starts-text").title = value;
+  const clear = $("starts").querySelector("[data-action=prefill-clear]");
+  const waits = changing(state.running) ? waitsFor(state.running) : "";
+  clear.title = waits;
+  if (waits) clear.setAttribute("aria-disabled", "true");
+  else clear.removeAttribute("aria-disabled");
+}
+
 async function draw(number) {
   const answer = await command("state"); // caught by refresh: a notice
   if (!answer.result) return;
@@ -455,6 +469,7 @@ async function draw(number) {
   swap($("composer-row"), row);
   swap($("chips"), chips);
   $("chips").hidden = !$("chips").querySelector(".chip");
+  drawStarts(clarity.state);
   const state = clarity.state;
   const starting = state.model === "starting";
   const chat = Boolean(state.conversation_id) && !starting;
@@ -1174,7 +1189,7 @@ document.addEventListener("focusin", (event) => {
 
 // --- The thread
 
-const WRITES = new Set(["say", "regen", "edit"]);
+const WRITES = new Set(["say", "regen", "edit", "continue"]);
 
 function showWriting(running) {
   // "Writing…" or "Writing reply 2 of 3" in a status region (text only), the reply so far
@@ -1249,7 +1264,7 @@ async function write(name, args, keep = null, from = null) {
   if (answer.stopped) return;
   const failure = answer.error ? [answer.type, answer.error] : answer.result && answer.result.stopped ? ["", answer.result.stopped] : null;
   if (failure && failedShown() === before) refused(name, ...failure);
-  if (answer.error && name === "edit") reopenEdit(keep);
+  if (answer.error && (name === "edit" || name === "continue")) reopenEdit(keep, name);
   else if (answer.error && keep !== null && !$("message").value) $("message").value = keep;
   // Focus still on Stop (now hidden, so on the page) goes to the new reply's toolbar; focus
   // you kept in the message box stays there.
@@ -1278,12 +1293,14 @@ function finished() {
   clarity.finishedTimer = setTimeout(() => ($("finished").textContent = ""), 4000);
 }
 
-function reopenEdit(text) {
-  // A failed Edit: the edit box again, with your text, so Send retries the edit.
-  const item = $("thread").querySelector("[data-edit]")?.closest("li");
+function reopenEdit(text, name) {
+  // A failed Edit, of your message or of the reply (Continue): its box again, with your
+  // text, so Send or Continue tries again.
+  const box = name === "edit" ? "[data-edit]" : "[data-continue]";
+  const item = $("thread").querySelector(box)?.closest("li");
   if (!item) return;
-  editing(item, true);
-  item.querySelector("[data-edit] textarea").value = text;
+  (name === "edit" ? editing : continuing)(item, true);
+  item.querySelector(`${box} textarea`).value = text;
 }
 
 function refused(name, type, sentence) {
@@ -1418,6 +1435,23 @@ function editing(item, on) {
   }
   if (on) item.querySelector("[data-edit] textarea").focus();
   else item.querySelector('[data-action="edit"]').focus();
+}
+
+function continuing(item, on) {
+  // Edit on the last reply: a box with its answer, in place of the answer and its toolbar.
+  // Cancel puts the answer back as it was.
+  const box = item.querySelector("[data-continue]");
+  const text = box.querySelector("textarea");
+  const msg = item.querySelector(":scope > .msg");
+  box.hidden = !on;
+  if (!on) text.value = text.defaultValue;
+  msg.hidden = on;
+  item.querySelector(":scope > .tb").hidden = on;
+  shade(); // a shaded copy of the reply goes while the box is open
+  if (on) {
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length); // you go on from its end
+  } else item.querySelector('[data-action="reply-edit"]').focus();
 }
 
 function popBox(pop, which) {
@@ -2210,6 +2244,7 @@ async function setting(args, row = null, box = null) {
     return;
   }
   if (answer.error) notice("!", sentence);
+  else if (answer.result?.notices?.length) notice(null, answer.result.notices.join(" ")); // a prefill's
   // The bge-m3 notice: meaning chosen and bge-m3 isn't fetched. Its words go under the method
   // row each time the panel is drawn, until the next change.
   clarity.noEmbedder = (answer.result?.warnings || []).some((w) => w.state === "no_embedder");
@@ -2276,7 +2311,7 @@ function shade() {
   const shaded = section && section.open && section.querySelector(".msg.shaded");
   if (!shaded) return;
   const item = $("thread").querySelector(`li[data-call="${CSS.escape(section.dataset.call)}"]`);
-  if (!item) return;
+  if (!item || item.querySelector("[data-continue]:not([hidden])")) return;
   const copy = shaded.cloneNode(true);
   copy.hidden = false;
   copy.setAttribute("role", "group");
@@ -3610,6 +3645,15 @@ const THREAD = {
   },
   edit: (element) => editing(element.closest("li"), true),
   "edit-cancel": (element) => editing(element.closest("li"), false),
+  "reply-edit": (element) => continuing(element.closest("li"), true),
+  "reply-edit-cancel": (element) => continuing(element.closest("li"), false),
+  "prefill-clear": async (element) => {
+    // Back to the profile's prefill, or to none when the profile has one: the line goes.
+    const prefill = clarity.state.prefill;
+    element.setAttribute("aria-disabled", "true");
+    await setting(prefill.origin === "chat" && prefill.profile.value === "" ? "prefill" : 'prefill ""');
+    $("message").focus();
+  },
   "edit-drop": (element) => {
     // The ×: the chip leaves this edit only; Send names it with --drop.
     const keeps = element.closest(".keeps");
@@ -3644,6 +3688,9 @@ document.addEventListener("submit", (event) => {
     const text = form.querySelector("textarea").value;
     const dropped = [...form.querySelectorAll(".keeps .chip[hidden] .x")].flatMap((x) => ["--drop", x.dataset.n]);
     if (text) write("edit", [...dropped, "--", text].join(" "), text); // spaces: the server refuses
+  } else if (form.matches("[data-continue]")) {
+    const text = form.querySelector("textarea").value;
+    if (text) write("continue", text, text, "reply-edit"); // sent exactly: its spaces count
   } else if (form.matches("[data-more]")) {
     const n = form.querySelector("input").value;
     closeReplies(false);
