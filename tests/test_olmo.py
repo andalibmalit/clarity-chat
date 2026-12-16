@@ -52,7 +52,9 @@ def checks_ok(record: dict) -> None:
     assert not failed, failed
 
 
-@pytest.mark.parametrize(("profile", "n_prompt"), [("1a-stock", 37), ("1b-blank", 15)])
+@pytest.mark.parametrize(
+    ("profile", "n_prompt"), [("olmo-3-7b-chat", 37), ("olmo-3-7b-chat-blank", 15)]
+)
 def test_instruct_chat_reply_ends_with_an_end_token(session, profile, n_prompt):
     session.new_conversation(profile)
     record = session.say("hi").record
@@ -63,9 +65,9 @@ def test_instruct_chat_reply_ends_with_an_end_token(session, profile, n_prompt):
 
 
 def test_same_seed_same_server_gives_identical_output_ids(session):
-    session.new_conversation("1b-blank")
+    session.new_conversation("olmo-3-7b-chat-blank")
     first = session.say("Name three rivers.").record
-    session.new_conversation("1b-blank")
+    session.new_conversation("olmo-3-7b-chat-blank")
     second = session.say("Name three rivers.").record
     assert first["prompt_ids"] == second["prompt_ids"]
     assert first["output_ids"] == second["output_ids"]
@@ -74,7 +76,7 @@ def test_same_seed_same_server_gives_identical_output_ids(session):
 
 def test_replay_after_a_long_call_and_after_a_restart(session):
     """The long call wraps OLMo's sliding-window KV ring (4608 cells) during prefill."""
-    session.new_conversation("1b-blank")
+    session.new_conversation("olmo-3-7b-chat-blank")
     first = session.say("Name three rivers.").record
     ids, stop = first["prompt_ids"], first["stop"]
     settings = {name: s["value"] for name, s in first["settings"].items()}
@@ -90,7 +92,7 @@ def test_replay_after_a_long_call_and_after_a_restart(session):
     assert backend.complete(ids, settings, stop).token_ids == first["output_ids"]
 
 
-@pytest.mark.parametrize("profile", ["4-raw-instruct", "5-raw-base"])
+@pytest.mark.parametrize("profile", ["olmo-3-7b-instruct-text", "olmo-3-7b-base"])
 def test_raw_text_mode_on_both_models(session, profile):
     session.new_conversation(profile)
     record = session.say("Hello, who are you?").record
@@ -123,10 +125,10 @@ def on_transformers(folder: Path, base: str, max_tokens: int | None = None) -> s
 @pytest.mark.parametrize(
     ("profile", "llama_cpp", "transformers"),
     [
-        ("4-raw-instruct", [100257, 100265], [100257, 100265]),
+        ("olmo-3-7b-instruct-text", [100257, 100265], [100257, 100265]),
         # The base model's generation_config.json lists no end token, so Transformers takes the
         # tokenizer's, <|endoftext|>; llama.cpp also finds <|im_end|> by name.
-        ("5-raw-base", [100257, 100265], [100257]),
+        ("olmo-3-7b-base", [100257, 100265], [100257]),
     ],
 )
 def test_each_backend_stops_on_its_own_end_tokens(
@@ -145,7 +147,7 @@ def test_each_backend_stops_on_its_own_end_tokens(
 def test_the_base_model_in_text_mode_on_transformers_replays(session, tmp_path):
     """The base model's generation_config.json lists no end token, so Transformers takes the
     tokenizer's. The replay runs after the model is unloaded, so it loads again."""
-    session.new_conversation(on_transformers(tmp_path, "5-raw-base", max_tokens=64))
+    session.new_conversation(on_transformers(tmp_path, "olmo-3-7b-base", max_tokens=64))
     record = session.say("Hello, who are you?").record
     checks_ok(record)
     assert session.backend.server_record["eos_token_id_from"].startswith("tokenizer")
@@ -161,7 +163,7 @@ def test_logprobs_change_no_output_on_transformers(session, tmp_path):
     and OLMo 3 has sliding-window layers; SmolLM2 and the CPU take neither path."""
     records = {}
     for n in (0, 5):
-        name = on_transformers(tmp_path, "1b-blank", max_tokens=64)
+        name = on_transformers(tmp_path, "olmo-3-7b-chat-blank", max_tokens=64)
         with open(name, "a", encoding="utf-8") as f:
             f.write(f"logprobs = {n}\n")  # [settings] is the file's last table
         session.new_conversation(name)
@@ -179,9 +181,9 @@ def test_logprobs_change_no_output_on_transformers(session, tmp_path):
 
 
 def test_switching_models_restarts_the_server(session):
-    session.new_conversation("4-raw-instruct")
+    session.new_conversation("olmo-3-7b-instruct-text")
     instruct_path = session.backend.server_record["props"]["model_path"]
-    session.new_conversation("5-raw-base")
+    session.new_conversation("olmo-3-7b-base")
     base_path = session.backend.server_record["props"]["model_path"]
     assert instruct_path.endswith(f"{INSTRUCT}-bf16.gguf")
     assert base_path.endswith(f"{BASE}-bf16.gguf")
@@ -214,8 +216,8 @@ def test_steering_olmo_3_instruct_on_mps(session, tmp_path):
     folder = tmp_path / "profiles"
     folder.mkdir()
     short = {"max_tokens": "48"}
-    zero = steered(folder, "1a-stock", "local/vectors/zero.gguf", zero_sha, "8.0", **short)
-    real = steered(folder, "1a-stock", "local/vectors/random.gguf", real_sha, "8.0", **short)
+    zero = steered(folder, "olmo-3-7b-chat", "local/vectors/zero.gguf", zero_sha, "8.0", **short)
+    real = steered(folder, "olmo-3-7b-chat", "local/vectors/random.gguf", real_sha, "8.0", **short)
     check_steering(root, tmp_path, zero, real, "Describe a quiet harbour in two sentences.")
 
 
@@ -232,7 +234,7 @@ def test_making_a_vector_on_olmo_3_instruct_on_mps(session, tmp_path, capsys):
     except ConfigError as e:
         pytest.skip(str(e))
     message = "Describe a quiet harbour in two sentences."
-    make_and_steer(project(tmp_path), tmp_path, capsys, "1a-stock", message, max_tokens="48")
+    make_and_steer(project(tmp_path), tmp_path, capsys, "olmo-3-7b-chat", message, max_tokens="48")
 
 
 def test_steering_olmo_3_instruct_on_llama_cpp(session, tmp_path):
@@ -257,7 +259,7 @@ def test_steering_olmo_3_instruct_on_llama_cpp(session, tmp_path):
     folder = tmp_path / "profiles"
     folder.mkdir()
     short = {"backend": "llama.cpp", "max_tokens": "48"}
-    base = "1a-stock"
+    base = "olmo-3-7b-chat"
     zero = steered(folder, base, "local/vectors/zero.gguf", zero_sha, "8.0", **short)
     real = steered(folder, base, "local/vectors/random.gguf", real_sha, "8.0", **short)
     message = "Describe a quiet harbour in two sentences."
@@ -265,7 +267,12 @@ def test_steering_olmo_3_instruct_on_llama_cpp(session, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "name", ["1a-stock-transformers", "4-raw-instruct-transformers", "5-raw-base-transformers"]
+    "name",
+    [
+        "olmo-3-7b-chat-transformers",
+        "olmo-3-7b-instruct-text-transformers",
+        "olmo-3-7b-base-transformers",
+    ],
 )
 def test_each_olmo_3_transformers_profile_repeats_and_replays(session, tmp_path, name):
     """Once per weights and mode: Instruct in chat and in plain text, and Base. The module's
@@ -372,7 +379,7 @@ def test_tracking_changes_no_output_on_olmo_3_instruct_on_mps(session, tmp_path)
     root = project(tmp_path)
     folder = tmp_path / "profiles"
     folder.mkdir()
-    plain = on_transformers(folder, "1a-stock")
+    plain = on_transformers(folder, "olmo-3-7b-chat")
     tracked = tracking_a_random_vector(root, plain, INSTRUCT, [10, 20])
     check_tracking_changes_nothing(root, tmp_path, plain, tracked, [["10", "20"]])
 
@@ -390,7 +397,7 @@ def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_olmo_3(session,
     folder.mkdir()
     root = project(tmp_path)
     check_the_try_renders_as_a_chat(
-        root, tmp_path, lambda **extra: copy(folder, "1a-stock", "transformers", **extra)
+        root, tmp_path, lambda **extra: copy(folder, "olmo-3-7b-chat", "transformers", **extra)
     )
 
 
@@ -412,7 +419,7 @@ def test_a_vector_made_on_olmo_3_is_tried_twice_for_the_same_record(session, tmp
     need(INSTRUCT, "transformers")
     root = project(tmp_path)
     (root / "profiles").mkdir()
-    target = Path(copy(root / "profiles", "1a-stock", "transformers"))
+    target = Path(copy(root / "profiles", "olmo-3-7b-chat", "transformers"))
     (root / "brief.toml").write_text(PAIRS, encoding="utf-8", newline="\n")
     maker = Session(root, logs_dir=tmp_path / "make")
     try:
