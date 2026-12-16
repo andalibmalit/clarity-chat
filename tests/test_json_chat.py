@@ -156,6 +156,7 @@ EVERY_COMMAND = [
     ("sweep", lambda s: "temperature 0.5"),
     ("keep", lambda s: "steering_scale check"),  # on an unsteered profile: refused (REFUSED)
     ("edit", lambda s: "Hi again"),
+    ("continue", lambda s: " Well,"),
     ("attach", lambda s: ""),  # alone: what's waiting; in text mode, refused (REFUSED)
     ("detach", lambda s: ""),
     ("search", lambda s: ""),

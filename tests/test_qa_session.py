@@ -1187,6 +1187,7 @@ def test_each_clarity_command_is_driven_or_left_out_with_its_reason():
 READS_NO_PATH = {
     "say": "its text is the message, sent as written",
     "edit": "its text is the message, sent as written",
+    "continue": "its text starts the reply, sent as written",
     "try": "its text is a message to search with",
     "title": "its text becomes the chat's title",
     "prompt": "takes a call ID, looked up in this chat",

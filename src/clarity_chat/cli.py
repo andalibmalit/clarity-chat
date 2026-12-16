@@ -918,6 +918,8 @@ def format_status(record: dict[str, Any], steerable: bool) -> str:
         f"{record['n_ctx']:,}",
         record["call_id"],
     ]
+    if record.get("prefill_parts"):
+        parts.append("starts with your text")
     # What steered this reply, from its record: not the current setting.
     steering = (record.get("request") or {}).get("steering")
     if steering:
@@ -1073,6 +1075,8 @@ class ChatLoop:
             name = {"exit": "quit", "q": "quit"}.get(name, name)
             if name == "edit":
                 return self.edit(raw)  # the new message exactly as typed
+            if name == "continue":
+                return self.continue_(raw)  # the new start exactly as typed
             if name == "keep" and raw.strip() == "steering_scale":
                 return self.keep()
             # A message goes as typed, like a plain line, and so does /pairs save's text;
@@ -1093,12 +1097,12 @@ class ChatLoop:
         the input, and the sentence says so; the page puts it back in its box. One that
         starts with "/" comes back escaped, so sending the draft sends the message again,
         never a command ("//quit", not "/quit")."""
-        if name not in ("say", "edit"):
+        if name not in ("say", "edit", "continue"):
             return ""
         # An edit comes back as the edit, so Enter edits again, with its attachments;
-        # "/edit /…" needs no escape.
-        if name == "edit":
-            self.draft = "/edit " + args
+        # "/edit /…" needs no escape. So does a /continue.
+        if name in ("edit", "continue"):
+            self.draft = f"/{name} {args}"
         else:
             self.draft = "/" + args if args.startswith("/") else args
         return " Your message is back in the input to edit or send again."
@@ -1128,7 +1132,7 @@ class ChatLoop:
             self.write(f"\n! {e} No reply was added.{self.give_back(name, args)}\n")
             return True
         except BackendError as e:
-            calling = name in ("say", "regen", "edit")
+            calling = name in ("say", "regen", "edit", "continue")
             told = f"\n! Call failed: {e}" if calling else f"! {e}"
             self.write(f"{told}{self.give_back(name, args)}\n")
             self.resume_hint(e.server_stopped)
@@ -1147,7 +1151,7 @@ class ChatLoop:
             self.searched(result["call"])
             if name == "edit":
                 self.keeps()
-        elif name == "regen":
+        elif name in ("regen", "continue"):
             self.write("\n")
             replies = result["replies"]
             for k, reply in enumerate(replies, 1):
@@ -1456,6 +1460,25 @@ class ChatLoop:
             return True
         end = "-- " if arg.startswith("--") else ""  # your text, never another drop
         return self.command("edit", drops + end + arg)
+
+    def continue_(self, arg: str) -> bool:
+        """/continue with no text prefills the current reply's answer to edit, then runs
+        the command."""
+        conversation = self.session.conversation
+        if not arg and conversation is not None:
+            try:
+                reply = conversation.current_reply("continue")
+            except ConfigError as e:
+                self.write(f"! {e}\n")
+                return True
+            try:
+                arg = self.read(reply.text)
+            except (KeyboardInterrupt, EOFError):
+                arg = ""
+            if not arg:  # the prefill cleared
+                self.write("Continue cancelled.\n")
+                return True
+        return self.command("continue", arg)
 
 
 def prompt_reader() -> Callable[[str], str]:

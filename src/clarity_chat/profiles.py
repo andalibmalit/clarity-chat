@@ -138,8 +138,12 @@ NEUTRAL = {
 
 SEED_MAX = 2**32 - 2  # llama.cpp reads 0xFFFFFFFF (2**32 - 1) as "pick a random seed"
 # "model": its recommended value; "run": a batch run's seed; "server.toml": ctx_size only;
-# "chat": set with /set for one conversation; "log": a resumed conversation's logged value
-ORIGINS = ("profile", "model", "default", "backend", "regen", "run", "server.toml", "chat", "log")
+# "chat": set with /set for one conversation; "log": a resumed conversation's logged value;
+# "continue": one call's prefill, from /continue
+ORIGINS = (
+    "profile", "model", "default", "backend", "regen", "run", "server.toml", "chat", "log",
+    "continue",
+)  # fmt: skip
 
 PROFILE_KEYS_COMMON = {
     "description",

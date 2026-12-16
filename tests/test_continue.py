@@ -42,6 +42,7 @@ def turn_record(session: Session, turn_id: str) -> dict[str, Any]:
 def test_continue_makes_a_branch_whose_reply_starts_with_your_text(make_session):  # noqa: F811
     session, backend = make_session([" Hi there.", " the hill."])
     first = session.say("Tell me a story.")
+    chat_prefill = session.conversation.settings["prefill"]
     result = continued(session, "He climbs")
     [reply] = result["replies"]
     call = reply["call"]
@@ -53,8 +54,7 @@ def test_continue_makes_a_branch_whose_reply_starts_with_your_text(make_session)
     assert turn["regen_of"] == first.record["call_id"]
     assert turn["parent_id"] == first.turn.parent_id  # a sibling of the reply you edited
     assert session.conversation.head == call["turn_id"]
-    assert session.conversation.settings["prefill"].value == ""  # the chat's is unchanged
-    assert session.conversation.settings["prefill"].origin == "profile"
+    assert session.conversation.settings["prefill"] == chat_prefill  # unchanged
 
 
 def test_continue_takes_the_next_seed_as_regen_does(make_session):  # noqa: F811
@@ -179,7 +179,7 @@ def test_continue_on_a_split_reply_with_missing_ids_is_refused(fetched_root, gem
     said(session, "Hello")
     error = raised(lambda: Commands(session).run("continue", "So", lambda e: None))
     assert isinstance(error, ConfigError)
-    assert "output token IDs" in str(error) and "/set prefill" in str(error)
+    assert "output token IDs" in str(error) and "Set a prefill" in str(error)
     assert len(backend.calls) == 1
 
 

@@ -646,6 +646,17 @@ def reply_parts(
     return parts(both, fmt_name)
 
 
+def before_answer(call: dict[str, Any]) -> str | None:
+    """A reply's text before its answer: the prefill's parts, then the model's spans, up to
+    the first answer part, markers as written. "" with no thinking format, where the whole
+    reply is the answer; None when the reply has no answer."""
+    if "thinking_format" not in call:
+        return ""
+    both = [*(call.get("prefill_parts") or []), *call["output_spans"]]
+    first = next((i for i, part in enumerate(both) if part["kind"] == ANSWER), None)
+    return None if first is None else "".join(part["text"] for part in both[:first])
+
+
 def decoded(tokenizer: Any, ids: list[int]) -> str:
     """These IDs' text with no special token in it, as the text check compares."""
     return tokenizer.tok.decode(ids, skip_special_tokens=True, clean_up_tokenization_spaces=False)

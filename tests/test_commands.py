@@ -598,11 +598,12 @@ def test_resume_s_help_names_only_what_a_chat_takes(commands):
 
 
 def test_cancel_s_help_and_reference_name_every_command_it_stops():
-    """A reply covers /say, /regen and /edit; every other command /cancel stops is named."""
+    """A reply covers /say, /regen, /edit and /continue; every other command /cancel stops is
+    named."""
     from clarity_chat.commands import COMMANDS
 
     stops = sorted(n for n, cmd in COMMANDS.items() if cmd.cancellable)
-    named = [f"/{n}" for n in stops if n not in ("say", "regen", "edit")]
+    named = [f"/{n}" for n in stops if n not in ("say", "regen", "edit", "continue")]
     reference = (Path(__file__).parents[1] / "docs" / "reference.md").read_text()
     section = reference.split("### `/cancel` command")[1].split("\n### ")[0]
     assert [n for n in named if n not in COMMANDS["cancel"].help] == []

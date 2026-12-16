@@ -502,6 +502,11 @@ def test_every_caller_of_complete_checks_the_model_file_first():
         for name, f in every
         if name.startswith("Session.") and lines_calling(f, "call", on_self=True)
     }
-    assert set(callers) == {"Session.say", "Session.regen", "Session.edit"}
+    assert set(callers) == {
+        "Session.say",
+        "Session.regen",
+        "Session.edit",
+        "Session.continue_reply",
+    }
     unchecked = [name for name, f in callers.items() if not checked_first(f, "call")]
     assert unchecked == []

@@ -67,10 +67,10 @@ from clarity_chat.session import (
 )
 
 Emit = Callable[[dict[str, Any]], None]
-MESSAGE_COMMANDS = {"say", "edit"}  # their args are message text, sent exactly
+MESSAGE_COMMANDS = {"say", "edit", "continue"}  # their args are text, sent exactly
 EXACT_ARGS = MESSAGE_COMMANDS | {"pairs"}  # /pairs save's text is saved exactly
 # Commands that write or replay a reply.
-REPLY_COMMANDS = {"say", "regen", "edit", "replay", "sweep"}
+REPLY_COMMANDS = {"say", "regen", "edit", "continue", "replay", "sweep"}
 # Commands that only read the conversation's records: one waiting its turn doesn't change
 # the chat, and one that meets a record another program wrote without a field it needs is
 # refused, as resume and export refuse such a log, not an unexpected error.
@@ -334,6 +334,14 @@ def _regen(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
             "Usage: /regen [N], where N is a whole number of replies, 1 or more; or /regen same."
         )
     return regen_replies(c, emit, [None] * n)
+
+
+def _continue(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """The current reply with its answer replaced by your text, which the model goes on
+    from: one reply, as a new branch, in /regen's result."""
+    text = needs(args, "/continue TEXT")
+    emit({"event": "reply_start", "k": 1, "n": 1, "seed": c.session.regen_seed("continue")})
+    return {"replies": [c.call(emit, lambda **kw: c.session.continue_reply(text, **kw))]}
 
 
 def regen_replies(c: Commands, emit: Emit, seeds: Sequence[int | None]) -> dict[str, Any]:
@@ -2008,6 +2016,13 @@ COMMANDS: dict[str, Command] = {
         "/edit [TEXT]",
         "replace your last message (prefilled to edit) and get a new reply",
         _edit,
+        cancellable=True,
+    ),
+    "continue": Command(
+        "/continue TEXT",
+        "replace the current reply's answer with TEXT and let the model go on from it, as a "
+        "new branch. In the terminal, /continue alone prefills the answer to edit",
+        _continue,
         cancellable=True,
     ),
     "attach": Command(

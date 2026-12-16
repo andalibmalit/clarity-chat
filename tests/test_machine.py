@@ -54,7 +54,7 @@ from tests.fakes import FakeBackend
 
 # The file adds about 30 s to the offline tier.
 CHAT_RUNS = settings(
-    max_examples=80,
+    max_examples=120,
     stateful_step_count=40,
     derandomize=True,
     database=None,
@@ -98,6 +98,7 @@ RULES = {
     "at_once": ("state", "settings", "cancel"),
     "regen": ("regen",),
     "edit": ("edit",),
+    "continue_": ("continue",),
     "undo": ("undo",),
     "switch": ("switch",),
     "set_setting": ("set",),
@@ -368,6 +369,7 @@ class Chat(Machine):
 
     regen = command("regen", "regen", st.sampled_from(["", "2", "same"]))
     edit = command("edit", "edit", st.sampled_from(TEXTS))
+    continue_ = command("continue_", "continue", st.sampled_from([" So", "Well, ", "It"]))
     undo = command("undo", "undo", st.just(""))
     title = command("title", "title", st.sampled_from(["Kettles", "A short chat"]))
     settings = st.sampled_from(["temperature 0.2", "temperature", "top_k 5", "top_k"])

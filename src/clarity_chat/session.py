@@ -324,6 +324,7 @@ class Turn:
     placement: str | None = None
     found: dict[str, Any] | None = None  # a searched message's
     reasoning: str | None = None  # a reply's reasoning, on a model with a thinking format
+    continues: str | None = None  # a reply /continue made: the reply whose answer it edits
 
     @property
     def content(self) -> str:
@@ -478,7 +479,11 @@ class Conversation:
                 "text": text,
                 **({"reasoning": turn.reasoning} if turn.reasoning is not None else {}),
                 "call_id": turn.call_id,
-                **{k: v for k, v in extra.items() if k in ("regen_of", "edit_of") and v},
+                **{
+                    k: v
+                    for k, v in extra.items()
+                    if k in ("regen_of", "edit_of", "continues") and v
+                },
                 **turn.attached_fields(),
             }
         )
@@ -1863,15 +1868,16 @@ class Session:
         attached = [*conversation.pending, *(a for t in turns for a in t.attachments)]
         return any(a["sha256"] == sha256 for a in attached)
 
-    def regen_seed(self) -> int:
+    def regen_seed(self, action: str = "regenerate") -> int:
         """The next regeneration's seed: the highest seed used for the current message, plus
-        1. For replies made only by /regen, that's the first reply's seed plus k."""
-        return self._regen_start()[3]
+        1. For replies made only by /regen, that's the first reply's seed plus k. `action`:
+        what the refusal with no reply names."""
+        return self._regen_start(action)[3]
 
-    def _regen_start(self) -> tuple[Turn, Turn, Turn, int]:
+    def _regen_start(self, action: str = "regenerate") -> tuple[Turn, Turn, Turn, int]:
         """The current reply, its message, that message's first reply, and the next seed."""
         conversation = self._require_conversation()
-        reply = conversation.current_reply("regenerate")
+        reply = conversation.current_reply(action)
         assert reply.parent_id is not None
         replies = conversation.replies_to(reply.parent_id)
         first = next((t for t in replies if t.regen_of is None), replies[0])
@@ -2048,6 +2054,42 @@ class Session:
             on_text=on_text,
             cancel=cancel,
             back_to=reply.turn_id,  # a failed regeneration leaves you where you were
+        )
+
+    def continue_reply(
+        self,
+        text: str,
+        on_text: OnText | None = None,
+        cancel: threading.Event | None = None,
+    ) -> CallOutcome:
+        """The current reply with its answer replaced by `text`, which the model goes on
+        from, as a new branch with the next seed, as /regen's: the call's prefill is the
+        reply's text before its answer, then `text`. The chat's own prefill doesn't change."""
+        self._check_weights()
+        conversation = self._require_conversation()
+        reply, user, first, seed = self._regen_start("continue")
+        call = conversation.calls[reply.call_id or ""]
+        if "thinking_format" in call and "incomplete_output_ids" in call["flags"]:
+            raise ConfigError(
+                "Some of this reply's output token IDs are missing, so where its answer starts "
+                "isn't known. Set a prefill to start the reply another way."
+            )
+        before = thinking.before_answer(call)
+        if before is None:
+            raise ConfigError(
+                "This reply has no answer to edit. Set a prefill to start its reasoning "
+                "another way."
+            )
+        check_prefill_stop(before + text, conversation.profile.stop, "/continue")
+        return self.call(
+            user,
+            seed=Setting(seed, "regen"),
+            regen_of=first.call_id,
+            on_text=on_text,
+            cancel=cancel,
+            back_to=reply.turn_id,  # a failed one leaves you on the reply you edited
+            prefill=Setting(before + text, "continue"),
+            continues=reply.turn_id,
         )
 
     def edit(
@@ -2565,16 +2607,21 @@ class Session:
         cancel: threading.Event | None = None,
         back_to: str | None = None,
         refused: SearchRefused | None = None,
+        prefill: Setting | None = None,
+        continues: str | None = None,
     ) -> CallOutcome:
         """Get the reply to `user_turn`. If the call fails, `head` goes to `back_to`
         (default: before the message, which becomes a dead branch). `refused`: a search's
-        refusal, logged as this call's failure."""
+        refusal, logged as this call's failure. `prefill`: this call's, not the chat's;
+        `continues`: the reply /continue edits."""
         conversation = self._require_conversation()
         profile = conversation.profile
         assert self.model is not None and self.tokenizer is not None
         self._log_server_start()
         call_id = new_id("call")
         settings, seed_drawn = self.resolve_settings(conversation.settings, seed)
+        if prefill is not None:
+            settings["prefill"] = prefill
         values = {name: s.value for name, s in settings.items()}
         steer = self.steering_for(profile, values)
         tracked = [
@@ -2629,7 +2676,7 @@ class Session:
         warnings = list(restarted)
         spans_failed: list[str] = []  # an error, not a known limit: flagged
         try:
-            prompt = self.build_prompt(user_turn)
+            prompt = self.build_prompt(user_turn, prefill=values["prefill"])
             record.update(
                 template=prompt.template,  # with the date the template wrote, if it wrote one
                 bos=prompt.bos,
@@ -2752,6 +2799,7 @@ class Session:
             seed=values["seed"],
             regen_of=regen_of,
             reasoning=reasoning,
+            continues=continues,
         )
         conversation.head = reply.turn_id
         conversation.unanswered = conversation.resume_differ = None
@@ -3211,6 +3259,7 @@ class Session:
             conversation.turns[t["turn_id"]] = Turn(
                 t["turn_id"], t["parent_id"], t["role"], t["origin"], t["text"],
                 t.get("call_id"), seed, t.get("regen_of"), t.get("edit_of"), **attached,
+                continues=t.get("continues"),
             )  # fmt: skip
         conversation.head = state.head
         # The chat's /set, else the logged profile's method, else the

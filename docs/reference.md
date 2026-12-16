@@ -493,6 +493,7 @@ After each reply, a status line shows:
 - The context used: prompt plus reply tokens, of the context size
 - The call ID
 - For a steered reply, `steered ×S` with the scale it was steered at, or `not steered` on a profile with a vector
+- For a prefilled reply, `starts with your text`
 
 Warnings and [call flags](#call-flags) appear above it, marked `!`. A warning appears when the prompt uses more than 80% of the context.
 
@@ -651,6 +652,23 @@ Replaces your last message and gets a new reply, as a new branch. With no text, 
 - The new message keeps your message's attachments. `--drop N` leaves out its Nth (from 1). Give it once for each, with one space before the text.
 - `--` ends the drops: what follows it, after one space, is your message as typed, even if it starts with `--drop`.
 - The new message uses the chat's seed: the profile's, unless you changed it with `/set`.
+
+### `/continue` command
+
+`/continue TEXT` replaces the current reply's answer with TEXT and lets the model go on from it, as a new branch. TEXT is taken exactly, spaces at its ends included, as a message is. In the terminal, `/continue` alone prefills the input with the reply's answer to edit; clear it to cancel.
+
+- The call's prefill is the reply's text before its answer, then TEXT. It's logged in the call's `settings` with origin `continue`. The chat's own `prefill` setting doesn't change.
+- A reply with reasoning keeps it: the reasoning and its markers go in the prefill, so the new reply's reasoning is the old one's, all of it counted as `prefilled`. A reply that was itself prefilled keeps its prefill's part and the model's.
+- It uses the seed `/regen` would use next.
+- The new reply's turn has `continues`, the ID of the reply you edited, and `regen_of`, as a regenerated reply does.
+- A failed or cancelled `/continue` leaves you on the reply you edited.
+
+Clarity refuses it, and sends nothing, when:
+
+- There's no text, under `--json` or from the page: it gives the usage line.
+- There's no reply yet, or the reply has no answer to edit, such as one that ended after its reasoning. To start the reasoning another way, set a prefill.
+- The reply was split into reasoning and answer, and some of its output token IDs are missing, so where the answer starts isn't known.
+- The prefill would end with the start of a stop string, as [`/set prefill`](#the-prefill-setting) refuses it.
 
 ### `/attach` command
 
@@ -954,7 +972,7 @@ Under `--json`, it returns the [`state` result](#state-result). `/state` runs du
 
 ### `/cancel` command
 
-Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/sweep`, a `/vector make`, a `/steer` or a `/track`. It also stops an `/attach` reading a file.
+Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`, `/continue`), a `/replay`, a `/sweep`, a `/vector make`, a `/steer` or a `/track`. It also stops an `/attach` reading a file.
 
 - It runs during another command, as `/state` does, for scripts and the web interface.
 - It says which command it stopped, or why it stopped nothing: nothing was running, or the running command (such as a model start) can't be stopped.
@@ -996,7 +1014,7 @@ Input is UTF-8, whatever the console's encoding. A line that isn't is an `InputE
 | `event` | Sent when | Other fields |
 |---|---|---|
 | `text` | reply text streams in | `text`, `at` and `end`, and on a model with a thinking format in chat mode, `part`. [`text` event](#text-event) |
-| `reply_start` | before each reply of `/regen N` | `k` (which reply, from 1), `n`, `seed` |
+| `reply_start` | before each reply of `/regen N`, and before `/continue`'s one | `k` (which reply, from 1), `n`, `seed` |
 | `sweep_value` | before each value of `/sweep`. The terminal prints "— steering_scale 0.0 (1 of 3) —". A value whose seeds all have a reply, such as the chat's own strength in a default sweep, makes nothing and isn't counted | `name`, `value`, `k` (which value, from 1), `n`, `from_reply` (the reply the sweep started from and ends on); with the first, on llama.cpp, `starts`, the model starts the sweep needs |
 | `status` | a model is starting, ready, or has stopped. Stopped means its server exited: the call that found it fails, and resuming the conversation starts it again | `status`, and `profile` (its name), `log` or `conversation_id`. `log` is as `/resume` was given it: a log file's name, or for `--resume` the ID or path you typed |
 | `building` | a meaning search prepares a document whose vectors file isn't there or doesn't read: one before the first part, and one after each. The terminal prints "Preparing NAME for meaning search: N parts, saved in local/documents/NAME/." once, and the page shows it above the message box | `name`, `done`, `total` |
@@ -1070,6 +1088,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | Command | `result` holds |
 |---|---|
 | `say`, `edit` | `call` (the call record) and `warnings`; and `reasoning`, the reply's reasoning, when it has some ([Log records](#log-records)' `turn`) |
+| `continue` | `replies`, a list of one `call` and its `warnings` (and `reasoning`), as `regen` gives them |
 | `regen` | `replies`, a list of `call` and `warnings` (and `reasoning`, as `say` has it), and `stopped` (why it stopped early) if a reply failed. A cancel ends it without `stopped`, whenever it comes. `/regen same` adds `seeds`, the seeds it set out to make. `server_stopped` is true when the reply that failed found the model's server stopped. |
 | `sweep` | `name`, `values`, `from_reply` and `setting`; on an early end, `cancelled`, or `stopped` and `server_stopped`; `not_back`. [`sweep` result](#sweep-result) |
 | `keep` | `name`, `path`, `line`, `before`, `after` and `wrote`, and `already` when nothing needed writing. [`keep` result](#keep-result) |
@@ -2393,7 +2412,8 @@ Settings use the same names on every backend. A chat changes them with the [`/se
 - `server.toml`: `ctx_size` only, for a profile without one
 - `chat`: set with `/set` for one conversation
 - `log`: a resumed conversation's context size or label set, from its log
-- `regen`: a `/regen` seed
+- `regen`: a `/regen` seed, or a `/continue` one
+- `continue`: one call's prefill, from `/continue`
 - `run`: a batch-run seed
 
 Fixed values Clarity sends for a backend's other fields have origin `backend`. On llama.cpp, `n_probs` isn't one: it follows `logprobs`. On llama.cpp, a model file that bans tokens adds `suppress_tokens` to `backend_settings` with origin `model file`.
@@ -2922,6 +2942,7 @@ Written for each message and reply. It has these main fields:
 - `text`: as you wrote it
 - `call_id`
 - `regen_of` or `edit_of`, for branches
+- `continues`: on a reply `/continue` made, the ID of the reply it edited
 
 On a model with a thinking format, a reply's `text` is its answer alone, and `reasoning` holds its reasoning. Several reasoning messages are joined by a blank line. On `think_tags`, the reasoning on either side of a stray tag is one block, joined with nothing between. A reply with no reasoning has no `reasoning` key, and no turn before v0.5.0 has one. Resume and both exports refuse a log that has `reasoning` anywhere else, or whose `reasoning` isn't text.
 
