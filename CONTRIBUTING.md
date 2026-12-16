@@ -183,6 +183,8 @@ git log v0.5.1..v0.5.2 -- CHANGELOG.md
 
 Not every commit that changed the code wrote one: a commit of failing tests often carried the line for the fix after it. `git log v0.5.1..v0.5.2 -- src` lists every commit that changed the code.
 
+The repository on GitHub was created again from 2026-12-13 to 2026-12-15, with its history and tags. Its pull request numbers started again at 1. A pull request number in a commit made before then, such as a merge's subject, points into the earlier repository, now archived and private as `clarity-chat-archive`.
+
 ## Add a backend
 
 A backend turns token IDs plus settings into a reply. Write a module in `src/clarity_chat/backends/` with a class that implements the `Backend` protocol in `backends/__init__.py`. Then add its name to `BACKENDS` in `profiles.py` and to `Session.backend_for`. Other code branches on the backend's name, such as `Session.weights_for`, which picks the files a backend loads. `grep -rn '"transformers"' src/` finds each place.
