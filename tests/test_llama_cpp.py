@@ -565,6 +565,52 @@ def test_end_of_reply_tokens_are_logged(monkeypatch, root):
     assert eog_tokens("no such line") is None  # not found, which isn't "no end tokens"
 
 
+def models_answer(monkeypatch, body) -> list[str]:
+    """llama-server's /v1/models answering `body`: the URLs asked."""
+    import httpx
+
+    from clarity_chat.backends import llama_cpp
+
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append(url)
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(llama_cpp.httpx, "get", get)
+    return asked
+
+
+def test_a_start_records_the_size_the_model_was_trained_on(monkeypatch, root):
+    """From /v1/models' meta, so the page offers only the sizes the model takes."""
+    import json
+
+    meta = {"n_ctx": 4096, "n_ctx_train": 8192, "n_vocab": 49152}
+    asked = models_answer(monkeypatch, {"object": "list", "data": [{"id": "m", "meta": meta}]})
+    server, _, record = started_server(monkeypatch, root, STARTUP_GPU)
+    assert (json.loads(record).get("n_ctx_train"), asked) == (8192, [f"{server.url}/v1/models"])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"data": []},
+        {"data": [{"id": "m"}]},
+        {"data": [{"id": "m", "meta": {"n_ctx_train": "8192"}}]},
+        [],
+    ],
+    ids=["no-model", "no-meta", "not-a-number", "not-an-object"],
+)
+def test_a_start_whose_model_list_has_no_trained_size_is_stopped(monkeypatch, root, body):
+    """As a /props that can't be read: the start stops the server and says so."""
+    from clarity_chat.backends import llama_cpp
+
+    models_answer(monkeypatch, body)
+    with pytest.raises(BackendError, match="^llama-server's /v1/models failed after startup: "):
+        started_server(monkeypatch, root, STARTUP_GPU)
+    assert not [s for s in llama_cpp.RUNNING if s.gguf == root / "model.gguf"]
+
+
 def test_the_server_key_goes_in_the_environment_and_is_never_logged(monkeypatch, root):
     server, launched, record = started_server(monkeypatch, root, STARTUP_GPU)
     assert launched["env"]["LLAMA_API_KEY"] == server.api_key
