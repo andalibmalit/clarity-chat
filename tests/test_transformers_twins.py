@@ -24,6 +24,7 @@ TWINS = {  # each new Transformers profile: the llama.cpp profile whose prompt i
     "llama-3.1-8b-chat-transformers": "llama-3.1-8b-chat",
     "llama-3.1-8b-base-transformers": "llama-3.1-8b-base",
     "gemma-4-e4b-official-think": "gemma-4-e4b-think",
+    "gemma-4-e4b-official": "gemma-4-e4b",
 }
 # Fields a twin may differ in. Gemma's official weights are a model entry of their own.
 OWN = {"name", "path", "toml_text", "description", "backend", "device", "settings"}
