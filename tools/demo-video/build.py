@@ -1978,6 +1978,7 @@ COVERAGE: dict[str, str] = {
     "chat: /sweep": "steering/strength",
     "chat: /keep": "steering/strength",
     "chat: /edit": "thread/edit",
+    "chat: /continue": NOT_SHOWN + "no chapter shows it yet",
     "chat: /attach": "documents/attach",
     "chat: /detach": "documents/attach",
     "chat: /search": "documents/search",

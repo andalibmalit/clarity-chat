@@ -426,6 +426,7 @@ The programs the install runs get these environments and settings:
 | `/sweep NAME [VALUE …]` | Answers your last message again at each value of one setting, in the order given. [`/sweep` command](#sweep-command) |
 | `/keep steering_scale [check]` | Writes this chat's strength into its profile file, which must be in `local/profiles/` and reached through no link. [`/keep` command](#keep-command) |
 | `/edit [--drop N]... [--] [TEXT]` | Replaces your last message and gets a new reply, as a new branch. [`/edit` command](#edit-command) |
+| `/continue [TEXT]` | Replaces the current reply's answer with TEXT and lets the model go on from it, as a new branch. Alone, it fills the input with the answer to edit. [`/continue` command](#continue-command) |
 | `/attach PATH` | Attaches a file to your next message, whole, if it fits. [`/attach` command](#attach-command) |
 | `/attach PATH pages A-B`, `/attach PATH lines A-B` | Attaches an excerpt: pages of a PDF, counted from the file's first page, or lines of anything else. [`/attach` command](#attach-command) |
 | `/attach PATH check` | Reads the file and counts it, attaching nothing. [`/attach` command](#attach-command) |
