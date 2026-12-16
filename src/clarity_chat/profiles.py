@@ -1,7 +1,8 @@
 """Hand-written config: defaults, profiles, server.toml and models.toml.
 
 Everything is validated when it loads, so a typo stops the client before any call
-instead of silently changing what the model gets. The tool never writes these files.
+instead of silently changing what the model gets. Clarity never writes the shipped files;
+it writes in `local/profiles/` only when asked: `/steer`, `/track` and `/keep` write there.
 """
 
 from __future__ import annotations
