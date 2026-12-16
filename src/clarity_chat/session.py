@@ -3441,10 +3441,14 @@ def budget_of(profile: Profile) -> tuple[int, str]:
     return (BUDGET, "default") if profile.budget is None else (profile.budget, "profile")
 
 
+PREPARING = "Preparing {name} for meaning search: {parts}, saved in local/documents/{name}/."
+
+
 def preparing_line(name: str, total: int) -> str:
-    """Said once before a document's vectors are built, by the terminal and a run."""
+    """Said once before a document's vectors are built, by the terminal and a run; the page
+    fills PREPARING the same way."""
     parts = f"{total:,} part" + ("" if total == 1 else "s")
-    return f"Preparing {name} for meaning search: {parts}, saved in local/documents/{name}/."
+    return PREPARING.format(name=name, parts=parts)
 
 
 def minimum_of(profile: Profile) -> tuple[float, str]:

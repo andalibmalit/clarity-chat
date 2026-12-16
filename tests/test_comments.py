@@ -239,6 +239,9 @@ KEPT = {
     "tests/test_embedder.py": {
         "tests/test_embed.py (`-m embed`): one input per request (T2), the token count (T2's",
     },
+    "tests/test_browser_meaning.py": {
+        'said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/."',
+    },
     "tests/test_meaning_runs.py": {
         'said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/.\\n"',
     },

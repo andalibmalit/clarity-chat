@@ -120,7 +120,13 @@ from clarity_chat.replay import (
     compared_all,
     replay_notes,
 )
-from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
+from clarity_chat.session import (
+    CONTEXT_WARN_FRACTION,
+    NO_ANSWER,
+    PREPARING,
+    ContextError,
+    Session,
+)
 
 PORT = 8765  # fixed, a constant: server.toml describes llama-server only
 STATIC = Path(__file__).parent / "web_static"
@@ -453,15 +459,17 @@ def make_app(
             raise Refused(409, "Clarity is open in another tab.")
 
     def shell(request: Request) -> Response:
-        # Sentences from SENTENCES the page says before or without the server: the sheet's
-        # "Stopped reading NAME." for a Cancel before the server has answered,
-        # the slow read's line, and "Not kept: NAMES."
-        # after New chat, a profile, a chat or Quit drops attachments.
+        # Sentences the page says before or without the server, or fills from an event: the
+        # sheet's "Stopped reading NAME." for a Cancel before the server has answered,
+        # the slow read's line, "Not kept: NAMES."
+        # after New chat, a profile, a chat or Quit drops attachments, and "Preparing NAME…"
+        # from a `building` event.
         page = (STATIC / "index.html").read_text(encoding="utf-8")
         for attribute, sentence in (
             ("data-stopped", SENTENCES["stopped"]),
             ("data-slow", slow_read()),
             ("data-not-kept", SENTENCES["not_kept"]),
+            ("data-preparing", PREPARING),
         ):
             page = page.replace(f'{attribute}=""', f'{attribute}="{html.escape(sentence)}"', 1)
         return HTMLResponse(page)

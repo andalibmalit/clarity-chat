@@ -650,6 +650,12 @@ function notKeptSentence(dropped) {
   return $("notice").dataset.notKept.replace("{names}", () => names);
 }
 
+function preparing(name, total) {
+  // session.py's sentence, filled as preparing_line fills it.
+  const parts = `${total.toLocaleString("en-US")} part${total === 1 ? "" : "s"}`;
+  return $("notice").dataset.preparing.replaceAll("{name}", () => name).replace("{parts}", () => parts);
+}
+
 function notKept(result) {
   // New chat, a profile, a chat or Start the model again dropped what was waiting: say so.
   const said = [];
@@ -3645,6 +3651,8 @@ clarity.listeners.push((event) => {
     clarity.failedCall = event.record.call_id;
   }
   if (event.event === "sweep_value") sweepMoved(event);
+  // A document's vectors built for a meaning search: said once, as the terminal says it.
+  if (event.event === "building" && event.done === 0) notice(null, preparing(event.name, event.total));
   // A sweep's replies aren't written in the thread: it stays on the reply it started from.
   const sweeping = clarity.sweepPlace !== null || clarity.state?.running?.command === "sweep";
   if (event.event === "reply_start" && !sweeping) showWriting({ command: "regen", k: event.k, n: event.n });
