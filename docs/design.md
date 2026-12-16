@@ -200,7 +200,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 
 **Logs are append-only JSONL,** one file per chat conversation and one `calls.jsonl` per batch run, with a schema version. Every call writes a record, including failed and cancelled ones. Readers ignore keys they don't know, so later additions need no format change. `logs/` and `runs/` are private and gitignored.
 - A line cut off by a crash or a full disk stays as it was. The next write ends it and adds a `torn_line` record naming it, and Clarity says that the line was cut off and stays as it was. Until then, readers treat a last line with no line end as not yet written, so reading a log never writes to it.
-- A line a `torn_line` names is never a record, even if it parses, so a log reads the same before and after it's mended. Any other damage still stops the readers.
+- A line a `torn_line` names is never a record, even if it parses, and neither are malformed lines just before it, so a log reads the same before and after it's mended. Any other damage still stops the readers.
 - `/prompt`, `/probs` and `/compare` answer for any reply in a log this version of Clarity wrote: the current one, or any by its call ID.
 - Cost: a chat keeps every call record in memory, about 4 to 5 times its size in the log. Each prompt is capped at the context size, so this grows with the number of calls: 400 calls at an 8,192-token context hold about 200 MB. A 32k context with `logprobs` on comes nearer 1 GB, and on Transformers that's in the same process as the model.
 
