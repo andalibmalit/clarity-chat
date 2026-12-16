@@ -1,7 +1,7 @@
-"""The insertion path: every attachment and every search result
-ends as a block of text at the start of your message. A plain function of the message, its
-attachments and the profile: it reads no file and keeps no state. Counting is passed in as
-`Room`, so this package never needs the session or the renderer."""
+"""The insertion path: every attachment and every search result ends as a block of text at
+the start of your message, or its end if the profile's placement says. A plain function of
+the message, its attachments and the profile: it reads no file and keeps no state. Counting
+is passed in as `Room`, so this package never needs the session or the renderer."""
 
 from __future__ import annotations
 
