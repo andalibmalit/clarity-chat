@@ -187,7 +187,7 @@ def test_a_marker_with_another_placeholder_or_a_format_spec_is_refused_at_load(r
 
 
 def test_the_framing_line_and_its_origin(root):
-    assert framing_of(profile(root)) == (FRAMING, "default")
+    assert framing_of(profile(root)) == ("", "default")  # Clarity adds no line of its own
     own = profile(root, '\n[documents]\nframing = """Background.\nUse with care."""\n')
     assert framing_of(own) == ("Background.\nUse with care.", "profile")
     assert framing_of(profile(root, '\n[documents]\nframing = ""\n')) == ("", "profile")

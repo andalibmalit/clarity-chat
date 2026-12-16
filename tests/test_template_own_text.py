@@ -13,12 +13,20 @@ import pytest
 from clarity_chat.profiles import load_defaults, load_profile
 from clarity_chat.render import build_prompt
 from tests.conftest import FIXTURES, HARMONY_MARKERS, REPO, build_tokenizer
+from tests.test_spans import SMOLLM2_TEMPLATE
 
 CHATML = ("<|im_start|>", "<|im_end|>", "<|endoftext|>")
-TEMPLATE = {  # profile -> the template's fixture, its markers and its end token
-    "olmo-3-7b-think": ("olmo3-think", CHATML, "<|endoftext|>"),
-    "olmo-3-7b-think-llamacpp": ("olmo3-think", CHATML, "<|endoftext|>"),
-    "gpt-oss-20b": ("gpt-oss-20b", HARMONY_MARKERS, "<|return|>"),
+
+
+def fixture(name: str) -> str:
+    return (FIXTURES / name / "chat_template.jinja").read_text(encoding="utf-8")
+
+
+TEMPLATE = {  # profile -> the model's template, its markers and its end token
+    "olmo-3-7b-think": (fixture("olmo3-think"), CHATML, "<|endoftext|>"),
+    "olmo-3-7b-think-llamacpp": (fixture("olmo3-think"), CHATML, "<|endoftext|>"),
+    "gpt-oss-20b": (fixture("gpt-oss-20b"), HARMONY_MARKERS, "<|return|>"),
+    "smol-chat": (SMOLLM2_TEMPLATE, CHATML, "<|im_end|>"),
 }
 OLMO_THINK = (
     "You are OLMo, a helpful function-calling AI assistant built by Ai2.",
@@ -34,12 +42,14 @@ NAMED = {  # what each description must quote
         "Reasoning: medium",
         "# Instructions",
     ),
+    "smol-chat": ("You are a helpful AI assistant named SmolLM, trained by Hugging Face",),
 }
 YOURS = "Be brief."  # a made-up system message
 AFTER_YOURS = {  # where the template puts a system message of yours, as the description says
     "olmo-3-7b-think": f"\n{YOURS} {OLMO_THINK[1]}<|im_end|>",
     "olmo-3-7b-think-llamacpp": f"\n{YOURS} {OLMO_THINK[1]}<|im_end|>",
     "gpt-oss-20b": f"<|start|>developer<|message|># Instructions\n\n{YOURS}\n\n<|end|>",
+    "smol-chat": f"<|im_start|>system\n{YOURS}<|im_end|>\n<|im_start|>user",
 }
 
 
@@ -49,8 +59,7 @@ def quoted(description: str) -> list[str]:
 
 def prompts(folder, name: str) -> tuple[str, str]:
     """The profile's prompt for one message, without and with a system message of yours."""
-    fixture, markers, end = TEMPLATE[name]
-    template = (FIXTURES / fixture / "chat_template.jinja").read_text(encoding="utf-8")
+    template, markers, end = TEMPLATE[name]
     tokenizer = build_tokenizer(folder, None, False, template, markers, end)
     profile = load_profile(REPO, name, load_defaults(REPO))
     turns = [("user", "hi")]
@@ -74,3 +83,11 @@ def test_each_quoted_phrase_is_in_the_rendered_prompt(tmp_path, name):
         assert phrase in alone or phrase in with_yours, phrase
     assert AFTER_YOURS[name] in with_yours
     assert YOURS not in alone
+
+
+@pytest.mark.parametrize("path", sorted((REPO / "profiles").glob("*.toml")), ids=lambda p: p.stem)
+def test_no_shipped_profile_writes_a_system_message_of_its_own(path):
+    """Only 1b-blank sets one, a single space, which its description names: with none, the
+    template writes its own, which the description quotes where the template has one."""
+    profile = load_profile(REPO, path.stem, load_defaults(REPO))
+    assert profile.system is None or (path.stem.startswith("1b-blank") and profile.system == " ")

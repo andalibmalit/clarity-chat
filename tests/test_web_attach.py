@@ -11,7 +11,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from clarity_chat import web
-from clarity_chat.documents import FRAMING, SENTENCES, reading
+from clarity_chat.documents import SENTENCES, reading
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
 from tests.test_web import GET, ORIGIN, PORT, SECRET, Unsafe, command
@@ -168,12 +168,20 @@ def test_the_extracted_text_shows_the_range_s_start_and_end(make):
     assert "Made-up line 28.\nMade-up line 29.\n" in text  # its last two
 
 
-def test_the_framing_line_shows_its_source_and_how_to_change_it(make):
+def test_by_default_there_is_no_framing_line_and_the_sheet_says_how_to_add_one(make):
     client, _, _ = make()
     upload_id = upload(client, NOTES).json()["upload"]
     text = sheet(client, upload=upload_id)
-    assert SENTENCES["framing_label"].format(origin=SENTENCES["origin_default"]) in text
-    assert FRAMING in text and 'data-docs="guides.md#attach-a-document"' in text
+    assert SENTENCES["no_framing"].format(origin=SENTENCES["origin_default"]) in text
+    assert 'data-docs="guides.md#attach-a-document"' in text
+
+
+def test_the_framing_line_shows_its_source_and_how_to_change_it(make):
+    client, _, _ = make(extra='\nframing = "Made-up framing: notes."\n')
+    upload_id = upload(client, NOTES).json()["upload"]
+    text = sheet(client, upload=upload_id)
+    assert SENTENCES["framing_label"].format(origin=SENTENCES["origin_profile"]) in text
+    assert "Made-up framing: notes." in text and 'data-docs="guides.md#attach-a-document"' in text
 
 
 def test_a_profile_without_a_framing_line_says_so(make):

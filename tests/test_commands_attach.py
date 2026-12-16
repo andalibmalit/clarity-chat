@@ -10,7 +10,7 @@ import pytest
 
 import clarity_chat.documents as documents
 from clarity_chat.commands import Commands
-from clarity_chat.documents import FRAMING, DocumentRefused, reading
+from clarity_chat.documents import DocumentRefused, reading
 from clarity_chat.profiles import ConfigError
 from tests.test_documents_extract import stub
 from tests.test_session_attach import chat_session
@@ -99,7 +99,7 @@ def test_check_reads_and_counts_and_attaches_nothing(chat, notes):
     assert set(check["start_that_fits"]) == RANGE and check["start_that_fits"]["range"] == [1, 3]
     assert set(check["preselected"]) == RANGE and check["chosen"] is None
     assert check["free_new_chat"] > check["free"] and check["fits_new_chat"] is True
-    assert (check["framing"], check["framing_origin"]) == (FRAMING, "default")
+    assert (check["framing"], check["framing_origin"]) == ("", "default")
     assert check["already_in_chat"] is False and check["control_tokens"] == []
 
 

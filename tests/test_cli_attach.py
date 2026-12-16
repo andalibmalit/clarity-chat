@@ -11,7 +11,7 @@ import pytest
 from clarity_chat import cli
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import read_files
-from clarity_chat.documents import FRAMING, reading
+from clarity_chat.documents import reading
 from clarity_chat.json_chat import JsonChat
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
@@ -74,7 +74,7 @@ def test_check_prints_the_sheet_s_numbers_and_sentences(loop, notes):
     ) in text
     assert f"{check['free']:,} tokens free in this chat, after setting aside 16" in text
     assert "The start that fits" not in text  # the whole fits
-    assert f"Framing line (Clarity's default): {FRAMING}" in text
+    assert "No framing line (Clarity's default)." in text
     assert chat.session.conversation.pending == []
 
 
