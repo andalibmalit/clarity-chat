@@ -2090,8 +2090,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "cancel": Command(
         "/cancel",
-        "stop the reply being written, a /vector make, a /steer or a /track (Ctrl-C does this "
-        "in the terminal)",
+        "stop the reply being written, a /replay, a /sweep, an /attach's read, a /vector make, "
+        "a /steer or a /track (Ctrl-C does this in the terminal)",
         _cancel,
         during_call=True,
         needs_conversation=False,

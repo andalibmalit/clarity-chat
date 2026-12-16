@@ -946,7 +946,7 @@ Under `--json`, it returns the [`state` result](#state-result). `/state` runs du
 
 ### `/cancel` command
 
-Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/vector make`, a `/steer` or a `/track`.
+Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/sweep`, a `/vector make`, a `/steer` or a `/track`. It also stops an `/attach` reading a file.
 
 - It runs during another command, as `/state` does, for scripts and the web interface.
 - It says which command it stopped, or why it stopped nothing: nothing was running, or the running command (such as a model start) can't be stopped.
