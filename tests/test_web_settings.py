@@ -296,13 +296,15 @@ def test_transformers_lists_every_setting_it_cant_apply():
 
 
 def test_the_seed_row_says_which_replies_it_seeds(chat):
-    """The seed set here is for the next message sent or edited; Regenerate and
-    More replies take the next seed up (session.regen), so the row must say so."""
+    """The seed set here is for the next message sent or edited; Regenerate, More replies
+    and Continue take the next seed up (session.regen, session.continue_reply), so the row
+    must say so."""
     client, _ = chat
     r = row(panel(client), "seed")
     assert (
-        "Used for the next message you send or edit. Regenerate and More replies take the "
-        "next seed up instead. To run a reply again with its own seed, use Replay in Details."
+        "Used for the next message you send or edit. Regenerate, More replies and Continue "
+        "take the next seed up instead. To run a reply again with its own seed, use Replay in "
+        "Details."
     ) in r
 
 
