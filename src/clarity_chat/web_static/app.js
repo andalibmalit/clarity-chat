@@ -3,7 +3,7 @@
 // picker and the row under the message box, the first screen and a model starting, About,
 // Quit, and the plain pages. The thread: sending, writing and Stop, Edit, the
 // counter, Copy, Regenerate, marks and notes, and failed and refused calls. Later screens
-// build on `clarity` below; THREAD holds every control's handler, by its data-action.
+// build on `clarity` below; THREAD holds most controls' handlers, by their data-action.
 //
 // Rules this file keeps (tests/test_web.py checks the first):
 // - Server HTML goes into the page only through swap(); text only through textContent.
