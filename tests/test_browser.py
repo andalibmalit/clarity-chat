@@ -13,6 +13,7 @@ import html
 import http.server
 import re
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -235,6 +236,14 @@ def hold_start(backend, seconds: float) -> None:
         return real(*args, **kwargs)
 
     backend.start = slow
+
+
+def tab_key(page) -> str:
+    """The key that moves the focus to the next button. WebKit on macOS, as Safari, skips
+    buttons on Tab unless "Press Tab to highlight each item" is on; Option+Tab reaches them."""
+    browser = page.context.browser
+    webkit = browser is not None and browser.browser_type.name == "webkit"
+    return "Alt+Tab" if webkit and sys.platform == "darwin" else "Tab"
 
 
 def focused(page) -> str:

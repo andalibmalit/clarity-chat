@@ -10,11 +10,9 @@ made-up tokenizer that holds its markers (tests/conftest.py).
 
 from __future__ import annotations
 
-import sys
-
 import pytest
 
-from tests.test_browser import say, settled
+from tests.test_browser import say, settled, tab_key
 from tests.test_browser_reasoning import start, thinking  # noqa: F401 (a fixture)
 
 pytestmark = pytest.mark.browser
@@ -137,10 +135,8 @@ def test_the_prompt_s_switch_moves_only_the_prompt(thinking, page):  # noqa: F81
     assert pressed(page, WROTE, "Whitespace") == "false"
 
 
-def test_the_reply_s_two_switches_by_keyboard(thinking, page, browser_name):  # noqa: F811
-    # WebKit on macOS, as Safari, skips buttons on Tab unless "Press Tab to highlight each
-    # item" is on; Option+Tab reaches them.
-    tab = "Alt+Tab" if browser_name == "webkit" and sys.platform == "darwin" else "Tab"
+def test_the_reply_s_two_switches_by_keyboard(thinking, page):  # noqa: F811
+    tab = tab_key(page)
     opened(page, thinking)
     page.focus(f"{WROTE} button:text-is('Token IDs')")
     page.keyboard.press(tab)  # the second switch comes next

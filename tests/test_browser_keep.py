@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_browser import chat_on, focused, open_replies, settled, until
+from tests.test_browser import chat_on, focused, open_replies, settled, tab_key, until
 from tests.test_browser_steering import ROW, open_settings, reply, steered_chat  # noqa: F401 (a fixture)
 from tests.test_browser_strengths import chat_at, try_strengths
 
@@ -354,7 +354,7 @@ def tab_to_save(page) -> None:
     page.evaluate("document.querySelector('#compare').scrollLeft = 0")
     page.focus("#compare [data-action=add-seed]")
     for _ in range(12):
-        page.keyboard.press("Tab")
+        page.keyboard.press(tab_key(page))
         if page.evaluate("document.activeElement.dataset.action") == "save-strength":
             break
     else:
