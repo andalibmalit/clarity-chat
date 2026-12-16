@@ -3060,10 +3060,11 @@ class Session:
         # The chat's /set size, else the conversation record's, else (a log
         # from before that field) the last call's, else the profile's today. The base, what
         # a reset goes back to, is the logged one.
-        n_ctx = (start.get("ctx_size") or {}).get("value") or (last["n_ctx"] if last else None)
-        if n_ctx:  # the server's flag, so checked as a /set ctx_size is
+        # Any value logged is checked, 0 and false too; only a missing one falls through.
+        n_ctx = (start.get("ctx_size") or {}).get("value", last and last["n_ctx"])
+        if n_ctx is not None:  # the server's flag, so checked as a /set ctx_size is
             n_ctx = check_ctx_size(n_ctx, f"{path}: the logged context size")
-        base = Setting(n_ctx, "log") if n_ctx else self.ctx_size_for(prepared.profile)
+        base = Setting(n_ctx, "log") if n_ctx is not None else self.ctx_size_for(prepared.profile)
         where = f"{path}: a setting changed in the chat"
         chat = {k: check_chat_setting(k, v, where) for k, v in state.chat_settings.items()}
         if prepared.profile.mode != "chat" and set(chat) & set(CHAT_KEYS):  # no search in text mode
