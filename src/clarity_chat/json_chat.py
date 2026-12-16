@@ -69,6 +69,8 @@ class JsonChat:
         while not (self.closed or self.failed):  # failed: also by a command run at once
             command = pending.get()
             if command is None:  # the end of input: say what isn't kept, as the terminal does
+                if self.failed:  # reading ended at an error: the session ended there
+                    return
                 conversation = self.commands.session.conversation
                 if conversation is not None and conversation.pending:
                     self.execute({"command": "quit"})
