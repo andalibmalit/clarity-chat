@@ -28,7 +28,7 @@ Why Clarity works the way it does: each choice, what it costs, and what is out o
 - Every render runs with a clock that refuses when there's no date, so the machine's date never reaches a prompt.
 - Cost: a profile on such a template needs one more line. A chat logged on one before the date was pinned can be read, replayed and exported, but takes no new message.
 
-**Text that looks like a control token is a control token.** If a message or prompt file contains, say, `<|im_end|>`, the tokenizer reads it as that token, as Hugging Face does everywhere. Clarity keeps this standard behaviour so both backends get the same IDs, and flags and warns about such calls instead.
+**Text that looks like a control token is a control token.** If a message or prompt file contains, say, `<|im_end|>`, the tokenizer reads it as that token, as Hugging Face does everywhere. Clarity keeps this standard behaviour so its IDs match those other tools build from the same text, and flags and warns about such calls instead.
 - Cost: there is no way to send such text as plain text.
 
 **Each call records where each message sits in its prompt.** A message's tokens differ from call to call. OLMo 3 ends only the last reply with `<|endoftext|>`. Gemma 4 strips thinking from earlier replies, and its larger models end the prompt with an empty thinking block when thinking is off. Qwen3 keeps reasoning only in replies after the last user message.
