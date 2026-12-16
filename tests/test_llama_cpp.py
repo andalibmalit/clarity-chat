@@ -614,13 +614,17 @@ def test_a_start_records_the_size_the_model_was_trained_on(monkeypatch, root):
         {"data": []},
         {"data": [{"id": "m"}]},
         {"data": [{"id": "m", "meta": {"n_ctx_train": "8192"}}]},
+        {"data": [{"id": "m", "meta": {"n_ctx_train": True}}]},
+        {"data": [{"id": "m", "meta": {"n_ctx_train": 0}}]},
+        {"data": [{"id": "m", "meta": {"n_ctx_train": -4096}}]},
         [],
     ],
-    ids=["no-model", "no-meta", "not-a-number", "not-an-object"],
+    ids=["no-model", "no-meta", "not-a-number", "true", "zero", "negative", "not-an-object"],
 )
 def test_a_start_whose_model_list_has_no_trained_size_says_so(monkeypatch, root, body):
     """The size only caps the page's presets, so the start goes on: its record has null and
-    a warning that says why, rather than a guess."""
+    a warning that says why, rather than a guess. A size must be a whole number above 0:
+    true isn't one, 0 would read as not known, and a negative one would offer no preset."""
     import json
 
     stopped, record = None, "{}"
