@@ -326,7 +326,7 @@ When setup has to build, it also stops at either of these, and prints the two bu
 Re-hashes fetched models against their lock entries: `local/models.lock`'s, else the shipped `models.lock`'s. See also [What `clarity verify` checks](#what-clarity-verify-checks).
 
 - It hashes the GGUF, or, for a `safetensors`-route model, each file in its `source_files`. When the GGUF's bytes match and its time changed, it records the hashed file's size and time. If a fetch changed the model's entry meanwhile, it records nothing and fails that model: "NAME: its entry in local/models.lock changed while its file was hashed, so nothing was recorded. Run verify again."
-- It then hashes each earlier file the entry lists, and says "NAME: earlier file FILE matches its sha256." It records a changed time when the bytes match. It skips an earlier file you deleted.
+- It then hashes each earlier file the entry lists, and says "NAME: earlier file FILE matches its sha256." It records a changed time when the bytes match, unless a fetch changed the entry meanwhile: then it records nothing and fails that model: "NAME: its entry in local/models.lock changed while its earlier files were hashed, so nothing was recorded. Run verify again." It skips an earlier file you deleted.
 - With no names, it checks every fetched model. A failure doesn't stop the next.
 
 ### `clarity document add`
