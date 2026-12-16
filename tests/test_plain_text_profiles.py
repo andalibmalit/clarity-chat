@@ -1,6 +1,6 @@
-"""The shipped plain-text profiles on OLMo 3, Llama 3.1 and Qwen3 give the model the
-conversation's lines and nothing above them, so what it continues is the exchange itself. No
-shipped profile takes text for its prompt from a file other than its own."""
+"""The shipped plain-text profiles give the model the conversation's lines and nothing above
+them, so what it continues is the exchange itself. No shipped profile adds a header or priming
+of its own: whatever the prompt holds beyond the chat, the user wrote."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ PLAIN = [
     "llama-3.1-8b-base-transformers",
     "qwen3-8b-base",
     "qwen3-8b-base-llamacpp",
+    "smol-text",
 ]
 
 
@@ -35,8 +36,7 @@ def test_a_plain_text_profile_s_prompt_is_the_conversation_alone(olmo_tokenizer,
 
 
 @pytest.mark.parametrize("path", sorted((REPO / "profiles").glob("*.toml")), ids=lambda p: p.stem)
-def test_a_shipped_profile_s_header_is_written_in_its_own_file(path):
-    """A header or priming in another file is text the profile's reader doesn't see."""
+def test_no_shipped_profile_has_a_header_or_priming(path):
+    """Text a shipped profile puts before the chat is a default the user didn't choose."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    for key in ("header", "priming"):
-        assert isinstance(data.get(key, ""), str), f"{path.name}'s {key} reads {data[key]}"
+    assert {"header", "priming"}.isdisjoint(data), f"{path.name}: {data.get('header')!r}"
