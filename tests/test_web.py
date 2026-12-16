@@ -7,6 +7,7 @@ process; nothing listens on a port.
 from __future__ import annotations
 
 import concurrent.futures
+import html
 import json
 import re
 import sys
@@ -1507,6 +1508,52 @@ def test_every_view_shows_hostile_text_as_text(fetched_root, tiny_tokenizer, tmp
     assert 'data-action="details"' not in failed_line.group(0)
     assert "likeliest per token" in texts[f"details {call}"]  # the probabilities were drawn
     assert "&lt;script&gt;" in texts["thread "] and "! Failed:" in texts["thread "]
+
+
+def test_every_view_shows_a_title_a_message_and_a_note_s_controls(fetched_root, chat_tokenizer):
+    """A chat's title, a message (with a document attached, so Details lists it) and a note
+    can come from someone else's log: drawn raw, U+202E reorders the line and ESC reaches a
+    copy. Every view shows them in brackets, as a reply does. A box that edits the text
+    (a textarea, an input's value) keeps it as written."""
+    from tests.test_web_upload import upload
+
+    backend = FakeBackend([" Made-up reply."] * 4, tokenizer=chat_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+
+        def result(name, args=""):
+            answer = command(client, name, args).json()
+            assert "result" in answer, answer
+            return answer["result"]
+
+        result("profile", "chat")
+        result("attach", upload(client, b"Made-up line.\n", "notes.md").json()["upload"])
+        call = result("say", "Made-up\x1b question\u202e?")["call"]["call_id"]
+        result("regen")
+        result("title", "Made-up\x1b title\u202e.")
+        result("note", f"{call} Made-up\x1b note\u202e.")
+        result("mark", call)
+        result("export")
+        named = ("replies", "compare", "details")  # these take a call
+        views = [(name, "") for name in web.VIEW_RENDERERS if name not in (*named, "attach")]
+        views += [(name, call) for name in named]
+        raw = {}
+        for name, at in views:
+            response = client.get(f"/view/{name}", params={"call": at} if at else {}, headers=GET)
+            assert response.status_code == 200, (name, response.text)
+            page = re.sub(r"<textarea[^>]*>.*?</textarea>", "", response.text, flags=re.S)
+            page = html.unescape(re.sub(r'value="[^"]*"', "", page))
+            found = [m.group(0) for m in re.finditer(r".{0,30}[\x1b\u202e].{0,10}", page)]
+            if found:
+                raw[name] = found
+    assert raw == {}
+
+
+def test_the_line_for_a_chat_a_make_ended_shows_its_title_s_controls():
+    """Pairs' Make line names the chat it ended by its title, as the chats list does."""
+    assert web.ended_line("Made-up\x1b title\u202e.", "made-up-model") == (
+        "Your chat “Made-up⟨U+001B⟩ title⟨U+202E⟩.” was ended to load made-up-model. It's in Chats."
+    )
 
 
 def test_only_the_fixed_wait_attributes_skip_escaping():
