@@ -6,6 +6,8 @@ model = "llama-3.1-8b-base"
 mode = "text"
 user_name = "User"
 assistant_name = "Assistant"
+# A reply ends where the model starts a new line with "User:". [] sends no stop string.
+stop = ["\nUser:"]
 # temperature (0.6) and top_p (0.9) come from Meta's generation_config.json at the commit
 # pinned in models.toml, logged with origin `model`.
 use_recommended = true

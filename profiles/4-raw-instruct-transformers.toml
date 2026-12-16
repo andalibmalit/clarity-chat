@@ -9,6 +9,8 @@ device = "mps"
 mode = "text"
 user_name = "User"
 assistant_name = "Assistant"
+# A reply ends where the model starts a new line with "User:". [] sends no stop string.
+stop = ["\nUser:"]
 
 # The settings the OLMo 3 Instruct and Base profiles share: OLMo 3's generation_config.json
 # values for temperature and top_p, and every other sampler off. The context size (8192) is

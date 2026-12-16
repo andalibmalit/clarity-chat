@@ -6,6 +6,8 @@ model = "qwen3-8b-base"
 mode = "text"
 user_name = "User"
 assistant_name = "Assistant"
+# A reply ends where the model starts a new line with "User:". [] sends no stop string.
+stop = ["\nUser:"]
 
 [settings]
 temperature = 0.7

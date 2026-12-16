@@ -110,6 +110,7 @@ from clarity_chat.profiles import (
     joined,
     run_line,
     run_where,
+    written,
 )
 from clarity_chat.replay import CANNOT_CHANGE_OUTPUT, cancelled_refusal, replay_notes
 from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
@@ -1972,8 +1973,8 @@ def settings_panel(
     settings: dict[str, Any], waits: str | None, running: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """What the Settings panel draws, from /settings: Common, Documents (chat mode),
-    Steering, Probabilities (on Transformers), Context, Labels, More settings, and the Transformers
-    lines from `not_applied`."""
+    Steering, Probabilities (on Transformers), Context, Stop (text mode), Labels, More
+    settings, and the Transformers lines from `not_applied`."""
     values = settings["settings"]
     model = (settings["recommended"] or {}).get("values", {})
     transformers = settings["backend"] == "transformers"
@@ -2002,6 +2003,13 @@ def settings_panel(
         "context": (size := settings.get("ctx_size"))
         and choice_row("ctx_size", size, sorted({*CTX_PRESETS, size["value"]}), integer=True),
         "memory": (settings.get("memory") or {}).get("text"),  # Metal's figures only
+        # Text mode's stop strings, as the profile writes them; chat mode sends none.
+        "stop": {
+            "strings": ", ".join(map(written, settings["stop"])) or "none",
+            "origin": settings["stop_origin"],
+        }
+        if settings["profile"]["mode"] == "text"
+        else None,
         "no_embedder": problem_words(
             {"state": "no_embedder"}, terminal=False, where="chat", at_send=False
         ),

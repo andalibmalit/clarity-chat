@@ -277,7 +277,8 @@ def format_settings(view: dict[str, Any]) -> str:
     lines.append("not applied:" + ("" if not_applied else " none"))
     lines += [f"  {n['name']}: {n.get('reason', 'no reason given')}" for n in not_applied]
     ctx = view["ctx_size"]
-    lines.append(f"context {ctx['value']} tokens ({ctx['origin']}); stop {written(view['stop'])}")
+    stop = f"{written(view['stop'])} ({view['stop_origin']})"
+    lines.append(f"context {ctx['value']} tokens ({ctx['origin']}); stop {stop}")
     if memory := view.get("memory"):  # measured at the start, on Metal
         lines.append(f"  {memory['text']}")
     label_set = view["label_set"]
@@ -752,6 +753,7 @@ FLAG_DETAILS = {  # the page links each to Details, which shows the reply as wri
     "message_spans_failed": "! working out where this prompt's messages sit failed with an error",
 }
 CHECK = "check_failed:"
+STOP_CUT = "cut at a stop string"
 CONTEXT_FULL = "stopped: the context is full"
 # The box under a reply with no answer says why, in its first sentence: the facts line has
 # max_tokens and Settings' link.
@@ -770,10 +772,11 @@ def trimmed_messages(call: dict[str, Any]) -> int:
 
 def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> dict[str, Any]:
     """A call's flags in the words the page's facts line and the terminal share: `plain`
-    facts, first any messages the chat template trimmed (from the message spans);
-    `context_full`, which each surface says with its next step; `warn` items, each "!" and
-    whether Details explains it (`no_answer`: the box under a reply with reasoning and no
-    answer says it); and `named`, flags with no words, such as a later version's.
+    facts, first any messages the chat template trimmed (from the message spans), then the
+    stop string that cut the reply; `context_full`, which each surface says with its next
+    step; `warn` items, each "!" and whether Details explains it (`no_answer`: the box under
+    a reply with reasoning and no answer says it); and `named`, flags with no words, such as
+    a later version's.
     `settings`: a replay's, which are its call's."""
     flags = call.get("flags") or []
     plain, warn, said = [], [], {"context_full", *FLAG_WARNINGS, *FLAG_DETAILS}
@@ -782,6 +785,9 @@ def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> 
         plain.append(
             f"the chat template removed spaces and line breaks from the ends of {trimmed} {noun}"
         )
+    if call.get("stop_type") == "word":  # a hand-edited log may lack the word
+        word = call.get("stopping_word")
+        plain.append(f"cut at {written(word)}" if isinstance(word, str) and word else STOP_CUT)
     if "empty_reply" in flags:
         if any(s["kind"] == REASONING for s in call.get("output_spans") or []):
             if "cancelled" not in flags:  # you stopped it: the page has no box then either

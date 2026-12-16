@@ -1860,6 +1860,7 @@ def settings_view(session: Session) -> dict[str, Any]:
         "label_set": label_set_view(session),
         "memory": memory_view(session),
         "stop": profile.stop,
+        "stop_origin": profile.stop_origin,
         # The date a dated chat template writes, and whether the profile or the chat's start set it.
         "template_date": {
             "value": profile.date,

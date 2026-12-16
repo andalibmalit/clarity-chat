@@ -294,7 +294,7 @@ PROFILE_KEYS_CHAT = {
     "system",
     "priming",
 }
-PROFILE_KEYS_TEXT = {"header", "user_name", "assistant_name", "priming"}
+PROFILE_KEYS_TEXT = {"header", "user_name", "assistant_name", "priming", "stop"}
 MODES = ("chat", "text")
 BACKENDS = ("llama.cpp", "transformers")
 DEVICES = ("mps", "cpu", "cuda")  # the Transformers backend's `device`; default "mps"
@@ -804,6 +804,7 @@ class Profile:
     priming_text: str = ""
     user_name: str = ""
     assistant_name: str = ""
+    stop_strings: tuple[str, ...] | None = None  # the `stop` key; None: the default
 
     def to_json(self) -> dict:
         """The profile's full contents, as logged with every call."""
@@ -816,7 +817,16 @@ class Profile:
 
     @property
     def stop(self) -> list[str]:
-        return [f"\n{self.user_name}:"] if self.mode == "text" else []
+        """What each call sends as stop strings. Text mode's default is a new line that
+        starts with the user's name, so a reply ends where the model starts your next line.
+        Chat mode sends none: the template's end token ends a reply."""
+        if self.mode != "text":
+            return []
+        return [f"\n{self.user_name}:"] if self.stop_strings is None else list(self.stop_strings)
+
+    @property
+    def stop_origin(self) -> str:
+        return "profile" if self.stop_strings is not None else "default"
 
 
 def differences(a: Profile, b: Profile, skip: set[str]) -> list[str]:
@@ -1251,6 +1261,18 @@ def load_profile(
                     f"{where}: {key} is required: a non-empty name without outer spaces."
                 )
         profile.user_name, profile.assistant_name = data["user_name"], data["assistant_name"]
+        if "stop" in data:
+            stop = data["stop"]
+            if (
+                not isinstance(stop, list)
+                or not all(isinstance(s, str) and s for s in stop)
+                or len(set(stop)) != len(stop)
+            ):
+                raise ConfigError(
+                    f"{where}: stop must be a list of different, non-empty strings, such as "
+                    f'["\\nUser:"], or [] for none. Got {written(stop)}.'
+                )
+            profile.stop_strings = tuple(stop)
         profile.header = _text_or_file(
             data.get("header", ""), "header", base, root, files, where, logged_files
         )

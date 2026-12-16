@@ -150,7 +150,7 @@ user_name = "User"
 assistant_name = "Assistant"
 ```
 
-The model sees one line per turn and a final `Assistant:`, after any `header` and `priming` text you add. Generation stops at a new line starting with `User:`. [Profile keys](reference.md#profile-keys) gives the exact format.
+The model sees one line per turn and a final `Assistant:`, after any `header` and `priming` text you add. Generation stops at a new line starting with `User:`, unless the profile's `stop` key says otherwise: `stop = []` lets the model go on and write your side too. [Profile keys](reference.md#profile-keys) gives the exact format.
 
 Tips:
 - Unknown keys and setting names are errors, so most typos stop the profile from loading. Keys inside `template_kwargs` can't be checked against a fixed list, because the chat template defines them. Instead, Clarity warns when a conversation starts if the template never reads one of them.

@@ -1132,7 +1132,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `not_applied`: what the backend can't apply at the current values, as the next call will report. Empty on llama.cpp.
 - `ctx_size`: its value, origin and `base`, the value and origin `/set ctx_size` goes back to
 - `memory`: on a Mac's GPU, what the running model measured at its start: `total_mib`, `model_mib`, `kv_mib`, `compute_mib`, `limit_mib` and `text`, the sentence `/set ctx_size` says. Null elsewhere.
-- `stop`
+- `stop`: the stop strings each call sends, and `stop_origin`, `profile` when the profile's `stop` key sets them, or `default`
 - `template_date`: the date the chat template is given, as `value` and `origin` (`today` or `profile`). Null when the template writes no date.
 - `earlier_reasoning`: on a thinking model, what its chat template does with an earlier reply's reasoning, as the `conversation` record logs it. Null on other models and in text mode.
 - `steering`: `file`, `sha256` and `layers` of the profile's vector, or null
@@ -1544,6 +1544,7 @@ A label button marks the reply (`/mark CALL_ID LABEL`). Pressed, it removes ever
 The facts line sits under the last reply and comes from its call record. Its plain facts share one line, joined by " · ":
 - "steered ×S", or "not steered" on a profile with a vector
 - "the chat template removed spaces and line breaks from the ends of N messages", when the call's [message spans](#a-calls-message-spans) mark them `trimmed`. The model read those messages without that whitespace.
+- `cut at "\nUser:"`, when a stop string ended the reply (`stop_type` `word`), with the string as a profile writes it. The rest was never generated.
 - "stopped at the token limit (max_tokens N)", with **raise max_tokens in Settings**, which opens Settings
 - "stopped: the context is full"
 - "stopped by you during the reply", or "before the reply started" (a log from before v0.2.0 doesn't say which, so the line says "stopped by you")
@@ -1820,6 +1821,10 @@ A refused size shows its sentence under the row, and the old size keeps running,
 - Settings closes.
 - The sentence shows above the message box.
 - The profiles open.
+
+#### The Stop group
+
+In text mode, a Stop group after Context has `stop`: "Stop strings:" and each string as a profile writes it, or "none". Its tag says `profile` when the profile's `stop` key sets them, or `default`. Chat mode sends no stop strings, so the group isn't there.
 
 #### The Labels group
 
@@ -2151,8 +2156,9 @@ Text mode:
 
 | Key | Required | Value |
 |---|---|---|
-| `user_name` | yes | The user's name in the document, without outer spaces. Generation stops at a new line starting with `user_name:`. |
+| `user_name` | yes | The user's name in the document, without outer spaces. By default, generation stops at a new line starting with `user_name:`. |
 | `assistant_name` | yes | The assistant's name, without outer spaces. |
+| `stop` | no | The stop strings each call sends: a list of different, non-empty strings. Generation stops where the reply writes one, and the string is left out of the reply. Default `["\nUSER_NAME:"]`, from `user_name`; `[]` sends none. Each shipped text profile writes it. |
 | `header` | no | Text at the top of the document: a string or `{ file = "PATH" }`. Default empty. |
 | `priming` | no | Text placed after the header, before the conversation: a string or `{ file = "PATH" }`. Default empty. |
 
