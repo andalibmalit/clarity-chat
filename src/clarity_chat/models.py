@@ -1614,9 +1614,12 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         # convert.log.
         left_out = (*CONVERTER_ENV_REMOVED, CONVERTER_ENV_REFUSED)
         env = {k: v for k, v in os.environ.items() if k not in left_out}
-        code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
-        if code != 0:  # an unfinished file, up to the model's size, that nothing can use
-            partial.unlink(missing_ok=True)
+        code = None
+        try:
+            code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
+        finally:  # a failure or a Ctrl-C leaves an unfinished file, up to the model's size
+            if code != 0:
+                partial.unlink(missing_ok=True)
         if code == convert_shim.REFUSED:
             raise ConfigError(
                 f"{model.repo} at {model.revision[:12]} asks the converter to run code from a "
