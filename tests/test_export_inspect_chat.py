@@ -413,9 +413,10 @@ def test_json_chat_exports_for_inspect(make):
     assert (refused["event"], refused["message"]) == ("error", REFUSED_ARGS)
 
 
-def test_the_page_serves_the_newest_export_whichever_format(fetched_root, chat_tokenizer):
-    """Through POST /command, in `clarity ui`'s worker thread: inspect_ai's writer runs its
-    own event loop there too. GET /export serves the file under its own name."""
+def test_the_page_exports_for_a_notebook_and_refuses_an_inspect_log(fetched_root, chat_tokenizer):
+    """The page's export sheet says "Exported for a Python notebook", and nothing on the page
+    asks for an Inspect log: a hand-made request for one is refused and writes nothing, so
+    the sheet never heads an .eval path. GET /export serves the notebook file."""
     from starlette.testclient import TestClient
 
     from clarity_chat import web
@@ -428,15 +429,11 @@ def test_the_page_serves_the_newest_export_whichever_format(fetched_root, chat_t
         command(client, "profile", "chat")
         command(client, "say", "Hi")
         answer = command(client, "export", "inspect").json()
-        assert answer.get("result", {}).get("format") == "inspect", answer
         assert session.conversation is not None
         stem = session.conversation.log.path.stem
-        served = client.get("/export", headers={**AUTH, **SAME})
-        assert served.status_code == 200
-        eval_path = session.logs_dir / "exports" / f"{stem}.eval"
-        assert served.content == eval_path.read_bytes()
-        assert f'filename="{stem}.eval"' in served.headers["content-disposition"]
-        assert served.headers["content-type"] == "application/zip"
+        assert not (session.logs_dir / "exports" / f"{stem}.eval").exists()
+        assert "Inspect" in answer.get("error", ""), answer
+        assert client.get("/export", headers={**AUTH, **SAME}).status_code == 409
         command(client, "export")
         served = client.get("/export", headers={**AUTH, **SAME})
         jsonl = session.logs_dir / "exports" / f"{stem}.jsonl"
