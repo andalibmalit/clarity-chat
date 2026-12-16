@@ -347,3 +347,30 @@ def test_a_prefilled_tracked_call_reads_first_at_the_prefill_s_last_token(on_tra
     record = session.say("Another made-up message.").record
     section = web.track_section(record)
     assert section is not None and PREFILLED not in section["lines"]
+
+
+def test_resume_refuses_a_logged_prefill_ending_partway_through_a_stop_string(
+    fetched_root, tiny_tokenizer
+):
+    backend = FakeBackend([" Fine."], tokenizer=tiny_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    session.new_conversation("text")  # its stop string is the default, "\nUser:"
+    prefill(session, " Hi")
+    said(session, "Hello")
+    session.close()
+
+    def spoil(row: dict[str, Any]) -> None:
+        if row.get("type") == "settings" and "prefill" in row["chat_settings"]:
+            row["chat_settings"]["prefill"] = " Hi\nUs"
+            if row["name"] == "prefill":
+                row["value"] = " Hi\nUs"
+
+    rewrite(log_of(session), spoil)
+    fresh = Session(
+        fetched_root,
+        backend=FakeBackend([" More."], tokenizer=tiny_tokenizer),
+        tokenizer_loader=lambda r, v: tiny_tokenizer,
+    )
+    refused = raised(lambda: fresh.resume(log_of(session)))
+    assert isinstance(refused, ConfigError), refused
+    assert 'ends with "\\nUs", the start of the stop string "\\nUser:"' in str(refused)

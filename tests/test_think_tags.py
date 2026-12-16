@@ -818,6 +818,32 @@ def test_with_no_message_spans_the_test_answers_only_where_it_s_sure(case):
     assert thinking.open_block(call) is expected
 
 
+def test_with_no_message_spans_the_test_reads_the_prompt_before_its_prefill():
+    """The prefill is the reply's start, so a `</think>` in it closes no block the prompt
+    left open: whether one is open still can't be told."""
+    prefill = "Made-up musing.</think>\n\n"
+    call = {
+        "prompt_text": "<user>Hi</s><assistant><think>" + prefill,
+        "message_spans": {"unavailable": "made up"},
+        "settings": {"prefill": {"value": prefill}},
+    }
+    assert thinking.open_block(call) is None
+
+
+def test_a_prefill_s_line_breaks_after_the_closing_tag_go_with_it(fetched_root, tokenizers):
+    """As in a reply the model writes, the line breaks after `</think>` are the tag's, so
+    an answer the prefill starts with a line break shows without it."""
+    session, _ = run(fetched_root, tokenizers("single", OPENS), ["Made-up."])
+    Commands(session).run("set", 'prefill "Made-up musing.</think>\\nSure, "', lambda e: None)
+    call = session.say("Hello").record
+    assert [(p["kind"], p["text"]) for p in call["prefill_parts"]] == [
+        ("reasoning", "Made-up musing."),
+        ("marker", "</think>\n"),
+        ("answer", "Sure, "),
+    ]
+    assert turn_of(session) == ("Sure, Made-up.", "Made-up musing.")
+
+
 # --- no tokenizer used before gains a format
 
 

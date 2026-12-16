@@ -452,3 +452,14 @@ def test_a_profile_named_twice_shows_a_control_character_escaped(batch, fetched_
         batch(profile_names=(path, path))
     escaped = f"{profiles.as_posix()}/te\\u202ext.toml"
     assert str(refused.value) == f"{escaped} is named more than once. Name each profile once."
+
+
+def test_a_prefill_the_format_can_t_place_is_logged_and_the_run_goes_on(batch):
+    flagged = ["check_failed:prefill_placed"]
+    try:
+        blind, _, _, output = batch(setup=lambda b: setattr(b, "result_flags", flagged))
+    except RunError as e:
+        blind, output = None, str(e)
+    assert blind is not None, output
+    assert blind.exists()
+    assert "flags: check_failed:prefill_placed" in output

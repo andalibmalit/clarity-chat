@@ -173,6 +173,52 @@ def test_a_prefill_with_control_token_text_is_taken_with_the_notice(chat):
     assert [n for n in result["notices"] if READ_AS_ONE_TOKEN in n and "</s>" in n]
 
 
+def test_a_prefill_with_control_token_text_flags_the_call(chat):
+    c, session, _ = chat()
+    set_prefill(c, "</s>Sure")
+    record = session.say("Hello").record
+    assert "special_tokens_in_content" in record["flags"]
+    assert {"in": "prefill", "tokens": ["</s>"]} in record["special_tokens_in_content"]
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ['"C:\\Users\\x"', '"a" b', '"Hi" # note', "'Hi' 'there'"],
+    ids=["a bad escape", "text after the string", "a comment", "two strings"],
+)
+def test_a_quoted_prefill_that_isn_t_one_toml_string_is_refused(chat, typed):
+    c, session, _ = chat()
+    refused = raised(lambda: c.run("set", f"prefill {typed}", lambda e: None))
+    assert isinstance(refused, ConfigError), refused
+    assert "isn't one TOML string" in str(refused), refused
+    assert "single quotes" in str(refused), refused
+    assert session.conversation.settings["prefill"].value == ""
+
+
+@pytest.mark.parametrize(
+    ("typed", "value"),
+    [("'\"Hi,\" she said'", '"Hi," she said'), ('"C:\\\\Users"', "C:\\Users"), ("Hi #1", "Hi #1")],
+    ids=["single quotes", "an escaped backslash", "unquoted, with a hash"],
+)
+def test_a_prefill_typed_as_one_string_or_unquoted_is_taken(chat, typed, value):
+    c, session, _ = chat()
+    set_prefill(c, typed)
+    assert session.conversation.settings["prefill"].value == value
+
+
+def test_the_room_counts_the_prefill(chat):
+    """Attaching a document counts the next prompt and bounds it by its frame: both end
+    with the prefill, as the prompt will."""
+    c, session, _ = chat()
+    set_prefill(c, "Sure, here")
+    room = session.room()
+    counted, frame_bytes = room.tokens("x"), room.frame_bytes
+    record = session.say("x").record
+    assert record["prompt_text"].endswith("Sure, here")
+    assert counted == len(record["prompt_ids"])
+    assert frame_bytes == len(record["prompt_text"].encode("utf-8")) - 1
+
+
 def test_text_mode_says_when_a_prefill_doesn_t_start_with_a_space(chat):
     c, _, _ = chat("text")
     assert SPACE_NOTICE in set_prefill(c, "Well,")["notices"]

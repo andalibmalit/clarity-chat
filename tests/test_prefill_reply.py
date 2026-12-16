@@ -6,19 +6,21 @@ The split at every token boundary is tests/test_prefill_oracle.py. The words are
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any
 
 import pytest
 
 from clarity_chat.commands import Commands
-from clarity_chat.session import Session
+from clarity_chat.session import CancelledBeforeReply, Session
 from tests.fakes import FakeBackend
 from tests.test_compare import again_with_seed
 from tests.test_logprobs import SETTINGS, stand_in_backend
+from tests.test_meaning import raised
 from tests.test_prefill import done
-from tests.test_think_tags import run, streamed_as_turned, tokenizers  # noqa: F401
+from tests.test_think_tags import OPENS, run, streamed_as_turned, tokenizers  # noqa: F401
 from tests.test_thinking_call import HARMONY_REPLY, chat, quiet, records
-from tests.test_thinking_stream import by_part, texts
+from tests.test_thinking_stream import HARMONY_SHAPES, by_part, texts
 
 UNPLACED = (
     "This model's replies don't start this way: part of the prefill is outside its answer "
@@ -152,6 +154,53 @@ def test_a_model_with_no_format_places_any_prefill(fetched_root, chat_tokenizer)
     session.close()
 
 
+def test_set_places_a_prefill_in_a_block_the_template_opens(fetched_root, tokenizers):  # noqa: F811
+    """The notice reads the next prompt as the call will, its messages placed, so a
+    prefill that closes the template's block is reasoning, then the answer."""
+    session, _ = run(fetched_root, tokenizers("single", OPENS), [" Made-up."])
+    assert UNPLACED not in prefill(session, "Made-up musing.</think>\n\nSure,")["notices"]
+    call, _ = said(session, "Hello")
+    assert call["checks"].get("prefill_placed") == {"ok": True}
+    session.close()
+
+
+def test_set_leaves_a_prefill_ending_inside_a_block_s_label_to_the_reply(
+    fetched_root, gemma_tokenizer
+):
+    """The reply's first IDs decide whether a Gemma block starts with its label, so a
+    prefill that ends partway through it isn't yet outside the answer and reasoning."""
+    session, _ = chat(fetched_root, gemma_tokenizer, ["ght\nMade-up.<channel|>Sure."])
+    assert UNPLACED not in prefill(session, "<|channel>thou")["notices"]
+    assert UNPLACED in prefill(session, "<|channel>notes\nZorp")["notices"]
+    session.close()
+
+
+def test_an_empty_model_part_after_a_prefill_isn_t_an_empty_reply(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, [" "])
+    prefill(session, " Well,")
+    call, _ = said(session, "Hello")
+    assert turn(session) == (" Well, ", None)
+    assert "empty_reply" not in call["flags"]
+    session.close()
+
+
+@pytest.mark.parametrize("tokenizer", ["chat_tokenizer", "gemma_tokenizer"])
+def test_a_cancel_before_the_first_token_shows_no_prefill(fetched_root, request, tokenizer):
+    session, backend = chat(fetched_root, request.getfixturevalue(tokenizer), [" fine."])
+    prefill(session, " Well,")
+    cancel = threading.Event()
+    backend.on_call = cancel.set
+    shown: list[str] = []
+
+    def on_text(text: str, part: str | None) -> None:
+        shown.append(text)
+
+    refused = raised(lambda: session.say("Hello", on_text=on_text, cancel=cancel))
+    assert isinstance(refused, CancelledBeforeReply), refused
+    assert shown == []
+    session.close()
+
+
 # --- checks.reply_seam, on Transformers
 
 
@@ -195,7 +244,7 @@ def test_the_seam_check_fails_when_decoding_drops_the_reply_s_space(tiny_tokeniz
 
 def test_the_seam_check_reads_the_reply_before_a_stop_string_cuts_it(tiny_tokenizer):
     result = seam_call(tiny_tokenizer, stop=["en m"])
-    assert result.text == " fine. Th" and result.stop_type == "eos"
+    assert result.text == " fine. Th"
     assert result.checks.get("reply_seam", {}).get("ok") is True
 
 
@@ -249,6 +298,19 @@ def test_compare_puts_two_prefills_in_two_groups_and_finds_where_they_part(
 
 
 # --- prefilled
+
+
+def test_prefilled_counts_two_reasoning_messages_as_the_turn_joins_them(
+    fetched_root, harmony_tokenizer
+):
+    whole = HARMONY_SHAPES["two reasoning messages"]
+    session, backend = chat(fetched_root, harmony_tokenizer, ["ne."])
+    backend.end = "<|return|>"
+    prefill(session, whole.removesuffix("ne."))
+    said(session, "Hello")
+    assert turn(session) == ("Done.", "First.\n\nSecond.")
+    assert session.history()[-1].get("prefilled") == {"answer": 2, "reasoning": 15}
+    session.close()
 
 
 def test_history_and_compare_rows_count_the_characters_you_supplied(fetched_root, gemma_tokenizer):

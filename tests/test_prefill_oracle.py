@@ -34,8 +34,18 @@ def turn(session) -> tuple[str, str | None]:
     return last["text"], last.get("reasoning")
 
 
+PARTS = ("answer", "reasoning")
+
+
+def streamed(shown: list[tuple[str, str]]) -> tuple[str, str]:
+    """The stream's pieces joined by part: the answer, then the reasoning."""
+    answer, reasoning = ("".join(t for p, t in shown if p == part) for part in PARTS)
+    return answer, reasoning
+
+
 def wrong_boundaries(root, tokenizer, reply: str, texts: bool = True, by_id: bool = False):
-    """Each boundary whose prefilled turn differs from the whole reply's, with what it gave."""
+    """Each boundary whose prefilled turn differs from the whole reply's, or whose stream,
+    joined by part, differs from its turn, with what each gave."""
     backend = Given([reply], tokenizer=tokenizer)
     backend.texts_by_id, backend.by_id, backend.end = texts, by_id, ENDS.get(reply)
     session, _ = chat(root, tokenizer, [reply], backend)
@@ -49,9 +59,12 @@ def wrong_boundaries(root, tokenizer, reply: str, texts: bool = True, by_id: boo
         tried += 1
         session.set_setting("prefill", json.dumps(prefill))
         backend.given, backend.replies = ids[k:], [reply[len(prefill) :]]
-        session.regen()
-        if turn(session) != whole:
-            wrong.append((prefill, turn(session)))
+        shown: list[tuple[str, str]] = []
+        session.regen(
+            on_text=lambda text, part, shown=shown: shown.append((part or "answer", text))
+        )
+        if turn(session) != whole or streamed(shown) != (whole[0], whole[1] or ""):
+            wrong.append((prefill, turn(session), streamed(shown)))
     session.close()
     assert tried, "no boundary to try"
     return wrong
