@@ -325,6 +325,20 @@ def test_a_copy_steered_by_the_vector_it_tracks_says_so_once_in_its_name(made, c
     assert (made / "local" / "profiles" / "brief-hf-chat-steered-tracked.toml").exists()
 
 
+def test_an_unsteered_copy_named_after_the_vector_keeps_the_vector_s_name(made, chat_tokenizer):
+    """Only a steered copy says "steered": an unsteered NAME-TARGET becomes
+    NAME-NAME-TARGET-tracked, so its name never claims steering it doesn't have."""
+    (made / "local" / "profiles").mkdir(parents=True, exist_ok=True)
+    plain = HF_CHAT.format(extra="ctx_size = 256")
+    (made / "local" / "profiles" / "brief-plain.toml").write_text(plain, "utf-8", newline="\n")
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        result = track(c, "brief brief-plain")
+    finally:
+        c.session.close()
+    assert result["profile"] == "brief-brief-plain-tracked"
+
+
 def test_a_tracked_profile_tracks_a_second_vector_without_a_second_suffix(made, chat_tokenizer):
     terse = PAIRS.replace("Boil an egg?", "Fold a shirt?")
     (made / "terse.toml").write_text(terse, encoding="utf-8", newline="\n")
