@@ -5,6 +5,7 @@ new branch. The words are made up.
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,14 +13,16 @@ import pytest
 from clarity_chat.backends import BackendError
 from clarity_chat.cli import ChatLoop
 from clarity_chat.commands import Commands
+from clarity_chat.export import export_log
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import CancelledBeforeReply, Session, prefilled_fields
 from tests.test_branches import make_session, records  # noqa: F401
+from tests.test_export import read_export
 from tests.test_meaning import raised
 from tests.test_prefill import done
 from tests.test_prefill_paths import MODEL, SEAM, log_of, resumed
 from tests.test_prefill_reply import prefill, said
-from tests.test_think_tags import run, tokenizers  # noqa: F401
+from tests.test_think_tags import rewrite, run, tokenizers  # noqa: F401
 from tests.test_thinking_call import GEMMA_REPLY, HARMONY_REPLY, THINK_REPLY
 
 NO_ANSWER = "This reply has no answer to edit. Set a prefill to start its reasoning another way."
@@ -123,6 +126,36 @@ def test_continue_keeps_the_reasoning_and_counts_it_all_as_prefilled(
     assert prefilled_fields(call) == {"prefilled": counted}
 
 
+@pytest.mark.parametrize(
+    ("reply", "shape"),
+    [(HARMONY_REPLY, "harmony"), (GEMMA_REPLY, "gemma"), (THINK_REPLY, "single")],
+    ids=["harmony", "gemma", "think tags"],
+)
+def test_continue_checks_only_your_text_for_control_tokens(
+    fetched_root,
+    harmony_tokenizer,
+    gemma_tokenizer,
+    tokenizers,  # noqa: F811
+    reply,
+    shape,
+):
+    """The reply's markers before its answer are the model's own: only your text can
+    hold control-token text you typed."""
+    tokenizer = {"harmony": harmony_tokenizer, "gemma": gemma_tokenizer}.get(shape) or tokenizers(
+        shape
+    )
+    session, _ = run(fetched_root, tokenizer, [reply, " on.", " on."])
+    said(session, "Hello")
+    call = continued(session, "He climbs")["replies"][0]["call"]
+    assert "special_tokens_in_content" not in call["flags"]
+    assert [e for e in call["special_tokens_in_content"] if e["in"] == "prefill"] == []
+    typed = "He " + reply[: reply.index("Made-up answer.")]  # the markers, typed by you
+    call = continued(session, typed)["replies"][0]["call"]
+    assert "special_tokens_in_content" in call["flags"]
+    [found] = [e for e in call["special_tokens_in_content"] if e["in"] == "prefill"]
+    assert found["tokens"], found
+
+
 def test_continue_on_a_prefilled_reply_keeps_the_prefill_and_the_model_s_part(
     fetched_root,
     tokenizers,  # noqa: F811
@@ -200,6 +233,85 @@ def test_a_cancelled_continue_leaves_you_on_the_reply_you_edited(make_session): 
     error = raised(lambda: session.continue_reply("So", cancel=cancel))
     assert isinstance(error, CancelledBeforeReply)
     assert session.conversation.head == first.turn.turn_id
+
+
+def test_cancel_stops_a_continue(make_session):  # noqa: F811
+    session, backend = make_session([" one"])
+    first = session.say("Hi")
+    c = Commands(session)
+    backend.on_call = lambda: c.run("cancel", "", lambda e: None)  # from another thread, say
+    error = raised(lambda: c.run("continue", "So", lambda e: None))
+    assert isinstance(error, CancelledBeforeReply), error
+    assert session.conversation.head == first.turn.turn_id
+
+
+def test_a_refused_continue_starts_no_reply(fetched_root, gemma_tokenizer, make_session):  # noqa: F811
+    gemma, _ = run(fetched_root, gemma_tokenizer, ["<|channel>thought\nMade-up.<channel|>"])
+    said(gemma, "Hello")
+    text, _ = make_session([" one"])
+    text.say("Hi")
+    for session, typed in [(gemma, "So"), (text, " Hi\nUs")]:  # no answer; a stop's start
+        events: list[dict[str, Any]] = []
+        c = Commands(session)
+        error = raised(
+            lambda c=c, typed=typed, events=events: c.run("continue", typed, events.append)
+        )
+        assert isinstance(error, ConfigError), error
+        assert [e for e in events if e["event"] == "reply_start"] == [], typed
+
+
+# --- the record
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        lambda turn: 42,
+        lambda turn: "turn-made-up",
+        lambda turn: turn["parent_id"],  # a message, not a reply
+    ],
+    ids=["not text", "no such turn", "not a reply"],
+)
+def test_resume_refuses_a_continues_that_isn_t_a_sibling_reply(
+    make_session,  # noqa: F811
+    fetched_root,
+    tiny_tokenizer,
+    spoil,
+):
+    session, _ = make_session([" one", " two"])
+    session.say("Hi")
+    call = continued(session, "So")["replies"][0]["call"]
+    session.close()
+
+    def edit(row: dict[str, Any]) -> None:
+        if row.get("type") == "turn" and row["turn_id"] == call["turn_id"]:
+            row["continues"] = spoil(row)
+
+    rewrite(log_of(session), edit)
+    refused = raised(lambda: resumed(fetched_root, tiny_tokenizer, log_of(session)))
+    assert isinstance(refused, ConfigError), refused
+    assert "continues isn't one Clarity writes" in str(refused)
+
+
+def test_an_export_row_names_the_reply_a_continue_edited(make_session):  # noqa: F811
+    session, _ = make_session([" one", " two"])
+    first = session.say("Hi")
+    continued(session, "So")
+    _, rows = read_export(Path(export_log(session, log_of(session))["path"]))
+    assert [row.get("continues") for row in rows] == [None, first.turn.turn_id]
+
+
+def test_compare_shows_the_end_of_a_long_prefill(make_session):  # noqa: F811
+    from clarity_chat.cli import format_compare
+
+    session, _ = make_session([" one", " two"])
+    session.say("Hi")
+    typed = "Made-up words " * 8 + "and the end"
+    continued(session, typed)
+    text = format_compare(Commands(session).run("compare", "", lambda e: None))
+    [line] = [x for x in text.splitlines() if x.startswith("Group") and "and the end" in x]
+    assert len(line) <= 72, line
+    assert line.endswith('and the end"'), line
 
 
 # --- the terminal

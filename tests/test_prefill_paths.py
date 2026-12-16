@@ -126,7 +126,12 @@ SPOILED = {  # prefill_parts as a hand-edited log might hold them
     ],
     "text that isn't the prefill's": lambda parts: [{**parts[0], "text": "Made up"}],
     "none for a prefill": lambda parts: [],
+    "a part that starts past the last": lambda parts: [
+        {**parts[0], "chars": [1, parts[0]["chars"][1]], "text": parts[0]["text"][1:]}
+    ],
+    "missing on a reply": lambda parts: MISSING,
 }
+MISSING = object()  # the field left out
 
 
 @pytest.mark.parametrize("case", list(SPOILED))
@@ -139,6 +144,8 @@ def test_resume_refuses_prefill_parts_clarity_doesn_t_write(fetched_root, chat_t
     def spoil(row: dict[str, Any]) -> None:
         if row.get("type") == "call" and "prefill_parts" in row:
             row["prefill_parts"] = SPOILED[case](row["prefill_parts"])
+            if row["prefill_parts"] is MISSING:
+                del row["prefill_parts"]
 
     rewrite(log_of(session), spoil)
     fresh = Session(
@@ -192,6 +199,24 @@ def test_an_unquoted_prefill_value_in_a_sweep_is_one_word(fetched_root, chat_tok
     said(session, "Hello")
     result = done(lambda: c.run("sweep", "prefill Well, So", quiet))
     assert [v["value"] for v in result["values"]] == ["Well,", "So"]
+
+
+def test_a_prefill_sweep_reads_each_value_as_set_does(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, [" fine."])
+    c = Commands(session)
+    said(session, "Hello")
+    result = done(lambda: c.run("sweep", "prefill \"Sure.\\n\" 'C:\\x' Well,", quiet))
+    assert [v["value"] for v in result["values"]] == ["Sure.\n", "C:\\x", "Well,"]
+
+
+def test_a_prefill_sweep_refuses_a_value_that_isn_t_one_toml_string(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, [" fine."])
+    c = Commands(session)
+    said(session, "Hello")
+    refused = raised(lambda: c.run("sweep", 'prefill "C:\\Users" Well,', quiet))
+    assert isinstance(refused, ConfigError), refused
+    assert "isn't one TOML string" in str(refused)
+    assert len(records(session, "call")) == 1
 
 
 def test_a_prefill_sweep_with_a_quote_left_open_is_refused(fetched_root, chat_tokenizer):
@@ -277,6 +302,38 @@ def test_an_inspect_sample_s_reply_is_the_model_s_part_of_its_reasoning_and_answ
         reply.content
     )
     assert (reasoning.reasoning, answer.text) == (" musing.\n", "Made-up.")
+
+
+HARMONY_ONE = "<|channel|>analysis<|message|>Made-up one.<|end|><|start|>assistant"
+
+
+@pytest.mark.parametrize(
+    ("given", "model", "expected"),
+    [
+        (  # two reasoning messages and the answer's start are yours
+            HARMONY_ONE + "<|channel|>analysis<|message|>Made-up two.<|end|><|start|>assistant"
+            "<|channel|>final<|message|>So",
+            " on.",
+            [("text", " on.")],
+        ),
+        (  # the model goes on in your second reasoning message
+            HARMONY_ONE + "<|channel|>analysis<|message|>Made-up",
+            " two.<|end|><|start|>assistant<|channel|>final<|message|>Made-up answer.",
+            [("reasoning", " two."), ("text", "Made-up answer.")],
+        ),
+    ],
+    ids=["all your reasoning", "reasoning goes on"],
+)
+def test_an_inspect_sample_s_reply_is_the_model_s_part_of_two_reasoning_messages(
+    fetched_root, harmony_tokenizer, given, model, expected
+):
+    session, _ = run(fetched_root, harmony_tokenizer, [model])
+    prefill(session, given)
+    said(session, "Hello")
+    *_, reply = the_sample(session).messages
+    content = [reply.content] if isinstance(reply.content, str) else reply.content
+    shown = [("text", c) if isinstance(c, str) else (c.type, getattr(c, c.type)) for c in content]
+    assert shown == expected
 
 
 # --- clarity run

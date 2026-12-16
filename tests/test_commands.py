@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ast
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from clarity_chat.backends import BackendError
-from clarity_chat.commands import Commands
+from clarity_chat.commands import COMMANDS, REPLY_COMMANDS, Commands
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import CancelledBeforeReply, Session
 from tests.fakes import FakeBackend
@@ -616,3 +618,67 @@ def test_documents_help_says_when_the_last_word_is_the_name(commands):
     c, _ = commands
     lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", lambda e: None)["commands"]}
     assert "last word" in lines["/documents [add PATH [NAME]]"]
+
+
+def callers(tree: ast.AST, reaches: Callable[[ast.Call], bool]) -> set[str]:
+    """The functions defined in `tree` that make a call `reaches` picks, directly or through
+    another of them."""
+    defs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    found: set[str] = set()
+    while True:
+        more = {
+            name
+            for name, node in defs.items()
+            if name not in found
+            for call in ast.walk(node)
+            if isinstance(call, ast.Call)
+            and (
+                reaches(call)
+                or (isinstance(call.func, ast.Name) and call.func.id in found)
+                or (isinstance(call.func, ast.Attribute) and call.func.attr in found)
+            )
+        }
+        if not more:
+            return found
+        found |= more
+
+
+def test_every_command_that_gets_a_reply_is_a_reply_command():
+    """A command whose run reaches Session.call writes a reply, so it's in REPLY_COMMANDS:
+    /set waits for it, and the page shows it as a reply being written."""
+    from clarity_chat import commands, session
+
+    def calls_self_call(call: ast.Call) -> bool:
+        f = call.func
+        return isinstance(f, ast.Attribute) and f.attr == "call" and _name(f.value) == "self"
+
+    [cls] = [
+        n
+        for n in ast.parse(Path(session.__file__).read_text(encoding="utf-8")).body
+        if isinstance(n, ast.ClassDef) and n.name == "Session"
+    ]
+    replying = callers(cls, calls_self_call)  # Session's methods that reach self.call
+    assert {"say", "regen", "edit", "continue_reply"} <= replying
+
+    def reaches(call: ast.Call) -> bool:
+        f = call.func
+        if not isinstance(f, ast.Attribute):
+            return False
+        owner = _name(f.value)
+        return (owner == "session" and f.attr in replying) or (owner == "c" and f.attr == "call")
+
+    handlers = callers(ast.parse(Path(commands.__file__).read_text(encoding="utf-8")), reaches)
+    made = {
+        name
+        for name, command in COMMANDS.items()
+        if getattr(command.run, "__name__", None) in handlers
+    }
+    assert {"say", "regen", "edit", "continue", "sweep"} <= made
+    assert made <= REPLY_COMMANDS, made - REPLY_COMMANDS
+
+
+def _name(node: ast.AST) -> str | None:
+    """`x` for x and for c.x: the last name in an attribute chain's owner."""
+    if isinstance(node, ast.Name):
+        return node.id
+    return node.attr if isinstance(node, ast.Attribute) else None
