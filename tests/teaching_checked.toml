@@ -129,7 +129,7 @@ sources = [
     { lines = "src/clarity_chat/backends/transformers_hf.py:174", quote = '"output_logits": settings["logprobs"] > 0' },
     { lines = "src/clarity_chat/backends/transformers_hf.py:193-210", quote = 'tokens.append({"id": token, "logprob": logprob, "top": pairs})' },
     { lines = "src/clarity_chat/backends/llama_cpp.py:213", quote = 'request["n_probs"] = settings["logprobs"]' },
-    { lines = "src/clarity_chat/backends/llama_cpp.py:254-280", quote = 'tokens.append({"id": token, "logprob": logprob, "top": pairs})' },
+    { lines = "src/clarity_chat/backends/llama_cpp.py:272-305", quote = 'tokens.append({"id": token, "logprob": logprob, "top": pairs})' },
 ]
 checked = 2026-12-16
 

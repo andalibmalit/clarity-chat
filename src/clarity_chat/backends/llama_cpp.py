@@ -242,12 +242,31 @@ def check_generation_settings(request: dict, gs: dict) -> dict[str, dict[str, An
 
 
 def is_id(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
+    """A token ID a vocabulary can hold: llama.cpp's are 32-bit and not negative."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**31
 
 
 def is_number(value: Any) -> bool:
-    """A finite number. llama-server's -3.4e38, for a probability below float32's range, is one."""
-    return is_id(value) or (isinstance(value, float) and math.isfinite(value))
+    """A finite number. A JSON integer too large for a float isn't one."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def is_logprob(value: Any) -> bool:
+    """A finite number at most 0. llama-server's -3.4e38, for a probability below float32's
+    range, is one."""
+    return is_number(value) and value <= 0
+
+
+def cut(value: Any) -> str:
+    """`value` as Python writes it, so control characters can't reach a terminal, cut to
+    80 characters."""
+    text = repr(value)
+    return text if len(text) <= 80 else text[:79] + "…"
 
 
 def read_logprobs(arrived: list[tuple[list[int], Any]], n: int) -> dict[str, Any]:
@@ -262,20 +281,26 @@ def read_logprobs(arrived: list[tuple[list[int], Any]], n: int) -> dict[str, Any
             entries = [None] * len(ids)  # not one entry per token
         for token, entry in zip(ids, entries, strict=True):
             where = f"token {len(tokens) + 1}"
+            if not is_id(token):
+                return {"unavailable": f"{where}'s ID isn't a token ID: {cut(token)}"}
             if not isinstance(entry, dict):
                 return {"unavailable": f"{where} (ID {token}) came with no probabilities"}
             if (got := entry.get("id")) != token or not is_id(got):
-                return {"unavailable": f"{where}'s probabilities are for ID {got}, not {token}"}
+                why = f"{where}'s probabilities are for ID {cut(got)}, not {token}"
+                return {"unavailable": why}
             if not is_number(logprob := entry.get("logprob")):
-                return {"unavailable": f"{where}'s log-probability isn't a number: {logprob!r}"}
+                return {"unavailable": f"{where}'s log-probability isn't a number: {cut(logprob)}"}
+            if not is_logprob(logprob):
+                return {"unavailable": f"{where}'s log-probability is above 0: {cut(logprob)}"}
             top = entry.get("top_logprobs")
             if not isinstance(top, list) or len(top) != n:
                 found = len(top) if isinstance(top, list) else 0
                 return {"unavailable": f"{where} has {found} alternatives, not {n}"}
             pairs = [[a.get("id"), a.get("logprob")] if isinstance(a, dict) else [] for a in top]
             for i, pair in enumerate(pairs, 1):
-                if len(pair) != 2 or not (is_id(pair[0]) and is_number(pair[1])):
-                    return {"unavailable": f"{where}'s alternative {i} isn't an ID and a number"}
+                if len(pair) != 2 or not (is_id(pair[0]) and is_logprob(pair[1])):
+                    why = f"{where}'s alternative {i} isn't an ID and a log-probability"
+                    return {"unavailable": why}
             tokens.append({"id": token, "logprob": logprob, "top": pairs})
     return {"view": LOGPROBS_VIEW, "n": n, "tokens": tokens}
 

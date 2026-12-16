@@ -132,8 +132,9 @@ class Commands:
             return COMMANDS[name].run(self, args, emit)
         try:
             return COMMANDS[name].run(self, args, emit)
-        except (KeyError, TypeError, AttributeError, ValueError) as e:
+        except (KeyError, TypeError, AttributeError, ValueError, OverflowError) as e:
             # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
+            # OverflowError: a token ID no tokenizer holds.
             raise ConfigError(f"/{name}: {unreadable(e)}") from e
 
     def run(
@@ -1492,6 +1493,13 @@ def _probs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         if logprobs["unavailable"] == "cancelled":
             return unavailable("cancelled", "the reply was stopped, so none were recorded")
         return unavailable("other", logprobs["unavailable"])
+    from clarity_chat.backends.llama_cpp import is_id, is_logprob
+
+    for t in logprobs["tokens"]:
+        numbers = [t["logprob"], *(lp for _, lp in t["top"])]
+        ids = [t["id"], *(o for o, _ in t["top"])]
+        if not (all(is_id(i) for i in ids) and all(is_logprob(n) for n in numbers)):
+            raise ValueError(f"a token ID or log-probability out of range: {t['id']!r}")
     tokenizer = c.session.tokenizer
     assert tokenizer is not None
     reply = call["output_text"]
@@ -1883,6 +1891,10 @@ def settings_view(session: Session) -> dict[str, Any]:
                 "value": started["eos_token_id"],
                 "origin": started.get("eos_token_id_from", "model"),
             }
+    elif session.backend.name == "llama.cpp":  # an old log's fixed settings held n_probs
+        from clarity_chat.backends.llama_cpp import NEUTRAL_REQUEST
+
+        backend_settings = {k: v for k, v in backend_settings.items() if k in NEUTRAL_REQUEST}
     recommended = session.model_lock.get("recommended")
     model_file = (session.backend.server_record or {}).get("model_file") or {}
     banned = model_file.get("suppress_tokens")

@@ -280,16 +280,6 @@ def test_without_probabilities_the_section_says_why(
     assert "not on llama.cpp" not in fragment and "The guide</a>" not in fragment
 
 
-@pytest.mark.parametrize("name", ["qwen3-8b", "gemma-4-e4b-official"])
-def test_the_profiles_details_names_for_probabilities_run_on_transformers(name):
-    """Details names these shipped profiles as ones that give probabilities."""
-    import tomllib
-    from pathlib import Path
-
-    shipped = Path(__file__).resolve().parents[1] / "profiles" / f"{name}.toml"
-    assert tomllib.loads(shipped.read_text("utf-8"))["backend"] == "transformers"
-
-
 # --- Details: spans, replays, what changed since the call, probabilities, escaping
 
 

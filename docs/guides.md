@@ -895,7 +895,7 @@ print(report)
 
 5. For a steered conversation, run the check inside `clarity_chat.steering.applied` with the same vector, scale and blocks. The check compares them with the export's and lists steering if they differ.
 
-The check lists each condition that differs from the export's. For replies logged with `logprobs` on, it also recomputes each reply token's log-probability. It reports the largest gap from the logged value, and how many steps' top choice changed.
+The check lists each condition that differs from the export's. For Transformers replies logged with `logprobs` on, it also recomputes each reply token's log-probability. It reports the largest gap from the logged value, and how many steps' top choice changed.
 
 A llama.cpp conversation ran on a GGUF file, so its weights never read as the same as a Transformers model's.
 

@@ -136,13 +136,13 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
     "logprobs": (
         (
             "llama.cpp only, with logprobs on: each token came with one probability entry, for "
-            "that token’s ID, holding a number and as many alternatives as asked, each an ID "
-            "and a number."
+            "that token’s ID, holding a log-probability and as many alternatives as asked, each "
+            "an ID and a log-probability."
         ),
         (
-            "A token came without its entry, with another token’s, or with a value that isn’t a "
-            "number. The call’s probabilities are unavailable, with the reason. The reply is "
-            "complete."
+            "A token came without its entry, with another token’s, with the wrong number of "
+            "alternatives, or with an ID or log-probability out of range. The call’s "
+            "probabilities are unavailable, with the reason. The reply is complete."
         ),
     ),
     "reply_seam": (

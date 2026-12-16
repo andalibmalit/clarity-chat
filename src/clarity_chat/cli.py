@@ -164,7 +164,7 @@ def format_probs(result: dict[str, Any]) -> str:
     import math
 
     if "unavailable" in result:
-        return f"No token probabilities for this reply: {result['unavailable']}."
+        return f"No token probabilities for this reply: {shown(result['unavailable'])}."
     tokens = result["logprobs"]["tokens"]
     lines = [
         f"{len(tokens)} tokens in {result['call_id']} ({result['logprobs']['view']}). "

@@ -2006,7 +2006,7 @@ def settings_panel(
     settings: dict[str, Any], waits: str | None, running: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """What the Settings panel draws, from /settings: Common, Documents (chat mode),
-    Steering, Probabilities (on Transformers), Context, Stop (text mode), Labels, More
+    Steering, Probabilities, Context, Stop (text mode), Labels, More
     settings, and the Transformers lines from `not_applied`."""
     values = settings["settings"]
     model = (settings["recommended"] or {}).get("values", {})
