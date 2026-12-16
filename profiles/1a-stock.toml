@@ -1,6 +1,6 @@
 # Chat with no system message. OLMo 3's template then writes its own ("You are a helpful
 # function-calling AI assistant...").
-description = "Chat with no system message of yours, so the chat template writes its own."
+description = "Chat with no system message set, so the chat template writes its own."
 backend = "llama.cpp"
 model = "olmo-3-7b-instruct"
 mode = "chat"
