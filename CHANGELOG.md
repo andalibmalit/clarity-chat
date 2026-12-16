@@ -36,6 +36,7 @@ Two headings are Clarity's own, used when they apply:
 - `/help` said `/resume` takes a conversation's ID or log file. In a chat it takes only the ID from `/chats`, and `/help` now says so.
 - `/cancel`'s help now names everything it stops: `/replay`, `/sweep` and an `/attach`'s read were missing. The reference's `/cancel` section adds `/sweep` and `/attach`.
 - `/help` and the reference now say when `/documents add PATH NAME` reads the last word as the name: only when the whole isn't a file and the rest is.
+- On Transformers, `/set ctx_size` with a size past the model's positions no longer shows the model starting before the refusal.
 
 ## [0.5.3] - 2026-12-13
 

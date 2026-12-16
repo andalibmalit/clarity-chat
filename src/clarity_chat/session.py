@@ -2122,9 +2122,9 @@ class Session:
 
         `on_start` says a start is under way. On llama.cpp the backend calls it once the
         weights file is found and the vector passes its checks, just before the old server
-        stops. On Transformers a new ctx_size calls it once the value's checks pass, since
-        nothing reloads. It isn't called for a value refused before any start, or on llama.cpp
-        when the same server runs on at the same size and steering."""
+        stops. On Transformers it calls it once a new ctx_size passes the positions check,
+        though nothing reloads. It isn't called for a value refused before any start, or on
+        llama.cpp when the same server runs on at the same size and steering."""
         conversation = self._require_conversation()
         if name not in (*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"):
             known = [*SETTING_NAMES, *CHAT_KEYS, "ctx_size", "label_set"]
@@ -2150,13 +2150,8 @@ class Session:
             return self._set_label_set(conversation, chat)
         trial = self.checked_settings(chat, "/set")
         if name == "ctx_size":
-            # llama.cpp calls `on_start` inside the start; Transformers reloads nothing, but
-            # shows the model-start state.
-            llama = conversation.profile.backend == "llama.cpp"
-            if on_start and not llama:
-                on_start()
             size = Setting(chat[name], "chat") if text else None
-            self._resize(conversation, size, on_start if llama else None)
+            self._resize(conversation, size, on_start)
         elif name == "steering_scale" and self.restarts_for(conversation, trial):
             self._restart(conversation, conversation.ctx_size, trial, on_start)
         conversation.chat_settings = chat
