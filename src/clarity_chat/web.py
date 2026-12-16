@@ -2172,7 +2172,7 @@ def attachment_rows(call: dict[str, Any], turns: list[dict[str, Any]]) -> list[d
                 {
                     "kind": added["what"],
                     "what": what,
-                    "with": f"“{said}”",
+                    "with": f"“{visible_controls(said)}”",
                     "tokens": f"{start:,} to {end - 1:,} · {end - start:,} tokens",
                 }
             )
@@ -3064,7 +3064,8 @@ ENDS_CHAT = "Clarity keeps one model loaded, so this ends your open chat. It sta
 
 
 def ended_line(title: str | None, model: str) -> str:
-    return f"Your chat “{title or 'New chat'}” was ended to load {shown(model)}. It's in Chats."
+    title = visible_controls(title or "New chat")
+    return f"Your chat “{title}” was ended to load {shown(model)}. It's in Chats."
 
 
 def make_part(
