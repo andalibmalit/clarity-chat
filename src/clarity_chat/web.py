@@ -1176,7 +1176,7 @@ def label_set_in_force(settings: dict[str, Any]) -> dict[str, Any] | None:
 def mark_label(turn: dict[str, Any]) -> str:
     """The bookmark's accessible name, by what the reply has."""
     if turn["marks"]:
-        labels = ", ".join(m["label"] for m in turn["marks"])
+        labels = visible_controls(", ".join(m["label"] for m in turn["marks"]))
         return f"Marked: {labels}. Edit marks and note"
     return "Not marked, has a note. Open the note" if turn["notes"] else "Mark this reply"
 
