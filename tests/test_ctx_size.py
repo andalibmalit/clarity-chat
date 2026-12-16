@@ -217,6 +217,26 @@ def test_the_transformers_backend_takes_a_new_size_and_puts_a_refused_one_back(t
     assert backend.n_ctx == 8192
 
 
+def test_the_transformers_backend_says_a_start_only_for_a_size_it_takes(tmp_path):
+    """A new size on the loaded model says a start once the positions check passes, as
+    llama.cpp's start does, so a refused size shows no start on the page."""
+    from types import SimpleNamespace
+
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+
+    backend = TransformersBackend("cpu", 8192)
+    backend.model = SimpleNamespace(config=SimpleNamespace(max_position_embeddings=16384))
+    backend.weights = tmp_path
+    model: Any = SimpleNamespace(name="tiny")
+    said: list[int] = []
+    assert raised(
+        lambda: backend.start(model, tmp_path, 32768, on_start=lambda: said.append(32768))
+    )
+    assert said == [], "a refused size said a start"
+    backend.start(model, tmp_path, 16384, on_start=lambda: said.append(16384))
+    assert said == [16384], "a size taken said no start"
+
+
 def test_the_transformers_backend_reads_gemmas_positions_from_its_text_config(tmp_path):
     """Gemma 4's config has no max_position_embeddings at its top level: the check reads
     text_config's, so a size past it is refused, not passed as if there were no limit."""
@@ -431,6 +451,7 @@ def test_settings_carry_the_memory_measured_at_the_start(llama):
         "value": 16384,
         "origin": "chat",
         "base": {"value": 8192, "origin": "server.toml"},  # The row's Back to
+        "trained": 32768,  # the fake server's /v1/models
     }
 
 
@@ -463,6 +484,26 @@ def test_set_ctx_size_sends_the_starting_status(fake):
     statuses = [e["status"] for e in events if e["event"] == "status"]
     assert statuses == ["starting", "ready"], statuses
     assert result["setting"] == {"value": 16384, "origin": "chat"}
+
+
+def test_a_size_the_transformers_backend_refuses_sends_no_starting_status(fake):
+    """The page shows a start only for a size the backend takes."""
+    session, backend = fake
+    assert session.conversation is not None
+    session.conversation.profile.backend = "transformers"
+    started = backend.start
+
+    def checks_positions(model, weights, ctx_size, on_start=None, **kwargs):
+        if ctx_size > 8192:  # as TransformersBackend: the positions check, then on_start
+            raise ConfigError("tiny handles 8192 positions, less than ctx_size 16384.")
+        return started(model, weights, ctx_size, on_start=on_start, **kwargs)
+
+    backend.start = checks_positions
+    events: list[dict[str, Any]] = []
+    refused = raised(lambda: Commands(session).run("set", "ctx_size 16384", events.append))
+    assert refused is not None and "8192 positions" in str(refused), refused
+    statuses = [e["status"] for e in events if e["event"] == "status"]
+    assert "starting" not in statuses, statuses
 
 
 @pytest.mark.parametrize(

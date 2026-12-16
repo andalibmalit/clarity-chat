@@ -17,13 +17,14 @@ from clarity_chat.profiles import ConfigError, load_defaults, load_profile
 from tests.conftest import REPO
 
 TWINS = {  # each new Transformers profile: the llama.cpp profile whose prompt it reads
-    "1a-stock-transformers": "1a-stock",
-    "1b-blank-transformers": "1b-blank",
-    "4-raw-instruct-transformers": "4-raw-instruct",
-    "5-raw-base-transformers": "5-raw-base",
+    "olmo-3-7b-chat-transformers": "olmo-3-7b-chat",
+    "olmo-3-7b-chat-blank-transformers": "olmo-3-7b-chat-blank",
+    "olmo-3-7b-instruct-text-transformers": "olmo-3-7b-instruct-text",
+    "olmo-3-7b-base-transformers": "olmo-3-7b-base",
     "llama-3.1-8b-chat-transformers": "llama-3.1-8b-chat",
     "llama-3.1-8b-base-transformers": "llama-3.1-8b-base",
     "gemma-4-e4b-official-think": "gemma-4-e4b-think",
+    "gemma-4-e4b-official": "gemma-4-e4b",
 }
 # Fields a twin may differ in. Gemma's official weights are a model entry of their own.
 OWN = {"name", "path", "toml_text", "description", "backend", "device", "settings"}
@@ -62,8 +63,8 @@ def test_each_transformers_twin_reads_its_twin_s_prompt_with_its_settings(name, 
 @pytest.mark.parametrize(
     ("target", "expected"),
     [
-        ("1a-stock", "1a-stock-transformers"),
-        ("1b-blank", "1b-blank-transformers"),
+        ("olmo-3-7b-chat", "olmo-3-7b-chat-transformers"),
+        ("olmo-3-7b-chat-blank", "olmo-3-7b-chat-blank-transformers"),
         ("llama-3.1-8b-chat", "llama-3.1-8b-chat-transformers"),
         ("gemma-4-e4b-think", "gemma-4-e4b-official-think"),
         ("gemma-4-e4b", "gemma-4-e4b-official"),

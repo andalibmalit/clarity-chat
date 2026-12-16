@@ -386,6 +386,18 @@ def test_setup_while_clarity_runs_is_refused(root, capsys, monkeypatch):
     assert "Clarity is already running in this project" in capsys.readouterr().err
 
 
+def test_setup_says_what_it_found_left_by_a_clarity_that_crashed(root, capsys, monkeypatch):
+    """As chat, ui, run, replay and vector make say it: the lock's record may stop a
+    llama-server, and setup deletes the record when it exits."""
+    from clarity_chat import cli, setup
+
+    (root / "local").mkdir(exist_ok=True)
+    (root / "local" / "clarity.json").write_text('{"server": 5}', encoding="utf-8")
+    monkeypatch.setattr(setup, "cmd_setup", lambda root, steering: 0)
+    assert cli.main(["--root", str(root), "setup"]) == 0
+    assert "can't be read; nothing was stopped" in capsys.readouterr().err
+
+
 # --- The models and the end
 
 TINY2 = """
@@ -840,8 +852,8 @@ def cli_setup(root: Path, monkeypatch, stdin: str) -> int:
 @pytest.mark.parametrize("stdin", ["", "no\n", "n\n"], ids=["eof", "no", "n"])
 def test_eof_or_no_at_the_question_stops_with_nothing_downloaded(root, monkeypatch, capsys, stdin):
     """Under `curl | sh` without a terminal, input() meets EOF: that's "no", not a
-    traceback."""
-    assert cli_setup(root, monkeypatch, stdin) == 0
+    traceback. Status 1, so install.sh (set -e) stops before it opens a page with no model."""
+    assert cli_setup(root, monkeypatch, stdin) == 1
     out = capsys.readouterr().out
     assert "Setup stopped. Nothing was downloaded." in out
     assert not load_server_config(root).llama_cpp_dir.parent.exists()
@@ -1057,8 +1069,8 @@ def test_uv_s_path_keeps_its_link(root, monkeypatch, tmp_path):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             seen.update(kwargs)
 
-        def go(self) -> None:
-            pass
+        def go(self) -> bool:
+            return True
 
     monkeypatch.setenv("UV", str(link))
     monkeypatch.setattr(clarity_setup, "Setup", Recorded)

@@ -409,10 +409,10 @@ Files Clarity writes:
 - Choose a model for an experiment: see [Choose a model](guides.md#choose-a-model).
 - Write your own profile: see [Write a profile](guides.md#write-a-profile).
 - Try the OLMo 3 models. Fetch them with `uv run clarity fetch olmo-3-7b-instruct`, then `olmo-3-7b-base` ([Choose a model](guides.md#choose-a-model) says how an instruct model and a base model differ). Then try the four OLMo 3 profiles in `profiles/`:
-  - `1a-stock`: no system message, so OLMo 3's template writes its own.
-  - `1b-blank`: a blank system message, so the template writes none of its own.
-  - `4-raw-instruct`: the instruct model continues a plain document of `User:` and `Assistant:` lines, with nothing before them.
-  - `5-raw-base`: the base model continues the same document.
+  - `olmo-3-7b-chat`: no system message, so OLMo 3's template writes its own.
+  - `olmo-3-7b-chat-blank`: a blank system message, so the template writes none of its own.
+  - `olmo-3-7b-instruct-text`: the instruct model continues a plain document of `User:` and `Assistant:` lines, with nothing before them.
+  - `olmo-3-7b-base`: the base model continues the same document.
 - Try Llama 3.1 8B. Meta gates its repos, so accept the licence and log in first: see [Fetch a gated model](guides.md#fetch-a-gated-model). Then fetch `llama-3.1-8b-instruct` and `llama-3.1-8b-base`, and try `llama-3.1-8b-chat` and `llama-3.1-8b-base`. Llama's chat template starts every chat with a system header that says today is 26 Jul 2024, even with no system message of yours. That date is the template's fixed default, not today's, so a chat renders the same tokens on any day. `/prompt` shows it.
 - Try Qwen3 8B. Fetch it with `uv run clarity fetch qwen3-8b`, then `qwen3-8b-base`. Try `qwen3-8b` and `qwen3-8b-base` on the Transformers backend, or `qwen3-8b-llamacpp` and `qwen3-8b-base-llamacpp` on llama.cpp. These chat profiles turn the model's thinking off, so `/prompt` ends with an empty, closed `<think>` block. `qwen3-8b-think` and `qwen3-8b-think-llamacpp` turn it on.
 - Chat with a thinking model. Try `gemma-4-e4b-think`, Gemma 4 E4B with thinking on. Or fetch gpt-oss-20b (`uv run clarity fetch gpt-oss-20b`: a 13.8 GB download, converted to a 13.8 GB file) and try `gpt-oss-20b`. Each reply's reasoning is kept apart from its answer: see [Chat with a thinking model](guides.md#chat-with-a-thinking-model).

@@ -17,7 +17,7 @@ Why Clarity works the way it does: each choice, what it costs, and what is out o
 
 **The client owns the prompt, down to the token IDs.** It renders the prompt and tokenizes it with the model's Hugging Face tokenizer at a pinned commit, then sends token IDs. No server applies a template or tokenizes.
 - Cost: the tokenizer and template files must be in the Hugging Face cache, and `transformers` is a dependency (without torch).
-- Check: after each call, the server's own decoding of the IDs must equal the prompt text, which shows that the tokenizer and the GGUF agree. [Call flags](reference.md#call-flags) gives this check, `prompt_echo`, with the other checks.
+- Check: on llama.cpp, after each call, the server's own decoding of the IDs must equal the prompt text, which shows that the tokenizer and the GGUF agree. [Call flags](reference.md#call-flags) gives this check, `prompt_echo`, with the other checks.
 
 **BOS is decided per mode and logged.** Text mode follows `add_bos_token` in `tokenizer_config.json`, cross-checked by probing the tokenizer. If they disagree, the profile won't load. Chat mode never adds BOS, because the chat template decides.
 
@@ -33,7 +33,7 @@ Why Clarity works the way it does: each choice, what it costs, and what is out o
 - Every render runs with a clock that refuses when there's no date, so the machine's date never reaches a prompt.
 - Cost: a profile on such a template needs one more line. A chat logged on one before the date was pinned can be read, replayed and exported, but takes no new message.
 
-**Text that looks like a control token is a control token.** If a message or prompt file contains, say, `<|im_end|>`, the tokenizer reads it as that token, as Hugging Face does everywhere. Clarity keeps this standard behaviour so both backends get the same IDs, and flags and warns about such calls instead.
+**Text that looks like a control token is a control token.** If a message or prompt file contains, say, `<|im_end|>`, the tokenizer reads it as that token, as Hugging Face does everywhere. Clarity keeps this standard behaviour so its IDs match those other tools build from the same text, and flags and warns about such calls instead.
 - Cost: there is no way to send such text as plain text.
 
 **Each call records where each message sits in its prompt.** A message's tokens differ from call to call. OLMo 3 ends only the last reply with `<|endoftext|>`. Gemma 4 strips thinking from earlier replies, and its larger models end the prompt with an empty thinking block when thinking is off. Qwen3 keeps reasoning only in replies after the last user message.
@@ -169,10 +169,10 @@ After each call, Clarity checks that the server echoed what was sent and reporte
   - The search model's file is replaced, since no call replays on it.
   - Cost: disk. Each kept file is a whole model, and Clarity never deletes one. The fetch gives its size and says that you can delete it.
 - **The `safetensors` route fetches a model's official weights and converts nothing,** for a model whose weights llama.cpp's converter can't convert. Gemma 4 E4B is one: the converter pins transformers 4.57.6, which can't read Gemma 4's tokenizer config.
-  - Fetch hashes each file it downloads from `repo` and records it in `source_files`. It checks them against the shipped `models.lock`'s entry for the same route, repo and revision. A convert-route model has its GGUF's sha256 as that witness, and this route has no GGUF.
+  - Fetch hashes each file in the model's Hugging Face snapshot folder that the source patterns match and records it in `source_files`. Unlike the convert route, it doesn't leave out `original/`, and the folder is shared, so a matching file another tool downloaded there is hashed too. It checks them against the shipped `models.lock`'s entry for the same route, repo and revision. A convert-route model has its GGUF's sha256 as that witness, and this route has no GGUF.
   - A start compares each listed file's size, and only `clarity verify` re-hashes.
   - Cost: with no file for llama.cpp, the two backends can't be compared on that model's weights.
-  - Clarity never hashes a convert-route model's safetensors, only its converted GGUF. A Transformers call on SmolLM2, OLMo 3 or Llama 3.1 loads weights Clarity hasn't hashed.
+  - A convert-route fetch hashes the weight files Transformers loads too, before the converter runs, and records them in `weight_files` beside the GGUF's sha256.
 - A gated repo, such as Meta's Llama 3.1, is fetched with your own Hugging Face login (`hf auth login`), which the Hugging Face library reads. Clarity never asks for, stores or logs a token, so it holds no credentials. Without access, `fetch` stops and says how to get it.
 
 **Shipped files stay read-only, and your files live in `local/`.** Clarity never edits `models.toml`, `profiles/`, `defaults.toml` or `server.toml`. Your own profiles go in `local/profiles/` and your own models in `local/models.toml`, which git ignores, so a `git pull` never touches them. A new kind of write must be visible to you when it happens.
@@ -191,7 +191,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 
 **Every chat command is in one table,** which the terminal, `clarity chat --json` and the web interface all run. Each command returns its result as data and reports what happens while it runs as events: reply text as it streams, a model starting, and every record written to the log. That means a script or another program can do anything you can do in the terminal, and see what you'd see.
 
-**One running Clarity per project.** `chat`, `ui`, `run` and `replay` hold a lock on `local/clarity.lock` while they run. A second one stops and says which process holds it. Two would load two models, more memory than a laptop has, and could write to the same log. The operating system releases the lock however the process ends (on Windows, possibly after a short delay), so a crash never leaves it stuck.
+**One running Clarity per project.** `chat`, `ui`, `run`, `replay`, `vector make` and `setup` hold a lock on `local/clarity.lock` while they run. A second one stops and says which process holds it. Two would load two models, more memory than a laptop has, and could write to the same log. The operating system releases the lock however the process ends (on Windows, possibly after a short delay), so a crash never leaves it stuck.
 - `clarity mark` and `clarity note` only append a line, so they don't take the lock.
 - Who holds the lock is in a separate file, `local/clarity.json`, because on Windows a locked file can't be read by another process.
 
@@ -205,7 +205,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 
 **Logs are append-only JSONL,** one file per chat conversation and one `calls.jsonl` per batch run, with a schema version. Every call writes a record, including failed and cancelled ones. Readers ignore keys they don't know, so later additions need no format change. `logs/` and `runs/` are private and gitignored.
 - A line cut off by a crash or a full disk stays as it was. The next write ends it and adds a `torn_line` record naming it, and Clarity says that the line was cut off and stays as it was. Until then, readers treat a last line with no line end as not yet written, so reading a log never writes to it.
-- A line a `torn_line` names is never a record, even if it parses, so a log reads the same before and after it's mended. Any other damage still stops the readers.
+- A line a `torn_line` names is never a record, even if it parses, and neither are malformed lines just before it, so a log reads the same before and after it's mended. Any other damage still stops the readers.
 - `/prompt`, `/probs` and `/compare` answer for any reply in a log this version of Clarity wrote: the current one, or any by its call ID.
 - Cost: a chat keeps every call record in memory, about 4 to 5 times its size in the log. Each prompt is capped at the context size, so this grows with the number of calls: 400 calls at an 8,192-token context hold about 200 MB. A 32k context with `logprobs` on comes nearer 1 GB, and on Transformers that's in the same process as the model.
 
@@ -261,7 +261,8 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - The last block can be steered. But repeng, which steers it by default, reads that block's output after the model's final normalization (Transformers' last `hidden_states` entry). Such a vector is trained on a different quantity than the one it's added to, and the guide says to leave it out.
 - Steering runs on model types `llama`, `olmo3`, `gemma4` and `qwen3`, whose blocks Clarity has checked return a plain tensor. Clarity refuses other types until they're checked.
 - One table in `steering.py` says where each type keeps its blocks and its sizes. Gemma 4 keeps its blocks at `model.model.language_model.layers` and its sizes under `text_config`, with none at the top level. The checks, the hooks, `make` and the backend's positions check all read it, so none of them can look in a different place. The backend runs any model unsteered, so for a type not in the table its positions check reads the top level.
-- On llama.cpp, the vector is checked against the model file itself, before the server starts. Clarity reads three keys from the GGUF's header (the architecture, the width and the block count) and finds the architecture's types in the same table. Then it runs the same check, so both backends refuse the same vectors at the same moment.
+- On llama.cpp, the vector is checked against the model file itself, before the server starts. Clarity reads three keys from the GGUF's header (the architecture, the width and the block count) and finds the architecture's types in the same table. Then it runs the same check, at the same moment as on Transformers.
+  - The header names an architecture, not a model type, so llama.cpp can't refuse an unchecked type that shares a checked one's architecture. A Mistral GGUF (architecture `llama`) or an OLMo 2 one (`olmo2`, as OLMo 3's is) runs steered, while Transformers refuses `mistral` and `olmo2`.
   - No other source will do. llama-server doesn't stop on a vector that doesn't fit but runs on unsteered. Its log prints these facts only after the model loads, and a ready-made GGUF has no `config.json`.
   - The reader stops at the third key and reads at most the first 1 MB. In every shipped model file, the three are among the first 20 keys.
 - On llama.cpp, a steered start counts only once Clarity has checked it, because llama-server reports no failure: a vector that fails to load leaves it running unsteered.
@@ -351,7 +352,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - Tradeoff: the main number and the mean are on one line, and only one of them is placed. Placing a number the try doesn't cover would claim more than it shows.
 
 **`/track` tries each vector on new messages once, and its record labels every reading.** A vector tells its own pairs apart by how it was made, so a reading that holds up has to be tried on messages it wasn't made from ([Tried on new messages](reference.md#tried-on-new-messages)).
-- The bar is [the rule](reference.md#tried-on-new-messages): the setups' difference must beat the pairs' spread and the largest difference along any of 20 random directions. The directions come from numpy's generator, seeded with the rule's seed and the block, and the record names both, so they can be drawn again from the record with the same numpy version, whatever the device or torch's version. NumPy doesn't promise its generator's numbers stay the same across versions.
+- The bar is [the rule](reference.md#tried-on-new-messages): the setups' difference must beat the pairs' spread and the largest difference along any of 20 random directions. The directions come from numpy's generator, seeded with the rule's seed and the block, and the record names both, so they can be drawn again from the record with the same numpy version, whatever the device or torch's version. The record doesn't name numpy's version. It names Clarity's, and that release's `uv.lock` pins numpy, for an install made from the lock. NumPy doesn't promise its generator's numbers stay the same across versions.
 - Pick, then confirm: 8 messages pick the passing block with the largest difference over spread, and 8 others must pass at that block alone. A block picked and judged by the same messages could pass on their noise alone. There's no second try at another block.
 - A new message is read as a chat's first turn under the pairs' first system pair whose sides differ, with no opening. A test pins its token IDs to a chat's first turn on the target, for each chat template the offline tests hold, a thinking one included.
 - The try reads the vector's own prompts again, for the sides. If they read differently than the make record says, the model, its dtype, its device or a library has changed, and the try stops rather than label a vector on other numbers.
@@ -431,7 +432,7 @@ Some things can only be today's: the model's `models.toml` entry, `server.toml`'
 **Inspect's fields hold only what is exactly true of a call; everything else is in metadata.** The generate config is left empty. No log-wide config could be true, since the seed differs per epoch.
 - Inspect's config has no field for some of Clarity's settings: min_p, the repeat penalty and its window, the sampler order.
 - The fields it has would mislead. llama.cpp runs the profile's sampler order, and its penalties count only the last `repeat_last_n` tokens, the prompt included. Transformers runs a fixed order, flags `not_applied` when the profile's differs, and may not apply some settings. A `temperature` in Inspect's config would say less than it seems to.
-- Each sample's metadata is exactly the plain export's row for its call, plus the call's `run`. It's flat, not nested, because Inspect's summaries shorten a string past 1 KB and replace a list or object past 1 KB with "Key removed from summary". In a flat object, the small fields stay in the summaries.
+- Each sample's metadata is exactly the plain export's row for its call, plus the call's `run`, and `template_own_text` with the reason when the template can't be rendered. It's flat, not nested, because Inspect's summaries shorten a string past 1 KB and replace a list or object past 1 KB with "Key removed from summary". In a flat object, the small fields stay in the summaries.
 - The log's metadata is the plain export's header and, beside it, a note that Clarity, not Inspect, made the calls. The viewer folds a header with many keys, but shows a single string. The log's tags say it too, in its header and Task tab: `clarity` and `not-run-by-inspect`.
 
 **Messages are slices of the prompt.** In chat mode, each message is exactly its part of `prompt_text`, with its role, so no message holds text the model didn't get. A text-mode prompt has no roles, so it's one user message holding the whole prompt. A sample's input is the opening's message as the model got it, in both modes, so profiles' rows for one opening show the same input unless search added parts to it.
@@ -450,7 +451,7 @@ Some things can only be today's: the model's `models.toml` entry, `server.toml`'
 
 ## Attached documents
 
-**An attachment is part of its message.** Attaching a file puts its text in a block at the start of your message, after the profile's framing line if it sets one. Clarity adds no instruction of its own: a default line would be text the model reads that you didn't choose. The line is the profile's: changing it is changing the profile, so a chat's prompts never depend on a value set mid-chat. One function builds every message's content. The prompt, its message spans, the render check, resume and the export all use it, and it is built so that later sources of text can use it.
+**An attachment is part of its message.** Attaching a file puts its text in a block at the start of your message (or its end, if the profile's `placement` is `"end"`), after the profile's framing line if it sets one. Clarity adds no instruction of its own: a default line would be text the model reads that you didn't choose. The line is the profile's: changing it is changing the profile, so a chat's prompts never depend on a value set mid-chat. One function builds every message's content. The prompt, its message spans, the render check, resume and the export all use it, and it is built so that later sources of text can use it.
 - Each turn records the line it was sent with and where it came from.
 - The turn record keeps your message as you wrote it, with the attachments beside it. A regeneration reuses them without reading the file again, `/edit` keeps them (or leaves out those you drop), and a branch brings only its own.
 - A failed send puts the message and its attachments back, waiting for you to send again.
@@ -609,10 +610,12 @@ gpt-oss's template stops when an earlier answer or reasoning holds `<|channel|>a
 ## The web layer
 
 **The page is a view of the same command table.** Every action and every read goes through the commands the terminal and `--json` use, so the web interface can't do or show something a script can't. One worker thread owns the session. Commands queue and run in order, as with `--json`. The ones the table lets run during another don't wait: `state`, `cancel`, `chats`, `profiles`, and `settings`, `prompt` and `pairs` during a reply.
+- One view reads past the commands: the Steer page's opening checks read the profiles and the steering files themselves, to offer a target that fits this computer. A script names its target, so it needs no such read.
 - Whether a read waits is decided when it's asked. That means a redraw during a command makes only the reads that run at once, and one asked just before a command starts waits until that command ends.
 
 **The message box refuses a command's name rather than run it.** `/mark sunny` typed on the page went to the model as a message, with no warning. Running it would make the box a second command line, which the page doesn't show (the UI shows no terminal equivalents). Sending it as typed hides the mistake. Instead, Clarity doesn't send a message whose first word is `/` and a name in the command table, and its sentence says where that control is.
 - `//` escapes, as in the terminal.
+- The rule covers the message box only. The Edit box, like the terminal's `/edit`, sends its text as typed, a leading `/` included.
 - The terminal's aliases `/exit` and `/q` aren't in the table, so the page sends them.
 - The rule is in the web layer, not the command table: `--json` names its commands, so nothing there can be misread.
 

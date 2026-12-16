@@ -141,6 +141,37 @@ def test_settings_say_the_size_s_base(chat):
         "value": 16384,
         "origin": "chat",
         "base": {"value": 8192, "origin": "server.toml"},
+        "trained": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "trained", "shown"),
+    [
+        ("n_ctx_train", 8192, ["4,096", "8,192"]),  # llama.cpp's, from /v1/models
+        ("max_position_embeddings", 16384, ["4,096", "8,192", "16,384"]),  # Transformers'
+        ("n_ctx_train", 2048, ["8,192"]),  # under every preset: the size in use alone
+    ],
+)
+def test_the_presets_stop_at_the_size_the_running_model_was_trained_on(chat, field, trained, shown):
+    """The backend refuses a larger size, so the row doesn't offer one. /settings says the
+    size, as the start recorded it."""
+    client, session = chat
+    session.backend.record[field] = trained
+    assert [label for _, _, label in presets(panel(client))] == shown
+    assert result(client, "settings")["ctx_size"]["trained"] == trained
+
+
+def test_before_a_model_runs_the_row_has_all_four_presets(chat):
+    """Nothing says the model's size yet, so every preset is offered."""
+    client, session = chat
+    session.backend.record = None
+    assert len(presets(panel(client))) == 4
+    assert result(client, "settings")["ctx_size"] == {
+        "value": 8192,
+        "origin": "server.toml",
+        "base": {"value": 8192, "origin": "server.toml"},
+        "trained": None,
     }
 
 

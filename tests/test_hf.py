@@ -289,7 +289,7 @@ def test_olmo_3_instruct_on_mps_repeats_and_replays(tmp_path):
         pytest.skip(str(e))
     folder = tmp_path / "profiles"
     folder.mkdir()
-    name = profile(folder, "1a-stock", max_tokens="96")
+    name = profile(folder, "olmo-3-7b-chat", max_tokens="96")
     session = Session(REPO, logs_dir=tmp_path / "a")
     try:
         records = []

@@ -260,3 +260,12 @@ def test_two_documents_that_change_mid_run_are_named_in_a_list(root, chat_tokeni
 def test_two_profiles_that_got_different_parts_are_said(root, chat_tokenizer):
     _, _, output = run(root, chat_tokenizer, profiles=("chat", "small"), seeds=1)
     assert "Opening 1: the profiles got different parts (chat: glossary:1; small: none)." in output
+
+
+def test_key_json_holds_the_notice_for_each_opening_whose_parts_differ(root, chat_tokenizer):
+    """The rater unblinds with key.json, so the notice the terminal printed is there too."""
+    run_dir, _, output = run(root, chat_tokenizer, profiles=("chat", "small"), seeds=1)
+    key = json.loads((run_dir / "key.json").read_text(encoding="utf-8"))
+    said = [line[2:] for line in output.splitlines() if line.startswith("! Opening ")]
+    assert len(said) == 2  # both openings' parts differ here
+    assert [o.get("notice") for o in key["openings"]] == said

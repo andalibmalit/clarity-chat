@@ -121,6 +121,20 @@ def test_each_fact_that_differs_is_named(tmp_path, model, kwargs, fact, says):
         assert f"{fact}: the same" not in str(report)
 
 
+def test_a_relative_model_folder_isnt_taken_for_a_hub_id(tmp_path, monkeypatch):
+    """`models/NAME/REVISION`, a folder from the current one, is a local model, as
+    from_pretrained reads it: its weights are unknown, not a different model."""
+    (tmp_path / "models" / "tiny" / "main").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    report = check(write_export(tmp_path / "e.jsonl", []), stand_in(name="models/tiny/main"))
+    found = facts(report)["weights"]
+    assert [found["same"], UNKNOWN in str(report), DIFFERENT in str(report)] == [
+        None,
+        True,
+        False,
+    ]
+
+
 def test_versions_and_backend_are_compared(tmp_path):
     llama = {
         "backend": "llama.cpp",

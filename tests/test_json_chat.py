@@ -17,6 +17,7 @@ from clarity_chat.json_chat import JsonChat
 from clarity_chat.logs import read_records
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
+from tests.test_web import wait_until
 
 
 @pytest.fixture
@@ -252,6 +253,70 @@ def test_deeply_nested_input_is_an_input_error_and_reading_goes_on(make):
     errors = [e for e in events if e["event"] == "error"]
     assert [e["type"] for e in errors] == ["InputError"]
     assert any(e.get("id") == 2 and e["event"] == "result" for e in events)
+
+
+def test_an_unexpected_error_in_a_command_run_at_once_ends_the_session(make, monkeypatch):
+    """state, chats, profiles and cancel run as they're read, not in their turn: their
+    unexpected error ends the session too, so no later line runs."""
+    import dataclasses
+
+    def boom(c, args, emit):
+        raise OSError("disk full")
+
+    monkeypatch.setitem(COMMANDS, "state", dataclasses.replace(COMMANDS["state"], run=boom))
+    session, _ = make()
+    stdout = io.StringIO()
+    stdin = io.BytesIO((line("state", id=1) + "\n" + line("help", id=2) + "\n").encode())
+    chat = JsonChat(session, stdin, stdout)
+    chat.run([])
+    events = [json.loads(x) for x in stdout.getvalue().splitlines()]
+    assert chat.failed
+    assert [(e["event"], e.get("id")) for e in events] == [("error", 1)]
+
+
+class LaterInput(io.BytesIO):
+    """stdin whose one chunk arrives once `ready` is set; then the end of input."""
+
+    def __init__(self, chunk: bytes) -> None:
+        super().__init__()
+        self.chunks, self.ready = [chunk], threading.Event()
+
+    def read1(self, size: int | None = -1, /) -> bytes:
+        assert self.ready.wait(10)
+        return self.chunks.pop() if self.chunks else b""
+
+    read = read1
+
+
+def failing_state(monkeypatch):
+    """`state`, which runs as it's read, fails as a bug or a full disk would."""
+    import dataclasses
+
+    def boom(c, args, emit):
+        raise OSError("disk full")
+
+    monkeypatch.setitem(COMMANDS, "state", dataclasses.replace(COMMANDS["state"], run=boom))
+
+
+def test_a_command_queued_behind_a_reply_doesn_t_run_after_an_unexpected_error(make, monkeypatch):
+    """help waits for the reply; state, run at once meanwhile, fails. The session ends when
+    the reply is done, so help never runs."""
+    failing_state(monkeypatch)
+    session, backend = make([" Hi."])
+    stdin = LaterInput((line("help", id=2) + "\n" + line("state", id=3) + "\n").encode())
+    stdout = io.StringIO()
+    chat = JsonChat(session, stdin, stdout)
+
+    def mid_reply():
+        stdin.ready.set()
+        wait_until(lambda: chat.failed)
+
+    backend.on_call = mid_reply
+    chat.run([{"command": "profile", "args": "text"}], then=[{"command": "say", "args": "Hi"}])
+    events = [json.loads(x) for x in stdout.getvalue().splitlines()]
+    assert chat.failed
+    done = [(e["event"], e["command"]) for e in events if e["event"] in ("result", "error")]
+    assert done == [("result", "profile"), ("error", "state"), ("result", "say")]
 
 
 def test_an_unexpected_error_is_reported_and_ends_the_session(make):

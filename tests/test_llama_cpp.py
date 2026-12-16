@@ -20,7 +20,16 @@ from clarity_chat.backends.llama_cpp import (
     server_env,
     start_warnings,
 )
-from tests.fake_llama import DEVICE_LINES, LOADED, PREFIX, loaded, loading, startup
+from tests.fake_llama import (
+    DEVICE_LINES,
+    ERROR,
+    LOADED,
+    MODELS,
+    PREFIX,
+    loaded,
+    loading,
+    startup,
+)
 from tests.fakes import echoed
 
 SETTINGS = {
@@ -416,8 +425,12 @@ def test_a_done_line_in_a_crlf_body_is_skipped(monkeypatch, root):
     assert read_whole(backend).text == "Hi"
 
 
-def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, build_info=None):
-    """A LlamaServer.start() with every outside step faked: what it launched, and the record."""
+def started_server(
+    monkeypatch, root, startup, props_ok=True, on_change=None, build_info=None, models=None
+):
+    """A LlamaServer.start() with every outside step faked: what it launched, and the record.
+    /v1/models answers `models`, else a model trained on 32,768 tokens; `launched["asked"]`
+    holds the URLs it was asked at."""
     import json
     from pathlib import Path
 
@@ -446,8 +459,52 @@ def started_server(monkeypatch, root, startup, props_ok=True, on_change=None, bu
     }
     monkeypatch.setattr(server, "get_props", lambda: props)
     monkeypatch.setattr(server, "check_props", lambda p: [] if props_ok else ["n_ctx differs"])
+    launched["asked"] = models_answer(monkeypatch, MODELS if models is None else models)
     record = server.start()
     return server, launched, json.dumps(record)
+
+
+@pytest.mark.parametrize(
+    ("printed", "launches", "said"),
+    [
+        (  # llama-server's own line when the port is taken (tools/server/server-http.cpp)
+            f"{ERROR}srv         start: couldn't bind HTTP server socket, hostname: 127.0.0.1, "
+            "port: 8080\n",
+            3,
+            "failed to start after retries",
+        ),
+        (  # another failure whose text says "address" and "bind"
+            f"{PREFIX}print_info: general.name = Made-up Address Rebinder\n"
+            f"{ERROR}main: failed to load the model\n",
+            1,
+            "failed to start: exited with code 1",
+        ),
+    ],
+)
+def test_only_a_taken_port_starts_the_server_again(monkeypatch, root, printed, launches, said):
+    """A start is tried on a new port only when llama-server says it couldn't bind its port."""
+    from pathlib import Path
+
+    from clarity_chat.backends import llama_cpp
+    from clarity_chat.profiles import load_server_config
+
+    config = load_server_config(root)
+    server = llama_cpp.LlamaServer(config, root / "model.gguf", root / "logs", None)
+    ports = []
+
+    def launch(argv, env):
+        ports.append(argv[argv.index("--port") + 1])
+        server.output = [printed]
+        return f"exited with code 1:\n{printed}"
+
+    monkeypatch.setattr(llama_cpp, "llama_config_files", lambda: [])
+    monkeypatch.setattr(llama_cpp, "git_state", lambda d: {"commit": config.llama_cpp_commit})
+    monkeypatch.setattr(llama_cpp, "server_binary", lambda d: Path("llama-server"))
+    monkeypatch.setattr(server, "_launch", launch)
+    with pytest.raises(BackendError) as refused:
+        server.start()
+    assert len(ports) == launches, ports
+    assert said in str(refused.value), str(refused.value)
 
 
 @pytest.mark.parametrize(
@@ -520,6 +577,66 @@ def test_end_of_reply_tokens_are_logged(monkeypatch, root):
     windows = STARTUP_GPU.replace("\n", "\r\n")
     assert [t["id"] for t in eog_tokens(windows) or []] == [100257, 100265]
     assert eog_tokens("no such line") is None  # not found, which isn't "no end tokens"
+
+
+def models_answer(monkeypatch, body) -> list[str]:
+    """llama-server's /v1/models answering `body`: the URLs asked."""
+    import httpx
+
+    from clarity_chat.backends import llama_cpp
+
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append(url)
+        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(llama_cpp.httpx, "get", get)
+    return asked
+
+
+def test_a_start_records_the_size_the_model_was_trained_on(monkeypatch, root):
+    """From /v1/models' meta, so the page offers only the sizes the model takes."""
+    import json
+
+    meta = {"n_ctx": 4096, "n_ctx_train": 8192, "n_vocab": 49152}
+    body = {"object": "list", "data": [{"id": "m", "meta": meta}]}
+    server, launched, record = started_server(monkeypatch, root, STARTUP_GPU, models=body)
+    assert (json.loads(record).get("n_ctx_train"), launched["asked"]) == (
+        8192,
+        [f"{server.url}/v1/models"],
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"data": []},
+        {"data": [{"id": "m"}]},
+        {"data": [{"id": "m", "meta": {"n_ctx_train": "8192"}}]},
+        [],
+    ],
+    ids=["no-model", "no-meta", "not-a-number", "not-an-object"],
+)
+def test_a_start_whose_model_list_has_no_trained_size_says_so(monkeypatch, root, body):
+    """The size only caps the page's presets, so the start goes on: its record has null and
+    a warning that says why, rather than a guess."""
+    import json
+
+    stopped, record = None, "{}"
+    try:
+        _, _, record = started_server(monkeypatch, root, STARTUP_GPU, models=body)
+    except BackendError as e:
+        stopped = str(e)
+    assert stopped is None
+    start = json.loads(record)
+    said = [w for w in start["warnings"] if "/v1/models" in w]
+    assert (start["n_ctx_train"], len(said)) == (None, 1)
+    assert said[0].startswith(
+        "llama-server's /v1/models didn't give the size this model was trained on: its answer "
+        "holds no n_ctx_train in data[0].meta: "
+    ), said
+    assert said[0].endswith(". The Context row offers every size."), said
 
 
 def test_the_server_key_goes_in_the_environment_and_is_never_logged(monkeypatch, root):
@@ -860,6 +977,7 @@ def running_server(monkeypatch, root, startup, embedder=False):
     props = {"build_info": "b1-" + config.llama_cpp_commit[:7]}
     monkeypatch.setattr(server, "get_props", lambda: props)
     monkeypatch.setattr(server, "check_props", lambda p: [])
+    monkeypatch.setattr(server, "get_models", lambda: MODELS)
     try:
         server.start()
     except ConfigError as e:

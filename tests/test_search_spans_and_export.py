@@ -139,7 +139,7 @@ def test_an_export_says_whose_text_it_holds(root, chat_tokenizer, tmp_path, atta
     if said is None:
         assert "It holds the text" not in terminal and "It holds the text" not in sheet
     else:
-        assert terminal.endswith(f" {said}")
+        assert terminal.splitlines()[0].endswith(f" {said}")
         assert f"<p>{said}</p>" in sheet
 
 

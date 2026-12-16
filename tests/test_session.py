@@ -238,6 +238,25 @@ def test_the_context_size_comes_from_the_profile_or_server_toml(make_session, fe
     assert backend.ctx_sizes == [8192, 16384]  # the same size: no restart
 
 
+def test_a_new_chat_whose_log_can_t_be_written_leaves_the_chat_on_its_model(
+    make_session, fetched_root
+):
+    session, backend = make_session([" one"])
+    session.say("a")
+    running = session.conversation
+    with_ctx_size(fetched_root, "big", 16384)  # another size: a new chat restarts the server
+    (fetched_root / "blocked").write_text("A file, not a folder.\n", encoding="utf-8")
+    session.logs_dir = fetched_root / "blocked" / "logs"  # a log Clarity can't create
+    refused: Exception | None = None
+    try:
+        session.new_conversation("big")
+    except Exception as e:
+        refused = e
+    assert session.conversation is running and backend.ctx_sizes == [8192]
+    assert isinstance(refused, ConfigError)
+    assert "Clarity can't write to" in str(refused)
+
+
 @pytest.mark.parametrize("value", ["0", "-1", '"big"', "1.5"])
 def test_ctx_size_must_be_a_positive_integer(make_session, fetched_root, value):
     session, _ = make_session()

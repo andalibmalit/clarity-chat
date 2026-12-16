@@ -370,16 +370,18 @@ class TransformersBackend:
         weights: Path,
         ctx_size: int,
         steering: vectors.Steering | None = None,
-        on_start: Callable[[], None] | None = None,  # unused: set_setting calls it here
+        on_start: Callable[[], None] | None = None,
     ) -> dict[str, Any] | None:
         # The context size is a limit Clarity enforces, not a property of the loaded model,
         # so a new size needs no reload, only the positions check again.
         self._n_ctx = ctx_size
         if self.model is not None and self.weights == weights:
             self._check_positions(model.name, self.model)
+            if on_start:
+                on_start()
             return None
-        # The model already loaded stays until every check below passes, so a refused
-        # start needs no reload to go back to it.
+        # The model already loaded stays through the checks before close(), so a start they
+        # refuse needs no reload. A refusal after it means the chat's model loads again.
         try:  # torch alone, so an error from Transformers' own import isn't said as torch's
             import torch
         except (ImportError, OSError) as e:  # OSError: a library torch loads is missing
@@ -426,6 +428,8 @@ class TransformersBackend:
                 )
             if refusal := memory_refusal(model.name, size):
                 raise ConfigError(refusal)
+        if on_start:
+            on_start()
         self.close()
         try:
             # The end tokens first: with none in generation_config.json, the tokenizer loads.
@@ -596,8 +600,9 @@ class TransformersBackend:
         eos = values["eos_token_id"]
         eos_ids = [eos] if isinstance(eos, int) else list(eos)
         eos_origin = "log" if request is not None else self.eos_from
+        # What was sent: on a replay, the logged values, not today's table.
         backend_settings = {
-            k: {"value": v, "origin": "backend"} for k, v in NEUTRAL_CONFIG.items()
+            k: {"value": values[k], "origin": "backend"} for k in NEUTRAL_CONFIG if k in values
         } | {"eos_token_id": {"value": eos_ids, "origin": eos_origin}}
         stop_words = values["stop_strings"] or []
         ids: list[int] = []

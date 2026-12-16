@@ -43,7 +43,7 @@ Output sent to a file or a pipe is UTF-8 on every system. On Windows, Python wou
 Clarity exits with one of four statuses:
 
 - `0`: success, or `replay` found the output identical
-- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
+- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, a `setup` whose question you declined, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
 - `2`: wrong command-line arguments
 - `130`: interrupted with Ctrl-C
 
@@ -102,7 +102,7 @@ When a profile searches documents:
 - It searches once per opening, and sends the same parts with every seed.
 - The check before any model loads searches every opening. A profile that searches by meaning prepares each document's vectors then, if its vectors file isn't there or doesn't read. The terminal prints "Preparing NAME for meaning search: N parts, saved in local/documents/NAME/." once for each document it prepares.
 - The run stops if a document is added again meanwhile.
-- When two profiles got different parts for an opening, the run warns. The warning names each profile's parts. It also names which of these differ between the profiles, if any do: tokenizers, budgets, search lists, placements, search methods, and minimum similarities for meaning search.
+- When two profiles got different parts for an opening, the run warns. The warning names each profile's parts. It also names which of these differ between the profiles, if any do: tokenizers, budgets, search lists, placements, search methods, and minimum similarities for meaning search. `key.json` keeps the warning as the opening's `notice`.
 
 ### `clarity replay`
 
@@ -172,6 +172,8 @@ The fetch keeps no earlier file in these cases:
 - The model is the search model, whose file is replaced.
 
 A hand-broken `earlier` list in `local/models.lock` stops the fetch before it downloads anything: "local/models.lock's entry for 'NAME' has a broken earlier list. Fix the list, or remove its earlier key: calls made on the files it lists then replay on the current file."
+
+A conversion that fails, is refused or is stopped with Ctrl-C deletes its unfinished `models/NAME/NAME-….gguf.partial`; `convert.log` stays.
 
 A model whose files ask the converter to run code stops the fetch: "REPO at REVISION asks the converter to run code from a model repo, and Clarity doesn't run a model repo's code. Not converted or recorded in local/models.lock; PATH names the code. If the model is published as a GGUF, fetch that instead, with route = "gguf"." REVISION is the revision's first 12 characters, and PATH is the model's `convert.log`. A config or tokenizer file can name a class in a `.py` file: beside it, in another repo in the Hugging Face cache, or in a folder. The converter loads such classes with `trust_remote_code=True`, so Clarity refuses each one before its code is imported ([Models and files](design.md#models-and-files)). If the converter's transformers lacks either function the refusal replaces, the converter stops before it runs, and `convert.log` names the one missing.
 
@@ -324,7 +326,7 @@ When setup has to build, it also stops at either of these, and prints the two bu
 Re-hashes fetched models against their lock entries: `local/models.lock`'s, else the shipped `models.lock`'s. See also [What `clarity verify` checks](#what-clarity-verify-checks).
 
 - It hashes the GGUF, or, for a `safetensors`-route model, each file in its `source_files`. When the GGUF's bytes match and its time changed, it records the hashed file's size and time. If a fetch changed the model's entry meanwhile, it records nothing and fails that model: "NAME: its entry in local/models.lock changed while its file was hashed, so nothing was recorded. Run verify again."
-- It then hashes each earlier file the entry lists, and says "NAME: earlier file FILE matches its sha256." It records a changed time when the bytes match. It skips an earlier file you deleted.
+- It then hashes each earlier file the entry lists, and says "NAME: earlier file FILE matches its sha256." It records a changed time when the bytes match, unless a fetch changed the entry meanwhile: then it records nothing and fails that model: "NAME: its entry in local/models.lock changed while its earlier files were hashed, so nothing was recorded. Run verify again." It skips an earlier file you deleted.
 - With no names, it checks every fetched model. A failure doesn't stop the next.
 
 ### `clarity document add`
@@ -423,7 +425,7 @@ The programs the install runs get these environments and settings:
 | `/regen same` | Answers your last message again, with the seeds its replies already used, under the current settings. [`/regen` command](#regen-command) |
 | `/sweep NAME [VALUE …]` | Answers your last message again at each value of one setting, in the order given. [`/sweep` command](#sweep-command) |
 | `/keep steering_scale [check]` | Writes this chat's strength into its profile file, which must be in `local/profiles/` and reached through no link. [`/keep` command](#keep-command) |
-| `/edit [--drop N]... [TEXT]` | Replaces your last message and gets a new reply, as a new branch. [`/edit` command](#edit-command) |
+| `/edit [--drop N]... [--] [TEXT]` | Replaces your last message and gets a new reply, as a new branch. [`/edit` command](#edit-command) |
 | `/attach PATH` | Attaches a file to your next message, whole, if it fits. [`/attach` command](#attach-command) |
 | `/attach PATH pages A-B`, `/attach PATH lines A-B` | Attaches an excerpt: pages of a PDF, counted from the file's first page, or lines of anything else. [`/attach` command](#attach-command) |
 | `/attach PATH check` | Reads the file and counts it, attaching nothing. [`/attach` command](#attach-command) |
@@ -524,7 +526,7 @@ Sends a message, exactly as written after the one space that follows `/say`.
 
 - Typing the message without a command does the same. Scripts use `/say`.
 - Other commands ignore spaces around their arguments.
-- With no text, it refuses: "Type a message to send."
+- With no text, or only spaces and line breaks, it refuses: "Type a message to send."
 
 ### `/prompt` command
 
@@ -642,9 +644,10 @@ New chats on the profile start at the new strength. The chat itself, and every c
 
 ### `/edit` command
 
-Replaces your last message and gets a new reply, as a new branch. With no text, the input is prefilled with your last message.
+Replaces your last message and gets a new reply, as a new branch. With no text, the input is prefilled with your last message. Text of only spaces and line breaks is refused, as `/say` refuses it.
 
 - The new message keeps your message's attachments. `--drop N` leaves out its Nth (from 1). Give it once for each, with one space before the text.
+- `--` ends the drops: what follows it, after one space, is your message as typed, even if it starts with `--drop`.
 - The new message uses the chat's seed: the profile's, unless you changed it with `/set`.
 
 ### `/attach` command
@@ -681,7 +684,7 @@ Removes waiting attachment N, or all of them.
 
 Shows the library, as [`clarity document list`](#clarity-document-list) gives it. It needs no chat.
 
-`/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced.
+`/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced. The last word is NAME only when the whole isn't a file and the rest is, so a path with a space reads as one.
 
 ### `/try` command
 
@@ -948,7 +951,7 @@ Under `--json`, it returns the [`state` result](#state-result). `/state` runs du
 
 ### `/cancel` command
 
-Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/vector make`, a `/steer` or a `/track`.
+Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/sweep`, a `/vector make`, a `/steer` or a `/track`. It also stops an `/attach` reading a file.
 
 - It runs during another command, as `/state` does, for scripts and the web interface.
 - It says which command it stopped, or why it stopped nothing: nothing was running, or the running command (such as a model start) can't be stopped.
@@ -993,7 +996,7 @@ Input is UTF-8, whatever the console's encoding. A line that isn't is an `InputE
 | `reply_start` | before each reply of `/regen N` | `k` (which reply, from 1), `n`, `seed` |
 | `sweep_value` | before each value of `/sweep`. The terminal prints "— steering_scale 0.0 (1 of 3) —". A value whose seeds all have a reply, such as the chat's own strength in a default sweep, makes nothing and isn't counted | `name`, `value`, `k` (which value, from 1), `n`, `from_reply` (the reply the sweep started from and ends on); with the first, on llama.cpp, `starts`, the model starts the sweep needs |
 | `status` | a model is starting, ready, or has stopped. Stopped means its server exited: the call that found it fails, and resuming the conversation starts it again | `status`, and `profile` (its name), `log` or `conversation_id`. `log` is as `/resume` was given it: a log file's name, or for `--resume` the ID or path you typed |
-| `building` | a meaning search prepares a document whose vectors file isn't there or doesn't read: one before the first part, and one after each. The terminal prints "Preparing NAME for meaning search: N parts, saved in local/documents/NAME/." once | `name`, `done`, `total` |
+| `building` | a meaning search prepares a document whose vectors file isn't there or doesn't read: one before the first part, and one after each. The terminal prints "Preparing NAME for meaning search: N parts, saved in local/documents/NAME/." once, and the page shows it above the message box | `name`, `done`, `total` |
 | `making` | `/vector make` or `/track`'s try has read a prompt, at the steps the terminal prints ("4 of 16"): up to ten, the last at the total | `done`, `total` |
 | `steer` | `/steer` begins a step, in this order: `draft` (once the draft chat has started), `check`, `save`, `make`, `profile`, `open`. The second form skips `draft`, and skips `save` when it reads `local/pairs/NAME.toml`. Between them come `notice` events and the make's `making` events | `step`; for `draft`, `conversation_id` (the draft chat's) |
 | `track` | `/track` begins a step, in this order: `check`, `held_out`, `profile`, `open`. Between them come `notice` events and the try's `making` events | `step` |
@@ -1130,7 +1133,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `model_name`: the last part of the model's tokenizer repo
 - `backend`, `backend_settings`, `eog_tokens` and `recommended`
 - `not_applied`: what the backend can't apply at the current values, as the next call will report. Empty on llama.cpp.
-- `ctx_size`: its value, origin and `base`, the value and origin `/set ctx_size` goes back to
+- `ctx_size`: its value, origin and `base`, the value and origin `/set ctx_size` goes back to, and `trained`, the size the running model was trained on, as its start recorded it (`n_ctx_train` on llama.cpp, `max_position_embeddings` on Transformers). Null before a model runs.
 - `memory`: on a Mac's GPU, what the running model measured at its start: `total_mib`, `model_mib`, `kv_mib`, `compute_mib`, `limit_mib` and `text`, the sentence `/set ctx_size` says. Null elsewhere.
 - `stop`: the stop strings each call sends, and `stop_origin`, `profile` when the profile's `stop` key sets them, or `default`
 - `template_date`: the date the chat template is given, as `value` and `origin` (`today` or `profile`). Null when the template writes no date.
@@ -1524,7 +1527,7 @@ A full context in a chat that searches offers **New chat with these documents**.
 
 A reply with reasoning has it above the answer, in a disclosure labelled "Reasoning · N tokens", closed at first. Control characters in it show as ⟨U+0007⟩. While the reply is written, the disclosure is open and labelled "Reasoning…". It closes once, when the answer starts, and after that stays as you leave it. A reload draws it open while the reply reasons and closed after.
 
-A reply's answer shows control characters the same way, here, in Compare and while it streams. **Copy** gives the answer as the model wrote it.
+A reply's answer shows control characters the same way, here, in Compare and while it streams, and so does your message. **Copy** gives the answer as the model wrote it, and **Edit** your message as it was sent.
 
 A reply with reasoning and no answer has no **Copy**. A box under it says why: "The reply stopped at the token limit before its answer began." or "The reply ended without an answer."
 
@@ -1730,7 +1733,7 @@ The summary gives these facts:
 
 #### The Replay section
 
-**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat. **Stop** sends `/cancel`.
+**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat, and says why, as the settings rows do. **Stop** sends `/cancel`.
 
 The result shows these parts:
 - A short label from the replay record
@@ -1813,7 +1816,7 @@ In a chat-mode chat, a Documents group after Common has the search keys. Its lin
 
 #### The Context group
 
-A Context group before More settings has `ctx_size`. Its buttons are 4,096, 8,192, 16,384 and 32,768. When the size in use isn't one of them, it joins them, in size order.
+A Context group before More settings has `ctx_size`. Its buttons are 4,096, 8,192, 16,384 and 32,768, up to the size the running model was trained on, since a larger size is refused. When the size in use isn't one of them, it joins them, in size order.
 
 On llama.cpp, choosing one starts the model again. The chat stays, and **Send** and the panel wait ("Waits until the model has started."). Then, on a Mac's GPU, the row says the memory the model measured at its start, as `/set ctx_size` does.
 
@@ -1834,7 +1837,7 @@ A Labels group, last before More settings, shows when `local/labels.toml` has a 
 
 #### Reset all and waiting
 
-**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. A refusal shows as a notice.
+**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. Its refusals show together in one notice. If a model restart for `steering_scale` fails and so does the start back, the chat is gone: the rest aren't sent, and the profiles open with the failure above them, as Settings' rows do.
 
 While a reply is written, the controls wait: "Changes wait until this reply is done."
 
@@ -1967,7 +1970,7 @@ While another command changes the chat, the title menu waits.
 - The calls left out (`failed_calls_left_out` plus `calls_without_a_turn_left_out`)
 - When `steered` isn't empty, the vector files to send with it. A path with control or invisible characters shows them as escapes, such as `\x1b`, with no **Copy**.
 
-A plain export's sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. An Inspect export's sheet is headed Export and leaves both out.
+The sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. It says the file records facts about this computer and the model file's path, which can include your user name. The terminal says what the sheet says, with the vector files on one line.
 
 A refused export shows the sentence with **Try again**.
 
@@ -2112,7 +2115,7 @@ Below 1,100 px wide, a side panel opens over the thread. Below 760 px, **Branche
 
 **Quit Clarity** in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does. It doesn't cancel anything itself.
 
-A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
+A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. A control whose command got no answer says "Clarity didn't answer (REASON)." where it shows a refusal, and a Stop where it shows a notice. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
 
 A load that fails after Clarity answered says "The page didn't finish loading", with the reason: on its own page if nothing was drawn yet, else above the message box. A redraw that fails says why above the message box, on the first load too. After a reload while a reply is written, the page checks each second whether the reply has ended; after three checks that fail, it says it stopped checking, so the reply shown may be out of date.
 
@@ -2171,7 +2174,7 @@ On `"mps"`, Clarity checks that the weights fit before it loads them:
 - When torch is installed, it makes the same check before the weights are fetched, from the lock's sizes.
 - It refuses a start that finds neither `model.safetensors` nor an index naming files that are there, since it can't check their size.
 
-If a start is refused, a model already loaded stays loaded. A make's start makes the same checks.
+If a start is refused before its weights load, a model already loaded stays loaded. A start refused after they load (a missing tensor, say) has already freed it, so Clarity loads the chat's model again. A make's start makes the same checks.
 
 Other devices aren't checked. On any device, a torch that's there but won't import stops the start, a replay's and a resume's too. Clarity gives its error and the line that reinstalls it.
 
@@ -2517,13 +2520,13 @@ Clarity ships these models:
 
 Every convert-route model keeps both files: the download in the Hugging Face cache and the converted GGUF in `models/NAME`. `gemma-4-e4b-official` is on the `safetensors` route: it has no GGUF, and runs on the Transformers backend only.
 
-Each OLMo 3 and Llama 3.1 profile has a Transformers twin on the official weights, named with `-transformers`, such as `1a-stock-transformers` and `llama-3.1-8b-base-transformers`. A twin has the same prompt and values, with the samplers in the order Transformers applies them. The llama.cpp profile applies `top_p` and `min_p` before the temperature, and Transformers after it. Where temperature is above 0 and isn't 1, and either is on, the two sample from different probabilities. To compare the backends alone, copy the llama.cpp profile and give it the twin's `samplers` line.
+Each OLMo 3 and Llama 3.1 profile has a Transformers twin on the official weights, named with `-transformers`, such as `olmo-3-7b-chat-transformers` and `llama-3.1-8b-base-transformers`. A twin has the same prompt and values, with the samplers in the order Transformers applies them. The llama.cpp profile applies `top_p` and `min_p` before the temperature, and Transformers after it. Where temperature is above 0 and isn't 1, and either is on, the two sample from different probabilities. To compare the backends alone, copy the llama.cpp profile and give it the twin's `samplers` line.
 
 Qwen3 8B's, Qwen3 8B Base's and OLMo 3 7B Think's profiles are the other way round: the plain name is on Transformers and its twin on llama.cpp adds `-llamacpp`. That twin lists Transformers' order, so the two apply the same samplers in the same order. The seed still draws differently on each backend, so their replies can differ.
 
 | Model | Licence | File | Profile |
 |---|---|---|---|
-| `gemma-4-e4b`: Gemma 4 E4B, a Q4_0 file from llama.cpp's ggml-org. Its weights differ from the official ones by more than Q4_0's rounding, so it isn't `gemma-4-e4b-official` quantized | Apache 2.0, not gated | `gemma-4-E4B-it-Q4_0.gguf`, 4.59 GB, kept in the Hugging Face cache | `gemma-4-e4b`: thinking off, the model's recommended settings; `gemma-4-e4b-think`: the same with thinking on and `max_tokens` 4,096 |
+| `gemma-4-e4b`: Gemma 4 E4B, a Q4_0 file from llama.cpp's ggml-org. Its weights differ from the official ones by more than Q4_0's rounding, so it isn't `gemma-4-e4b-official` quantized | Apache 2.0, not gated | `gemma-4-E4B-it-Q4_0.gguf`, 4.59 GB, kept in the Hugging Face cache | `gemma-4-e4b`: thinking off, the model's recommended settings; `gemma-4-e4b-think`: the same with thinking on, `max_tokens` 4,096 and a context of 16,384 tokens |
 | `gemma-4-e4b-official`: Google's own Gemma 4 E4B weights, fetched as they are, for the Transformers backend and `clarity vector make`. They aren't converted: llama.cpp's converter can't read Gemma 4's tokenizer config at the pin. Its tokenizer revision is `gemma-4-e4b`'s, so both render the same prompt | Apache 2.0, not gated | no GGUF: the 16.0 GB download, kept in the Hugging Face cache | `gemma-4-e4b-official`: `gemma-4-e4b`'s prompt and settings, on the Transformers backend on MPS; `gemma-4-e4b-official-think`: `gemma-4-e4b-think`'s |
 | `gpt-oss-20b`: OpenAI's gpt-oss-20b, converted from the weights OpenAI released: the experts in 4-bit MXFP4, as released; the attention weights, token embeddings and output layer in bf16; and the norms, biases, router and attention sinks in F32. It runs on llama.cpp only: the Transformers backend loads bf16 weights | Apache 2.0, not gated | `gpt-oss-20b-MXFP4.gguf`, 13.8 GB, from a 13.8 GB download | `gpt-oss-20b`: reasoning effort medium, a fixed date, and OpenAI's recommended temperature 1.0 and top_p 1.0 |
 | `qwen3-8b`: Qwen3 8B, Alibaba's post-trained model, with a thinking switch that its template reads, `enable_thinking`. With the key unset, thinking is on | Apache 2.0, not gated | `qwen3-8b-bf16.gguf`, converted from the official bf16 weights | `qwen3-8b` on Transformers and `qwen3-8b-llamacpp` on llama.cpp: thinking off, with the model card's settings for thinking off (temperature 0.7, top_p 0.8, top_k 20, min_p 0) written out, since the model's `generation_config.json` holds thinking on's. `qwen3-8b-think` and `qwen3-8b-think-llamacpp`: thinking on, with the model card's settings for it (temperature 0.6, top_p 0.95, top_k 20, min_p 0) and `max_tokens` 4,096 |
@@ -2650,7 +2653,7 @@ Only these flags are allowed:
 - The ones the shipped `server.toml` sets: `ctx-size`, `n-gpu-layers`, `flash-attn`, `cache-type-k`, `cache-type-v`, `batch-size`, `ubatch-size`, `fit`, `parallel`, `no-context-shift`, `swa-full`, `ctx-checkpoints`, `cache-ram`, `no-cache-idle-slots`, `cache-reuse`, `threads`, `threads-batch`, `log-verbosity`, `no-jinja` and `chat-template`
 - `kv-unified` or `no-kv-unified`, exactly one
 
-Clarity refuses any other flag, including another name for an allowed one, so a new flag is added on purpose, with a test. Clarity passes `--model`, `--host`, `--port`, `--no-slots` and `--no-webui` itself.
+Clarity refuses any other flag, including another name for an allowed one, so a new flag is added on purpose, with a test. Clarity passes `--model`, `--host`, `--port`, `--no-slots` and `--no-webui` itself, and for a steered profile `--control-vector-scaled` and `--control-vector-layer-range`.
 
 The values follow these rules:
 - Clarity refuses `auto` and `-1` as values.
@@ -2727,7 +2730,7 @@ The library's own folder, `local/documents/`, may be a link, to keep it on anoth
 
 ### Parts, version 1
 
-`text.md` is split at blank lines into paragraphs.
+`text.md` is split at blank lines into paragraphs. A blank line inside a fenced code block doesn't split it.
 
 A line of one to six `#`, a space and text is a heading. That holds outside a fenced code block (between ` ``` ` lines), and except in a code file: a text file whose name ends in a common code extension, such as `.py` or `.js`.
 
@@ -2805,7 +2808,7 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 | `local/vectors/STEM.held-out.json` | The record of `/track`'s try of the vector `STEM.gguf` on new messages ([Tried on new messages](#tried-on-new-messages)). Readable only by you on Linux and macOS (mode 0600). A second try replaces it, through a temporary file. |
 | `local/profiles/NAME-TARGET-tracked.toml` | A tracked copy of the profile TARGET that `/track` wrote: TARGET's file with its description replaced and a `[[track]]` table added for the vector. A steered TARGET already named `NAME-…` gets `TARGET-steered-tracked.toml`. Written as a steered copy is, and never replaced. [Steered copies of a profile](#steered-copies-of-a-profile) |
 | `local/models.lock.lock` | Locked while a fetch, `verify` or a start writes `local/models.lock`, so two writes at once keep both records. Empty. |
-| `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
+| `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay`, `vector make` or `setup` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
 | `local/clarity.json` | Who holds the lock: process ID, command and start time, and the running llama-server's port, process ID and key (`server`), and meaning search's embedder's (`embedder`). [The project lock](#the-project-lock) |
 | `local/documents/NAME/` | A document Clarity searches ([The library](#the-library)). |
 | `local/clarity-open.html` | The private page that opens `clarity ui`'s link, with that start's secret. Readable only by you on Linux and macOS (mode 0600). Deleted when the page it opened connects, and when Clarity stops; Enter in Clarity's terminal writes it again. |
@@ -2820,9 +2823,9 @@ A steered copy has the normal file mode, since it holds no pair. Clarity writes 
 
 ### The project lock
 
-`local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
+`local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay`, `vector make` or `setup` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
 
-`local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder.
+`local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder. If that file can't be read, the next start says so and stops nothing.
 
 ## Log records
 
@@ -2876,6 +2879,7 @@ On llama.cpp, it has these other main fields:
 - `memory`, per GPU: `limit_mib`, and the model, context cache and compute buffers on it. `limit_mib` is Metal's recommended maximum working-set size on a Mac. On other GPUs, it's the memory llama.cpp reported free when the model loaded.
 - `graph_splits`: how many pieces llama.cpp cut the compute graph into, for the prompt and the reply. Null if the log has no reservation while the model loads.
 - `props` and `startup_output`
+- `n_ctx_train`: the context size the model was trained on, from llama-server's `/v1/models`. When the answer doesn't give it, it's null and a warning says why. Older logs have none.
 
 On Transformers, it has these other main fields, and similar ones:
 - `device`, `dtype`, `attn_implementation`, `torch` and `transformers`
@@ -3171,7 +3175,7 @@ A replay of a tracked call reads its vectors again, at the logged blocks. It che
 
 When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X." When they differ where one isn't a finite number, it says "The reply is identical, but its readings differ at block B, where one isn't a finite number: NaN logged, 0.25 now."
 
-`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit, the rendering libraries or a try record. None of them can change a replay, since it sends the logged IDs and request, and a try record only labels the readings.
+`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit, the rendering libraries or a try record. None of them can change a replay, since it sends the logged IDs and request, and a try record only labels the readings. It counts only the facts compared: when the log has no record of the call's server, or doesn't record a fact, the replay says "nothing compared that could change it" changed, under the note that names what wasn't compared.
 
 ### The `torn_line` record
 
@@ -3700,7 +3704,7 @@ Whether the reply starts in reasoning comes from the text after the prompt's las
 
 ### What each check records
 
-A check fails when the server leaves out the value it reads, or sends null for it. A cancelled call logs only `model_file`. Details in the web interface shows each check with the table's words. [The prompt](design.md#the-prompt), in Design, says why Clarity sends token IDs and checks them after each call.
+A check fails when the server leaves out the value it reads, or sends null for it. A cancelled call logs only `model_file` on llama.cpp and only `generation_config` on Transformers. A call cancelled while its prompt is built logs no checks. Details in the web interface shows each check with the table's words. [The prompt](design.md#the-prompt), in Design, says why Clarity sends token IDs and checks them after each call.
 
 These checks have more to them:
 - `settings_echo`: llama-server doesn't report ten of the fields Clarity sends, so `settings_echo` leaves them out: `return_tokens`, `cache_prompt`, `return_progress`, `sse_ping_interval`, `n_cache_reuse`, `n_cmpl`, `n_indent`, `t_max_predict_ms`, `reasoning_budget_tokens` and `reasoning_control`. A failed `settings_echo` lists each field in `mismatched`: `{"sent": V, "got": W}` for a value that came back changed, and `{"sent": V}` for one that didn't come back. It also checks a few settings Clarity doesn't send but knows the value of, such as `stream`. For those the shapes are `{"expected": V, "got": W}` and `{"expected": V}`. `settings_echo` compares floats at float32 precision, as the server stores them, so `0.6` sent and `0.6000000238418579` echoed is a match.

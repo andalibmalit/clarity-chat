@@ -444,7 +444,7 @@ def bad_settings_snapshot(rows: list[dict[str, Any]]) -> None:
 
 
 ONE = [{"label": "sunny", "definition": ""}]
-STATE_16 = {
+MALFORMED_SETS = {
     "a name alone": bad_snapshot("weather"),
     "no labels key": bad_snapshot({"name": "weather"}),
     "another key": bad_snapshot({"name": "weather", "labels": ONE, "more": 1}),
@@ -468,7 +468,7 @@ STATE_16 = {
 }
 
 
-@pytest.mark.parametrize("change", list(STATE_16.values()), ids=list(STATE_16))
+@pytest.mark.parametrize("change", list(MALFORMED_SETS.values()), ids=list(MALFORMED_SETS))
 def test_a_log_whose_set_isnt_as_clarity_writes_it_is_refused(fetched_root, tiny_tokenizer, change):
     labels(fetched_root)
     profile(fetched_root, "labelled", 'label_set = "weather"\n' + TEXT_PROFILE)
@@ -728,7 +728,7 @@ def test_clarity_mark_on_a_run_takes_each_call_s_own_conversation_s_set(
     ]
 
 
-SHAPES = {k: v for k, v in STATE_16.items() if k != "chat_settings names another set"}
+SHAPES = {k: v for k, v in MALFORMED_SETS.items() if k != "chat_settings names another set"}
 
 
 @pytest.mark.parametrize("change", list(SHAPES.values()), ids=list(SHAPES))

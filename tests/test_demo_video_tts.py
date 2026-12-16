@@ -62,7 +62,7 @@ def test_the_kokoro_files_come_from_one_pinned_snapshot(tmp_path):
     assert files == {name: where / name for name in tts.FILES}
 
 
-def test_missing_owner_steps_stop_the_run_with_each_named(tmp_path):
+def test_missing_setup_steps_stop_the_run_with_each_named(tmp_path):
     with pytest.raises(SystemExit, match="REVISION is unset"):
         tts.ready("", tmp_path, lambda name: object())
     cache = snapshot(tmp_path, "abc123", files=["config.json"])

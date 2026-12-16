@@ -35,7 +35,7 @@ Clarity writes files only visibly. Shipped files stay read-only; the user's own 
 - A change to the llama.cpp commit, `tokenizers`, `transformers` or `jinja2` can change output: give it its own commit and a changelog line, and ask the maintainer to run the live tests.
 - One commit does one change, with its tests, its docs and its `CHANGELOG.md` line under Unreleased.
 - Everything a person reads (docs, commit messages, notes, reports, questions to the user) is in Google developer-docs style: lead with the point, use short sentences and plain words, and use lists only for parallel items. Say each thing once. Keep caveats and sources; cut padding.
-- Use the same names everywhere: profile, conversation, turn, call, mark and note mean the same thing in code, profiles, logs and commands.
+- Use the same names everywhere: profile, turn, call, mark and note mean the same thing in code, profiles, logs and commands. Text people read says "chat"; `conversation` is its name in the record and the code.
 - If you make a mistake an earlier session also made, propose the check that would have refused it: a test, a lint rule, a hook or a deny rule. Propose a line for this file only when no check can, and say which line it replaces.
 
 ## Python style

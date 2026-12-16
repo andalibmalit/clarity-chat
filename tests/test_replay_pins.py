@@ -133,7 +133,9 @@ def replays(log) -> list[dict]:
     return [r for r in rows if r["type"] == "replay"]
 
 
-def test_state_5_the_calls_name_has_its_file(logged, monkeypatch, tiny_tokenizer, capsys):
+def test_replay_uses_the_calls_name_when_it_has_the_calls_file(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
     root, log, call_id = logged
     models_toml(root, "aaa", "tiny")
     set_lock(root, aaa=SHA, tiny=SHA)
@@ -143,7 +145,9 @@ def test_state_5_the_calls_name_has_its_file(logged, monkeypatch, tiny_tokenizer
     assert "Replayed on" not in out.out
 
 
-def test_state_6_another_name_has_the_calls_file(logged, monkeypatch, tiny_tokenizer, capsys):
+def test_replay_uses_another_name_with_the_calls_file_and_says_so(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
     root, log, call_id = logged
     models_toml(root, "renamed", "zzz")
     set_lock(root, renamed=SHA, zzz=SHA)
@@ -154,7 +158,9 @@ def test_state_6_another_name_has_the_calls_file(logged, monkeypatch, tiny_token
     assert "Replayed on renamed, the models.toml entry with this call's file" in out.out
 
 
-def test_state_6_with_the_entrys_file_missing_says_so(logged, monkeypatch, tiny_tokenizer, capsys):
+def test_replay_on_another_name_whose_file_is_missing_says_so(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
     root, log, call_id = logged
     models_toml(root, "renamed")
     set_lock(root, renamed=SHA)
@@ -163,7 +169,9 @@ def test_state_6_with_the_entrys_file_missing_says_so(logged, monkeypatch, tiny_
     assert status == 1 and "is missing" in out.err
 
 
-def test_state_7_the_calls_name_with_another_file(logged, monkeypatch, tiny_tokenizer, capsys):
+def test_replay_on_the_calls_name_with_another_file_lists_the_difference(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
     root, log, call_id = logged
     models_toml(root, "tiny", "other")
     set_lock(root, tiny=OTHER_SHA, other=OTHER_SHA)
@@ -174,7 +182,9 @@ def test_state_7_the_calls_name_with_another_file(logged, monkeypatch, tiny_toke
     assert "gguf_sha256" in record["differences"]
 
 
-def test_state_8_no_name_and_no_file_lists_the_pins(logged, monkeypatch, tiny_tokenizer, capsys):
+def test_replay_with_no_name_and_no_file_lists_the_pins(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
     root, log, call_id = logged
     models_toml(root, "other")
     set_lock(root, other=OTHER_SHA)
@@ -189,7 +199,9 @@ def test_state_8_no_name_and_no_file_lists_the_pins(logged, monkeypatch, tiny_to
     assert "isn't in models.toml" not in out.err
 
 
-def test_state_8_names_the_file_of_a_gguf_route_call(logged, monkeypatch, tiny_tokenizer, capsys):
+def test_replay_with_no_name_and_no_file_names_a_gguf_route_call_s_file(
+    logged, monkeypatch, tiny_tokenizer, capsys
+):
     root, log, call_id = logged
     rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     for row in rows:
@@ -230,7 +242,7 @@ def as_transformers(log) -> None:
     log.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
 
-def test_state_6_on_transformers_through_clarity_replay(
+def test_a_transformers_replay_uses_another_name_with_the_calls_source_weights(
     logged, monkeypatch, tiny_tokenizer, capsys
 ):
     """Two converted entries with the call's source weights but other GGUFs; the call's

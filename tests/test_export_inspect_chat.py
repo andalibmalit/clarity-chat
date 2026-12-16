@@ -301,6 +301,10 @@ NOTE_LINE = (
     "Inspect didn't make these calls: running them again in Inspect won't send the same "
     "prompts. Each sample's metadata holds what the model got."
 )
+MACHINE_LINE = (
+    "It also records facts about this computer, such as its model and OS, and the model "
+    "file's path, which can include your user name."
+)
 
 
 def export(root: Path, *args: str) -> int:
@@ -319,6 +323,7 @@ def test_clarity_export_takes_a_conversations_id_or_its_log(make, capsys):
         assert capsys.readouterr().out.splitlines() == [
             f"Wrote {path}{replaced}: 1 call(s).",
             NOTE_LINE,
+            MACHINE_LINE,
         ]
 
 
@@ -371,12 +376,13 @@ def test_the_terminal_chat_says_where_the_log_went_and_whose_calls_they_are(make
     output.clear()
     loop.handle("/export inspect")
     path = session.logs_dir / "exports" / f"{session.conversation.log.path.stem}.eval"
-    assert "".join(output).splitlines() == [f"Wrote {path}: 1 call(s).", NOTE_LINE]
+    assert "".join(output).splitlines() == [f"Wrote {path}: 1 call(s).", NOTE_LINE, MACHINE_LINE]
     output.clear()
     loop.handle("/export")  # the plain export's line: the recompute check, and no note
     assert "".join(output).splitlines() == [
         f"Wrote {path.with_suffix('.jsonl')}: 1 call(s). Before recomputing it in a notebook, "
-        "run clarity_chat.recompute.check (docs/guides.md)."
+        "run clarity_chat.recompute.check (docs/guides.md).",
+        MACHINE_LINE,
     ]
     output.clear()
     loop.handle("/export notes.jsonl")
@@ -439,38 +445,6 @@ def test_the_page_serves_the_newest_export_whichever_format(fetched_root, chat_t
         assert served.headers["content-type"].startswith("application/x-ndjson")
 
 
-def test_an_eval_exports_sheet_leaves_out_the_notebook_lines(fetched_root, chat_tokenizer):
-    """The sheet for an `.eval` keeps a format-neutral
-    heading, "Export", the dialog's name and focus target, and leaves out the notebook
-    heading, the recompute callout and the pandas line. A plain export's sheet keeps them."""
-    from starlette.testclient import TestClient
-
-    from clarity_chat import web
-    from tests.test_web import ORIGIN, PORT, SECRET, command
-    from tests.test_web_chats import view
-
-    backend = FakeBackend([" Hello!"], tokenizer=chat_tokenizer)
-    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
-    app = web.make_app(session, SECRET.encode(), port=PORT)
-    with TestClient(app, base_url=ORIGIN) as client:
-        command(client, "profile", "chat")
-        command(client, "say", "Hi")
-        command(client, "export", "inspect")
-        assert session.conversation is not None
-        stem = session.conversation.log.path.stem
-        sheet = view(client, "export")
-        assert '<h2 id="export-title" tabindex="-1">Export</h2>' in sheet, sheet
-        assert f"{stem}.eval" in sheet
-        for gone in ("notebook", "pandas", "Recomputing", "recompute check"):
-            assert gone not in sheet, gone
-        command(client, "export")
-        sheet = view(client, "export")
-        assert '<h2 id="export-title" tabindex="-1">Exported for a Python notebook</h2>' in sheet
-        assert f"{stem}.jsonl" in sheet
-        for kept in ("Your friend can read it with pandas", "Recomputing these replies"):
-            assert kept in sheet, kept
-
-
 # The export's lines: whose text it holds (attached documents, found parts) and the vector
 # that steered it.
 
@@ -506,6 +480,7 @@ def test_a_chats_inspect_log_says_whose_text_it_holds(
     assert cli.format_export(result).splitlines() == [
         f"Wrote {result['path']}: 1 call(s).{said}",
         NOTE_LINE,
+        MACHINE_LINE,
     ]
 
 

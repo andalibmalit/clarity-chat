@@ -1,6 +1,7 @@
-"""Meaning search on the page in a real browser, live and after a reload: each
-part's reason in "From documents", Details' line, "Search it"'s warning when bge-m3 isn't
-fetched, and the refused Send. FakeEmbedder stands in for bge-m3. Made-up text only.
+"""Meaning search on the page in a real browser, live and after a reload: the line
+while a document is prepared, each part's reason in "From documents", Details' line,
+"Search it"'s warning when bge-m3 isn't fetched, and the refused Send. FakeEmbedder stands
+in for bge-m3. Made-up text only.
 
 Run with `uv run pytest -m browser`.
 """
@@ -70,6 +71,17 @@ def test_from_documents_and_details_say_the_similarity(clarity, page):
     page.wait_for_selector("#panel details[data-key=documents][open]")
     said = page.inner_text("#panel details[data-key=documents]")
     assert "meaning, by bge-m3 (minimum similarity 0.2, this profile)" in said
+
+
+def test_the_first_search_says_it_prepares_the_document(clarity, page):
+    redirect, _ = clarity
+    start(page, redirect, "meaning")
+    page.fill("#message", ASKED)
+    page.click("#send")
+    page.wait_for_selector("#thread .turn.assistant")
+    settled(page)
+    said = "Preparing notes for meaning search: 3 parts, saved in local/documents/notes/."
+    assert page.inner_text("#notice") == said
 
 
 def test_search_it_warns_when_bge_m3_isn_t_fetched(clarity, page):

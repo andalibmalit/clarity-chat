@@ -1,13 +1,12 @@
 """Every chat command in one table, for the terminal, `clarity chat --json` and the web UI.
 
 `Commands(session).run(name, args, emit)` runs one command and returns a JSON-able result.
-`emit` receives events while it runs: `text` (reply text as it streams), `reply_start`
-(before each reply of `/regen N`, with `k`, `n` and its `seed`), `status` (a model starting,
-ready) and `record` (every record appended to the log). Errors are raised
-(ConfigError, ContextError, BackendError); each front end shows them its own way.
+`emit` receives the command's events while it runs (the reference's Scripting with --json
+lists them). Errors are raised (ConfigError, ContextError, BackendError); each front end
+shows them its own way.
 
-Commands run one at a time, except `cancel`, `state`, `chats` and `profiles`, which run at
-once, and `settings` and `prompt`, which run at once while a reply is written or replayed.
+Commands run one at a time, except those the table marks `during_call` or `during_reply`,
+which run at once: always, or while a reply is written or replayed.
 """
 
 from __future__ import annotations
@@ -105,7 +104,9 @@ class Commands:
         self.waiting: list[tuple[str, threading.Event]] = []
         # What /state reads while a command runs on another thread, kept consistent by
         # `progress`: the command, its args, which reply of /regen N, and the reply so far.
-        self.progress = threading.Lock()
+        # Reentrant: the terminal's Ctrl-C handler runs /cancel on the thread that may
+        # hold it while it records a streamed piece, and a plain lock would wait for itself.
+        self.progress = threading.RLock()
         self.streamed: list[str] = []
         self.streamed_end = 0  # characters (code points) streamed into the current reply
         self.streamed_parts: dict[str, str] | None = None  # the same by part, once one has one
@@ -296,10 +297,10 @@ def needs(args: str, usage: str) -> str:
 
 def _say(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     pending = c.session.conversation.pending if c.session.conversation else []
-    if not args and pending:
+    if not args.strip() and pending:
         names = [a["name"] for a in pending]
         raise ConfigError(SENTENCES["empty_with_attachments"].format(names=joined(names)))
-    if not args:  # one sentence for the terminal and the page
+    if not args.strip():  # one sentence for every front end, spaces and line breaks too
         raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.say(args, **kw))
 
@@ -583,7 +584,9 @@ def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The message again with new text, keeping its attachments but those `--drop N` names
     (N is its place in the message, from 1; Edit's × on the page sends it)."""
     drop, text = split_drops(args)
-    text = needs(text, "/edit [--drop N]... TEXT")
+    text = needs(text, "/edit [--drop N]... [--] TEXT")
+    if not text.strip():  # as /say refuses it
+        raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.edit(text, drop=drop, **kw))
 
 
@@ -592,16 +595,19 @@ DROP = re.compile(r"--drop ([0-9]{1,9})(?: |$)")
 
 
 def split_drops(args: str) -> tuple[list[int], str]:
-    """/edit's `--drop N`s and the text after them. A --drop that isn't one (not a number,
-    or a place given twice) is refused, never sent as your message."""
+    """/edit's `--drop N`s and the text after them, or after `--`, which ends them. A --drop
+    that isn't one (not a number, or a place given twice) is refused, never sent as your
+    message."""
     drops: list[int] = []
     while (found := DROP.match(args)) is not None:
         if int(found[1]) in drops:
             raise ConfigError("Drop each attachment once.")
         drops.append(int(found[1]))
         args = args[found.end() :]
+    if args == "--" or args.startswith("-- "):
+        return drops, args[3:]
     if re.match(r"--drop\b", args):
-        raise ConfigError("Usage: /edit [--drop N]... TEXT")
+        raise ConfigError("Usage: /edit [--drop N]... [--] TEXT")
     return drops, args
 
 
@@ -1802,6 +1808,13 @@ def earlier_reasoning_line(seen: str | dict[str, str], apostrophe: str = "'") ->
     return f"Earlier replies{a} reasoning: {said}."
 
 
+def trained_size(started: dict[str, Any] | None) -> int | None:
+    """The context size a running model was trained on, as its start recorded it, or None
+    before a model runs."""
+    started = started or {}
+    return started.get("n_ctx_train", started.get("max_position_embeddings"))
+
+
 def settings_view(session: Session) -> dict[str, Any]:
     """Everything /settings shows, as data: each value with its origin."""
     conversation = session.conversation
@@ -1855,8 +1868,13 @@ def settings_view(session: Session) -> dict[str, Any]:
         }
         if profile.mode == "chat"
         else None,
-        # The size in use and the base its row's Back to returns to.
-        "ctx_size": {**conversation.ctx_size.to_json(), "base": conversation.ctx_base.to_json()},
+        # The size in use, the base its row's Back to returns to, and the size the running
+        # model was trained on, which its row's presets stop at.
+        "ctx_size": {
+            **conversation.ctx_size.to_json(),
+            "base": conversation.ctx_base.to_json(),
+            "trained": trained_size(session.backend.server_record),
+        },
         "label_set": label_set_view(session),
         "memory": memory_view(session),
         "stop": profile.stop,
@@ -1973,7 +1991,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "documents": Command(
         "/documents [add PATH [NAME]]",
-        "the documents Clarity can search; add: add a file (one of that name is replaced)",
+        "the documents Clarity can search. With add, add a file, replacing one of that name. "
+        "The last word is NAME only when the whole isn't a file and the rest is",
         _documents,
         needs_conversation=False,
     ),
@@ -2076,7 +2095,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "resume": Command(
         "/resume ID",
-        "continue a logged conversation (its ID or log file) as it was logged; says what differs",
+        "continue a logged conversation (its ID from /chats) as it was logged; says what differs",
         _resume,
         needs_conversation=False,
     ),
@@ -2089,8 +2108,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "cancel": Command(
         "/cancel",
-        "stop the reply being written, a /vector make, a /steer or a /track (Ctrl-C does this "
-        "in the terminal)",
+        "stop the reply being written, a /replay, a /sweep, an /attach's read, a /vector make, "
+        "a /steer or a /track (Ctrl-C does this in the terminal)",
         _cancel,
         during_call=True,
         needs_conversation=False,

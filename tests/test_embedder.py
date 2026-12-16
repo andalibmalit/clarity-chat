@@ -29,7 +29,7 @@ from clarity_chat.documents import embedder as embedder_module
 from clarity_chat.profiles import ConfigError, load_server_config
 from clarity_chat.render import Tokenizer
 from tests.conftest import fake_fetch
-from tests.fake_llama import LOADED, PREFIX, Running, loading, startup
+from tests.fake_llama import LOADED, MODELS, PREFIX, Running, loading, startup
 from tests.test_llama_cpp import running_server
 
 BGE_M3 = """
@@ -149,6 +149,7 @@ def fake(monkeypatch) -> Fake:
     monkeypatch.setattr(llama_cpp, "server_binary", lambda d: Path("llama-server"))
     monkeypatch.setattr(llama_cpp.LlamaServer, "_launch", launch)
     monkeypatch.setattr(llama_cpp.LlamaServer, "get_props", props)
+    monkeypatch.setattr(llama_cpp.LlamaServer, "get_models", lambda self: MODELS)
     monkeypatch.setattr(embedder_module.httpx, "post", post)
     return seen
 
@@ -297,7 +298,9 @@ def test_no_bge_m3_entry_is_not_fetched(root):
     assert not made(root).fetched()
 
 
-def test_a_changed_gguf_at_send_says_the_lock_s_sentence_not_state_5(fetched_root, chat_tokenizer):
+def test_a_changed_gguf_at_send_says_it_changed_not_that_it_isn_t_fetched(
+    fetched_root, chat_tokenizer
+):
     from clarity_chat.documents import SearchRefused, library_add, reading
     from clarity_chat.session import Session
     from tests.fakes import FakeBackend
@@ -394,10 +397,9 @@ def test_a_dead_process_fails_that_search_and_the_next_need_starts_it_again(bge_
     fake.procs[-1].returncode = -9  # killed between two vectors of one search
     with pytest.raises(EmbedderFailed) as refused:
         embedder.vector([0, 5, 2])
-    # A stopped process gets the one unusable-vector sentence, with its reason and the way out.
+    # One sentence, the reason and the way out; no request was made, so no vector was sent.
     assert str(refused.value) == (
-        "The embedder sent a vector Clarity can't use: its process had stopped; the next "
-        "search starts it again."
+        "The embedder's process had stopped; the next search starts it again."
     )
     assert embedder.vector([0, 5, 2]) == UNIT
     assert len(fake.procs) == 2

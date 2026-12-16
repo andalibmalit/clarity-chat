@@ -1,7 +1,8 @@
 """Hand-written config: defaults, profiles, server.toml and models.toml.
 
 Everything is validated when it loads, so a typo stops the client before any call
-instead of silently changing what the model gets. The tool never writes these files.
+instead of silently changing what the model gets. Clarity never writes the shipped files;
+it writes in `local/profiles/` only when asked: `/steer`, `/track` and `/keep` write there.
 """
 
 from __future__ import annotations
@@ -984,8 +985,8 @@ def steering_path(root: Path, file: str, where: str) -> None:
         inside = False
     if not inside:
         raise ConfigError(
-            f"{where}: the steering file {file!r} is outside the project folder ({root}). "
-            "Copy it into the project, for example into local/vectors/."
+            f"{where}: the steering file {file!r} is outside the project folder "
+            f"({shown(str(root))}). Copy it into the project, for example into local/vectors/."
         )
 
 
@@ -1346,9 +1347,28 @@ def model_files(root: Path, name: str) -> tuple[str, str]:
     if local.is_file() and name in read_toml(local):
         return "local/models.toml", "local/models.lock"
     lock = root / LOCAL_LOCK
-    if lock.is_file() and name in json.loads(lock.read_text(encoding="utf-8"))["models"]:
+    if lock.is_file() and name in read_lock_json(lock)["models"]:
         return "models.toml", "local/models.lock"
     return "models.toml", "models.lock"
+
+
+def read_lock_json(path: Path) -> dict[str, Any]:
+    """A lock file, refused unless it has the shape Clarity writes: a JSON table whose
+    `models` table maps each name to a table. The entries' fields are checked where read."""
+    try:
+        lock = json.loads(read_text(path))
+    except (ValueError, RecursionError) as e:  # not JSON or not UTF-8; nested too deeply
+        raise ConfigError(broken_lock(path, str(e))) from e
+    if not isinstance(lock, dict) or not isinstance(lock.get("models"), dict):
+        raise ConfigError(broken_lock(path, 'it has no table of entries under "models"'))
+    for name, entry in lock["models"].items():
+        if not isinstance(entry, dict):
+            raise ConfigError(broken_lock(path, f"its entry for {name!r} isn't a table"))
+    return lock
+
+
+def broken_lock(path: Path, why: str) -> str:
+    return f"Can't read {path.as_posix()}: {why}. A hand edit can cause this; fix the file."
 
 
 def read_models(path: Path, yours: bool = False) -> dict[str, ModelEntry]:
@@ -1462,7 +1482,8 @@ REQUIRED_VALUES = {
 }
 # Every flag server.toml may set: the required ones, plus the few the shipped file uses. Any
 # other flag is refused, including aliases, so a new one is added deliberately, with a reason
-# and a test. Clarity itself passes --model, --host, --port, --no-slots and --no-webui.
+# and a test. Clarity itself passes --model, --host, --port, --no-slots and --no-webui, and
+# for a steered profile --control-vector-scaled and --control-vector-layer-range.
 ALLOWED_FLAGS = {*REQUIRED_FLAGS, "kv-unified", "no-kv-unified", "no-jinja", "chat-template"}
 # Allowed switches that must be true when set: false would leave the flag out, and
 # llama.cpp's default would decide.

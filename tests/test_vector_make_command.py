@@ -162,7 +162,7 @@ def test_the_terminal_prints_the_reading_line_the_steps_and_the_readout_whole(
     assert "".join(output).splitlines() == [READING, *steps, *readout]
 
 
-def test_json_sends_making_events_at_todays_steps_then_state_29s_fields(scratch, chat_tokenizer):
+def test_json_sends_making_events_at_todays_steps_then_the_result_s_fields(scratch, chat_tokenizer):
     assert "vector" in COMMANDS, "no /vector command"
     c, _ = mixed(scratch, chat_tokenizer)
     stdout = io.StringIO()

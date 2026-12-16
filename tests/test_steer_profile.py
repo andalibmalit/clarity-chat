@@ -125,8 +125,12 @@ def test_the_official_profile_reads_gemma_4_e4b_s_prompt():
     )
     assert official.steering is None and official.description != q4.description
     prompt = ("mode", "system", "priming_messages", "template_repo", "template_revision")
-    prompt += ("template_kwargs", "use_recommended", "raw_settings")
+    prompt += ("template_kwargs", "use_recommended")
     assert {k: getattr(official, k) for k in prompt} == {k: getattr(q4, k) for k in prompt}
+    settings = [
+        {k: v for k, v in p.raw_settings.items() if k != "samplers"} for p in (official, q4)
+    ]
+    assert settings[0] == settings[1]  # the order is Transformers' own
     models = read_models(REPO / "models.toml")
     a, b = models["gemma-4-e4b-official"], models["gemma-4-e4b"]
     assert (a.tokenizer_repo, a.tokenizer_revision) == (b.tokenizer_repo, b.tokenizer_revision)

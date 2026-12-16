@@ -87,7 +87,10 @@ def test_each_quoted_phrase_is_in_the_rendered_prompt(tmp_path, name):
 
 @pytest.mark.parametrize("path", sorted((REPO / "profiles").glob("*.toml")), ids=lambda p: p.stem)
 def test_no_shipped_profile_writes_a_system_message_of_its_own(path):
-    """Only 1b-blank sets one, a single space, which its description names: with none, the
-    template writes its own, which the description quotes where the template has one."""
+    """Only olmo-3-7b-chat-blank sets one, a single space, which its description names: with
+    none, the template writes its own, which the description quotes where the template has
+    one."""
     profile = load_profile(REPO, path.stem, load_defaults(REPO))
-    assert profile.system is None or (path.stem.startswith("1b-blank") and profile.system == " ")
+    assert profile.system is None or (
+        path.stem.startswith("olmo-3-7b-chat-blank") and profile.system == " "
+    )

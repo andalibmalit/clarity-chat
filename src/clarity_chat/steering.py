@@ -411,6 +411,12 @@ def size_section(config: dict[str, Any]) -> dict[str, Any]:
     return config[section]
 
 
+def middle_block(count: int) -> int:
+    """The block a vector is steered at, or tracked at, unless the profile says: the middle
+    of a model's `count` blocks. One rule, so /steer, a make's snippet and /track agree."""
+    return count // 2
+
+
 def model_blocks(model: Any) -> Any:
     """A loaded Transformers model's list of blocks, found where its type keeps them."""
     found = model

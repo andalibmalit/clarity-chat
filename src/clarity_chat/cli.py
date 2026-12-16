@@ -1,4 +1,4 @@
-"""The `clarity` command: chat, run, replay, mark, note, fetch, verify."""
+"""The `clarity` command and each subcommand (`clarity --help` lists them)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ from clarity_chat.commands import (
     summaries,
     way_out,
 )
-from clarity_chat.logs import torn_message
+from clarity_chat.logs import torn_message, unreadable
 from clarity_chat.models import NO_GENERATION_CONFIG, gb, mark_words, marked
 from clarity_chat.profiles import (
     NAME_RULE,
@@ -48,7 +48,7 @@ from clarity_chat.profiles import (
     shown,
     written,
 )
-from clarity_chat.replay import gone_note, replay_notes
+from clarity_chat.replay import compared_all, gone_note, replay_notes
 from clarity_chat.resume import render_line
 from clarity_chat.session import (
     NO_ANSWER,
@@ -983,10 +983,15 @@ def format_replay(record: dict[str, Any], settings: dict[str, Any]) -> str:
             "environment, machine, model file, client."
         )
     lines += notes
-    if record["unexplained_difference"]:
+    if record["unexplained_difference"] and compared_all(record):
         lines.append(
             "! The output differs, but nothing that could change it does. That is the "
             "nondeterminism replay exists to catch: keep this log."
+        )
+    elif record["unexplained_difference"]:  # the notes above say what wasn't compared
+        lines.append(
+            "! The output differs, but nothing compared that could change it does. It may be "
+            "the nondeterminism replay exists to catch: keep this log."
         )
     lines += flag_lines(record, settings)
     return "\n".join(lines)
@@ -1073,7 +1078,7 @@ class ChatLoop:
             # A message goes as typed, like a plain line, and so does /pairs save's text;
             # other commands parse their args.
             return self.command(name, raw if name in ("say", "pairs") else raw.strip())
-        if not line.strip():
+        if not line:  # an empty Enter; spaces get /say's refusal
             return True
         return self.command("say", line)
 
@@ -1348,8 +1353,8 @@ class ChatLoop:
 
     def run_cancellable(self, name: str, args: str) -> dict[str, Any]:
         """Run a command with Ctrl-C mapped to /cancel, so a call is cancelled wherever it
-        is, not only while the stream is read. A command that can't be cancelled (a model
-        start) keeps Ctrl-C's usual effect, so a long load can still be stopped."""
+        is, not only while the stream is read. When nothing can be cancelled (a model start,
+        /documents add, /try, /pairs, /export), Ctrl-C ends Clarity as usual."""
         import signal
 
         def cancel(signum: int, frame: Any) -> None:
@@ -1444,10 +1449,11 @@ class ChatLoop:
                 arg = self.read(conversation.turns[reply.parent_id].text)
             except (KeyboardInterrupt, EOFError):
                 arg = ""
-        if conversation is not None and not arg.strip():
+        if conversation is not None and not arg:  # the prefill cleared
             self.write("Edit cancelled.\n")
             return True
-        return self.command("edit", drops + arg)
+        end = "-- " if arg.startswith("--") else ""  # your text, never another drop
+        return self.command("edit", drops + end + arg)
 
 
 def prompt_reader() -> Callable[[str], str]:
@@ -1546,13 +1552,20 @@ def format_export(result: dict[str, Any]) -> str:
 
     attached = f" {said}" if (said := holds(result)) else ""
     line = f"Wrote {result['path']}{replaced}: {result['calls']} call(s){failed}."
+    # What the export sheet says too: whose facts the file holds, and the vectors to send.
+    vectors = [
+        v["file"] if v["file"].isprintable() else repr(v["file"])[1:-1] for v in result["steered"]
+    ]
+    after = [MACHINE_FACTS, *([f"{SEND_VECTOR} {', '.join(vectors)}."] if vectors else [])]
     if result["format"] == "inspect":
-        return "\n".join([f"{line}{attached}", NOT_INSPECTS, *gaps(result)])
+        return "\n".join([f"{line}{attached}", NOT_INSPECTS, *gaps(result), *after])
     return "\n".join(
         [
             f"{line} Before recomputing it in a notebook, run clarity_chat.recompute.check "
             f"(docs/guides.md).{attached}",
+            *([APPLY_VECTOR] if result["steered_on_transformers"] else []),
             *gaps(result),
+            *after,
         ]
     )
 
@@ -1561,6 +1574,13 @@ NOT_INSPECTS = (
     "Inspect didn't make these calls: running them again in Inspect won't send the same "
     "prompts. Each sample's metadata holds what the model got."
 )
+# The export's other sentences, said by the terminal and the page's sheet.
+MACHINE_FACTS = (
+    "It also records facts about this computer, such as its model and OS, and the model "
+    "file's path, which can include your user name."
+)
+SEND_VECTOR = "The file names the steering vector but doesn't contain it, so send the vector too:"
+APPLY_VECTOR = "Some replies were steered: apply the same vector before recomputing them."
 
 
 def format_inspect(result: dict[str, Any]) -> str:
@@ -1651,19 +1671,22 @@ def cmd_replay(
     atexit.register(session.close)
     flags_from = ""
     session.on_record = say_if_torn(log_path)
-    found = find_call(log_path, call_id)
-    if logged_flags:
-        server = found[1]
-        if server is not None and server.get("backend", "llama.cpp") != "llama.cpp":
-            raise ConfigError("--logged-flags applies only to calls made with llama-server.")
-        if server is None:
-            raise ConfigError(f"{log_path} has no server record for {call_id}'s server.")
-        session.use_server_flags(server["flags"])
-        flags_from = f"logged ({server['server_id']})"
     notices: list[str] = []  # why replay left a kept earlier file
     session.on_notice = notices.append
     try:
+        found = find_call(log_path, call_id)
+        if logged_flags:
+            server = found[1]
+            if server is not None and server.get("backend", "llama.cpp") != "llama.cpp":
+                raise ConfigError("--logged-flags applies only to calls made with llama-server.")
+            if server is None:
+                raise ConfigError(f"{log_path} has no server record for {call_id}'s server.")
+            session.use_server_flags(server["flags"])
+            flags_from = f"logged ({server['server_id']})"
         record = session.replay(log_path, call_id, flags_from=flags_from, found=found)
+    except (KeyError, TypeError, AttributeError, ValueError) as e:
+        # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
+        raise ConfigError(unreadable(e, f"the records of {log_path}")) from e
     finally:
         session.close()
     print(visible_controls(format_replay(record, found[0]["settings"])))
@@ -2135,7 +2158,9 @@ def run_command(args: argparse.Namespace) -> int:
             from clarity_chat import instance
             from clarity_chat.setup import cmd_setup
 
-            with instance.hold(root, "setup"):
+            with instance.hold(root, "setup") as held:
+                if held.orphan:
+                    print(f"clarity: {held.orphan}", file=sys.stderr)
                 return cmd_setup(root, args.steering)
         if args.command == "document":
             return cmd_document(root, args)

@@ -42,7 +42,7 @@ from clarity_chat.session import Session
 
 REPO = Path(__file__).resolve().parents[1]
 MODEL = "olmo-3-7b-instruct"
-PROFILE = REPO / "profiles" / "1a-stock-transformers.toml"
+PROFILE = REPO / "profiles" / "olmo-3-7b-chat-transformers.toml"
 PAIRS = REPO / "tests" / "fixtures" / "pairs"
 OUT = Path(tempfile.gettempdir()) / "clarity-held-out"
 # Everyday messages about nothing a pairs file asks for, in two sets of eight.

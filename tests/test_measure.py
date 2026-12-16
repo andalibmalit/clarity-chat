@@ -183,8 +183,8 @@ LONG_MESSAGE = "Describe this harbour in one paragraph. " + (
 
 
 def speed_profile(folder: Path, backend: str) -> str:
-    """profiles/1a-stock.toml on `backend`, with a reply short enough to time."""
-    text = (REPO / "profiles" / "1a-stock.toml").read_text(encoding="utf-8")
+    """profiles/olmo-3-7b-chat.toml on `backend`, with a reply short enough to time."""
+    text = (REPO / "profiles" / "olmo-3-7b-chat.toml").read_text(encoding="utf-8")
     text = text.replace('backend = "llama.cpp"', f'backend = "{backend}"')
     text = text.replace("max_tokens = 1024", "max_tokens = 128")
     path = folder / f"speed-{backend}.toml"
@@ -414,7 +414,7 @@ def mean(values: list[float]) -> float:
 def test_track_speed_and_readings(tmp_path):
     """What tracking costs and what a reading moves with, on OLMo 3 7B Instruct with
     Transformers and the made-up pairs tests/fixtures/pairs/cheerful.toml. It makes the
-    vector, runs /track on a copy of 1a-stock-transformers that replies in at most 128 tokens,
+    vector, runs /track on a copy of olmo-3-7b-chat-transformers that replies in at most 128 tokens,
     and prints: each step's seconds, held_out's with the model's load and free and open's with
     the model's load; tokens per second with and without the hook, on the same two turns, after
     one warm-up turn and alternating without, with, without, with; and, over eight new messages
@@ -435,7 +435,7 @@ def test_track_speed_and_readings(tmp_path):
     root = project(tmp_path)
     profiles = root / "local" / "profiles"
     profiles.mkdir()
-    shipped = (REPO / "profiles" / "1a-stock-transformers.toml").read_text(encoding="utf-8")
+    shipped = (REPO / "profiles" / "olmo-3-7b-chat-transformers.toml").read_text(encoding="utf-8")
     assert shipped.count("max_tokens = 1024") == 1  # else replies run long and the times mislead
     (profiles / "speed.toml").write_text(
         shipped.replace("max_tokens = 1024", "max_tokens = 128"), encoding="utf-8"

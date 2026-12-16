@@ -67,7 +67,7 @@ def repo(tmp_path: Path) -> Path:
     (fake / "profiles").mkdir(parents=True)
     for name in ("defaults.toml", "server.toml", "models.toml", "shortlist.toml"):
         shutil.copy(REPO / name, fake / name)
-    for name in ("smol-chat", "smol-text", "1a-stock"):
+    for name in ("smol-chat", "smol-text", "olmo-3-7b-chat"):
         shutil.copy(REPO / "profiles" / f"{name}.toml", fake / "profiles" / f"{name}.toml")
     (fake / qa.QA_VECTOR).parent.mkdir(parents=True)
     shutil.copy(REPO / qa.QA_VECTOR, fake / qa.QA_VECTOR)
@@ -149,13 +149,13 @@ def test_the_root_lists_its_profiles_with_smollm2_as_the_test_model(root):
 
 def test_each_run_rewrites_what_an_agent_could_have_changed(root, repo):
     (root / "profiles" / "smol-chat.toml").write_text('model = "olmo-3-7b-instruct"\n', "utf-8")
-    (root / "profiles" / "1a-stock.toml").write_text("", encoding="utf-8")
+    (root / "profiles" / "olmo-3-7b-chat.toml").write_text("", encoding="utf-8")
     (root / "models.lock").write_text("{}", encoding="utf-8")
     qa.prepare_root(root, repo, init=False)
     assert (root / "profiles" / "smol-chat.toml").read_bytes() == (
         repo / "profiles" / "smol-chat.toml"
     ).read_bytes()
-    assert not (root / "profiles" / "1a-stock.toml").exists()
+    assert not (root / "profiles" / "olmo-3-7b-chat.toml").exists()
     assert list(json.loads((root / "models.lock").read_text(encoding="utf-8"))["models"]) == [
         SMOL,
         BGE,
@@ -579,7 +579,7 @@ def test_an_old_root_with_links_is_rebuilt(tmp_path, repo):
         (scratch / name).symlink_to(repo / name, target_is_directory=True)
     qa.prepare_root(scratch, repo, init=False)
     assert not (scratch / "profiles").is_symlink() and not (scratch / "models").is_symlink()
-    assert (repo / "profiles" / "1a-stock.toml").exists()  # the link went, not its target
+    assert (repo / "profiles" / "olmo-3-7b-chat.toml").exists()  # the link went, not its target
 
 
 def outcome(call) -> object:

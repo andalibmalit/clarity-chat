@@ -22,6 +22,7 @@ from clarity_chat.profiles import (
     load_profile,
     load_server_config,
     resolve_settings,
+    steering_path,
 )
 from tests.test_meaning import raised
 
@@ -280,9 +281,21 @@ def no_defaults_here(root):
     load_defaults(root / ESCAPE)
 
 
+def steering_outside(root):
+    (root / ESCAPE).mkdir()
+    steering_path(root / ESCAPE, "/etc/hosts", "p")
+
+
 @pytest.mark.parametrize(
     "refused",
-    [unreadable_profile, missing_header, in_both_folders, not_in_this_folder, no_defaults_here],
+    [
+        unreadable_profile,
+        missing_header,
+        in_both_folders,
+        not_in_this_folder,
+        no_defaults_here,
+        steering_outside,
+    ],
 )
 def test_a_profile_s_refusal_escapes_the_control_characters_in_a_path(root, refused):
     """A path in a refusal prints as shown() gives it, so a file or folder name can't send

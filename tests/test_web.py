@@ -7,6 +7,7 @@ process; nothing listens on a port.
 from __future__ import annotations
 
 import concurrent.futures
+import html
 import json
 import re
 import sys
@@ -295,6 +296,72 @@ def test_the_javascript_has_no_empty_catch():
         "never seen. Handle the error or show it; if ignoring it is safe, say why in a comment "
         "inside the block."
     )
+
+
+def test_reset_all_stops_once_the_chat_is_lost_and_shows_every_refusal():
+    """Reset all's /set steering_scale can restart the model; if that start and the start
+    back both fail, the chat is gone and the rest would run without one. A refusal from
+    each name shows together, not each replacing the last."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    start = code.index('"reset-all": async')
+    handler = code[start : code.index("\n  },\n", start)]
+    loop = handler[handler.index("for (const name of") : handler.index("\n    }\n")]
+    assert ["chatLost(" in loop, "notice(" in loop, handler.count("notice(")] == [True, False, 1]
+
+
+def test_reset_all_shows_its_earlier_refusals_when_a_later_name_loses_the_chat():
+    """chatLost's notice replaces the one before it, so Reset all hands it the refusals so
+    far, and its notice says them before the failure."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    start = code.index('"reset-all": async')
+    handler = code[start : code.index("\n  },\n", start)]
+    lost = code[code.index("async function chatLost(") :]
+    lost = lost[: lost.index("\n}\n")]
+    said = [line.strip() for line in lost.splitlines() if "notice(" in line]
+    assert ["chatLost(answer, chat, refused)" in handler, len(said)] == [True, 1]
+    assert said[0].startswith('notice("! Failed:", [...earlier, answer.error'), said
+
+
+def test_try_strengths_and_use_show_a_refusal_without_the_terminal_command():
+    """A refusal can start with the terminal's command ("/set: unknown setting …"); the
+    page says it without, as Settings' rows and Add a seed do."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    raw = []
+    for name in ("tryStrengths", "useStrength"):
+        start = code.index(f"async function {name}(")
+        body = code[start : code.index("\n}\n", start)]
+        if 'answer.error.replace(/^\\/\\w+: /, "")' not in body:
+            raw.append(name)
+    assert raw == []
+
+
+def test_every_command_call_in_the_javascript_handles_a_dropped_connection():
+    """command() throws when its request fails, as on a dropped connection. Each call
+    catches that with .catch(unanswered), or says on its line where it's caught ("caught
+    below" by a try, "caught by NAME" by a caller); else the page shows nothing, or a view
+    stays waiting."""
+    import re
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    starts = [
+        m.start()
+        for m in re.finditer(r"(?<!function )\bcommand\(", code)
+        if "//" not in code[code.rfind("\n", 0, m.start()) : m.start()]  # not a comment
+    ]
+    bare = []
+    for at, end in zip(starts, [*starts[1:], len(code)], strict=True):
+        statement = code[at : min(code.index(";", at), end)]
+        line = code[code.rfind("\n", 0, at) + 1 : code.index("\n", at)]
+        if not (".catch(" in statement or "// caught " in line):
+            bare.append(code.count("\n", 0, at) + 1)
+    assert bare == [], f"app.js calls command() with no catch at line {bare}"
 
 
 def test_untrusted_text_in_the_thread_is_escaped(server):
@@ -1441,6 +1508,52 @@ def test_every_view_shows_hostile_text_as_text(fetched_root, tiny_tokenizer, tmp
     assert 'data-action="details"' not in failed_line.group(0)
     assert "likeliest per token" in texts[f"details {call}"]  # the probabilities were drawn
     assert "&lt;script&gt;" in texts["thread "] and "! Failed:" in texts["thread "]
+
+
+def test_every_view_shows_a_title_a_message_and_a_note_s_controls(fetched_root, chat_tokenizer):
+    """A chat's title, a message (with a document attached, so Details lists it) and a note
+    can come from someone else's log: drawn raw, U+202E reorders the line and ESC reaches a
+    copy. Every view shows them in brackets, as a reply does. A box that edits the text
+    (a textarea, an input's value) keeps it as written."""
+    from tests.test_web_upload import upload
+
+    backend = FakeBackend([" Made-up reply."] * 4, tokenizer=chat_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+
+        def result(name, args=""):
+            answer = command(client, name, args).json()
+            assert "result" in answer, answer
+            return answer["result"]
+
+        result("profile", "chat")
+        result("attach", upload(client, b"Made-up line.\n", "notes.md").json()["upload"])
+        call = result("say", "Made-up\x1b question\u202e?")["call"]["call_id"]
+        result("regen")
+        result("title", "Made-up\x1b title\u202e.")
+        result("note", f"{call} Made-up\x1b note\u202e.")
+        result("mark", call)
+        result("export")
+        named = ("replies", "compare", "details")  # these take a call
+        views = [(name, "") for name in web.VIEW_RENDERERS if name not in (*named, "attach")]
+        views += [(name, call) for name in named]
+        raw = {}
+        for name, at in views:
+            response = client.get(f"/view/{name}", params={"call": at} if at else {}, headers=GET)
+            assert response.status_code == 200, (name, response.text)
+            page = re.sub(r"<textarea[^>]*>.*?</textarea>", "", response.text, flags=re.S)
+            page = html.unescape(re.sub(r'value="[^"]*"', "", page))
+            found = [m.group(0) for m in re.finditer(r".{0,30}[\x1b\u202e].{0,10}", page)]
+            if found:
+                raw[name] = found
+    assert raw == {}
+
+
+def test_the_line_for_a_chat_a_make_ended_shows_its_title_s_controls():
+    """Pairs' Make line names the chat it ended by its title, as the chats list does."""
+    assert web.ended_line("Made-up\x1b title\u202e.", "made-up-model") == (
+        "Your chat “Made-up⟨U+001B⟩ title⟨U+202E⟩.” was ended to load made-up-model. It's in Chats."
+    )
 
 
 def test_only_the_fixed_wait_attributes_skip_escaping():

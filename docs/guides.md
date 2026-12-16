@@ -171,7 +171,7 @@ Tips:
 2. Start a chat with the profile.
 3. Type `/settings`. It marks these values with origin `model`, and lists what the model recommends whether or not you use it.
 
-Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, and `do_sample = false` becomes temperature 0. Everything else, including `max_new_tokens`, is listed as not applied.
+Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, and `do_sample = false` becomes temperature 0. A file that doesn't set `do_sample` has its values applied as sampling, though Transformers would decode greedily, and `/settings` notes it. Everything else, including `max_new_tokens`, is listed as not applied.
 
 ## Use another repo's chat template
 
@@ -454,7 +454,7 @@ Each opening is searched once for each profile, and every seed gets those parts.
 
 To try a value without writing a profile, use `/set` in a chat, for example `/set temperature 0.9`. The change lasts for that conversation, and each call logs it with origin `chat`. `/set temperature` with no value goes back to the profile's. For a comparison you'll report, put the value in a profile so it's written down.
 
-To see what a chat template contributes, compare a text profile with a chat profile on the same instruct model. `4-raw-instruct` sends OLMo 3 Instruct a plain document; `1a-stock` sends it the same conversation through its chat template.
+To see what a chat template contributes, compare a text profile with a chat profile on the same instruct model. `olmo-3-7b-instruct-text` sends OLMo 3 Instruct a plain document; `olmo-3-7b-chat` sends it the same conversation through its chat template.
 
 ## Run and rate a blind test
 
@@ -645,7 +645,7 @@ This table lists the shipped makers. Each needs its model's weights fetched.
 |---|---|
 | `gemma-4-e4b` | `gemma-4-e4b-official` |
 | `gemma-4-e4b-think` | `gemma-4-e4b-official-think` |
-| the OLMo 3 profiles | `1a-stock-transformers` and `1b-blank-transformers` |
+| the OLMo 3 profiles | `olmo-3-7b-chat-transformers` and `olmo-3-7b-chat-blank-transformers` |
 | `llama-3.1-8b-chat` | `llama-3.1-8b-chat-transformers` |
 | `qwen3-8b-llamacpp` | `qwen3-8b` |
 | `qwen3-8b-think-llamacpp` | `qwen3-8b-think` |

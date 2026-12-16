@@ -88,6 +88,14 @@ def test_every_shipped_profile_loads(path):
     load_profile(REPO, path.stem, load_defaults(REPO))
 
 
+@pytest.mark.parametrize("name", ["gemma-4-e4b-think", "gemma-4-e4b-official-think"])
+def test_gemma_s_thinking_profiles_start_at_16384_tokens(name):
+    """A reply of up to 4,096 tokens leaves 12,288 for the prompt, so a chat that searches
+    documents isn't refused at its third question."""
+    profile = load_profile(REPO, name, load_defaults(REPO))
+    assert (profile.ctx_size, profile.settings["max_tokens"].value) == (16384, 4096)
+
+
 @pytest.mark.parametrize("path", SHIPPED, ids=lambda p: p.relative_to(REPO).as_posix())
 def test_no_shipped_file_holds_a_placeholder(path):
     text = path.read_text(encoding="utf-8").lower()

@@ -43,14 +43,14 @@ SHIPPED_ORDER = [
     "gemma-4-e4b-official-think",
     "gemma-4-e4b",
     "gemma-4-e4b-think",
-    "1a-stock-transformers",
-    "1b-blank-transformers",
-    "4-raw-instruct-transformers",
-    "1a-stock",
-    "1b-blank",
-    "4-raw-instruct",
-    "5-raw-base-transformers",
-    "5-raw-base",
+    "olmo-3-7b-chat-transformers",
+    "olmo-3-7b-chat-blank-transformers",
+    "olmo-3-7b-instruct-text-transformers",
+    "olmo-3-7b-chat",
+    "olmo-3-7b-chat-blank",
+    "olmo-3-7b-instruct-text",
+    "olmo-3-7b-base-transformers",
+    "olmo-3-7b-base",
     "olmo-3-7b-think",
     "olmo-3-7b-think-llamacpp",
     "llama-3.1-8b-chat-transformers",
@@ -88,11 +88,11 @@ def shipped_root(root: Path) -> Path:
 
 
 def with_yours(root: Path) -> Path:
-    """Profiles of yours: a steered copy of 1a-stock-transformers, a chat on a
+    """Profiles of yours: a steered copy of olmo-3-7b-chat-transformers, a chat on a
     model of your own with a template key, and a file that doesn't load."""
     mine = root / "local" / "profiles"
     mine.mkdir(parents=True)
-    text = (root / "profiles" / "1a-stock-transformers.toml").read_text(encoding="utf-8")
+    text = (root / "profiles" / "olmo-3-7b-chat-transformers.toml").read_text(encoding="utf-8")
     text = text.replace("[settings]", "[settings]\nsteering_scale = 4.0")
     steering = f'\n[steering]\nfile = "local/vectors/short.gguf"\nsha256 = "{"0" * 64}"\n'
     (mine / "short-answers.toml").write_text(
@@ -218,21 +218,21 @@ def test_each_row_says_its_family_checkpoint_weights_thinking_and_size(tmp_path)
         return {key: rows[name].get(key, "missing") for key in new}
 
     olmo = weights_size("olmo-3-7b-instruct")
-    assert facts("1a-stock-transformers") == {
+    assert facts("olmo-3-7b-chat-transformers") == {
         "family": "olmo-3-7b",
         "checkpoint": "Instruct",
         "weights": "official weights",
         "thinking": None,
         "size_bytes": olmo,
     }
-    assert facts("1a-stock") == {
+    assert facts("olmo-3-7b-chat") == {
         "family": "olmo-3-7b",
         "checkpoint": "Instruct",
         "weights": "official weights, converted to bf16",
         "thinking": None,
         "size_bytes": 14600642080,
     }
-    assert facts("5-raw-base")["checkpoint"] == "Base"
+    assert facts("olmo-3-7b-base")["checkpoint"] == "Base"
     think = facts("olmo-3-7b-think-llamacpp")
     assert (think["checkpoint"], think["thinking"]) == ("Think", ALWAYS)
     assert think["size_bytes"] == gguf_size("olmo-3-7b-think")
@@ -264,7 +264,7 @@ def test_each_row_says_its_family_checkpoint_weights_thinking_and_size(tmp_path)
     }
     assert facts("smol-chat")["family"] == "smollm2-135m"
     # Yours: on a shortlisted model, its facts; on your own model, its file and key as written.
-    assert facts("short-answers") == facts("1a-stock-transformers")
+    assert facts("short-answers") == facts("olmo-3-7b-chat-transformers")
     assert rows["short-answers"]["steered"] and rows["short-answers"]["local"]
     assert facts("wren-chat") == {
         "family": None,

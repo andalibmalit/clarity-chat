@@ -325,6 +325,20 @@ def test_a_copy_steered_by_the_vector_it_tracks_says_so_once_in_its_name(made, c
     assert (made / "local" / "profiles" / "brief-hf-chat-steered-tracked.toml").exists()
 
 
+def test_an_unsteered_copy_named_after_the_vector_keeps_the_vector_s_name(made, chat_tokenizer):
+    """Only a steered copy says "steered": an unsteered NAME-TARGET becomes
+    NAME-NAME-TARGET-tracked, so its name never claims steering it doesn't have."""
+    (made / "local" / "profiles").mkdir(parents=True, exist_ok=True)
+    plain = HF_CHAT.format(extra="ctx_size = 256")
+    (made / "local" / "profiles" / "brief-plain.toml").write_text(plain, "utf-8", newline="\n")
+    c, _ = mixed(made, chat_tokenizer)
+    try:
+        result = track(c, "brief brief-plain")
+    finally:
+        c.session.close()
+    assert result["profile"] == "brief-brief-plain-tracked"
+
+
 def test_a_tracked_profile_tracks_a_second_vector_without_a_second_suffix(made, chat_tokenizer):
     terse = PAIRS.replace("Boil an egg?", "Fold a shirt?")
     (made / "terse.toml").write_text(terse, encoding="utf-8", newline="\n")
@@ -727,6 +741,28 @@ def test_a_make_record_s_prompt_past_the_context_is_refused_before_the_model_loa
     )
     assert found and int(found[1]) < n, said
     assert nothing_written(made)
+
+
+def test_the_untried_table_names_the_block_steer_steers_on_an_odd_block_count(
+    project, chat_tokenizer
+):
+    import torch
+    import transformers
+
+    weights = project / "models" / "tiny-hf"
+    config = transformers.LlamaConfig.from_pretrained(weights)
+    config.num_hidden_layers = 5  # a make reads blocks 1 to 4
+    torch.manual_seed(0)
+    transformers.LlamaForCausalLM(config).save_pretrained(weights)
+    test_vector_make.made(project, chat_tokenizer)
+    message_only(project)  # no system pair: the try can't run, so /track shows the table
+    c, _ = mixed(project, chat_tokenizer)
+    try:
+        said = refused(c, "brief hf-chat")
+    finally:
+        c.session.close()
+    # /steer, and the make's own snippet, steer block 5 // 2
+    assert said == can_t_be_tried(project, tracking.NO_SETUP)
 
 
 def test_a_new_message_s_prompt_past_the_context_is_refused_before_the_model_loads(

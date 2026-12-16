@@ -361,3 +361,20 @@ def test_the_page_shows_a_score_to_the_minimum_s_places():
         "parts": [{"id": "notes:1", "title": "", "rank": 1, "score": 0.552, "page": None}],
     }  # fmt: skip
     assert web.found_view(summary)["rows"][0]["why"] == "similar in meaning: 0.552"
+
+
+def test_the_page_carries_the_preparing_sentence(meaning):
+    """The terminal's line, as a template the page fills from each `building` event."""
+    client, _, _ = meaning
+    shell = client.get("/").text
+    said = "Preparing {name} for meaning search: {parts}, saved in local/documents/{name}/."
+    assert f'data-preparing="{said}"' in shell
+
+
+def test_the_page_says_it_prepares_a_document_once_as_its_vectors_are_built():
+    """Above the message box, as a status (browser: tests/test_browser_meaning.py)."""
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    handled = re.findall(r'event\.event === "building".*', code)
+    shown = 'event.event === "building" && event.done === 0) '
+    shown += "notice(null, preparing(event.name, event.total));"
+    assert handled == [shown]

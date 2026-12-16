@@ -9,7 +9,7 @@ from clarity_chat.render import build_prompt
 from tests.conftest import REPO
 from tests.test_chat import OLMO_BLANK_SYSTEM, OLMO_NO_SYSTEM
 
-FOUR = ["1a-stock", "1b-blank", "4-raw-instruct", "5-raw-base"]
+FOUR = ["olmo-3-7b-chat", "olmo-3-7b-chat-blank", "olmo-3-7b-instruct-text", "olmo-3-7b-base"]
 
 
 def repo_profile(name):
@@ -25,13 +25,14 @@ def test_the_four_profiles_share_every_setting():
 
 def test_the_four_profiles_models_and_modes():
     got = {name: (p.model, p.mode) for name in FOUR for p in [repo_profile(name)]}
-    assert got["1a-stock"] == ("olmo-3-7b-instruct", "chat")
-    assert got["4-raw-instruct"] == ("olmo-3-7b-instruct", "text")
-    assert got["5-raw-base"] == ("olmo-3-7b-base", "text")
+    assert got["olmo-3-7b-chat"] == ("olmo-3-7b-instruct", "chat")
+    assert got["olmo-3-7b-instruct-text"] == ("olmo-3-7b-instruct", "text")
+    assert got["olmo-3-7b-base"] == ("olmo-3-7b-base", "text")
 
 
 @pytest.mark.parametrize(
-    ("name", "expected"), [("1a-stock", OLMO_NO_SYSTEM), ("1b-blank", OLMO_BLANK_SYSTEM)]
+    ("name", "expected"),
+    [("olmo-3-7b-chat", OLMO_NO_SYSTEM), ("olmo-3-7b-chat-blank", OLMO_BLANK_SYSTEM)],
 )
 def test_stock_and_blank_render_the_briefs_prompts(olmo_tokenizer, name, expected):
     prompt = build_prompt(olmo_tokenizer, repo_profile(name), [("user", "hi")])
@@ -39,7 +40,7 @@ def test_stock_and_blank_render_the_briefs_prompts(olmo_tokenizer, name, expecte
 
 
 def test_system_and_priming_reach_the_prompt(olmo_tokenizer, tmp_path):
-    stock = (REPO / "profiles" / "1a-stock.toml").read_text(encoding="utf-8")
+    stock = (REPO / "profiles" / "olmo-3-7b-chat.toml").read_text(encoding="utf-8")
     path = tmp_path / "primed.toml"
     path.write_text(
         stock.replace(
@@ -57,6 +58,6 @@ def test_system_and_priming_reach_the_prompt(olmo_tokenizer, tmp_path):
 
 
 def test_raw_instruct_document(olmo_tokenizer):
-    prompt = build_prompt(olmo_tokenizer, repo_profile("4-raw-instruct"), [("user", "hi")])
+    prompt = build_prompt(olmo_tokenizer, repo_profile("olmo-3-7b-instruct-text"), [("user", "hi")])
     assert prompt.text == "User: hi\nAssistant:"
     assert prompt.bos["prepended"] is False  # OLMo 3's tokenizer config sets no BOS

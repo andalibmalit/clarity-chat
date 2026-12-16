@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 from clarity_chat.backends import BackendError
 from clarity_chat.files import NotPlain, local_path, write_text_atomic
 from clarity_chat.profiles import ConfigError, ModelEntry, written
-from clarity_chat.steering import Vector, model_blocks, read_record
+from clarity_chat.steering import Vector, middle_block, model_blocks, read_record
 
 if TYPE_CHECKING:
     import numpy as np
@@ -1130,7 +1130,7 @@ def command(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     except ConfigError as e:  # nothing to try; the table at the middle block, as /steer steers
         table = (
             f'[[track]]\nfile = {mk.toml_string(vector)}\nsha256 = "{digest}"\n'
-            f"layers = [{blocks[len(blocks) // 2]}]"
+            f"layers = [{middle_block(len(blocks) + 1)}]"  # a make reads 1 to n-1
         )
         raise ConfigError(
             f"{e} Nothing is tracked. To read it anyway, add this to a Transformers profile; "

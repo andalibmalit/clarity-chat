@@ -185,8 +185,9 @@ class Setup:
         self.named = Path(os.path.relpath(self.source, root)).as_posix()  # as a sentence says it
         self.moving: str | None = None  # the commit of a checkout setup made, to move to the pin
 
-    def go(self) -> None:
-        """Every step, in order; a ConfigError says why setup stopped."""
+    def go(self) -> bool:
+        """Every step, in order; a ConfigError says why setup stopped. False when the
+        question is declined: nothing was set up."""
         self.check_mac()
         source_done = self.check_source()
         missing = [] if source_done else ["source"]
@@ -244,7 +245,7 @@ class Setup:
         estimate = "converter" in missing
         if (missing or again) and not self.agreed(download, keep, lines, estimate):
             self.say("Setup stopped. Nothing was downloaded.")
-            return
+            return False
         if source_done:
             self.say("llama.cpp's source: already done.")
         else:
@@ -272,6 +273,7 @@ class Setup:
             )
         else:  # no launcher of setup's own to name
             self.say("Setup is done. Run the same command again to check the setup.")
+        return True
 
     def launcher(self) -> bool:
         """~/Desktop/Clarity.command: three lines, #!/bin/sh (so it
@@ -1006,9 +1008,9 @@ def cmd_setup(root: Path, steering: bool = False) -> int:
             "clarity setup"
         )
     home = Path.home()
-    Setup(
+    done = Setup(
         root, mac, run_logged, answer, print,
         home=home, desktop=home / "Desktop", uv=str(Path(uv).absolute()), cmake=str(cmake),
         models=SETUP_MODELS, steering=steer.SHIPPED_PAIR[0] if steering else None,
     ).go()  # fmt: skip
-    return 0
+    return 0 if done else 1  # 1 stops install.sh before it opens a page with no model

@@ -430,6 +430,19 @@ def test_replay_takes_the_kept_copy_still_there_when_one_has_gone(root, monkeypa
     assert left is None  # a copy was used, so replay has nothing to explain
 
 
+def test_a_replay_s_check_racing_a_fetch_keeps_the_fetch_s_record(root, monkeypatch):
+    """A replay's check hashes a kept file whose time changed, and a fetch records a new
+    file meanwhile. The kept file still serves the replay; its new time isn't recorded over
+    the fetch's entry."""
+    convert(root, monkeypatch, ONE)
+    convert(root, monkeypatch, TWO)
+    os.utime(root / kept_name(ONE), ns=(1, 1))  # the check hashes it, and would record it
+    fetched = fetch_while_hashing(root, monkeypatch)
+    _, gguf, left = models.on_earlier_file(root, local_entry(root), sha(ONE))
+    assert (gguf and gguf["path"], left) == (kept_name(ONE), None)
+    assert local_entry(root) == fetched[0]
+
+
 # --- the lock ---------------------------------------------------------------------------------
 
 
@@ -540,6 +553,44 @@ def test_verify_fails_an_earlier_file_whose_bytes_changed(root, monkeypatch, cap
     assert lines[1:] == [
         f"FAIL  tiny: earlier file {Path(kept_name(ONE)).name} sha256 {sha(THREE)} != "
         f"local/models.lock {sha(ONE)}"
+    ]
+
+
+def fetch_while_hashing(root: Path, monkeypatch) -> list[dict]:
+    """sha256_file hashes, then once stands in for a fetch of tiny that ends meanwhile: a new
+    current file, recorded. The list gets the entry the fetch recorded."""
+    hashed = models.sha256_file
+    fetched: list[dict] = []
+
+    def hash_then_fetch(source):
+        digest = hashed(source)
+        if not fetched:
+            entry = local_entry(root)
+            fetched.append({**entry, "gguf": {**entry["gguf"], "sha256": sha(FOUR)}})
+            models.write_lock_entry(root, "tiny", fetched[0])
+        return digest
+
+    monkeypatch.setattr(models, "sha256_file", hash_then_fetch)
+    return fetched
+
+
+def test_verify_of_an_earlier_file_racing_a_fetch_keeps_the_fetch_s_record(root, monkeypatch):
+    """verify hashes an earlier file whose time changed, and a fetch records a new file
+    meanwhile. verify mustn't write back the entry it read before: the fetch's record would
+    be lost. It records nothing and says why."""
+    convert(root, monkeypatch, ONE)
+    convert(root, monkeypatch, TWO)
+    os.utime(root / kept_name(ONE), ns=(1, 1))  # verify would record its new time
+    fetched = fetch_while_hashing(root, monkeypatch)
+    lines = models.verify_earlier(root, "tiny")
+    assert local_entry(root) == fetched[0]
+    assert lines == [
+        (True, f"tiny: earlier file {Path(kept_name(ONE)).name} matches its sha256."),
+        (
+            False,
+            "tiny: its entry in local/models.lock changed while its earlier files were "
+            "hashed, so nothing was recorded. Run verify again.",
+        ),
     ]
 
 

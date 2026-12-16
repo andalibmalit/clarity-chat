@@ -13,12 +13,12 @@ from clarity_chat.render import build_prompt
 from tests.conftest import REPO
 
 PLAIN = [
-    "4-raw-instruct",
-    "4-raw-instruct-transformers",
-    "5-raw-base",
-    "5-raw-base-transformers",
     "llama-3.1-8b-base",
     "llama-3.1-8b-base-transformers",
+    "olmo-3-7b-base",
+    "olmo-3-7b-base-transformers",
+    "olmo-3-7b-instruct-text",
+    "olmo-3-7b-instruct-text-transformers",
     "qwen3-8b-base",
     "qwen3-8b-base-llamacpp",
     "smol-text",

@@ -287,6 +287,20 @@ def test_a_transformers_replay_uses_the_logged_end_tokens(tiny_tokenizer):
     assert again.backend_settings["eos_token_id"]["value"] == [257]
 
 
+def test_a_transformers_replay_logs_the_neutral_values_it_sent(tiny_tokenizer, monkeypatch):
+    """A replay sends the logged generation config, so its backend_settings give the logged
+    neutral values, not those a later Clarity would send."""
+    torch = pytest.importorskip("torch")
+    from clarity_chat.backends import transformers_hf
+
+    backend = stand_in_backend(torch, tiny_tokenizer)
+    first = backend.complete([1, 2], {**SETTINGS, "logprobs": 0}, [])
+    monkeypatch.setitem(transformers_hf.NEUTRAL_CONFIG, "typical_p", 0.5)  # a later Clarity
+    again = backend.complete([1, 2], SETTINGS, [], request=first.request)
+    assert again.request["generation_config"]["typical_p"] == 1.0
+    assert again.backend_settings["typical_p"] == {"value": 1.0, "origin": "backend"}
+
+
 def fake_logprobs(tokenizer, ids):
     (z,) = tokenizer.encode("z")
     return {

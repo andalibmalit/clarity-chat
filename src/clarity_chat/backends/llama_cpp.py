@@ -343,6 +343,23 @@ SPLITS_RE = re.compile(GRAPH + r"[^,]+, splits = (\d+)(?: / (\d+))?", re.M)
 TRAINING_CONTEXT_RE = re.compile(r"exceeds the training context of the model \((\d+)\)")
 
 
+def trained_size(models: Any) -> int:
+    """The context size the model was trained on, from /v1/models' meta
+    (tools/server/server-context.cpp). A ValueError names an answer of another shape."""
+    data = models.get("data") if isinstance(models, dict) else None
+    meta = (
+        data[0].get("meta")
+        if isinstance(data, list) and data and isinstance(data[0], dict)
+        else None
+    )
+    size = meta.get("n_ctx_train") if isinstance(meta, dict) else None
+    if type(size) is not int:
+        raise ValueError(
+            f"its answer holds no n_ctx_train in data[0].meta: {written(models)[:200]}"
+        )
+    return size
+
+
 def graph_splits(startup_output: str) -> dict[str, int] | None:
     """How many pieces llama.cpp cut the compute graph into, for prompt processing and for
     generation. On Metal, 2 is normal with the whole model on the GPU (measured); what
@@ -836,7 +853,7 @@ class LlamaServer:
             if error is None:
                 break
             attempts.append({"port": self.port, "error": error})
-            if "bind" not in error.lower() and "address" not in error.lower():
+            if "couldn't bind HTTP server socket" not in error:  # llama-server's own line
                 self.let_go()
                 raise BackendError(f"llama-server failed to start: {error}")
         else:
@@ -898,6 +915,14 @@ class LlamaServer:
             self.stop()
             raise ConfigError(stale)
         warnings = start_warnings(checkout, kept)
+        try:  # it only caps the Context row's presets, so the start goes on without it
+            n_ctx_train = trained_size(self.get_models())
+        except (httpx.HTTPError, ValueError) as e:
+            n_ctx_train = None
+            warnings.append(
+                f"llama-server's /v1/models didn't give the size this model was trained on: {e}. "
+                "The Context row offers every size."
+            )
         self.record = {
             "type": "server_start",
             "server_id": self.server_id,
@@ -916,6 +941,7 @@ class LlamaServer:
             "model_file": {"eog_tokens": eog_tokens(startup), "suppress_tokens": banned},
             "graph_splits": graph_splits(model_load(startup)),
             "props": props,
+            "n_ctx_train": n_ctx_train,
             "startup_output": startup,
             "warnings": warnings,
             "machine": machine(),
@@ -976,6 +1002,13 @@ class LlamaServer:
     def get_props(self) -> dict[str, Any]:
         r = httpx.get(
             f"{self.url}/props", headers=self.headers, timeout=10, trust_env=False, verify=False
+        )
+        r.raise_for_status()
+        return r.json()
+
+    def get_models(self) -> Any:
+        r = httpx.get(
+            f"{self.url}/v1/models", headers=self.headers, timeout=10, trust_env=False, verify=False
         )
         r.raise_for_status()
         return r.json()

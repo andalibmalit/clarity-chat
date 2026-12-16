@@ -59,14 +59,15 @@ def test_each_think_profile_uses_the_recommended_settings_and_room_to_reason(nam
     assert profile.raw_settings.get("samplers") == FIXED_ORDER
 
 
-def test_only_olmo_3_think_s_profiles_set_a_context_size():
+def test_only_the_olmo_3_and_gemma_thinking_profiles_set_a_context_size():
     """Every other shipped profile runs at server.toml's 8,192 tokens."""
     named = sorted(
         path.stem
         for path in (REPO / "profiles").glob("*.toml")
         if shipped_profile(path.stem).ctx_size is not None
     )
-    assert named == [THINK, f"{THINK}-llamacpp"]
+    gemma = ["gemma-4-e4b-official-think", "gemma-4-e4b-think"]
+    assert named == [*gemma, THINK, f"{THINK}-llamacpp"]
 
 
 def test_the_prompt_ends_by_opening_the_reasoning():

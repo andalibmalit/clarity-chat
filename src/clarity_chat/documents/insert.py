@@ -1,7 +1,7 @@
-"""The insertion path: every attachment and every search result
-ends as a block of text at the start of your message. A plain function of the message, its
-attachments and the profile: it reads no file and keeps no state. Counting is passed in as
-`Room`, so this package never needs the session or the renderer."""
+"""The insertion path: every attachment and every search result ends as a block of text at
+the start of your message, or its end if the profile's placement says. A plain function of
+the message, its attachments and the profile: it reads no file and keeps no state. Counting
+is passed in as `Room`, so this package never needs the session or the renderer."""
 
 from __future__ import annotations
 
@@ -559,10 +559,10 @@ def _typed(fields: Mapping[str, Any], types: Mapping[str, Callable[[Any], bool]]
 
 
 def checked_attachments(record: Mapping[str, Any]) -> dict[str, Any]:
-    """A turn record's attachment fields, checked whole: {} for a message without any. A
+    """A turn record's attachment fields, each checked: {} for a message without any. A
     missing field raises KeyError, and a value Clarity doesn't write raises TypeError, which
     every reader of a log refuses as unreadable, so nothing read later (a regeneration's
-    warnings, the stop's count, a view) meets one."""
+    warnings, the stop's count, a view) meets one. Keys Clarity doesn't know pass through."""
     if not record.get("attachments") and "found" not in record:
         return {}
     fields = {key: record[key] for key in TURN_FIELDS}

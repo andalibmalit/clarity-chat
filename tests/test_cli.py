@@ -185,13 +185,25 @@ def test_an_early_cancel_offers_the_message_back(loop):
     assert chat.draft == "Hi there"
 
 
-@pytest.mark.parametrize("line", ["/edit  ", "/edit \n\n"])
-def test_an_edit_of_only_whitespace_is_cancelled(loop, line):
+@pytest.mark.parametrize("line", ["/edit  ", "/edit \n\n", "  ", " \n\t", "/say  "])
+def test_a_message_of_only_whitespace_is_refused(loop, line):
+    """One sentence on every front end; an empty Enter still does nothing."""
     chat, output, backend = loop
     chat.handle("Hi")
     output.clear()
     chat.handle(line)
-    assert "Edit cancelled." in "".join(output)
+    assert "".join(output) == "! Type a message to send.\n"
+    assert len(backend.calls) == 1
+
+
+def test_an_empty_line_or_a_cleared_edit_does_nothing(loop):
+    chat, output, backend = loop
+    chat.handle("Hi")
+    output.clear()
+    chat.handle("")
+    assert output == []
+    chat.handle("/edit")  # the prefill, cleared: loop's read gives ""
+    assert "".join(output) == "Edit cancelled.\n"
     assert len(backend.calls) == 1
 
 
@@ -329,6 +341,42 @@ def test_ctrl_c_during_a_call_cancels_it_and_the_chat_goes_on(loop):
     backend.on_call = None
     output.clear()
     assert chat.handle("Again") is True and "! " not in "".join(output)
+
+
+def test_ctrl_c_while_a_streamed_piece_is_recorded_still_cancels(loop):
+    """The terminal records each streamed piece holding the command's progress lock, on the
+    thread Ctrl-C's handler runs on; the handler's /cancel takes the same lock. A thread
+    stands in for the main thread, so a hang shows as a thread still waiting."""
+    import signal
+    import threading
+
+    chat, output, backend = loop
+    progress = chat.commands.progress
+    ended: list[str] = []
+
+    def ctrl_c_mid_piece(handler) -> None:
+        try:
+            with progress:  # as `tracked` holds it while a piece is recorded
+                handler(signal.SIGINT, None)
+            ended.append("cancelled")
+        except RuntimeError:  # the lock released below, to end the stuck thread
+            ended.append("released")
+
+    def on_call() -> None:
+        worker = threading.Thread(
+            target=ctrl_c_mid_piece, args=(signal.getsignal(signal.SIGINT),), daemon=True
+        )
+        worker.start()
+        worker.join(timeout=5)
+        if worker.is_alive():
+            progress.release()
+            worker.join(timeout=5)
+            ended.append("hung")
+
+    backend.on_call = on_call
+    assert chat.handle("Hi") is True
+    assert ended == ["cancelled"]
+    assert "No reply was added" in "".join(output)
 
 
 def test_ctrl_c_during_a_command_that_cant_be_cancelled_still_stops_clarity(loop, fetched_root):

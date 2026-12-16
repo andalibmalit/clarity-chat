@@ -1357,6 +1357,44 @@ def test_fetch_turns_the_shim_s_refusal_into_its_own_sentence(tmp_path, monkeypa
     assert not (tmp_path / "local" / "models.lock").exists()
 
 
+@pytest.mark.parametrize("code", [1, 3])  # failed, or the shim refused
+def test_a_conversion_that_doesn_t_finish_deletes_its_unfinished_file(tmp_path, monkeypatch, code):
+    """The converter writes NAME.gguf.partial as it goes: up to the model's size, 13.8 GB for
+    gpt-oss-20b. One that fails or is refused leaves nothing anyone can use, so it goes."""
+    written = []
+
+    def seen(command):
+        if "--outfile" in command:  # the converter starts, and writes part of its file
+            outfile = Path(command[command.index("--outfile") + 1])
+            outfile.write_bytes(b"GGUF, half")
+            written.append(outfile)
+
+    with pytest.raises(ConfigError):
+        converting(tmp_path, monkeypatch, fail="convert", seen=seen, code=code)
+    assert [(path.name.endswith(".gguf.partial"), path.exists()) for path in written] == [
+        (True, False)
+    ]
+
+
+def test_a_conversion_stopped_with_ctrl_c_deletes_its_unfinished_file(tmp_path, monkeypatch):
+    """Ctrl-C while the converter runs stops the fetch as a failure does: the partial file
+    goes too."""
+    written = []
+
+    def stopped(command):
+        if "--outfile" in command:
+            outfile = Path(command[command.index("--outfile") + 1])
+            outfile.write_bytes(b"GGUF, half")
+            written.append(outfile)
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        converting(tmp_path, monkeypatch, seen=stopped)
+    assert [(path.name.endswith(".gguf.partial"), path.exists()) for path in written] == [
+        (True, False)
+    ]
+
+
 @pytest.mark.parametrize("name", ["TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"])
 def test_the_converter_runs_without_a_variable_that_lets_a_model_file_s_pickle_run(
     tmp_path, monkeypatch, name

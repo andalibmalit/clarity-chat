@@ -1,4 +1,5 @@
-"""One running Clarity per project: `chat`, `run` and `replay` hold a lock while they run.
+"""One running Clarity per project: `chat`, `ui`, `run`, `replay`, `vector make` and `setup`
+hold a lock while they run.
 
 Two at once would load two models (more memory than a laptop has) and could append to the
 same log. The lock is `local/clarity.lock`, held with the operating system's file lock, so
@@ -43,11 +44,19 @@ def _try_lock(fd: int) -> bool:
 
 def read_info(root: Path) -> dict[str, Any]:
     """What the last holder wrote; empty if nothing (or nothing readable) is there."""
+    return _read_record(root) or {}
+
+
+def _read_record(root: Path) -> dict[str, Any] | None:
+    """What the last holder wrote: empty if no file is there, None if one is but can't be
+    read, so a crashed Clarity's record can't pass for no record."""
     try:
         info = json.loads((root / "local" / "clarity.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
-    return info if isinstance(info, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return None
+    return info if isinstance(info, dict) else None
 
 
 def write_info(root: Path, info: dict[str, Any]) -> None:
@@ -68,6 +77,11 @@ class Held:
         """`kind`: "server", the chat's, or "embedder"."""
         self.info[kind] = server
         write_info(self.root, self.info)
+
+
+UNREADABLE_RECORD = (
+    "An earlier Clarity left local/clarity.json, which can't be read; nothing was stopped."
+)
 
 
 def stop_orphan(server: dict[str, Any], wait_s: float = 120) -> str:
@@ -130,8 +144,11 @@ def hold(root: Path, command: str) -> Generator[Held]:
                 f"Clarity is already running in this project (pid {info.get('pid', '?')}, "
                 f"`clarity {info.get('command', '?')}`, since {since}). Close it first."
             )
-        left = read_info(root)  # only a run that didn't exit normally leaves a record
-        found = [stop_orphan(left[kind]) for kind in ("server", "embedder") if left.get(kind)]
+        left = _read_record(root)  # only a run that didn't exit normally leaves a record
+        if left is None:
+            found = [UNREADABLE_RECORD]
+        else:
+            found = [stop_orphan(left[k]) for k in ("server", "embedder") if left.get(k)]
         held = Held(
             root,
             {"pid": os.getpid(), "command": command, "since": datetime.now().isoformat()},

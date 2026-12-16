@@ -254,7 +254,7 @@ def test_a_steered_export_names_the_vector_to_send():
         )
     )
     assert "Some replies were steered: apply the same vector before recomputing them." in fragment
-    assert "The file names the steering vector but doesn’t contain it, so send the vector too:" in (
+    assert "The file names the steering vector but doesn't contain it, so send the vector too:" in (
         fragment
     )
     assert '<span class="path">local/vectors/calm.gguf</span>' in fragment

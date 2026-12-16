@@ -316,7 +316,7 @@ def test_a_replay_whose_vector_is_gone_says_so_before_what_else_matched(session)
     (session.root / CALM).unlink()
     replay = fresh(session).replay(path, record["call_id"])
     lines = format_replay(replay, record["settings"]).splitlines()
-    assert lines[1:3] == [
+    assert lines[1:] == [  # the whole list: the gone line once, not again among the notes
         GONE.format(files=f"{CALM} isn't"),
         "Nothing else recorded differs: build, flags, /props, environment, machine, model "
         "file, client.",

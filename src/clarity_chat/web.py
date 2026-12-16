@@ -54,9 +54,12 @@ from clarity_chat import track as tracking
 from clarity_chat.backends import CHECK_HELP, BackendError
 from clarity_chat.backends.transformers_hf import FIXED_ORDER
 from clarity_chat.cli import (
+    APPLY_VECTOR,
     CHECK,
     CONTEXT_FULL,
+    MACHINE_FACTS,
     NO_ANSWER_BOX,
+    SEND_VECTOR,
     compare_order,
     flag_words,
     made_elsewhere,
@@ -112,8 +115,19 @@ from clarity_chat.profiles import (
     run_where,
     written,
 )
-from clarity_chat.replay import CANNOT_CHANGE_OUTPUT, cancelled_refusal, replay_notes
-from clarity_chat.session import CONTEXT_WARN_FRACTION, NO_ANSWER, ContextError, Session
+from clarity_chat.replay import (
+    CANNOT_CHANGE_OUTPUT,
+    cancelled_refusal,
+    compared_all,
+    replay_notes,
+)
+from clarity_chat.session import (
+    CONTEXT_WARN_FRACTION,
+    NO_ANSWER,
+    PREPARING,
+    ContextError,
+    Session,
+)
 
 PORT = 8765  # fixed, a constant: server.toml describes llama-server only
 STATIC = Path(__file__).parent / "web_static"
@@ -157,8 +171,8 @@ templates.filters["controls"] = visible_controls
 
 class Worker:
     """Owns the Session's command table on one thread. Each command waits its turn; the
-    commands the table lets run during another (state, cancel, chats, profiles; settings
-    during a reply) run at once on the caller's thread."""
+    commands the table lets run during another (its `during_call` and `during_reply`
+    flags) run at once on the caller's thread."""
 
     def __init__(self, session: Session) -> None:
         # The upload waiting to be attached, by its ID: one for the app, in memory, replaced
@@ -446,15 +460,17 @@ def make_app(
             raise Refused(409, "Clarity is open in another tab.")
 
     def shell(request: Request) -> Response:
-        # Sentences from SENTENCES the page says before or without the server: the sheet's
-        # "Stopped reading NAME." for a Cancel before the server has answered,
-        # the slow read's line, and "Not kept: NAMES."
-        # after New chat, a profile, a chat or Quit drops attachments.
+        # Sentences the page says before or without the server, or fills from an event: the
+        # sheet's "Stopped reading NAME." for a Cancel before the server has answered,
+        # the slow read's line, "Not kept: NAMES."
+        # after New chat, a profile, a chat or Quit drops attachments, and "Preparing NAME…"
+        # from a `building` event.
         page = (STATIC / "index.html").read_text(encoding="utf-8")
         for attribute, sentence in (
             ("data-stopped", SENTENCES["stopped"]),
             ("data-slow", slow_read()),
             ("data-not-kept", SENTENCES["not_kept"]),
+            ("data-preparing", PREPARING),
         ):
             page = page.replace(f'{attribute}=""', f'{attribute}="{html.escape(sentence)}"', 1)
         return HTMLResponse(page)
@@ -623,7 +639,9 @@ def make_app(
             try:
                 html = await renderer(worker, params)
                 return Response(status_code=204) if html is None else HTMLResponse(html)
-            except (KeyError, TypeError, AttributeError, ValueError) as e:  # as a read refuses
+            # As a read refuses; a log's n_ctx of 0 is one Clarity didn't write.
+            except (KeyError, TypeError, AttributeError, ValueError, ZeroDivisionError) as e:
+                traceback.print_exc()  # the page's sentence allows a bug in Clarity
                 raise Refused(503, unreadable(e)) from e
         except Refused as e:
             return PlainTextResponse(str(e), e.status)
@@ -818,8 +836,6 @@ Read = Callable[..., Awaitable[dict[str, Any] | None]]  # result_of or result_no
 # it runs (another view's /branches, say), but the chat isn't changing: a view mustn't wait
 # for it. app.js keeps the same list (test_web_thread). /chats and /profiles answer at once,
 # so they never wait their turn.
-
-
 def changing(state: dict[str, Any]) -> dict[str, Any] | None:
     """The running command that changes the chat, or None when nothing does."""
     running = state["running"]
@@ -1870,6 +1886,13 @@ def labels_row(view: dict[str, Any]) -> dict[str, Any] | None:
 CTX_PRESETS = (4096, 8192, 16384, 32768)  # the four sizes the row offers
 
 
+def ctx_choices(size: dict[str, Any]) -> list[int]:
+    """The Context row's sizes: the presets up to the size the running model was trained on
+    (all four before a model runs), and the size in use, in size order."""
+    most = size["trained"] or max(CTX_PRESETS)
+    return sorted({*(c for c in CTX_PRESETS if c <= most), size["value"]})
+
+
 def choice_row(
     name: str, setting: dict[str, Any], choices: list[Any] | None, integer: bool
 ) -> dict[str, Any]:
@@ -2001,7 +2024,7 @@ def settings_panel(
         "documents": documents,
         "applies": SENTENCES["searching_applies"],
         "context": (size := settings.get("ctx_size"))
-        and choice_row("ctx_size", size, sorted({*CTX_PRESETS, size["value"]}), integer=True),
+        and choice_row("ctx_size", size, ctx_choices(size), integer=True),
         "memory": (settings.get("memory") or {}).get("text"),  # Metal's figures only
         # Text mode's stop strings, as the profile writes them; chat mode sends none.
         "stop": {
@@ -2157,7 +2180,7 @@ def attachment_rows(call: dict[str, Any], turns: list[dict[str, Any]]) -> list[d
                 {
                     "kind": added["what"],
                     "what": what,
-                    "with": f"“{said}”",
+                    "with": f"“{visible_controls(said)}”",
                     "tokens": f"{start:,} to {end - 1:,} · {end - start:,} tokens",
                 }
             )
@@ -2213,7 +2236,8 @@ def replay_result(replay: dict[str, Any]) -> dict[str, Any]:
     if replay["identical"]:
         label = "Identical"
     elif replay.get("unexplained_difference"):
-        label = "The replay differs, and nothing that could explain it changed"
+        which = "that" if compared_all(replay) else "compared that"  # its notes say what wasn't
+        label = f"The replay differs, and nothing {which} could explain it changed"
     else:
         noun = "thing" if len(facts) == 1 else "things"
         label = f"Different · {len(facts)} {noun} changed since"
@@ -2474,7 +2498,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         if call.get("stop_type") == "cancelled"
         else None,
         replaying=replaying,
-        waits=running is not None and not replaying,
+        waits=waits_words(state),  # Replay's, once it isn't replaying; and Probabilities'
         settings=[
             (name, value_words(v["value"], name), at_rest(name, v["value"]), v["origin"])
             for name, v in call["settings"].items()
@@ -3048,7 +3072,8 @@ ENDS_CHAT = "Clarity keeps one model loaded, so this ends your open chat. It sta
 
 
 def ended_line(title: str | None, model: str) -> str:
-    return f"Your chat “{title or 'New chat'}” was ended to load {shown(model)}. It's in Chats."
+    title = visible_controls(title or "New chat")
+    return f"Your chat “{title}” was ended to load {shown(model)}. It's in Chats."
 
 
 def make_part(
@@ -3167,8 +3192,6 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
     return {
         "error": None,
         "path": result["path"],
-        # An Inspect log isn't read in a notebook or by the recompute check.
-        "notebook": result.get("format") != "inspect",
         "replaced": result["replaced"],
         "holds": holds(result),
         "left_out": f"{n} call that produced no reply"
@@ -3182,8 +3205,11 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
             {**v, "file": shown(v["file"]), "can_copy": v["file"].isprintable()}
             for v in result["steered"]
         ],
-        "apply_vector": result["steered_on_transformers"],  # as the file's note says
+        "apply_vector": APPLY_VECTOR if result["steered_on_transformers"] else None,
         "gaps": gaps(result),
+        # The terminal's sentences, said here too.
+        "machine_facts": MACHINE_FACTS,
+        "send_vector": SEND_VECTOR,
     }
 
 

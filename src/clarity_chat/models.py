@@ -9,6 +9,7 @@ compares size and modified time, and `verify` re-hashes on demand.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -38,6 +39,7 @@ from clarity_chat.profiles import (
     load_models,
     load_profile,
     model_files,
+    read_lock_json,
     read_models,
     read_toml,
     run_hint,
@@ -135,7 +137,7 @@ def map_generation_config(config: dict[str, Any], source: dict[str, Any]) -> dic
 def read_lock_file(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {"schema_version": LOCK_SCHEMA_VERSION, "models": {}}
-    return json.loads(read_text(path))
+    return read_lock_json(path)
 
 
 def read_lock(root: Path) -> dict[str, Any]:
@@ -168,6 +170,18 @@ def lock_file_held(root: Path) -> Generator[Path]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(path.with_name(f"{path.name}.lock")):
         yield path
+
+
+def write_if_unchanged(root: Path, name: str, read: dict[str, Any], entry: dict[str, Any]) -> bool:
+    """Record `entry`, a change to `read` after a long hash, only if the lock still holds
+    `read`: a fetch may have recorded another file meanwhile. False when it didn't write."""
+    with lock_file_held(root) as local:
+        if read_lock(root)["models"].get(name) != read:
+            return False
+        written = read_lock_file(local)
+        written["models"][name] = entry
+        write_lock_file(local, written)
+    return True
 
 
 def write_lock_entry(root: Path, name: str, entry: dict[str, Any]) -> None:
@@ -268,14 +282,24 @@ def file_matches(path: Path, gguf: dict[str, Any]) -> bool:
 def file_mismatch(path: Path, gguf: dict[str, Any]) -> str | None:
     """Why a file fails a start's check against its local/models.lock record, as the end of
     a sentence about it ("is gone"), or None when it passes."""
+    return file_check(path, gguf)[0]
+
+
+def file_check(path: Path, gguf: dict[str, Any]) -> tuple[str | None, int | None]:
+    """file_mismatch's answer, and the file's time when it was hashed and matched, else
+    None. The time is the hashed file's, read from the same open file, if a fetch renames
+    another into its place."""
     if not path.is_file():
-        return "is gone"
-    stat = path.stat()
-    if stat.st_size != gguf["size"]:
-        return f"has another size than its record in {LOCAL_LOCK.as_posix()}"
-    if stat.st_mtime_ns == gguf["mtime_ns"] or sha256_file(path) == gguf["sha256"]:
-        return None
-    return f"doesn't match its sha256 in {LOCAL_LOCK.as_posix()}"
+        return "is gone", None
+    with path.open("rb") as f:
+        stat = os.fstat(f.fileno())
+        if stat.st_size != gguf["size"]:
+            return f"has another size than its record in {LOCAL_LOCK.as_posix()}", None
+        if stat.st_mtime_ns == gguf["mtime_ns"]:
+            return None, None
+        if sha256_file(f) == gguf["sha256"]:
+            return None, stat.st_mtime_ns
+    return f"doesn't match its sha256 in {LOCAL_LOCK.as_posix()}", None
 
 
 def on_earlier_file(
@@ -300,12 +324,14 @@ def on_earlier_file(
         except ConfigError:
             left = left or (gguf["path"], "is in a home folder this computer doesn't have")
             continue
-        if why := file_mismatch(path, gguf):
+        why, mtime = file_check(path, gguf)
+        if why:
             left = left or (gguf["path"], why)
             continue
-        if (mtime := path.stat().st_mtime_ns) != gguf["mtime_ns"]:  # hashed, and it matched
+        if mtime is not None:  # hashed, and it matched: its new time, unless a fetch wrote
+            read = copy.deepcopy(entry)
             gguf["mtime_ns"] = mtime
-            write_lock_entry(root, entry["name"], entry)
+            write_if_unchanged(root, entry["name"], read, entry)
         current = {k: v for k, v in entry.items() if k not in ("gguf", "llama_cpp", "converter")}
         return current | record, gguf, None
     return entry, None, left
@@ -1039,7 +1065,7 @@ def verify_earlier(root: Path, name: str) -> list[tuple[bool, str]]:
     earlier = earlier_records(entry)
     if earlier is None:
         return [(False, f"{name}: {broken_earlier(lock, name)}")]
-    lines, changed = [], False
+    lines, changed, read = [], False, copy.deepcopy(entry)
     for record in earlier:
         gguf = record["gguf"]
         try:
@@ -1049,7 +1075,9 @@ def verify_earlier(root: Path, name: str) -> list[tuple[bool, str]]:
             continue
         if not path.is_file():  # deleted: nothing to hash
             continue
-        if (digest := sha256_file(path)) != gguf["sha256"]:
+        with path.open("rb") as f:  # the size and time are the hashed file's
+            digest, stat = sha256_file(f), os.fstat(f.fileno())
+        if digest != gguf["sha256"]:
             lines.append(
                 (
                     False,
@@ -1057,13 +1085,18 @@ def verify_earlier(root: Path, name: str) -> list[tuple[bool, str]]:
                 )
             )
             continue
-        stat = path.stat()
         if (stat.st_size, stat.st_mtime_ns) != (gguf["size"], gguf["mtime_ns"]):
             gguf.update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
             changed = True
         lines.append((True, f"{name}: earlier file {path.name} matches its sha256."))
-    if changed:
-        write_lock_entry(root, name, entry)
+    if changed and not write_if_unchanged(root, name, read, entry):
+        lines.append(
+            (
+                False,
+                f"{name}: its entry in local/models.lock changed while its earlier files were "
+                "hashed, so nothing was recorded. Run verify again.",
+            )
+        )
     return lines
 
 
@@ -1082,16 +1115,13 @@ def verify_gguf(root: Path, entry: dict[str, Any], lock: str) -> tuple[bool, str
         # The bytes are the same (say, after a copy or `touch`): record the new time, so
         # the quick check at server start passes again. Only on the entry that was hashed:
         # a fetch may have recorded another file meanwhile.
-        with lock_file_held(root) as local:
-            if read_lock(root)["models"].get(name) != entry:
-                return False, (
-                    f"{name}: its entry in local/models.lock changed while its file was "
-                    "hashed, so nothing was recorded. Run verify again."
-                )
-            entry["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
-            written = read_lock_file(local)
-            written["models"][name] = entry
-            write_lock_file(local, written)
+        read = copy.deepcopy(entry)
+        entry["gguf"].update(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+        if not write_if_unchanged(root, name, read, entry):
+            return False, (
+                f"{name}: its entry in local/models.lock changed while its file was "
+                "hashed, so nothing was recorded. Run verify again."
+            )
         return True, f"{name}: sha256 matches ({digest[:16]}…); size and time updated"
     return True, f"{name}: sha256 matches ({digest[:16]}…)"
 
@@ -1613,7 +1643,12 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         # convert.log.
         left_out = (*CONVERTER_ENV_REMOVED, CONVERTER_ENV_REFUSED)
         env = {k: v for k, v in os.environ.items() if k not in left_out}
-        code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
+        code = None
+        try:
+            code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
+        finally:  # a failure or a Ctrl-C leaves an unfinished file, up to the model's size
+            if code != 0:
+                partial.unlink(missing_ok=True)
         if code == convert_shim.REFUSED:
             raise ConfigError(
                 f"{model.repo} at {model.revision[:12]} asks the converter to run code from a "
