@@ -1,7 +1,7 @@
 # OLMo 3 7B Think through its own chat template, which ends the prompt with <think>: every
 # reply starts with the model's reasoning. The template writes only an earlier reply's
 # answer into the next prompt, so the model never sees its earlier reasoning.
-description = "Chat with the reasoning shown. The model reasons before every answer. Its template leaves earlier reasoning out of the next prompt."
+description = "Chat with the reasoning shown. The model reasons before every answer. Its template writes a system message that starts \"You are OLMo, a helpful function-calling AI assistant built by Ai2.\", or ends the one you set with \"You do not currently have access to any functions. <functions></functions>\". It leaves earlier reasoning out of the next prompt."
 backend = "transformers"
 model = "olmo-3-7b-think"
 device = "mps"
