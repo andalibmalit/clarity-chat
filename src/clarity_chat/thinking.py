@@ -239,6 +239,18 @@ class Labeller:
         return [{"answer": ANSWER, "block": self.kind}.get(self.where, OTHER)]
 
 
+def in_a_label(fmt: Format, tokenizer: Any, prefill: str) -> bool:
+    """Whether the prefill ends where a Gemma block's label is still undecided: after its
+    open marker, on IDs that could still start `thought` and a newline. The reply's first
+    IDs decide whether the block is reasoning."""
+    if fmt.name != GEMMA4_FORMAT:
+        return False
+    labeller = Labeller(fmt, tokenizer.decode)
+    for token in prefill_tokens(tokenizer, prefill)[0]:
+        labeller.feed(token)
+    return labeller.where == "head"
+
+
 def labels(fmt: Format, decode: Callable[[list[int]], str], ids: Iterable[int]) -> list[str]:
     """Each ID's label, the pass fed the IDs one at a time."""
     labeller = Labeller(fmt, decode)

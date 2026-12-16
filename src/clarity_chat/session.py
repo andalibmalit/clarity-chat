@@ -195,15 +195,14 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
 
 def prefilled_fields(call: dict[str, Any]) -> dict[str, Any]:
     """How many of a prefilled reply's characters you supplied, in its answer and in its
-    reasoning (`prefill_parts`), so a page can set them apart. {} with no prefill."""
+    reasoning (`prefill_parts`), so a page can set them apart: counted as the turn joins
+    them (`thinking.parts`), a blank line between two reasoning messages. {} with no
+    prefill."""
     given = call.get("prefill_parts")
     if not given:
         return {}
-    count = {
-        kind: sum(len(p["text"]) for p in given if p["kind"] == kind)
-        for kind in ("answer", "reasoning")
-    }
-    return {"prefilled": count}
+    answer, reasoning = thinking.parts(given, call.get("thinking_format", ""))
+    return {"prefilled": {"answer": len(answer), "reasoning": len(reasoning or "")}}
 
 
 def prefill_ids(call: dict[str, Any], tokenizer: Tokenizer | None) -> list[int]:
@@ -1633,9 +1632,10 @@ class Session:
 
     def prefill_parts(self) -> list[dict[str, Any]]:
         """How the next reply's split would read the chat's prefill: its parts
-        (`thinking.split_reply`), from the next prompt's text. The messages aren't placed, so
-        a think block the template opens before the prefill may read as the answer. [] with
-        no prefill, in text mode, or on a model with no thinking format."""
+        (`thinking.split_reply`), from the next prompt with an empty message, its messages
+        placed as the call's are, so a think block the template opens is seen. [] with no
+        prefill, in text mode, on a model with no thinking format, or while the prefill
+        ends inside a block's label, which the reply decides (`thinking.in_a_label`)."""
         conversation = self._require_conversation()
         prefill, profile = conversation.settings["prefill"].value, conversation.profile
         if not prefill or profile.mode != "chat":
@@ -1643,13 +1643,21 @@ class Session:
         assert self.tokenizer is not None
         tokenizer, template = self.tokenizer, self.template_tokenizer
         turns = [t for t in conversation.path_to(conversation.head) if t.origin != "priming"]
-        path, reasoning = [(t.role, t.content) for t in turns], [t.reasoning for t in turns]
-        frame = prompt_text(
-            profile, [*path, ("user", "")], template or tokenizer, [*reasoning, None], prefill
-        )
-        call = {"prompt_text": frame, "settings": {"prefill": {"value": prefill}}}
+        path = [*((t.role, t.content) for t in turns), ("user", "")]
+        reasoning = [*(t.reasoning for t in turns), None]
+        prompt = build_prompt(tokenizer, profile, path, template, reasoning, prefill)
+        ids = [*(t.turn_id for t in turns), None]
+        added = [*(added_ranges(t.text, t.attached_fields()) for t in turns), []]
+        spans = message_spans(tokenizer, profile, path, ids, prompt, template, added, reasoning)
+        call = {
+            "prompt_text": prompt.text,
+            "message_spans": spans,
+            "settings": {"prefill": {"value": prefill}},
+        }
         fmt = reply_format(tokenizer, True, call)
-        return thinking.split_reply(fmt, tokenizer, [], [], prefill)[0] if fmt else []
+        if fmt is None or thinking.in_a_label(fmt, tokenizer, prefill):
+            return []
+        return thinking.split_reply(fmt, tokenizer, [], [], prefill)[0]
 
     def new_chat(self, profile_name: str) -> NewChat | None:
         """What /new on `profile_name` would start on, read from today's files; None when
@@ -2738,7 +2746,8 @@ class Session:
                     steering=steer,
                     track=tracked or None,
                 )
-                if pieces:
+                # A cancel before the first token shows nothing: not even the prefill.
+                if pieces and (result.stop_type != "cancelled" or result.token_ids):
                     pieces[1]()
             if result.stop_type == "cancelled" and not result.token_ids:
                 raise CancelledBeforeReply("Stopped before the reply started.", result)
@@ -3229,6 +3238,7 @@ class Session:
         check_samplers(merged, f"{path}: a setting changed in the chat")
         steered = prepared.profile.steering is not None
         check_backend_settings(merged, f"{path}: a setting changed in the chat", steered)
+        check_prefill_stop(merged["prefill"].value, prepared.profile.stop, where)
         # Everything from the log is built before the model starts, so a log that can't be
         # read leaves the current conversation and its model as they were.
         log = LogFile(path)

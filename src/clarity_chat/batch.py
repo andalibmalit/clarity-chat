@@ -321,7 +321,13 @@ def run_batch(
                 except KeyboardInterrupt as e:
                     raise RunError(f"Interrupted (Ctrl-C) during {where}.") from e
                 call = outcome.record
-                failed = [f for f in call["flags"] if f.startswith("check_failed:")]
+                # A prefill the format can't place is the run's own setting, not a fault in
+                # the call: it's logged and named, like the flags below.
+                failed = [
+                    f
+                    for f in call["flags"]
+                    if f.startswith("check_failed:") and f != "check_failed:prefill_placed"
+                ]
                 if call["stop_type"] == "cancelled":
                     raise RunError(f"Cancelled (Ctrl-C) during {where}.")
                 if failed:

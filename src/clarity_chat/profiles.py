@@ -702,18 +702,41 @@ def check_samplers(resolved: dict[str, Setting], where: str) -> None:
 def parse_setting(name: str, text: str, where: str) -> Any:
     """A setting typed as text (`/set`): a number, `random` for seed, a search method, or
     sampler names separated by spaces or commas. Checked like a profile's value. A text
-    setting (prefill) takes a quoted TOML string, for edge spaces and escapes, or else the
-    text as typed: `42` is the text "42"."""
+    setting (prefill) that starts with a quote must be one TOML string, for edge spaces and
+    escapes (`quoted_text`); any other is the text as typed: `42` is the text "42"."""
     if name == "samplers":
         value: Any = text.replace(",", " ").split()
+    elif SETTING_RANGES.get(name, ("",))[0] == "text":
+        value = quoted_text(text, where) if text[:1] in ("'", '"') else text
     else:
         try:
             value = tomllib.loads(f"v = {text}")["v"]
         except (ValueError, RecursionError):
             value = text
-        if SETTING_RANGES.get(name, ("",))[0] == "text" and not isinstance(value, str):
-            value = text
     return check_chat_setting(name, value, where)
+
+
+def quoted_text(text: str, where: str) -> str:
+    """Text typed in quotes, read as one TOML string. Anything else is refused, not taken
+    as typed: a bad escape, more text after the string, or a comment, which TOML would
+    drop without a word."""
+    try:
+        value = tomllib.loads(f"v = {text}")["v"]
+    except (ValueError, RecursionError) as e:
+        reason = re.sub(r" \(at line \d+, column \d+\)$", "", str(e))
+    else:
+        try:  # in a list, a comment after the string leaves the list open
+            alone = tomllib.loads(f"v = [{text}]")["v"]
+        except (ValueError, RecursionError):
+            alone = None
+        if isinstance(value, str) and alone == [value]:
+            return value
+        reason = "more text or a comment follows the string"
+    raise ConfigError(
+        f"{where}: {text} starts with a quote but isn't one TOML string: {reason}. Write the "
+        'whole text as one string: in double quotes, with \\\\ for a backslash and \\" for a '
+        "quote, or in single quotes, which take every character as typed."
+    )
 
 
 def check_chat_setting(name: str, value: object, where: str) -> Any:
@@ -1299,7 +1322,8 @@ def check_prefill_stop(prefill: str, stop: Sequence[str], where: str) -> None:
     """Refuse a prefill that ends with the start of a stop string. Transformers looks for a
     stop string in the tail of the whole sequence, prompt included, and llama-server in the
     reply alone, so a stop string that starts in the prefill and ends in the reply would stop
-    one backend and not the other. A prefill that ends with a whole stop string is taken."""
+    one backend and not the other. A prefill that ends with a whole stop string is taken,
+    unless it also ends with the start of one."""
     for s in stop:
         overlap = next((s[:n] for n in range(len(s) - 1, 0, -1) if prefill.endswith(s[:n])), "")
         if overlap:

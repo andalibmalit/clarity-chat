@@ -1174,6 +1174,7 @@ With no probabilities, both lists are empty, `reason` is a code (`no_reply`, `fa
 - `ctx_size`: `memory`, as the [`settings` result](#settings-result) has it, and `status` events, `starting` then `ready`
 - `label_set`: `labels`, as the `settings` result has them
 - A new `steering_scale` on llama.cpp: the same `status` events as `ctx_size`
+- `prefill`: `notices`, what `/set` says of the new prefill: control-token text in it, in text mode no leading space, and in chat mode a part the model's reply format can't place
 
 Because the events come once the value's checks pass, a value refused before any start sends none, and on llama.cpp neither does the size already running.
 
@@ -2454,15 +2455,15 @@ On llama.cpp, Clarity sends `logprobs` as `n_probs`, with `post_sampling_probs` 
 
 The prefill is put after the generation prompt, the text the chat template writes to open the reply, and the whole prompt is tokenized as one text. In text mode it follows `AssistantName:` with nothing between. A steering pair's opening goes in the same place, so a prefill and an opening with the same text give the same token IDs.
 
-`/set prefill TEXT` takes the text as typed, so `/set prefill 42` is the text `42`. To keep spaces at the ends or a line break, write a TOML string: `/set prefill "  two\n"`. `/set prefill ""` turns it off, and `/set prefill` alone goes back to the profile's. `/settings` writes the text as a quoted TOML string.
+`/set prefill TEXT` takes the text as typed, so `/set prefill 42` is the text `42`. To keep spaces at the ends or a line break, write a TOML string: `/set prefill "  two\n"`. A value that starts with a quote must be one TOML string, with nothing after it, not even a comment, or it's refused. In double quotes a backslash is written `\\`; single quotes take every character as typed. `/set prefill ""` turns it off, and `/set prefill` alone goes back to the profile's. `/settings` writes the text as a quoted TOML string.
 
 The call records the prefill in `settings`, and `prompt_text` and `prompt_ids` include it. Its `message_spans` end with a `prefill` span. The fit check counts it.
 
 A prefill is checked at the profile's load and at `/set`:
-- One that ends with the start of a stop string, such as `"\nUs"` with the stop string `"\nUser:"`, is refused. Transformers looks for a stop string in the end of the whole text, prompt included, and llama-server in the reply alone, so the two backends would stop in different places. A prefill that ends with a whole stop string is taken.
+- One that ends with the start of a stop string, such as `"\nUs"` with the stop string `"\nUser:"`, is refused. Transformers looks for a stop string in the end of the whole text, prompt included, and llama-server in the reply alone, so the two backends would stop in different places. A prefill that ends with a whole stop string is taken, unless it also ends with the start of one, as `"Hi\n\n"` does with the stop string `"\n\n"`. A chat that resumes is checked the same way.
 - One with text the tokenizer reads as a control token is taken, with a notice, and the call is flagged `special_tokens_in_content`. A steering pair's opening with that text is refused.
 - In text mode, one that doesn't start with a space gets a notice: a reply there usually starts with one.
-- In chat mode, on a model with a thinking format, one whose part reads as neither answer nor reasoning gets a notice. gpt-oss's plain text outside a channel is such a part: start a prefill there with `<|channel|>final<|message|>`.
+- In chat mode, on a model with a thinking format, one whose part reads as neither answer nor reasoning gets a notice. gpt-oss's plain text outside a channel is such a part: start a prefill there with `<|channel|>final<|message|>`. A prefill that ends partway through a Gemma block's label, such as `<|channel>thou`, gets none: the reply's first tokens decide it.
 
 The reply is the prefill and then the model's part. The turn's `text` holds both, and the next prompt sends both, as the model's own reply. The call's `output_text` and `output_ids` hold the model's part only.
 
@@ -3748,7 +3749,7 @@ Checks after each call:
 | `prefill_placed` | On a prefilled call: every part of the prefill reads as answer, reasoning or a marker under the model’s reply format. | Part of the prefill reads as neither answer nor reasoning under the model’s reply format, so it isn’t shown in either. |
 | `track` | Transformers only, on a tracked call: each tracked block was read once per forward pass, the whole prompt first and then one token at a time. | The tracked blocks weren’t read once per token, so a reading may sit beside the wrong token. |
 
-A batch run stops on any error, any `check_failed:*` flag, a cancelled call, or a server restart. Other flags are logged, and each flagged call is named on screen with its flags; other warnings print once.
+A batch run stops on any error, any `check_failed:*` flag but `check_failed:prefill_placed`, a cancelled call, or a server restart. A prefill the model's format can't place is the run's own setting, not a fault in a call, so that flag is logged like the others. Other flags are logged, and each flagged call is named on screen with its flags; other warnings print once.
 
 ### `text_differs_from_ids` in detail
 
