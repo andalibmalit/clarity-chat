@@ -193,6 +193,37 @@ def reasoning_fields(turn: Turn, call: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def prefilled_fields(call: dict[str, Any]) -> dict[str, Any]:
+    """How many of a prefilled reply's characters you supplied, in its answer and in its
+    reasoning (`prefill_parts`), so a page can set them apart. {} with no prefill."""
+    given = call.get("prefill_parts")
+    if not given:
+        return {}
+    count = {
+        kind: sum(len(p["text"]) for p in given if p["kind"] == kind)
+        for kind in ("answer", "reasoning")
+    }
+    return {"prefilled": count}
+
+
+def prefill_ids(call: dict[str, Any], tokenizer: Tokenizer | None) -> list[int]:
+    """The prompt IDs a call's prefill became, from its last `prefill` message span; where the
+    messages couldn't be placed, the prefill tokenized alone. [] with no prefill."""
+    prefill = thinking.prefill_of(call)
+    if not prefill:
+        return []
+    spans = call.get("message_spans")
+    places = (
+        [s["tokens"] for s in spans if s.get("kind") == "prefill"]
+        if isinstance(spans, list)
+        else []
+    )
+    if places:
+        return call["prompt_ids"][slice(*places[-1])]
+    assert tokenizer is not None
+    return thinking.prefill_tokens(tokenizer, prefill)[0]
+
+
 def tracked_reading(conversation: Conversation, turn: Turn) -> Any:
     """A reply's reading, if its call tracked a vector (`track.summary`)."""
     call = conversation.calls.get(turn.call_id or "")
@@ -210,10 +241,12 @@ def streamer(
     on_text: OnText, tokenizer: Tokenizer, backend: Backend, chat: bool, call: dict[str, Any]
 ) -> tuple[Callable[[str, list[int]], None], Callable[[], None]]:
     """What the backend streams to, and what to call when it's done: with a thinking format
-    (`reply_format`), each piece goes to `on_text` by its IDs' part (`thinking.Stream`)."""
-    fmt = reply_format(tokenizer, chat, call)
+    (`reply_format`), each piece goes to `on_text` by its IDs' part (`thinking.Stream`). A
+    prefill is the reply's start, so it goes first, with the first piece."""
+    fmt, prefill = reply_format(tokenizer, chat, call), thinking.prefill_of(call)
     kind = thinking.TagStream if fmt and fmt.name == thinking.THINK_TAGS else thinking.Stream
-    stream = kind(fmt, tokenizer, backend.texts_by_id) if fmt else None
+    stream = kind(fmt, tokenizer, backend.texts_by_id, prefill) if fmt else None
+    lead = [(None, prefill)] if prefill and not stream else []
 
     def show(pairs: Iterable[tuple[str | None, str]]) -> None:
         for part, text in pairs:
@@ -221,9 +254,14 @@ def streamer(
                 on_text(text, part)
 
     def feed(text: str, ids: list[int]) -> None:
-        show(stream.feed(text, ids) if stream else [(None, text)])
+        show(stream.feed(text, ids) if stream else [*lead, (None, text)])
+        lead.clear()
 
-    return feed, lambda: show(stream.finish() if stream else [])
+    def finish() -> None:
+        show(stream.finish() if stream else lead)
+        lead.clear()
+
+    return feed, finish
 
 
 class ContextError(Exception):
@@ -1588,6 +1626,26 @@ class Session:
             token_bytes=tokenizer.max_token_bytes,
         )
 
+    def prefill_parts(self) -> list[dict[str, Any]]:
+        """How the next reply's split would read the chat's prefill: its parts
+        (`thinking.split_reply`), from the next prompt's text. The messages aren't placed, so
+        a think block the template opens before the prefill may read as the answer. [] with
+        no prefill, in text mode, or on a model with no thinking format."""
+        conversation = self._require_conversation()
+        prefill, profile = conversation.settings["prefill"].value, conversation.profile
+        if not prefill or profile.mode != "chat":
+            return []
+        assert self.tokenizer is not None
+        tokenizer, template = self.tokenizer, self.template_tokenizer
+        turns = [t for t in conversation.path_to(conversation.head) if t.origin != "priming"]
+        path, reasoning = [(t.role, t.content) for t in turns], [t.reasoning for t in turns]
+        frame = prompt_text(
+            profile, [*path, ("user", "")], template or tokenizer, [*reasoning, None], prefill
+        )
+        call = {"prompt_text": frame, "settings": {"prefill": {"value": prefill}}}
+        fmt = reply_format(tokenizer, True, call)
+        return thinking.split_reply(fmt, tokenizer, [], [], prefill)[0] if fmt else []
+
     def new_chat(self, profile_name: str) -> NewChat | None:
         """What /new on `profile_name` would start on, read from today's files; None when
         they can't start a chat (/new would refuse, and says why when pressed). "" names none."""
@@ -1899,18 +1957,23 @@ class Session:
                     "later_turns": len(conversation.path_to(newest[turn.turn_id].turn_id))
                     - len(conversation.path_to(turn.turn_id)),
                     **reasoning_fields(turn, call),
+                    **prefilled_fields(call),
                 }
             )
+        # A prefilled reply starts with its prefill, so its IDs and text are compared from
+        # there: a place counts the prefill's tokens and characters.
+        given = [thinking.prefill_of(call) for call in calls]
+        ids = [prefill_ids(call, self.tokenizer) + call["output_ids"] for call in calls]
         pairs = []
         for i, a in enumerate(calls):
             for j in range(i + 1, len(calls)):
                 b = calls[j]
                 if group_of[i] == group_of[j] or replies[i].seed != replies[j].seed:
                     continue
-                same = a["output_ids"] == b["output_ids"]
-                token = None if same else first_difference(a["output_ids"], b["output_ids"])
-                texts = (a["output_text"], b["output_text"])
-                shorter = min(len(a["output_ids"]), len(b["output_ids"]))
+                same = ids[i] == ids[j]
+                token = None if same else first_difference(ids[i], ids[j])
+                texts = (given[i] + a["output_text"], given[j] + b["output_text"])
+                shorter = min(len(ids[i]), len(ids[j]))
                 # A thinking reply is cut in its answer, and not when the reasoning differs.
                 thinking_pair = "thinking_format" in a or "thinking_format" in b
                 differs = replies[i].reasoning != replies[j].reasoning
@@ -1919,8 +1982,15 @@ class Session:
                     cut = None
                 elif thinking_pair:
                     cut = first_difference(*answers)
+                elif given[i] != given[j]:
+                    cut = first_difference(*texts)
                 else:
-                    cut = self._chars_before(b, token)
+                    n = len(ids[j]) - len(b["output_ids"])
+                    cut = (
+                        len(given[j]) + self._chars_before(b, token - n)
+                        if token >= n
+                        else first_difference(*texts)
+                    )
                 pairs.append(
                     {
                         "seed": replies[i].seed,
@@ -2316,6 +2386,7 @@ class Session:
                 "origin": t.origin,
                 "text": t.text,
                 **reasoning_fields(t, conversation.calls.get(t.call_id or "") or {}),
+                **prefilled_fields(conversation.calls.get(t.call_id or "") or {}),
                 "call_id": t.call_id,
                 "regen_of": t.regen_of,
                 "edit_of": t.edit_of,
@@ -2715,20 +2786,33 @@ class Session:
             if not ok:
                 checks["prompt_echo"].update(server=server_prompt, client=expected)
                 flags.append("check_failed:prompt_echo")
-        fmt, ids = reply_format(tokenizer, chat, call), result.token_ids
+        fmt, ids, prefill = (
+            reply_format(tokenizer, chat, call),
+            result.token_ids,
+            thinking.prefill_of(call),
+        )
+        given: list[dict[str, Any]] = []  # the prefill's parts: the reply's start
         if fmt is None:
-            answer, reasoning, spans = result.text, None, []
+            answer, reasoning, spans = prefill + result.text, None, []
+            if prefill:
+                given = [{"kind": thinking.ANSWER, "chars": [0, len(prefill)], "text": prefill}]
             end = ids[-1:] if result.stop_type == "eos" else []  # the end token isn't one
             if thinking.control_ids(tokenizer) & set(ids[: len(ids) - len(end)]):
                 flags.append("control_tokens_in_output")
             if chat and thinking.not_split(tokenizer, call):
                 flags.append("reply_not_split")
         else:
-            spans = thinking.split(fmt, tokenizer, ids, result.token_texts)
-            answer, reasoning = thinking.parts(spans, fmt.name)
+            given, spans = thinking.split_reply(fmt, tokenizer, ids, result.token_texts, prefill)
+            answer, reasoning = thinking.reply_parts(given, spans, fmt.name)
             record["thinking_format"], record["output_spans"] = fmt.name, spans
             if any(span["kind"] == thinking.OTHER for span in spans):
                 flags.append("unplaced_output")
+        if prefill:
+            record["prefill_parts"] = given
+            placed = all(part["kind"] != thinking.OTHER for part in given)
+            checks["prefill_placed"] = {"ok": placed}
+            if not placed:
+                flags.append("check_failed:prefill_placed")
         if not answer.strip():
             flags.append("empty_reply")
         compared = result.stop_type in ("eos", "limit") and "incomplete_output_ids" not in flags

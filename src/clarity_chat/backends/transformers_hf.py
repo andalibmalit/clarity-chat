@@ -735,6 +735,17 @@ class TransformersBackend:
         if not check["ok"]:
             flags.append("check_failed:generation_config")
         checks = {"generation_config": check}
+        # The reply is decoded alone, so a tokenizer that changes a text's start (dropping a
+        # leading space, say) would change where it joins a prefill. Decoding it after the
+        # prompt's last token shows whether it did, before a stop string cuts the text.
+        if settings.get("prefill") and ids and token_ids:
+            plain = {"skip_special_tokens": True, "clean_up_tokenization_spaces": False}
+            joined = decode([token_ids[-1], *ids], **plain)
+            apart = decode([token_ids[-1]], **plain) + full
+            checks["reply_seam"] = {"ok": joined == apart}
+            if joined != apart:
+                checks["reply_seam"].update(joined=joined, apart=apart)
+                flags.append("check_failed:reply_seam")
         # A cancel can land mid-pass, so only a finished call is checked: every forward pass
         # ran each steered block once, and there was a pass per generated token. On MPS,
         # Transformers reads the stop decision a step late and runs one more pass, which it

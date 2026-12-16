@@ -274,3 +274,16 @@ def test_a_reply_with_no_prefill_has_no_prefilled_count(fetched_root, chat_token
         {"answer": 6, "reasoning": 0},
     ]
     session.close()
+
+
+def test_a_think_tag_split_across_the_seam_is_read_as_one(fetched_root, tokenizers):  # noqa: F811
+    """Think tags are cut by character, so a tag begun in the prefill and ended by the
+    model is a marker. The label formats read IDs, where it isn't."""
+    session, _ = run(
+        fetched_root, tokenizers("single"), ["nk>\nMade-up musing.\n</think>\n\nMade-up."]
+    )
+    prefill(session, "<thi")
+    call, _ = said(session, "Hello")
+    assert turn(session) == ("Made-up.", "Made-up musing.\n")
+    assert [p["kind"] for p in call["prefill_parts"]] == ["marker"]
+    session.close()

@@ -145,6 +145,27 @@ CHECK_HELP: dict[str, tuple[str, str]] = {
             "complete."
         ),
     ),
+    "reply_seam": (
+        (
+            "Transformers only, on a prefilled call: the prompt’s last token decoded with the "
+            "reply’s tokens gives that token’s text and then the reply’s, before any stop "
+            "string is cut."
+        ),
+        (
+            "Decoding the reply alone changed its start, such as a dropped leading space, so "
+            "the reply’s text may not join your prefill as the model wrote it."
+        ),
+    ),
+    "prefill_placed": (
+        (
+            "On a prefilled call: every part of the prefill reads as answer, reasoning or a "
+            "marker under the model’s reply format."
+        ),
+        (
+            "Part of the prefill reads as neither answer nor reasoning under the model’s reply "
+            "format, so it isn’t shown in either."
+        ),
+    ),
     "track": (
         (
             "Transformers only, on a tracked call: each tracked block was read once per forward "

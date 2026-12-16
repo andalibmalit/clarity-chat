@@ -314,7 +314,7 @@ def test_a_reply_of_many_stray_tags_is_cut_in_linear_time(tokenizers):
     close, letter = tokenizer.encode("</think>")[0], tokenizer.encode("a")[0]
     ids, sent = [close, letter] * 6144, ["</think>", "a"] * 6144
     began = time.thread_time()
-    cut = thinking.cut(fmt, tokenizer, ids, sent)
+    _, cut = thinking.cut(fmt, tokenizer, ids, sent)
     took = time.thread_time() - began
     assert len(cut) == len(ids)
     assert took < 0.5, f"{took:.2f} s"

@@ -1051,11 +1051,17 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
 
 # A text-mode reply follows "Name:", and models usually write a space first.
 NO_LEADING_SPACE = "Text-mode replies usually start with a space. This prefill doesn't."
+# A prefill the model's reply format reads as neither answer nor reasoning.
+UNPLACED = (
+    "This model's replies don't start this way: part of the prefill is outside its answer "
+    "and reasoning."
+)
 
 
 def prefill_notices(session: Session, conversation: Conversation) -> list[str]:
-    """What /set says of the prefill now in force: control-token text, sent as it is, and in
-    text mode a prefill with no leading space."""
+    """What /set says of the prefill now in force: control-token text, sent as it is; in
+    text mode a prefill with no leading space; and in chat mode a prefill the model's reply
+    format can't place (`Session.prefill_parts`)."""
     prefill = conversation.settings["prefill"].value
     notices = []
     assert session.tokenizer is not None
@@ -1063,6 +1069,8 @@ def prefill_notices(session: Session, conversation: Conversation) -> list[str]:
         notices.append(f"The prefill contains {joined(tokens)}: {READ_AS_ONE_TOKEN}.")
     if conversation.profile.mode == "text" and prefill and not prefill.startswith(" "):
         notices.append(NO_LEADING_SPACE)
+    if any(part["kind"] == thinking.OTHER for part in session.prefill_parts()):
+        notices.append(UNPLACED)
     return notices
 
 

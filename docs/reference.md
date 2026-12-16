@@ -1192,6 +1192,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
 - A message searched by words has `found`, with no text: `method` (`words`), `words`, `ignored`, `documents` (names), `matched`, `tokens`, `budget`, `parts`, `left_out` and `considered`. Each of `parts` has `id`, `title`, `page`, `rank`, `title_words`, `words` and `tokens`. `left_out` gives how many matches were left out for each `why`, every one, not only the 50 a turn lists: `budget`, `already in the chat`, `not considered`.
 - A message searched by meaning has `found`, with no text: `method` (`meaning`), `documents`, `matched`, `tokens`, `budget`, `considered`, `min_similarity` and `parts`. Each of `parts` has `id`, `title`, `page`, `rank` and `score`, its similarity.
 - A reply with reasoning has `reasoning`, `reasoning_tokens` (the reasoning's own tokens, markers left out) and its call's `stop_type`.
+- A prefilled reply has `prefilled`: how many characters of its `text` (`answer`) and of its `reasoning` (`reasoning`) the prefill supplied. They're the start of each.
 - A reply whose call tracked a vector has `track`, its reading ([A reply's reading](#a-replys-reading)).
 
 #### `compare` result
@@ -1199,7 +1200,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
 `/compare` returns these fields:
 
 - `message`: `turn_id` and `text`
-- `replies`, oldest first. Each has `k`, `call_id`, `turn_id`, `text`, `seed`, `steering_scale`, `stop_type`, `output_tokens`, `group`, `marks`, `notes`, `current` and `later_turns`. With reasoning, it also has `reasoning` and `reasoning_tokens`, as in `history`.
+- `replies`, oldest first. Each has `k`, `call_id`, `turn_id`, `text`, `seed`, `steering_scale`, `stop_type`, `output_tokens`, `group`, `marks`, `notes`, `current` and `later_turns`. With reasoning, it also has `reasoning` and `reasoning_tokens`, and a prefilled reply has `prefilled`, as in `history`.
   - `output_tokens`: how many `output_ids` the call has, as [Log records](#log-records) describes them
   - `group`: its place in `groups`
   - `current`: on the path to head
@@ -1211,6 +1212,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
   - `first_different_token` and `first_different_char` (in `b`'s text), both null if the replies are identical
   - `reasoning_differs`, on a model with a thinking format only. There, `first_different_char` is counted in `b`'s answer, and is null when the reasoning differs or the answers are equal.
   - `prefix`: true when one reply's text begins the other's (it stopped where the other went on)
+  - On prefilled replies, both places count from the reply's start, the prefill included: `first_different_token` in the prefill's prompt tokens and then `output_ids`, and `first_different_char` in the turn's text. Two replies with different prefills are in different groups.
 - `again`, for your last message only: the `seeds` `/regen same` would make, and `now`, the current values that differ from some reply's. Null when there's nothing to make.
 
 #### `branches` result
@@ -2438,6 +2440,13 @@ A prefill is checked at the profile's load and at `/set`:
 - One that ends with the start of a stop string, such as `"\nUs"` with the stop string `"\nUser:"`, is refused. Transformers looks for a stop string in the end of the whole text, prompt included, and llama-server in the reply alone, so the two backends would stop in different places. A prefill that ends with a whole stop string is taken.
 - One with text the tokenizer reads as a control token is taken, with a notice, and the call is flagged `special_tokens_in_content`. A steering pair's opening with that text is refused.
 - In text mode, one that doesn't start with a space gets a notice: a reply there usually starts with one.
+- In chat mode, on a model with a thinking format, one whose part reads as neither answer nor reasoning gets a notice. gpt-oss's plain text outside a channel is such a part: start a prefill there with `<|channel|>final<|message|>`.
+
+The reply is the prefill and then the model's part. The turn's `text` holds both, and the next prompt sends both, as the model's own reply. The call's `output_text` and `output_ids` hold the model's part only.
+
+On a model with a thinking format, the reply is split as if the model wrote all of it. A prefill that opens a think block, such as `<think>\n`, or a channel, such as gpt-oss's `<|channel|>analysis<|message|>`, puts the model's part in it. The call's `prefill_parts` gives the prefill's parts, and `output_spans` the model's ([A call's thinking fields](#a-calls-thinking-fields)). The stream sends the prefill's parts first, a part at a time. A marker split across the seam, such as `<thi` from you and `nk>` from the model, is read as one on think tags, since their split reads characters. The other formats read IDs, and there it isn't.
+
+Two checks run on a prefilled call. `prefill_placed` fails when part of the prefill is outside the answer and reasoning, which then shows in neither. `reply_seam`, on Transformers, fails when decoding the reply alone changes its start, such as a leading space a tokenizer drops, so the reply wouldn't join the prefill as the model wrote it ([Call flags](#call-flags)).
 
 ### Search keys
 
@@ -3068,6 +3077,12 @@ A message sent with attachments or found parts also has `added`. Each of its ent
 `output_text` leaves out the stop string. It's the backend's text, reasoning included:
 - On llama.cpp it holds the markers the server writes as text: gpt-oss's `<|start|>`, `<|channel|>`, `<|message|>` and `<|end|>`, and Gemma 4's `<|channel>` and `<channel|>`, but no end token. By llama.cpp's code the server writes gpt-oss's `<|constrain|>` as text too, though no reply has shown one yet.
 - On Transformers it holds none: it decodes without special tokens.
+
+#### A call's prefill parts
+
+A prefilled call has `prefill_parts`: the prefill's parts as the reply's split reads them, in order. Each has `kind` (`marker`, `reasoning`, `answer` or `other`), `chars`, a half-open range in the prefill's characters, and `text`. On a model with no thinking format, and in text mode, the prefill is one `answer` part. A call with no prefill has no field.
+
+The split reads the prefill's tokens alone and then the reply's, in one pass. In the prompt, the prefill's first token can join the text before it ([`message_spans`](#a-calls-inputs) marks that with `edge_token`). The split doesn't use the prompt's tokens.
 
 #### A call's thinking fields
 
@@ -3703,6 +3718,8 @@ Checks after each call:
 | `steering` | Transformers only, on a steered call: every forward pass ran each steered block exactly once, and there was a pass for every generated token. | A forward pass didn’t run each steered block exactly once, or a generated token had no pass. |
 | `steering_start` | llama.cpp only, on a steered call: the server that answered was started with this call’s vector, scale and block range. Its start log showed the vector’s blocks in the graph. | The server wasn’t started with this call’s vector, scale or block range. |
 | `logprobs` | llama.cpp only, with logprobs on: each token came with one probability entry, for that token’s ID, holding a number and as many alternatives as asked, each an ID and a number. | A token came without its entry, with another token’s, or with a value that isn’t a number. The call’s probabilities are unavailable, with the reason. The reply is complete. |
+| `reply_seam` | Transformers only, on a prefilled call: the prompt’s last token decoded with the reply’s tokens gives that token’s text and then the reply’s, before any stop string is cut. | Decoding the reply alone changed its start, such as a dropped leading space, so the reply’s text may not join your prefill as the model wrote it. |
+| `prefill_placed` | On a prefilled call: every part of the prefill reads as answer, reasoning or a marker under the model’s reply format. | Part of the prefill reads as neither answer nor reasoning under the model’s reply format, so it isn’t shown in either. |
 | `track` | Transformers only, on a tracked call: each tracked block was read once per forward pass, the whole prompt first and then one token at a time. | The tracked blocks weren’t read once per token, so a reading may sit beside the wrong token. |
 
 A batch run stops on any error, any `check_failed:*` flag, a cancelled call, or a server restart. Other flags are logged, and each flagged call is named on screen with its flags; other warnings print once.

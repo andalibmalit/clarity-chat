@@ -96,9 +96,10 @@ def not_split(tokenizer: Any, call: dict[str, Any]) -> bool:
 
 
 def open_block(call: dict[str, Any]) -> bool | None:
-    """Whether the text after the last message in this call's prompt holds a `<think>` with
-    no `</think>` after it, from the call's `prompt_text` and `message_spans`. Where the
-    messages couldn't be placed, False when the prompt has no `<think>` or its last is
+    """Whether the text after the last message in this call's prompt, up to its prefill,
+    holds a `<think>` with no `</think>` after it, from the call's `prompt_text` and
+    `message_spans`: the prefill is the reply's start, which the reply's split reads. Where
+    the messages couldn't be placed, False when the prompt has no `<think>` or its last is
     closed, as then no block is open wherever the messages end; else None, as with no
     `prompt_text`. A ValueError names a field that isn't one Clarity writes."""
     text, spans = call.get("prompt_text"), call.get("message_spans")
@@ -108,13 +109,46 @@ def open_block(call: dict[str, Any]) -> bool | None:
         return None
     if not isinstance(text, str):
         raise ValueError("prompt_text")
+    prefill = prefill_of(call)
     if isinstance(spans, list):
         ends = [s["chars"][1] for s in spans if s.get("kind") == "message"]
-        text = text[ends[-1] :] if ends else text
+        starts = [s["chars"][0] for s in spans if s.get("kind") == "prefill"]
+        text = text[ends[-1] if ends else 0 : starts[-1] if starts else len(text)]
         return OPEN in text and CLOSE not in text[text.rfind(OPEN) :]
+    if prefill and text.endswith(prefill):
+        text = text[: len(text) - len(prefill)]
     if OPEN not in text or CLOSE in text[text.rfind(OPEN) :]:
         return False
     return None
+
+
+def prefill_of(call: dict[str, Any]) -> str:
+    """The call's prefill: the text its prompt ends with, which starts the reply. "" for
+    none, as on a call logged before the setting. A ValueError names a field that isn't one
+    Clarity writes."""
+    settings = call.get("settings")
+    setting = settings.get("prefill") if isinstance(settings, dict) else None
+    if setting is None:
+        return ""
+    value = setting.get("value") if isinstance(setting, dict) else None
+    if not isinstance(value, str):
+        raise ValueError("prefill")
+    return value
+
+
+def prefill_tokens(tokenizer: Any, prefill: str) -> tuple[list[int], list[str]]:
+    """The prefill's IDs, tokenized alone, each with its characters of the prefill: from
+    where the token before ends to where it ends, by the tokenizer's offsets, so a space
+    goes with the word after it and the texts join to the prefill."""
+    if not prefill:
+        return [], []
+    encoded = tokenizer.tok(prefill, add_special_tokens=False, return_offsets_mapping=True)
+    ids, texts, at = list(encoded["input_ids"]), [], 0
+    for i, (_, end) in enumerate(encoded["offset_mapping"]):
+        end = len(prefill) if i == len(ids) - 1 else min(max(end, at), len(prefill))
+        texts.append(prefill[at:end])
+        at = end
+    return ids, texts
 
 
 def is_spans(spans: Any) -> bool:
@@ -219,7 +253,7 @@ class Stream:
     whole reply's spans. `texts`: the backend sends each ID's text (a piece's text belongs to
     its last ID, as `Result.token_texts` has it); otherwise each run is decoded as it grows."""
 
-    def __init__(self, fmt: Format, tokenizer: Any, texts: bool) -> None:
+    def __init__(self, fmt: Format, tokenizer: Any, texts: bool, prefill: str = "") -> None:
         self.labeller, self.tokenizer, self.texts = (
             Labeller(fmt, tokenizer.decode),
             tokenizer,
@@ -231,28 +265,51 @@ class Stream:
         self.run: list[int] = []  # its IDs, when decoded
         self.shown = 0  # its decoded characters shown
         self.reasoned = False  # a reasoning run has started
+        # The prefill's IDs go first, with their own texts, as `split_reply` labels them;
+        # what they show waits for the first piece, a part at a time (`given_pairs`).
+        ids, given = prefill_tokens(tokenizer, prefill)
+        self.given = len(ids)  # how many of `waiting`'s first entries are the prefill's
+        self.given_pairs: list[tuple[str, str]] = []
+        self.waiting += zip(ids, given, strict=True)
+        self._labelled(ids)
 
     def feed(self, text: str, ids: list[int]) -> list[tuple[str, str]]:
         if not ids:
-            if self.waiting:
+            if len(self.waiting) > self.given:
                 self.waiting[-1] = (self.waiting[-1][0], self.waiting[-1][1] + text)
-                return []
-            if not self.kind:
+                return self._given()
+            if not self.kind or self.waiting:
                 self.lead += text
-                return []
-            return self._show(text) if self.texts else []
+                return self._given()
+            return self._given() + (self._show(text) if self.texts else [])
         self.waiting += zip(ids, [""] * (len(ids) - 1) + [self.lead + text], strict=True)
         self.lead = ""
+        out = self._labelled(ids)
+        return self._given() + out
+
+    def finish(self) -> list[tuple[str, str]]:
+        out = [pair for label in self.labeller.finish() for pair in self._label(label)]
+        out += self._flush()
+        return self._given() + out
+
+    def _given(self) -> list[tuple[str, str]]:
+        """The prefill's pairs labelled so far, a run of one part joined as one."""
+        out: list[tuple[str, str]] = []
+        for part, text in self.given_pairs:
+            if out and out[-1][0] == part:
+                out[-1] = (part, out[-1][1] + text)
+            else:
+                out.append((part, text))
+        self.given_pairs = []
+        return out
+
+    def _labelled(self, ids: list[int]) -> list[tuple[str, str]]:
         return [
             pair
             for token in ids
             for label in self.labeller.feed(token)
             for pair in self._label(label)
         ]
-
-    def finish(self) -> list[tuple[str, str]]:
-        out = [pair for label in self.labeller.finish() for pair in self._label(label)]
-        return out + self._flush()
 
     def _label(self, label: str) -> list[tuple[str, str]]:
         token, text = self.waiting.pop(0)
@@ -263,6 +320,12 @@ class Stream:
                 out.append((REASONING, "\n\n"))
             self.reasoned |= label == REASONING
             self.kind, self.run, self.shown = label, [], 0
+        if self.given:  # the prefill's: its own text, and not in a decoded run
+            self.given -= 1
+            self.given_pairs += out + (
+                [(label, text)] if text and label in (REASONING, ANSWER) else []
+            )
+            return []
         if self.texts:
             return out + self._show(text)
         self.run.append(token)
@@ -400,25 +463,37 @@ def pieces(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> lis
     return out
 
 
-def cut(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[dict[str, Any]]:
-    """A think-tags reply's spans, cut by character: each run of one kind's text, with the
-    IDs it holds. An ID whose characters fall in more than one run goes to the first marker
-    or other run among them, so the reasoning's and the answer's IDs are their own; an ID
-    with no text goes with the next. A run can hold no ID."""
+def cut(
+    fmt: Format, tokenizer: Any, ids: list[int], texts: list[str], prefill: str = ""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """A think-tags reply's prefill parts and spans, cut by character: each run of one
+    kind's text, the spans with the IDs they hold. The prefill is read first, as the reply's
+    start, and a run that crosses into the model's part is cut there. An ID whose characters
+    fall in more than one run goes to the first marker or other run among them, so the
+    reasoning's and the answer's IDs are their own; an ID with no text goes with the next.
+    A run can hold no ID."""
     texts_of = pieces(fmt, tokenizer, ids, texts)
     cutter, runs = Cutter(fmt.opened), []  # each [kind, text]
-    for token, text in zip(ids, texts_of, strict=True):
-        pairs = cutter.token(text, token in fmt.ends) if token in fmt.special else cutter.feed(text)
+
+    def add(pairs: list[tuple[str, str]]) -> None:
         for kind, chars in pairs:
             if runs and runs[-1][0] == kind:
                 runs[-1][1] += chars
             else:
                 runs.append([kind, chars])
-    for kind, chars in cutter.finish():
-        if runs and runs[-1][0] == kind:
-            runs[-1][1] += chars
-        else:
-            runs.append([kind, chars])
+
+    add(cutter.feed(prefill))
+    for token, text in zip(ids, texts_of, strict=True):
+        add(cutter.token(text, token in fmt.ends) if token in fmt.special else cutter.feed(text))
+    add(cutter.finish())
+    given, at = [], 0  # the prefill's runs, cut from the front of `runs`
+    while prefill and runs and at + len(runs[0][1]) <= len(prefill):
+        given.append(runs.pop(0))
+        at += len(given[-1][1])
+    if at < len(prefill):  # a run that crosses the seam
+        kind, chars = runs[0]
+        given.append([kind, chars[: len(prefill) - at]])
+        runs[0][1] = chars[len(prefill) - at :]
     if ids and not runs:
         runs.append([cutter.kind, ""])
     ends = list(itertools.accumulate(len(text) for _, text in runs))
@@ -439,6 +514,16 @@ def cut(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[d
         end = start + held[r]
         out.append({"kind": kind, "tokens": [start, end], "text": text})
         start = end
+    return parted(given), out
+
+
+def parted(runs: list[list[str]]) -> list[dict[str, Any]]:
+    """The prefill's runs, each `{"kind", "chars": [start, end], "text"}`: `chars` are
+    half-open, in the prefill's characters."""
+    out, at = [], 0
+    for kind, text in runs:
+        out.append({"kind": kind, "chars": [at, at + len(text)], "text": text})
+        at += len(text)
     return out
 
 
@@ -447,14 +532,20 @@ class TagStream:
     the other formats: the same pieces and the same pass as `cut`, so joined by part they
     are what `parts` gives its spans."""
 
-    def __init__(self, fmt: Format, tokenizer: Any, texts: bool) -> None:
+    def __init__(self, fmt: Format, tokenizer: Any, texts: bool, prefill: str = "") -> None:
         self.fmt, self.tokenizer, self.texts = fmt, tokenizer, texts
         self.cutter = Cutter(fmt.opened)
         self.ids: list[int] = []
         self.lead = ""  # text that came before any ID
         self.fixed = False  # the last ID's text is its tag's or its special token's
+        # The prefill is the reply's start, as `cut` reads it; it shows with the first piece.
+        self.ready = self._show(self.cutter.feed(prefill))
 
     def feed(self, text: str, ids: list[int]) -> list[tuple[str, str]]:
+        ready, self.ready = self.ready, []
+        return ready + self._feed(text, ids)
+
+    def _feed(self, text: str, ids: list[int]) -> list[tuple[str, str]]:
         if not ids:  # text with no ID: the last ID's, as the backend's texts have it
             if not self.texts or self.fixed:
                 return []
@@ -476,8 +567,9 @@ class TagStream:
         return out
 
     def finish(self) -> list[tuple[str, str]]:
+        ready, self.ready = self.ready, []
         rest = "" if self.texts else tail(self.fmt, self.tokenizer, self.ids)
-        return self._show([*self.cutter.feed(rest), *self.cutter.finish()])
+        return ready + self._show([*self.cutter.feed(rest), *self.cutter.finish()])
 
     @staticmethod
     def _show(pairs: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -509,13 +601,27 @@ def spans(labels: list[str]) -> list[dict[str, Any]]:
 
 
 def split(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list[dict[str, Any]]:
-    """The reply's spans, each with its `text`: a marker's IDs decoded with special tokens
+    """A reply's spans, with no prefill (`split_reply`)."""
+    return split_reply(fmt, tokenizer, ids, texts)[1]
+
+
+def split_reply(
+    fmt: Format, tokenizer: Any, ids: list[int], texts: list[str], prefill: str = ""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The prefill's parts and the model's spans, each with its `text`, read as one reply
+    that starts with the prefill. A span's text: a marker's IDs decoded with special tokens
     shown; another span's text as the backend sent it beside its IDs (`texts`, one per ID),
-    or decoded without special tokens when the backend sent none. A think-tags reply is
-    cut by character instead (`cut`)."""
+    or decoded without special tokens when the backend sent none. A part's text is the
+    prefill's own characters (`prefill_tokens`). A think-tags reply is cut by character
+    instead (`cut`)."""
     if fmt.name == THINK_TAGS:
-        return cut(fmt, tokenizer, ids, texts)
-    out = spans(labels(fmt, tokenizer.decode, ids))
+        return cut(fmt, tokenizer, ids, texts, prefill)
+    given, given_texts = prefill_tokens(tokenizer, prefill)
+    every = labels(fmt, tokenizer.decode, [*given, *ids])
+    runs = [
+        [s["kind"], "".join(given_texts[slice(*s["tokens"])])] for s in spans(every[: len(given)])
+    ]
+    out = spans(every[len(given) :])
     for span in out:
         part = slice(*span["tokens"])
         if span["kind"] == MARKER:
@@ -524,7 +630,20 @@ def split(fmt: Format, tokenizer: Any, ids: list[int], texts: list[str]) -> list
             span["text"] = "".join(texts[part])
         else:
             span["text"] = decoded(tokenizer, ids[part])
-    return out
+    return parted(runs), out
+
+
+def reply_parts(
+    given: list[dict[str, Any]], spans: list[dict[str, Any]], fmt_name: str
+) -> tuple[str, str | None]:
+    """The whole reply's answer and reasoning (`parts`): the prefill's parts, then the
+    model's spans, the run that crosses the seam joined as one."""
+    both = [*given, *spans]
+    if given and spans and given[-1]["kind"] == spans[0]["kind"]:
+        both[len(given) - 1 : len(given) + 1] = [
+            {"kind": spans[0]["kind"], "text": given[-1]["text"] + spans[0]["text"]}
+        ]
+    return parts(both, fmt_name)
 
 
 def decoded(tokenizer: Any, ids: list[int]) -> str:
