@@ -203,6 +203,40 @@ def test_json_attaches_after_its_start_and_goes_on_after_a_refusal(
     assert [a["name"] for a in events[-1]["result"]["dropped"]] == ["notes.md"]
 
 
+def test_json_ends_without_quit_s_result_after_an_unexpected_error(
+    fetched_root, chat_tokenizer, notes, monkeypatch
+):
+    """The end of input sends quit's result when attachments wait. An unexpected error
+    also ends reading; the session ended at that error, so nothing follows it."""
+    import queue
+
+    from clarity_chat import json_chat
+    from tests.test_json_chat import LaterInput, failing_state, line
+
+    failing_state(monkeypatch)
+    stdin = LaterInput((line("state", id=1) + "\n").encode())
+
+    class Watched(queue.Queue):  # the input arrives once the chat waits for it
+        def get(self, *args, **kwargs):
+            if self.empty():
+                stdin.ready.set()
+            return super().get(*args, **kwargs)
+
+    monkeypatch.setattr(json_chat.queue, "Queue", Watched)
+    backend = FakeBackend([], tokenizer=chat_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    stdout = io.StringIO()
+    chat = JsonChat(session, stdin, stdout)
+    chat.commands.preread = read_files([str(notes)])
+    chat.run(
+        [{"command": "profile", "args": "chat"}], then=[{"command": "attach", "args": str(notes)}]
+    )
+    events = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    done = [(e["event"], e.get("command")) for e in events if e["event"] in ("result", "error")]
+    assert chat.failed
+    assert done == [("result", "profile"), ("result", "attach"), ("error", "state")]
+
+
 def test_check_says_more_than_when_only_the_bound_was_taken(loop, tmp_path):
     """A file that surely doesn't fit isn't counted whole."""
     chat, output, backend = loop
