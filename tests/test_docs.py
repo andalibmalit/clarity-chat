@@ -48,6 +48,18 @@ def test_reference_names_every_chat_command():
     assert not missing, f"docs/reference.md doesn't describe: {missing}"
 
 
+def test_the_chat_commands_table_has_a_row_for_every_chat_command():
+    """A command's own heading isn't enough: the table is where a reader looks for one."""
+    table = REFERENCE.split("\n## Chat commands\n")[1].split("\n## ")[0]
+    cells = [line.split(" | ")[0] for line in table.splitlines() if line.startswith("| `/")]
+    listed = {m for cell in cells for m in re.findall(r"`(/{1,2}\w+)", cell)}
+    extra = re.findall(r"^  (/{1,2}\w+)", HELP_TAIL, flags=re.MULTILINE)
+    commands = sorted({f"/{name}" for name in COMMANDS} | set(extra))
+    assert "/prompt" in listed and "//text" in listed
+    missing = [c for c in commands if c not in listed]
+    assert not missing, f"docs/reference.md's Chat commands table has no row for: {missing}"
+
+
 def test_reference_names_every_profile_key_and_setting():
     names = PROFILE_KEYS_COMMON | PROFILE_KEYS_CHAT | PROFILE_KEYS_TEXT | set(SETTING_NAMES)
     missing = sorted(n for n in names if f"`{n}`" not in REFERENCE)
