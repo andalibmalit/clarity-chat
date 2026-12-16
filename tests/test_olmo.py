@@ -450,3 +450,68 @@ def test_a_vector_made_on_olmo_3_is_tried_twice_for_the_same_record(session, tmp
         largest = max(largest, off)
         print(f"block {b}: gap {at['gap']:.6f} at the make, {now:.6f} at the try, {off:.2e} off")
     print(f"largest relative gap: {largest:.2e}, against GAP_TOLERANCE {tracking.GAP_TOLERANCE}")
+
+
+def _prefilled_spans(session, profile: str, prefill: str) -> list[dict]:
+    """The message spans of a one-token call on `profile` with `prefill` (a TOML string)."""
+    session.new_conversation(profile)
+    session.set_setting("max_tokens", "1")
+    session.set_setting("prefill", prefill)
+    return session.say("Name a made-up colour.").record["message_spans"]
+
+
+def test_a_prefill_s_first_character_can_join_the_generation_prompt_s_last_token(session):
+    """OLMo 3 Think's generation prompt ends in `<think>`, whose last token is `>`: a prefill
+    that starts with a letter shares its first token with it, so the span before the
+    prefill says `edge_token`, and one that starts with a space doesn't. The chat template
+    of OLMo 3 Instruct ends its generation prompt with a line break, which a prefill that
+    starts with a line break joins."""
+    try:
+        check_weights_quick(REPO, lock_entry(REPO, load_models(REPO)[THINK]))
+    except ConfigError as e:
+        pytest.skip(str(e))
+    joined = _prefilled_spans(session, THINK_PROFILE, "Sure")
+    apart = _prefilled_spans(session, THINK_PROFILE, '" Sure"')
+    assert joined[-1]["kind"] == apart[-1]["kind"] == "prefill"
+    assert joined[-2].get("edge_token") == "end", joined[-2:]
+    assert "edge_token" not in apart[-2], apart[-2:]
+    line_break = _prefilled_spans(session, "olmo-3-7b-chat", '"\\nSure"')
+    letter = _prefilled_spans(session, "olmo-3-7b-chat", "Sure")
+    assert line_break[-2].get("edge_token") == "end", line_break[-2:]
+    assert "edge_token" not in letter[-2], letter[-2:]
+
+
+def test_a_plain_prefill_starts_olmo_3_think_s_reasoning_and_continue_keeps_it(session):
+    """The template has opened the think block, so a plain prefill is the reasoning's start.
+    /continue on a reply with reasoning keeps that reasoning and starts the answer with the
+    edit; the new call replays identical."""
+    from tests.thinking_live import record_chunks, say
+
+    try:
+        check_weights_quick(REPO, lock_entry(REPO, load_models(REPO)[THINK]))
+    except ConfigError as e:
+        pytest.skip(str(e))
+    message = "What is 17 plus 25? Answer in one short sentence."  # as the tests above ask
+    session.new_conversation(THINK_PROFILE)
+    session.set_setting("prefill", '" Let me add"')
+    outcome = session.say(message)
+    record, turn = outcome.record, outcome.turn
+    assert turn is not None
+    assert record["prompt_text"].endswith("<think> Let me add")
+    assert [p["kind"] for p in record["prefill_parts"]] == ["reasoning"]
+    assert record["flags"] == [], record["flags"]
+    assert turn.reasoning and turn.reasoning.startswith(" Let me add")
+    session.new_conversation(THINK_PROFILE)
+    chunks = record_chunks(session)
+    first = say(session, chunks, message)
+    assert first.reasoning, "the reply didn't reason"
+    edited = session.continue_reply("The sum is")
+    record, again = edited.record, edited.turn
+    assert again is not None
+    kinds = [p["kind"] for p in record["prefill_parts"]]
+    assert kinds == ["reasoning", "marker", "answer"], kinds
+    assert record["flags"] == [], record["flags"]
+    assert again.reasoning == first.reasoning
+    assert again.text.startswith("The sum is")
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed

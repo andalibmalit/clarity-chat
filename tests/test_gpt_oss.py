@@ -164,3 +164,49 @@ def test_a_lower_reasoning_effort_changes_one_line_of_the_prompt(session, chunks
     before = first.record["prompt_text"].splitlines()
     differ = [(a, b) for a, b in zip(before, prompt.splitlines(), strict=True) if a != b]
     assert differ == [("Reasoning: medium", "Reasoning: low")]
+
+
+def test_a_plain_prefill_isn_t_placed_and_a_channel_header_places_it(session):
+    """A reply starts with a channel header, so plain text right after `<|start|>assistant`
+    is neither reasoning nor answer: the call's `prefill_placed` check fails. A prefill that
+    starts with the final channel's header places the rest in the answer."""
+    session.new_conversation(PROFILE)
+    session.set_setting("max_tokens", "16")
+    session.set_setting("prefill", "Sure,")
+    plain = session.say(QUESTION).record
+    assert plain["prompt_text"].endswith("<|start|>assistant" + "Sure,")
+    assert [p["kind"] for p in plain["prefill_parts"]] == ["other"]
+    assert plain["checks"]["prefill_placed"]["ok"] is False
+    assert "check_failed:prefill_placed" in plain["flags"], plain["flags"]
+    session.new_conversation(PROFILE)
+    session.set_setting("max_tokens", "16")
+    session.set_setting("prefill", "<|channel|>final<|message|>Sure,")
+    outcome = session.say(QUESTION)
+    record, turn = outcome.record, outcome.turn
+    assert turn is not None
+    assert [p["kind"] for p in record["prefill_parts"]] == ["marker", "answer"]
+    assert record["checks"]["prefill_placed"]["ok"] is True
+    # The header is control-token text you typed, so the call says so.
+    assert "special_tokens_in_content" in record["flags"], record["flags"]
+    assert turn.reasoning is None
+    assert turn.text.startswith("Sure,")
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed
+
+
+def test_continue_on_a_gpt_oss_reply_keeps_its_reasoning(session, chunks):
+    """/continue on a reply with reasoning: the new call's prefill is the reply up to its
+    answer (the analysis channel and the final channel's header), then the edit."""
+    session.new_conversation(PROFILE)
+    first = say(session, chunks, QUESTION)
+    assert first.reasoning, "the reply didn't reason"
+    edited = session.continue_reply("To keep them fresh")
+    record, turn = edited.record, edited.turn
+    assert turn is not None
+    kinds = [p["kind"] for p in record["prefill_parts"]]
+    assert "reasoning" in kinds and kinds[-1] == "answer", kinds
+    assert record["flags"] == [], record["flags"]
+    assert turn.reasoning == first.reasoning
+    assert turn.text.startswith("To keep them fresh")
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed

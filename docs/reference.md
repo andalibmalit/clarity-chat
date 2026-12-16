@@ -2468,6 +2468,8 @@ On llama.cpp, Clarity sends `logprobs` as `n_probs`, with `post_sampling_probs` 
 
 The prefill is put after the generation prompt, the text the chat template writes to open the reply, and the whole prompt is tokenized as one text. In text mode it follows `AssistantName:` with nothing between. A steering pair's opening goes in the same place, so a prefill and an opening with the same text give the same token IDs.
 
+The prefill's first characters can join the generation prompt's last token into one token, such as a line break after a template that ends with one. The model then starts from a token it wouldn't see there otherwise, and the span before the prefill has `edge_token: "end"` ([A call's inputs](#a-calls-inputs)). [When the first character joins the prompt](guides.md#when-the-first-character-joins-the-prompt) lists which characters join on each shipped model.
+
 `/set prefill TEXT` takes the text as typed, so `/set prefill 42` is the text `42`. To keep spaces at the ends or a line break, write a TOML string: `/set prefill "  two\n"`. A value that starts with a quote must be one TOML string, with nothing after it, not even a comment, or it's refused. In double quotes a backslash is written `\\`; single quotes take every character as typed. `/set prefill ""` turns it off, and `/set prefill` alone goes back to the profile's. `/settings` writes the text as a quoted TOML string.
 
 The call records the prefill in `settings`, and `prompt_text` and `prompt_ids` include it. Its `message_spans` end with a `prefill` span. The fit check counts it.

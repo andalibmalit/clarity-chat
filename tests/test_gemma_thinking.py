@@ -122,3 +122,56 @@ def test_gemma_thinking_repeats_replays_and_sends_the_answer_alone(session, chun
     after = say(session, chunks, "Show the sum another way.").record
     assert first.answer.strip() in after["prompt_text"]
     assert first.reasoning.strip() not in after["prompt_text"]
+
+
+def test_a_plain_prefill_starts_gemma_s_answer_and_it_then_doesn_t_reason(session):
+    """With thinking on, a plain prefill lands after `<|turn>model\\n`, where the answer
+    would start: it's the answer's start, and the model writes no reasoning after it."""
+    session.new_conversation(THINKING)
+    session.set_setting("prefill", "Sure,")
+    outcome = session.say(QUESTIONS[0])
+    record, turn = outcome.record, outcome.turn
+    assert turn is not None
+    assert record["prompt_text"].endswith("<|turn>model\nSure,")
+    assert [p["kind"] for p in record["prefill_parts"]] == ["answer"]
+    assert record["flags"] == [], record["flags"]
+    assert turn.reasoning is None, turn.reasoning[:300]
+    assert turn.text.startswith("Sure,")
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed
+
+
+def test_a_prefill_that_opens_the_thought_channel_starts_gemma_s_reasoning(session):
+    """`<|channel>thought` and a line break open the reasoning block, so the model's part
+    starts in its reasoning."""
+    session.new_conversation(THINKING)
+    session.set_setting("prefill", '"<|channel>thought\\n"')
+    outcome = session.say(QUESTIONS[0])
+    record, turn = outcome.record, outcome.turn
+    assert turn is not None
+    assert [p["kind"] for p in record["prefill_parts"]] == ["marker"], record["prefill_parts"]
+    assert record["output_spans"][0]["kind"] == "reasoning", record["output_spans"][:3]
+    assert turn.reasoning and turn.reasoning.strip()
+    # The channel marker is control-token text you typed, so the call says so.
+    assert record["flags"] == ["special_tokens_in_content"], record["flags"]
+
+
+def test_continue_on_a_gemma_reply_that_thought_keeps_its_reasoning(session, chunks, replies):
+    """/continue on a reply with reasoning: the new call's prefill is the reply up to its
+    answer, then the edit, so the new reply has the same reasoning and starts its answer
+    with the edit. It replays identical."""
+    thought = next((i for i, r in enumerate(replies) if r.reasoning is not None), None)
+    assert thought is not None, "no reply thought"
+    session.new_conversation(THINKING)
+    first = say(session, chunks, QUESTIONS[thought])
+    assert first.reasoning is not None
+    edited = session.continue_reply("The answer is")
+    record, turn = edited.record, edited.turn
+    assert turn is not None
+    kinds = [p["kind"] for p in record["prefill_parts"]]
+    assert "reasoning" in kinds and kinds[-1] == "answer", kinds
+    assert record["flags"] == [], record["flags"]
+    assert turn.reasoning == first.reasoning
+    assert turn.text.startswith("The answer is")
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed

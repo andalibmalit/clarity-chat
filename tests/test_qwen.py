@@ -279,3 +279,53 @@ def test_the_try_renders_a_new_message_as_a_chat_s_first_turn_on_qwen3(tmp_path)
         tmp_path,
         lambda **extra: copy(folder, "qwen3-8b", "transformers", **extra),
     )
+
+
+@pytest.mark.parametrize("backend", ["llama.cpp", "transformers"])
+def test_where_a_prefill_lands_on_qwen3_and_continue_keeps_its_reasoning(tmp_path, backend):
+    """Thinking off: the template has written an empty think block, so a plain prefill
+    starts the answer. Thinking on: a plain prefill starts the answer too, and the model
+    then skips its reasoning; `<think>` and a line break start the reasoning instead.
+    /continue on a reply with reasoning keeps that reasoning and starts the answer with the
+    edit. Each call is checked and the last replays identical."""
+    need(INSTRUCT, backend)
+    plain, thinking = PROFILES[INSTRUCT][backend == "llama.cpp"], THINKING[backend]
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation(plain)
+        session.set_setting("prefill", "Sure,")
+        off = session.say(MESSAGE)
+        session.new_conversation(thinking)
+        session.set_setting("prefill", "Sure,")
+        on = session.say(THINKING_MESSAGE)
+        session.set_setting("prefill", '"<think>\\n"')
+        opened = session.say(THINKING_MESSAGE)
+        session.new_conversation(thinking)
+        first = session.say(THINKING_MESSAGE)
+        edited = session.continue_reply("The answer is")
+        replayed = session.replay_current()
+    finally:
+        session.close()
+    assert off.record["prompt_text"].endswith("<think>\n\n</think>\n\nSure,")
+    assert on.record["prompt_text"].endswith("<|im_start|>assistant\nSure,")
+    for outcome in (off, on):
+        assert outcome.turn is not None
+        assert [p["kind"] for p in outcome.record["prefill_parts"]] == ["answer"]
+        assert outcome.record["flags"] == [], outcome.record["flags"]
+        checks_ok(outcome.record)
+        assert outcome.turn.reasoning is None, outcome.turn.reasoning[:300]
+        assert outcome.turn.text.startswith("Sure,")
+    assert opened.turn is not None
+    assert [p["kind"] for p in opened.record["prefill_parts"]] == ["marker"]
+    # `<think>` is control-token text you typed, so the call says so.
+    assert opened.record["flags"] == ["special_tokens_in_content"], opened.record["flags"]
+    assert opened.turn.reasoning and opened.turn.reasoning.strip()
+    assert first.turn is not None and first.turn.reasoning, "the reply didn't reason"
+    assert edited.turn is not None
+    kinds = [p["kind"] for p in edited.record["prefill_parts"]]
+    assert kinds[0] == "marker" and "reasoning" in kinds and kinds[-1] == "answer", kinds
+    assert edited.record["flags"] == [], edited.record["flags"]
+    checks_ok(edited.record)
+    assert edited.turn.reasoning == first.turn.reasoning
+    assert edited.turn.text.startswith("The answer is")
+    assert replayed["identical"], replayed

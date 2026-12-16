@@ -275,6 +275,57 @@ Where they part is where the new setting first changed a pick; it doesn't show h
 
 `/compare CALL_ID` does the same for an earlier message, from the ID of any of its replies, without moving you there. `/branches all` lists every branch end in the conversation, and every marked reply, so you can find one again.
 
+## Prefill a reply
+
+A prefill is text every reply starts with. The model reads it as the start of its own reply and writes on from it, so you can steer how it begins: `Sure,`, a format such as `1.`, or the first words of an answer.
+
+In the terminal:
+1. Type `/set prefill Sure,`. The text is taken as typed. To keep a space at either end or a line break, write a TOML string: `/set prefill " Well,"`.
+2. Send a message. The reply starts with `Sure,`, and the model's part follows.
+3. Type `/set prefill ""` to turn it off, or `/set prefill` alone to go back to the profile's.
+
+On the page, open **Settings** and type the text in the `prefill` box under More settings. While the chat has a prefill, a line above the message box says "Replies start with:" and the text. **Clear** removes it.
+
+The part you wrote is shaded in the reply. The call logs the prefill in `settings`, and the reply's `prompt_text` and `prompt_ids` include it ([The `prefill` setting](reference.md#the-prefill-setting)).
+
+### Edit a reply and let the model go on
+
+To change one reply's start rather than every reply's:
+1. Type `/continue` with no text. The input fills with the reply's answer.
+2. Edit it, for example cut it after a sentence you like, and press Enter. The model goes on from the end of your text, as a new reply beside the old one.
+
+On the page, click **Edit** on the last reply, change the text and click **Continue**. A reply with reasoning keeps it: only the answer is yours to edit. The chat's own prefill doesn't change ([`/continue`](reference.md#continue-command)).
+
+### Where a plain prefill lands
+
+The prefill goes right after the text the chat template writes to open a reply. On a thinking model, that place can be inside the reasoning or before it, so the same text means different things on different models. The call's `prefill_parts` says what your text became.
+
+| Profile | A plain prefill such as `Sure,` | To prefill the reasoning instead |
+|---|---|---|
+| SmolLM2, OLMo 3 Instruct, Llama 3.1, every text-mode profile | Starts the reply. | No reasoning format. |
+| Gemma 4 (the four `gemma-4-e4b` profiles) | Starts the answer. With thinking on, the model then writes no reasoning. | Start with `<|channel>thought` and a line break. |
+| Qwen3, thinking off (`qwen3-8b`, `qwen3-8b-llamacpp`) | Starts the answer, after the empty think block the template writes. | Thinking is off. |
+| Qwen3, thinking on (`qwen3-8b-think`, `qwen3-8b-think-llamacpp`) | Starts the answer, and the model skips its reasoning. | Start with `<think>` and a line break. |
+| OLMo 3 Think (`olmo-3-7b-think`, `olmo-3-7b-think-llamacpp`) | Starts the reasoning: the template has opened the think block. | It already does. End the reasoning with `</think>` to prefill the answer. |
+| gpt-oss-20b | Isn't placed: a reply starts with a channel header, so the call fails its `prefill_placed` check and the text shows in neither part. | Start with `<|channel|>analysis<|message|>`. For the answer, start with `<|channel|>final<|message|>`. |
+
+A marker you type, such as `<think>` or `<|channel|>`, is the model's control token, so the call is flagged `special_tokens_in_content`. That's expected here: the flag says your text holds one. On OLMo 3 Think and Qwen3, the line breaks right after `</think>` belong to that marker, so an answer you write that starts with a line break, in a prefill or with `/continue`, shows it in the marker, not the answer.
+
+**llama-server's own prefill sends another prompt on a reasoning model.** A request whose last message is the assistant's makes llama-server continue it. For a model whose reasoning markers it knows, llama-server writes the think block itself, so on Qwen3 with thinking on, `Sure` goes after an empty think block, and the model is told it has finished reasoning. Transformers' option renders the prefill through the template as a past reply, which on Qwen3 also adds the empty block, and on OLMo 3 Think leaves out the `<think>` the template opens. Clarity puts your text where the template stopped, so the model gets what it would have had if it had written the text itself ([why](design.md#the-prompt)).
+
+### When the first character joins the prompt
+
+The prompt is tokenized as one text, so a prefill's first characters can join the template's last token into a single token. The model then starts from a token it would never have seen there, and the reply can differ from one where the model wrote the same text. The call's `message_spans` marks it: the span before the prefill has `edge_token: "end"`.
+
+Which characters join depends on the tokenizer, and often on the word. On the shipped profiles:
+- Gemma 4, Llama 3.1, OLMo 3 Instruct and Qwen3, whose templates end with a line break: a prefill that starts with a line break.
+- SmolLM2 in chat mode: a prefill that starts with a blank line or two spaces. One line break doesn't join.
+- OLMo 3 Think, whose prompt ends with `<think>`: a line break, most punctuation, and some words. `Sure` joins and `sure` doesn't.
+- gpt-oss-20b, whose prompt ends with `assistant`: some words, such as `sure`.
+- Text mode, after `Assistant:`: some punctuation everywhere, and on Llama 3.1, OLMo 3 and Qwen3 also a line break and some words.
+
+A prefill that starts with one space joins on none of them. To keep the prompt's last token as the model would see it, start with a character that doesn't join, and check `edge_token` in the record.
+
 ## See a reply's token probabilities
 
 Record how likely the model found each token of a reply. It works on llama.cpp and Transformers profiles.

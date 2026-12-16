@@ -1587,3 +1587,35 @@ def test_a_sweep_starts_smollm2_at_each_strength_and_every_reply_replays_outside
             assert replay["identical"], call["call_id"]
     finally:
         outside.close()
+
+
+def test_a_prefilled_reply_and_its_continuation_replay_identical(session):
+    """The prefill ends the prompt after the generation prompt; the reply is the prefill and
+    then the model's part, and the call replays token for token. /continue makes a sibling
+    reply from edited text, with the edit as that call's prefill and the chat's unchanged."""
+    session.new_conversation("smol-chat")
+    session.set_setting("max_tokens", "24")
+    session.set_setting("prefill", "Sure,")
+    outcome = session.say("Name a colour.")
+    record, turn = outcome.record, outcome.turn
+    assert turn is not None
+    all_checks_ok(record)
+    assert record["prompt_text"].endswith("<|im_start|>assistant\nSure,")
+    assert record["message_spans"][-1]["kind"] == "prefill"
+    assert record["prefill_parts"] == [{"kind": "answer", "chars": [0, 5], "text": "Sure,"}]
+    assert turn.text == "Sure," + record["output_text"]
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed
+    assert replayed["differences"] == {}, replayed["differences"]
+
+    edited = session.continue_reply("Sure, the colour is")
+    call, again = edited.record, edited.turn
+    assert again is not None and again.continues == turn.turn_id
+    all_checks_ok(call)
+    assert call["settings"]["prefill"] == {"value": "Sure, the colour is", "origin": "continue"}
+    assert call["prompt_text"].endswith("<|im_start|>assistant\nSure, the colour is")
+    assert again.text == "Sure, the colour is" + call["output_text"]
+    assert session.conversation is not None
+    assert session.conversation.settings["prefill"].value == "Sure,"
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed

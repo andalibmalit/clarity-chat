@@ -186,3 +186,31 @@ def test_each_llama_3_1_transformers_profile_repeats_and_replays(session, tmp_pa
     need(model, "transformers")
     record = repeats_and_replays(tmp_path, name, "Describe a quiet harbour in two sentences.")
     assert record["backend"]["backend"] == "transformers"
+
+
+def test_a_prefill_in_text_mode_follows_the_assistant_name_and_replays(session, tmp_path):
+    """In text mode the prefill follows `Assistant:` with nothing between, and the reply is
+    the prefill and then the model's part. The profile is written here in text mode, so the
+    test holds whatever mode the shipped base profile has."""
+    need(BASE)
+    name = copy(
+        tmp_path,
+        "llama-3.1-8b-base",
+        "llama.cpp",
+        mode='"text"',
+        user_name='"User"',
+        assistant_name='"Assistant"',
+        stop='["\\nUser:"]',
+        max_tokens="24",
+    )
+    session.new_conversation(name)
+    session.set_setting("prefill", '" Sure,"')
+    outcome = session.say("Name a made-up colour.")
+    record, turn = outcome.record, outcome.turn
+    assert turn is not None
+    checks_ok(record)
+    assert record["prompt_text"].endswith("User: Name a made-up colour.\nAssistant: Sure,")
+    assert record["prefill_parts"] == [{"kind": "answer", "chars": [0, 6], "text": " Sure,"}]
+    assert turn.text.startswith(" Sure,")
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed

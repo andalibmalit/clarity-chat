@@ -1362,3 +1362,29 @@ def test_a_sweep_of_strengths_on_transformers_needs_no_start_and_every_reply_rep
             assert replayed["identical"], call["call_id"]
     finally:
         other.close()
+
+
+def test_a_prefill_gives_the_same_prompt_ids_on_both_backends_and_each_call_replays(tmp_path):
+    """The prefill is part of the prompt's text, tokenized with it, so both backends get the
+    same IDs. Each prefilled call replays identical, and on Transformers the seam check
+    finds the reply's decoded start as the model wrote it."""
+    session = Session(REPO, logs_dir=tmp_path)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    records = {}
+    try:
+        for backend in ("llama.cpp", "transformers"):
+            session.new_conversation(profile(folder, "smol-chat", backend, max_tokens="24"))
+            session.set_setting("prefill", "Sure,")
+            records[backend] = record = session.say("Name a colour.").record
+            checks_ok(record)
+            assert record["prompt_text"].endswith("<|im_start|>assistant\nSure,")
+            replayed = session.replay_current()
+            assert replayed["identical"], (backend, replayed)
+    finally:
+        session.close()
+    llama, hf = records["llama.cpp"], records["transformers"]
+    assert llama["prompt_ids"] == hf["prompt_ids"]
+    assert "reply_seam" not in llama["checks"]
+    assert hf["checks"]["reply_seam"]["ok"], hf["checks"]["reply_seam"]
+    assert llama["message_spans"] == hf["message_spans"]
