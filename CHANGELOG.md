@@ -88,7 +88,7 @@ Two headings are Clarity's own, used when they apply:
 - The Settings panel's Context row offered sizes larger than the model was trained on, which a start always refuses. Its buttons now stop at that size. A llama.cpp start records it from `/v1/models` as `n_ctx_train`, or null with a warning when the answer doesn't give it, and `/settings` gives it as `ctx_size`'s `trained`. [The Context group](docs/reference.md#the-context-group)
 
 ### Migration
-- The four OLMo 3 profiles with numbered names are named after the model: `1a-stock` is now `olmo-3-7b-chat`, `1b-blank` is `olmo-3-7b-chat-blank`, `4-raw-instruct` is `olmo-3-7b-instruct-text` and `5-raw-base` is `olmo-3-7b-base`, each with its `-transformers` twin. Only the names change. A chat logged under an old name shows `profile_file: missing`.
+- The four OLMo 3 profiles with numbered names are named after the model: `1a-stock` is now `olmo-3-7b-chat`, `1b-blank` is `olmo-3-7b-chat-blank`, `4-raw-instruct` is `olmo-3-7b-instruct-text` and `5-raw-base` is `olmo-3-7b-base`, each with its `-transformers` twin. The rename changes only the names; what four of them send changes too, under Output may change. A chat logged under an old name shows `profile_file: missing`.
 - `prompts/header.txt` is gone, since no shipped profile reads it. A profile of yours that read it stops loading, with an error that names the file. Write its text in the profile instead: `header = "A conversation between User and Assistant.\n\n"`. [Profile keys](docs/reference.md#profile-keys)
 
 ### Output may change
