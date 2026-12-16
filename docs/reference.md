@@ -2583,7 +2583,7 @@ One click and `clarity setup --steering` give that size as the weights' download
 
 ### What a start checks
 
-A Transformers start on any device refuses a folder with neither `model.safetensors` nor an index naming files that are there. It also checks that each listed file is there at its size. On a converted model, it also checks that the folder loads no weight file the list doesn't name. A converted model's entry from an earlier fetch, which lists no weight files, is checked against the shipped `models.lock`'s list at the same revision. With neither list, no size is checked.
+A Transformers start on any device refuses a folder with neither `model.safetensors` nor an index naming files that are there, and one with no tokenizer: `tokenizer.json`, `tokenizer.model`, or `vocab.json` with `merges.txt`. It also checks that each listed file is there at its size. On a converted model, it also checks that the folder loads no weight file the list doesn't name. A converted model's entry from an earlier fetch, which lists no weight files, is checked against the shipped `models.lock`'s list at the same revision. With neither list, no size is checked.
 
 A llama.cpp start that finds a GGUF's modified time changed hashes the GGUF alone.
 

@@ -319,6 +319,22 @@ def metal_limit() -> int | None:
     return torch.mps.recommended_max_memory()
 
 
+TOKENIZER_SOURCES = "tokenizer.json, tokenizer.model, or vocab.json with merges.txt"
+
+
+def has_tokenizer(folder: Path) -> bool:
+    """Whether `folder` holds a file Transformers builds a tokenizer from: a start loads the
+    tokenizer from the weights' folder, and without one it fails with an error of its own."""
+    there = {
+        name
+        for name in ("tokenizer.json", "tokenizer.model", "vocab.json", "merges.txt")
+        if (folder / name).is_file()
+    }
+    return (
+        bool({"tokenizer.json", "tokenizer.model"} & there) or {"vocab.json", "merges.txt"} <= there
+    )
+
+
 def memory_refusal(name: str, size: int | None) -> str | None:
     """The refusal when `name`'s weight files, `size` bytes, are larger than Metal's
     recommended maximum; None when they fit, or when either figure isn't known. Other
@@ -424,6 +440,11 @@ class TransformersBackend:
             raise ConfigError(
                 f"Clarity can't find {model.name}'s weight files in {weights} "
                 "(model.safetensors, or the files its index names), so it can't load them."
+            )
+        if not has_tokenizer(weights):
+            raise ConfigError(
+                f"Clarity can't find {model.name}'s tokenizer in {weights} ({TOKENIZER_SOURCES}), "
+                "so it can't load it."
             )
         if self.device == "mps" and (refusal := memory_refusal(model.name, size)):
             raise ConfigError(refusal)
