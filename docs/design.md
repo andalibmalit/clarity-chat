@@ -21,9 +21,9 @@ Why Clarity works the way it does: each choice, what it costs, and what is out o
 
 **BOS is decided per mode and logged.** Text mode follows `add_bos_token` in `tokenizer_config.json`, cross-checked by probing the tokenizer. If they disagree, the profile won't load. Chat mode never adds BOS, because the chat template decides.
 
-**A text-mode reply stops where the model starts your next line.** A base model continuing a `User:` and `Assistant:` document writes both sides: after its reply, it goes on with a `User:` line and answers that too. So text mode's default stop string is a new line with `user_name` and a colon, and the stop string is left out of the reply.
+**A text-mode reply stops where the model starts your next line.** A text-mode prompt is a plain document of `User:` and `Assistant:` lines, and nothing in it ends the reply. In Clarity's live tests, SmolLM2 continuing such a document goes on after its reply to write the next `User:` line. So text mode's default stop string is a new line with `user_name` and a colon, and the stop string is left out of the reply.
 - Each shipped text profile writes it as its `stop` key, so the setting is in the file, not hidden. `stop = []` sends none, to see the whole continuation.
-- Why the default stays: without it, a reply holds turns the model made up for both sides, and every later prompt carries them as history.
+- Why the default stays: without it, a reply that goes on into a `User:` line holds text written as yours, and every later prompt carries it as history.
 - Cost: a reply cut there loses whatever the model would have written after it. The facts line says `cut at "\nUser:"` when that happens.
 
 **Chat templates come from a pinned repo and are logged by hash.** Each call logs the template's repo, commit, arguments and sha256, plus the `transformers`, `tokenizers` and `jinja2` versions, because rendering depends on all of them.
