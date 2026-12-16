@@ -161,3 +161,14 @@ def test_the_walk_finds_a_labels_toml_outside_local(tmp_path):
         (tmp_path / where).mkdir(parents=True)
         (tmp_path / where / "labels.toml").write_text('[made_up]\na = ""\n', encoding="utf-8")
     assert sorted(labels_files(tmp_path)) == ["docs/labels.toml", "src/pkg/labels.toml"]
+
+
+def test_no_shipped_description_says_yours():
+    """The picker's search finds your own profiles by "yours", the heading they sit under, and
+    it searches descriptions too. A shipped description that says "yours" would come up."""
+    said = {
+        path.stem
+        for path in PROFILES
+        if "yours" in (load_profile(REPO, path.stem, load_defaults(REPO)).description or "").lower()
+    }
+    assert said == set()
