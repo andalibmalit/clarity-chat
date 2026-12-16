@@ -319,22 +319,6 @@ def metal_limit() -> int | None:
     return torch.mps.recommended_max_memory()
 
 
-TOKENIZER_SOURCES = "tokenizer.json, tokenizer.model, or vocab.json with merges.txt"
-
-
-def has_tokenizer(folder: Path) -> bool:
-    """Whether `folder` holds a file Transformers builds a tokenizer from: a start loads the
-    tokenizer from the weights' folder, and without one it fails with an error of its own."""
-    there = {
-        name
-        for name in ("tokenizer.json", "tokenizer.model", "vocab.json", "merges.txt")
-        if (folder / name).is_file()
-    }
-    return (
-        bool({"tokenizer.json", "tokenizer.model"} & there) or {"vocab.json", "merges.txt"} <= there
-    )
-
-
 def memory_refusal(name: str, size: int | None) -> str | None:
     """The refusal when `name`'s weight files, `size` bytes, are larger than Metal's
     recommended maximum; None when they fit, or when either figure isn't known. Other
@@ -441,20 +425,26 @@ class TransformersBackend:
                 f"Clarity can't find {model.name}'s weight files in {weights} "
                 "(model.safetensors, or the files its index names), so it can't load them."
             )
-        if not has_tokenizer(weights):
-            raise ConfigError(
-                f"Clarity can't find {model.name}'s tokenizer in {weights} ({TOKENIZER_SOURCES}), "
-                "so it can't load it."
-            )
         if self.device == "mps" and (refusal := memory_refusal(model.name, size)):
             raise ConfigError(refusal)
+        # Before the model, and before the model already loaded is freed: Transformers knows
+        # which files make a tokenizer, so its own load is the check.
+        try:
+            tokenizer: Any = from_pretrained(AutoTokenizer, weights)
+        except (ValueError, OSError) as e:  # its files missing, or unreadable
+            reason = " ".join(str(e).split())
+            raise ConfigError(
+                f"Clarity can't load {model.name}'s tokenizer from {weights}. "
+                f"Transformers says: {reason}"
+            ) from e
+        except ImportError as e:  # a module the tokenizer imports, as with the model's below
+            raise BackendError(f"{model.name} didn't start ({typed(e)}).") from e
         if on_start:
             on_start()
         self.close()
         try:
             # The end tokens first: with none in generation_config.json, the tokenizer loads.
             self.eos_ids, self.eos_from = end_tokens(weights)
-            tokenizer: Any = from_pretrained(AutoTokenizer, weights)
             self.tokenizer = tokenizer
             config = from_pretrained(transformers.AutoConfig, weights)
             towers = TOWERS if getattr(config, "model_type", None) == "gemma4" else []
