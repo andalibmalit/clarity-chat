@@ -157,7 +157,53 @@ BROKEN = {
     ),
     "null-number": (
         lambda chunk: entry(chunk)["top_logprobs"][2].update(logprob=None),
-        "token 3's alternative 3 isn't an ID and a number",
+        "token 3's alternative 3 isn't an ID and a log-probability",
+    ),
+    "alternative-id": (
+        lambda chunk: entry(chunk)["top_logprobs"][0].update(id=-1),
+        "token 3's alternative 1 isn't an ID and a log-probability",
+    ),
+    "alternative-above-0": (
+        lambda chunk: entry(chunk)["top_logprobs"][1].update(logprob=0.25),
+        "token 3's alternative 2 isn't an ID and a log-probability",
+    ),
+    "negative-id": (
+        lambda chunk: (chunk.update(tokens=[-1]), entry(chunk).update(id=-1)),
+        "token 3's ID isn't a token ID: -1",
+    ),
+    "huge-id": (
+        lambda chunk: (chunk.update(tokens=[2**40]), entry(chunk).update(id=2**40)),
+        f"token 3's ID isn't a token ID: {2**40}",
+    ),
+    "bool-id": (
+        lambda chunk: (chunk.update(tokens=[1]), entry(chunk).update(id=True)),
+        "token 3's probabilities are for ID True, not 1",
+    ),
+    "two-entries": (
+        lambda chunk: chunk["completion_probabilities"].append(entry(chunk)),
+        "token 3 (ID 1165) came with no probabilities",
+    ),
+    "above-0": (
+        lambda chunk: entry(chunk).update(logprob=0.5),
+        "token 3's log-probability is above 0: 0.5",
+    ),
+    "too-big": (
+        lambda chunk: entry(chunk).update(logprob=10**400),
+        "token 3's log-probability isn't a number: " + repr(10**400)[:79] + "…",
+    ),
+    "escape-id": (
+        lambda chunk: entry(chunk).update(id="\x1b[2J"),
+        "token 3's probabilities are for ID '\\x1b[2J', not 1165",
+    ),
+    "long-id": (
+        lambda chunk: entry(chunk).update(
+            id="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ),
+        "token 3's probabilities are for ID "
+        + repr(
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        )[:79]
+        + "…, not 1165",
     ),
     "nan": (
         lambda chunk: entry(chunk).update(logprob=math.nan),
@@ -236,6 +282,46 @@ def test_a_bad_entry_in_a_cancelled_reply_fails_the_check(monkeypatch, root):
 
 
 # --- one call through a session, on the fake llama-server ---
+
+
+def test_a_llama_cpp_replay_records_the_probabilities_it_gets(
+    monkeypatch, fetched_root, chat_tokenizer
+):
+    seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, chat_tokenizer)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    try:
+        session.new_conversation("chat")
+        session.set_setting("logprobs", "3")
+        seen["chunks"] = with_entries(chat_tokenizer, 3)
+        record = session.say("Hello there").record
+        replayed = session.replay_current()
+        assert seen["requests"][-1]["n_probs"] == 3
+        assert replayed["checks"]["logprobs"] == {"ok": True}
+        assert replayed["logprobs"] == record["logprobs"]
+    finally:
+        session.close()
+
+
+def test_settings_leaves_out_a_backend_setting_an_old_log_holds(
+    monkeypatch, fetched_root, chat_tokenizer
+):
+    """Calls logged before probabilities ran on llama.cpp hold `n_probs` among the backend's
+    fixed settings. It isn't one now: `logprobs` sets it, so /settings leaves it out."""
+    from clarity_chat.commands import settings_view
+
+    fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, chat_tokenizer)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    try:
+        session.new_conversation("chat")
+        record = session.say("Hello there").record
+        record["backend_settings"]["n_probs"] = {"value": 0, "origin": "backend"}
+        assert session.conversation is not None and session.conversation.last_call is record
+        shown = settings_view(session)["backend_settings"]
+        assert "n_probs" not in shown and "mirostat" in shown
+    finally:
+        session.close()
 
 
 def with_entries(tokenizer, n: int):

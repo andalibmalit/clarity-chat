@@ -129,6 +129,36 @@ def test_unavailable_probabilities_say_why(commands):
     )
 
 
+def test_format_probs_writes_control_characters_as_python_does():
+    """A reason comes from a server or a log, so it may hold escape sequences."""
+    from clarity_chat.cli import format_probs
+
+    text = format_probs({"unavailable": "made-up reason \x1b[2J"})
+    assert text == "No token probabilities for this reply: made-up reason \\x1b[2J."
+
+
+@pytest.mark.parametrize(
+    "token",
+    [{"id": -1, "logprob": -0.5, "top": []}, {"id": 5, "logprob": 10**400, "top": []}],
+    ids=["negative-id", "too-big"],
+)
+def test_probs_refuses_a_logged_token_it_cant_read(commands, token):
+    """A log another program wrote can hold numbers Clarity never records: /probs refuses
+    them with the unreadable-log sentence."""
+    commands.run("say", "Hi", lambda e: None)
+    conversation = commands.session.conversation
+    assert conversation is not None and conversation.last_call is not None
+    view = "raw logits, before any sampler"
+    conversation.last_call["logprobs"] = {"view": view, "n": 0, "tokens": [token]}
+    try:
+        commands.run("probs", "", lambda e: None)
+        refused = None
+    except Exception as e:  # anything but Clarity's refusal fails below
+        refused = e
+    assert isinstance(refused, ConfigError), repr(refused)
+    assert str(refused).startswith("/probs: Can't read this chat's records")
+
+
 # --- the Transformers backend, with a stand-in model ----------------------------------------
 
 
