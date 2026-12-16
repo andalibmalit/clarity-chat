@@ -163,6 +163,8 @@ TRANSFORMERS = {
         "problem": None,
     },
     "track": None,  # /settings has it since v0.5.3
+    "stop": [],  # chat mode sends no stop string (since v0.5.4)
+    "stop_origin": "default",
     "recommended": None,
     "not_applied": [
         {
@@ -207,6 +209,19 @@ def test_a_text_profile_shows_its_stop_strings_and_where_they_came_from(chat):
     assert result(client, "settings").get("stop_origin") == "profile"
     stop = row(panel(client), "stop")
     assert '<span class="tag">profile</span>' in stop and "Stop strings: none" in stop
+
+
+def test_a_chat_profile_s_panel_has_no_stop_group(fetched_root, chat_tokenizer):
+    """Chat mode sends no stop string, so the Stop group isn't there to say "none"."""
+    backend = FakeBackend([" One two three."], tokenizer=chat_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        command(client, "profile", "chat")
+        settings = result(client, "settings")
+        assert (settings["stop"], settings["stop_origin"]) == ([], "default")
+        fragment = panel(client)
+    assert 'data-setting="ctx_size"' in fragment  # the panel drew its groups
+    assert 'data-setting="stop"' not in fragment
 
 
 def test_a_steered_transformers_profile():
