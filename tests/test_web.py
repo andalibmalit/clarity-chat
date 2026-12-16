@@ -1512,9 +1512,10 @@ def test_every_view_shows_hostile_text_as_text(fetched_root, tiny_tokenizer, tmp
 
 def test_every_view_shows_a_title_a_message_and_a_note_s_controls(fetched_root, chat_tokenizer):
     """A chat's title, a message (with a document attached, so Details lists it) and a note
-    can come from someone else's log: drawn raw, U+202E reorders the line and ESC reaches a
-    copy. Every view shows them in brackets, as a reply does. A box that edits the text
-    (a textarea, an input's value) keeps it as written."""
+    can come from someone else's log, and so can a mark's label: drawn raw, U+202E reorders
+    the line and ESC reaches a copy. Every view shows them in brackets, as a reply does. A box
+    that edits the text (a textarea, an input's value) and the attribute a button sends back
+    (data-unmark, data-label) keep it as written."""
     from tests.test_web_upload import upload
 
     backend = FakeBackend([" Made-up reply."] * 4, tokenizer=chat_tokenizer)
@@ -1532,7 +1533,8 @@ def test_every_view_shows_a_title_a_message_and_a_note_s_controls(fetched_root, 
         result("regen")
         result("title", "Made-up\x1b title\u202e.")
         result("note", f"{call} Made-up\x1b note\u202e.")
-        result("mark", call)
+        result("mark", f"{call} made-up\x1b-label\u202e")
+        result("mark", "made-up\x1b-label\u202e")  # the regenerated reply, in the thread
         result("export")
         named = ("replies", "compare", "details")  # these take a call
         views = [(name, "") for name in web.VIEW_RENDERERS if name not in (*named, "attach")]
@@ -1542,7 +1544,8 @@ def test_every_view_shows_a_title_a_message_and_a_note_s_controls(fetched_root, 
             response = client.get(f"/view/{name}", params={"call": at} if at else {}, headers=GET)
             assert response.status_code == 200, (name, response.text)
             page = re.sub(r"<textarea[^>]*>.*?</textarea>", "", response.text, flags=re.S)
-            page = html.unescape(re.sub(r'value="[^"]*"', "", page))
+            page = re.sub(r'(value|data-unmark|data-label)="[^"]*"', "", page)
+            page = html.unescape(page)
             found = [m.group(0) for m in re.finditer(r".{0,30}[\x1b\u202e].{0,10}", page)]
             if found:
                 raw[name] = found
