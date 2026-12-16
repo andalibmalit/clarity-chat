@@ -2160,7 +2160,7 @@ On `"mps"`, Clarity checks that the weights fit before it loads them:
 - When torch is installed, it makes the same check before the weights are fetched, from the lock's sizes.
 - It refuses a start that finds neither `model.safetensors` nor an index naming files that are there, since it can't check their size.
 
-If a start is refused, a model already loaded stays loaded. A make's start makes the same checks.
+If a start is refused before its weights load, a model already loaded stays loaded. A start refused after they load (a missing tensor, say) has already freed it, so Clarity loads the chat's model again. A make's start makes the same checks.
 
 Other devices aren't checked. On any device, a torch that's there but won't import stops the start, a replay's and a resume's too. Clarity gives its error and the line that reinstalls it.
 

@@ -380,8 +380,8 @@ class TransformersBackend:
             if on_start:
                 on_start()
             return None
-        # The model already loaded stays until every check below passes, so a refused
-        # start needs no reload to go back to it.
+        # The model already loaded stays through the checks before close(), so a start they
+        # refuse needs no reload. A refusal after it means the chat's model loads again.
         try:  # torch alone, so an error from Transformers' own import isn't said as torch's
             import torch
         except (ImportError, OSError) as e:  # OSError: a library torch loads is missing
