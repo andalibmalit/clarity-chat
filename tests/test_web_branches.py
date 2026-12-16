@@ -245,6 +245,32 @@ def test_your_message_shows_its_controls_in_the_thread_and_compare(chat):
     assert box.endswith("Made-up\x1b question\u202e?")
 
 
+def test_a_title_and_a_note_show_their_controls_as_a_reply_does(chat):
+    """A chat's title and a reply's note can come from someone else's log, as a reply can:
+    drawn raw, U+202E reorders the line. The drawer, Branches' marked list and the popover
+    show them as a reply does; the note's Edit box keeps the note as written."""
+    client, session = chat
+    session.backend.replies = [" A."]
+    call = result(client, "say", "Hi")["call"]["call_id"]
+    result(client, "title", "Made-up\x1b title\u202e.")
+    result(client, "note", f"{call} Made-up\x1b note\u202e.")
+    result(client, "mark", call)
+    views = {
+        name: html.unescape(client.get(f"/view/{name}", headers={**AUTH, **SAME}).text)
+        for name in ("chats", "branches", "thread")
+    }
+    marked = views["branches"].split('<div data-list="marked" hidden>')[1]
+    shown = [
+        views["chats"].split('<span class="t">')[1].split("<")[0],
+        marked.split("Note: ")[1].split("<")[0],
+        views["thread"].split('<p class="noted">Note: “')[1].split("”")[0],
+    ]
+    note = "Made-up⟨U+001B⟩ note⟨U+202E⟩."
+    assert shown == ["Made-up⟨U+001B⟩ title⟨U+202E⟩.", note, note]
+    box = views["thread"].split('placeholder="What did you notice?">')[1].split("</textarea>")[0]
+    assert box == "Made-up\x1b note\u202e."
+
+
 def test_while_a_model_starts_the_panel_says_so(chat):
     """Not "Waits until the reply is done." during a start."""
     from tests.test_web_shell import start_held
