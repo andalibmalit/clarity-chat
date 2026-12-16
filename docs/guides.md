@@ -172,7 +172,7 @@ Tips:
 2. Start a chat with the profile.
 3. Type `/settings`. It marks these values with origin `model`, and lists what the model recommends whether or not you use it.
 
-Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, and `do_sample = false` becomes temperature 0. Everything else, including `max_new_tokens`, is listed as not applied.
+Only sampling values carry over: `repetition_penalty` becomes `repeat_penalty`, and `do_sample = false` becomes temperature 0. A file that doesn't set `do_sample` has its values applied as sampling, though Transformers would decode greedily, and `/settings` notes it. Everything else, including `max_new_tokens`, is listed as not applied.
 
 ## Use another repo's chat template
 

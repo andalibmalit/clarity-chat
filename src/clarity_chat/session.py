@@ -109,6 +109,7 @@ from clarity_chat.profiles import (
     as_listed,
     check_backend_settings,
     check_chat_setting,
+    check_ctx_size,
     check_label_snapshot,
     check_samplers,
     check_server_flags,
@@ -1071,10 +1072,11 @@ class Session:
         label_set = prepared.label_set or self.profile_label_set(prepared.profile)
         model = prepared.model
         ctx_size = self.ctx_size_for(prepared.profile)
-        self._free_embedder(prepared.profile.search_method or SEARCH_METHOD)
-        started = self.start_model(prepared, ctx_size)
         conversation_id = new_id("conversation")
         log = log or LogFile(self.logs_dir / f"{conversation_id}.jsonl")
+        writable(log.path)  # before the model starts, as resume checks
+        self._free_embedder(prepared.profile.search_method or SEARCH_METHOD)
+        started = self.start_model(prepared, ctx_size)
         log.on_append = self._appended
         conversation = Conversation(
             conversation_id,
@@ -2819,6 +2821,7 @@ class Session:
             raise ConfigError(
                 f"Call {call_id} can't be replayed: its record has no {', '.join(missing)}."
             )
+        n_ctx = check_ctx_size(call["n_ctx"], f"{log_path}: call {call_id}'s context size")
         try:
             thinking.open_block(call)  # read again once the reply is in
         except ValueError as e:
@@ -2867,11 +2870,10 @@ class Session:
                 f"Call {call_id} used {name}, but this conversation uses {self.model.name}. "
                 "Resume the conversation it's from to replay it there."
             )
-        if self.conversation is not None and call["n_ctx"] != self.backend.n_ctx:
+        if self.conversation is not None and n_ctx != self.backend.n_ctx:
             raise ConfigError(  # the size is a condition the chat can meet
-                f"Call {call_id} ran with a context of {call['n_ctx']:,} tokens, but this chat "
-                f"uses {self.backend.n_ctx:,}. Set ctx_size to {call['n_ctx']} to replay it "
-                "here."
+                f"Call {call_id} ran with a context of {n_ctx:,} tokens, but this chat "
+                f"uses {self.backend.n_ctx:,}. Set ctx_size to {n_ctx} to replay it here."
             )
         device = described.get("device") if backend_name == "transformers" else None
         weights = self.weights_for(backend_name, entry)
@@ -2882,13 +2884,13 @@ class Session:
             request = {k: v for k, v in request.items() if k != "track"}
         if self.conversation is not None and backend_name == "llama.cpp":
             self._check_chat_steering(call_id, steer, self.conversation)
-        # the call's own size and steering, as logged
-        self._start((backend_name, device), model, weights, call["n_ctx"], steer)
-        self.model, self.model_lock, self.weights = model, entry, weights
-        tokenizer = self.load_tokenizer(
-            call["model"]["tokenizer_repo"], call["model"]["tokenizer_revision"]
-        )
+        # Read before the model starts, so a log missing them is refused first.
+        tokenizer_pin = call["model"]["tokenizer_repo"], call["model"]["tokenizer_revision"]
         values = {k: v["value"] for k, v in call["settings"].items()}
+        # the call's own size and steering, as logged
+        self._start((backend_name, device), model, weights, n_ctx, steer)
+        self.model, self.model_lock, self.weights = model, entry, weights
+        tokenizer = self.load_tokenizer(*tokenizer_pin)
         result = self.backend.complete(
             call["prompt_ids"],
             values,
@@ -3009,12 +3011,16 @@ class Session:
         if not path.is_file():
             raise ConfigError(f"No conversation or log file {path}. The chat list has them.")
         try:
-            return self._resume(path)
+            start_it = self._resume(path)
         except (KeyError, TypeError, AttributeError, ValueError) as e:
             # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
             raise ConfigError(unreadable(e, f"the records of {path}")) from e
+        # Past here the log is read: an error is Clarity's own, not the log's.
+        return start_it()
 
-    def _resume(self, path: Path) -> dict[str, Any]:
+    def _resume(self, path: Path) -> Callable[[], dict[str, Any]]:
+        """Reads and checks the log, changing nothing; returns the step that starts the
+        model, switches to the chat and logs its `resume` record."""
         records = list(read_records(path))
         state = rebuild(records, str(path))
         start = state.start
@@ -3060,6 +3066,8 @@ class Session:
         # from before that field) the last call's, else the profile's today. The base, what
         # a reset goes back to, is the logged one.
         n_ctx = (start.get("ctx_size") or {}).get("value") or (last["n_ctx"] if last else None)
+        if n_ctx:  # the server's flag, so checked as a /set ctx_size is
+            n_ctx = check_ctx_size(n_ctx, f"{path}: the logged context size")
         base = Setting(n_ctx, "log") if n_ctx else self.ctx_size_for(prepared.profile)
         where = f"{path}: a setting changed in the chat"
         chat = {k: check_chat_setting(k, v, where) for k, v in state.chat_settings.items()}
@@ -3147,48 +3155,59 @@ class Session:
         render = None if undated_log else self.check_render(conversation, head, prepared)
         if not os.access(path, os.W_OK):
             raise ConfigError(f"Clarity can't write to {path}, so it can't continue it there.")
-        self._free_embedder(conversation.search_method)
-        conversation.started_server = self.start_model(prepared, ctx_size, merged)
-        environment = missing = None
+        then = None
         if last:
             server = state.servers.get((last.get("backend") or {}).get("server_id", ""))
             then = facts_from_call(last, server)
-            now = self._facts_now(prepared.model, prepared.lock)
-            environment, missing = environment_diff(then, now), not_recorded(then, now)
-        log.on_append = self._appended
-        log.servers_logged = set(state.servers)
-        self.conversation = conversation
-        record = log.append(
-            {
-                "type": "resume",
-                "conversation_id": conversation.conversation_id,
-                "head": state.head,
-                "head_guessed": state.head_guessed,
-                "warnings": conversation.warnings,
-                "unanswered": state.unanswered,
-                "ctx_size": ctx_size.to_json(),
-                "profile_file": profile_file,
-                "model_entry": deep_diff(start["model"], prepared.model.to_json()),
-                "settings_differ_today": [
-                    *settings_diff(start["settings"], today),
-                    *({"name": k, "logged": None, "today": v} for k, v in filled.items()),
-                ],
-                "chat_settings": chat,
-                "compared_with_call": last["call_id"] if last else None,
-                "differences": environment,
-                "not_recorded": missing,
-                "render": render,
-                **({"date_not_logged": True} if undated_log else {}),
-                "label_set_file": label_set_file(self.root, state.label_set),
-            }
-        )
-        differ = what_differs(record, state.label_set["name"] if state.label_set else None)
-        conversation.resume_differ = {"count": sum(i["count"] for i in differ), "items": differ}
-        conversation.unanswered = state.unanswered
+        model_entry = deep_diff(start["model"], prepared.model.to_json())
+        settings_differ_today = [
+            *settings_diff(start["settings"], today),
+            *({"name": k, "logged": None, "today": v} for k, v in filled.items()),
+        ]
+        pending = None
         if state.unanswered:  # its attachments wait again, as they did live
-            conversation.pending = list(conversation.turns[state.unanswered["turn_id"]].attachments)
-        self._log_server_start()
-        return record
+            pending = list(conversation.turns[state.unanswered["turn_id"]].attachments)
+
+        def start_it() -> dict[str, Any]:
+            self._free_embedder(conversation.search_method)
+            conversation.started_server = self.start_model(prepared, ctx_size, merged)
+            environment = missing = None
+            if then is not None:
+                now = self._facts_now(prepared.model, prepared.lock)
+                environment, missing = environment_diff(then, now), not_recorded(then, now)
+            log.on_append = self._appended
+            log.servers_logged = set(state.servers)
+            self.conversation = conversation
+            record = log.append(
+                {
+                    "type": "resume",
+                    "conversation_id": conversation.conversation_id,
+                    "head": state.head,
+                    "head_guessed": state.head_guessed,
+                    "warnings": conversation.warnings,
+                    "unanswered": state.unanswered,
+                    "ctx_size": ctx_size.to_json(),
+                    "profile_file": profile_file,
+                    "model_entry": model_entry,
+                    "settings_differ_today": settings_differ_today,
+                    "chat_settings": chat,
+                    "compared_with_call": last["call_id"] if last else None,
+                    "differences": environment,
+                    "not_recorded": missing,
+                    "render": render,
+                    **({"date_not_logged": True} if undated_log else {}),
+                    "label_set_file": label_set_file(self.root, state.label_set),
+                }
+            )
+            differ = what_differs(record, state.label_set["name"] if state.label_set else None)
+            conversation.resume_differ = {"count": sum(i["count"] for i in differ), "items": differ}
+            conversation.unanswered = state.unanswered
+            if pending is not None:
+                conversation.pending = pending
+            self._log_server_start()
+            return record
+
+        return start_it
 
     def _profile_now(self, logged: dict[str, Any]) -> tuple[str, Prepared | None]:
         """The profile's file today (at its logged path, else by name in this project),
@@ -3546,3 +3565,16 @@ def labelled(record: dict[str, Any], profile: Profile) -> None:
     if isinstance(request, dict) and request.get("track"):
         track = tracking.labelled(request["track"], profile.held_out)
         record["request"] = {**request, "track": track}
+
+
+def writable(path: Path) -> None:
+    """Refuse a new chat's log that Clarity can't create or write, before anything changes:
+    a failed first write after the model started would leave the open chat on that model."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ConfigError(
+            f"Clarity can't write to {path} ({e.strerror or e}), so it can't start a chat there."
+        ) from None
+    if not os.access(path.parent, os.W_OK) or (path.exists() and not os.access(path, os.W_OK)):
+        raise ConfigError(f"Clarity can't write to {path}, so it can't start a chat there.")

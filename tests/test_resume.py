@@ -671,3 +671,40 @@ def test_an_earlier_render_error_reads_as_it_was_logged():
     )
     line = render_line({"identical": False, "error": old})
     assert line == f"The current reply's prompt no longer renders: {old}"
+
+
+def test_a_bug_after_the_switch_isn_t_said_as_a_log_that_can_t_be_read(new_session, monkeypatch):
+    """Once the model has started on the log's chat, a KeyError is Clarity's own, not the
+    log's: it isn't reworded as a log that can't be read."""
+    from clarity_chat import session as session_module
+
+    session, _ = new_session([" one"])
+    session.new_conversation("text")
+    session.say("a")
+    path = session.conversation.log.path
+
+    def bug(*args, **kwargs):
+        raise KeyError("a made-up bug")
+
+    monkeypatch.setattr(session_module, "what_differs", bug)
+    resumed, _ = new_session([" two"])
+    with pytest.raises(Exception) as raised_:
+        resumed.resume(path)
+    assert type(raised_.value) is KeyError, str(raised_.value)
+
+
+@pytest.mark.parametrize("value", [True, "4096", -5], ids=["true", "a string", "negative"])
+def test_a_logged_context_size_is_checked_before_the_model_starts(new_session, value):
+    session, _ = new_session([" one"])
+    session.new_conversation("text")
+    session.say("a")
+    path = session.conversation.log.path
+    records = list(read_records(path))
+    for record in records:
+        if record["type"] == "conversation":
+            record["ctx_size"]["value"] = value
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    resumed, backend = new_session([" two"])
+    with pytest.raises(ConfigError, match="ctx_size must be a positive integer"):
+        resumed.resume(path)
+    assert backend.started == []

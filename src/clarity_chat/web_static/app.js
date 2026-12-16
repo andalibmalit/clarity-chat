@@ -3,7 +3,7 @@
 // picker and the row under the message box, the first screen and a model starting, About,
 // Quit, and the plain pages. The thread: sending, writing and Stop, Edit, the
 // counter, Copy, Regenerate, marks and notes, and failed and refused calls. Later screens
-// build on `clarity` below; THREAD holds every control's handler, by its data-action.
+// build on `clarity` below; THREAD holds most controls' handlers, by their data-action.
 //
 // Rules this file keeps (tests/test_web.py checks the first):
 // - Server HTML goes into the page only through swap(); text only through textContent.
@@ -212,7 +212,7 @@ async function useHere() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tab: TAB }),
   });
-  load();
+  load().catch(loadFailed);
 }
 
 // A control character shows as ⟨U+001B⟩, as the thread's `controls` filter shows it (Python's
@@ -306,7 +306,7 @@ async function load() {
   clarity.buffer = [];
   notice(null, null); // a sentence from before the reload, or before the connection dropped
   await new Promise((resolve) => connect(resolve));
-  const answer = await command("state");
+  const answer = await command("state"); // caught by load's callers: loadFailed
   if (answer.stopped) return; // command() showed why, the error whole: not another start
   const state = answer.result;
   if (!sameStart(state)) {
@@ -411,7 +411,7 @@ function refresh() {
 }
 
 async function draw(number) {
-  const answer = await command("state");
+  const answer = await command("state"); // caught by refresh: a notice
   if (!answer.result) return;
   if (!sameStart(answer.result)) {
     stopped();
@@ -634,8 +634,9 @@ async function about() {
 
 async function quit() {
   // A reply being written stops first, and its part is kept, as Stop does.
-  await command("cancel");
-  const answer = await command("quit");
+  await command("cancel").catch(unanswered); // quit's own answer says if Clarity is gone
+  const answer = await command("quit").catch(unanswered);
+  if (answer.error) notice("!", answer.error);
   if (!answer.result) return;
   stopped();
   const dropped = answer.result.dropped || [];
@@ -1034,11 +1035,14 @@ document.addEventListener("click", (event) => {
   if (version) {
     if (!$("compare").hidden) closeCompare(); // picking a reply in Compare goes back to it
     const turn = version.dataset.reveal;
-    command("switch", version.dataset.switch).then(async (answer) => {
-      await refresh();
-      if (answer.error) notice("!", answer.error);
-      else if (turn) reveal(turn);
-    });
+    command("switch", version.dataset.switch)
+      .catch(unanswered)
+      .then(async (answer) => {
+        if (answer.handled) return;
+        await refresh();
+        if (answer.error) notice("!", answer.error);
+        else if (turn) reveal(turn);
+      });
     return;
   }
   const token = event.target.closest(TOKENS);
@@ -1382,7 +1386,8 @@ async function annotated(kind, call, text, back) {
   // /mark, /unmark or /note on this reply by its call ID; the popover opens again after,
   // in the thread or on its Compare card, which is drawn again too.
   const top = openPop?.querySelector(".labels")?.scrollTop || 0;
-  const answer = await command(kind, `${call} ${text}`.trim());
+  const answer = await command(kind, `${call} ${text}`.trim()).catch(unanswered);
+  if (answer.handled) return;
   await refresh();
   const comparing = !$("compare").hidden;
   if (comparing) await redrawCompare(compareFor);
@@ -1664,7 +1669,8 @@ async function savePairs() {
     $("pairs-said").textContent = save.dataset.rule; // nothing sent: the name rule
     return;
   }
-  const answer = await command("pairs", `save ${name}\n${text}`);
+  const answer = await command("pairs", `save ${name}\n${text}`).catch(unanswered);
+  if (answer.handled) return;
   if (answer.error) {
     $("pairs-said").textContent = answer.error;
     return;
@@ -1713,13 +1719,12 @@ async function makeVector(button) {
   makingHere();
   $("pairs-stop").focus();
   clarity.sending = true; // this page hears the end from the answer, not by asking /state
-  try {
-    await command("vector", button.dataset.args);
-  } finally {
-    clarity.sending = false;
-  }
+  const answer = await command("vector", button.dataset.args).catch(unanswered);
+  clarity.sending = false;
+  if (answer.handled) return;
   await refresh(); // the chat it ended, if any; and the view, with the make's result
   await madeHere();
+  if (answer.dropped) notice("!", answer.error); // no answer came for the view to show
 }
 
 async function madeHere() {
@@ -1737,7 +1742,9 @@ function stopMake() {
   // Stop stays pressable while the model loads, and says it acts once the
   // model has started (the count's first step).
   if (!$("pairs-making-count").textContent) $("pairs-stop-note").classList.remove("vh");
-  command("cancel");
+  command("cancel")
+    .catch(unanswered)
+    .then((answer) => answer.dropped && notice("!", answer.error));
 }
 
 clarity.listeners.push((event) => {
@@ -1928,7 +1935,9 @@ function stopSteer() {
   if (at === "open") note.textContent = note.dataset.opening;
   if (at === "open" || (["draft", "make"].includes(at) && !steerStarted)) note.classList.remove("vh");
   steerStopped = true;
-  command("cancel");
+  command("cancel")
+    .catch(unanswered)
+    .then((answer) => answer.dropped && notice("!", answer.error));
 }
 
 clarity.listeners.push((event) => {
@@ -2179,7 +2188,8 @@ async function setting(args, row = null, box = null) {
   // Save's confirm in Compare would write the strength this leaves: it closes, as on Use.
   if (args.startsWith("steering_scale") && $("keep-confirm")) $("keep-confirm").hidden = true;
   const chat = clarity.state && clarity.state.conversation_id;
-  const answer = await command("set", args);
+  const answer = await command("set", args).catch(unanswered);
+  if (answer.handled) return;
   const sentence = answer.error && answer.error.replace(/^\/set: /, ""); // no command line here
   if (await chatLost(answer, chat)) return; // a new size failed and so did the old one
   if (answer.error && row && panelOf && panelOf.name === "settings" && !panelOpening) {
@@ -2209,7 +2219,7 @@ async function countBranches(chat) {
   }
   clarity.counting = true;
   try {
-    const answer = chat ? await command("branches", "all") : null;
+    const answer = chat ? await command("branches", "all").catch(unanswered) : null;
     const ends = answer && answer.result ? answer.result.ends.length : 0;
     $("branches-count").textContent = String(ends);
     $("branches-button").setAttribute("aria-label", `Branches, ${ends}`); // its name when narrow
@@ -2467,7 +2477,7 @@ async function tryStrengths() {
   const answer = await running;
   if (answer.handled || (await chatLost(answer, true))) return;
   if (answer.error) {
-    notice("!", answer.error);
+    notice("!", answer.error.replace(/^\/\w+: /, "")); // no command line here
     return;
   }
   const result = answer.result;
@@ -2492,7 +2502,7 @@ async function chatLost(answer, chat) {
   // the profiles open, as at the start, with the failure above them. True when it did.
   // `chat`: whether a chat ran before the command.
   if (!answer.error || !chat) return false;
-  const now = (await command("state")).result;
+  const now = (await command("state").catch(unanswered)).result;
   if (!now || now.conversation_id || now.model === "starting") return false;
   await refresh();
   closePanel();
@@ -2546,7 +2556,7 @@ async function useStrength(element) {
   if (answer.handled || (await chatLost(answer, true))) return;
   await refresh();
   await redrawCompare(compareFor);
-  if (answer.error) compareSay("!", answer.error);
+  if (answer.error) compareSay("!", answer.error.replace(/^\/\w+: /, "")); // no command line here
   $("compare-back").focus();
 }
 
@@ -3225,7 +3235,7 @@ async function exportChat() {
   // Export writes the file at once; the sheet is the result, or the refusal with Try again.
   closeDrawer(false);
   try {
-    await command("export");
+    await command("export"); // caught below
   } catch (error) {
     const lost = unanswered(error);
     if (!lost.handled) notice("!", lost.error); // the sheet would show the last export's
@@ -3442,14 +3452,22 @@ const THREAD = {
   branches: (element) => showPanel("branches", {}, element),
   "marked-only": () => markedOnly(!clarity.markedOnly),
   replay: (element, call) => replay(call, element),
-  "replay-stop": () => command("cancel"),
+  "replay-stop": () =>
+    command("cancel")
+      .catch(unanswered)
+      .then((answer) => answer.dropped && notice("!", answer.error)),
   "reset-all": async (element) => {
     clarity.noEmbedder = false;
+    const chat = clarity.state && clarity.state.conversation_id;
+    const refused = []; // shown together after: a notice replaces the one before it
     for (const name of element.dataset.names.split(" ")) {
-      const answer = await command("set", name);
-      if (answer.error) notice("!", answer.error.replace(/^\/set: /, ""));
+      const answer = await command("set", name).catch(unanswered);
+      if (answer.handled || (await chatLost(answer, chat))) return; // a restart lost the chat
+      if (answer.error) refused.push(answer.error.replace(/^\/set: /, ""));
+      if (answer.dropped) break; // the rest would go unanswered too
       if ((answer.result?.warnings || []).some((w) => w.state === "no_embedder")) clarity.noEmbedder = true;
     }
+    if (refused.length) notice("!", refused.join(" "));
     if ($("keep-confirm")) $("keep-confirm").hidden = true; // its Save would write the profile's own strength
     await refresh();
     if (!$("compare").hidden) await redrawCompare(compareFor);

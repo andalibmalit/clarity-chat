@@ -4,7 +4,8 @@ chat as one Inspect log.
 Written through inspect_ai's own writer, at the one version the inspect extra pins, and
 imported only here, so starting Clarity never imports it. Inspect's own fields hold only
 what is exactly true of Clarity's calls; everything else is in metadata, where each sample's
-is exactly the plain export's row for its call (docs/design.md, "Export for Inspect")."""
+is the plain export's row for its call, with a few keys added (docs/design.md, "Export for
+Inspect")."""
 
 from __future__ import annotations
 

@@ -196,8 +196,7 @@ def test_untrusted_text_in_branches_is_escaped(chat):
 def test_the_replies_branches_and_show_both_show_a_reply_s_controls_as_the_thread_does(chat):
     """The Replies list, both Branches lists and Details' Show both draw a reply's U+202E and
     escape as the thread does: drawn raw, U+202E reorders the line. Each holds replies only:
-    a branch end is always a reply, so your own message, which the thread draws as typed,
-    never reaches the filter here."""
+    a branch end is always a reply, so your own message never reaches the filter here."""
     client, session = chat
     session.backend.replies = [" A‮b\x1b.", " C‮d\x1b.", " E‮f\x1b."]
     first = result(client, "say", "Hi‮")["call"]["call_id"]
@@ -224,6 +223,26 @@ def test_the_replies_branches_and_show_both_show_a_reply_s_controls_as_the_threa
             assert "⟨U+202E⟩" in marked and "⟨U+001B⟩" in marked, name
         assert "⟨U+202E⟩" in fragment and "⟨U+001B⟩" in fragment, name
         assert "‮" not in fragment and "\x1b" not in fragment, name
+
+
+def test_your_message_shows_its_controls_in_the_thread_and_compare(chat):
+    """A resumed log's message can hold a text-direction control, as a reply can: drawn raw,
+    U+202E reorders the line. The Edit box keeps the text as sent, since it sends it again."""
+    client, session = chat
+    session.backend.replies = [" A.", " B."]
+    result(client, "say", "Made-up\x1b question\u202e?")
+    result(client, "regen")
+    call = result(client, "compare")["replies"][-1]["call_id"]
+    thread = client.get("/view/thread", headers={**AUTH, **SAME}).text
+    compare = client.get(f"/view/compare?call={call}", headers={**AUTH, **SAME}).text
+    yours = [
+        html.unescape(thread.split('<li class="turn user"')[1].split('<div class="msg">')[1]),
+        html.unescape(compare.split('<p class="cmp-msg">')[1]),
+    ]
+    shown = [text.split("<")[0] for text in yours]
+    assert shown == ["Made-up⟨U+001B⟩ question⟨U+202E⟩?"] * 2
+    box = html.unescape(thread.split('<textarea id="edit-text"')[1].split("</textarea>")[0])
+    assert box.endswith("Made-up\x1b question\u202e?")
 
 
 def test_while_a_model_starts_the_panel_says_so(chat):

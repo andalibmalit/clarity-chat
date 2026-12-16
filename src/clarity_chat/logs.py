@@ -1,9 +1,9 @@
 """Log records: one append-only JSONL file per conversation.
 
 Every record has `schema_version`, `type` and `time`, and all but `run` and `torn_line`
-have `conversation_id`. Record types: `run` (the first record of a batch run's
-`calls.jsonl`), `conversation`, `server_start`, `turn`, `call`, `mark`, `note`, `replay`,
-`torn_line` (the line before it was cut off). Readers ignore
+have `conversation_id`. The reference's log table lists every record type; `run` is the
+first record of a batch run's `calls.jsonl`, and `torn_line` names a line that was cut off.
+Readers ignore
 keys they don't know, so new fields (token probabilities, reasoning splits, exports) need
 no format change. A line is never rewritten; a correction is a new record pointing at the
 old one.
@@ -224,6 +224,9 @@ def list_chats(logs_dir: Path) -> list[dict[str, Any]]:
             chats.append(chat_summary(path))
         except (OSError, ValueError, ConfigError) as e:
             chats.append({**_blank_summary(path), "error": str(e)})
+        except (KeyError, TypeError, AttributeError) as e:  # a record missing a field
+            error = unreadable(e, f"the records of {path.as_posix()}")
+            chats.append({**_blank_summary(path), "error": error})
     return chats
 
 

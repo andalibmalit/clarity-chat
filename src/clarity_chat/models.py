@@ -38,6 +38,7 @@ from clarity_chat.profiles import (
     load_models,
     load_profile,
     model_files,
+    read_lock_json,
     read_models,
     read_toml,
     run_hint,
@@ -135,7 +136,7 @@ def map_generation_config(config: dict[str, Any], source: dict[str, Any]) -> dic
 def read_lock_file(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {"schema_version": LOCK_SCHEMA_VERSION, "models": {}}
-    return json.loads(read_text(path))
+    return read_lock_json(path)
 
 
 def read_lock(root: Path) -> dict[str, Any]:
@@ -1614,6 +1615,8 @@ def fetch_convert(root: Path, model: ModelEntry, server: ServerConfig) -> dict[s
         left_out = (*CONVERTER_ENV_REMOVED, CONVERTER_ENV_REFUSED)
         env = {k: v for k, v in os.environ.items() if k not in left_out}
         code = _logged(command, log, env={**env, "HF_HUB_OFFLINE": "1"})
+        if code != 0:  # an unfinished file, up to the model's size, that nothing can use
+            partial.unlink(missing_ok=True)
         if code == convert_shim.REFUSED:
             raise ConfigError(
                 f"{model.repo} at {model.revision[:12]} asks the converter to run code from a "

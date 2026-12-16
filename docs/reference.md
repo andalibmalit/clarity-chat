@@ -43,7 +43,7 @@ Output sent to a file or a pipe is UTF-8 on every system. On Windows, Python wou
 Clarity exits with one of four statuses:
 
 - `0`: success, or `replay` found the output identical
-- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
+- `1`: a configuration or backend error (printed as `clarity: …`), a stopped `run`, a `replay` whose output differs, a `verify` that failed, a `setup` whose question you declined, or a `chat --json` session whose `--profile` or `--resume` failed or that an unexpected error ended
 - `2`: wrong command-line arguments
 - `130`: interrupted with Ctrl-C
 
@@ -172,6 +172,8 @@ The fetch keeps no earlier file in these cases:
 - The model is the search model, whose file is replaced.
 
 A hand-broken `earlier` list in `local/models.lock` stops the fetch before it downloads anything: "local/models.lock's entry for 'NAME' has a broken earlier list. Fix the list, or remove its earlier key: calls made on the files it lists then replay on the current file."
+
+A conversion that fails or is refused deletes its unfinished `models/NAME/NAME-….gguf.partial`; `convert.log` stays.
 
 A model whose files ask the converter to run code stops the fetch: "REPO at REVISION asks the converter to run code from a model repo, and Clarity doesn't run a model repo's code. Not converted or recorded in local/models.lock; PATH names the code. If the model is published as a GGUF, fetch that instead, with route = "gguf"." REVISION is the revision's first 12 characters, and PATH is the model's `convert.log`. A config or tokenizer file can name a class in a `.py` file: beside it, in another repo in the Hugging Face cache, or in a folder. The converter loads such classes with `trust_remote_code=True`, so Clarity refuses each one before its code is imported ([Models and files](design.md#models-and-files)). If the converter's transformers lacks either function the refusal replaces, the converter stops before it runs, and `convert.log` names the one missing.
 
@@ -681,7 +683,7 @@ Removes waiting attachment N, or all of them.
 
 Shows the library, as [`clarity document list`](#clarity-document-list) gives it. It needs no chat.
 
-`/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced.
+`/documents add PATH [NAME]` adds a file to the library, as [`clarity document add`](#clarity-document-add) does. It says where it writes, before and after. A document of that name is replaced. The last word is NAME only when the whole isn't a file and the rest is, so a path with a space reads as one.
 
 ### `/try` command
 
@@ -948,7 +950,7 @@ Under `--json`, it returns the [`state` result](#state-result). `/state` runs du
 
 ### `/cancel` command
 
-Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/vector make`, a `/steer` or a `/track`.
+Stops the call in progress, like Ctrl-C: a reply (`/say`, `/regen`, `/edit`), a `/replay`, a `/sweep`, a `/vector make`, a `/steer` or a `/track`. It also stops an `/attach` reading a file.
 
 - It runs during another command, as `/state` does, for scripts and the web interface.
 - It says which command it stopped, or why it stopped nothing: nothing was running, or the running command (such as a model start) can't be stopped.
@@ -1524,7 +1526,7 @@ A full context in a chat that searches offers **New chat with these documents**.
 
 A reply with reasoning has it above the answer, in a disclosure labelled "Reasoning · N tokens", closed at first. Control characters in it show as ⟨U+0007⟩. While the reply is written, the disclosure is open and labelled "Reasoning…". It closes once, when the answer starts, and after that stays as you leave it. A reload draws it open while the reply reasons and closed after.
 
-A reply's answer shows control characters the same way, here, in Compare and while it streams. **Copy** gives the answer as the model wrote it.
+A reply's answer shows control characters the same way, here, in Compare and while it streams, and so does your message. **Copy** gives the answer as the model wrote it, and **Edit** your message as it was sent.
 
 A reply with reasoning and no answer has no **Copy**. A box under it says why: "The reply stopped at the token limit before its answer began." or "The reply ended without an answer."
 
@@ -1728,7 +1730,7 @@ The summary gives these facts:
 
 #### The Replay section
 
-**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat. **Stop** sends `/cancel`.
+**Replay** sends `/replay CALL_ID`. A line under it says what that does. It waits while another command changes the chat, and says why, as the settings rows do. **Stop** sends `/cancel`.
 
 The result shows these parts:
 - A short label from the replay record
@@ -1828,7 +1830,7 @@ A Labels group, last before More settings, shows when `local/labels.toml` has a 
 
 #### Reset all and waiting
 
-**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. A refusal shows as a notice.
+**Reset all** sends `/set NAME` for each changed row, the Documents rows and `label_set` included and `ctx_size` not. Its refusals show together in one notice. If a model restart for `steering_scale` fails and so does the start back, the chat is gone: the rest aren't sent, and the profiles open with the failure above them, as Settings' rows do.
 
 While a reply is written, the controls wait: "Changes wait until this reply is done."
 
@@ -1961,7 +1963,7 @@ While another command changes the chat, the title menu waits.
 - The calls left out (`failed_calls_left_out` plus `calls_without_a_turn_left_out`)
 - When `steered` isn't empty, the vector files to send with it. A path with control or invisible characters shows them as escapes, such as `\x1b`, with no **Copy**.
 
-A plain export's sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. An Inspect export's sheet is headed Export and leaves both out.
+A plain export's sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. An Inspect export's sheet is headed Export, leaves both out, and says Inspect didn't make the calls. Every sheet says the file records facts about this computer and the model file's path, which can include your user name. The terminal says what the sheet says, with the vector files on one line.
 
 A refused export shows the sentence with **Try again**.
 
@@ -2106,7 +2108,7 @@ Below 1,100 px wide, a side panel opens over the thread. Below 760 px, **Branche
 
 **Quit Clarity** in the page first cancels a reply being written (a step of the page's own), then sends `quit`. `quit` over `/command` answers, then stops `clarity ui`, as Ctrl-C does. It doesn't cancel anything itself.
 
-A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
+A page that loses its connection says "Clarity isn't answering. Trying again…" after a few seconds, and keeps trying every 2 seconds. A control whose command got no answer says "Clarity didn't answer (REASON)." where it shows a refusal, and a Stop where it shows a notice. Once Clarity answers, it loads the page again. "Clarity has stopped" is for **Quit Clarity**, or a Clarity that stopped after an unexpected error.
 
 A load that fails after Clarity answered says "The page didn't finish loading", with the reason: on its own page if nothing was drawn yet, else above the message box. A redraw that fails says why above the message box, on the first load too. After a reload while a reply is written, the page checks each second whether the reply has ended; after three checks that fail, it says it stopped checking, so the reply shown may be out of date.
 
@@ -2720,7 +2722,7 @@ The library's own folder, `local/documents/`, may be a link, to keep it on anoth
 
 ### Parts, version 1
 
-`text.md` is split at blank lines into paragraphs.
+`text.md` is split at blank lines into paragraphs. A blank line inside a fenced code block doesn't split it.
 
 A line of one to six `#`, a space and text is a heading. That holds outside a fenced code block (between ` ``` ` lines), and except in a code file: a text file whose name ends in a common code extension, such as `.py` or `.js`.
 
@@ -2798,7 +2800,7 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 | `local/vectors/STEM.held-out.json` | The record of `/track`'s try of the vector `STEM.gguf` on new messages ([Tried on new messages](#tried-on-new-messages)). Readable only by you on Linux and macOS (mode 0600). A second try replaces it, through a temporary file. |
 | `local/profiles/NAME-TARGET-tracked.toml` | A tracked copy of the profile TARGET that `/track` wrote: TARGET's file with its description replaced and a `[[track]]` table added for the vector. A steered TARGET already named `NAME-…` gets `TARGET-steered-tracked.toml`. Written as a steered copy is, and never replaced. [Steered copies of a profile](#steered-copies-of-a-profile) |
 | `local/models.lock.lock` | Locked while a fetch, `verify` or a start writes `local/models.lock`, so two writes at once keep both records. Empty. |
-| `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
+| `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay`, `vector make` or `setup` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
 | `local/clarity.json` | Who holds the lock: process ID, command and start time, and the running llama-server's port, process ID and key (`server`), and meaning search's embedder's (`embedder`). [The project lock](#the-project-lock) |
 | `local/documents/NAME/` | A document Clarity searches ([The library](#the-library)). |
 | `local/clarity-open.html` | The private page that opens `clarity ui`'s link, with that start's secret. Readable only by you on Linux and macOS (mode 0600). Deleted when the page it opened connects, and when Clarity stops; Enter in Clarity's terminal writes it again. |
@@ -2813,9 +2815,9 @@ A steered copy has the normal file mode, since it holds no pair. Clarity writes 
 
 ### The project lock
 
-`local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
+`local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay`, `vector make` or `setup` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
 
-`local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder.
+`local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder. If that file can't be read, the next start says so and stops nothing.
 
 ## Log records
 
@@ -3164,7 +3166,7 @@ A replay of a tracked call reads its vectors again, at the logged blocks. It che
 
 When the reply is identical, the replay says "Its readings are the same too.", or "The reply is identical, but its readings differ: the largest difference is X." When they differ where one isn't a finite number, it says "The reply is identical, but its readings differ at block B, where one isn't a finite number: NaN logged, 0.25 now."
 
-`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit, the rendering libraries or a try record. None of them can change a replay, since it sends the logged IDs and request, and a try record only labels the readings.
+`unexplained_difference` is true when the output differs and nothing changed except, at most, the client's commit, the rendering libraries or a try record. None of them can change a replay, since it sends the logged IDs and request, and a try record only labels the readings. It counts only the facts compared: when the log has no record of the call's server, or doesn't record a fact, the replay says "nothing compared that could change it" changed, under the note that names what wasn't compared.
 
 ### The `torn_line` record
 

@@ -639,3 +639,41 @@ def test_a_logged_steering_clarity_doesnt_write_is_named_as_written():
     with pytest.raises(ConfigError) as refused:
         logged_steering({"call_id": "c1", "request": {"steering": "on"}})
     assert str(refused.value) == "Call c1's logged steering isn't one Clarity writes: \"on\"."
+
+
+STEERED_RESULT = {
+    "path": "/x/logs/exports/c.jsonl",
+    "format": "jsonl",
+    "replaced": False,
+    "calls": 1,
+    "failed_calls_left_out": 0,
+    "calls_without_a_turn_left_out": 0,
+    "steered": [{"file": "local/vectors/calm.gguf", "sha256": "0" * 64, "call_ids": ["c1"]}],
+    "steered_on_transformers": True,
+    "attachments": False,
+    "found": False,
+    "unavailable": [],
+}
+
+
+def test_the_terminal_says_what_the_export_sheet_says_about_a_steered_export():
+    """The vector to send, applying it before recomputing, and the user name the file can
+    hold: the terminal says each, as the page's sheet does."""
+    text = cli.format_export(STEERED_RESULT)
+    assert [
+        "send the vector too" in text,
+        "local/vectors/calm.gguf" in text,
+        "apply the same vector" in text,
+        "user name" in text,
+    ] == [True, True, True, True]
+
+
+def test_an_inspect_export_s_sheet_says_inspect_didn_t_make_the_calls():
+    """The terminal's note about an Inspect log, on the page's sheet too."""
+    import html
+
+    from clarity_chat import web
+
+    answer = {"result": {**STEERED_RESULT, "format": "inspect", "path": "/x/c.eval"}}
+    sheet = web.templates.get_template("export.html").render(**web.export_sheet(answer))
+    assert cli.NOT_INSPECTS in html.unescape(sheet)

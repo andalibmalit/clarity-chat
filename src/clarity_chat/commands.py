@@ -1,13 +1,12 @@
 """Every chat command in one table, for the terminal, `clarity chat --json` and the web UI.
 
 `Commands(session).run(name, args, emit)` runs one command and returns a JSON-able result.
-`emit` receives events while it runs: `text` (reply text as it streams), `reply_start`
-(before each reply of `/regen N`, with `k`, `n` and its `seed`), `status` (a model starting,
-ready) and `record` (every record appended to the log). Errors are raised
-(ConfigError, ContextError, BackendError); each front end shows them its own way.
+`emit` receives the command's events while it runs (the reference's Scripting with --json
+lists them). Errors are raised (ConfigError, ContextError, BackendError); each front end
+shows them its own way.
 
-Commands run one at a time, except `cancel`, `state`, `chats` and `profiles`, which run at
-once, and `settings` and `prompt`, which run at once while a reply is written or replayed.
+Commands run one at a time, except those the table marks `during_call` or `during_reply`,
+which run at once: always, or while a reply is written or replayed.
 """
 
 from __future__ import annotations
@@ -105,7 +104,9 @@ class Commands:
         self.waiting: list[tuple[str, threading.Event]] = []
         # What /state reads while a command runs on another thread, kept consistent by
         # `progress`: the command, its args, which reply of /regen N, and the reply so far.
-        self.progress = threading.Lock()
+        # Reentrant: the terminal's Ctrl-C handler runs /cancel on the thread that may
+        # hold it while it records a streamed piece, and a plain lock would wait for itself.
+        self.progress = threading.RLock()
         self.streamed: list[str] = []
         self.streamed_end = 0  # characters (code points) streamed into the current reply
         self.streamed_parts: dict[str, str] | None = None  # the same by part, once one has one
@@ -1972,7 +1973,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "documents": Command(
         "/documents [add PATH [NAME]]",
-        "the documents Clarity can search; add: add a file (one of that name is replaced)",
+        "the documents Clarity can search. With add, add a file, replacing one of that name. "
+        "The last word is NAME only when the whole isn't a file and the rest is",
         _documents,
         needs_conversation=False,
     ),
@@ -2075,7 +2077,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "resume": Command(
         "/resume ID",
-        "continue a logged conversation (its ID or log file) as it was logged; says what differs",
+        "continue a logged conversation (its ID from /chats) as it was logged; says what differs",
         _resume,
         needs_conversation=False,
     ),
@@ -2088,8 +2090,8 @@ COMMANDS: dict[str, Command] = {
     ),
     "cancel": Command(
         "/cancel",
-        "stop the reply being written, a /vector make, a /steer or a /track (Ctrl-C does this "
-        "in the terminal)",
+        "stop the reply being written, a /replay, a /sweep, an /attach's read, a /vector make, "
+        "a /steer or a /track (Ctrl-C does this in the terminal)",
         _cancel,
         during_call=True,
         needs_conversation=False,

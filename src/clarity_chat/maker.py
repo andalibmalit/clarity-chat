@@ -697,7 +697,7 @@ def make_vector(
             "[steering]",
             f"file = {toml_string(relative)}",
             f'sha256 = "{digest}"',
-            f"layers = [{len(steering.model_blocks(model)) // 2}]",
+            f"layers = [{steering.middle_block(len(steering.model_blocks(model)))}]",
         ]
     )
     return Made(

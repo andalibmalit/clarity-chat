@@ -37,7 +37,8 @@ def is_code(name: str) -> bool:
 def blocks(text: str, titles: bool) -> list[tuple[int, int, str | None, bool]]:
     """Paragraphs as (start, end, title, starts with a heading), trimmed of whitespace. A
     blank line ends one; a heading (outside a fenced code block, in a file that has titles)
-    starts one and sets the title of those after it. A fenced block is never split."""
+    starts one and sets the title of those after it. A blank line in a fenced block doesn't
+    end it, but `cut_parts` splits one over MAX_WORDS as any paragraph."""
     found: list[tuple[int, int, str | None, bool]] = []
     title: str | None = None
     start: int | None = None

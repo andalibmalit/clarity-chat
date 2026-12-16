@@ -355,6 +355,29 @@ def test_replay_waits_while_another_command_changes_the_chat(chat):
     assert "Waits until the reply is done." in fragment.split('data-key="replay"')[1]
 
 
+def test_replay_and_probabilities_say_what_they_wait_for_during_a_model_start(chat):
+    """A model start isn't a reply: the sentence names what Replay and Probabilities wait
+    for, as the other views' sentences do."""
+    from tests.test_web_shell import start_held
+
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]
+    chat_id = result(client, "state")["conversation_id"]
+    gate, worker = start_held(client, session, chat_id, how="resume")  # the same chat
+    try:
+        fragment = details(client, call["call_id"])
+    finally:
+        gate.set()
+        worker.join(10)
+    replay = fragment.split('data-key="replay"')[1].split("</details>")[0]
+    probs = fragment.split('data-key="probs"')[1].split("</details>")[0]
+    assert [("Waits until the model has started." in part) for part in (replay, probs)] == [
+        True,
+        True,
+    ]
+    assert "Waits until the reply is done." not in fragment
+
+
 def test_a_replay_s_own_flags_show_under_its_result(chat):
     """A failed check in the replay mustn't read as a plain result."""
     client, session = chat
@@ -466,6 +489,8 @@ def test_a_try_record_changed_since_the_call_is_shown_but_not_counted():
         "differences": {"held_out": [held]},
         "logged_output_text": "a",
         "output_text": "b",
+        "logged_server_found": True,  # every fact compared, so the label says "nothing"
+        "not_recorded": [],
     }
     result = web.replay_result(replay)
     assert result["label"] == "The replay differs, and nothing that could explain it changed"
@@ -976,3 +1001,33 @@ def test_a_log_with_older_wordings_reads_as_logged(chat):
     for words in [*OLDER_WORDINGS, OLDER_REASON]:
         assert words in shown, words
     assert OLDER_ERROR in details(client, failed)
+
+
+def test_a_view_that_can_t_read_a_record_prints_its_traceback(chat, capsys):
+    """The page shows one sentence, which may come from a bug in Clarity: the terminal that
+    runs it gets the traceback, so the bug can be reported. Here the view's own code (the
+    picker's context figure) reads a field the record lacks."""
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]["call_id"]
+    assert session.conversation is not None
+    session.conversation.calls[call].pop("n_ctx")
+    capsys.readouterr()
+    answer = client.get("/view/picker", headers={**AUTH, **SAME})
+    assert answer.status_code == 503
+    printed = capsys.readouterr().err
+    assert "Traceback (most recent call last):" in printed
+    assert "KeyError: 'n_ctx'" in printed
+
+
+def test_a_logged_context_size_of_zero_is_a_record_that_can_t_be_read(chat):
+    """The picker's context figure divides by the call's n_ctx: 0 is a record Clarity didn't
+    write, said as such, not a bare 500."""
+    client, session = chat
+    call = result(client, "say", "Hi")["call"]["call_id"]
+    assert session.conversation is not None
+    session.conversation.calls[call]["n_ctx"] = 0
+    answer = TestClient(client.app, base_url=ORIGIN, raise_server_exceptions=False).get(
+        "/view/picker", headers={**AUTH, **SAME}
+    )
+    assert answer.status_code == 503
+    assert answer.text.startswith("Can't read this chat's records (ZeroDivisionError: ")

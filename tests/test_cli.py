@@ -331,6 +331,42 @@ def test_ctrl_c_during_a_call_cancels_it_and_the_chat_goes_on(loop):
     assert chat.handle("Again") is True and "! " not in "".join(output)
 
 
+def test_ctrl_c_while_a_streamed_piece_is_recorded_still_cancels(loop):
+    """The terminal records each streamed piece holding the command's progress lock, on the
+    thread Ctrl-C's handler runs on; the handler's /cancel takes the same lock. A thread
+    stands in for the main thread, so a hang shows as a thread still waiting."""
+    import signal
+    import threading
+
+    chat, output, backend = loop
+    progress = chat.commands.progress
+    ended: list[str] = []
+
+    def ctrl_c_mid_piece(handler) -> None:
+        try:
+            with progress:  # as `tracked` holds it while a piece is recorded
+                handler(signal.SIGINT, None)
+            ended.append("cancelled")
+        except RuntimeError:  # the lock released below, to end the stuck thread
+            ended.append("released")
+
+    def on_call() -> None:
+        worker = threading.Thread(
+            target=ctrl_c_mid_piece, args=(signal.getsignal(signal.SIGINT),), daemon=True
+        )
+        worker.start()
+        worker.join(timeout=5)
+        if worker.is_alive():
+            progress.release()
+            worker.join(timeout=5)
+            ended.append("hung")
+
+    backend.on_call = on_call
+    assert chat.handle("Hi") is True
+    assert ended == ["cancelled"]
+    assert "No reply was added" in "".join(output)
+
+
 def test_ctrl_c_during_a_command_that_cant_be_cancelled_still_stops_clarity(loop, fetched_root):
     """A model start can't be cancelled, so Ctrl-C keeps its old effect there."""
     import signal
