@@ -8,6 +8,8 @@ mode = "chat"
 use_recommended = true  # the model's generation_config.json, logged with origin `model`
 # true starts the prompt with a system turn that holds <|think|>, which switches thinking on.
 template_kwargs = { enable_thinking = true }
+# Room for the prompt beside a reply of up to 4,096 tokens.
+ctx_size = 16384
 
 [settings]
 seed = 42

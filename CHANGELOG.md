@@ -43,6 +43,7 @@ Two headings are Clarity's own, used when they apply:
 - A run's notice that two profiles got different parts for an opening went only to the terminal. `key.json` now keeps it as the opening's `notice`.
 - A message of only spaces and line breaks had a different answer on each front end, and the page's **Send** and `--json` sent it to the model. Each now refuses it: "Type a message to send."
 - `gemma-4-e4b-official` had no `samplers` line, so a call at a temperature other than 1 was flagged for an order Transformers can't apply. It now lists Transformers' own order, as the other Transformers profiles do. No reply changes: Transformers applies that order either way.
+- `gemma-4-e4b-think` and `gemma-4-e4b-official-think` refused a prompt over 4,095 tokens, so a chat that searches documents stopped near its third question. They now start at 16,384 tokens.
 
 ## [0.5.3] - 2026-12-13
 
