@@ -118,6 +118,12 @@ def test_marks_and_the_note_show_in_the_reply_s_popover(chat):
     assert "Mark as interesting" not in fragment  # it's marked
 
 
+# A message span the chat template trimmed, as the call's record marks it, and its own text.
+TRIMMED = {"kind": "message", "role": "user", "trimmed": True}
+TEMPLATE = {"kind": "template"}
+LIMIT = {"max_tokens": {"value": 16}}
+
+
 @pytest.mark.parametrize(
     ("call", "plain", "warn"),
     [
@@ -159,6 +165,20 @@ def test_marks_and_the_note_show_in_the_reply_s_popover(chat):
             [],
             ["! The prompt uses 6970 of 8192 context tokens (85%)."],
         ),
+        (
+            {"flags": [], "message_spans": [TRIMMED, {"kind": "message"}, TEMPLATE]},
+            ["the chat template removed spaces and line breaks from the ends of 1 message"],
+            [],
+        ),
+        (
+            {"flags": ["length"], "settings": LIMIT, "message_spans": [TRIMMED, TRIMMED]},
+            [
+                "the chat template removed spaces and line breaks from the ends of 2 messages",
+                "stopped at the token limit (max_tokens 16)",
+            ],
+            [],
+        ),
+        ({"flags": [], "message_spans": {"unavailable": "made-up reason"}}, [], []),
     ],
 )
 def test_the_facts_line_words(call, plain, warn):
@@ -192,6 +212,28 @@ def test_the_facts_line_is_the_last_reply_s_call(chat):
     fragment = thread(client)
     assert "! 1 check failed: server_running" in fragment and 'data-action="restart"' in fragment
     assert fragment.count('class="facts"') == 1
+
+
+def test_the_facts_line_says_when_the_chat_template_trimmed_a_message(fetched_root, tmp_path):
+    """A template that trims (as Llama 3.1's and Gemma 4's do) drops the edge spaces and
+    line breaks of what you typed. The record marks the message; the page says so."""
+    from tests.test_spans import LOOP, toy
+
+    tokenizer = toy(tmp_path, LOOP.replace("BODY", "m.content | trim"))
+    backend = FakeBackend([" Hello!", " Again."], tokenizer=tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tokenizer)
+    with TestClient(web.make_app(session, SECRET.encode(), port=PORT), base_url=ORIGIN) as client:
+        command(client, "profile", "chat")
+        call = result(client, "say", "Hi")["call"]
+        assert not any(s.get("trimmed") for s in call["message_spans"])
+        assert "the chat template removed" not in thread(client)
+        call = result(client, "say", "  Padded.\n\n")["call"]
+        trimmed = [s["role"] for s in call["message_spans"] if s.get("trimmed")]
+        assert trimmed == ["assistant", "user"]  # " Hello!" lost its space too
+        assert (
+            "the chat template removed spaces and line breaks from the ends of 2 messages"
+            in thread(client)
+        )
 
 
 def test_a_failed_message_leaves_the_thread_and_is_shown_by_its_call(chat):

@@ -284,3 +284,26 @@ def test_spans_unavailable_for_a_known_reason_aren_t_flagged(
     record = session.say("Hi").record
     assert record["message_spans"] == {"unavailable": "made-up known reason"}
     assert record["flags"] == []
+
+
+def test_the_terminal_says_when_the_chat_template_trimmed_a_message():
+    """A prompt fact in the facts line's words: the record marks each message the chat
+    template stripped of its edge whitespace."""
+    from clarity_chat.cli import flag_lines
+
+    spans = [{"kind": "message", "role": "user", "trimmed": True}, {"kind": "template"}]
+    assert flag_lines({"flags": [], "message_spans": spans}) == [
+        "! the chat template removed spaces and line breaks from the ends of 1 message"
+    ]
+
+
+@pytest.mark.parametrize("spans", [["made up", 3], {"unavailable": 3}, "made up", None])
+def test_message_spans_a_hand_edit_broke_read_as_nothing_trimmed(spans):
+    """Logs are untrusted: the facts line still draws, and says nothing was trimmed."""
+    from clarity_chat import web
+    from clarity_chat.cli import flag_lines
+
+    call = {"flags": [], "message_spans": spans}
+    assert raised(lambda: flag_lines(call)) is None
+    assert flag_lines(call) == []
+    assert web.facts_line(call, False)["plain"] == []
