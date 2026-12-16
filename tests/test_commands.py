@@ -586,3 +586,12 @@ def test_help_lines_are_sentences(commands, usage, line):
     c, _ = commands
     lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", lambda e: None)["commands"]}
     assert lines.get(usage) == line
+
+
+def test_resume_s_help_names_only_what_a_chat_takes(commands):
+    """In a chat, /resume refuses a log file's path, so its help names only the ID."""
+    c, _ = commands
+    with pytest.raises(ConfigError, match="not a path"):
+        c.run("resume", "logs/a-chat.jsonl", lambda e: None)
+    lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", lambda e: None)["commands"]}
+    assert "log file" not in lines["/resume ID"]
