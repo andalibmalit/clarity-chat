@@ -152,14 +152,25 @@ def test_over_long_prompt_is_refused_before_sending(session):
     assert "output_ids" not in calls[-1]
 
 
-def test_ctrl_c_cancels_the_reply_and_the_server_keeps_working(session):
-    session.new_conversation("smol-text")
+def long_reply_text(tmp_path) -> str:
+    """smol-text with a header of its own. On the conversation alone, SmolLM2 can end its
+    reply before its first piece arrives, so no Ctrl-C lands; with this header it writes on."""
+    text = (REPO / "profiles" / "smol-text.toml").read_text(encoding="utf-8")
+    header = 'mode = "text"\nheader = "A conversation between User and Assistant.\\n\\n"\n'
+    path = tmp_path / "smol-text-header.toml"
+    path.write_text(text.replace('mode = "text"\n', header), encoding="utf-8", newline="\n")
+    return str(path)
+
+
+def test_ctrl_c_cancels_the_reply_and_the_server_keeps_working(session, tmp_path):
+    session.new_conversation(long_reply_text(tmp_path))
 
     def interrupt(_text: str, _part: str | None) -> None:
         raise KeyboardInterrupt
 
     outcome = session.say("Write a long poem about the sea.", on_text=interrupt)
-    assert outcome.record["stop_type"] == "cancelled"
+    assert "A conversation between User and Assistant." in outcome.record["prompt_text"]
+    assert outcome.record["stop_type"] == "cancelled", outcome.record["output_text"]
     assert "cancelled" in outcome.record["flags"]
     all_checks_ok(session.say("Thanks.").record)
 
