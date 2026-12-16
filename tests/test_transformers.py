@@ -853,3 +853,54 @@ def test_a_gemma4_checkpoint_without_towers_doesnt_say_they_arent_loaded(tmp_pat
     backend.close()
     assert record is not None and record.get("weights_not_loaded") == []
     assert GEMMA_LINE not in record["warnings"], record["warnings"]
+
+
+def scripted(tokenizer, reply: str):
+    """The Transformers backend on a tiny Llama whose greedy reply is `reply`'s tokens, then
+    the end token: each forward pass's last logits pick the next of them."""
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+
+    script = [*tokenizer.tok.encode(reply, add_special_tokens=False), 257]
+    passes = []
+
+    def pick(module, args, output):
+        step = script[min(len(passes), len(script) - 1)]
+        passes.append(step)
+        output[:, -1, :] = -1e4
+        output[:, -1, step] = 1e4
+        return output
+
+    backend = TransformersBackend("cpu", 64)
+    backend.model = tiny_llama().eval()
+    backend.model.lm_head.register_forward_hook(pick)
+    backend.tokenizer = tokenizer.tok
+    backend.eos_ids, backend.eos_from = [257], "generation_config.json"
+    return backend
+
+
+GREEDY = {**SETTINGS, "temperature": 0.0, "max_tokens": 32}
+
+
+@pytest.mark.parametrize(
+    ("prompt", "reply", "said", "stop_type", "word"),
+    [
+        # The prompt ends with the stop string's first character: it doesn't count.
+        ("A made-up line.\n", "User: on", "User: on", "eos", ""),
+        ("A made-up line.\n", " Hi.\nUser: on", " Hi.", "word", "\nUser:"),
+        # A text-mode prompt ends with the assistant's name and a colon.
+        ("User: Hello.\nBot:", " Hi.", " Hi.", "eos", ""),
+    ],
+)
+def test_a_stop_string_counts_only_in_the_reply_as_on_llama_cpp(
+    tiny_tokenizer, prompt, reply, said, stop_type, word
+):
+    """llama-server looks for stop strings in the generated text alone. Transformers' own
+    stop_strings look at the end of the whole sequence, prompt included, so a stop string
+    whose start ends the prompt would stop the reply where the model completes it."""
+    backend = scripted(tiny_tokenizer, reply)
+    stop = ["\nUser:", ": "]
+    prompt_ids = tiny_tokenizer.tok.encode(prompt, add_special_tokens=False)
+    result = backend.complete(prompt_ids, GREEDY, stop)
+    shown = tiny_tokenizer.tok.decode(result.token_ids, skip_special_tokens=True)
+    assert (result.text, result.stop_type, result.stopping_word) == (said, stop_type, word), shown
+    assert result.checks["generation_config"]["ok"], result.checks["generation_config"]
