@@ -199,7 +199,7 @@ checked = 2026-12-10
 text = "It has a dot on the bar and no fraction: the try on new messages reads only where a reply starts, and in one of Clarity's tests the mean moved far less."
 sources = [
     { lines = "src/clarity_chat/track.py:451-452", quote = "Each prompt alone, at its last token, with the make's own hook" },
-    { lines = "docs/design.md:343", quote = "read 19.66 higher on average under the positive one before the reply, and 2.86 higher as the replies' means" },
+    { lines = "docs/design.md:344", quote = "read 19.66 higher on average under the positive one before the reply, and 2.86 higher as the replies' means" },
     { lines = "tests/test_measure.py:539", quote = 'for which, key in (("before the reply", "before"), ("as reply means", "reply_mean")):' },
 ]
 checked = 2026-12-12
@@ -213,7 +213,7 @@ sources = [
     { lines = "src/clarity_chat/steering.py:606", quote = "register_forward_hook(hook(n, delta), prepend=True)" },
     { lines = "src/clarity_chat/track.py:808", quote = '"steered_at": [s for s in steered if s <= b],' },
     { lines = "src/clarity_chat/track.py:1111", quote = "unsteered: the try reads the model as made" },
-    { lines = "docs/design.md:335", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
+    { lines = "docs/design.md:336", quote = "The hook goes on after steering's, which runs first, so it reads the tensor the next block gets, steering included" },
 ]
 checked = 2026-12-13
 
@@ -224,7 +224,7 @@ sources = [
     { lines = "src/clarity_chat/track.py:786", quote = "before = values[0] if values else None" },
     { lines = "src/clarity_chat/track.py:795", quote = 'low, high = (sides["negative"]["mean"], sides["positive"]["mean"]) if sides else (0, 0)' },
     { lines = "src/clarity_chat/track.py:801", quote = '"fraction": (before - low) / (high - low)' },
-    { lines = "docs/design.md:336", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
+    { lines = "docs/design.md:337", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
 ]
 checked = 2026-12-12
 
@@ -233,7 +233,7 @@ text = "Before the reply: {before}, at the prompt's last token."
 sources = [
     { lines = "src/clarity_chat/track.py:246", quote = "state = output[0, -1].float()" },
     { lines = "src/clarity_chat/track.py:786", quote = "before = values[0] if values else None" },
-    { lines = "docs/design.md:336", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
+    { lines = "docs/design.md:337", quote = "so value 0 is read at the prompt's last token: the reading before the reply" },
 ]
 checked = 2026-12-12
 
