@@ -885,7 +885,7 @@ GREEDY = {**SETTINGS, "temperature": 0.0, "max_tokens": 32}
     ("prompt", "reply", "said", "stop_type", "word"),
     [
         # The prompt ends with the stop string's first character: it doesn't count.
-        ("A made-up line.\n", "User: on", "User: on", "eos", ""),
+        ("A made-up line.\n", "User:on", "User:on", "eos", ""),
         ("A made-up line.\n", " Hi.\nUser: on", " Hi.", "word", "\nUser:"),
         # A text-mode prompt ends with the assistant's name and a colon.
         ("User: Hello.\nBot:", " Hi.", " Hi.", "eos", ""),

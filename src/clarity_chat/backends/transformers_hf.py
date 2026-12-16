@@ -562,7 +562,7 @@ class TransformersBackend:
         if self.model is None:
             raise BackendError("No model loaded.")
         import torch
-        from transformers import GenerationConfig
+        from transformers import GenerationConfig, StoppingCriteriaList, StopStringCriteria
         from transformers.generation.streamers import BaseStreamer
 
         values = (
@@ -597,15 +597,19 @@ class TransformersBackend:
                 f"The logged request has {tracking.track_words(request.get('track'))}, but "
                 f"the call was given {tracking.track_words(logged_request.get('track'))}."
             )
+        # Transformers' own stop_strings match the end of the whole sequence, prompt included;
+        # llama-server matches the reply alone. So the stop strings go to generate as a
+        # criterion that reads only the reply's tokens, and the config carries none.
+        sent = {**values, "stop_strings": None}
         try:
-            config = GenerationConfig(**values)
+            config = GenerationConfig(**sent)
             effective, _ = self.model._prepare_generation_config(config)
         except Exception as e:  # e.g. a logged config this Transformers version rejects
             raise BackendError(
                 f"Transformers rejected the generation config: {type(e).__name__}: {e}",
                 Result(text="", token_ids=[], stop_type="none", request=logged_request),
             ) from e
-        check = check_config(effective.to_dict(), values)
+        check = check_config(effective.to_dict(), sent)
         # The end tokens generate stops on: the logged ones on a replay, not today's.
         eos = values["eos_token_id"]
         eos_ids = [eos] if isinstance(eos, int) else list(eos)
@@ -615,6 +619,14 @@ class TransformersBackend:
             k: {"value": values[k], "origin": "backend"} for k in NEUTRAL_CONFIG if k in values
         } | {"eos_token_id": {"value": eos_ids, "origin": eos_origin}}
         stop_words = values["stop_strings"] or []
+        criteria = StoppingCriteriaList()
+        if stop_words:
+
+            class InReply(StopStringCriteria):
+                def __call__(self, input_ids: Any, scores: Any, **kwargs: Any) -> Any:
+                    return super().__call__(input_ids[:, len(token_ids) :], scores, **kwargs)
+
+            criteria.append(InReply(self.tokenizer, stop_words))
         ids: list[int] = []
         shown = 0
         first_token_at: list[float] = []
@@ -676,7 +688,7 @@ class TransformersBackend:
                         inputs,
                         attention_mask=torch.ones_like(inputs),
                         generation_config=config,
-                        tokenizer=self.tokenizer,
+                        stopping_criteria=criteria,
                         streamer=Collect(),
                     )
             except (KeyboardInterrupt, Cancelled):

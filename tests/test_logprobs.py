@@ -168,7 +168,7 @@ class StandInModel:
     def _prepare_generation_config(self, config):
         return config, {}
 
-    def generate(self, inputs, attention_mask, generation_config, tokenizer, streamer):
+    def generate(self, inputs, attention_mask, generation_config, stopping_criteria, streamer):
         streamer.put(inputs)
         rows = []
         for token in self.steps:
