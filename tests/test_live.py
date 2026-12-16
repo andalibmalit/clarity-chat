@@ -362,9 +362,8 @@ def test_llama_cpp_sends_one_probability_entry_per_token_chunk(tmp_path, monkeyp
     completion_probabilities entry, for that token. That holds too for a chunk whose text is
     held back because it may start a stop string: the chunk has its token and no text. The
     stop strings here start with common words, so the reply runs into them and out again.
-    With CLARITY_G2_OUT set, the parsed chunks are written there as JSON."""
-    import os
-
+    The parsed chunks are written to g2-chunks.json in the test's tmp_path, which pytest
+    keeps for its last few runs."""
     from clarity_chat.backends import llama_cpp
 
     chunks: list[dict] = []
@@ -387,8 +386,9 @@ def test_llama_cpp_sends_one_probability_entry_per_token_chunk(tmp_path, monkeyp
         result = session.backend.complete(first["prompt_ids"], settings, stop)
     finally:
         session.close()
-    if out := os.environ.get("CLARITY_G2_OUT"):
-        Path(out).write_text(json.dumps({"stop": stop, "chunks": chunks}, indent=1), "utf-8")
+    out = tmp_path / "g2-chunks.json"
+    out.write_text(json.dumps({"stop": stop, "chunks": chunks}, indent=1), "utf-8")
+    print(f"G2 chunks: {out}")
     failed = {name: c for name, c in result.checks.items() if not c["ok"]}
     assert not failed, failed
     with_token = [c for c in chunks if c.get("tokens")]
