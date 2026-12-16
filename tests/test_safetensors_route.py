@@ -507,7 +507,7 @@ def test_the_transformers_load_takes_safetensors_only(tmp_path, monkeypatch):
 
     monkeypatch.setattr(transformers_hf, "from_pretrained", from_pretrained)
     monkeypatch.setattr(transformers_hf, "end_tokens", lambda weights: ([1], "made up"))
-    for name in ("model.safetensors", "pytorch_model.bin"):
+    for name in ("model.safetensors", "pytorch_model.bin", "tokenizer.json"):
         (tmp_path / name).write_bytes(b"made-up")
     model = ModelEntry("official", "safetensors", "test/official", REVISION, "t/t", REVISION)
     with pytest.raises(Loaded):

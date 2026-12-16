@@ -275,6 +275,7 @@ def weights_too_large(monkeypatch, tmp_path):
     from clarity_chat.backends import transformers_hf
 
     sparse(tmp_path / "model.safetensors", 16_400_000_000)
+    (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)  # on any machine
     monkeypatch.delenv("PYTORCH_ENABLE_MPS_FALLBACK", raising=False)
     monkeypatch.setattr(transformers_hf, "metal_limit", lambda: GPU)
@@ -320,6 +321,45 @@ def test_a_start_that_can_t_find_its_weight_files_is_refused_before_anything_loa
         "the files its index names), so it can't load them.",
         [],
     )
+
+
+@pytest.mark.parametrize("device", ["mps", "cpu"])
+@pytest.mark.parametrize("files", [[], ["vocab.json"], ["merges.txt"]])
+def test_a_start_that_can_t_find_its_tokenizer_is_refused_before_anything_loads(
+    monkeypatch, tmp_path, device, files
+):
+    """A start loads the tokenizer from the weights' folder. With no file to build it from,
+    a start on any device says what's missing in the folder, before anything loads."""
+    loads = weights_too_large(monkeypatch, tmp_path)
+    (tmp_path / "tokenizer.json").unlink()
+    for name in files:  # vocab.json needs merges.txt, and merges.txt its vocab.json
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    with pytest.raises(ConfigError) as refused:
+        TransformersBackend(device, 512).start(model, tmp_path, 512)
+    assert (str(refused.value), loads) == (
+        f"Clarity can't find made-up-7b's tokenizer in {tmp_path} (tokenizer.json, "
+        "tokenizer.model, or vocab.json with merges.txt), so it can't load it.",
+        [],
+    )
+
+
+@pytest.mark.parametrize("files", [["tokenizer.model"], ["vocab.json", "merges.txt"]])
+def test_a_tokenizer_from_its_other_files_goes_on_to_the_load(monkeypatch, tmp_path, files):
+    loads = weights_too_large(monkeypatch, tmp_path)
+    (tmp_path / "tokenizer.json").unlink()
+    for name in files:
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+    from clarity_chat.backends.transformers_hf import TransformersBackend
+    from clarity_chat.profiles import ModelEntry
+
+    model = ModelEntry("made-up-7b", "safetensors", "test/m", "0" * 40, "t/t", "0" * 40)
+    with pytest.raises(ConfigError) as refused:
+        TransformersBackend("cpu", 512).start(model, tmp_path, 512)
+    assert (str(refused.value), len(loads)) == ("The load started.", 1)
 
 
 def test_a_refused_start_keeps_the_model_already_loaded(monkeypatch, tmp_path):

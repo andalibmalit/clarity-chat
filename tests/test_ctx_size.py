@@ -250,7 +250,8 @@ def test_the_transformers_backend_says_a_first_load_s_start_once_its_checks_pass
     from clarity_chat.backends.transformers_hf import TransformersBackend
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    (tmp_path / "model.safetensors").write_bytes(b"made-up")  # past the weight files' check
+    for name in ("model.safetensors", "tokenizer.json"):  # past the folder's checks
+        (tmp_path / name).write_bytes(b"made-up")
 
     def loading(*args, **kwargs):
         raise ConfigError("The load started.")
