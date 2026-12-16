@@ -759,14 +759,29 @@ NO_ANSWER_BOX = tuple(s.split(". ")[0].removesuffix(".") + "." for s in NO_ANSWE
 CANCELLED = {"prompt": " before the reply started", "reply": " during the reply", None: ""}
 
 
+def trimmed_messages(call: dict[str, Any]) -> int:
+    """How many of the prompt's messages the chat template stripped of edge whitespace, as
+    the call's message spans mark them. A log is untrusted: a span it breaks counts none."""
+    spans = call.get("message_spans")
+    if not isinstance(spans, list):  # None before v0.2.1, or {"unavailable": REASON}
+        return 0
+    return sum(1 for s in spans if isinstance(s, dict) and s.get("trimmed") is True)
+
+
 def flag_words(call: dict[str, Any], settings: dict[str, Any] | None = None) -> dict[str, Any]:
     """A call's flags in the words the page's facts line and the terminal share: `plain`
-    facts; `context_full`, which each surface says with its next step; `warn` items, each
-    "!" and whether Details explains it (`no_answer`: the box under a reply with reasoning
-    and no answer says it); and `named`, flags with no words, such as a later version's.
+    facts, first any messages the chat template trimmed (from the message spans);
+    `context_full`, which each surface says with its next step; `warn` items, each "!" and
+    whether Details explains it (`no_answer`: the box under a reply with reasoning and no
+    answer says it); and `named`, flags with no words, such as a later version's.
     `settings`: a replay's, which are its call's."""
     flags = call.get("flags") or []
     plain, warn, said = [], [], {"context_full", *FLAG_WARNINGS, *FLAG_DETAILS}
+    if trimmed := trimmed_messages(call):
+        noun = "message" if trimmed == 1 else "messages"
+        plain.append(
+            f"the chat template removed spaces and line breaks from the ends of {trimmed} {noun}"
+        )
     if "empty_reply" in flags:
         if any(s["kind"] == REASONING for s in call.get("output_spans") or []):
             if "cancelled" not in flags:  # you stopped it: the page has no box then either

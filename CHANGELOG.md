@@ -10,6 +10,7 @@ Two headings are Clarity's own, used when they apply:
 
 ### Changed
 - The descriptions of `olmo-3-7b-think`, `olmo-3-7b-think-llamacpp` and `gpt-oss-20b` quote the text their chat template writes of its own. OLMo 3 Think's template writes a system message that names the model, or adds a line about functions to the end of the one you set. gpt-oss-20b's says "You are ChatGPT", with a knowledge cutoff, the profile's pinned date and the reasoning effort, and puts your system message after "# Instructions". Only Details showed this text before. [Chat with a thinking model](docs/guides.md#chat-with-a-thinking-model)
+- The facts line under a reply, and the terminal after it, say when the chat template removed spaces and line breaks from the ends of a message, as Llama 3.1's and Gemma 4's templates do. The call record already marked such a message `trimmed`; nothing showed it. [The facts line](docs/reference.md#the-facts-line)
 
 ### Fixed
 - One click's search for the profile that makes a vector compares `template_date` too. Two profiles that pin different dates no longer count as reading the same prompt, so a vector made with one isn't taken for the other's, and a copy that differs only in its date isn't a second maker. [`/steer` command](docs/reference.md#steer-command)

@@ -1543,6 +1543,7 @@ A label button marks the reply (`/mark CALL_ID LABEL`). Pressed, it removes ever
 
 The facts line sits under the last reply and comes from its call record. Its plain facts share one line, joined by " · ":
 - "steered ×S", or "not steered" on a profile with a vector
+- "the chat template removed spaces and line breaks from the ends of N messages", when the call's [message spans](#a-calls-message-spans) mark them `trimmed`. The model read those messages without that whitespace.
 - "stopped at the token limit (max_tokens N)", with **raise max_tokens in Settings**, which opens Settings
 - "stopped: the context is full"
 - "stopped by you during the reply", or "before the reply started" (a log from before v0.2.0 doesn't say which, so the line says "stopped by you")
