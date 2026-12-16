@@ -1046,10 +1046,11 @@ class Session:
         label_set = prepared.label_set or self.profile_label_set(prepared.profile)
         model = prepared.model
         ctx_size = self.ctx_size_for(prepared.profile)
-        self._free_embedder(prepared.profile.search_method or SEARCH_METHOD)
-        started = self.start_model(prepared, ctx_size)
         conversation_id = new_id("conversation")
         log = log or LogFile(self.logs_dir / f"{conversation_id}.jsonl")
+        writable(log.path)  # before the model starts, as resume checks
+        self._free_embedder(prepared.profile.search_method or SEARCH_METHOD)
+        started = self.start_model(prepared, ctx_size)
         log.on_append = self._appended
         conversation = Conversation(
             conversation_id,
@@ -3514,3 +3515,16 @@ def labelled(record: dict[str, Any], profile: Profile) -> None:
     if isinstance(request, dict) and request.get("track"):
         track = tracking.labelled(request["track"], profile.held_out)
         record["request"] = {**request, "track": track}
+
+
+def writable(path: Path) -> None:
+    """Refuse a new chat's log that Clarity can't create or write, before anything changes:
+    a failed first write after the model started would leave the open chat on that model."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ConfigError(
+            f"Clarity can't write to {path} ({e.strerror or e}), so it can't start a chat there."
+        ) from None
+    if not os.access(path.parent, os.W_OK) or (path.exists() and not os.access(path, os.W_OK)):
+        raise ConfigError(f"Clarity can't write to {path}, so it can't start a chat there.")
