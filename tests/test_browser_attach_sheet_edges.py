@@ -148,9 +148,17 @@ def test_a_choice_made_while_a_range_is_counted_stays(clarity, page):  # noqa: F
     chat(page, redirect)
     choose(page, "notes.md", NOTES)
     ready(page)
+    held, done = [], []
+    page.route("**/view/attach?*", lambda route: held.append(route))
+    page.on("requestfinished", lambda request: done.append(request.url))
     page.fill("#attach-to", "2")
+    page.press("#attach-to", "Tab")
+    until(page, lambda: held, what="the read for lines 1-2 sent")
     page.click("[data-choice=whole][role=radio]")
-    page.wait_for_timeout(1000)  # past the 400 ms read and its answer
+    for route in held:
+        route.continue_()
+    until(page, lambda: sum("/view/attach" in url for url in done) == len(held), what="answered")
+    page.wait_for_timeout(500)  # nothing to wait for: a dropped answer is drawn now, if ever
     assert page.get_attribute("[data-choice=whole][role=radio]", "aria-checked") == "true"
 
 
