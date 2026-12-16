@@ -454,7 +454,7 @@ def test_settings_write_each_value_as_a_profile_would(loop):
         "values": {"top_k": 20, "stop": ["</s>"]},
         "not_applied": {"suppress_tokens": [1, 2], "pad_token_id": None},
     }
-    view["stop"] = ["\nUser:"]
+    view["stop"], view["stop_origin"] = ["\nUser:"], "profile"
     lines = format_settings(view).splitlines()
     rows = [line.split() for line in lines]
     assert ["seed", '"random"', "chat"] == rows[[r[:1] for r in rows].index(["seed"])][:3]
@@ -465,10 +465,11 @@ def test_settings_write_each_value_as_a_profile_would(loop):
         'true): top_k 20, stop ["</s>"]'
     ) in lines
     assert "  not applied: suppress_tokens = [1, 2] and pad_token_id = none" in lines
-    assert [line for line in lines if line.startswith("context ")][0].endswith('stop ["\\nUser:"]')
-    view["stop"] = None
+    context = [line for line in lines if line.startswith("context ")][0]
+    assert context.endswith('stop ["\\nUser:"] (profile)')
+    view["stop"], view["stop_origin"] = [], "default"
     stop = [line for line in format_settings(view).splitlines() if line.startswith("context ")]
-    assert stop[0].endswith("; stop none")
+    assert stop[0].endswith("; stop [] (default)")
 
 
 def test_settings_say_the_model_has_no_generation_config(loop):

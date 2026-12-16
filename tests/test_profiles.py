@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -21,6 +23,7 @@ from clarity_chat.profiles import (
     load_server_config,
     resolve_settings,
 )
+from tests.test_meaning import raised
 
 
 def write_profile(root, name, text):
@@ -309,6 +312,53 @@ def test_missing_file_is_an_error(root):
 def test_text_mode_stop_is_newline_user_name(root):
     profile = load_profile(root, "text", load_defaults(root))
     assert profile.stop == ["\nUser:"]
+    assert getattr(profile, "stop_origin", None) == "default"  # no key: from user_name
+
+
+@pytest.mark.parametrize(
+    ("line", "stop"),
+    [
+        ('stop = ["\\nQ:", "###"]', ["\nQ:", "###"]),
+        ("stop = []", []),
+        ('stop = ["\\nU:"]', ["\nU:"]),
+    ],
+)
+def test_a_text_profile_s_stop_key_sets_or_clears_the_stop_strings(root, line, stop):
+    """Written, the key replaces the default from user_name, even when it says the same."""
+    write_profile(root, "p", BASE + line + "\n")
+    assert raised(lambda: load_profile(root, "p", load_defaults(root))) is None
+    profile = load_profile(root, "p", load_defaults(root))
+    assert (profile.stop, getattr(profile, "stop_origin", None)) == (stop, "profile")
+
+
+@pytest.mark.parametrize(
+    "line", ['stop = "\\nU:"', 'stop = [""]', "stop = [1]", 'stop = ["a", "a"]', "stop = {}"]
+)
+def test_a_stop_key_must_be_a_list_of_different_strings(root, line):
+    write_profile(root, "p", BASE + line + "\n")
+    with pytest.raises(ConfigError, match="stop must be a list of different, non-empty strings"):
+        load_profile(root, "p", load_defaults(root))
+
+
+def test_a_chat_profile_has_no_stop_key(root):
+    """Clarity sends no stop string in chat mode: the template's end token ends a reply."""
+    write_profile(root, "c", CHAT + 'stop = ["x"]\n')
+    with pytest.raises(ConfigError, match="unknown key stop for a chat-mode profile"):
+        load_profile(root, "c", load_defaults(root))
+
+
+SHIPPED = Path(__file__).resolve().parents[1] / "profiles"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [p for p in sorted(SHIPPED.glob("*.toml")) if 'mode = "text"' in p.read_text("utf-8")],
+    ids=lambda p: p.stem,
+)
+def test_each_shipped_text_profile_writes_its_stop_string(path):
+    """So a reader of the file sees where replies are cut, and can change it there."""
+    data = tomllib.loads(path.read_text("utf-8"))
+    assert data.get("stop") == [f"\n{data['user_name']}:"]
 
 
 def test_profile_records_its_toml_text(root):

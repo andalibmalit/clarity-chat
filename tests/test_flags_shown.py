@@ -307,3 +307,10 @@ def test_message_spans_a_hand_edit_broke_read_as_nothing_trimmed(spans):
     assert raised(lambda: flag_lines(call)) is None
     assert flag_lines(call) == []
     assert web.facts_line(call, False)["plain"] == []
+
+
+def test_the_terminal_says_where_a_stop_string_cut_the_reply():
+    from clarity_chat.cli import flag_lines
+
+    call = {"flags": [], "stop_type": "word", "stopping_word": "\nUser:"}
+    assert flag_lines(call) == ['! cut at "\\nUser:"']

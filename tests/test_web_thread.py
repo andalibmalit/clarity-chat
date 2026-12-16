@@ -179,6 +179,9 @@ LIMIT = {"max_tokens": {"value": 16}}
             [],
         ),
         ({"flags": [], "message_spans": {"unavailable": "made-up reason"}}, [], []),
+        ({"flags": [], "stop_type": "word", "stopping_word": "\nUser:"}, ['cut at "\\nUser:"'], []),
+        ({"flags": [], "stop_type": "word"}, ["cut at a stop string"], []),  # a hand edit
+        ({"flags": [], "stop_type": "eos", "stopping_word": ""}, [], []),
     ],
 )
 def test_the_facts_line_words(call, plain, warn):
@@ -234,6 +237,17 @@ def test_the_facts_line_says_when_the_chat_template_trimmed_a_message(fetched_ro
             "the chat template removed spaces and line breaks from the ends of 2 messages"
             in thread(client)
         )
+
+
+def test_the_facts_line_says_where_a_stop_string_cut_the_reply(chat):
+    """The text profile stops at a new line that starts with the user's name."""
+    client, session = chat
+    session.backend.replies = [" Fine.\nUser: and more"]
+    call = result(client, "say", "Hi")["call"]
+    assert (call["stop_type"], call["stopping_word"]) == ("word", "\nUser:")
+    assert 'cut at "\\nUser:"' in thread(client)
+    result(client, "say", "Again")  # " Hello!": no stop string, so no cut
+    assert "cut at" not in thread(client)
 
 
 def test_a_failed_message_leaves_the_thread_and_is_shown_by_its_call(chat):

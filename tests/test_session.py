@@ -8,6 +8,7 @@ from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import ContextError, Session, room_left
 from tests.fakes import FakeBackend
+from tests.test_meaning import raised
 
 
 @pytest.fixture
@@ -26,6 +27,21 @@ def make_session(fetched_root, tiny_tokenizer):
 def records(session, kind=None):
     rows = list(read_records(session.conversation.log.path))
     return [r for r in rows if kind is None or r["type"] == kind]
+
+
+@pytest.mark.parametrize(("line", "stop"), [("stop = []", []), ('stop = ["###"]', ["###"])])
+def test_a_text_profile_s_stop_key_is_what_the_call_sends(fetched_root, tiny_tokenizer, line, stop):
+    """`stop = []` sends none, so a reply runs on past a line that starts with the user's
+    name; a list replaces the default. The call records what was sent."""
+    path = fetched_root / "profiles" / "text.toml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('mode = "text"\n', f'mode = "text"\n{line}\n'), "utf-8")
+    backend = FakeBackend([" Hi"], tokenizer=tiny_tokenizer)
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    assert raised(lambda: session.new_conversation("text")) is None
+    session.say("Hi")
+    assert backend.calls[0]["stop"] == stop
+    assert records(session, "call")[0]["stop"] == stop
 
 
 def test_a_call_sends_the_rendered_token_ids(make_session, tiny_tokenizer):

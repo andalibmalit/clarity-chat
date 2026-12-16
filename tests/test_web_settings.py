@@ -193,6 +193,22 @@ TRANSFORMERS = {
 }
 
 
+def test_a_text_profile_shows_its_stop_strings_and_where_they_came_from(chat):
+    """No `stop` key: the default from user_name. `stop = []`: none, from the profile."""
+    client, session = chat
+    settings = result(client, "settings")
+    assert (settings["stop"], settings.get("stop_origin")) == (["\nUser:"], "default")
+    stop = row(panel(client), "stop")
+    assert '<span class="tag">default</span>' in stop and 'Stop strings: "\\nUser:"' in stop
+    path = session.root / "profiles" / "text.toml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('mode = "text"\n', 'mode = "text"\nstop = []\n'), "utf-8")
+    command(client, "profile", "text")
+    assert result(client, "settings").get("stop_origin") == "profile"
+    stop = row(panel(client), "stop")
+    assert '<span class="tag">profile</span>' in stop and "Stop strings: none" in stop
+
+
 def test_a_steered_transformers_profile():
     fragment = html.unescape(
         web.templates.get_template("settings.html").render(
@@ -200,6 +216,7 @@ def test_a_steered_transformers_profile():
         )
     )
     assert "calm.gguf" in fragment and "a3f09c21be47<" in fragment
+    assert 'data-setting="stop"' not in fragment  # chat mode sends no stop string
     # The steered blocks one by one, as /settings in the terminal names them: a range would
     # take in blocks the vector leaves alone.
     assert "<dt>Blocks</dt><dd>10, 15, 20</dd>" in fragment
