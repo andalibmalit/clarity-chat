@@ -167,7 +167,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
   - Fetch hashes each file in the model's Hugging Face snapshot folder that the source patterns match and records it in `source_files`. Unlike the convert route, it doesn't leave out `original/`, and the folder is shared, so a matching file another tool downloaded there is hashed too. It checks them against the shipped `models.lock`'s entry for the same route, repo and revision. A convert-route model has its GGUF's sha256 as that witness, and this route has no GGUF.
   - A start compares each listed file's size, and only `clarity verify` re-hashes.
   - Cost: with no file for llama.cpp, the two backends can't be compared on that model's weights.
-  - Clarity never hashes a convert-route model's safetensors, only its converted GGUF. A Transformers call on SmolLM2, OLMo 3 or Llama 3.1 loads weights Clarity hasn't hashed.
+  - A convert-route fetch hashes the weight files Transformers loads too, before the converter runs, and records them in `weight_files` beside the GGUF's sha256.
 - A gated repo, such as Meta's Llama 3.1, is fetched with your own Hugging Face login (`hf auth login`), which the Hugging Face library reads. Clarity never asks for, stores or logs a token, so it holds no credentials. Without access, `fetch` stops and says how to get it.
 
 **Shipped files stay read-only, and your files live in `local/`.** Clarity never edits `models.toml`, `profiles/`, `defaults.toml` or `server.toml`. Your own profiles go in `local/profiles/` and your own models in `local/models.toml`, which git ignores, so a `git pull` never touches them. A new kind of write must be visible to you when it happens.
