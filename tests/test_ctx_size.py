@@ -240,15 +240,22 @@ def test_the_transformers_backend_says_a_start_only_for_a_size_it_takes(tmp_path
 def test_the_transformers_backend_says_a_first_load_s_start_once_its_checks_pass(
     tmp_path, monkeypatch
 ):
-    """With no model loaded, the start is said after the device checks and before the
-    load: a device the checks refuse says none, and a load that then fails has said one."""
+    """With no model loaded, the start is said after the checks and before the load: a
+    device the checks refuse says none, and a load that then fails has said one."""
     from types import SimpleNamespace
 
     import torch
 
+    from clarity_chat.backends import transformers_hf
     from clarity_chat.backends.transformers_hf import TransformersBackend
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    (tmp_path / "model.safetensors").write_bytes(b"made-up")  # past the weight files' check
+
+    def loading(*args, **kwargs):
+        raise ConfigError("The load started.")
+
+    monkeypatch.setattr(transformers_hf, "end_tokens", loading)
     model: Any = SimpleNamespace(name="tiny")
     said: list[str] = []
     refused = raised(
@@ -263,7 +270,7 @@ def test_the_transformers_backend_says_a_first_load_s_start_once_its_checks_pass
     failed = raised(
         lambda: backend.start(model, tmp_path, 8192, on_start=lambda: said.append("cpu"))
     )
-    assert failed is not None  # tmp_path holds no weights
+    assert str(failed) == "The load started."
     assert said == ["cpu"], "a load past the checks said no start"
 
 
