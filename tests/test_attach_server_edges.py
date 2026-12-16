@@ -223,6 +223,30 @@ def test_an_empty_say_says_type_a_message(make):
     assert command(client, "say", "").json()["error"] == "Type a message to send."
 
 
+def test_a_message_of_only_spaces_and_line_breaks_is_refused_the_same(make):
+    """The page's Send and Edit and --json all reach the command table, which refuses it."""
+    client, _, backend = make()
+    command(client, "say", "Hello")
+    calls = len(backend.calls)
+    said = [command(client, name, args).json().get("error") for name, args in WHITESPACE]
+    assert said == ["Type a message to send."] * len(WHITESPACE)
+    assert len(backend.calls) == calls
+
+
+WHITESPACE = [("say", " "), ("say", " \n\t"), ("edit", "--  "), ("edit", " \n")]
+
+
+def test_the_page_sends_a_message_of_only_spaces_for_the_command_table_to_refuse():
+    from pathlib import Path
+
+    from clarity_chat import web
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    assert "  if (!text.trim()) {\n    // No text:" in code  # Send: the server's sentence
+    edits = [line for line in code.splitlines() if 'write("edit"' in line]
+    assert [line.strip().startswith("if (text) write(") for line in edits] == [True]
+
+
 # --- a Cancel names its upload, so a read not yet started never starts
 
 

@@ -185,13 +185,25 @@ def test_an_early_cancel_offers_the_message_back(loop):
     assert chat.draft == "Hi there"
 
 
-@pytest.mark.parametrize("line", ["/edit  ", "/edit \n\n"])
-def test_an_edit_of_only_whitespace_is_cancelled(loop, line):
+@pytest.mark.parametrize("line", ["/edit  ", "/edit \n\n", "  ", " \n\t", "/say  "])
+def test_a_message_of_only_whitespace_is_refused(loop, line):
+    """One sentence on every front end; an empty Enter still does nothing."""
     chat, output, backend = loop
     chat.handle("Hi")
     output.clear()
     chat.handle(line)
-    assert "Edit cancelled." in "".join(output)
+    assert "".join(output) == "! Type a message to send.\n"
+    assert len(backend.calls) == 1
+
+
+def test_an_empty_line_or_a_cleared_edit_does_nothing(loop):
+    chat, output, backend = loop
+    chat.handle("Hi")
+    output.clear()
+    chat.handle("")
+    assert output == []
+    chat.handle("/edit")  # the prefill, cleared: loop's read gives ""
+    assert "".join(output) == "Edit cancelled.\n"
     assert len(backend.calls) == 1
 
 
