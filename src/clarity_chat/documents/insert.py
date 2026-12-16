@@ -561,10 +561,10 @@ def _typed(fields: Mapping[str, Any], types: Mapping[str, Callable[[Any], bool]]
 
 
 def checked_attachments(record: Mapping[str, Any]) -> dict[str, Any]:
-    """A turn record's attachment fields, checked whole: {} for a message without any. A
+    """A turn record's attachment fields, each checked: {} for a message without any. A
     missing field raises KeyError, and a value Clarity doesn't write raises TypeError, which
     every reader of a log refuses as unreadable, so nothing read later (a regeneration's
-    warnings, the stop's count, a view) meets one."""
+    warnings, the stop's count, a view) meets one. Keys Clarity doesn't know pass through."""
     if not record.get("attachments") and "found" not in record:
         return {}
     fields = {key: record[key] for key in TURN_FIELDS}
