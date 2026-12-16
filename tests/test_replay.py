@@ -527,6 +527,7 @@ def test_a_failed_server_restart_in_replay_leaves_the_chat_usable(
         cancel=None,
         steering=None,
         track=None,
+        seam=False,
     ):
         ids = tiny_tokenizer.encode(" ok")
         return Result(text=" ok", token_ids=ids, stop_type="eos", n_prompt=len(token_ids))

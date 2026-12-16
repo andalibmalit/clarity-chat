@@ -184,6 +184,7 @@ class FakeBackend:
         cancel: threading.Event | None = None,
         steering: Any = None,
         track: Any = None,
+        seam: bool = False,
     ) -> Result:
         self.calls.append(
             {
@@ -193,6 +194,7 @@ class FakeBackend:
                 "request": request,
                 "steering": steering,
                 "track": track,
+                "seam": seam,
             }
         )
         if self.fail_with:  # with the tables it was given, as the Transformers backend's

@@ -1,0 +1,171 @@
+{
+ "prompt_text": "A conversation.\n\nUser: Once\nAssistant: ab\nUser:  upon\n\nAssistant:",
+ "prompt_ids": [
+  32,
+  220,
+  66,
+  78,
+  77,
+  85,
+  68,
+  81,
+  82,
+  64,
+  83,
+  72,
+  78,
+  77,
+  13,
+  198,
+  198,
+  52,
+  82,
+  68,
+  81,
+  25,
+  220,
+  46,
+  77,
+  66,
+  68,
+  198,
+  32,
+  82,
+  82,
+  72,
+  82,
+  83,
+  64,
+  77,
+  83,
+  25,
+  220,
+  64,
+  65,
+  198,
+  52,
+  82,
+  68,
+  81,
+  25,
+  220,
+  220,
+  84,
+  79,
+  78,
+  77,
+  198,
+  198,
+  32,
+  82,
+  82,
+  72,
+  82,
+  83,
+  64,
+  77,
+  83,
+  25
+ ],
+ "stop": [
+  "\nUser:"
+ ],
+ "bos": {
+  "mode": "text",
+  "bos_token": "<s>",
+  "bos_token_id": 256,
+  "config_add_bos_token": null,
+  "probe_adds_bos": false,
+  "add": false,
+  "reason": "no add_bos_token in tokenizer_config.json: the tokenizer's behavior",
+  "text_starts_with_bos": false,
+  "prepended": false
+ },
+ "flags": [],
+ "output_text": " cd",
+ "message_spans": [
+  {
+   "kind": "profile",
+   "chars": [
+    0,
+    23
+   ],
+   "tokens": [
+    0,
+    23
+   ]
+  },
+  {
+   "kind": "message",
+   "role": "user",
+   "chars": [
+    23,
+    27
+   ],
+   "tokens": [
+    23,
+    27
+   ]
+  },
+  {
+   "kind": "profile",
+   "chars": [
+    27,
+    38
+   ],
+   "tokens": [
+    27,
+    38
+   ]
+  },
+  {
+   "kind": "message",
+   "role": "assistant",
+   "chars": [
+    38,
+    41
+   ],
+   "tokens": [
+    38,
+    41
+   ]
+  },
+  {
+   "kind": "profile",
+   "chars": [
+    41,
+    48
+   ],
+   "tokens": [
+    41,
+    48
+   ]
+  },
+  {
+   "kind": "message",
+   "role": "user",
+   "chars": [
+    48,
+    54
+   ],
+   "tokens": [
+    48,
+    54
+   ]
+  },
+  {
+   "kind": "profile",
+   "chars": [
+    54,
+    65
+   ],
+   "tokens": [
+    54,
+    65
+   ]
+  }
+ ],
+ "request_stop": [
+  "\nUser:"
+ ]
+}
