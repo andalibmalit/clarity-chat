@@ -914,12 +914,15 @@ class LlamaServer:
         if stale:
             self.stop()
             raise ConfigError(stale)
-        try:
+        warnings = start_warnings(checkout, kept)
+        try:  # it only caps the Context row's presets, so the start goes on without it
             n_ctx_train = trained_size(self.get_models())
         except (httpx.HTTPError, ValueError) as e:
-            self.stop()
-            raise BackendError(f"llama-server's /v1/models failed after startup: {e}") from e
-        warnings = start_warnings(checkout, kept)
+            n_ctx_train = None
+            warnings.append(
+                f"llama-server's /v1/models didn't give the size this model was trained on: {e}. "
+                "The Context row offers every size."
+            )
         self.record = {
             "type": "server_start",
             "server_id": self.server_id,
