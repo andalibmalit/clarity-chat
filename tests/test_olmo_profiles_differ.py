@@ -58,5 +58,5 @@ def test_system_and_priming_reach_the_prompt(olmo_tokenizer, tmp_path):
 
 def test_raw_instruct_document(olmo_tokenizer):
     prompt = build_prompt(olmo_tokenizer, repo_profile("4-raw-instruct"), [("user", "hi")])
-    assert prompt.text == "A conversation between User and Assistant.\n\nUser: hi\nAssistant:"
+    assert prompt.text == "User: hi\nAssistant:"
     assert prompt.bos["prepended"] is False  # OLMo 3's tokenizer config sets no BOS
