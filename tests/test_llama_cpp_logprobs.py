@@ -181,6 +181,60 @@ def test_a_bad_entry_fails_the_check_and_keeps_the_reply(monkeypatch, root, case
     assert "check_failed:logprobs" in result.flags
 
 
+def test_a_cancelled_reply_keeps_the_probabilities_that_arrived(monkeypatch, root):
+    """A cancel after the third token: the reply so far, and each of its tokens' entries."""
+    import threading
+
+    backend = LlamaCppBackend(load_server_config(root), root / "logs")
+    monkeypatch.setattr(backend, "server", RunningServer())
+    lines = ["data: " + json.dumps(chunk) for chunk in [*CHUNKS, FINAL]]
+    monkeypatch.setattr(llama_cpp.httpx, "stream", lambda *args, **kwargs: FakeStream(lines))
+    cancel, seen = threading.Event(), []
+
+    def on_text(text: str, ids: list[int]) -> None:
+        seen.extend(ids)
+        if len(seen) == 3:
+            cancel.set()
+
+    result = backend.complete([1, 2], ON, SAVED["stop"], on_text=on_text, cancel=cancel)
+    assert (result.stop_type, result.token_ids) == ("cancelled", [788, 253, 1165])
+    assert result.checks.get("logprobs") == {"ok": True}
+    tokens = (result.logprobs or {}).get("tokens", [])
+    assert [(t["id"], t["logprob"]) for t in tokens] == [
+        (e["id"], e["logprob"]) for c in CHUNKS[:3] for e in c["completion_probabilities"]
+    ]
+
+
+def test_a_reply_cancelled_in_its_prompt_records_no_tokens(monkeypatch, root):
+    import threading
+
+    backend = LlamaCppBackend(load_server_config(root), root / "logs")
+    monkeypatch.setattr(backend, "server", RunningServer())
+    lines = [": ping", *("data: " + json.dumps(chunk) for chunk in [*CHUNKS, FINAL])]
+    monkeypatch.setattr(llama_cpp.httpx, "stream", lambda *args, **kwargs: FakeStream(lines))
+    cancel = threading.Event()
+    cancel.set()
+    result = backend.complete([1, 2], ON, SAVED["stop"], cancel=cancel)
+    assert (result.stop_type, result.cancelled_during) == ("cancelled", "prompt")
+    assert result.logprobs == {"view": VIEW, "n": 5, "tokens": []}
+
+
+def test_a_bad_entry_in_a_cancelled_reply_fails_the_check(monkeypatch, root):
+    import threading
+
+    backend = LlamaCppBackend(load_server_config(root), root / "logs")
+    monkeypatch.setattr(backend, "server", RunningServer())
+    chunks = changed(0, lambda chunk: entry(chunk).update(id=28))
+    lines = ["data: " + json.dumps(chunk) for chunk in [*chunks, FINAL]]
+    monkeypatch.setattr(llama_cpp.httpx, "stream", lambda *args, **kwargs: FakeStream(lines))
+    cancel = threading.Event()
+    result = backend.complete(
+        [1, 2], ON, SAVED["stop"], on_text=lambda text, ids: cancel.set(), cancel=cancel
+    )
+    assert result.stop_type == "cancelled" and result.checks.get("logprobs") == {"ok": False}
+    assert "check_failed:logprobs" in result.flags
+
+
 # --- one call through a session, on the fake llama-server ---
 
 
@@ -224,5 +278,35 @@ def test_a_llama_cpp_chat_with_logprobs_records_them(monkeypatch, fetched_root, 
         tokens = record["logprobs"]["tokens"]
         assert [t["id"] for t in tokens] == record["output_ids"]
         assert tokens[0]["top"] == [[0, -1.0], [1, -2.0], [2, -3.0]]
+    finally:
+        session.close()
+
+
+def test_probs_shows_a_cancelled_llama_cpp_reply_s_probabilities(
+    monkeypatch, fetched_root, chat_tokenizer
+):
+    import threading
+
+    from clarity_chat.commands import Commands
+
+    seen = fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, chat_tokenizer)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    try:
+        session.new_conversation("chat")
+        session.set_setting("logprobs", "3")
+        seen["chunks"] = with_entries(chat_tokenizer, 3)
+        cancel, shown = threading.Event(), []
+
+        def on_text(text: str, part: str | None) -> None:  # one chunk, one token, each time
+            shown.append(text)
+            if len(shown) == 2:
+                cancel.set()
+
+        record = session.say("Hello there", on_text=on_text, cancel=cancel).record
+        assert record["stop_type"] == "cancelled" and len(record["output_ids"]) == 2
+        probs = Commands(session).run("probs", record["call_id"], lambda e: None)
+        assert probs.get("reason") is None
+        assert [t["id"] for t in probs["tokens"]] == record["output_ids"]
     finally:
         session.close()

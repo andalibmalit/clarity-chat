@@ -4,7 +4,6 @@ how far the logged probabilities move when recomputed."""
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -220,12 +219,13 @@ def test_a_call_without_probabilities_gets_the_facts_and_a_reason(tmp_path, logp
         assert "/set logprobs" in why
 
 
-def test_a_llama_cpp_call_isnt_told_to_turn_probabilities_on(tmp_path):
+@pytest.mark.parametrize("logprobs", [None, {"view": "raw logits", "n": 1, "tokens": []}])
+def test_a_llama_cpp_call_isnt_measured_on_these_weights(tmp_path, logprobs):
+    """Its probabilities, if it has them, came from a GGUF file, not these weights."""
     llama = {"backend": "llama.cpp", "weights": {"repo": "org/tiny"}, "end_tokens": [7]}
-    report = check(write_export(tmp_path / "e.jsonl", [call("c1", None)], llama), stand_in())
+    report = check(write_export(tmp_path / "e.jsonl", [call("c1", logprobs)], llama), stand_in())
     why = report.calls[0]["why"]
-    assert "/set" not in why and "llama.cpp" in why
-    assert "Transformers" in why and not re.search(r"v\d", why)
+    assert why == "it ran on llama.cpp, on a GGUF file, not on these weights"
 
 
 def test_the_report_gives_numbers_not_verdicts(tmp_path):

@@ -75,8 +75,14 @@ def test_a_llama_cpp_profile_shows_its_values_and_where_they_came_from(chat):
     assert 'data-setting="repeat_penalty"' not in fragment
     samplers = ", ".join(settings["settings"]["samplers"]["value"])
     assert f"Samplers that run, in order: {samplers}" in fragment
-    for absent in ("Steering", "logprobs", "Reset all", "Back to", "Off (", "Not used on"):
+    for absent in ("Steering", "Reset all", "Back to", "Off (", "Not used on"):
         assert absent not in fragment
+    # Probabilities: the row, without the Transformers backend's memory sentence.
+    probabilities = re.search(r'data-setting="logprobs"', fragment)
+    assert probabilities is not None
+    assert 'value="0"' in row(fragment, "logprobs")
+    assert SETTING_HELP["logprobs"] in row(fragment, "logprobs")
+    assert "MB per token" not in fragment
 
 
 def test_the_neutral_and_the_model_s_value_are_marked_on_a_slider(chat):

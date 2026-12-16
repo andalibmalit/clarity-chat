@@ -334,7 +334,7 @@ def test_probs_reads_an_earlier_call_by_its_id(commands):
 @pytest.mark.parametrize(
     ("backend_name", "logprobs", "reason"),
     [
-        ("llama.cpp", None, "llama_cpp"),
+        ("llama.cpp", None, "off"),
         ("transformers", None, "off"),
         ("transformers", {"unavailable": "cancelled"}, "cancelled"),
     ],

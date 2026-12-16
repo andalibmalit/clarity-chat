@@ -1411,14 +1411,8 @@ def test_shading_leaves_a_message_being_edited_hidden(clarity, page):
     assert page.is_hidden(".turn.user .msg") and page.is_visible(".reply.last .msg")
 
 
-@pytest.mark.parametrize(
-    ("backend_name", "heading", "name"),
-    [
-        ("llama.cpp", "not on llama.cpp, for now", "llama-cpp"),
-        ("transformers", "not recorded", "not-recorded"),
-    ],
-)
-def test_probabilities_say_why_there_are_none(clarity, page, backend_name, heading, name):
+@pytest.mark.parametrize("backend_name", ["llama.cpp", "transformers"])
+def test_probabilities_say_why_there_are_none(clarity, page, backend_name):
     _, redirect, backend = clarity
     chat_on(page, redirect)
     backend.name = backend_name
@@ -1426,11 +1420,22 @@ def test_probabilities_say_why_there_are_none(clarity, page, backend_name, headi
     page.wait_for_selector(".reply.last .tb")
     page.click(".reply.last [data-action=details]")
     page.wait_for_selector("#panel [data-key=probs]")
-    assert page.text_content("#panel [data-key=probs] summary .n") == heading
+    assert page.text_content("#panel [data-key=probs] summary .n") == "not recorded"
     page.click("#panel [data-key=probs] summary")
-    if backend_name == "llama.cpp":
-        href = page.get_attribute("#panel [data-key=probs] a[data-docs]", "href")
-        assert href.endswith("/docs/guides.md#use-the-transformers-backend")
+    assert page.locator("#panel [data-key=probs] [data-set='logprobs 5']").count() == 1
+
+
+def test_settings_turn_probabilities_on_for_a_llama_cpp_profile(clarity, page):
+    """The fake backend runs the llama.cpp profiles: the row is there, and it sets the value."""
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    page.click("#composer-row [data-action=settings]")
+    page.wait_for_selector("#panel:not([hidden]) [data-setting=logprobs]")
+    page.fill("#set-logprobs", "5")
+    page.press("#set-logprobs", "Enter")
+    page.wait_for_selector("[data-setting=logprobs] .tag:has-text('chat')")
+    settings = page.evaluate("clarity.command('settings')")["result"]["settings"]
+    assert settings["logprobs"]["value"] == 5
 
 
 # --- Branches

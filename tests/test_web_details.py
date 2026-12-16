@@ -246,9 +246,9 @@ def test_each_band_of_shading_and_the_chosen_alternative(chat):
         (
             "llama.cpp",
             None,
-            "not on llama.cpp, for now",
-            "Probabilities need a profile that runs on Transformers, such as qwen3-8b or "
-            "gemma-4-e4b-official.",
+            "not recorded",
+            "No probabilities for this reply. They weren’t switched on when it was written, "
+            "and replaying it won’t add them. Turn them on for the next reply.",
         ),
         (
             "transformers",
@@ -272,14 +272,12 @@ def test_without_probabilities_the_section_says_why(
     client, session = chat
     session.backend.name, session.backend.logprobs = backend_name, logprobs
     call = result(client, "say", "Hi")["call"]
-    assert result(client, "probs", call["call_id"])["reason"] in ("llama_cpp", "off", "cancelled")
+    assert result(client, "probs", call["call_id"])["reason"] in ("off", "cancelled")
     fragment = details(client, call["call_id"])
     assert f'Probabilities <span class="n">{heading}</span>' in fragment and sentence in fragment
     if heading == "not recorded":
         assert 'data-set="logprobs 5">Record them from the next reply<' in fragment
-    if backend_name == "llama.cpp":
-        assert ">The guide</a> shows how to use one.</p>" in fragment
-        assert "None ships" not in fragment
+    assert "not on llama.cpp" not in fragment and "The guide</a>" not in fragment
 
 
 @pytest.mark.parametrize("name", ["qwen3-8b", "gemma-4-e4b-official"])
