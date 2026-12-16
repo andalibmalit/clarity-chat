@@ -47,6 +47,7 @@ Two headings are Clarity's own, used when they apply:
 - The message box's answer to `/track` says a tracked chat starts in a terminal chat, and that its readings show in Details. It said only that the message starts with a command's name. [The message box](docs/reference.md#the-message-box)
 - For contributors: CONTRIBUTING's [Reading the history](CONTRIBUTING.md#reading-the-history) says the repository on GitHub was created again in December 2026, with its history and tags, and that a pull request number in a commit made before then points into the archived earlier repository.
 - The README's DOI badge, citation sentence and BibTeX, and `CITATION.cff`'s `doi`, give Clarity's new Zenodo concept DOI, 10.5281/zenodo.25254279, which covers every version from 0.5.3 on. `CITATION.cff` lists 0.5.3's own DOI too, and keeps 0.1.0's, which sits in the earlier record. [Licence and citation](README.md#licence-and-citation)
+- In Safari, in a window too short for the picker's list, Home on a model's profiles shows the All models button above them. The button used to stay out of sight.
 
 ### Migration
 - `prompts/header.txt` is gone, since no shipped profile reads it. A profile of yours that read it stops loading, with an error that names the file. Write its text in the profile instead: `header = "A conversation between User and Assistant.\n\n"`. [Profile keys](docs/reference.md#profile-keys)

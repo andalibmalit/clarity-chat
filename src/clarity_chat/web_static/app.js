@@ -851,13 +851,13 @@ function pickerKey(event) {
     filter.focus();
   } else if (to !== undefined && items.length) {
     event.preventDefault();
-    items[(to + items.length) % items.length].focus();
     // A short picker scrolls its screen as one: Home and End go to its ends, so the back
-    // button and the memory note show whole, not only the row.
+    // button and the memory note show whole, not only the row. That scroll is the only one:
+    // when the focus scrolled to the row as well, WebKit kept the back button out of sight.
     const screen = menu.classList.contains("short") && menu.querySelector(".pk-screen:not([hidden])");
-    if (screen && (event.key === "Home" || event.key === "End")) {
-      screen.scrollTop = event.key === "Home" ? 0 : screen.scrollHeight;
-    }
+    const toEnd = screen && (event.key === "Home" || event.key === "End");
+    items[(to + items.length) % items.length].focus({ preventScroll: Boolean(toEnd) });
+    if (toEnd) screen.scrollTop = event.key === "Home" ? 0 : screen.scrollHeight;
   } else if (event.key === "ArrowLeft" && !onModels) {
     event.preventDefault();
     backToModels(menu);
