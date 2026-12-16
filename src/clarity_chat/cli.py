@@ -1325,8 +1325,8 @@ class ChatLoop:
 
     def run_cancellable(self, name: str, args: str) -> dict[str, Any]:
         """Run a command with Ctrl-C mapped to /cancel, so a call is cancelled wherever it
-        is, not only while the stream is read. A command that can't be cancelled (a model
-        start) keeps Ctrl-C's usual effect, so a long load can still be stopped."""
+        is, not only while the stream is read. When nothing can be cancelled (a model start,
+        /documents add, /try, /pairs, /export), Ctrl-C ends Clarity as usual."""
         import signal
 
         def cancel(signum: int, frame: Any) -> None:
