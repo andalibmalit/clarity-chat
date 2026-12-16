@@ -604,6 +604,7 @@ gpt-oss's template stops when an earlier answer or reasoning holds `<|channel|>a
 ## The web layer
 
 **The page is a view of the same command table.** Every action and every read goes through the commands the terminal and `--json` use, so the web interface can't do or show something a script can't. One worker thread owns the session. Commands queue and run in order, as with `--json`. The ones the table lets run during another don't wait: `state`, `cancel`, `chats`, `profiles`, and `settings`, `prompt` and `pairs` during a reply.
+- One view reads past the commands: the Steer page's opening checks read the profiles and the steering files themselves, to offer a target that fits this computer. A script names its target, so it needs no such read.
 - Whether a read waits is decided when it's asked. That means a redraw during a command makes only the reads that run at once, and one asked just before a command starts waits until that command ends.
 
 **The message box refuses a command's name rather than run it.** `/mark sunny` typed on the page went to the model as a message, with no warning. Running it would make the box a second command line, which the page doesn't show (the UI shows no terminal equivalents). Sending it as typed hides the mistake. Instead, Clarity doesn't send a message whose first word is `/` and a name in the command table, and its sentence says where that control is.
