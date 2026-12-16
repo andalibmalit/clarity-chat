@@ -2077,7 +2077,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "resume": Command(
         "/resume ID",
-        "continue a logged conversation (its ID or log file) as it was logged; says what differs",
+        "continue a logged conversation (its ID from /chats) as it was logged; says what differs",
         _resume,
         needs_conversation=False,
     ),

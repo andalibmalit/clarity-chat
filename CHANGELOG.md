@@ -33,6 +33,7 @@ Two headings are Clarity's own, used when they apply:
 - On a model with an odd number of blocks, `/track`'s table for a vector it couldn't try named the block after the one `/steer` steers. It now names the same block.
 - A new chat whose log Clarity couldn't create restarted the server first, so the open chat went on with the new profile's model or context size. A new chat now checks it can write its log before the model starts, as resume does, and the open chat stays as it was.
 - The text extractor's byte-order-mark check held a literal, invisible U+FEFF, so it read as `startswith("")`. It's written as the escape `"\ufeff"` now; it works as before.
+- `/help` said `/resume` takes a conversation's ID or log file. In a chat it takes only the ID from `/chats`, and `/help` now says so.
 
 ## [0.5.3] - 2026-12-13
 
