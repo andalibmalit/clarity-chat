@@ -330,12 +330,14 @@ def run_batch(
                 )
                 write(f"\r{len(replies)}/{total}")
     write("\n")
+    notices: dict[int, str] = {}  # key.json keeps them too, for whoever unblinds
     for i in range(1, len(openings) + 1):  # the confound a reader of blind.md must know
         got = {  # a profile that doesn't search got none
             name: [p["id"] for p in blocks[i, name].get("found", {}).get("parts", [])]
             for name in profile_names
         }
         if (notice := parts_differ(i, got, prepared)) is not None:
+            notices[i] = notice
             warn(notice)
 
     shuffle_seed = secrets.randbelow(2**32)
@@ -359,6 +361,7 @@ def run_batch(
                     for tag, r in labels.items()
                 },
             }
+            | ({"notice": notices[i]} if i in notices else {})
         )
         blind.append(f"# Opening {i}\n\n{opening}\n")
         for tag, r in labels.items():

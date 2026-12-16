@@ -102,7 +102,7 @@ When a profile searches documents:
 - It searches once per opening, and sends the same parts with every seed.
 - The check before any model loads searches every opening. A profile that searches by meaning prepares each document's vectors then, if its vectors file isn't there or doesn't read. The terminal prints "Preparing NAME for meaning search: N parts, saved in local/documents/NAME/." once for each document it prepares.
 - The run stops if a document is added again meanwhile.
-- When two profiles got different parts for an opening, the run warns. The warning names each profile's parts. It also names which of these differ between the profiles, if any do: tokenizers, budgets, search lists, placements, search methods, and minimum similarities for meaning search.
+- When two profiles got different parts for an opening, the run warns. The warning names each profile's parts. It also names which of these differ between the profiles, if any do: tokenizers, budgets, search lists, placements, search methods, and minimum similarities for meaning search. `key.json` keeps the warning as the opening's `notice`.
 
 ### `clarity replay`
 
