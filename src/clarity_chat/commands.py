@@ -1808,19 +1808,13 @@ def earlier_reasoning_line(seen: str | dict[str, str], apostrophe: str = "'") ->
     return f"Earlier replies{a} reasoning: {said}."
 
 
-def trained_size(started: dict[str, Any] | None) -> int | None:
-    """The context size a running model was trained on, as its start recorded it, or None
-    before a model runs."""
-    started = started or {}
-    return started.get("n_ctx_train", started.get("max_position_embeddings"))
-
-
 def settings_view(session: Session) -> dict[str, Any]:
     """Everything /settings shows, as data: each value with its origin."""
     conversation = session.conversation
     assert conversation is not None
     profile = conversation.profile
     last = conversation.last_call or {}
+    started = session.backend.server_record or {}  # {} before a model runs
     backend_settings = last.get("backend_settings")
     if backend_settings is None:
         if session.backend.name == "transformers":
@@ -1829,7 +1823,6 @@ def settings_view(session: Session) -> dict[str, Any]:
             from clarity_chat.backends.llama_cpp import NEUTRAL_REQUEST as neutral
 
         backend_settings = {k: {"value": v, "origin": "backend"} for k, v in neutral.items()}
-        started = session.backend.server_record or {}
         if "eos_token_id" in started:  # Transformers: the end tokens, and where they came from
             backend_settings["eos_token_id"] = {
                 "value": started["eos_token_id"],
@@ -1869,11 +1862,11 @@ def settings_view(session: Session) -> dict[str, Any]:
         if profile.mode == "chat"
         else None,
         # The size in use, the base its row's Back to returns to, and the size the running
-        # model was trained on, which its row's presets stop at.
+        # model was trained on, as its start recorded it, which its row's presets stop at.
         "ctx_size": {
             **conversation.ctx_size.to_json(),
             "base": conversation.ctx_base.to_json(),
-            "trained": trained_size(session.backend.server_record),
+            "trained": started.get("n_ctx_train", started.get("max_position_embeddings")),
         },
         "label_set": label_set_view(session),
         "memory": memory_view(session),
