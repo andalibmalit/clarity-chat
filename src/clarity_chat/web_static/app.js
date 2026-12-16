@@ -2503,17 +2503,17 @@ async function tryStrengths() {
   for (const [strong, sentence] of ending.reverse()) compareSay(strong, sentence);
 }
 
-async function chatLost(answer, chat) {
+async function chatLost(answer, chat, earlier = []) {
   // A command that failed and left no chat (a start failed, and so did the start back):
   // the profiles open, as at the start, with the failure above them. True when it did.
-  // `chat`: whether a chat ran before the command.
+  // `chat`: whether a chat ran before the command. `earlier`: refusals said before it.
   if (!answer.error || !chat) return false;
   const now = (await command("state").catch(unanswered)).result;
   if (!now || now.conversation_id || now.model === "starting") return false;
   await refresh();
   closePanel();
   if (!$("compare").hidden) closeCompare();
-  notice("! Failed:", answer.error.replace(/^\/\w+: /, "")); // no command line here
+  notice("! Failed:", [...earlier, answer.error.replace(/^\/\w+: /, "")].join(" ")); // no command line here
   openPicker("first");
   return true;
 }
@@ -3468,7 +3468,7 @@ const THREAD = {
     const refused = []; // shown together after: a notice replaces the one before it
     for (const name of element.dataset.names.split(" ")) {
       const answer = await command("set", name).catch(unanswered);
-      if (answer.handled || (await chatLost(answer, chat))) return; // a restart lost the chat
+      if (answer.handled || (await chatLost(answer, chat, refused))) return; // a restart lost the chat
       if (answer.error) refused.push(answer.error.replace(/^\/set: /, ""));
       if (answer.dropped) break; // the rest would go unanswered too
       if ((answer.result?.warnings || []).some((w) => w.state === "no_embedder")) clarity.noEmbedder = true;
