@@ -40,6 +40,7 @@ Two headings are Clarity's own, used when they apply:
 - Details' heading says "this reply" for a reply with no others to its message. "Reply 1 of 1" on a chat's third reply read as its first. [The Details panel](docs/reference.md#the-details-panel)
 - The message box's answer to `/track` says a tracked chat starts in a terminal chat, and that its readings show in Details. It said only that the message starts with a command's name. [The message box](docs/reference.md#the-message-box)
 - For contributors: CONTRIBUTING's [Reading the history](CONTRIBUTING.md#reading-the-history) says the repository on GitHub was created again in December 2026, with its history and tags, and that a pull request number in a commit made before then points into the archived earlier repository.
+- The README's DOI badge, citation sentence and BibTeX, and `CITATION.cff`'s `doi`, give Clarity's new Zenodo concept DOI, 10.5281/zenodo.25254279, which covers every version from 0.5.3 on. `CITATION.cff` lists 0.5.3's own DOI too, and keeps 0.1.0's, which sits in the earlier record. [Licence and citation](README.md#licence-and-citation)
 
 ## [0.5.3] - 2026-12-13
 

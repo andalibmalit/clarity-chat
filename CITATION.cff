@@ -10,14 +10,17 @@ repository-code: "https://github.com/andalibmalit/clarity-chat"
 license: Apache-2.0
 version: 0.5.3
 date-released: 2026-12-13
-doi: 10.5281/zenodo.24068236
+doi: 10.5281/zenodo.25254279
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.24068236
-    description: "All versions (concept DOI)"
+    value: 10.5281/zenodo.25254279
+    description: "All versions from 0.5.3 on (concept DOI)"
+  - type: doi
+    value: 10.5281/zenodo.25254280
+    description: "Version 0.5.3"
   - type: doi
     value: 10.5281/zenodo.24068237
-    description: "Version 0.1.0"
+    description: "Version 0.1.0, in an earlier Zenodo record whose concept DOI is 10.5281/zenodo.24068236"
 abstract: >-
   Clarity builds the token IDs for each call itself, sends every sampling value
   explicitly, and checks that the backend used them. It logs every setting and

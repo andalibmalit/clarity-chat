@@ -1,6 +1,6 @@
 # Clarity
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24068236.svg)](https://doi.org/10.5281/zenodo.24068236)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25254279.svg)](https://doi.org/10.5281/zenodo.25254279)
 
 Clarity is a chat client for exact, replayable prompting experiments with local LLMs. What you see is exactly what the model got.
 
@@ -157,9 +157,9 @@ You set up each experiment in `models.toml`, `server.toml`, `defaults.toml` and 
 
 Clarity is licensed under Apache 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). The OLMo 3 tokenizer files in `tests/fixtures/` come from AllenAI under the same licence. The web interface's fonts, Rasa and IBM Plex, ship unmodified under the SIL Open Font License 1.1. Each family's licence is beside its files in `src/clarity_chat/web_static/fonts/`.
 
-To cite Clarity, use **Cite this repository** on its GitHub page, which reads [`CITATION.cff`](CITATION.cff). Each release is archived on Zenodo with its own DOI; [10.5281/zenodo.24068236](https://doi.org/10.5281/zenodo.24068236) covers all versions. For reproducible work, cite the DOI of the release you used.
+To cite Clarity, use **Cite this repository** on its GitHub page, which reads [`CITATION.cff`](CITATION.cff). Each release is archived on Zenodo with its own DOI; [10.5281/zenodo.25254279](https://doi.org/10.5281/zenodo.25254279) covers all versions from 0.5.3 on. For reproducible work, cite the DOI of the release you used.
 
-This BibTeX entry gives the DOI that covers all versions. For one release, put that release's DOI in `doi`:
+This BibTeX entry gives the DOI that covers all versions from 0.5.3 on. For one release, put that release's DOI in `doi`:
 
 ```bibtex
 @misc{samandari2026clarity,
@@ -167,7 +167,7 @@ This BibTeX entry gives the DOI that covers all versions. For one release, put t
   title     = {Clarity: a chat client for exact, replayable prompting experiments with local {LLMs}},
   year      = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.24068236},
+  doi       = {10.5281/zenodo.25254279},
   url       = {https://github.com/andalibmalit/clarity-chat}
 }
 ```
