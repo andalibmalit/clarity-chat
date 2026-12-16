@@ -59,7 +59,6 @@ from clarity_chat.cli import (
     CONTEXT_FULL,
     MACHINE_FACTS,
     NO_ANSWER_BOX,
-    NOT_INSPECTS,
     SEND_VECTOR,
     compare_order,
     flag_words,
@@ -3163,8 +3162,6 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
     return {
         "error": None,
         "path": result["path"],
-        # An Inspect log isn't read in a notebook or by the recompute check.
-        "notebook": result.get("format") != "inspect",
         "replaced": result["replaced"],
         "holds": holds(result),
         "left_out": f"{n} call that produced no reply"
@@ -3183,7 +3180,6 @@ def export_sheet(answer: dict[str, Any]) -> dict[str, Any]:
         # The terminal's sentences, said here too.
         "machine_facts": MACHINE_FACTS,
         "send_vector": SEND_VECTOR,
-        "not_inspects": NOT_INSPECTS,
     }
 
 

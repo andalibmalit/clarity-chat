@@ -1958,7 +1958,7 @@ While another command changes the chat, the title menu waits.
 - The calls left out (`failed_calls_left_out` plus `calls_without_a_turn_left_out`)
 - When `steered` isn't empty, the vector files to send with it. A path with control or invisible characters shows them as escapes, such as `\x1b`, with no **Copy**.
 
-A plain export's sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. An Inspect export's sheet is headed Export, leaves both out, and says Inspect didn't make the calls. Every sheet says the file records facts about this computer and the model file's path, which can include your user name. The terminal says what the sheet says, with the vector files on one line.
+The sheet also says how to read the file with pandas and to run the recompute check first. When a Transformers call was steered, it says to apply the same vector before recomputing it. It says the file records facts about this computer and the model file's path, which can include your user name. The terminal says what the sheet says, with the vector files on one line.
 
 A refused export shows the sentence with **Try again**.
 

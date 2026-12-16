@@ -645,14 +645,3 @@ def test_the_terminal_says_what_the_export_sheet_says_about_a_steered_export():
         "apply the same vector" in text,
         "user name" in text,
     ] == [True, True, True, True]
-
-
-def test_an_inspect_export_s_sheet_says_inspect_didn_t_make_the_calls():
-    """The terminal's note about an Inspect log, on the page's sheet too."""
-    import html
-
-    from clarity_chat import web
-
-    answer = {"result": {**STEERED_RESULT, "format": "inspect", "path": "/x/c.eval"}}
-    sheet = web.templates.get_template("export.html").render(**web.export_sheet(answer))
-    assert cli.NOT_INSPECTS in html.unescape(sheet)
