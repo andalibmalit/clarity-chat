@@ -778,6 +778,7 @@ The conversation goes on with its profile, settings, `/set` values and context s
 - Settings today's files would set differently
 - Server, machine or library changes since its last call
 - Whether the current reply's prompt still renders to the same token IDs
+- That new messages go without the framing line Clarity put before documents by default before v0.5.4, when earlier messages have it
 
 Resuming the conversation that's open starts its model again if its server stopped. It writes a `resume` record like any resume, so `/new` then reads the profile by its logged name.
 
@@ -2980,6 +2981,7 @@ Written for each `/resume` or `--resume`. It has these fields:
 - `chat_settings`: restored `/set` values
 - `compared_with_call`, `differences` and `not_recorded`: as in [the `replay` record](#the-replay-record)
 - `date_not_logged`: true for a chat on a template that writes the date, logged before Clarity pinned it. Such a chat reads, replays and exports, but takes no new message. Absent otherwise.
+- `default_framing_logged`: true when a logged message holds the framing line Clarity put before documents by default before v0.5.4. Those messages keep it; a new message goes without, and resume says so. Absent otherwise.
 - `render`: the current reply's call ID and whether its prompt renders to the same token IDs today (`n_ids` and `first_different_token` if not). Null if there's no reply yet or the date wasn't logged.
 - `label_set_file`: the [label set](#label-sets) in force against the file's set of that name today. It's `same`, `changed` (its labels, definitions or their order), `missing` (no file, or no set of that name) or `unreadable`, or null with no set.
 

@@ -3160,6 +3160,11 @@ class Session:
             *settings_diff(start["settings"], today),
             *({"name": k, "logged": None, "today": v} for k, v in filled.items()),
         ]
+        # Before this release, Clarity put a framing line of its own before documents; a
+        # logged message keeps it, and a new one goes without (resume says so).
+        old_framing = any(
+            t.get("framing_origin") == "default" and t.get("framing") for t in state.turns
+        )
         pending = None
         if state.unanswered:  # its attachments wait again, as they did live
             pending = list(conversation.turns[state.unanswered["turn_id"]].attachments)
@@ -3192,6 +3197,7 @@ class Session:
                     "not_recorded": missing,
                     "render": render,
                     **({"date_not_logged": True} if undated_log else {}),
+                    **({"default_framing_logged": True} if old_framing else {}),
                     "label_set_file": label_set_file(self.root, state.label_set),
                 }
             )

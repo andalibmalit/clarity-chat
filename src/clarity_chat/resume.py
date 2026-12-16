@@ -22,6 +22,11 @@ from clarity_chat.profiles import (
 )
 from clarity_chat.render import NOT_PINNED
 
+# A chat whose logged messages hold the framing line Clarity used to add before documents.
+OLD_FRAMING = (
+    "Clarity no longer adds a framing line before documents: new messages here go without the "
+    "one earlier messages had."
+)
 KINDS = (thinking.MARKER, thinking.REASONING, thinking.ANSWER, thinking.OTHER)
 
 
@@ -199,6 +204,8 @@ def what_differs(record: dict[str, Any], label_set: str | None = None) -> list[d
         items.append((f"The profile's file {state}; this chat uses the profile as logged.", 1))
     if record.get("date_not_logged"):
         items.append((NOT_PINNED, 1))
+    if record.get("default_framing_logged"):
+        items.append((OLD_FRAMING, 1))
     if record["ctx_size"]["origin"] not in ("log", "chat"):  # a /set size is in the log too
         items.append(
             (

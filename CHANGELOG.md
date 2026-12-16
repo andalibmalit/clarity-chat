@@ -13,6 +13,7 @@ Two headings are Clarity's own, used when they apply:
 - The facts line under a reply, and the terminal after it, say when the chat template removed spaces and line breaks from the ends of a message, as Llama 3.1's and Gemma 4's templates do. The call record already marked such a message `trimmed`; nothing showed it. [The facts line](docs/reference.md#the-facts-line)
 - A text-mode profile takes a `stop` key: the stop strings each call sends. `stop = []` sends none, and a profile without the key keeps the default, a new line starting with `user_name:`. Each shipped text profile now writes `stop = ["\nUser:"]`. The page's Settings shows the stop strings and where they came from, the terminal's `/settings` says where they came from, and the facts line says `cut at "\nUser:"` when a stop string ended the reply.
 - The descriptions of `olmo-3-7b-chat`, `llama-3.1-8b-chat`, their Transformers twins and `gpt-oss-20b` no longer say "yours", so searching the picker for "yours" lists only your own profiles.
+- Resuming a chat whose messages had Clarity's old framing line says that new messages go without it, and the `resume` record has `default_framing_logged`. [The `resume` record](docs/reference.md#the-resume-record)
 
 ### Fixed
 - The page says when it prepares a document for meaning search, and where it saves it, as the terminal does.
