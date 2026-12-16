@@ -2880,7 +2880,7 @@ On llama.cpp, it has these other main fields:
 - `memory`, per GPU: `limit_mib`, and the model, context cache and compute buffers on it. `limit_mib` is Metal's recommended maximum working-set size on a Mac. On other GPUs, it's the memory llama.cpp reported free when the model loaded.
 - `graph_splits`: how many pieces llama.cpp cut the compute graph into, for the prompt and the reply. Null if the log has no reservation while the model loads.
 - `props` and `startup_output`
-- `n_ctx_train`: the context size the model was trained on, from llama-server's `/v1/models`. When the answer doesn't give it, it's null and a warning says why. Older logs have none.
+- `n_ctx_train`: the context size the model was trained on, from llama-server's `/v1/models`. When the answer doesn't give it as a whole number above 0, it's null and a warning says why. Older logs have none.
 
 On Transformers, it has these other main fields, and similar ones:
 - `device`, `dtype`, `attn_implementation`, `torch` and `transformers`

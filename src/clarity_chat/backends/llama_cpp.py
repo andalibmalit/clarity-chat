@@ -353,7 +353,7 @@ def trained_size(models: Any) -> int:
         else None
     )
     size = meta.get("n_ctx_train") if isinstance(meta, dict) else None
-    if type(size) is not int:
+    if type(size) is not int or size <= 0:  # 0 would read as not known; true isn't a size
         raise ValueError(
             f"its answer holds no n_ctx_train in data[0].meta: {written(models)[:200]}"
         )
