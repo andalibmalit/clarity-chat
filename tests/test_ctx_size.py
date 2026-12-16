@@ -256,6 +256,7 @@ def test_the_transformers_backend_says_a_first_load_s_start_once_its_checks_pass
     def loading(*args, **kwargs):
         raise ConfigError("The load started.")
 
+    monkeypatch.setattr(transformers_hf, "from_pretrained", lambda cls, folder, **kw: object())
     monkeypatch.setattr(transformers_hf, "end_tokens", loading)
     model: Any = SimpleNamespace(name="tiny")
     said: list[str] = []
