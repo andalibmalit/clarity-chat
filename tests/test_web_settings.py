@@ -159,6 +159,7 @@ TRANSFORMERS = {
             "origin": "chat",
             "profile": {"value": 0.5, "origin": "profile"},
         },
+        "prefill": {"value": "", "origin": "default"},
     },
     "label_set": {  # /settings and the panel have it since v0.4.8
         "value": None,

@@ -1465,7 +1465,10 @@ def value_words(value: Any, name: str = "") -> str:
     amount of 1,000 or more has separators, as the page's other numbers do. `name` (a setting,
     or a record's dotted path) keeps an
     ID plain, to be copied: a seed, a token ID, anything `*_id` (a list of IDs is joined
-    plain). A number box keeps the plain number."""
+    plain). A number box keeps the plain number. A text setting (prefill) is quoted, as a
+    profile writes it, so its edge spaces and line breaks show."""
+    if SETTING_RANGES.get(name, ("",))[0] == "text":
+        return written(value)
     if isinstance(value, list):
         return ", ".join(str(v) for v in value)
     last = name.rsplit(".", 1)[-1]
@@ -1810,7 +1813,11 @@ def strength_columns(
 COMMON = ("temperature", "top_p", "max_tokens", "seed")
 SLIDERS = {"temperature": (0, 2, 0.05), "top_p": (0, 1, 0.01), "min_p": (0, 1, 0.01)}
 PENALTY_ROWS = ("repeat_penalty", "repeat_last_n", "presence_penalty", "frequency_penalty")
-OFF = {"logprobs": 0, "steering_scale": 0.0}  # a sampler at its NEUTRAL value is "neutral"
+OFF = {
+    "logprobs": 0,
+    "steering_scale": 0.0,
+    "prefill": "",
+}  # a sampler at its NEUTRAL value is "neutral"
 
 
 def at_rest(name: str, value: Any) -> str | None:
@@ -1833,6 +1840,7 @@ def setting_row(name: str, setting: dict[str, Any], model: dict[str, Any]) -> di
         "help": SETTING_HELP.get(name),
         "slider": SLIDERS.get(name),
         "integer": SETTING_RANGES[name][0] == "integer",
+        "text": SETTING_RANGES[name][0] == "text",
         "marks": [],
         "buttons": [],
         "choices": None,
@@ -2053,7 +2061,7 @@ def settings_panel(
             for t in settings["track"] or []
         ],
         "logprobs": setting_row("logprobs", values["logprobs"], model),
-        "more": [setting_row(n, values[n], model) for n in more],
+        "more": [setting_row(n, values[n], model) for n in [*more, "prefill"]],
         "labels": labels_row(settings["label_set"]),
         "labels_keep": SENTENCES["labels_keep"],
         "penalties_off": "penalties" not in samplers,

@@ -2003,6 +2003,9 @@ function showPlain(plain) {
   plain.closest("details").classList.toggle("bare", plain.dataset.plain === "true");
 }
 
+// A setting's box: a number box, or a text box (prefill) where line breaks are kept.
+const ROW_BOX = "#panel .srow :is(input.num, textarea[data-text])";
+
 async function showPanel(name, params, opener) {
   // The newest call wins; a redraw (no opener) for a panel closed or changed meanwhile
   // draws nothing, so a late view can't reopen it or take the focus. A redraw never
@@ -2048,7 +2051,7 @@ async function showPanel(name, params, opener) {
   // reply's end. Its new copy would hold the value in use, with the caret at its start.
   const live = document.activeElement;
   const sameView = !opener && panelOf && panelOf.name === name && panelOf.params.call === params.call;
-  const typing = sameView && live && live.matches("#panel .srow input.num") ? live : null;
+  const typing = sameView && live && live.matches(ROW_BOX) ? live : null;
   // Kept, if the value in use hasn't changed: a box with an edit not yet sent, or one holding
   // the value in use (selected to type over, say). Once sent, the redraw shows the value in
   // use, so a refused value doesn't stay in the box to be sent again on leaving it.
@@ -2174,7 +2177,7 @@ function clearRefusal(row) {
   clarity.rowRefused = null;
   row.querySelector(".refused").hidden = true;
   row.querySelector(".note").hidden = true;
-  for (const box of row.querySelectorAll("input[aria-invalid]")) box.removeAttribute("aria-invalid");
+  for (const box of row.querySelectorAll("[aria-invalid]")) box.removeAttribute("aria-invalid");
 }
 
 function refuseRow(row, box, sentence) {
@@ -2182,7 +2185,7 @@ function refuseRow(row, box, sentence) {
   // in its box, and a box keeps what you typed.
   clarity.rowRefused = { name: row.dataset.setting, sentence };
   showRefusal(row, sentence);
-  if (box && box.tagName === "INPUT") box.setAttribute("aria-invalid", "true");
+  if (box && (box.tagName === "INPUT" || box.tagName === "TEXTAREA")) box.setAttribute("aria-invalid", "true");
   const slider = row.querySelector('input[type="range"]');
   if (slider) slider.value = slider.getAttribute("value");
 }
@@ -2336,7 +2339,7 @@ async function replay(call, button) {
 
 document.addEventListener("input", (event) => {
   if (event.target.closest("#pairs")) pairsChanged();
-  if (event.target.matches?.("#panel .srow input.num")) event.target.dataset.unsent = ""; // till sendRow
+  if (event.target.matches?.(ROW_BOX)) event.target.dataset.unsent = ""; // till sendRow
   const edited = event.target.closest?.("#panel .srow");
   if (edited && clarity.rowRefused?.name === edited.dataset.setting) clearRefusal(edited);
   const slider = event.target.closest('#panel input[type="range"]');
@@ -2344,13 +2347,13 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("focusin", (event) => {
-  const box = event.target.matches?.("#panel .srow input.num") && event.target;
+  const box = event.target.matches?.(ROW_BOX) && event.target;
   if (box) box.focusedWaiting = box.readOnly; // showPanel focuses it again once it's editable
 });
 
 document.addEventListener("change", (event) => {
   // A row sends /set when a slider is released, or on Enter in a box or leaving it.
-  const input = event.target.closest("#panel input");
+  const input = event.target.closest("#panel input, #panel textarea[data-text]");
   if (input && !redrawing) sendRow(input);
 });
 
@@ -2360,6 +2363,14 @@ function sendRow(input) {
   if (input.getAttribute("aria-disabled") === "true") {
     box.value = box.defaultValue; // it waits: back to the value in use, which a redraw keeps
     if (panelOf) showPanel(panelOf.name, panelOf.params); // not once Escape has closed it
+    return;
+  }
+  // Text goes as a TOML string, so its edge spaces and line breaks arrive as typed; empty
+  // text is a value too ("", off). JSON's escapes are TOML's, but for DEL, which TOML wants
+  // escaped.
+  if ("text" in box.dataset) {
+    const text = JSON.stringify(box.value).replace(/\x7f/g, "\\u007f");
+    setting(`${box.dataset.name} ${text}`, box.closest(".srow"), box);
     return;
   }
   // An empty box (or one a number box can't read) would send /set NAME, which puts the

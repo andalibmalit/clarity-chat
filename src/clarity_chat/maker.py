@@ -40,7 +40,7 @@ from clarity_chat.profiles import (
     shown,
     unknown_keys,
 )
-from clarity_chat.render import library_versions, render_chat, tokenize
+from clarity_chat.render import library_versions, prompt_text, tokenize
 from clarity_chat.session import Prepared, Session, model_config
 
 LEGEND = (  # teaching text: docs/reference.md quotes it
@@ -457,7 +457,7 @@ def local_folder(root: Path, folder: str) -> None:
 def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Rendered]:
     """Each side of each pair as this profile would send its message, with the pair's
     system message in place of the profile's (if it has one) and the opening after the
-    generation prompt."""
+    generation prompt, as a chat's prefill goes."""
     name, tokenizer = shown(str(pairs.path)), prepared.tokenizer
     rendered = []
     for i, pair in enumerate(pairs.pairs, 1):
@@ -474,8 +474,8 @@ def render_pairs(prepared: Prepared, pairs: Pairs, ctx_size: int) -> list[Render
             sided = prepared.profile
             if system is not None:
                 sided = dataclasses.replace(sided, system=system)
-            text = render_chat(prepared.template_tokenizer, sided, [("user", pair.message[j])])
-            text += pair.opening[j]
+            message = [("user", pair.message[j])]
+            text = prompt_text(sided, message, prepared.template_tokenizer, prefill=pair.opening[j])
             ids, _ = tokenize(tokenizer, text, "chat")
             if len(ids) > ctx_size:
                 raise ConfigError(

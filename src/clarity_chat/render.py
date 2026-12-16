@@ -216,9 +216,10 @@ class Prompt:
     ids: list[int]
     bos: dict[str, Any]  # the BOS decision, plus whether BOS was prepended
     template: dict[str, Any] | None  # chat mode: repo, revision, kwargs
-    # Texts found in content (system, priming, header, turns) that the tokenizer reads as
-    # single tokens, not text (flagged_in), as {"in": where, "tokens": [...]}.
+    # Texts found in content (system, priming, header, turns, prefill) that the tokenizer
+    # reads as single tokens, not text (flagged_in), as {"in": where, "tokens": [...]}.
     special_in_content: list[dict[str, Any]]
+    prefill: str = ""  # the text at the end of `text` the reply starts from
 
 
 def tokenize(tokenizer: Tokenizer, text: str, mode: str) -> tuple[list[int], dict[str, Any]]:
@@ -433,6 +434,7 @@ def special_in_content(
     profile: Profile,
     turns: list[tuple[str, str]],
     reasoning: Reasoning = None,
+    prefill: str = "",
 ) -> list[dict[str, Any]]:
     if profile.mode == "chat":
         pieces = [("system", profile.system or "")]
@@ -444,6 +446,7 @@ def special_in_content(
     pieces += [(f"turn {i + 1} ({role})", text) for i, (role, text) in enumerate(turns)]
     if reasoning and profile.earlier_reasoning != "dropped":  # kept, or it couldn't tell
         pieces += [(f"turn {i + 1} (reasoning)", r) for i, r in enumerate(reasoning) if r]
+    pieces.append(("prefill", prefill))
     found = []
     for where, text in pieces:
         tokens = tokenizer.flagged_in(text)
@@ -457,11 +460,14 @@ def prompt_text(
     turns: list[tuple[str, str]],
     template: Tokenizer,
     reasoning: Reasoning = None,
+    prefill: str = "",
+    clock: TemplateClock | None = None,
 ) -> str:
-    """The prompt's text, as build_prompt renders it, without tokenizing it."""
+    """The prompt's text, as build_prompt renders it, without tokenizing it: the rendered
+    turns, then `prefill`, the text the reply starts from."""
     if profile.mode == "text":
-        return render_text(profile, turns)
-    return render_chat(template, profile, turns, reasoning=reasoning)
+        return render_text(profile, turns) + prefill
+    return render_chat(template, profile, turns, clock, reasoning) + prefill
 
 
 def build_prompt(
@@ -470,25 +476,27 @@ def build_prompt(
     turns: list[tuple[str, str]],
     template: Tokenizer | None = None,
     reasoning: Reasoning = None,
+    prefill: str = "",
 ) -> Prompt:
     """The prompt for `turns`. `tokenizer` is always the model's; in chat mode `template`
     (default: the same tokenizer) supplies only the chat template, and `reasoning` holds each
-    turn's reasoning or None."""
+    turn's reasoning or None. `prefill` follows the generation prompt, and the whole text is
+    tokenized at once, so a token can run across the seam."""
     # The same render prompt_text gives the bound's frame, so the two can't drift.
     if profile.mode == "text":
-        text = prompt_text(profile, turns, tokenizer)
+        text = prompt_text(profile, turns, tokenizer, prefill=prefill)
         ids, bos = tokenize(tokenizer, text, "text")
-        found = special_in_content(tokenizer, profile, turns)
-        return Prompt(text=text, ids=ids, bos=bos, template=None, special_in_content=found)
+        found = special_in_content(tokenizer, profile, turns, prefill=prefill)
+        return Prompt(text, ids, bos, None, found, prefill)
     source = template or tokenizer
     template_info = chat_template_source(source, profile)  # checks there is a template first
     clock = TemplateClock(profile)
-    text = render_chat(source, profile, turns, clock, reasoning)  # prompt_text's, with its clock
+    text = prompt_text(profile, turns, source, reasoning, prefill, clock)
     if clock.called:
         template_info["date"] = profile.date
     ids, bos = tokenize(tokenizer, text, "chat")
-    found = special_in_content(tokenizer, profile, turns, reasoning)
-    return Prompt(text=text, ids=ids, bos=bos, template=template_info, special_in_content=found)
+    found = special_in_content(tokenizer, profile, turns, reasoning, prefill)
+    return Prompt(text, ids, bos, template_info, found, prefill)
 
 
 # --- where each message sits in a call's prompt ----------------------------------------------
@@ -515,13 +523,19 @@ def message_spans(
     with their own ranges. `failures` gets the reason when it's an error, not a known limit,
     so the call can be flagged."""
     try:
+        prefill = prompt.prefill
+        if not prompt.text.endswith(prefill):
+            return {"unavailable": "the prompt text doesn't end with its prefill"}
+        rendered = prompt.text[: len(prompt.text) - len(prefill)]
         if profile.mode == "text":
             parts: list[Part] | str = _text_parts(profile, turns, turn_ids)
         else:
             source = template or tokenizer
-            parts = _chat_parts(source, profile, turns, turn_ids, prompt.text, added, reasoning)
+            parts = _chat_parts(source, profile, turns, turn_ids, rendered, added, reasoning)
         if isinstance(parts, str):
             return {"unavailable": parts}
+        if prefill:  # the reply's start: a token across the seam is the part before's
+            parts = [*parts, ({"kind": "prefill"}, prefill)]
         if "".join(text for _, text in parts) != prompt.text:
             return {"unavailable": "the parts don't rebuild the prompt text"}
         merged: list[Part] = []

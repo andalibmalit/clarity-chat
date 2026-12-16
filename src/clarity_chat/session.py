@@ -111,6 +111,7 @@ from clarity_chat.profiles import (
     check_chat_setting,
     check_ctx_size,
     check_label_snapshot,
+    check_prefill_stop,
     check_samplers,
     check_server_flags,
     check_setting,
@@ -1565,18 +1566,19 @@ class Session:
             settings, n_ctx = new.profile.settings, new.n_ctx
         turns = [t for t in turns if t.origin != "priming"]
         path, reasoning = [(t.role, t.content) for t in turns], [t.reasoning for t in turns]
-        max_tokens = settings["max_tokens"].value
+        max_tokens, prefill = settings["max_tokens"].value, settings["prefill"].value
 
         def tokens(next_content: str) -> int:
             if cancel is not None and cancel.is_set():
                 raise DocumentRefused(SENTENCES["stopped_counting"].format(name=name))
             next_turns = [*path, ("user", next_content)]
-            return len(
-                build_prompt(tokenizer, profile, next_turns, template, [*reasoning, None]).ids
+            prompt = build_prompt(
+                tokenizer, profile, next_turns, template, [*reasoning, None], prefill
             )
+            return len(prompt.ids)
 
         frame = prompt_text(
-            profile, [*path, ("user", "")], template or tokenizer, [*reasoning, None]
+            profile, [*path, ("user", "")], template or tokenizer, [*reasoning, None], prefill
         )
         return Room(
             tokens,
@@ -2197,6 +2199,7 @@ class Session:
         check_samplers(trial, where)
         steered = conversation.profile.steering is not None
         check_backend_settings(trial, where, steered)
+        check_prefill_stop(trial["prefill"].value, conversation.profile.stop, where)
         return trial
 
     def _set_label_set(self, conversation: Conversation, chat: dict[str, Any]) -> dict[str, Any]:
@@ -2387,8 +2390,9 @@ class Session:
         conversation: Conversation | None = None,
         prepared: Prepared | None = None,
     ) -> Prompt:
-        """The prompt for `user_turn`, with the running model's tokenizers, or `prepared`'s
-        (to check a conversation before its model starts)."""
+        """The prompt for `user_turn`, ending with the chat's prefill, with the running
+        model's tokenizers, or `prepared`'s (to check a conversation before its model
+        starts)."""
         conversation = conversation or self._require_conversation()
         tokenizer = prepared.tokenizer if prepared else self.tokenizer
         template_tokenizer = prepared.template_tokenizer if prepared else self.template_tokenizer
@@ -2396,7 +2400,9 @@ class Session:
         path = prompt_turns(conversation, user_turn)
         turns = [(t.role, t.content) for t in path]
         reasoning = [t.reasoning for t in path]
-        prompt = build_prompt(tokenizer, conversation.profile, turns, template_tokenizer, reasoning)
+        prefill = conversation.settings["prefill"].value
+        profile = conversation.profile
+        prompt = build_prompt(tokenizer, profile, turns, template_tokenizer, reasoning, prefill)
         for i, t in enumerate(path):  # control tokens in an attachment: name it
             found = [
                 {"index": n, "name": a["name"], "tokens": tokenizer.flagged_in(a["text"])}
@@ -3525,7 +3531,7 @@ def prompt_turns(conversation: Conversation, user_turn: Turn) -> list[Turn]:
 
 # Settings added after v0.1.0, with the value a call made before them ran with: neither
 # feature existed, so it was off.
-BEFORE_THEY_EXISTED = {"logprobs": 0, "steering_scale": 0.0}
+BEFORE_THEY_EXISTED = {"logprobs": 0, "steering_scale": 0.0, "prefill": ""}
 
 
 def setting_values(call: dict[str, Any]) -> dict[str, Any]:

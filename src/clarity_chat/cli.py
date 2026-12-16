@@ -1205,6 +1205,8 @@ class ChatLoop:
                 self.write(line + "\n")
             for w in result.get("warnings", []):  # meaning without bge-m3
                 self.write(f"! {problem_words(w, True, 'chat', False)}\n")
+            for notice in result.get("notices", []):  # the prefill's
+                self.write(f"! {notice}\n")
             if memory := result.get("memory"):  # what the new size uses
                 self.write(memory["text"] + "\n")
         elif name == "title":

@@ -15,6 +15,7 @@ seed = 42                 # fixed, so a chat repeats; "random" draws a seed per 
 max_tokens = 1024         # not neutral (nothing is): a cap, so prompt + reply fit the context
 logprobs = 0              # 0 = off; N records each reply token's log-probability and the N likeliest
 steering_scale = 0.0      # 0 = off; a profile with a [steering] vector sets its own
+prefill = ""              # "" = off; text every reply starts with, after the generation prompt
 
 # Order and membership of the sampler chain. A sampler not listed doesn't run.
 samplers = ["penalties", "top_k", "top_p", "min_p", "temperature"]

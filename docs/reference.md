@@ -2409,6 +2409,7 @@ Fixed values Clarity sends for a backend's other fields have origin `backend`. O
 | `samplers` | The samplers that run, in order. A sampler not listed doesn’t run. | the order and membership of the sampler chain, from `penalties`, `top_k`, `top_p`, `min_p`, `temperature`. [Samplers and neutral values](#samplers-and-neutral-values) | all five, in that order | |
 | `logprobs` | 0 is off. N records, for each token of the reply, its log-probability and the N likeliest tokens with theirs. | integer from 0 to 20, recorded in the call's `logprobs` field. [The `logprobs` setting](#the-logprobs-setting) | 0 | |
 | `steering_scale` | Strength: the profile’s vector is multiplied by it before it’s added. | 0, or a number from about 1.2e-38 to 3.4e38 in size; 0 is off, and a negative number steers the other way. [The `steering_scale` setting](#the-steering_scale-setting) | 0.0 | |
+| `prefill` | Text each reply starts with: it ends the prompt, and the model writes on from it. Empty is off. | text; `""` is off. A profile writes it as a TOML string. [The `prefill` setting](#the-prefill-setting) | `""` | |
 | `ctx_size` | The context size in tokens: the prompt and the reply together must fit in it. A larger context usually takes more memory. | integer ≥ 1; a size above what the model was trained on is refused. A profile sets it at the top, not in `[settings]`. Starting a profile with another size, or changing it in a chat, starts llama-server again; the Transformers backend only checks the new size. | none; `ctx-size` in `server.toml` | |
 | `label_set` | The label set this chat offers when you mark a reply: a named list of labels, each with a one-line definition, from local/labels.toml. | a set's name in `local/labels.toml` ([Label sets](#label-sets)). A profile sets it at the top, not in `[settings]`. [The `label_set` setting](#the-label_set-setting) | none | |
 | `search_method` | How search picks the parts of your documents to add to a message. By meaning, search picks the parts closest in meaning to your message. By words, it picks the parts that share a word with your message. | `"meaning"` or `"words"`. [Search keys](#search-keys) | none; Clarity's default is `"meaning"` | |
@@ -2424,6 +2425,19 @@ On llama.cpp, Clarity sends `logprobs` as `n_probs`, with `post_sampling_probs` 
 ### The `steering_scale` setting
 
 `steering_scale`'s range, about 1.2e-38 to 3.4e38 in size, is float32's normal range, since llama-server reads it as a float32. A profile with `[steering]` must set it, and one without must leave it at 0. On llama.cpp, a new strength starts the model again, since llama.cpp reads a vector when the model starts.
+
+### The `prefill` setting
+
+The prefill is put after the generation prompt, the text the chat template writes to open the reply, and the whole prompt is tokenized as one text. In text mode it follows `AssistantName:` with nothing between. A steering pair's opening goes in the same place, so a prefill and an opening with the same text give the same token IDs.
+
+`/set prefill TEXT` takes the text as typed, so `/set prefill 42` is the text `42`. To keep spaces at the ends or a line break, write a TOML string: `/set prefill "  two\n"`. `/set prefill ""` turns it off, and `/set prefill` alone goes back to the profile's. `/settings` writes the text as a quoted TOML string.
+
+The call records the prefill in `settings`, and `prompt_text` and `prompt_ids` include it. Its `message_spans` end with a `prefill` span. The fit check counts it.
+
+A prefill is checked at the profile's load and at `/set`:
+- One that ends with the start of a stop string, such as `"\nUs"` with the stop string `"\nUser:"`, is refused. Transformers looks for a stop string in the end of the whole text, prompt included, and llama-server in the reply alone, so the two backends would stop in different places. A prefill that ends with a whole stop string is taken.
+- One with text the tokenizer reads as a control token is taken, with a notice, and the call is flagged `special_tokens_in_content`. A steering pair's opening with that text is refused.
+- In text mode, one that doesn't start with a space gets a notice: a reply there usually starts with one.
 
 ### Search keys
 
@@ -3028,6 +3042,7 @@ Written for every call, including failed and cancelled ones. A call refused beca
 - `template`: text the chat template wrote: role headers, end tokens, default system messages, dates, empty thinking blocks
 - `profile`: text mode's header, names and line ends
 - `bos`: a prepended BOS, with no characters
+- `prefill`: the `prefill` setting's text, last. The span before it has `edge_token: "end"` when its last token runs into the prefill, so the prefill's tokens start after that token.
 
 `trimmed: true` means the template dropped the message's edge whitespace, so the span holds the stripped text. `edge_token: "end"` means the span's last token runs into the next span. An empty message has a zero-length span.
 
@@ -3660,7 +3675,7 @@ A call's `flags` list marks anything to look at. After the reply, and in a repla
 | `cancelled` | The call was cancelled, with Ctrl-C or from another program. `cancelled_during` says whether any reply had arrived: "stopped by you during the reply" or "before the reply started". |
 | `empty_reply` | The reply is empty or only whitespace: on a thinking model, its answer. When it has reasoning, a warning says why there's no answer: "The reply stopped at the token limit before its answer began. Raise max_tokens to leave room for one." at the limit, "The reply ended without an answer." otherwise. |
 | `not_applied` | The backend couldn't apply a setting as set, and it could change the reply. `/settings` gives the reason. |
-| `special_tokens_in_content` | Some prompt text (a message, the system prompt, priming, header, or an earlier reply's reasoning unless `earlier_reasoning` is `dropped`) contains text the tokenizer reads as a control token, such as `<\|im_end\|>`. On a tokenizer where `<think>` and `</think>` are each one token, the two tags are flagged too. |
+| `special_tokens_in_content` | Some prompt text (a message, the system prompt, priming, header, the prefill, or an earlier reply's reasoning unless `earlier_reasoning` is `dropped`) contains text the tokenizer reads as a control token, such as `<\|im_end\|>`. On a tokenizer where `<think>` and `</think>` are each one token, the two tags are flagged too. |
 | `incomplete_output_ids` | llama-server sent fewer output IDs than it generated (a token ended mid-character). Replay then compares text instead of IDs. |
 | `text_differs_from_ids` | The returned text differs from the decoded output IDs; the decoded text is logged as `decoded_output_text`. [`text_differs_from_ids` in detail](#text_differs_from_ids-in-detail) |
 | `unplaced_output` | Part of a thinking model's reply is neither reasoning nor answer, such as a tool call. It is in `output_spans`, as `other`, and not in the turn or a later prompt. |

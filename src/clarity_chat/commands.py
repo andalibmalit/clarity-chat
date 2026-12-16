@@ -50,8 +50,10 @@ from clarity_chat.profiles import (
     parse_setting,
     profile_path,
     shown,
+    written,
 )
 from clarity_chat.session import (
+    READ_AS_ONE_TOKEN,
     CallOutcome,
     CancelledBeforeReply,
     ContextError,
@@ -539,9 +541,12 @@ def strengths(conversation: Any) -> list[float]:
 
 
 def setting_text(value: Any) -> str:
-    """A setting's value as /set takes it: a list of names joined by commas, else as Python
-    writes it, so 2.0 stays a float."""
-    return ",".join(value) if isinstance(value, list) else repr(value)
+    """A setting's value as /set takes it: a list of names joined by commas, text as a TOML
+    string, so its edge spaces, line breaks and quotes come back as they were, else as
+    Python writes it, so 2.0 stays a float."""
+    if isinstance(value, list):
+        return ",".join(value)
+    return written(value) if isinstance(value, str) else repr(value)
 
 
 def sweep_back(
@@ -1039,7 +1044,26 @@ def _set(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     result = {"record": record, "setting": values[name].to_json()}
     if name == "search_method":  # meaning without bge-m3 is said as /search says it
         result["warnings"] = c.session.search_warnings(conversation)
+    if name == "prefill":
+        result["notices"] = prefill_notices(c.session, conversation)
     return result
+
+
+# A text-mode reply follows "Name:", and models usually write a space first.
+NO_LEADING_SPACE = "Text-mode replies usually start with a space. This prefill doesn't."
+
+
+def prefill_notices(session: Session, conversation: Conversation) -> list[str]:
+    """What /set says of the prefill now in force: control-token text, sent as it is, and in
+    text mode a prefill with no leading space."""
+    prefill = conversation.settings["prefill"].value
+    notices = []
+    assert session.tokenizer is not None
+    if tokens := session.tokenizer.flagged_in(prefill):
+        notices.append(f"The prefill contains {joined(tokens)}: {READ_AS_ONE_TOKEN}.")
+    if conversation.profile.mode == "text" and prefill and not prefill.startswith(" "):
+        notices.append(NO_LEADING_SPACE)
+    return notices
 
 
 def set_said_as_a_start(c: Commands, name: str, value: str, emit: Emit) -> dict[str, Any]:

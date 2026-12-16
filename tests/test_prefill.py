@@ -64,7 +64,7 @@ def set_prefill(c, text):
 
 def prefilled(tokenizer, profile, turns, template=None, prefill="") -> Prompt:
     """build_prompt with a prefill."""
-    return done(lambda: build_prompt(tokenizer, profile, turns, template, prefill=prefill))  # ty: ignore[unknown-argument]
+    return done(lambda: build_prompt(tokenizer, profile, turns, template, prefill=prefill))
 
 
 def unprefilled(session, tokenizer, turns):
@@ -236,19 +236,20 @@ def test_the_prefill_is_the_last_span(chat):
 def test_a_prefill_whose_first_character_joins_the_generation_prompt_s_last_token(
     root, olmo_tokenizer
 ):
-    """OLMo 3's template ends the generation prompt with a line break, and its tokenizer reads
-    two line breaks as one token: the token belongs to the template's span, which says it runs
-    on into the prefill."""
+    """OLMo 3's template ends the generation prompt with a line break. Its tokenizer reads that
+    break and the prefill's first as one token (the last break before a word goes with the
+    word): the token belongs to the template's span, which says it runs on into the
+    prefill."""
     profile = profile_for(root, CHAT_PROFILE)
     turns = [("user", "Name a river.")]
-    prompt = prefilled(olmo_tokenizer, profile, turns, prefill="\nSure")
+    prompt = prefilled(olmo_tokenizer, profile, turns, prefill="\n\nSure")
     spans = message_spans(olmo_tokenizer, profile, turns, ["turn-0"], prompt)
     assert isinstance(spans, list), spans
     assert_covers(prompt, spans)
     template, prefill = spans[-2], spans[-1]
     assert template["kind"] == "template" and template["edge_token"] == "end"
     assert prefill["kind"] == "prefill"
-    assert prompt.text[prefill["chars"][0] : prefill["chars"][1]] == "\nSure"
+    assert prompt.text[prefill["chars"][0] : prefill["chars"][1]] == "\n\nSure"
     shared = prompt.ids[template["tokens"][1] - 1]
     assert olmo_tokenizer.decode([shared]) == "\n\n"
 
@@ -275,6 +276,11 @@ def test_the_fit_check_counts_the_prefill(chat, tiny_tokenizer):
     c, session, _ = chat("text", n_ctx=size + 4)  # max_tokens 16: room for 4 more tokens
     set_prefill(c, '" Ten chars"')
     assert isinstance(raised(lambda: session.say("Name a river.")), ContextError)
+    # /sweep's check, on a chat whose reply fitted before the prefill was set
+    c, session, _ = chat("text", n_ctx=size + 4)
+    session.say("Name a river.")
+    session.check_fit([16])
+    set_prefill(c, '" Ten chars"')
     assert isinstance(raised(lambda: session.check_fit([16])), ContextError)
 
 
@@ -302,8 +308,9 @@ def page(fetched_root, tiny_tokenizer):
 
 
 def test_the_page_s_prefill_row_is_a_text_box_that_keeps_line_breaks(page):
-    """An input box drops line breaks: the row is a textarea, holding the text as set."""
-    answer = command(page, "set", 'prefill " Well,\\n"').json()
+    """An input box drops line breaks: the row is a textarea, holding the text as set. A
+    browser drops one line break right after the tag, so the page writes one there."""
+    answer = command(page, "set", 'prefill "\\n Well,"').json()
     assert "result" in answer, answer
     found = re.search(
         r'<div class="srow[^"]*" data-setting="prefill">(.*?)</div><!-- row -->', panel(page), re.S
@@ -313,7 +320,7 @@ def test_the_page_s_prefill_row_is_a_text_box_that_keeps_line_breaks(page):
         r'<textarea[^>]*data-name="prefill"[^>]*>(.*?)</textarea>', found.group(1), re.S
     )
     assert box, found.group(1)
-    assert box.group(1) == " Well,\n"
+    assert box.group(1) == "\n\n Well,"
 
 
 def test_the_terminal_writes_the_prefill_quoted_and_its_notice(fetched_root, tiny_tokenizer):

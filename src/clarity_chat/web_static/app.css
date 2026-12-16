@@ -406,6 +406,8 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .srow .ctl input[type="range"] { flex: 1; accent-color: var(--accent); }
 .srow .num { width: 84px; flex: none; }
 .srow .num[aria-invalid="true"] { border: 2px solid var(--warn); }
+.srow textarea.text { flex: 1; min-height: 3em; padding: 4px 6px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: 13px var(--mono); white-space: pre-wrap; resize: vertical; }
+.srow textarea.text[aria-invalid="true"] { border: 2px solid var(--warn); }
 .srow .btn { align-self: flex-start; }
 .srow .refused { background: var(--warn-bg); color: var(--warn); border-radius: var(--r-sm); padding: 7px 10px; font-size: 12.5px; }
 [aria-disabled="true"]:is(input, button) { opacity: 0.55; cursor: not-allowed; }
