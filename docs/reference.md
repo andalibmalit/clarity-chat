@@ -3686,7 +3686,7 @@ Whether the reply starts in reasoning comes from the text after the prompt's las
 
 ### What each check records
 
-A check fails when the server leaves out the value it reads, or sends null for it. A cancelled call logs only `model_file`. Details in the web interface shows each check with the table's words. [The prompt](design.md#the-prompt), in Design, says why Clarity sends token IDs and checks them after each call.
+A check fails when the server leaves out the value it reads, or sends null for it. A cancelled call logs only `model_file` on llama.cpp and only `generation_config` on Transformers. A call cancelled while its prompt is built logs no checks. Details in the web interface shows each check with the table's words. [The prompt](design.md#the-prompt), in Design, says why Clarity sends token IDs and checks them after each call.
 
 These checks have more to them:
 - `settings_echo`: llama-server doesn't report ten of the fields Clarity sends, so `settings_echo` leaves them out: `return_tokens`, `cache_prompt`, `return_progress`, `sse_ping_interval`, `n_cache_reuse`, `n_cmpl`, `n_indent`, `t_max_predict_ms`, `reasoning_budget_tokens` and `reasoning_control`. A failed `settings_echo` lists each field in `mismatched`: `{"sent": V, "got": W}` for a value that came back changed, and `{"sent": V}` for one that didn't come back. It also checks a few settings Clarity doesn't send but knows the value of, such as `stream`. For those the shapes are `{"expected": V, "got": W}` and `{"expected": V}`. `settings_echo` compares floats at float32 precision, as the server stores them, so `0.6` sent and `0.6000000238418579` echoed is a match.
