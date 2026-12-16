@@ -607,3 +607,11 @@ def test_cancel_s_help_and_reference_name_every_command_it_stops():
     section = reference.split("### `/cancel` command")[1].split("\n### ")[0]
     assert [n for n in named if n not in COMMANDS["cancel"].help] == []
     assert [n for n in named if f"`{n}" not in section] == []
+
+
+def test_documents_help_says_when_the_last_word_is_the_name(commands):
+    """/documents add takes the last word as NAME only when the whole isn't a file and the
+    rest is, so a path with a space still reads as one: the help says so."""
+    c, _ = commands
+    lines = {cmd["usage"]: cmd["help"] for cmd in c.run("help", "", lambda e: None)["commands"]}
+    assert "last word" in lines["/documents [add PATH [NAME]]"]
