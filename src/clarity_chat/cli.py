@@ -996,9 +996,8 @@ class ChatLoop:
         self.listed = False  # the waiting line was just printed: not again before the prompt
         self.mid_line = False  # streamed text ended without a newline (/steer's draft)
         self.part: str | None = None  # the part of the reply streaming, once one has one
-        self.sweep_n = (
-            0  # the values a running /sweep makes replies at, from its events; 0: none runs
-        )
+        # The values a running /sweep makes replies at, from its events; 0: none runs.
+        self.sweep_n = 0
         self.commands = Commands(session)
         self.attach = attach or {}  # --attach's files, read before the start
 
