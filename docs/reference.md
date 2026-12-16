@@ -2904,7 +2904,7 @@ On a model with a thinking format, a reply's `text` is its answer alone, and `re
 A message with attachments also has these fields:
 - `attachments`
 - `framing`: the framing line, sent only when the block holds something. `""` for none.
-- `framing_origin`: `default` (no `framing` key: none) or `profile`
+- `framing_origin`: `default` (no `framing` key: none) or `profile`. A message logged with `default` before v0.5.4 holds the line Clarity then put before documents in `framing`.
 - `placement`: `start` or `end`, the profile's
 
 Each attachment has these fields:
