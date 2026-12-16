@@ -7,7 +7,6 @@ backend = "transformers"
 model = "qwen3-8b-base"
 device = "mps"
 mode = "text"
-header = { file = "../prompts/header.txt" }
 user_name = "User"
 assistant_name = "Assistant"
 

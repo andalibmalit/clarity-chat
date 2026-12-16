@@ -1,9 +1,8 @@
-# The base model continuing the same plain document as 4-raw-instruct.
-description = "Plain text, with no chat template. The base model, not tuned for chat, continues the same written conversation as 4-raw-instruct."
+# The base model continuing the conversation's User: and Assistant: lines, with no header.
+description = "Plain text, with no chat template. The base model, not tuned for chat, continues the conversation as User: and Assistant: lines, with nothing above them."
 backend = "llama.cpp"
 model = "olmo-3-7b-base"
 mode = "text"
-header = { file = "../prompts/header.txt" }
 user_name = "User"
 assistant_name = "Assistant"
 

@@ -4,7 +4,6 @@ description = "Plain text, with no chat template. The base model, not tuned for 
 backend = "llama.cpp"
 model = "qwen3-8b-base"
 mode = "text"
-header = { file = "../prompts/header.txt" }
 user_name = "User"
 assistant_name = "Assistant"
 
