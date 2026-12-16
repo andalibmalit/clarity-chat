@@ -1414,7 +1414,8 @@ class ChatLoop:
         if conversation is not None and not arg.strip():
             self.write("Edit cancelled.\n")
             return True
-        return self.command("edit", drops + arg)
+        end = "-- " if arg.startswith("--") else ""  # your text, never another drop
+        return self.command("edit", drops + end + arg)
 
 
 def prompt_reader() -> Callable[[str], str]:

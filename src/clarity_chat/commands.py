@@ -584,7 +584,7 @@ def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The message again with new text, keeping its attachments but those `--drop N` names
     (N is its place in the message, from 1; Edit's × on the page sends it)."""
     drop, text = split_drops(args)
-    text = needs(text, "/edit [--drop N]... TEXT")
+    text = needs(text, "/edit [--drop N]... [--] TEXT")
     return c.call(emit, lambda **kw: c.session.edit(text, drop=drop, **kw))
 
 
@@ -593,16 +593,19 @@ DROP = re.compile(r"--drop ([0-9]{1,9})(?: |$)")
 
 
 def split_drops(args: str) -> tuple[list[int], str]:
-    """/edit's `--drop N`s and the text after them. A --drop that isn't one (not a number,
-    or a place given twice) is refused, never sent as your message."""
+    """/edit's `--drop N`s and the text after them, or after `--`, which ends them. A --drop
+    that isn't one (not a number, or a place given twice) is refused, never sent as your
+    message."""
     drops: list[int] = []
     while (found := DROP.match(args)) is not None:
         if int(found[1]) in drops:
             raise ConfigError("Drop each attachment once.")
         drops.append(int(found[1]))
         args = args[found.end() :]
+    if args == "--" or args.startswith("-- "):
+        return drops, args[3:]
     if re.match(r"--drop\b", args):
-        raise ConfigError("Usage: /edit [--drop N]... TEXT")
+        raise ConfigError("Usage: /edit [--drop N]... [--] TEXT")
     return drops, args
 
 

@@ -425,7 +425,7 @@ The programs the install runs get these environments and settings:
 | `/regen same` | Answers your last message again, with the seeds its replies already used, under the current settings. [`/regen` command](#regen-command) |
 | `/sweep NAME [VALUE …]` | Answers your last message again at each value of one setting, in the order given. [`/sweep` command](#sweep-command) |
 | `/keep steering_scale [check]` | Writes this chat's strength into its profile file, which must be in `local/profiles/` and reached through no link. [`/keep` command](#keep-command) |
-| `/edit [--drop N]... [TEXT]` | Replaces your last message and gets a new reply, as a new branch. [`/edit` command](#edit-command) |
+| `/edit [--drop N]... [--] [TEXT]` | Replaces your last message and gets a new reply, as a new branch. [`/edit` command](#edit-command) |
 | `/attach PATH` | Attaches a file to your next message, whole, if it fits. [`/attach` command](#attach-command) |
 | `/attach PATH pages A-B`, `/attach PATH lines A-B` | Attaches an excerpt: pages of a PDF, counted from the file's first page, or lines of anything else. [`/attach` command](#attach-command) |
 | `/attach PATH check` | Reads the file and counts it, attaching nothing. [`/attach` command](#attach-command) |
@@ -645,6 +645,7 @@ New chats on the profile start at the new strength. The chat itself, and every c
 Replaces your last message and gets a new reply, as a new branch. With no text, the input is prefilled with your last message.
 
 - The new message keeps your message's attachments. `--drop N` leaves out its Nth (from 1). Give it once for each, with one space before the text.
+- `--` ends the drops: what follows it, after one space, is your message as typed, even if it starts with `--drop`.
 - The new message uses the chat's seed: the profile's, unless you changed it with `/set`.
 
 ### `/attach` command

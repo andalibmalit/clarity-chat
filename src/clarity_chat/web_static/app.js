@@ -3626,7 +3626,7 @@ document.addEventListener("submit", (event) => {
   } else if (form.matches("[data-edit]")) {
     const text = form.querySelector("textarea").value;
     const dropped = [...form.querySelectorAll(".keeps .chip[hidden] .x")].flatMap((x) => ["--drop", x.dataset.n]);
-    if (text.trim()) write("edit", [...dropped, text].join(" "), text); // never a blank edit
+    if (text.trim()) write("edit", [...dropped, "--", text].join(" "), text); // never a blank edit
   } else if (form.matches("[data-more]")) {
     const n = form.querySelector("input").value;
     closeReplies(false);
