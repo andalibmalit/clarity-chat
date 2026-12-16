@@ -318,6 +318,45 @@ def test_a_run_exported_for_inspect_holds_each_calls_prompt_ids(tmp_path):
     assert sorted(seen) == sorted(calls)
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"temperature": 0.0},
+        {"temperature": 1.0},
+        {"temperature": 0.7, "top_k": 1, "samplers": ["top_p", "min_p", "temperature", "top_k"]},
+    ],
+    ids=["temperature-0", "temperature-1", "top-k-1-last"],
+)
+def test_asking_llama_cpp_for_probabilities_leaves_the_reply_unchanged(
+    tmp_path, monkeypatch, change
+):
+    """Asking llama-server for probabilities (n_probs above 0) changes how it builds its
+    sampler chain. By its source, that can change a reply only where the chain would end
+    greedy: temperature last at 0 (smol-chat's samplers end in temperature), or top_k last at
+    1. Temperature 1 never ends greedy and is the control. Each reply, seed 42 and 128 tokens,
+    must be the same token for token with n_probs 0 and 5."""
+    from clarity_chat.backends import llama_cpp
+
+    session = Session(REPO, logs_dir=tmp_path / "logs")
+    try:
+        session.new_conversation("smol-chat")
+        first = session.say("Tell me a short story about a robot.").record
+        settings = {name: s["value"] for name, s in first["settings"].items()} | change
+        assert (settings["seed"], settings["max_tokens"]) == (42, 128)
+        replies = {}
+        for n_probs in (0, 5):
+            monkeypatch.setitem(llama_cpp.NEUTRAL_REQUEST, "n_probs", n_probs)
+            result = session.backend.complete(first["prompt_ids"], settings, first["stop"])
+            assert result.request["n_probs"] == n_probs
+            failed = {name: c for name, c in result.checks.items() if not c["ok"]}
+            assert not failed, failed
+            replies[n_probs] = result.token_ids
+        assert len(replies[0]) > 16, replies[0]
+        assert replies[5] == replies[0]
+    finally:
+        session.close()
+
+
 def test_replay_on_the_running_server_is_identical_and_nothing_differs(session):
     session.say("Name a fruit.")
     record = session.replay_current()
