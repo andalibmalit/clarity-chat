@@ -134,7 +134,7 @@ def root_and_tokenizer(fetched_root, chat_tokenizer, tmp_path):
     return fetched_root, chat_tokenizer, notes
 
 
-USAGE = "Usage: /edit [--drop N]... TEXT"
+USAGE = "Usage: /edit [--drop N]... [--] TEXT"
 
 
 # --- --drop's parsing
@@ -159,6 +159,46 @@ def test_a_drop_that_isn_t_a_number_is_refused_not_sent(make, args):  # noqa: F8
     calls = len(backend.calls)
     assert command(client, "edit", args).json().get("error") == USAGE
     assert len(backend.calls) == calls
+
+
+def test_text_after_the_end_marker_is_your_message_as_typed(make):  # noqa: F811
+    """`--` ends the drops, so a message may itself start with `--drop 1`."""
+    client, _, _ = make()
+    sent(client)
+    assert "error" not in command(client, "edit", "-- --drop 1 keep this").json()
+    assert (edited_text(client), [a["name"] for a in edited(client)["attachments"]]) == (
+        "--drop 1 keep this",
+        ["notes.md"],
+    )
+    assert "error" not in command(client, "edit", "--drop 1 -- -- two dashes").json()
+    assert (edited_text(client), "attachments" in edited(client)) == ("-- two dashes", False)
+
+
+def test_the_page_s_edit_ends_its_drops_with_the_marker():
+    from pathlib import Path
+
+    from clarity_chat import web
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    sends = [line for line in code.splitlines() if 'write("edit"' in line]
+    assert ['[...dropped, "--", text].join(" ")' in line for line in sends] == [True]
+
+
+@pytest.mark.parametrize("typed", ["/edit -- --drop 1 keep this", "/edit"])
+def test_the_terminal_s_edit_keeps_text_that_starts_with_a_drop(root_and_tokenizer, typed):
+    """Typed after `--`, or written into the prefill, `--drop 1` is your text."""
+    from tests.test_attach_exit_and_refusals import chat_loop
+
+    root, tokenizer, notes = root_and_tokenizer
+    loop, output, _ = chat_loop(root, tokenizer)
+    loop.read = lambda default: "--drop 1 keep this"
+    loop.start()
+    loop.handle(f"/attach {notes}")
+    loop.handle("Summarize")
+    loop.handle(typed)
+    conversation = loop.session.conversation
+    users = [t for t in conversation.path_to(conversation.head) if t.role == "user"]
+    assert (users[-1].text, len(users[-1].attachments)) == ("--drop 1 keep this", 1)
 
 
 def test_the_same_drop_twice_is_refused(make):  # noqa: F811

@@ -557,7 +557,7 @@ TERMINAL_ONLY = {
     "Give the values to try, as in /sweep steering_scale 2 4.": (
         "Try strengths waits, and says why, when the strength is 0 in the chat and the profile"
     ),
-    "Usage: /edit [--drop N]... TEXT": "the page's Edit sends no empty text",
+    "Usage: /edit [--drop N]... [--] TEXT": "the page's Edit sends no empty text",
     "--drop : this message has no attachments.": "the page's × is drawn only on attachments",
     "--drop : this message has . Use a number from 1 to .attachment": (
         "the page's × sends the place of an attachment it drew"
