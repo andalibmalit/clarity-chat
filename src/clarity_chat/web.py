@@ -499,6 +499,10 @@ def make_app(
                 return json_response(
                     {"id": parsed.get("id"), "error": refusal, "type": "ConfigError"}
                 )
+        if parsed["command"] == "export" and args:  # only a hand-made request has any
+            return json_response(
+                {"id": parsed.get("id"), "error": PAGE_EXPORT, "type": "ConfigError"}
+            )
         answer = await worker.ask(parsed["command"], args)
         response = json_response({"id": parsed.get("id"), **answer})
         if parsed["command"] == "quit" and "result" in answer:  # Quit Clarity, from the page
@@ -655,9 +659,7 @@ def make_app(
         path = Path(result["path"]) if result else None
         if path is None or not path.is_file():
             return PlainTextResponse(NOT_EXPORTED, 409)
-        # The newest /export, whichever format: an Inspect log is a zip file.
-        kind = "application/zip" if path.suffix == ".eval" else "application/x-ndjson"
-        return FileResponse(path, media_type=kind, filename=path.name)
+        return FileResponse(path, media_type="application/x-ndjson", filename=path.name)
 
     app = Starlette(
         routes=[
@@ -2560,6 +2562,11 @@ async def _branches(worker: Worker, params: dict[str, str | None]) -> str:
 
 
 NOT_EXPORTED = "Export this chat first; the file is made when you export it."
+# The page's sheet is for a Python notebook, and nothing on the page asks for an Inspect log.
+PAGE_EXPORT = (
+    "The page exports for a Python notebook only. Write an Inspect log with clarity export "
+    "--format inspect."
+)
 
 
 def chat_date(chat_id: str, today: date) -> tuple[str, str | None]:

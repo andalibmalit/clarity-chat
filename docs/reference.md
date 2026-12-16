@@ -765,7 +765,7 @@ Re-sends the current reply's call, or the call named, on the running server, and
 
 Writes this conversation for a notebook to `logs/exports/ID.jsonl`, as [`clarity export`](#clarity-export) does.
 
-- With `inspect`, it writes an Inspect log to `logs/exports/ID.eval`, as `clarity export ID --format inspect` does.
+- With `inspect`, it writes an Inspect log to `logs/exports/ID.eval`, as `clarity export ID --format inspect` does. The page refuses it.
 - It takes no path. `clarity export --out` writes elsewhere.
 
 ### `/resume` command
@@ -1435,7 +1435,7 @@ The views read only through the command table, the way a script would. While a m
 | GET | `/events?tab=TAB` | yes | a stream of JSON lines, listed in [The event stream](#the-event-stream) |
 | GET | `/view/NAME` | yes | an HTML fragment of one part of the page, such as `thread`. [View parameters](#view-parameters) gives each view's parameters |
 | POST | `/tab` | yes | `{"tab"}`: makes that tab the live one |
-| GET | `/export` | yes | the newest export this start made of the log that's open, if any, whichever format, under its own file name |
+| GET | `/export` | yes | the newest export this start made of the log that's open, if any, under its own file name. The page exports for a notebook only: `/export` with `inspect` from the page is refused |
 | POST | `/upload?tab=TAB&name=NAME` | yes | a file's bytes in, and `{"upload", "name", "bytes"}` out, as [Uploads](#uploads) says |
 
 #### The event stream
