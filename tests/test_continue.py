@@ -278,7 +278,7 @@ def test_resume_refuses_a_continues_that_isn_t_a_sibling_reply(
     tiny_tokenizer,
     spoil,
 ):
-    session, _ = make_session([" one", " two"])
+    session, backend = make_session([" one", " two"])
     session.say("Hi")
     call = continued(session, "So")["replies"][0]["call"]
     session.close()
@@ -288,7 +288,8 @@ def test_resume_refuses_a_continues_that_isn_t_a_sibling_reply(
             row["continues"] = spoil(row)
 
     rewrite(log_of(session), edit)
-    refused = raised(lambda: resumed(fetched_root, tiny_tokenizer, log_of(session)))
+    fresh = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    refused = raised(lambda: fresh.resume(log_of(session)))
     assert isinstance(refused, ConfigError), refused
     assert "continues isn't one Clarity writes" in str(refused)
 

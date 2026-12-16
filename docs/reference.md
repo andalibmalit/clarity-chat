@@ -594,7 +594,7 @@ The current reply is then the last one made.
 
 Answers your last message again at each value of one setting, in the order given. At each value, it runs `/set NAME VALUE`, then makes what `/regen same` would make, so every value gets the same seeds. [`/compare`](#compare-command) then shows the replies. Under `--json`, it returns the [`sweep` result](#sweep-result).
 
-Values are split at spaces. A `prefill` value can hold spaces: quote it, as a shell would, as in `/sweep prefill "Well," " So, then"`. An unclosed quote is refused.
+Values are split at spaces. A `prefill` value can hold spaces: quote it, as in `/sweep prefill "Well," " So, then"`. Each value is read as `/set prefill` reads it, so a quoted value is one TOML string: `"Sure.\n"` ends with a line break. A value that holds a double quote goes in single quotes, as in `'He said "no".'`. An unclosed quote is refused.
 
 With no values, `/sweep steering_scale` tries 0, half the chat's strength, the strength itself and 1.5 times it. It uses the profile's strength when the chat's is 0. Half and 1.5 times are rounded to 6 significant digits. Any other setting needs its values, and so does a strength of 0 in the chat and the profile. With no vector, there's no strength to try.
 
@@ -655,12 +655,13 @@ Replaces your last message and gets a new reply, as a new branch. With no text, 
 
 ### `/continue` command
 
-`/continue TEXT` replaces the current reply's answer with TEXT and lets the model go on from it, as a new branch. TEXT is taken exactly, spaces at its ends included, as a message is. In the terminal, `/continue` alone prefills the input with the reply's answer to edit; clear it to cancel.
+`/continue TEXT` replaces the current reply's answer with TEXT and lets the model go on from it, as a new branch. TEXT is taken exactly, spaces at its ends included, as a message is. In the terminal, `/continue` alone fills the input with the reply's answer to edit; clear it to cancel.
 
 - The call's prefill is the reply's text before its answer, then TEXT. It's logged in the call's `settings` with origin `continue`. The chat's own `prefill` setting doesn't change.
 - A reply with reasoning keeps it: the reasoning and its markers go in the prefill, so the new reply's reasoning is the old one's, all of it counted as `prefilled`. A reply that was itself prefilled keeps its prefill's part and the model's.
 - It uses the seed `/regen` would use next.
 - The new reply's turn has `continues`, the ID of the reply you edited, and `regen_of`, as a regenerated reply does.
+- Only TEXT is checked for control-token text. The reply's markers before its answer are the model's own, so they don't flag the call `special_tokens_in_content`.
 - A failed or cancelled `/continue` leaves you on the reply you edited.
 
 Clarity refuses it, and sends nothing, when:
@@ -742,7 +743,7 @@ Shows the replies to your last message, or to the message the named call answere
 
 Replies whose settings (all but the seed) agree form a group. `/compare` shows:
 
-- The settings that differ between groups
+- The settings that differ between groups. A long value shows its end, where a `/continue` prefill differs.
 - What's the same in all
 - Each reply's output token count: its `output_ids`, as the status line counts them. [Log records](#log-records) says when the end token is among them.
 - For two replies with the same seed in different groups, the token and character where they part
@@ -2943,7 +2944,7 @@ Written for each message and reply. It has these main fields:
 - `text`: as you wrote it
 - `call_id`
 - `regen_of` or `edit_of`, for branches
-- `continues`: on a reply `/continue` made, the ID of the reply it edited
+- `continues`: on a reply `/continue` made, the ID of the reply it edited. Resume refuses one that isn't another reply to the same message.
 
 On a model with a thinking format, a reply's `text` is its answer alone, and `reasoning` holds its reasoning. Several reasoning messages are joined by a blank line. On `think_tags`, the reasoning on either side of a stray tag is one block, joined with nothing between. A reply with no reasoning has no `reasoning` key, and no turn before v0.5.0 has one. Resume and both exports refuse a log that has `reasoning` anywhere else, or whose `reasoning` isn't text.
 
@@ -3106,7 +3107,7 @@ A message sent with attachments or found parts also has `added`. Each of its ent
 
 #### A call's prefill parts
 
-A prefilled call has `prefill_parts`: the prefill's parts as the reply's split reads them, in order. Each has `kind` (`marker`, `reasoning`, `answer` or `other`), `chars`, a half-open range in the prefill's characters, and `text`. On a model with no thinking format, and in text mode, the prefill is one `answer` part. A call with no prefill has no field.
+A prefilled call has `prefill_parts`: the prefill's parts as the reply's split reads them, in order. Each has `kind` (`marker`, `reasoning`, `answer` or `other`), `chars`, a half-open range in the prefill's characters, and `text`. On a model with no thinking format, and in text mode, the prefill is one `answer` part. A call with no prefill has no field, and neither does a failed call. Resume refuses a prefilled reply's call without it.
 
 The split reads the prefill's tokens alone and then the reply's, in one pass. In the prompt, the prefill's first token can join the text before it ([`message_spans`](#a-calls-inputs) marks that with `edge_token`). The split doesn't use the prompt's tokens.
 
@@ -3274,7 +3275,7 @@ It also holds `steering`: the `sha256`, `scale` and `layers` the calls were stee
 ### A call's line
 
 Then comes one line per call that produced a reply, `"type": "call"`, in log order:
-- **Where it sits:** `call_id`, `turn_id` (the reply), `parent_id` (your message), `regen_of`, `edit_of` (your message replaced an earlier one), and `path`, the turn IDs from the start of the conversation to this reply
+- **Where it sits:** `call_id`, `turn_id` (the reply), `parent_id` (your message), `regen_of`, `edit_of` (your message replaced an earlier one), `continues` (on a reply `/continue` made, the reply it edited), and `path`, the turn IDs from the start of the conversation to this reply
 - **What went in and came out:** `prompt_ids` as sent (with any BOS), `output_ids` as generated, `prompt_text`, `output_text`, `stop_type`, and `cancelled` (true for a reply cut short; its output is incomplete). A prefilled call has `prefill_parts`, as in the call record. On a model with a thinking format, also `thinking_format` and `output_spans`, as in the call record, and `reasoning`, the reply's reasoning as its turn holds it, when it has any. The answer is the text of the `answer` spans ([Take a conversation to a notebook](guides.md#take-a-conversation-to-a-notebook) has the lines).
 - **Settings:** `settings` (each with its value and origin), `n_ctx` and `flags`, as logged
 - **Message spans:** `message_spans`, as in [the call record](#a-calls-message-spans). A call logged before v0.2.1 has none, so the export works them out with the profile and tokenizers as logged. It checks that the result rebuilds the logged prompt exactly. If it can't, the field is `{"unavailable": REASON}`, never a guess. The field is unavailable too for a `tokenizer_revision` that isn't a commit hash, since tokenizers are read from the Hugging Face cache only by commit. A template that writes the date renders the call's logged `template.date`, so the check holds on any day. A call on such a template logged without one gets `unavailable`, with the reason "the chat template writes the date, and the call was logged before Clarity pinned it". The terminal and the page's export sheet say which calls have no `message_spans`, and why, one line for each reason.
@@ -3357,7 +3358,7 @@ A call with no system message of its own gets a system message first if its chat
 
 Other text the chat template adds is in `prompt_text` only. A text-mode prompt, or a call whose spans are unavailable, is one user message holding the whole `prompt_text`, with metadata `{"clarity": {"whole_prompt": REASON}}`.
 
-The reply is an assistant message holding `output_text`. On a model with a thinking format, it holds the answer, after a reasoning part when the reply has reasoning. A prefilled reply holds the model's part only: the answer and the reasoning less the prefill's parts of them, which are in the input. `input` is the opening's message as the model got it, which includes any parts search added.
+The reply is an assistant message holding `output_text`. On a model with a thinking format, it holds the answer, after a reasoning part when the reply has reasoning. A prefilled reply holds the model's part only, read from its `output_spans`: the prefill's parts are in the input. A reply whose reasoning is all the prefill's has no reasoning part. `input` is the opening's message as the model got it, which includes any parts search added.
 
 #### Inspect scores
 

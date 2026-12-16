@@ -429,19 +429,15 @@ def sample(
         else []
     )
     # On a model with a thinking format, the reply's answer, after its reasoning if it has any.
-    # The output is the model's part: a prefill's part of each is in the input.
-    yours = {
-        kind: "".join(p["text"] for p in row.get("prefill_parts") or [] if p["kind"] == kind)
-        for kind in (thinking.ANSWER, thinking.REASONING)
-    }
-    answer = (
-        turns[row["turn_id"]]["text"].removeprefix(yours[thinking.ANSWER])
+    # The output is the model's part, read from its own spans: a prefill's part of each is in
+    # the input.
+    answer, reasoning = (
+        thinking.parts(row["output_spans"], row["thinking_format"])
         if "thinking_format" in row
-        else row["output_text"]
+        else (row["output_text"], None)
     )
     content: Any = answer
-    if "reasoning" in row:
-        reasoning = row["reasoning"].removeprefix(yours[thinking.REASONING])
+    if reasoning:
         content = [ContentReasoning(reasoning=reasoning), ContentText(text=answer)]
     reply = ChatMessageAssistant(id=f"{call_id}-{len(messages)}", content=content, model=model)
     reason = STOP_REASONS.get(row["stop_type"], "unknown")

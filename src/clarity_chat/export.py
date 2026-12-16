@@ -318,6 +318,7 @@ def export_call(
         **{k: call[k] for k in ("thinking_format", "output_spans", "prefill_parts") if k in call},
         **({"reasoning": reply["reasoning"]} if "reasoning" in reply else {}),
         "edit_of": turns.get(call["parent_id"], {}).get("edit_of"),  # on the message
+        **({"continues": reply["continues"]} if reply.get("continues") else {}),
         "path": path,
         "cancelled": call.get("stop_type") == "cancelled",
         "message_spans": spans,

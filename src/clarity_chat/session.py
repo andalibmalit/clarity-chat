@@ -2071,11 +2071,28 @@ class Session:
         cancel: threading.Event | None = None,
     ) -> CallOutcome:
         """The current reply with its answer replaced by `text`, which the model goes on
-        from, as a new branch with the next seed, as /regen's: the call's prefill is the
-        reply's text before its answer, then `text`. The chat's own prefill doesn't change."""
+        from, as a new branch with the next seed, as /regen's: the call's prefill is
+        `continue_prefill`'s. The chat's own prefill doesn't change."""
         self._check_weights()
-        conversation = self._require_conversation()
+        prefill = self.continue_prefill(text)
         reply, user, first, seed = self._regen_start("continue")
+        return self.call(
+            user,
+            seed=Setting(seed, "regen"),
+            regen_of=first.call_id,
+            on_text=on_text,
+            cancel=cancel,
+            back_to=reply.turn_id,  # a failed one leaves you on the reply you edited
+            prefill=Setting(prefill, "continue"),
+            continues=reply.turn_id,
+        )
+
+    def continue_prefill(self, text: str) -> str:
+        """/continue's prefill: the current reply's text before its answer, then `text`.
+        A ConfigError when there's no reply, no answer, or no telling where it starts, or
+        when the prefill ends with the start of a stop string."""
+        conversation = self._require_conversation()
+        reply = self._regen_start("continue")[0]
         call = conversation.calls[reply.call_id or ""]
         if "thinking_format" in call and "incomplete_output_ids" in call["flags"]:
             raise ConfigError(
@@ -2089,16 +2106,7 @@ class Session:
                 "another way."
             )
         check_prefill_stop(before + text, conversation.profile.stop, "/continue")
-        return self.call(
-            user,
-            seed=Setting(seed, "regen"),
-            regen_of=first.call_id,
-            on_text=on_text,
-            cancel=cancel,
-            back_to=reply.turn_id,  # a failed one leaves you on the reply you edited
-            prefill=Setting(before + text, "continue"),
-            continues=reply.turn_id,
-        )
+        return before + text
 
     def edit(
         self,
@@ -2606,6 +2614,17 @@ class Session:
             return settings, True
         return settings, False
 
+    def _check_yours(self, prompt: Prompt, edited: Turn) -> None:
+        """A /continue prompt's control-token check reads your text alone: the edited
+        reply's text before its answer, markers and all, is the model's own."""
+        assert self.tokenizer is not None and self.conversation is not None
+        before = thinking.before_answer(self.conversation.calls[edited.call_id or ""]) or ""
+        tokens = self.tokenizer.flagged_in(prompt.prefill[len(before) :])
+        found = [e for e in prompt.special_in_content if e["in"] != "prefill"]
+        if tokens:
+            found.append({"in": "prefill", "tokens": tokens})
+        prompt.special_in_content[:] = found
+
     def call(
         self,
         user_turn: Turn,
@@ -2685,6 +2704,8 @@ class Session:
         spans_failed: list[str] = []  # an error, not a known limit: flagged
         try:
             prompt = self.build_prompt(user_turn, prefill=values["prefill"])
+            if continues is not None:
+                self._check_yours(prompt, conversation.turns[continues])
             record.update(
                 template=prompt.template,  # with the date the template wrote, if it wrote one
                 bos=prompt.bos,

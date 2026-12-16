@@ -341,6 +341,7 @@ def _continue(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The current reply with its answer replaced by your text, which the model goes on
     from: one reply, as a new branch, in /regen's result."""
     text = needs(args, "/continue TEXT")
+    c.session.continue_prefill(text)  # refused before the reply starts
     emit({"event": "reply_start", "k": 1, "n": 1, "seed": c.session.regen_seed("continue")})
     return {"replies": [c.call(emit, lambda **kw: c.session.continue_reply(text, **kw))]}
 
@@ -377,9 +378,10 @@ SWEEP_USAGE = "Usage: /sweep NAME [VALUE …]"
 
 
 def quoted_values(typed: str) -> list[str]:
-    """A text setting's values, split as a shell splits words: quote a value with spaces."""
+    """A text setting's values, split at spaces outside quotes. Each keeps its quotes, so
+    /set's reading takes it: a quoted value is one TOML string, as in `"Sure.\\n"`."""
     try:
-        return shlex.split(typed)
+        return shlex.split(typed, posix=False)
     except ValueError:  # the only one shlex raises: a quote left open
         raise ConfigError(
             '/sweep: a quote in the values isn\'t closed. Close it, as in /sweep prefill "Well," '
@@ -2033,7 +2035,7 @@ COMMANDS: dict[str, Command] = {
     "continue": Command(
         "/continue TEXT",
         "replace the current reply's answer with TEXT and let the model go on from it, as a "
-        "new branch. In the terminal, /continue alone prefills the answer to edit",
+        "new branch. In the terminal, /continue alone fills in the answer to edit",
         _continue,
         cancellable=True,
     ),

@@ -483,7 +483,7 @@ def format_compare(result: dict[str, Any]) -> str:
         )
     for i, g in enumerate(order, 1):
         if len(groups) > 1:
-            values = ", ".join(f"{k} {written(v)}" for k, v in groups[g]["settings"].items())
+            values = ", ".join(f"{k} {ending(v)}" for k, v in groups[g]["settings"].items())
             lines.append(f"Group {i}: {values}")
     lines.append(
         f"The same in all: {len(result['same'])} settings, "
@@ -937,6 +937,13 @@ def made_elsewhere(call: dict[str, Any]) -> str | None:
     if not isinstance(maker, str) or maker == (call.get("model") or {}).get("name"):
         return None
     return f"steered with a vector made on {visible_controls(maker)}, not on this model's weights"
+
+
+def ending(value: Any, width: int = 50) -> str:
+    """A value as a profile writes it, a long one cut to its end: a prefill /continue made
+    differs at the end, where your text is."""
+    text = written(value)
+    return text if len(text) <= width else "…" + text[1 - width :]
 
 
 def short(value: Any, width: int = 70) -> str:

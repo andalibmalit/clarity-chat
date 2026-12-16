@@ -86,6 +86,13 @@ def rebuild(records: list[dict[str, Any]], where: str) -> Rebuilt:
                     raise TypeError(
                         f"turn {record['turn_id']}'s reasoning isn't one Clarity writes"
                     )
+            edited = record.get("continues")  # the reply /continue edited: a sibling
+            if edited is not None and not (
+                isinstance(edited, str)
+                and roles.get(edited, {}).get("role") == record["role"] == "assistant"
+                and roles[edited].get("parent_id") == parent
+            ):
+                raise TypeError(f"turn {record['turn_id']}'s continues isn't one Clarity writes")
             out.turns.append(record)
             roles[record["turn_id"]] = record
             out.head, out.failed_call = record["turn_id"], None
@@ -147,7 +154,9 @@ def check_prefill(call: dict[str, Any]) -> None:
         prefill = thinking.prefill_of(call)
     except ValueError:
         raise TypeError(f"call {call['call_id']}'s prefill isn't one Clarity writes") from None
-    if "prefill_parts" not in call:  # none on a failed call
+    if "prefill_parts" not in call:  # none on a failed call, and none for no prefill
+        if prefill and call.get("turn_id"):
+            raise TypeError(f"call {call['call_id']}'s prefill_parts isn't one Clarity writes")
         return
     parts, at = call["prefill_parts"], 0
     for part in parts if isinstance(parts, list) and prefill else [{}]:
