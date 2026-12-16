@@ -3,7 +3,6 @@ description = "Tiny model (SmolLM2 135M) in plain text, with no chat template. F
 backend = "llama.cpp"
 model = "smollm2-135m-instruct"
 mode = "text"
-header = "A conversation between User and Assistant.\n\n"
 user_name = "User"
 assistant_name = "Assistant"
 

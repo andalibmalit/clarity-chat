@@ -46,7 +46,7 @@ Two headings are Clarity's own, used when they apply:
 - `prompts/header.txt` is gone, since no shipped profile reads it. A profile of yours that read it stops loading, with an error that names the file. Write its text in the profile instead: `header = "A conversation between User and Assistant.\n\n"`. [Profile keys](docs/reference.md#profile-keys)
 
 ### Output may change
-- The plain-text profiles on OLMo 3, Llama 3.1 and Qwen3 (`4-raw-instruct`, `5-raw-base`, `llama-3.1-8b-base`, `qwen3-8b-base` and their twins on the other backend) no longer start the prompt with "A conversation between User and Assistant." The model sees your messages as `User:` and `Assistant:` lines with nothing before them, so its replies on these eight profiles change. [Next steps](docs/getting-started.md#next-steps)
+- The shipped plain-text profiles (`smol-text`, and on OLMo 3, Llama 3.1 and Qwen3 `4-raw-instruct`, `5-raw-base`, `llama-3.1-8b-base`, `qwen3-8b-base` and their twins on the other backend) no longer start the prompt with "A conversation between User and Assistant." The model sees your messages as `User:` and `Assistant:` lines with nothing before them, so its replies on these nine profiles change. [Next steps](docs/getting-started.md#next-steps)
 
 ## [0.5.3] - 2026-12-13
 
