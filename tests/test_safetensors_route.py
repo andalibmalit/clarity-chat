@@ -81,21 +81,21 @@ FILES = {
 STRAYS = {"README.md": b"# Made up", "pytorch_model.bin": b"made-up pickle"}
 TOKENIZER = {"tokenizer.json": b'{"another": "tokenizer"}', "tokenizer_config.json": b"{}"}
 
-STATE_17 = (
+NO_LOADABLE_WEIGHTS = (
     "test/official at 3123456789ab has no model.safetensors or model.safetensors.index.json, "
     "which the Transformers backend loads; the safetensors route fetches no pickle (.bin or "
     ".pt). Not recorded in local/models.lock."
 )
-STATE_19 = (
+LLAMA_CPP_REFUSED = (
     "Profile official-chat: official is fetched as official weights only (route = "
     '"safetensors"), and llama.cpp needs a GGUF. Set backend = "transformers" in the profile, '
     "or use a model that has a GGUF."
 )
-STATE_20 = (
+NO_GGUF = (
     'official is fetched as official weights only (route = "safetensors"), and llama.cpp '
     "needs a GGUF."
 )
-STATE_26 = "{lock}'s entry for official has no usable list of its files (source_files)."
+NO_FILE_LIST = "{lock}'s entry for official has no usable list of its files (source_files)."
 
 
 def sha256(data: bytes) -> str:
@@ -266,18 +266,18 @@ def test_a_tokenizer_from_another_repo_is_downloaded_as_the_convert_route_does(o
     assert entry["tokenizer_dir"] != entry["source_dir"]
 
 
-def test_state_17_a_download_with_neither_file_the_load_reads_is_refused(official):
+def test_a_download_with_neither_file_the_load_reads_is_refused(official):
     """adapter_model.safetensors isn't the model, and the pickle is never loaded."""
     root = official.root
     os.remove(official.folder / "model.safetensors")
     (official.folder / "adapter_model.safetensors").write_bytes(b"made-up adapter")
     with pytest.raises(ConfigError) as refused:
         fetch(root)
-    assert str(refused.value) == STATE_17
+    assert str(refused.value) == NO_LOADABLE_WEIGHTS
     assert "official" not in local_lock(root)
 
 
-def test_state_17_a_sharded_download_with_its_index_is_recorded(official):
+def test_a_sharded_download_with_its_index_is_recorded(official):
     root = official.root
     os.remove(official.folder / "model.safetensors")
     shards = {
@@ -296,7 +296,7 @@ def shipped(root: Path, entry: dict) -> None:
     os.remove(root / LOCAL_LOCK)
 
 
-def test_state_18_a_file_unlike_the_shipped_lock_s_is_refused(official):
+def test_a_file_unlike_the_shipped_lock_s_is_refused(official):
     root = official.root
     entry = fetch(root)
     for item in entry["source_files"]:
@@ -313,7 +313,7 @@ def test_state_18_a_file_unlike_the_shipped_lock_s_is_refused(official):
     assert "official" not in local_lock(root)
 
 
-def test_state_18_a_file_the_shipped_lock_lists_and_the_download_lacks_is_refused(official):
+def test_a_file_the_shipped_lock_lists_and_the_download_lacks_is_refused(official):
     root = official.root
     entry = fetch(root)
     entry["source_files"].append({"file": "sub/gone.json", "size": 2, "sha256": "2" * 64})
@@ -327,7 +327,7 @@ def test_state_18_a_file_the_shipped_lock_lists_and_the_download_lacks_is_refuse
     assert "official" not in local_lock(root)
 
 
-def test_state_18_a_download_like_the_shipped_lock_s_is_recorded(official):
+def test_a_download_like_the_shipped_lock_s_is_recorded(official):
     root = official.root
     entry = fetch(root)
     shipped(root, entry)
@@ -365,14 +365,14 @@ MALFORMED = {
 
 
 @pytest.mark.parametrize("change", MALFORMED.values(), ids=MALFORMED.keys())
-def test_state_26_from_the_fetch_s_check_against_the_shipped_lock(official, change):
+def test_the_fetch_refuses_a_shipped_lock_s_malformed_file_list(official, change):
     root = official.root
     entry = fetch(root)
     change(entry)
     shipped(root, entry)
     with pytest.raises(ConfigError) as refused:
         fetch(root)
-    assert str(refused.value).startswith(STATE_26.format(lock="models.lock"))
+    assert str(refused.value).startswith(NO_FILE_LIST.format(lock="models.lock"))
     assert "official" not in local_lock(root)
 
 
@@ -409,7 +409,7 @@ def test_source_weights_gives_the_folder(official):
     assert source_weights(official.root, entry) == official.folder
 
 
-def test_state_22_a_ready_made_gguf_says_to_use_llama_cpp(fetched_root):
+def test_a_ready_made_gguf_says_to_use_llama_cpp(fetched_root):
     entry = {**read_lock_file(fetched_root / LOCAL_LOCK)["models"]["tiny"], "route": "gguf"}
     with pytest.raises(ConfigError) as refused:
         source_weights(fetched_root, entry)
@@ -430,7 +430,7 @@ def test_a_converted_entry_with_no_source_dir_says_to_fetch_again(fetched_root):
     assert "clarity fetch tiny" in message
 
 
-def test_state_25_a_listed_file_gone_is_refused(official):
+def test_a_listed_file_gone_is_refused(official):
     entry = recorded(official.root, official.folder)
     os.remove(official.folder / "sub" / "extra.json")
     with pytest.raises(ConfigError) as refused:
@@ -441,7 +441,7 @@ def test_state_25_a_listed_file_gone_is_refused(official):
     assert "fetch official" in message
 
 
-def test_state_25_a_listed_file_of_another_size_is_refused(official):
+def test_a_listed_file_of_another_size_is_refused(official):
     entry = recorded(official.root, official.folder)
     (official.folder / "model.safetensors").write_bytes(b"short")
     with pytest.raises(ConfigError) as refused:
@@ -453,7 +453,7 @@ def test_state_25_a_listed_file_of_another_size_is_refused(official):
     )
 
 
-def test_state_25_other_bytes_of_the_same_size_pass_the_start_and_fail_verify(official):
+def test_other_bytes_of_the_same_size_pass_the_start_and_fail_verify(official):
     """A start compares sizes only; `clarity verify` re-hashes."""
     entry = recorded(official.root, official.folder)
     (official.folder / "sub" / "extra.json").write_bytes(b"[]")
@@ -467,23 +467,23 @@ def test_state_25_other_bytes_of_the_same_size_pass_the_start_and_fail_verify(of
 
 
 @pytest.mark.parametrize("change", MALFORMED.values(), ids=MALFORMED.keys())
-def test_state_26_from_source_weights_and_verify(official, change):
+def test_the_start_and_verify_refuse_your_lock_s_malformed_file_list(official, change):
     entry = recorded(official.root, official.folder)
     change(entry)
     write_lock_entry(official.root, "official", entry)
     with pytest.raises(ConfigError) as refused:
         source_weights(official.root, entry)
-    assert str(refused.value).startswith(STATE_26.format(lock="local/models.lock"))
+    assert str(refused.value).startswith(NO_FILE_LIST.format(lock="local/models.lock"))
     ok, message = verify(official.root, "official")
-    assert not ok and STATE_26.format(lock="local/models.lock") in message
+    assert not ok and NO_FILE_LIST.format(lock="local/models.lock") in message
 
 
-def test_state_26_not_22_for_an_entry_with_no_source_dir(official):
+def test_an_entry_with_no_source_dir_has_no_usable_file_list_not_a_gguf(official):
     entry = recorded(official.root, official.folder)
     del entry["source_dir"]
     with pytest.raises(ConfigError) as refused:
         source_weights(official.root, entry)
-    assert str(refused.value).startswith(STATE_26.format(lock="local/models.lock"))
+    assert str(refused.value).startswith(NO_FILE_LIST.format(lock="local/models.lock"))
 
 
 def test_the_transformers_load_takes_safetensors_only(tmp_path, monkeypatch):
@@ -524,11 +524,11 @@ READERS = {
 
 
 @pytest.mark.parametrize("reader", READERS.values(), ids=READERS.keys())
-def test_state_20_each_gguf_reader_refuses_in_words(official, reader):
+def test_each_gguf_reader_refuses_official_weights_in_words(official, reader):
     entry = recorded(official.root, official.folder)
     with pytest.raises(ConfigError) as refused:
         reader(official.root, entry)
-    assert str(refused.value) == STATE_20
+    assert str(refused.value) == NO_GGUF
 
 
 # --- profiles -------------------------------------------------------------------------------
@@ -543,7 +543,7 @@ def official_profiles(root: Path) -> None:
 
 
 @pytest.mark.parametrize("fetched", [True, False], ids=["fetched", "not fetched"])
-def test_state_19_a_llama_cpp_profile_is_refused_before_it_is_fetched(
+def test_a_llama_cpp_profile_on_official_weights_is_refused_before_it_is_fetched(
     official, tiny_tokenizer, fetched
 ):
     """Before lock_entry: nobody downloads 16 GB to meet this refusal afterwards."""
@@ -559,24 +559,24 @@ def test_state_19_a_llama_cpp_profile_is_refused_before_it_is_fetched(
     try:
         with pytest.raises(ConfigError) as refused:
             session.prepare("official-chat")
-        assert str(refused.value) == STATE_19
+        assert str(refused.value) == LLAMA_CPP_REFUSED
         assert backend.started == []
     finally:
         session.close()
 
 
-def test_state_19_in_the_profile_list(official):
+def test_the_profile_list_gives_a_llama_cpp_profile_on_official_weights_its_refusal(official):
     root = official.root
     official_profiles(root)
     recorded(root, official.folder)
     listed_profiles = {p["name"]: p for p in list_profiles(root)}
-    assert listed_profiles["official-chat"]["error"] == STATE_19
+    assert listed_profiles["official-chat"]["error"] == LLAMA_CPP_REFUSED
     assert listed_profiles["official-chat"]["fetched"] is False
     hf = listed_profiles["official-hf"]
     assert (hf["error"], hf["fetched"], hf["model"]) == (None, True, "official")
 
 
-def test_state_25_the_profile_list_says_not_fetched(official):
+def test_the_profile_list_says_official_weights_with_a_file_gone_aren_t_fetched(official):
     root = official.root
     official_profiles(root)
     recorded(root, official.folder)

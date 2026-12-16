@@ -90,7 +90,7 @@ def test_a_label_in_a_set():
     assert in_set(labels, "x") is False  # a definition isn't a label
 
 
-def test_no_file_is_state_5_and_leaves_no_file(tmp_path):
+def test_no_file_is_refused_and_leaves_no_file(tmp_path):
     assert refusal(tmp_path) == NO_FILE
     assert not (tmp_path / "local").exists()  # nothing made it, not even local/
     (tmp_path / "local").mkdir()

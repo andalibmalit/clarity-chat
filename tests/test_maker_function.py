@@ -16,8 +16,8 @@ from tests.test_vector_make import GGUF, RECORD, session_on
 
 project = test_vector_make.project  # the tiny Llama's project, as test_vector_make uses it
 
-STATE_29 = {"vector", "pairs", "readout", "record", "seconds", "first_pair", "snippet"}
-STATE_29 |= {"unsteered", "ended"}
+FIELDS = {"vector", "pairs", "readout", "record", "seconds", "first_pair", "snippet"}
+FIELDS |= {"unsteered", "ended"}
 
 
 def functions():
@@ -39,11 +39,11 @@ def run(root, chat_tokenizer, **kwargs):
         session.close()
 
 
-def test_the_result_holds_state_29s_fields_and_no_model(project, chat_tokenizer):
+def test_the_result_holds_the_vector_s_fields_and_no_model(project, chat_tokenizer):
     made, _ = run(project, chat_tokenizer, say=lambda line: None)
     assert not isinstance(made, str), made
     fields = dataclasses.asdict(made)
-    assert STATE_29 <= set(fields)
+    assert FIELDS <= set(fields)
     json.dumps(fields)  # plain data only: no model, tensor or session in it
     record = json.loads((project / RECORD).read_text("utf-8"))
     assert (fields["vector"], fields["record"]) == (GGUF, RECORD)

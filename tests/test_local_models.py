@@ -258,7 +258,7 @@ def chat_on_mine(root: Path, tokenizer) -> tuple[Session, Path, str]:
     return session, conversation.log.path, session.say("Hi").record["call_id"]
 
 
-def test_state_6_names_your_file_for_your_entry(mine, chat_tokenizer, monkeypatch, capsys):
+def test_a_replay_on_your_renamed_entry_names_your_file(mine, chat_tokenizer, monkeypatch, capsys):
     """The call's entry renamed in local/models.toml; the line names that file."""
     session, log, call_id = chat_on_mine(mine, chat_tokenizer)
     session.close()

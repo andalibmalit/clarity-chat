@@ -296,7 +296,9 @@ def test_no_bge_m3_entry_is_not_fetched(root):
     assert not made(root).fetched()
 
 
-def test_a_changed_gguf_at_send_says_the_lock_s_sentence_not_state_5(fetched_root, chat_tokenizer):
+def test_a_changed_gguf_at_send_says_it_changed_not_that_it_isn_t_fetched(
+    fetched_root, chat_tokenizer
+):
     from clarity_chat.documents import SearchRefused, library_add, reading
     from clarity_chat.session import Session
     from tests.fakes import FakeBackend

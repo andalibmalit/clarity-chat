@@ -661,7 +661,7 @@ def test_a_resumed_v0_3_2_shaped_chat_still_searches_by_words(meaning):
     assert say(c, "leaves light sugar")["method"] == "words" and fake.made == made
 
 
-def test_bge_m3_missing_refuses_a_keyless_profile_s_message_with_state_5(meaning):
+def test_bge_m3_missing_refuses_a_keyless_profile_s_message_with_no_embedder(meaning):
     session, c, fake = meaning
     profile(session.root, "keyless", KEYLESS)
     c.run("profile", "keyless", lambda e: None)
