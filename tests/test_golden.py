@@ -145,6 +145,31 @@ def test_every_golden_log_resumes(golden, steerable, golden_tokenizer):
     assert tracked == (TRACKED if golden.stem == "v0.5.3" else [])
 
 
+OLD_FRAMING = (
+    "Clarity no longer adds a framing line before documents: new messages here go without the "
+    "one earlier messages had."
+)
+
+
+def test_a_resumed_log_with_the_old_default_framing_says_new_messages_go_without(
+    golden, steerable, golden_tokenizer
+):
+    """Logs from v0.3.1 to v0.5.3 sent attached and found documents after Clarity's own
+    framing line. Clarity no longer writes one, so a new message in such a chat goes without
+    it: resume says so, once, and its record says why. Logged messages keep their line."""
+    had = any(
+        r["type"] == "turn" and r.get("framing_origin") == "default" and r.get("framing")
+        for r in read_records(golden)
+    )
+    backend = FakeBackend([" More."], tokenizer=golden_tokenizer)
+    session = Session(steerable, backend=backend, tokenizer_loader=lambda r, v: golden_tokenizer)
+    record = session.resume(golden)
+    assert record.get("default_framing_logged") == (True if had else None)
+    assert session.conversation is not None and session.conversation.resume_differ is not None
+    said = [i["text"] for i in session.conversation.resume_differ["items"]]
+    assert said.count(OLD_FRAMING) == (1 if had else 0), said
+
+
 def test_every_golden_log_resumes_with_no_label_set(golden, steerable, golden_tokenizer):
     """A log from before label sets has none, by default. v0.4.8's own
     log resumes with the set it logged last, from the log, since the project has no file."""
