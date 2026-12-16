@@ -526,7 +526,7 @@ Sends a message, exactly as written after the one space that follows `/say`.
 
 - Typing the message without a command does the same. Scripts use `/say`.
 - Other commands ignore spaces around their arguments.
-- With no text, it refuses: "Type a message to send."
+- With no text, or only spaces and line breaks, it refuses: "Type a message to send."
 
 ### `/prompt` command
 
@@ -642,7 +642,7 @@ New chats on the profile start at the new strength. The chat itself, and every c
 
 ### `/edit` command
 
-Replaces your last message and gets a new reply, as a new branch. With no text, the input is prefilled with your last message.
+Replaces your last message and gets a new reply, as a new branch. With no text, the input is prefilled with your last message. Text of only spaces and line breaks is refused, as `/say` refuses it.
 
 - The new message keeps your message's attachments. `--drop N` leaves out its Nth (from 1). Give it once for each, with one space before the text.
 - `--` ends the drops: what follows it, after one space, is your message as typed, even if it starts with `--drop`.

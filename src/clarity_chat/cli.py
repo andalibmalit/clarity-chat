@@ -1047,7 +1047,7 @@ class ChatLoop:
             # A message goes as typed, like a plain line, and so does /pairs save's text;
             # other commands parse their args.
             return self.command(name, raw if name in ("say", "pairs") else raw.strip())
-        if not line.strip():
+        if not line:  # an empty Enter; spaces get /say's refusal
             return True
         return self.command("say", line)
 
@@ -1411,7 +1411,7 @@ class ChatLoop:
                 arg = self.read(conversation.turns[reply.parent_id].text)
             except (KeyboardInterrupt, EOFError):
                 arg = ""
-        if conversation is not None and not arg.strip():
+        if conversation is not None and not arg:  # the prefill cleared
             self.write("Edit cancelled.\n")
             return True
         end = "-- " if arg.startswith("--") else ""  # your text, never another drop

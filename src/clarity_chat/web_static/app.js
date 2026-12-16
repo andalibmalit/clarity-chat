@@ -1308,7 +1308,7 @@ function send() {
     return;
   }
   if ($("send").disabled) return;
-  if (!text) {
+  if (!text.trim()) {
     // No text: the command table says why ("Type a message to send.", or with the waiting
     // attachments' names), beside Send, as its waits are; one sentence, the server's.
     command("say", "")
@@ -3626,7 +3626,7 @@ document.addEventListener("submit", (event) => {
   } else if (form.matches("[data-edit]")) {
     const text = form.querySelector("textarea").value;
     const dropped = [...form.querySelectorAll(".keeps .chip[hidden] .x")].flatMap((x) => ["--drop", x.dataset.n]);
-    if (text.trim()) write("edit", [...dropped, "--", text].join(" "), text); // never a blank edit
+    if (text) write("edit", [...dropped, "--", text].join(" "), text); // spaces: the server refuses
   } else if (form.matches("[data-more]")) {
     const n = form.querySelector("input").value;
     closeReplies(false);

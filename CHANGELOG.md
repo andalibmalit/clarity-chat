@@ -41,6 +41,7 @@ Two headings are Clarity's own, used when they apply:
 - A Transformers replay's `backend_settings` now give the values the logged request sent, not today's.
 - An edited message that started with `--drop 1 ` dropped attachment 1 and sent the rest. `--` now ends `/edit`'s drops, the page's **Edit** always sends it, and the terminal sends it before text that starts with `--`.
 - A run's notice that two profiles got different parts for an opening went only to the terminal. `key.json` now keeps it as the opening's `notice`.
+- A message of only spaces and line breaks had a different answer on each front end, and the page's **Send** and `--json` sent it to the model. Each now refuses it: "Type a message to send."
 
 ## [0.5.3] - 2026-12-13
 

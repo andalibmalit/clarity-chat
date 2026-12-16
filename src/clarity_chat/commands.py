@@ -297,10 +297,10 @@ def needs(args: str, usage: str) -> str:
 
 def _say(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     pending = c.session.conversation.pending if c.session.conversation else []
-    if not args and pending:
+    if not args.strip() and pending:
         names = [a["name"] for a in pending]
         raise ConfigError(SENTENCES["empty_with_attachments"].format(names=joined(names)))
-    if not args:  # one sentence for the terminal and the page
+    if not args.strip():  # one sentence for every front end, spaces and line breaks too
         raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.say(args, **kw))
 
@@ -585,6 +585,8 @@ def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     (N is its place in the message, from 1; Edit's × on the page sends it)."""
     drop, text = split_drops(args)
     text = needs(text, "/edit [--drop N]... [--] TEXT")
+    if not text.strip():  # as /say refuses it
+        raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.edit(text, drop=drop, **kw))
 
 
