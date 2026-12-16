@@ -2792,7 +2792,7 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 | `local/profiles/NAME-TARGET.toml` | A steered copy of the profile TARGET that one click (`/steer`) wrote: TARGET's file with its description replaced, `steering_scale` added to its `[settings]` and a `[steering]` table added for the vector. [Steered copies of a profile](#steered-copies-of-a-profile) |
 | `local/vectors/STEM.held-out.json` | The record of `/track`'s try of the vector `STEM.gguf` on new messages ([Tried on new messages](#tried-on-new-messages)). Readable only by you on Linux and macOS (mode 0600). A second try replaces it, through a temporary file. |
 | `local/profiles/NAME-TARGET-tracked.toml` | A tracked copy of the profile TARGET that `/track` wrote: TARGET's file with its description replaced and a `[[track]]` table added for the vector. Written as a steered copy is, and never replaced. [Steered copies of a profile](#steered-copies-of-a-profile) |
-| `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
+| `local/clarity.lock` | Locked while `chat`, `ui`, `run`, `replay`, `vector make` or `setup` runs, so only one of them runs in a project at a time. Empty. [The project lock](#the-project-lock) |
 | `local/clarity.json` | Who holds the lock: process ID, command and start time, and the running llama-server's port, process ID and key (`server`), and meaning search's embedder's (`embedder`). [The project lock](#the-project-lock) |
 | `local/documents/NAME/` | A document Clarity searches ([The library](#the-library)). |
 | `local/clarity-open.html` | The private page that opens `clarity ui`'s link, with that start's secret. Readable only by you on Linux and macOS (mode 0600). Deleted when the page it opened connects, and when Clarity stops; Enter in Clarity's terminal writes it again. |
@@ -2807,7 +2807,7 @@ A steered copy has the normal file mode, since it holds no pair. Clarity writes 
 
 ### The project lock
 
-`local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay` or `vector make` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
+`local/clarity.lock` is locked while `chat`, `ui`, `run`, `replay`, `vector make` or `setup` runs, so only one of them runs in a project at a time. `local/clarity.json` says who holds it.
 
 `local/clarity.json` is readable only by you on Linux and macOS (mode 0600). On Windows it gets your folder's permissions. It's removed on a normal exit. One left behind means Clarity didn't exit normally, and the next start uses it to stop that server or embedder. If that file can't be read, the next start says so and stops nothing.
 

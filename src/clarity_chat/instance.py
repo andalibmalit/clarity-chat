@@ -1,4 +1,5 @@
-"""One running Clarity per project: `chat`, `run` and `replay` hold a lock while they run.
+"""One running Clarity per project: `chat`, `ui`, `run`, `replay`, `vector make` and `setup`
+hold a lock while they run.
 
 Two at once would load two models (more memory than a laptop has) and could append to the
 same log. The lock is `local/clarity.lock`, held with the operating system's file lock, so
