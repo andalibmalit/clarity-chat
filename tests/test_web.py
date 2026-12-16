@@ -310,6 +310,21 @@ def test_reset_all_stops_once_the_chat_is_lost_and_shows_every_refusal():
     assert ["chatLost(" in loop, "notice(" in loop, handler.count("notice(")] == [True, False, 1]
 
 
+def test_reset_all_shows_its_earlier_refusals_when_a_later_name_loses_the_chat():
+    """chatLost's notice replaces the one before it, so Reset all hands it the refusals so
+    far, and its notice says them before the failure."""
+    from pathlib import Path
+
+    code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
+    start = code.index('"reset-all": async')
+    handler = code[start : code.index("\n  },\n", start)]
+    lost = code[code.index("async function chatLost(") :]
+    lost = lost[: lost.index("\n}\n")]
+    said = [line.strip() for line in lost.splitlines() if "notice(" in line]
+    assert ["chatLost(answer, chat, refused)" in handler, len(said)] == [True, 1]
+    assert said[0].startswith('notice("! Failed:", [...earlier, answer.error'), said
+
+
 def test_try_strengths_and_use_show_a_refusal_without_the_terminal_command():
     """A refusal can start with the terminal's command ("/set: unknown setting …"); the
     page says it without, as Settings' rows and Add a seed do."""
