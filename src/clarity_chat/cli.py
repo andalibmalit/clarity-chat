@@ -1,4 +1,4 @@
-"""The `clarity` command: chat, run, replay, mark, note, fetch, verify."""
+"""The `clarity` command and each subcommand (`clarity --help` lists them)."""
 
 from __future__ import annotations
 
