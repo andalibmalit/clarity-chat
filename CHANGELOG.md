@@ -37,6 +37,7 @@ Two headings are Clarity's own, used when they apply:
 - `/cancel`'s help now names everything it stops: `/replay`, `/sweep` and an `/attach`'s read were missing. The reference's `/cancel` section adds `/sweep` and `/attach`.
 - `/help` and the reference now say when `/documents add PATH NAME` reads the last word as the name: only when the whole isn't a file and the rest is.
 - On Transformers, `/set ctx_size` with a size past the model's positions no longer shows the model starting before the refusal.
+- A llama-server start that fails for a reason other than a taken port is no longer tried twice more because its output says "bind" or "address".
 
 ## [0.5.3] - 2026-12-13
 

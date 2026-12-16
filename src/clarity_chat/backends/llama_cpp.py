@@ -836,7 +836,7 @@ class LlamaServer:
             if error is None:
                 break
             attempts.append({"port": self.port, "error": error})
-            if "bind" not in error.lower() and "address" not in error.lower():
+            if "couldn't bind HTTP server socket" not in error:  # llama-server's own line
                 self.let_go()
                 raise BackendError(f"llama-server failed to start: {error}")
         else:
