@@ -17,7 +17,7 @@ Why Clarity works the way it does: each choice, what it costs, and what is out o
 
 **The client owns the prompt, down to the token IDs.** It renders the prompt and tokenizes it with the model's Hugging Face tokenizer at a pinned commit, then sends token IDs. No server applies a template or tokenizes.
 - Cost: the tokenizer and template files must be in the Hugging Face cache, and `transformers` is a dependency (without torch).
-- Check: after each call, the server's own decoding of the IDs must equal the prompt text, which shows that the tokenizer and the GGUF agree. [Call flags](reference.md#call-flags) gives this check, `prompt_echo`, with the other checks.
+- Check: on llama.cpp, after each call, the server's own decoding of the IDs must equal the prompt text, which shows that the tokenizer and the GGUF agree. [Call flags](reference.md#call-flags) gives this check, `prompt_echo`, with the other checks.
 
 **BOS is decided per mode and logged.** Text mode follows `add_bos_token` in `tokenizer_config.json`, cross-checked by probing the tokenizer. If they disagree, the profile won't load. Chat mode never adds BOS, because the chat template decides.
 
