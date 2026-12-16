@@ -1376,6 +1376,25 @@ def test_a_conversion_that_doesn_t_finish_deletes_its_unfinished_file(tmp_path, 
     ]
 
 
+def test_a_conversion_stopped_with_ctrl_c_deletes_its_unfinished_file(tmp_path, monkeypatch):
+    """Ctrl-C while the converter runs stops the fetch as a failure does: the partial file
+    goes too."""
+    written = []
+
+    def stopped(command):
+        if "--outfile" in command:
+            outfile = Path(command[command.index("--outfile") + 1])
+            outfile.write_bytes(b"GGUF, half")
+            written.append(outfile)
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        converting(tmp_path, monkeypatch, seen=stopped)
+    assert [(path.name.endswith(".gguf.partial"), path.exists()) for path in written] == [
+        (True, False)
+    ]
+
+
 @pytest.mark.parametrize("name", ["TRUST_REMOTE_CODE", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"])
 def test_the_converter_runs_without_a_variable_that_lets_a_model_file_s_pickle_run(
     tmp_path, monkeypatch, name
