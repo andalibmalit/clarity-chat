@@ -500,20 +500,20 @@ def test_profiles_that_dont_load_have_their_own_screen(frame):
 
 
 def test_in_a_chat_the_picker_shows_the_chats_profile(frame):
-    fragment = menu(frame, current="1a-stock")
+    fragment = menu(frame, current="olmo-3-7b-chat")
     assert 'aria-label="Start a new chat with"' in fragment
     models = screen(fragment, "pk-models")
     olmo = find(r'<button [^>]*data-model="olmo-3-7b"[^>]*>.*?</button>', models, 0)
     assert (
         'aria-current="true"' in olmo
-        and 'In this chat: <span class="pname">1a-stock</span>' in olmo
+        and 'In this chat: <span class="pname">olmo-3-7b-chat</span>' in olmo
     )
     assert models.count('aria-current="true"') == 1
     olmo_screen = screen(fragment, "pk-m1")
     current = re.findall(
         r'data-profile="([^"]*)" data-words="[^"]*" aria-current="true"', olmo_screen
     )
-    assert current == ["1a-stock"]
+    assert current == ["olmo-3-7b-chat"]
     assert "Your current chat stays as it is." in olmo_screen
     assert "aria-current" not in menu(frame)
 

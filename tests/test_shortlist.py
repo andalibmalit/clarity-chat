@@ -89,11 +89,11 @@ def shipped_root(root: Path) -> Path:
 
 
 def with_yours(root: Path) -> Path:
-    """Profiles of yours: a steered copy of 1a-stock-transformers, a chat on a
+    """Profiles of yours: a steered copy of olmo-3-7b-chat-transformers, a chat on a
     model of your own with a template key, and a file that doesn't load."""
     mine = root / "local" / "profiles"
     mine.mkdir(parents=True)
-    text = (root / "profiles" / "1a-stock-transformers.toml").read_text(encoding="utf-8")
+    text = (root / "profiles" / "olmo-3-7b-chat-transformers.toml").read_text(encoding="utf-8")
     text = text.replace("[settings]", "[settings]\nsteering_scale = 4.0")
     steering = f'\n[steering]\nfile = "local/vectors/short.gguf"\nsha256 = "{"0" * 64}"\n'
     (mine / "short-answers.toml").write_text(

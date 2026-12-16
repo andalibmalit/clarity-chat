@@ -1,10 +1,10 @@
-# 5-raw-base on Transformers, with the official weights on MPS. It has the same prompt and
+# olmo-3-7b-instruct-text on Transformers, with the official weights on MPS. It has the same prompt and
 # values, with the samplers in the order Transformers applies them. So where temperature
 # is above 0 and isn't 1, the two sample differently (docs/reference.md).
-# The base model continuing the same plain document as 4-raw-instruct.
-description = "Plain text, with no chat template. The base model, not tuned for chat, continues the same written conversation as 4-raw-instruct."
+# The instruct model continuing a plain document, with no chat template.
+description = "Plain text, with no chat template. The instruct model continues a written conversation."
 backend = "transformers"
-model = "olmo-3-7b-base"
+model = "olmo-3-7b-instruct"
 device = "mps"
 mode = "text"
 header = { file = "../prompts/header.txt" }

@@ -45,6 +45,9 @@ Two headings are Clarity's own, used when they apply:
 - `gemma-4-e4b-official` had no `samplers` line, so a call at a temperature other than 1 was flagged for an order Transformers can't apply. It now lists Transformers' own order, as the other Transformers profiles do. No reply changes: Transformers applies that order either way.
 - `gemma-4-e4b-think` and `gemma-4-e4b-official-think` refused a prompt over 4,095 tokens, so a chat that searches documents stopped near its third question. They now start at 16,384 tokens.
 
+### Migration
+- The four OLMo 3 profiles with numbered names are named after the model: `1a-stock` is now `olmo-3-7b-chat`, `1b-blank` is `olmo-3-7b-chat-blank`, `4-raw-instruct` is `olmo-3-7b-instruct-text` and `5-raw-base` is `olmo-3-7b-base`, each with its `-transformers` twin. Only the names change. A chat logged under an old name shows `profile_file: missing`.
+
 ## [0.5.3] - 2026-12-13
 
 Live tests on an M2 Max (macOS), 2026-12-13 (run by the AI-assisted build, and `-m llama` by the maintainer). Every tier ran at `7ce69789`, whose source is the release's. The counts:
