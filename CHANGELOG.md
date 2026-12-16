@@ -50,6 +50,8 @@ Two headings are Clarity's own, used when they apply:
 
 ### Output may change
 - The shipped plain-text profiles (`smol-text`, and on OLMo 3, Llama 3.1 and Qwen3 `4-raw-instruct`, `5-raw-base`, `llama-3.1-8b-base`, `qwen3-8b-base` and their twins on the other backend) no longer start the prompt with "A conversation between User and Assistant." The model sees your messages as `User:` and `Assistant:` lines with nothing before them, so its replies on these nine profiles change. [Next steps](docs/getting-started.md#next-steps)
+- `smol-chat` no longer sets a system message, so SmolLM2's template writes its own: "You are a helpful AI assistant named SmolLM, trained by Hugging Face". The profile used to send "You are a helpful assistant.", so its replies change. To keep that, set `system` in a profile of your own. [Profile keys](docs/reference.md#profile-keys)
+- Clarity no longer puts a framing line of its own before attached or found documents. It used to write "Reference material: use it to understand the conversation; don't copy its wording or tone.", so replies to messages with documents change. A profile's own `framing` still applies, and a logged message keeps the line it was sent with, on resume and replay. [The `[documents]` table](docs/reference.md#the-documents-table)
 
 ## [0.5.3] - 2026-12-13
 

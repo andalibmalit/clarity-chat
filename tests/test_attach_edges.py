@@ -12,7 +12,6 @@ from starlette.testclient import TestClient
 from clarity_chat import cli, web
 from clarity_chat.commands import Commands, check_lines
 from clarity_chat.documents import (
-    FRAMING,
     SENTENCES,
     Attached,
     DocumentRefused,
@@ -24,6 +23,7 @@ from clarity_chat.documents import (
 from clarity_chat.profiles import ConfigError, load_defaults, load_profile
 from clarity_chat.render import build_prompt, prompt_text
 from clarity_chat.session import Session
+from tests.conftest import FRAMING
 from tests.fakes import FakeBackend
 from tests.pdfs import encrypted_pdf, make_pdf
 from tests.test_session_attach import chat_session, doc, rewrite_turns

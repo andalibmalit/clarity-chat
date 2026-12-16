@@ -771,7 +771,8 @@ class Profile:
     label_set: str | None = None  # a set's name in local/labels.toml, read when a chat starts
     steering: SteeringTable | None = None  # the [steering] table, on either backend
     track: tuple[SteeringTable, ...] = ()  # the [[track]] tables, in order: Transformers only
-    # [documents]: None means Clarity's default; "" means none (no framing or marker line)
+    # [documents]: None means Clarity's default (no framing line; the standard marker);
+    # "" means none
     framing: str | None = None
     excerpt_marker: str | None = None
     search: tuple[str, ...] = ()  # the documents a chat on this profile searches at first

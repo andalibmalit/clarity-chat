@@ -11,6 +11,7 @@ import pytest
 
 from clarity_chat.documents import SENTENCES
 from clarity_chat.session import ContextError
+from tests.conftest import FRAMED
 from tests.test_session_attach import doc
 from tests.test_web import GET, Unsafe, command
 from tests.test_web_attach import LONG, NOTES, make
@@ -102,7 +103,7 @@ def details(client) -> str:
 
 
 def test_details_highlights_exactly_the_added_ranges(make):
-    client, _, _ = make()
+    client, _, _ = make(extra=FRAMED)
     sent(client)
     call = command(client, "prompt").json()["result"]["call"]
     page = details(client)

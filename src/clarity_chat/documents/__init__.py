@@ -6,7 +6,6 @@ The rest of Clarity imports from this package only, never a submodule.
 from clarity_chat.documents.embedder import MODEL as EMBEDDER_MODEL
 from clarity_chat.documents.embedder import Embedder, EmbedderFailed, TooLong
 from clarity_chat.documents.insert import (
-    FRAMING,
     SENTENCES,
     TURN_FIELDS,
     Attached,
@@ -117,7 +116,6 @@ __all__ = [
     "build_id",
     "cut_parts",
     "parts_jsonl",
-    "FRAMING",
     "MAX_BYTES",
     "SIZE_LIMIT",
     "SENTENCES",

@@ -16,7 +16,7 @@ from clarity_chat.commands import Commands
 from clarity_chat.documents import Document, DocumentRefused, extract, reading
 from clarity_chat.documents.child import lines
 from tests.pdfs import shared_stream_pdf
-from tests.test_session_attach import chat_session
+from tests.test_session_attach import chat_session, framed
 
 MADE_UP = "Made-up line {n}: a ridge path, three cairns, no water.\n"
 
@@ -38,7 +38,7 @@ def text_doc(text: str, name: str = "big.md") -> Document:
 @pytest.fixture
 def chat(fetched_root, chat_tokenizer):
     reading._last = None
-    return chat_session(fetched_root, chat_tokenizer)
+    return chat_session(framed(fetched_root), chat_tokenizer)
 
 
 def test_the_longest_token_is_counted_once_per_tokenizer(chat_tokenizer, olmo_tokenizer):
@@ -92,7 +92,8 @@ def test_the_bound_never_passes_the_exact_count(chat):
 
 
 def doc_content(doc: Document) -> str:
-    from clarity_chat.documents import FRAMING, Attached, content
+    from clarity_chat.documents import Attached, content
+    from tests.conftest import FRAMING
 
     return content("", [Attached(doc.name, doc.text, None)], FRAMING)
 

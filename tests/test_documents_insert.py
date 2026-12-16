@@ -13,7 +13,6 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from clarity_chat.documents import (
-    FRAMING,
     SENTENCES,
     Attached,
     Document,
@@ -28,7 +27,7 @@ from clarity_chat.documents import (
     start_that_fits,
 )
 from clarity_chat.profiles import ConfigError, load_defaults, load_profile
-from tests.conftest import CHAT_PROFILE, TEXT_PROFILE, build_tokenizer
+from tests.conftest import CHAT_PROFILE, FRAMING, TEXT_PROFILE, build_tokenizer
 
 REFERENCE = Path(__file__).resolve().parent.parent / "docs" / "reference.md"
 

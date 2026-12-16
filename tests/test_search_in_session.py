@@ -75,11 +75,11 @@ def test_a_searched_message_s_turn_holds_found_in_the_shapes_table(root, chat_to
     assert found["words"] == ["wren"] and found["searched_for"] == "Tell me about the wren"
     assert (found["budget"], found["budget_origin"], found["considered"]) == (1500, "default", 8)
     assert turn["attachments"] == [] and turn["placement"] == "start"
-    assert turn["framing_origin"] == "default"
+    assert (turn["framing"], turn["framing_origin"]) == ("", "default")
     call = turns(session, "call")[-1]
     assert '<part document="glossary" title="Wren">' in call["prompt_text"]
     added = [a for e in call["message_spans"] for a in e.get("added", [])]
-    assert [a["what"] for a in added] == ["framing", "part"]
+    assert [a["what"] for a in added] == ["part"]  # no framing line by default
 
 
 def test_a_chat_that_searches_nothing_logs_no_found(root, chat_tokenizer):

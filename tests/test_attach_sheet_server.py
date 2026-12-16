@@ -92,7 +92,7 @@ def test_a_failed_preselect_read_shows_its_refusal(make, monkeypatch):
 
 
 def test_with_nothing_preselected_the_boxes_open_on_one_to_one(make):
-    client, _, _ = make(n_ctx=235)  # a start fits, but none leaves max_tokens
+    client, _, _ = make(n_ctx=143)  # a start fits, but none leaves max_tokens
     upload_id = upload(client, LONG, "long.md").json()["upload"]
     check = checked(client, upload_id)
     assert check["start_that_fits"] is not None and check["preselected"] is None
@@ -102,7 +102,7 @@ def test_with_nothing_preselected_the_boxes_open_on_one_to_one(make):
 
 
 def test_a_file_that_fits_opens_the_boxes_on_its_preselected_end(make):
-    client, _, _ = make(n_ctx=3680)  # it fits, with less than max_tokens left
+    client, _, _ = make(n_ctx=3588)  # it fits, with less than max_tokens left
     upload_id = upload(client, LONG, "long.md").json()["upload"]
     check = checked(client, upload_id)
     pre = check["preselected"]["range"][1]

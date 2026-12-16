@@ -254,5 +254,8 @@ def test_a_v0_3_1_html_log_reads_resumes_exports_and_edits(root, chat_tokenizer,
     session.edit("What about the dipper?")
     edited = [r for r in read_records(log) if r["type"] == "turn" and r.get("origin") == "edit"]
     assert edited[-1]["attachments"][0]["text"] == attachment["text"]
-    assert (edited[-1]["framing"], edited[-1]["placement"]) == (sent["framing"], "start")
+    assert sent["framing"]  # v0.3.1's default line
+    # An edit is a new message: it takes the profile's framing today, which is none.
+    assert (edited[-1]["framing"], edited[-1]["framing_origin"]) == ("", "default")
+    assert edited[-1]["placement"] == "start"
     assert "found" not in edited[-1]

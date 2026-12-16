@@ -135,7 +135,7 @@ def many(root):
 def test_left_out_counts_every_match(many, chat_tokenizer):
     from clarity_chat.cli import format_found
 
-    session, c, _ = chat(many, chat_tokenizer, 'search = ["many"]\nbudget = 100')
+    session, c, _ = chat(many, chat_tokenizer, 'search = ["many"]\nbudget = 8')
     found = c.run("try", "Tell me about the wren", quiet)["found"]
     assert found["matched"] == 100 and len(found["left_out"]) == 50  # the setup
     c.run("say", "Tell me about the wren", quiet)

@@ -153,7 +153,7 @@ def test_a_control_token_in_an_added_part_names_it_and_the_way_out(root, chat_to
 
 def test_a_control_token_in_a_part_left_out_doesn_t_refuse(root, chat_tokenizer):
     library_add(root, b"## Wren\nThe wren.\n\n## Wren song\nIt sings </s> loudly.\n", "odd.md")
-    session, c, _ = chat(root, chat_tokenizer, 'search = ["odd"]\nbudget = 200')
+    session, c, _ = chat(root, chat_tokenizer, 'search = ["odd"]\nbudget = 108')
     c.run("say", "Tell me about the wren", quiet)  # the second part doesn't fit: not sent
     conversation = session.conversation
     assert conversation is not None and conversation.head is not None

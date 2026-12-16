@@ -891,7 +891,8 @@ FOUND_SHAPE = FOUND_KEYS
 def test_found_has_the_shapes_table_s_keys():
     import sqlite3
 
-    from clarity_chat.documents import FRAMING, fill, search_documents
+    from clarity_chat.documents import fill, search_documents
+    from tests.conftest import FRAMING
     from tests.test_documents_found import counting_room
     from tests.test_documents_search import loaded
 

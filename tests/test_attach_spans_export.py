@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from clarity_chat.documents import FRAMING, added_ranges, message_content
+from clarity_chat.documents import added_ranges, message_content
 from clarity_chat.export import export_log
 from clarity_chat.profiles import load_defaults, load_profile
 from clarity_chat.render import build_prompt, message_spans
-from tests.test_session_attach import chat_session, doc
+from tests.conftest import FRAMING
+from tests.test_session_attach import chat_session, doc, framed
 
 FIELDS = {
     "attachments": [
@@ -30,7 +31,7 @@ BLOCKS = [
 
 @pytest.fixture
 def chat(fetched_root, chat_tokenizer):
-    return chat_session(fetched_root, chat_tokenizer)
+    return chat_session(framed(fetched_root), chat_tokenizer)
 
 
 WHAT = [{"what": "framing"}, {"what": "attachment", "index": 0}, {"what": "attachment", "index": 1}]

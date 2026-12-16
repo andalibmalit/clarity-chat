@@ -9,6 +9,7 @@ import shutil
 from clarity_chat import web
 from clarity_chat.documents import library_add
 from clarity_chat.session import found_summary
+from tests.conftest import FRAMED
 from tests.test_web import command
 from tests.test_web_search_it import GLOSSARY, get, make, root, text_of  # noqa: F401
 
@@ -116,7 +117,7 @@ def test_prompt_gives_the_call_s_found(root, make):  # noqa: F811
 
 def test_details_documents_section(root, make):  # noqa: F811
     library_add(root, b"## Heron\nTall.\n", "herons.md")
-    client, _ = make('search = ["glossary", "herons"]')
+    client, _ = make('search = ["glossary", "herons"]' + FRAMED)
     command(client, "say", "Tell me about the wren")
     call = command(client, "prompt").json()["result"]["call"]
     added = [a for s in call["message_spans"] for a in s.get("added", [])]

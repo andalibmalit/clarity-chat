@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.conftest import FRAMED
 from tests.pdfs import make_pdf
 from tests.test_browser import make_three, open_clarity, open_replies, pick, until
 from tests.test_browser_attach import (  # noqa: F401 - fixtures, used by name
@@ -53,10 +54,12 @@ def sent(page, name="trail-notes.md", data=NOTES) -> None:
     page.wait_for_selector(".reply.last .tb")
 
 
-def test_the_chosen_and_the_disabled_choice_look_it(clarity, page):  # noqa: F811
+def test_the_chosen_and_the_disabled_choice_look_it(clarity, page, fetched_root):  # noqa: F811
     """The accent border on the chosen choice, a sunken fill on one that can't be chosen."""
     redirect, backend = clarity
     backend._n_ctx = 2000
+    with (fetched_root / "profiles" / "chat.toml").open("a", encoding="utf-8") as f:
+        f.write(FRAMED)  # Clarity adds no framing line of its own
     chat(page, redirect)
     choose(page, "long.md", LONG)
     ready(page)
@@ -174,7 +177,7 @@ def test_the_screens_the_walkthrough_asked_for(clarity, page):  # noqa: F811
     """Walks the attach screens: the new-chat choice, nothing preselected, the control-token
     lines, and the sheet in dark and high contrast."""
     redirect, backend = clarity
-    backend._n_ctx = 235  # a start fits, none leaves max_tokens
+    backend._n_ctx = 143  # a start fits, none leaves max_tokens
     chat(page, redirect)
     choose(page, "long.md", LONG)
     ready(page)

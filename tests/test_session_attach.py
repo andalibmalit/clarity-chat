@@ -13,11 +13,12 @@ import pytest
 
 from clarity_chat.backends import BackendError
 from clarity_chat.commands import Commands
-from clarity_chat.documents import FRAMING, Attached, Document, content
+from clarity_chat.documents import Attached, Document, content
 from clarity_chat.documents.child import lines
 from clarity_chat.logs import read_records
 from clarity_chat.profiles import ConfigError
 from clarity_chat.session import CancelledBeforeReply, ContextError, Session, Turn
+from tests.conftest import FRAMED, FRAMING
 from tests.fakes import FakeBackend
 
 SHAPE = {
@@ -47,9 +48,17 @@ def chat_session(root, tokenizer) -> tuple[Session, FakeBackend]:
     return session, backend
 
 
+def framed(root):
+    """The chat profile with a framing line: Clarity adds none of its own, and these tests
+    count one."""
+    with (root / "profiles" / "chat.toml").open("a", encoding="utf-8", newline="\n") as f:
+        f.write(FRAMED)
+    return root
+
+
 @pytest.fixture
 def chat(fetched_root, chat_tokenizer):
-    return chat_session(fetched_root, chat_tokenizer)
+    return chat_session(framed(fetched_root), chat_tokenizer)
 
 
 def records(session, kind):
@@ -98,7 +107,7 @@ def test_say_sends_the_waiting_attachments_and_the_turn_records_them(chat):
     }
     assert (turn["framing"], turn["framing_origin"], turn["placement"]) == (
         FRAMING,
-        "default",
+        "profile",
         "start",
     )
     assert turn["text"] == "What's in it?"  # the message as you wrote it
@@ -250,7 +259,7 @@ def test_a_chat_that_outgrows_its_context_stops_and_names_the_attachments_tokens
     session.attach(doc())
     session.say("a")
     sent = len(backend.calls)
-    backend._n_ctx = 200
+    backend._n_ctx = 170
     with pytest.raises(ContextError) as e:
         session.say("b")
     stopped = records(session, "call")[-1]
@@ -270,7 +279,7 @@ def test_the_stop_says_when_its_count_is_from_attaching(chat, monkeypatch):
     session.attach(doc())
     session.say("a")
     tokens = user_turns(session)[-1]["attachments"][0]["tokens"]
-    backend._n_ctx = 200
+    backend._n_ctx = 170
     monkeypatch.setattr(session_module, "message_spans", lambda *a: {"unavailable": "made up"})
     with pytest.raises(ContextError) as e:
         session.say("b")

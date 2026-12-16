@@ -11,7 +11,6 @@ import pytest
 
 from clarity_chat.commands import document_add
 from clarity_chat.documents import (
-    FRAMING,
     Attached,
     DocumentRefused,
     content,
@@ -24,6 +23,7 @@ from clarity_chat.documents import (
     search_documents,
     words_of,
 )
+from tests.conftest import FRAMING
 from tests.test_documents_found import counting_room, matches
 from tests.test_documents_search import loaded
 

@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from clarity_chat.documents import FRAMING, added_ranges, library_add, message_content, reading
+from clarity_chat.documents import added_ranges, library_add, message_content, reading
 from clarity_chat.export import export_log
 from clarity_chat.profiles import load_defaults, load_profile
 from clarity_chat.render import build_prompt, message_spans
+from tests.conftest import FRAMING
 from tests.test_documents_board import chat, quiet
 
 GLOSSARY = (

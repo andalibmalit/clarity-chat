@@ -445,7 +445,7 @@ Some things can only be today's: the model's `models.toml` entry, `server.toml`'
 
 ## Attached documents
 
-**An attachment is part of its message.** Attaching a file puts its text in a block at the start of your message, after a framing line (unless the profile sets none) that says it's reference material. The line is the profile's: changing it is changing the profile, so a chat's prompts never depend on a value set mid-chat. One function builds every message's content. The prompt, its message spans, the render check, resume and the export all use it, and it is built so that later sources of text can use it.
+**An attachment is part of its message.** Attaching a file puts its text in a block at the start of your message, after the profile's framing line if it sets one. Clarity adds no instruction of its own: a default line would be text the model reads that you didn't choose. The line is the profile's: changing it is changing the profile, so a chat's prompts never depend on a value set mid-chat. One function builds every message's content. The prompt, its message spans, the render check, resume and the export all use it, and it is built so that later sources of text can use it.
 - Each turn records the line it was sent with and where it came from.
 - The turn record keeps your message as you wrote it, with the attachments beside it. A regeneration reuses them without reading the file again, `/edit` keeps them (or leaves out those you drop), and a branch brings only its own.
 - A failed send puts the message and its attachments back, waiting for you to send again.

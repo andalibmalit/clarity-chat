@@ -166,7 +166,7 @@ checked = 2026-12-10
 [budget]
 text = "The most tokens search may add to a message, shared by every document this chat searches."
 sources = [
-    { lines = "src/clarity_chat/documents/insert.py:659-716", quote = 'if now - without > budget:' },
+    { lines = "src/clarity_chat/documents/insert.py:656-713", quote = 'if now - without > budget:' },
     { lines = "src/clarity_chat/session.py:1370-1387", quote = 'budget = search["budget"]' },
 ]
 checked = 2026-12-10

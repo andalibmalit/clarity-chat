@@ -551,7 +551,7 @@ def test_three_makers_none_shipped_are_told_to_keep_one(tmp_path):
 @pytest.mark.parametrize(
     "change",
     [
-        ('system = "You are a helpful assistant."', 'system = "You are a terse assistant."'),
+        ('mode = "chat"', 'mode = "chat"\nsystem = "You are a terse assistant."'),
         ('mode = "chat"', 'mode = "chat"\ntemplate_kwargs = { made_up = true }'),
         ('mode = "chat"', 'mode = "chat"\npriming = [{ role = "user", content = "Hi." }]'),
     ],

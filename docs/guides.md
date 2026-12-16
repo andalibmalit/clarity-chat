@@ -346,7 +346,7 @@ for line in open("logs/CONVERSATION_ID.jsonl", encoding="utf-8"):
 
 ## Attach a document
 
-In a chat-mode profile, `/attach notes.md` puts the file's text at the start of your next message, after a framing line that says it's reference material. It stays in the chat like a long paste: later replies see it, and the log keeps its text. Clarity reads PDFs, HTML, and UTF-8 text such as Markdown or code ([what it reads](reference.md#what-clarity-reads-from-a-file)).
+In a chat-mode profile, `/attach notes.md` puts the file's text at the start of your next message, after the profile's framing line if it sets one. It stays in the chat like a long paste: later replies see it, and the log keeps its text. Clarity reads PDFs, HTML, and UTF-8 text such as Markdown or code ([what it reads](reference.md#what-clarity-reads-from-a-file)).
 
 `/attach notes.md check` counts the file without attaching it: what the whole takes, what it leaves for your message, and where it would fit.
 - If the whole doesn't fit, the refusal names the largest start it found that still leaves at least `max_tokens` for your message. It gives it as a command to copy, such as `/attach notes.md lines 1-19`.
@@ -372,7 +372,7 @@ A PDF can hold text a viewer doesn't show, so the whole is in **Details** after 
 
 **Edit** keeps a message's attachments, each as a chip whose × leaves it out of the edited message (`/edit --drop N` in the terminal). In **Details**, the framing line and documents Clarity put in your message have a highlight of their own. **Attachments** lists each one with where its block sits in the prompt's tokens.
 
-The framing line comes from the profile. To change it, set `framing` in the profile's `[documents]` table; `framing = ""` sends none. `excerpt_marker` sets the excerpt's line the same way ([profile keys](reference.md#profile-keys)).
+The framing line comes from the profile, and by default there is none. To add one, set `framing` in the profile's `[documents]` table, for example `framing = "Reference material: use it to understand the conversation."`. `excerpt_marker` sets the excerpt's line the same way ([profile keys](reference.md#profile-keys)).
 
 ## Search your documents
 

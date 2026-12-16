@@ -8,7 +8,6 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from clarity_chat.documents import (
-    FRAMING,
     Attached,
     Room,
     added_ranges,
@@ -17,6 +16,7 @@ from clarity_chat.documents import (
     message_content,
     search_documents,
 )
+from tests.conftest import FRAMING
 from tests.test_documents_search import loaded
 from tests.test_session_attach import chat_session, doc
 

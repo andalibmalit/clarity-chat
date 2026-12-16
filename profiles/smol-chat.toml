@@ -1,9 +1,8 @@
 # Development profile: SmolLM2-135M-Instruct through its own chat template.
-description = "Tiny model (SmolLM2 135M) in chat. Fast, but replies are rough and capped at 128 tokens."
+description = "Tiny model (SmolLM2 135M) in chat. Fast, but replies are rough and capped at 128 tokens. When you set no system message, its template writes \"You are a helpful AI assistant named SmolLM, trained by Hugging Face\"."
 backend = "llama.cpp"
 model = "smollm2-135m-instruct"
 mode = "chat"
-system = "You are a helpful assistant."
 
 [settings]
 temperature = 0.6

@@ -82,6 +82,12 @@ seed = 42
 # it when a chat on a profile with no key searches by meaning.
 WORD_SEARCH = '\n[documents]\nsearch_method = "words"\n'
 
+# A made-up framing line, for tests that put one before documents. Clarity adds none
+# unless the profile sets one.
+FRAMING = "Made-up framing: background for the chat; don't quote it."
+# The line that sets it, for the end of the chat profile, which ends in [documents].
+FRAMED = f"\nframing = {json.dumps(FRAMING)}\n"
+
 # A toy chat template: <role>content</s> per message, then <assistant> to generate.
 TOY_TEMPLATE = (
     "{% if greeting is defined %}[{{ greeting }}]{% endif %}"

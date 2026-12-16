@@ -233,6 +233,6 @@ def test_check_s_lines_come_from_the_one_table(loop, notes):
     chat.handle(f"/attach {notes} lines 2-3 check")
     text = "".join(output)
     assert "notes.md: text, 3 lines." in text
-    assert SENTENCES["framing"].format(origin="Clarity's default", framing="") in text
+    assert SENTENCES["no_framing"].format(origin="Clarity's default") in text
     assert "Lines 2 to 3: " in text and SENTENCES["excerpt"].format(units="lines") in text
     assert "The start that fits" not in text  # the whole fits: no start lines

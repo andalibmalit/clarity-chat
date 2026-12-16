@@ -26,9 +26,6 @@ from clarity_chat.documents.reading import (
 from clarity_chat.documents.search import CONSIDERED, LEFT_OUT_LISTED
 from clarity_chat.profiles import Profile
 
-FRAMING = (
-    "Reference material: use it to understand the conversation; don't copy its wording or tone."
-)
 MARKER = "Excerpt: {units} {first} to {last} of {total}"
 CLOSING_TAG = "</document>"
 PART_CLOSING_TAG = "</part>"
@@ -285,9 +282,9 @@ class Fit:
 
 def framing_of(profile: Profile) -> tuple[str, str]:
     """The framing line and its origin: the profile's own (which may be empty: none),
-    else Clarity's default."""
+    else Clarity's default, which is none: Clarity adds no instruction of its own."""
     own = profile.framing
-    return (FRAMING, "default") if own is None else (own, "profile")
+    return ("", "default") if own is None else (own, "profile")
 
 
 def piece(

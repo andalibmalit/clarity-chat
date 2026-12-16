@@ -232,7 +232,7 @@ It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fet
    ```
    > hello world!
    Hello world!
-   [stop eos · 4 tokens · 0.1 s · seed 42 · context 27 of 8,192 · call-e32b57a3e5e4]
+   [stop eos · 4 tokens · 0.1 s · seed 42 · context 37 of 8,192 · call-e32b57a3e5e4]
    ```
 
    [Settings](reference.md#settings) says what the seed, the context size and each other setting do.
@@ -241,18 +241,18 @@ It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fet
 
    ```
    > /prompt
-   --- prompt: 23 tokens; starts with the start token (BOS); Clarity added none (chat mode: the template writes any BOS; Hugging Face adds none) ---
+   --- prompt: 33 tokens; starts with the start token (BOS); Clarity added none (chat mode: the template writes any BOS; Hugging Face adds none) ---
    <|im_start|>system
-   You are a helpful assistant.<|im_end|>
+   You are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>
    <|im_start|>user
    hello world!<|im_end|>
    <|im_start|>assistant
 
-   --- token IDs (23) ---
-   [1, 9690, 198, 2683, 359, 253, 5356, 11173, 30, 2, 198, 1, 4093, 198, 28120, 905, 17, 2, 198, 1, 520, 9531, 198]
+   --- token IDs (33) ---
+   [1, 9690, 198, 2683, 359, 253, 5356, 5646, 11173, 3365, 3511, 308, 34519, 28, 7018, 411, 407, 19712, 8182, 2, 198, 1, 4093, 198, 28120, 905, 17, 2, 198, 1, 520, 9531, 198]
    ```
 
-   This is the prompt text after the chat template ran, the BOS decision, and the token IDs that were sent. The start token came from the chat template: in chat mode, Clarity never adds one. `/prompt repr` shows the same text with every space and newline visible.
+   This is the prompt text after the chat template ran, the BOS decision, and the token IDs that were sent. The start token came from the chat template: in chat mode, Clarity never adds one. So did the system message: smol-chat sets none, so SmolLM2's template writes its own. `/prompt repr` shows the same text with every space and newline visible.
 
 4. See every setting and where it came from:
 
@@ -276,7 +276,7 @@ It ends with the `Fetched smollm2-135m-instruct:` line that [Fetch a model](#fet
    ```
    > /regen
    Hello world!
-   [stop eos · 4 tokens · 0.0 s · seed 43 (regen) · context 27 of 8,192 · call-2a2abdb31d5f]
+   [stop eos · 4 tokens · 0.0 s · seed 43 (regen) · context 37 of 8,192 · call-2a2abdb31d5f]
    ```
 
    The new reply uses the first reply's seed plus 1, so it's a new sample that can still be replayed. Here a tiny model happened to give the same text. Both replies stay in the log.

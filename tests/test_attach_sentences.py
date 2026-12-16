@@ -13,6 +13,7 @@ import pytest
 from clarity_chat.documents import SENTENCES, reading
 from clarity_chat.documents.reading import extract
 from clarity_chat.session import ContextError
+from tests.conftest import FRAMED
 from tests.pdfs import aes_pdf, make_pdf, shared_stream_pdf
 from tests.test_documents_extract import stub
 from tests.test_session_attach import chat_session, doc
@@ -203,9 +204,7 @@ def test_the_sheet_s_words_follow_the_walkthrough(make):
         "Only the lines you choose are sent, after a line that says they're an excerpt unless "
         "the profile sets no marker." in text
     )
-    assert "Clarity introduces the document to the model with this line (Clarity's default):" in (
-        text
-    )
+    assert "No framing line (Clarity's default)." in text
     assert "The model may read them as its own markers, such as the end of a message." in text
     add = re.search(
         r'<button[^>]*data-action="attach-add"[^>]*>([^<]*)<', sheet(client, upload=upload_id)
@@ -300,7 +299,7 @@ def test_a_chip_says_its_tokens_are_the_cost_when_attached(make):
 
 
 def test_details_counts_each_block_lists_the_framing_line_and_explains_the_thread_s_figure(make):
-    client, _, _ = make()
+    client, _, _ = make(extra=FRAMED)
     sent(client)
     call = command(client, "prompt").json()["result"]["call"]
     added = [a for e in call["message_spans"] for a in e.get("added", [])]

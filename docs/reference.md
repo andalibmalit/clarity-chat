@@ -652,7 +652,7 @@ Replaces your last message and gets a new reply, as a new branch. With no text, 
 `/attach PATH` attaches a file to your next message, whole, if it fits. It works in a chat-mode profile only. See also [`--attach FILE`](#--attach-file). The file-name rule is in [What Clarity reads from a file](#what-clarity-reads-from-a-file).
 
 - It takes plain text, Markdown, code, HTML (a name ending `.html` or `.htm`) or PDF.
-- The file goes at the start of the message, after the framing line, and stays in the chat.
+- The file goes at the start of the message, after the profile's framing line if it sets one, and stays in the chat.
 - If it doesn't fit, the refusal gives the numbers, the start that still leaves `max_tokens` for your message as a command to copy, and how far the start that fits goes.
 - A `~` at the start of PATH is your home folder.
 
@@ -2181,7 +2181,7 @@ On a template that writes the date, the key is required: without it, the chat do
 ### The `[documents]` table
 
 The `[documents]` table can hold these keys:
-- `framing`: the line that goes before the documents in your message. It may span lines, and `""` sends none. Default: "Reference material: use it to understand the conversation; don't copy its wording or tone."
+- `framing`: the line that goes before the documents in your message. It may span lines. Default: none; `""` also sends none.
 - `excerpt_marker`: the first line inside an excerpt. It can use `{units}`, `{first}`, `{last}` and `{total}`, and no other fields and no format. Default: "Excerpt: {units} {first} to {last} of {total}". `""` sends none.
 - `search`: the documents a chat on this profile searches, as a list of names in your library, each once. A name not in the library stops the chat from starting, and the error names this key.
 - `budget`: the tokens search may add to a message, a positive whole number. Default 1,500.
@@ -2892,7 +2892,7 @@ On a model with a thinking format, a reply's `text` is its answer alone, and `re
 A message with attachments also has these fields:
 - `attachments`
 - `framing`: the framing line, sent only when the block holds something. `""` for none.
-- `framing_origin`: `default` or `profile`
+- `framing_origin`: `default` (no `framing` key: none) or `profile`
 - `placement`: `start` or `end`, the profile's
 
 Each attachment has these fields:
