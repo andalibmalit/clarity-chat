@@ -1389,6 +1389,42 @@ def test_the_shaded_reply_keeps_its_line_breaks_and_enter_picks_a_token(clarity,
     assert "chance" in page.text_content("#panel .tokinfo:not([hidden])")
 
 
+def test_the_focused_control_stays_in_view_when_the_window_narrows(clarity, page):
+    """Back from Compare at 1280 px, focus is on the last reply's Replies button; narrowed to
+    390 px, the thread scrolls so that button shows, as Space then acts on it."""
+    _, redirect, backend = clarity
+    page.set_viewport_size({"width": 1280, "height": 800})
+    chat_on(page, redirect)
+    long = " " + " ".join(["A made-up line that runs on for a while."] * 12)
+    for text in ["First", "Second"]:
+        backend.replies = [long]
+        say(page, text)
+        page.wait_for_selector(".reply.last .tb")
+        settled(page)
+    backend.replies = [long, long]
+    page.evaluate("clarity.command('regen', '2')")
+    page.evaluate("clarity.refresh()")
+    page.wait_for_selector(".reply.last [data-action=replies]:has-text('Replies 3')")
+    open_replies(page)
+    page.click(".listpop [data-action=compare]")
+    page.wait_for_selector("#compare:not([hidden])")
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.activeElement.dataset.action") == "replies"
+    page.set_viewport_size({"width": 390, "height": 800})
+
+    def shown() -> bool:
+        return page.evaluate(
+            """() => {
+                const area = document.getElementById("threadarea").getBoundingClientRect();
+                const at = document.activeElement.getBoundingClientRect();
+                return at.top >= area.top && at.bottom <= area.bottom;
+            }"""
+        )
+
+    until(page, shown, timeout=2.0, what="the focused Replies button is in the thread's view")
+    assert page.evaluate("document.activeElement.dataset.action") == "replies"
+
+
 def test_tokens_that_cant_be_placed_are_listed_and_can_be_picked(clarity, page):
     """The panel's list answers clicks and arrow keys."""
     _, redirect, backend = clarity
