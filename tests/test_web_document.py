@@ -152,7 +152,8 @@ def test_each_model_part_keeps_a_reply_s_actions(served):
     for action in ("regen", "replies", "details", "reply-edit", "marks"):
         assert f'data-action="{action}"' in last, action
     assert "data-continue" in last
-    assert '<textarea id="continue-text" rows="4"> more</textarea>' in last
+    # A textarea drops the line break at its start, so the part's own first one stays.
+    assert '<textarea id="continue-text" rows="4">\n more</textarea>' in last
     yours = re.findall(r'<li class="turn user".*?</li>', fragment, re.S)
     assert 'data-action="edit"' in yours[-1] and "data-edit" in yours[-1]
     assert 'data-action="edit"' not in yours[0]

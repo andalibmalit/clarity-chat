@@ -13,7 +13,7 @@
 <p class="lead">Every reply is logged with exactly what the model got. Open Details under a reply to see it, or Settings to change how it answers.</p>
 </div>
 {{ warnings() }}</div>
-{% elif not starting %}{{ warnings() }}{% endif %}<ol class="thread">
+{% elif not starting %}{{ warnings() }}{% endif %}{% if doc %}{% include "document.html" %}{% else %}<ol class="thread">
 {% for turn in turns %}{% set v = turn.versions %}{% if turn.role == "user" %}<li class="turn user" data-turn="{{ turn.turn_id }}"><div class="msg">{{ turn.text | controls }}</div>
 {% for line in turn.attached %}{% if turn.reply_call %}<button type="button" class="att" data-action="attached" data-reply="{{ turn.reply_call }}">{{ icon("doc") }}{{ line }}</button>{% else %}<span class="att">{{ icon("doc") }}{{ line }}</span>{% endif %}
 {% endfor %}{% if idle and (v or loop.index0 == last_user) %}<div class="msgbar" role="group" aria-label="Your message">{% if v and v.n > 1 %}<button type="button" class="iconbtn" aria-label="Previous version of your message"{% if v.prev %} data-switch="{{ v.prev }}"{% else %} disabled{% endif %}>{{ icon("left") }}</button><span class="n"><span aria-hidden="true">{{ v.k }} / {{ v.n }}</span><span class="vh">Version {{ v.k }} of {{ v.n }}</span></span><button type="button" class="iconbtn" aria-label="Next version of your message"{% if v.next %} data-switch="{{ v.next }}"{% else %} disabled{% endif %}>{{ icon("right") }}</button>{% endif %}{% if loop.index0 == last_user %}<button type="button" class="wbtn" data-action="edit">{{ icon("edit") }}Edit</button>{% endif %}</div>
@@ -29,7 +29,7 @@
 {% if facts.restart %}{{ restart() }}
 {% endif %}{% endif %}{% endif %}</li>
 {% endif %}{% endfor %}{% if writing %}<li class="turn assistant reply writing-found">{{ found_line(writing, writing.key, None) }}</li>
-{% endif %}</ol>
+{% endif %}</ol>{% endif %}
 {% if idle and label_set %}{{ label_rows(label_set) }}{% endif %}{% if differ is not none %}<div class="resume"><p class="line">{% if differ.count %}<span>{{ differ_line(differ) }} from when this chat was written</span> · <button type="button" class="linkbtn" aria-expanded="false" aria-controls="differ" data-action="differ">Show what changed{{ icon("right") }}</button>{% else %}Nothing Clarity checks differs from when this chat was written.{% endif %}</p>{% if differ.count %}
 <ul id="differ" class="differ" hidden>{% for item in differ["items"] %}<li>{% if item.changes %}Changed since its last call ({{ item.call }}):<ul class="changed">{% for c in changed_lines(item.changes, "the resume record") %}<li>{{ c }}</li>{% endfor %}</ul>{% else %}{{ item.text }}{% endif %}</li>{% endfor %}</ul>{% endif %}</div>
 {% endif %}{% if back_in_box %}<div class="problem"><p data-alert><strong>!</strong> Your last message got no reply (its call failed or was cut off). It’s back in the box: send it to get one.</p></div>

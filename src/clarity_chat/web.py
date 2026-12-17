@@ -59,6 +59,7 @@ from clarity_chat.cli import (
     CONTEXT_FULL,
     MACHINE_FACTS,
     NO_ANSWER_BOX,
+    RETOKENIZED,
     SEND_VECTOR,
     compare_order,
     ending,
@@ -1304,11 +1305,24 @@ async def _thread(worker: Worker, params: dict[str, str | None]) -> str:
     if turns and turns[-1]["role"] == "user" and turns[-1].get("found") is not None:
         if (changing(state) or {}).get("command") in REPLY_COMMANDS:
             writing = {**found_line(turns[-1]["found"]), "key": turns[-1]["turn_id"]}
+    # Continuation mode draws the chat as one document. The model's text being written goes
+    # at its end, and a Regenerate writes in place of the model's last part.
+    doc = state["mode"] == "continuation"
+    now = (changing(state) or {}).get("command")
+    doc_writing = doc and bool(turns) and now in REPLY_COMMANDS - {"replay", "sweep"}
+    if doc_writing and turns[-1]["role"] == "assistant":
+        if now == "regen":
+            turns = turns[:-1]
+        else:
+            doc_writing = False  # the reply has joined the turns: it isn't drawn twice
     refused = None
     if failed and failed["kind"] == "SearchRefused":
         refused = send_refusal_lines(worker.refused, failed["message"], state["searching"])
     users = [i for i, turn in enumerate(turns) if turn["role"] == "user"]
     return templates.get_template("thread.html").render(
+        doc=doc,
+        doc_writing=doc_writing,
+        priming=state["priming"],
         writing=writing,
         refused=refused,
         nothing_sent=NOTHING_SENT,
@@ -2148,8 +2162,9 @@ def call_date(call: dict[str, Any]) -> dict[str, str] | None:
 def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
     """The prompt text in pieces, each with who put it there: "template" when the template
     or the profile wrote it, "added" for a framing line or a document Clarity put in your
-    message (`added`), "prefill" for the start of the reply you gave, else None; one piece
-    when the spans aren't there (see unhighlighted)."""
+    message (`added`), "prefill" for the start of the reply you gave, "retokenized" for a
+    model's part in continuation mode that came back as other tokens than it wrote, else
+    None; one piece when the spans aren't there (see unhighlighted)."""
     text, pieces, at = call.get("prompt_text") or "", [], 0
     spans = call.get("message_spans")
     for span in spans if isinstance(spans, list) else []:
@@ -2160,6 +2175,8 @@ def prompt_pieces(call: dict[str, Any]) -> list[tuple[str, str | None]]:
             pieces.append((text[start:end], "template"))
         elif span["kind"] == "prefill":
             pieces.append((text[start:end], "prefill"))
+        elif span.get("as_written") == "retokenized":
+            pieces.append((text[start:end], "retokenized"))
         else:
             inner = start
             for added in span.get("added", []):
@@ -2489,6 +2506,7 @@ async def _details(worker: Worker, params: dict[str, str | None]) -> str | None:
         if first[0] is None or (call.get("bos") or {}).get("bos_token_id") is None
         else first[0] == call["bos"]["bos_token_id"],
         pieces=prompt_pieces(call),
+        retokenized=RETOKENIZED.capitalize() + ".",
         track=track_section(call, turns),
         not_highlighted=unhighlighted(call),
         template_date=call_date(call),

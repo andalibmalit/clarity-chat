@@ -1445,6 +1445,7 @@ The rest are the conversation's. Before any conversation, they're null or empty:
 - `warnings`
 - `resume_differ`: after a resume, what differs today, as `/resume`'s `differ`; else null. It lasts until your next message, answered or not. A **Regenerate** or **Edit** that fails keeps it.
 - `mode`: the chat's profile mode, `chat`, `text` or `continuation`
+- `priming`: in continuation mode, the profile's `priming`, the document's start; else ""
 - `pending`: the attachments waiting for your next message, as SUMMARYs
 - `reading`: `name`, while `/attach` reads a file; else null
 - `searching`: as the [`search` result](#search-result) gives it
@@ -1575,6 +1576,14 @@ The last reply's toolbar has **Edit** when the reply has an answer and nothing i
 The part of a reply you wrote is shaded, with the tooltip "You wrote this part": a prefill, or Continue's text. Reasoning that Continue kept is shaded in the Reasoning block, with the tooltip "Kept from the reply you edited". Compare's cards shade them the same way, from `prefilled` and `continues`.
 
 While the chat has a prefill, a line above the message box says "Replies start with:" and the text, on one line, with line breaks as ↵ and a long one cut. **Clear** removes it: a prefill `/set` changed goes back to the profile's, or to none (`/set prefill ""`) when the profile has one. It waits while a command changes the chat. The notices `/set prefill` gives show on the page too.
+
+#### Continuation mode: one document
+
+In continuation mode the thread is one document, as the model got it and wrote it: the profile's `priming`, then every part in order, with nothing between them. Spaces and line breaks show as they are. The `priming` is muted, with the tooltip "From the profile". Your parts are shaded, with the tooltip "You wrote this part"; a part with no text is in the document as nothing. A reply being written shows at the end of the document, and a **Regenerate** writes in place of the model's last part.
+
+Each of the model's parts keeps a reply's mark and note in the margin, at the line where it starts. Its actions show under its last line on hover, or when it or one of its controls has the focus: **Copy**, **Replies** and **Details**. The last part's actions stay under the document, with **Edit** and **Regenerate**. Your last part has **Edit** the same way.
+
+**Edit** on your last part opens a box headed "Editing your part". Sent empty, it leaves your part out, and the model goes on from the part before it. **Edit** on the model's last part opens a box headed "Editing the model’s last part". **Continue** sends what `/continue` sends: your text takes its place as part of yours, and the model goes on from its end.
 
 #### The bookmark
 
@@ -1724,7 +1733,7 @@ The heading names the reply "reply k of n" among the replies to its message, or 
 #### What the model got
 
 This section comes first. It shows the prompt three ways:
-- As **Text**, with what the template or the profile wrote highlighted. The framing line and documents Clarity put in your message are highlighted apart (`message_spans` and their `added`), and so is a prefill (its `prefill` span), with a key line: "The prefill: the start of the reply." Without them, the prompt is unhighlighted and the panel says why.
+- As **Text**, with what the template or the profile wrote highlighted. The framing line and documents Clarity put in your message are highlighted apart (`message_spans` and their `added`), and so is a prefill (its `prefill` span), with a key line: "The prefill: the start of the reply." In continuation mode, a part of the model's that came back as other tokens than it wrote (a span's `as_written` is `retokenized`) is underlined, with a key line: "Tokenized differently from the tokens the model wrote." Without them, the prompt is unhighlighted and the panel says why.
 - As **Whitespace**, with each line end shown
 - As **Token IDs**, with the count and whether the prompt starts with the start token. That's its first ID against `bos.bos_token_id`. It isn't said for a call with no `bos` record or prompt IDs.
 
@@ -1906,6 +1915,8 @@ The message box sends messages. It has one rule `--json` doesn't have, since its
 - Any other text goes as typed, `/usr/bin` and the terminal's `/exit` and `/q` included.
 - The rule is `POST /command`'s, for `say`: a script that posts a `say` there gets it too.
 - A message given back to the box after a resume, one that wasn't answered, comes back with one more `/` when it starts with one, so sending it sends the same message.
+
+In continuation mode the box's placeholder is "Add to the document, or send nothing to continue". **Send** sends the box as it is: with no text, or only spaces or line breaks, the model goes on from the document so far.
 
 While a model starts, **Send** waits. Enter or **Send** shows "Waits until the model has started." beside **Send** and keeps the text, and the line goes once the model is ready. Enter waits the same way while a reply is written ("Waits until the reply is done.") or a **Replay** runs ("Waits until the command is done.").
 

@@ -231,8 +231,9 @@ function startWriting(k, text = "", end = 0, parts = null) {
 
 function showWritten() {
   const { text, parts } = clarity.writing;
-  // The answer so far, its controls shown as the thread shows them once the reply is done.
-  $("writing").textContent = controls(parts ? parts.answer : text);
+  // The answer so far, its controls shown as the thread shows them once the reply is done;
+  // in continuation mode, at the end of the document.
+  ($("doc-writing") || $("writing")).textContent = controls(parts ? parts.answer : text);
   $("writing-reasoning").hidden = !parts || !parts.reasoning;
   if (!parts) return;
   $("writing-rsn").textContent = controls(parts.reasoning);
@@ -461,6 +462,7 @@ async function draw(number) {
     }
     rove($("thread"));
     if (kept) keepReplies(kept.box, keptFocus);
+    if ($("doc-writing")) showWritten(); // the text so far, in the document drawn again
   }
   follow();
   if (clarity.differOpen) showDiffer(true);
@@ -477,6 +479,7 @@ async function draw(number) {
   const again = starting && state.running && ["resume", "set", "sweep"].includes(state.running.command);
   // Nothing to rename or export before the first message.
   const said = state.turns.some((turn) => turn.role === "user");
+  $("message").placeholder = state.mode === "continuation" ? DOCUMENT_BOX : "Message";
   $("title").hidden = (!chat && !again) || !said || clarity.renaming;
   if (changing(state.running)) $("title").setAttribute("aria-disabled", "true");
   else $("title").removeAttribute("aria-disabled");
@@ -1214,7 +1217,7 @@ function showWriting(running) {
   // chat's strength can't be stopped, so Stop hides while it runs.
   const on = Boolean(running) && WRITES.has(running.command);
   const sweeping = Boolean(running) && running.command === "sweep";
-  $("writing-box").hidden = !on;
+  $("writing-box").hidden = !on || clarity.state?.mode === "continuation"; // in the document
   $("send").hidden = on || sweeping;
   $("stop").hidden = (!on && !sweeping) || Boolean(sweeping && running.sweep?.back);
   const seedStop = $("cmp-seeds")?.querySelector("[data-action=stop-seed]");
@@ -1347,7 +1350,8 @@ function send() {
     return;
   }
   if ($("send").disabled) return;
-  if (!text.trim()) {
+  // Continuation mode sends the box as it is: nothing, or spaces, and the model goes on.
+  if (!text.trim() && clarity.state.mode !== "continuation") {
     // No text: the command table says why ("Type a message to send.", or with the waiting
     // attachments' names), beside Send, as its waits are; one sentence, the server's.
     command("say", "")
@@ -1435,6 +1439,29 @@ async function annotated(kind, call, text, back) {
   const root = comparing ? $("compare") : $("thread");
   const button = root.querySelector(`[data-call="${CSS.escape(call)}"] .bm`);
   if (button) showPop(button, back, top);
+}
+
+const DOCUMENT_BOX = "Add to the document, or send nothing to continue";
+
+function place(item) {
+  // In continuation mode a part's actions float under the last line of its text, kept
+  // inside the document, since its text can end anywhere on a line.
+  const bar = item.querySelector(":scope > .float");
+  const doc = item.closest(".doc");
+  const rects = item.querySelector(":scope > .msg")?.getClientRects() || [];
+  if (!bar || !doc || !rects.length) return;
+  const end = rects[rects.length - 1];
+  const box = doc.getBoundingClientRect();
+  const room = Math.max(0, box.width - bar.offsetWidth);
+  bar.style.left = `${Math.min(Math.max(0, end.left - box.left), room)}px`;
+  bar.style.top = `${end.bottom - box.top + 2}px`;
+}
+
+for (const type of ["pointerover", "focusin"]) {
+  document.addEventListener(type, (event) => {
+    const item = event.target.closest?.(".doc > .turn");
+    if (item) place(item);
+  });
 }
 
 function editing(item, on) {
@@ -3749,8 +3776,10 @@ document.addEventListener("submit", (event) => {
   } else if (form.matches("[data-edit]")) {
     const text = form.querySelector("textarea").value;
     const dropped = [...form.querySelectorAll(".keeps .chip[hidden] .x")].flatMap((x) => ["--drop", x.dataset.n]);
-    if (text) write("edit", [...dropped, "--", text].join(" "), text); // spaces: the server refuses
-    if (text) waiting(form, true); // until the thread is drawn again
+    // Empty, the server refuses it, but in continuation mode, where it leaves your part out.
+    const sends = Boolean(text) || clarity.state.mode === "continuation";
+    if (sends) write("edit", [...dropped, "--", text].join(" "), text);
+    if (sends) waiting(form, true); // until the thread is drawn again
   } else if (form.matches("[data-continue]")) {
     const text = form.querySelector("textarea").value;
     if (text) write("continue", text, text, "reply-edit"); // sent exactly: its spaces count

@@ -1779,6 +1779,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "model_name": session.model.display_name if session.model else None,
         "conversation_id": None,
         "mode": None,
+        "priming": "",
         "log_id": None,
         "title": None,
         "profile": None,
@@ -1806,6 +1807,7 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         # The reply is in the turns now (read after the snapshot, so it can't be in neither):
         # not also as the reply being written.
         out["reply_so_far"], out["reply_end"] = "", 0
+    profile = conversation.profile
     return {
         **out,
         "conversation_id": conversation.conversation_id,
@@ -1813,6 +1815,8 @@ def _state(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
         "title": chat_summary(conversation.log.path)["title"],
         "profile": conversation.profile.name,
         "mode": conversation.profile.mode,  # the paperclip opens the picker in the press
+        # The document's first piece, the profile's own (continuation mode only).
+        "priming": profile.priming_text if profile.mode == "continuation" else "",
         "searching": session.searching(conversation),
         "searching_origin": conversation.searching_origin,
         "search_method": conversation.search_method,

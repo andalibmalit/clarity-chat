@@ -242,9 +242,12 @@ def test_the_page_sends_a_message_of_only_spaces_for_the_command_table_to_refuse
     from clarity_chat import web
 
     code = (Path(web.__file__).parent / "web_static" / "app.js").read_text(encoding="utf-8")
-    assert "  if (!text.trim()) {\n    // No text:" in code  # Send: the server's sentence
+    # Send: the server's sentence; continuation mode sends the box as it is
+    no_text = '  if (!text.trim() && clarity.state.mode !== "continuation") {\n    // No text:'
+    assert no_text in code
     edits = [line for line in code.splitlines() if 'write("edit"' in line]
-    assert [line.strip().startswith("if (text) write(") for line in edits] == [True]
+    assert [line.strip().startswith("if (sends) write(") for line in edits] == [True]
+    assert 'const sends = Boolean(text) || clarity.state.mode === "continuation";' in code
 
 
 # --- a Cancel names its upload, so a read not yet started never starts

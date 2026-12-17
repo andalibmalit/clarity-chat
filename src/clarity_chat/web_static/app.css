@@ -230,6 +230,25 @@ details.reasoning[open] > summary .icon:nth-child(2) { display: block; }
 .bm:hover, .bm[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
 .reply.last .bm:not(.marked) { opacity: 0.45; }
 .reply.last .bm:hover, .reply.last .bm:focus-visible, .reply.last .bm[aria-expanded="true"] { opacity: 1; }
+
+/* Continuation mode: the chat as one document, its parts inline with nothing between them.
+   Your parts are shaded; the profile's start is muted. A part's actions float under its
+   last line (app.js places them) on hover or focus; the last part's stay under the document.
+   The mark and its popover keep the margin, at the line where their part starts. */
+ol.thread.doc { display: block; position: relative; }
+.doc > .turn { display: inline; position: static; }
+.doc > .turn:focus { outline: none; }
+.doc .msg { display: inline; }
+.doc .turn.user .msg { max-width: none; background: none; border-radius: 0; padding: 0; }
+.doc .priming { color: var(--muted); }
+.doc .float { position: absolute; z-index: 8; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--r-sm); box-shadow: var(--shadow); padding: 2px; opacity: 0; pointer-events: none; }
+.doc > .turn:hover > .float, .doc > .turn:focus-within > .float { opacity: 1; pointer-events: auto; }
+.doc .reply.early .hov { opacity: 1; }
+.doc .reply.last > .tb { margin-top: 12px; }
+.doc .reply.last > .facts { margin-top: 4px; }
+.doc .editbox { width: 100%; box-sizing: border-box; margin: 8px 0; }
+.doc .bm { display: inline-grid; top: auto; margin-top: -4px; }
+.doc .pop { display: inline-flex; top: auto; margin-top: 30px; }
 .bm.marked { color: var(--accent); }
 .bm.marked .icon { fill: currentColor; }
 .bm.noted::after { content: ""; position: absolute; right: 3px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--paper); }
@@ -437,6 +456,8 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel .key .sw.added { background: var(--added); border-bottom: 2px solid var(--added-line); }
 #panel .pre mark.prefill { background: none; text-decoration: underline dashed 1.5px var(--you-line); text-underline-offset: 3px; }
 #panel .key .sw.prefill, .probs-legend .sw.prefill { background: none; border-bottom: 2px dashed var(--you-line); border-radius: 0; }
+#panel .pre mark.retokenized { background: none; text-decoration: underline wavy 1px var(--warn); text-underline-offset: 3px; }
+#panel .key .sw.retokenized { background: none; border-bottom: 2px dotted var(--warn); border-radius: 0; }
 #panel .tline { font-size: 13px; color: var(--ink); }
 /* Details' Track bar: its axis is the reading; each side a band with a line at its mean */
 #panel svg.bar { display: block; width: 100%; max-width: 480px; height: auto; overflow: visible; }
