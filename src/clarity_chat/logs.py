@@ -209,7 +209,7 @@ def read_records(
         yield from release()
 
 
-TITLE_WORDS = 8  # a title that isn't set: the first words of the first message
+TITLE_WORDS = 8  # a title that isn't set: the first words of the first message, or document
 # A log's name (logs/NAME.jsonl), which /resume and export take: letters, digits, _ and -,
 # and dots after the first character (as v0.2.3.jsonl); never a separator or a leading dot.
 LOG_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
@@ -247,6 +247,14 @@ def _blank_summary(path: Path) -> dict[str, Any]:
     }
 
 
+def logged_mode(profile: dict[str, Any]) -> str | None:
+    """The `mode` in a logged profile's TOML, if it can be read."""
+    try:
+        return tomllib.loads(profile.get("toml") or "").get("mode")
+    except (ValueError, RecursionError):
+        return None
+
+
 def logged_description(profile: dict[str, Any]) -> str | None:
     """The `description` in a logged profile's TOML, if it has a valid one."""
     try:
@@ -261,6 +269,10 @@ def chat_summary(path: Path) -> dict[str, Any]:
     its first message; after that, only lines that may be `title` or `torn_line` records."""
     summary = _blank_summary(path)
     first_message = False
+    # In continuation mode, the document's first words along its first branch: your first
+    # part may be a word, or nothing, and a word may run on into the model's part.
+    document: str | None = None
+    last_part = None
 
     def parse(line: bytes) -> bool:
         return not first_message or b'"type": "title"' in line or b'"type": "torn_line"' in line
@@ -273,6 +285,15 @@ def chat_summary(path: Path) -> dict[str, Any]:
             summary["description"] = logged_description(record.get("profile") or {})
             summary["model"] = (record.get("model") or {}).get("name")
             summary["started"] = record.get("time")
+            if logged_mode(record.get("profile") or {}) == "continuation":
+                document = ""
+        elif kind == "turn" and document is not None:
+            if record.get("parent_id") == last_part:
+                last_part, document = record["turn_id"], document + record["text"]
+                words = document.split()
+                first_message = len(words) > TITLE_WORDS  # a word is whole once another follows
+                if not summary["title_set"]:
+                    summary["title"] = " ".join(words[:TITLE_WORDS])
         elif kind == "turn" and record.get("role") == "user" and not first_message:
             first_message = True
             if not summary["title_set"]:

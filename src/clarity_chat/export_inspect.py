@@ -67,6 +67,7 @@ INSPECT_NOTE = (
 )
 TAGS = ["clarity", "not-run-by-inspect"]
 WHOLE_TEXT = "text mode: the template has no message roles"
+WHOLE_DOCUMENT = "continuation mode: the document, as the model got it"
 # Inspect's stop_reason for each stop type; any other is "unknown". A "limit" is keyed on its
 # flag, since llama-server's limit also ends a call whose context filled (`truncated`); its
 # other limits, n_indent and t_max_predict_ms, Clarity turns off. Every "limit" in a log
@@ -374,7 +375,8 @@ def sample(
         "assistant": ChatMessageAssistant,
     }
     call_id, text, spans = row["call_id"], row["prompt_text"], row["message_spans"]
-    chat = tomllib.loads(call["profile"]["toml"])["mode"] == "chat"
+    mode = tomllib.loads(call["profile"]["toml"])["mode"]
+    chat = mode == "chat"
     messages: list[Any] = []
     own_failed: dict[str, str] | None = None
     if chat and isinstance(spans, list):
@@ -412,8 +414,8 @@ def sample(
                 )
             )
     else:
-        why = (
-            WHOLE_TEXT if not chat else f"the message spans are unavailable: {spans['unavailable']}"
+        why = {"text": WHOLE_TEXT, "continuation": WHOLE_DOCUMENT}.get(mode) or (
+            f"the message spans are unavailable: {spans['unavailable']}"
         )
         messages.append(
             ChatMessageUser(
@@ -422,12 +424,15 @@ def sample(
         )
     # The input is the reply's own message, the opening as the model got it, in both modes
     # (the turn's text when the spans are unavailable): a run's samples of one opening show
-    # the same input unless search added parts to it.
+    # the same input unless search added parts to it. In continuation mode it's the whole
+    # document: your last part alone is often a word, or nothing.
     asked = (
         [s["chars"] for s in spans if s.get("turn_id") == row["parent_id"]]
         if isinstance(spans, list)
         else []
     )
+    if mode == "continuation":
+        asked = [[0, len(text)]]
     # On a model with a thinking format, the reply's answer, after its reasoning if it has any.
     # The output is the model's part, read from its own spans: a prefill's part of each is in
     # the input.

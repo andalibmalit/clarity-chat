@@ -300,16 +300,20 @@ def needs(args: str, usage: str) -> str:
     return args
 
 
+def continuing(c: Commands) -> bool:
+    """Whether the chat is in continuation mode, where what you send is sent as it is."""
+    conversation = c.session.conversation
+    return conversation is not None and conversation.profile.mode == "continuation"
+
+
 def _say(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     pending = c.session.conversation.pending if c.session.conversation else []
     if not args.strip() and pending:
         names = [a["name"] for a in pending]
         raise ConfigError(SENTENCES["empty_with_attachments"].format(names=joined(names)))
-    conversation = c.session.conversation
-    whole = conversation is not None and conversation.profile.mode == "continuation"
     # one sentence for every front end, spaces and line breaks too; a continuation-mode
     # chat sends what you type as it is, nothing included
-    if not whole and not args.strip():
+    if not continuing(c) and not args.strip():
         raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.say(args, **kw))
 
@@ -345,6 +349,8 @@ def _continue(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The current reply with its answer replaced by your text, which the model goes on
     from: one reply, as a new branch, in /regen's result."""
     text = needs(args, "/continue TEXT")
+    if continuing(c):  # your part before the model's, then your text: an edit
+        return {"replies": [c.call(emit, lambda **kw: c.session.continue_document(text, **kw))]}
     c.session.continue_prefill(text)  # refused before the reply starts
     emit({"event": "reply_start", "k": 1, "n": 1, "seed": c.session.regen_seed("continue")})
     return {"replies": [c.call(emit, lambda **kw: c.session.continue_reply(text, **kw))]}
@@ -636,9 +642,10 @@ def _edit(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The message again with new text, keeping its attachments but those `--drop N` names
     (N is its place in the message, from 1; Edit's × on the page sends it)."""
     drop, text = split_drops(args)
-    text = needs(text, "/edit [--drop N]... [--] TEXT")
-    if not text.strip():  # as /say refuses it
-        raise ConfigError(SENTENCES["empty_message"])
+    if not continuing(c):  # with no text, the model continues from your part before
+        text = needs(text, "/edit [--drop N]... [--] TEXT")
+        if not text.strip():  # as /say refuses it
+            raise ConfigError(SENTENCES["empty_message"])
     return c.call(emit, lambda **kw: c.session.edit(text, drop=drop, **kw))
 
 

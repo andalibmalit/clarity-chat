@@ -2104,6 +2104,19 @@ class Session:
             continues=reply.turn_id,
         )
 
+    def continue_document(
+        self,
+        text: str,
+        on_text: OnText | None = None,
+        cancel: threading.Event | None = None,
+    ) -> CallOutcome:
+        """/continue in continuation mode: the current model part replaced by `text`, which
+        joins your part before it as an edit, and the model goes on from there."""
+        conversation = self._require_conversation()
+        reply = conversation.current_reply("continue")
+        assert reply.parent_id is not None
+        return self.edit(conversation.turns[reply.parent_id].text + text, on_text, cancel)
+
     def continue_prefill(self, text: str) -> str:
         """/continue's prefill: the current reply's text before its answer, then `text`.
         A ConfigError when there's no reply, no answer, or no telling where it starts, or

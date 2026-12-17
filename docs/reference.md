@@ -654,6 +654,8 @@ Replaces your last message and gets a new reply, as a new branch. With no text, 
 - `--` ends the drops: what follows it, after one space, is your message as typed, even if it starts with `--drop`.
 - The new message uses the chat's seed: the profile's, unless you changed it with `/set`.
 
+In continuation mode, `/edit` replaces your last part. With no text, your new part is empty, so the model continues from the part before it.
+
 ### `/continue` command
 
 `/continue TEXT` replaces the current reply's answer with TEXT and lets the model go on from it, as a new branch. TEXT is taken exactly, spaces at its ends included, as a message is. In the terminal, `/continue` alone fills the input with the reply's answer to edit; clear it to cancel.
@@ -664,6 +666,8 @@ Replaces your last message and gets a new reply, as a new branch. With no text, 
 - The new reply's turn has `continues`, the ID of the reply you edited, and `regen_of`, as a regenerated reply does.
 - TEXT and the reasoning the reply keeps are checked for control-token text, since both go in as text. The reply's markers before its answer are the model's own, so they don't flag the call `special_tokens_in_content`.
 - A failed or cancelled `/continue` leaves you on the reply you edited.
+
+In continuation mode, `/continue TEXT` is an edit: your new part is your part before the model's, then TEXT, and the model continues the document from there. Your new part has `edit_of`, as `/edit`'s does, and no prefill is set.
 
 Clarity refuses it, and sends nothing, when:
 
@@ -808,7 +812,7 @@ If that start fails, the conversation stays open with its model stopped (`status
 
 ### `/title` command
 
-Names this conversation in the chat list. Without a title, the list shows the first eight words of its first message. Clarity never asks a model for one.
+Names this conversation in the chat list. Without a title, the list shows the first eight words of its first message. In continuation mode, it's the document's first eight words, your parts and the model's together, along its first branch. Clarity never asks a model for one.
 
 ### `/chats` command
 
@@ -3399,9 +3403,9 @@ A call with no system message of its own gets a system message first if its chat
 - A template that writes only the header and BOS gets no system message.
 - If the template can't be rendered (its tokenizer isn't in the cache), there's no system message, and the sample's metadata adds `template_own_text`, `{"unavailable": REASON}`. The terminal and the page's export sheet say so too, with the reason.
 
-Other text the chat template adds is in `prompt_text` only. A text-mode prompt, or a call whose spans are unavailable, is one user message holding the whole `prompt_text`, with metadata `{"clarity": {"whole_prompt": REASON}}`.
+Other text the chat template adds is in `prompt_text` only. A text-mode or continuation-mode prompt, or a call whose spans are unavailable, is one user message holding the whole `prompt_text`, with metadata `{"clarity": {"whole_prompt": REASON}}`.
 
-The reply is an assistant message holding `output_text`. On a model with a thinking format, it holds the answer, after a reasoning part when the reply has reasoning. A prefilled reply holds the model's part only, read from its `output_spans`: the prefill's parts are in the input. A reply whose reasoning is all the prefill's has no reasoning part. `input` is the opening's message as the model got it, which includes any parts search added.
+The reply is an assistant message holding `output_text`. On a model with a thinking format, it holds the answer, after a reasoning part when the reply has reasoning. A prefilled reply holds the model's part only, read from its `output_spans`: the prefill's parts are in the input. A reply whose reasoning is all the prefill's has no reasoning part. `input` is the opening's message as the model got it, which includes any parts search added. In continuation mode, `input` is the whole document as the model got it, and the reply is what the model added.
 
 #### Inspect scores
 
