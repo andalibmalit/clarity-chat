@@ -143,6 +143,21 @@ def test_an_earlier_part_s_actions_by_pointer_and_by_keyboard(clarity, page, fet
     assert opacity(page, bar) == "1"
 
 
+def test_both_edit_boxes_keep_a_leading_line_break(clarity, page, fetched_root):  # noqa: F811
+    """The HTML parser drops one line break right after <textarea>: each box must keep its
+    part's own in its value, as the browser reads it."""
+    _, redirect, backend = clarity
+    started(page, redirect, fetched_root)
+    backend.replies = ["\nthere was"]
+    sent(page, "\nOnce", 1)
+    page.hover(".doc .turn.user .msg")
+    page.click(".doc .turn.user [data-action=edit]")
+    assert page.input_value("#edit-text") == "\nOnce"
+    page.click(".doc [data-edit] [data-action=edit-cancel]")
+    page.click(".doc .reply.last [data-action=reply-edit]")
+    assert page.input_value("#continue-text") == "\nthere was"
+
+
 def test_edit_on_your_last_part_and_on_the_model_s(clarity, page, fetched_root):  # noqa: F811
     _, redirect, backend = clarity
     started(page, redirect, fetched_root)

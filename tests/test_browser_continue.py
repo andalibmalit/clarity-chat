@@ -308,3 +308,27 @@ def test_the_box_and_the_line_fit_at_390_px(clarity, page, scheme):  # noqa: F81
         "#starts [data-action=prefill-clear]", "e => e.getBoundingClientRect().height"
     )
     assert line < 2 * clear + 8  # one line, Clear on it
+
+
+# --- a text that starts with a line break
+# The HTML parser drops one line break right after <textarea>, so an Edit box whose text
+# starts with one must keep it in its value, as the browser reads it.
+
+
+def test_the_reply_s_edit_box_keeps_its_leading_line_break(clarity, page):  # noqa: F811
+    _, redirect, backend = clarity
+    replied(page, redirect, backend, "\nHello there.")
+    page.click(".reply.last [data-action=reply-edit]")
+    assert page.input_value(".reply.last [data-continue] textarea") == "\nHello there."
+
+
+def test_your_message_s_edit_box_keeps_its_leading_line_break(clarity, page):  # noqa: F811
+    _, redirect, backend = clarity
+    chat_on(page, redirect)
+    backend.replies = [" Fine."]
+    say(page, "\nHello")
+    page.wait_for_selector(".reply.last [data-action=reply-edit]")
+    settled(page)
+    page.hover(".turn.user .msg")
+    page.click(".turn.user [data-action=edit]")
+    assert page.input_value("#edit-text") == "\nHello"
