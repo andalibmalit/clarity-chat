@@ -1269,6 +1269,7 @@ async function write(name, args, keep = null, from = null) {
   startWriting(null);
   $("finished").textContent = "";
   showWriting({ command: name, k: 1, n: 1 });
+  dropControls();
   clarity.following = true;
   follow();
   $(name === "say" ? "message" : "stop").focus(); // Send is hidden now: never drop the focus
@@ -1292,6 +1293,14 @@ async function write(name, args, keep = null, from = null) {
   const left = document.activeElement === document.body || document.activeElement === $("stop");
   if (!answer.error && button && left) button.focus();
   else if (document.activeElement === document.body) $("message").focus();
+}
+
+function dropControls() {
+  // The thread's actions go when a call starts, as Send does, not when the redraw at the
+  // reply's start lands: Regenerate pressed meanwhile is refused, since a command runs, and
+  // Edit opens a box on a reply about to change. That redraw draws the thread without them,
+  // as the server draws it while a reply is written, and the one at its end draws them again.
+  for (const bar of $("thread").querySelectorAll(".tb, .msgbar")) bar.remove();
 }
 
 function follow() {
@@ -1466,7 +1475,8 @@ for (const type of ["pointerover", "focusin"]) {
 
 function editing(item, on) {
   item.querySelector(".msg").hidden = on;
-  item.querySelector(".msgbar").hidden = on;
+  const bar = item.querySelector(".msgbar"); // gone while a call runs (dropControls)
+  if (bar) bar.hidden = on;
   for (const line of item.querySelectorAll(":scope > .att")) line.hidden = on; // "Keeps" says it
   item.querySelector("[data-edit]").hidden = !on;
   const keeps = item.querySelector("[data-edit] .keeps");
@@ -1493,7 +1503,8 @@ function continuing(item, on) {
   if (!on) text.value = text.defaultValue;
   waiting(box, false);
   msg.hidden = on;
-  item.querySelector(":scope > .tb").hidden = on;
+  const bar = item.querySelector(":scope > .tb"); // gone while a call runs (dropControls)
+  if (bar) bar.hidden = on;
   shade(); // a shaded copy of the reply goes while the box is open
   if (on) {
     fit(text);
