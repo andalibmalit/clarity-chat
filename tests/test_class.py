@@ -552,6 +552,8 @@ TERMINAL_ONLY = {
             "name, as in /sweep samplers top_k,temperature min_p,temperature.",
             '/sweep: a quote in the values isn\'t closed. Close it, as in /sweep prefill "Well," '
             '"So,".',
+            "/sweep:  has text right after its closing quote. Put a space between values, as "
+            'in /sweep prefill "Well," "So,".',
         ),
         "the page sends /sweep with no setting but steering_scale",
     ),

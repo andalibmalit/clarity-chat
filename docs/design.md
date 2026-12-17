@@ -225,7 +225,7 @@ After each call, Clarity checks that the server echoed what was sent and reporte
 - `/prompt`, `/probs` and `/compare` answer for any reply in a log this version of Clarity wrote: the current one, or any by its call ID.
 - Cost: a chat keeps every call record in memory, about 4 to 5 times its size in the log. Each prompt is capped at the context size, so this grows with the number of calls: 400 calls at an 8,192-token context hold about 200 MB. A 32k context with `logprobs` on comes nearer 1 GB, and on Transformers that's in the same process as the model.
 
-**Failure policy.** Configuration problems are errors before anything is sent. A failed check after a call is a flag on the record and a warning in the terminal. In a batch run, it stops the run.
+**Failure policy.** Configuration problems are errors before anything is sent. A failed check after a call is a flag on the record and a warning in the terminal. In a batch run, it stops the run, except `prefill_placed`: a prefill the model's format can't place is the run's own setting, so that flag is logged and the run goes on.
 
 ## The Transformers backend
 

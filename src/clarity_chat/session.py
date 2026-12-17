@@ -2636,11 +2636,17 @@ class Session:
         return settings, False
 
     def _check_yours(self, prompt: Prompt, edited: Turn) -> None:
-        """A /continue prompt's control-token check reads your text alone: the edited
-        reply's text before its answer, markers and all, is the model's own."""
+        """A /continue prompt's control-token check reads the prefill's text but not its
+        markers: the edited reply's markers before its answer are the model's own. The
+        reasoning it keeps goes back as text, where control-token text would read as a
+        control token, so it's checked as your text is."""
         assert self.tokenizer is not None and self.conversation is not None
-        before = thinking.before_answer(self.conversation.calls[edited.call_id or ""]) or ""
-        tokens = self.tokenizer.flagged_in(prompt.prefill[len(before) :])
+        call = self.conversation.calls[edited.call_id or ""]
+        parts = thinking.parts_before_answer(call) or []
+        before = "".join(part["text"] for part in parts)
+        texts = [p["text"] for p in parts if p["kind"] != thinking.MARKER]
+        texts.append(prompt.prefill[len(before) :])
+        tokens = list(dict.fromkeys(t for text in texts for t in self.tokenizer.flagged_in(text)))
         found = [e for e in prompt.special_in_content if e["in"] != "prefill"]
         if tokens:
             found.append({"in": "prefill", "tokens": tokens})

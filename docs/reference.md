@@ -595,7 +595,7 @@ The current reply is then the last one made.
 
 Answers your last message again at each value of one setting, in the order given. At each value, it runs `/set NAME VALUE`, then makes what `/regen same` would make, so every value gets the same seeds. [`/compare`](#compare-command) then shows the replies. Under `--json`, it returns the [`sweep` result](#sweep-result).
 
-Values are split at spaces. A `prefill` value can hold spaces: quote it, as in `/sweep prefill "Well," " So, then"`. Each value is read as `/set prefill` reads it, so a quoted value is one TOML string: `"Sure.\n"` ends with a line break. A value that holds a double quote goes in single quotes, as in `'He said "no".'`. An unclosed quote is refused.
+Values are split at spaces. A `prefill` value can hold spaces: quote it, as in `/sweep prefill "Well," " So, then"`. Values are split where TOML strings end, and each is read exactly as `/set prefill` reads it, so a quoted value is one TOML string: `"Sure.\n"` ends with a line break. An unclosed quote, or text right after a closing quote, is refused.
 
 With no values, `/sweep steering_scale` tries 0, half the chat's strength, the strength itself and 1.5 times it. It uses the profile's strength when the chat's is 0. Half and 1.5 times are rounded to 6 significant digits. Any other setting needs its values, and so does a strength of 0 in the chat and the profile. With no vector, there's no strength to try.
 
@@ -662,7 +662,7 @@ Replaces your last message and gets a new reply, as a new branch. With no text, 
 - A reply with reasoning keeps it: the reasoning and its markers go in the prefill, so the new reply's reasoning is the old one's, all of it counted as `prefilled`. A reply that was itself prefilled keeps its prefill's part and the model's.
 - It uses the seed `/regen` would use next.
 - The new reply's turn has `continues`, the ID of the reply you edited, and `regen_of`, as a regenerated reply does.
-- Only TEXT is checked for control-token text. The reply's markers before its answer are the model's own, so they don't flag the call `special_tokens_in_content`.
+- TEXT and the reasoning the reply keeps are checked for control-token text, since both go in as text. The reply's markers before its answer are the model's own, so they don't flag the call `special_tokens_in_content`.
 - A failed or cancelled `/continue` leaves you on the reply you edited.
 
 Clarity refuses it, and sends nothing, when:

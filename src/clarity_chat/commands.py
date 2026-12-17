@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import itertools
 import os
 import re
 import secrets
-import shlex
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -133,9 +133,8 @@ class Commands:
             return COMMANDS[name].run(self, args, emit)
         try:
             return COMMANDS[name].run(self, args, emit)
-        except (KeyError, TypeError, AttributeError, ValueError, OverflowError) as e:
+        except (KeyError, TypeError, AttributeError, ValueError) as e:
             # A log Clarity didn't write, or a bug. ValueError: a field that won't unpack.
-            # OverflowError: a token ID no tokenizer holds.
             raise ConfigError(f"/{name}: {unreadable(e)}") from e
 
     def run(
@@ -382,16 +381,31 @@ def regen_replies(c: Commands, emit: Emit, seeds: Sequence[int | None]) -> dict[
 SWEEP_USAGE = "Usage: /sweep NAME [VALUE …]"
 
 
+# A value as TOML reads it: a multi-line string (its closing quotes may follow one or two
+# quotes of its own), a basic string with its escapes, a literal string, or a word.
+TOML_VALUE = re.compile(
+    r'"""[\s\S]*?"{3,5}(?!")|\'\'\'[\s\S]*?\'{3,5}(?!\')|"(?:[^"\\\n]|\\.)*"|\'[^\'\n]*\''
+    r"|(?P<word>\S+)"
+)
+
+
 def quoted_values(typed: str) -> list[str]:
-    """A text setting's values, split at spaces outside quotes. Each keeps its quotes, so
-    /set's reading takes it: a quoted value is one TOML string, as in `"Sure.\\n"`."""
-    try:
-        return shlex.split(typed, posix=False)
-    except ValueError:  # the only one shlex raises: a quote left open
+    """A text setting's values, split at spaces outside TOML strings. Each keeps its quotes,
+    so /set's reading takes it: a quoted value is one TOML string, as in `"Sure.\\n"`. A
+    quote left open, or text right after a closing quote, is refused: /set refuses both."""
+    found = list(TOML_VALUE.finditer(typed))
+    if any(m["word"] and m["word"][:1] in ("'", '"') for m in found):
         raise ConfigError(
             '/sweep: a quote in the values isn\'t closed. Close it, as in /sweep prefill "Well," '
             '"So,".'
-        ) from None
+        )
+    for before, after in itertools.pairwise(found):
+        if before.end() == after.start():
+            raise ConfigError(
+                f"/sweep: {typed[before.start() : after.end()]} has text right after its "
+                'closing quote. Put a space between values, as in /sweep prefill "Well," "So,".'
+            )
+    return [m.group() for m in found]
 
 
 def _sweep(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -1910,9 +1924,7 @@ def settings_view(session: Session) -> dict[str, Any]:
                 "origin": started.get("eos_token_id_from", "model"),
             }
     elif session.backend.name == "llama.cpp":  # an old log's fixed settings held n_probs
-        from clarity_chat.backends.llama_cpp import NEUTRAL_REQUEST
-
-        backend_settings = {k: v for k, v in backend_settings.items() if k in NEUTRAL_REQUEST}
+        backend_settings = {k: v for k, v in backend_settings.items() if k != "n_probs"}
     recommended = session.model_lock.get("recommended")
     model_file = (session.backend.server_record or {}).get("model_file") or {}
     banned = model_file.get("suppress_tokens")

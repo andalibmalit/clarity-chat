@@ -200,7 +200,7 @@ sources = [
     { lines = "src/clarity_chat/profiles.py:339", quote = 'LABELS_FILE = Path("local") / "labels.toml"' },
     { lines = "src/clarity_chat/profiles.py:378-430", quote = 'def one_line_or_empty(' },
     { lines = "src/clarity_chat/web.py:1172-1175", quote = "The popover's set, from /settings: the chat's own, not the file's." },
-    { lines = "src/clarity_chat/session.py:3541-3553", quote = "A mark whose label isn't in the set in force is made" },
+    { lines = "src/clarity_chat/session.py:3547-3559", quote = "A mark whose label isn't in the set in force is made" },
 ]
 checked = 2026-12-10
 

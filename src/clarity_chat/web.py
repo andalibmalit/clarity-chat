@@ -1485,13 +1485,21 @@ def setting_words(name: str, value: Any) -> str:
     """A setting as a row or a card says it, when it's what differs."""
     if name == "steering_scale":
         return "not steered" if value == 0 else f"steered ×{value}"
-    return f"{name} {value_words(value, name)}"
+    return f"{name} {differs_words(value, name)}"
+
+
+def differs_words(value: Any, name: str) -> str:
+    """A value where replies differ in it: `value_words`, but a long text setting cut to its
+    end, as the terminal's Compare cuts it, since a /continue prefill differs there."""
+    if SETTING_RANGES.get(name, ("",))[0] == "text":
+        return ending(value)
+    return value_words(value, name)
 
 
 def changed_words(settings: dict[str, Any], joiner: str = " ") -> str:
     """Settings as "now at …" and the divider say them: steering's strength by that word."""
     names = {"steering_scale": "strength"}
-    return joined(f"{names.get(n, n)}{joiner}{value_words(v, n)}" for n, v in settings.items())
+    return joined(f"{names.get(n, n)}{joiner}{differs_words(v, n)}" for n, v in settings.items())
 
 
 def numbers(ks: list[int]) -> str:
