@@ -538,7 +538,7 @@ def row_facts(
     setting and weight size in bytes. On a model the shortlist names, thinking is the
     template key's value, the profile's or else the template's default, and none with
     another repo's template; on another model, the profile's template_kwargs as written.
-    In text mode no template runs, so thinking is none. `locked` is the model's lock entry
+    Outside chat mode no template runs, so thinking is none. `locked` is the model's lock entry
     when it matches the model's entry (lock_entry), else None."""
     family = checkpoint = None
     thinking = dict(profile.template_kwargs) or None
@@ -549,7 +549,7 @@ def row_facts(
             key = thinking["key"]
             value = profile.template_kwargs.get(key, thinking["value"])
             thinking = None if profile.template_repo else {"key": key, "value": value}
-    if profile.mode == "text":
+    if profile.mode != "chat":
         thinking = None
     if profile.backend == "transformers":  # it loads the official safetensors
         weights = "official weights"

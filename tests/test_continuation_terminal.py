@@ -54,6 +54,12 @@ def test_spaces_alone_are_your_part_in_continuation_mode(fetched_root, tiny_toke
     assert backend.calls[-1]["token_ids"] == tiny_tokenizer.encode("Once ab  ")
 
 
+def test_a_part_can_end_with_a_line_break(fetched_root, tiny_tokenizer):
+    chat, _, backend = chat_on(fetched_root, tiny_tokenizer, write(fetched_root), [" ab"])
+    chat.handle("Once\n")
+    assert backend.calls[-1]["token_ids"] == tiny_tokenizer.encode("Once\n")
+
+
 def test_a_bare_enter_still_does_nothing_in_text_mode(fetched_root, tiny_tokenizer):
     chat, output, backend = chat_on(fetched_root, tiny_tokenizer, "text", [" ab"])
     chat.handle("Once")

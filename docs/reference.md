@@ -529,6 +529,7 @@ Sends a message, exactly as written after the one space that follows `/say`.
 - Typing the message without a command does the same. Scripts use `/say`.
 - Other commands ignore spaces around their arguments.
 - With no text, or only spaces and line breaks, it refuses: "Type a message to send."
+- In continuation mode, it sends them as your part, and a bare Enter in the terminal sends an empty part, so the model continues the document ([A continuation-mode prompt](#a-continuation-mode-prompt)). To end a part with a line break in the terminal, press Alt+Enter (or Esc then Enter) before Enter.
 
 ### `/prompt` command
 
@@ -537,6 +538,7 @@ Shows the exact prompt text of the current reply's call (or of your last message
 - With a call ID, it shows that call's, failed calls included.
 - `/prompt [CALL_ID] repr` shows the same, with each line shown as a Python string, so spaces, tabs and newlines are visible.
 - In the terminal, control characters show by their code point ([Control characters and quoted labels](#control-characters-and-quoted-labels)).
+- On a continuation-mode call, a list of the document's parts follows: `priming`, `you` and `model`, each with its text, quoted. An empty part shows as "(nothing added)". A model's part that came back as other tokens than it wrote says "(tokenized differently from the tokens the model wrote)". Under `--json`, each model part's `as_written` in `message_spans` says the same ([A call's message spans](#a-calls-message-spans)).
 
 ### `/probs` command
 
@@ -726,6 +728,8 @@ Goes back past the last exchange. Your next message starts a new branch. Nothing
 
 Shows the conversation so far on the current branch, from its start to where you are, with each reply's marks and notes. A reply's reasoning shows under "— reasoning —" and its answer under "— answer —", as the reply streamed. [Control characters and quoted labels](#control-characters-and-quoted-labels) says how control characters and labels show.
 
+In continuation mode, an empty part shows as "(nothing added)", in `/history` and `/branches`.
+
 In a tracked chat, `/history` first names each tracked vector, as `/settings` does, and gives each reply's reading after its marks ([A reply's reading](#a-replys-reading)).
 
 ### `/branches` command
@@ -835,7 +839,7 @@ In a terminal chat, the list reads like this:
 - Each model's line gives its name and why line. Then "All of these: …" gives the values every profile of the model shares, joined with " · " ("llama.cpp · Q4_0, quantized"). It's left out for a model with one profile, or when none is shared.
 - A heading per checkpoint follows when the model has several.
 - The date NDIF last listed a model goes on its checkpoint's heading, or on the model's line when there's no heading. Where the entries a line covers have different dates, the line gives the latest.
-- Each profile follows with the values that differ, in brackets, joined with " · " (checkpoint for yours, steered, backend, weights, mode, thinking). Then come its size in GB, a mark when it's too large, and "(not fetched: clarity fetch MODEL)".
+- Each profile follows with the values that differ, in brackets, joined with " · " (checkpoint for yours, steered, backend, weights, mode, thinking). The mode reads "chat", "transcript" (text mode) or "continuation". A profile in text or continuation mode has no thinking setting, since no chat template runs. Then come its size in GB, a mark when it's too large, and "(not fetched: clarity fetch MODEL)".
 - The mark is ", larger than Metal's recommended maximum for this Mac's GPU" when the size is larger than `gpu_limit_bytes`. Where that figure can't be read, it's ", larger than this computer's memory", against `memory_bytes`.
 - Among the profiles that don't load is a Transformers profile on a ready-made GGUF, or on official weights in a format only llama.cpp loads. A start refuses it in the same words, before it checks the model is fetched.
 

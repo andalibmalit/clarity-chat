@@ -33,7 +33,7 @@ from clarity_chat.commands import (
     summaries,
     way_out,
 )
-from clarity_chat.logs import torn_message, unreadable
+from clarity_chat.logs import logged_mode, torn_message, unreadable
 from clarity_chat.models import NO_GENERATION_CONFIG, gb, mark_words, marked
 from clarity_chat.profiles import (
     NAME_RULE,
@@ -204,7 +204,25 @@ def format_prompt(record: dict[str, Any] | None, as_repr: bool) -> str:
         lines.append(visible_controls(record["prompt_text"]))
     lines.append(f"--- token IDs ({len(record['prompt_ids'])}) ---")
     lines.append(str(record["prompt_ids"]))
+    spans = record.get("message_spans")
+    if logged_mode(record.get("profile") or {}) == "continuation" and isinstance(spans, list):
+        text = record["prompt_text"]
+        lines += ["--- parts ---", *(part_line(s, text[slice(*s["chars"])]) for s in spans)]
     return "\n".join(lines)
+
+
+RETOKENIZED = "tokenized differently from the tokens the model wrote"
+
+
+def part_line(span: dict[str, Any], text: str) -> str:
+    """A continuation-mode prompt's part, for /prompt: whose it is, its text, and whether
+    the model's own part came back as other tokens."""
+    who = {"user": "you", "assistant": "model"}.get(span.get("role") or "", "priming")
+    note = f" ({RETOKENIZED})" if span.get("as_written") == "retokenized" else ""
+    return f"  {who}: {repr(text) if text else NOTHING_ADDED}{note}"
+
+
+NOTHING_ADDED = "(nothing added)"  # an empty part of a continuation-mode document
 
 
 def label_lines(labels: list[dict[str, str]]) -> list[str]:
@@ -356,7 +374,8 @@ def format_history(result: dict[str, Any]) -> str:
             lines += ["model:", "— reasoning —", reasoning.strip()]
             lines += ["— answer —", answer] if answer else []
         else:
-            lines.append(f"{who}: {turn['text'].strip()}")
+            empty = who == "you" and not turn["text"]  # only continuation mode sends one
+            lines.append(f"{who}: {NOTHING_ADDED if empty else turn['text'].strip()}")
         lines += attached_lines(turn.get("attachments") or [])
         if found := turn.get("found"):
             lines.append(searched_line(found))
@@ -407,7 +426,7 @@ def format_branches(result: dict[str, Any]) -> str:
         if fork["at"] is None:
             where = "At the start"
         elif fork["at_role"] == "user":
-            where = f"Your message {short(fork['at_text'], 50)}"
+            where = f"Your message {branch_text(fork['at_text'])}"
         else:
             where = f"After the reply {short(fork['at_text'], 50)}"
         if fork["at"] == result["head"]:
@@ -416,7 +435,7 @@ def format_branches(result: dict[str, Any]) -> str:
         for i, option in enumerate(options, 1):
             star = "*" if option["current"] else " "
             who = "reply" if option["role"] == "assistant" else "message"
-            text = short(option["text"], 50)
+            text = branch_text(option["text"])
             lines.append(f" {star} {option['turn_id']}  {who} {i} of {len(options)}: {text}")
     return "\n".join(lines)
 
@@ -684,6 +703,10 @@ def on_ndif(entries: list[dict[str, Any]]) -> str:
     return f" (on NDIF, checked {max(dates)})" if dates else ""
 
 
+# A profile's mode as its tag reads; chat and continuation read as named.
+MODE_WORDS = {"text": "transcript"}
+
+
 def profile_tags(row: dict[str, Any], headed: bool) -> list[tuple[str, str]]:
     """A row's values in words, in /profiles' order, each with the field it comes from:
     checkpoint (unless it's a heading), steered, backend, weights, mode, thinking."""
@@ -695,7 +718,7 @@ def profile_tags(row: dict[str, Any], headed: bool) -> list[tuple[str, str]]:
     tags.append(("backend", "Transformers" if row["backend"] == "transformers" else row["backend"]))
     if row["weights"]:
         tags.append(("weights", row["weights"]))
-    tags.append(("mode", "plain text" if row["mode"] == "text" else row["mode"]))
+    tags.append(("mode", MODE_WORDS.get(row["mode"], row["mode"])))
     if (thinking := thinking_words(row)) is not None:
         tags.append(("thinking", thinking))
     return tags
@@ -946,6 +969,11 @@ def ending(value: Any, width: int = 50) -> str:
     return text if len(text) <= width else "…" + text[1 - width :]
 
 
+def branch_text(text: str) -> str:
+    """A message or part in /branches: its start, quoted, or that it's empty."""
+    return short(text, 50) if text else NOTHING_ADDED
+
+
 def short(value: Any, width: int = 70) -> str:
     text = repr(value)
     return text if len(text) <= width else text[: width - 1] + "…"
@@ -1089,7 +1117,7 @@ class ChatLoop:
             # A message goes as typed, like a plain line, and so does /pairs save's text;
             # other commands parse their args.
             return self.command(name, raw if name in ("say", "pairs") else raw.strip())
-        if not line:  # an empty Enter; spaces get /say's refusal
+        if not line and not self.continuing():  # an empty Enter; spaces get /say's refusal
             return True
         return self.command("say", line)
 
@@ -1440,6 +1468,11 @@ class ChatLoop:
             self.show_call({"call": record, "warnings": record["warnings"]})
         elif event["event"] == "record" and event["record"]["type"] == "torn_line":
             self.write(f"\n! {torn_message(event['record'], "this conversation's log")}\n")
+
+    def continuing(self) -> bool:
+        """Whether the chat is in continuation mode, where a bare Enter continues."""
+        conversation = self.session.conversation
+        return conversation is not None and conversation.profile.mode == "continuation"
 
     def edit(self, arg: str) -> bool:
         """/edit with no text prefills your last message to edit, then runs the command;
