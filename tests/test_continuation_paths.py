@@ -243,14 +243,16 @@ def test_a_transcript_chat_resumes_as_a_transcript_after_its_profile_changes_mod
 # --- the exports
 
 
-def test_an_export_row_carries_the_mode_and_as_written(fetched_root, tiny_tokenizer):
+def test_an_export_row_carries_the_spans_and_as_written(fetched_root, tiny_tokenizer):
     session, _ = started(fetched_root, tiny_tokenizer, [" ab", " cd"])
     send(session, "Once")
     call = send(session, "")
     _, rows = read_export(Path(export_log(session, log_of(session))["path"]))
     row = next(r for r in rows if r["call_id"] == call["call_id"])
     assert row["message_spans"] == call["message_spans"]
-    assert [s.get("as_written") for s in row["message_spans"] if s.get("role") == "assistant"]
+    assert [s.get("as_written") for s in row["message_spans"] if s.get("role") == "assistant"] == [
+        "end token"
+    ]
     assert row["prompt_text"] == "Once ab"
     session.close()
 
@@ -284,7 +286,7 @@ def test_a_run_s_opening_is_the_start_of_a_document(batch, fetched_root):  # noq
     run_calls = [r for r in read_records(run_dir / "calls.jsonl") if r["type"] == "call"]
     assert [c["prompt_text"] for c in run_calls] == [
         "A tale. The kettle sang twice.",
-        "A tale. Ask me about otters.",
+        "A tale.   Ask me about otters.  ",  # as written, less the file's last line break
     ]
     assert all(c["stop"] == [] for c in run_calls)
     assert all(req.get("stop") in (None, []) for req in backend.calls)

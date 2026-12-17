@@ -58,7 +58,7 @@ def test_the_last_reply_s_edit_opens_a_box_with_its_answer(chat):
     assert box, li
     form = box.group(0)
     assert ">Editing the reply</label>" in form
-    assert re.search(r'<textarea id="continue-text"[^>]*> Hello!</textarea>', form)
+    assert re.search(r'<textarea id="continue-text"[^>]*>\n Hello!</textarea>', form)
     assert 'data-action="reply-edit-cancel">Cancel</button>' in form
     assert '<button type="submit" class="btn pri">Continue</button>' in form
 

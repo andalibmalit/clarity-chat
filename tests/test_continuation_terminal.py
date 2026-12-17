@@ -160,7 +160,7 @@ def test_history_and_branches_show_an_empty_part_as_nothing_added(fetched_root, 
     send(session, "")
     Commands(session).run("edit", " upon", quiet)
     history = format_history(Commands(session).run("history", "", quiet))
-    assert history.splitlines()[:3] == ["you: Once", "model: ab", "you: upon"]
+    assert history.splitlines()[:3] == ["you: 'Once'", "model: ' ab'", "you: ' upon'"]
     Commands(session).run("switch", records(session, "turn")[3]["turn_id"], quiet)
     history = format_history(Commands(session).run("history", "", quiet))
     assert history.splitlines()[2] == "you: (nothing added)"
