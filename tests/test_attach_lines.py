@@ -231,8 +231,8 @@ def tokens_of(theme: str) -> dict[str, tuple[str, str]]:
     return found
 
 
-def luminance(oklch: str) -> float:
-    """WCAG relative luminance of an oklch() colour, through linear sRGB (clipped)."""
+def linear_rgb(oklch: str) -> tuple[float, float, float]:
+    """An oklch() colour in linear sRGB, clipped to the gamut."""
     import math
 
     lightness, chroma, hue = oklch.removeprefix("oklch(").rstrip(")").split()[:3]
@@ -248,7 +248,13 @@ def luminance(oklch: str) -> float:
         -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_,
     )
     r, g, bl = (min(max(v, 0.0), 1.0) for v in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+    return r, g, bl
+
+
+def luminance(oklch: str) -> float:
+    """WCAG relative luminance of an oklch() colour, through linear sRGB (clipped)."""
+    r, g, b = linear_rgb(oklch)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def contrast(x: str, y: str) -> float:

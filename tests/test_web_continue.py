@@ -15,6 +15,7 @@ from starlette.testclient import TestClient
 from clarity_chat import web
 from clarity_chat.session import Session
 from tests.fakes import FakeBackend
+from tests.test_attach_lines import THEMES, contrast, linear_rgb, luminance, tokens_of
 from tests.test_web import AUTH, ORIGIN, PORT, SAME, SECRET, command, wait_until, writing
 from tests.test_web_details import details, fake_logprobs
 from tests.test_web_reasoning import HARMONY, chat_with, reply_li, served
@@ -248,11 +249,14 @@ def test_probabilities_cover_the_model_s_part_and_say_the_prefill_has_none(chat)
     call = result(client, "say", "Hi")["call"]
     fragment = details(client, call["call_id"])
     shaded = fragment.split('<div class="msg shaded" hidden>')[1].split("</div>")[0]
-    assert shaded.startswith(f"{YOU_WROTE}He said</span><button")
+    assert shaded.startswith(f'{YOU_WROTE}He said</span><span role="button"')
     assert (
         "The prefill has no probabilities: its tokens were part of the prompt, so the model "
         "didn’t choose them."
     ) in fragment
+    # Its mark in the key, apart from the three shades.
+    legend = fragment.split('<p class="legend probs-legend">')[1].split("</p>")[0]
+    assert '<span class="sw prefill"></span>the prefill' in legend
 
 
 def test_probabilities_without_a_prefill_don_t_mention_one(chat):
@@ -262,6 +266,7 @@ def test_probabilities_without_a_prefill_don_t_mention_one(chat):
     call = result(client, "say", "Hi")["call"]
     fragment = details(client, call["call_id"])
     assert "The prefill has no probabilities" not in fragment and "you-wrote" not in fragment
+    assert "sw prefill" not in fragment
 
 
 def test_details_settings_show_a_long_prefill_by_its_end(chat):
@@ -275,3 +280,91 @@ def test_details_settings_show_a_long_prefill_by_its_end(chat):
     assert listed, "no prefill row"
     assert listed.group(1).startswith("…") and listed.group(1).endswith('the end"')
     assert len(listed.group(1)) == 50
+
+
+# --- the prefill's mark: a dashed line, apart from the probability shades
+
+
+def css_rule(selector: str) -> str:
+    """The declarations of app.css's rule for exactly this selector."""
+    app = (STATIC / "app.css").read_text(encoding="utf-8")
+    found = re.search(r"(?m)^" + re.escape(selector) + r" \{([^}]*)\}", app)
+    assert found, f"no rule for {selector}"
+    return found.group(1)
+
+
+def test_the_prefill_is_marked_by_a_dashed_line_apart_from_the_shades():
+    """In a reply and the line above the message box: a fill and a dashed line. Where fills
+    mean something else (the probability shades, the prompt's template marks): the line only."""
+    for selector in (".you-wrote", ".starts .txt"):
+        rule = css_rule(selector)
+        assert "background: var(--you)" in rule, selector
+        assert "underline dashed" in rule and "var(--you-line)" in rule, selector
+    for selector in (".msg.shaded .you-wrote", "#panel .pre mark.prefill"):
+        rule = css_rule(selector)
+        assert "background: none" in rule, selector
+        assert "underline dashed" in rule and "var(--you-line)" in rule, selector
+    rule = css_rule("#panel .key .sw.prefill, .probs-legend .sw.prefill")
+    assert "dashed var(--you-line)" in rule and "background: none" in rule
+
+
+@pytest.mark.parametrize("theme", THEMES)
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_prefill_s_mark_reads_in_every_theme_and_scheme(theme, scheme):
+    t = {name: pair[scheme] for name, pair in tokens_of(theme).items()}
+    assert {"--you", "--you-line"} <= set(t)
+    assert contrast(t["--ink"], t["--you"]) >= 4.5  # your text on its fill
+    # The dashed line, the cue that isn't colour alone: on the fill and on every ground the
+    # prefill is drawn on (the page, a card, the panel, the prompt's box, the Edit box).
+    for ground in ("--you", "--paper", "--raised", "--side", "--sunken", "--user"):
+        assert contrast(t["--you-line"], t[ground]) >= 3, ground
+
+
+def shades(theme: str, scheme: int) -> list[str]:
+    """The three probability shades' percentages of the accent, for a theme and scheme."""
+    css = (STATIC / "clarity-ds.css").read_text(encoding="utf-8")
+    found: dict[str, str] = {}
+    for selector in [":root, .clarity"] + ([theme] if theme else []):
+        for block in re.findall(re.escape(selector) + r" \{(.*?)\n\}", css, re.S):
+            for name, light, dark in re.findall(
+                r"(--shade-[123]):\s*light-dark\(color-mix\(in oklch, var\(--accent\) (\d+)%, "
+                r"transparent\), color-mix\(in oklch, var\(--accent\) (\d+)%, transparent\)\)",
+                block,
+            ):
+                found[name] = (light, dark)[scheme]
+    return [found[f"--shade-{n}"] for n in (1, 2, 3)]
+
+
+def painted(colour: str, percent: str, ground: str) -> float:
+    """The luminance of an oklch() colour at this opacity over a ground, mixed in sRGB as
+    browsers paint it."""
+
+    def encode(v: float) -> float:
+        return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+
+    def decode(v: float) -> float:
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+    alpha = int(percent) / 100
+    mixed = [
+        decode(encode(top) * alpha + encode(under) * (1 - alpha))
+        for top, under in zip(linear_rgb(colour), linear_rgb(ground), strict=True)
+    ]
+    return 0.2126 * mixed[0] + 0.7152 * mixed[1] + 0.0722 * mixed[2]
+
+
+def ratio(x: float, y: float) -> float:
+    high, low = sorted((x, y), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_the_probability_shades_stand_apart_in_the_dark(theme):
+    """Text on the darkest shade keeps 4.5:1; each shade differs from the next, and the
+    lightest from the page, enough to see."""
+    t = {name: pair[1] for name, pair in tokens_of(theme).items()}
+    page = luminance(t["--paper"])
+    s1, s2, s3 = (painted(t["--accent"], p, t["--paper"]) for p in shades(theme, 1))
+    assert ratio(luminance(t["--ink"]), s1) >= 4.5
+    assert ratio(s3, page) >= 1.3
+    assert ratio(s2, s3) >= 1.25 and ratio(s1, s2) >= 1.25

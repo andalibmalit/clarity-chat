@@ -185,7 +185,7 @@ def test_recorded_probabilities_shade_the_reply_token_by_token(chat):
     # The shaded reply: its tokens' pieces, in order, make the reply (the end token aside).
     shaded = fragment.split('<div class="msg shaded"')[1].split("</div>")[0]
     pieces = re.findall(
-        r'<button type="button" class="tok[^"]*" data-i="(\d+)"[^>]*>(.*?)</button>', shaded
+        r'<span role="button" class="tok[^"]*" data-i="(\d+)"[^>]*>(.*?)</span>', shaded
     )
     reply = call["output_text"]
     tokens = probs["tokens"]

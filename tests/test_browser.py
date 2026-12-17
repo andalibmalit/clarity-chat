@@ -1361,6 +1361,34 @@ def test_probabilities_shade_the_reply_and_a_token_shows_its_chance(clarity, pag
     page.wait_for_selector("#thread .msg.shaded", state="detached")
 
 
+def test_the_shaded_reply_keeps_its_line_breaks_and_enter_picks_a_token(clarity, page):
+    """The shaded copy takes the reply's place: the same lines, the same height."""
+    _, redirect, backend = clarity
+    tokenizer = backend.tokenizer
+    chat_on(page, redirect, "long")
+    reply = " Made-up list:\n- one\n- two\n- three"
+    backend.replies = [reply]
+    ids = tokenizer.encode(reply)
+    backend.logprobs = {
+        "view": "raw logits, before any sampler",
+        "n": 1,
+        "tokens": [{"id": t, "logprob": -0.5, "top": [[t, -0.5]]} for t in ids],
+    }
+    say(page, "Hi")
+    page.wait_for_selector(".reply.last .tb")
+    height = page.eval_on_selector(".reply.last > .msg", "e => e.getBoundingClientRect().height")
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel [data-key=probs]")
+    page.click("#panel [data-key=probs] summary")
+    page.wait_for_selector("#thread .msg.shaded .tok")
+    shaded = page.eval_on_selector("#thread .msg.shaded", "e => e.getBoundingClientRect().height")
+    assert abs(shaded - height) < 2, (shaded, height)
+    page.focus("#thread .msg.shaded .tok >> nth=0")
+    page.keyboard.press("Enter")
+    assert page.get_attribute("#thread .msg.shaded .tok >> nth=0", "aria-pressed") == "true"
+    assert "chance" in page.text_content("#panel .tokinfo:not([hidden])")
+
+
 def test_tokens_that_cant_be_placed_are_listed_and_can_be_picked(clarity, page):
     """The panel's list answers clicks and arrow keys."""
     _, redirect, backend = clarity

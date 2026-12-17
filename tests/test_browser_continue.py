@@ -42,8 +42,19 @@ def replied(page, redirect, backend, text: str = " Hello there.") -> None:
 
 
 def open_settings(page) -> None:
+    """Settings, with More settings open: the prefill's row is in it."""
     page.click("#composer-row [data-action=settings]")
+    page.wait_for_selector("#panel:not([hidden]) details.more")
+    if not page.eval_on_selector("#panel details.more", "e => e.open"):
+        page.click("#panel details.more summary")
     page.wait_for_selector("#panel .srow[data-setting=prefill] textarea")
+
+
+def more_open(page) -> bool:
+    page.click("#composer-row [data-action=settings]")
+    page.wait_for_selector("#panel:not([hidden]) details.more")
+    settled(page)
+    return page.eval_on_selector("#panel details.more", "e => e.open")
 
 
 def set_prefill(page, text: str) -> None:
@@ -98,7 +109,40 @@ def test_a_refused_continue_opens_the_box_again_with_your_text(clarity, page):  
     settled(page)
     assert page.is_visible(".reply.last [data-continue]")
     assert page.input_value(".reply.last [data-continue] textarea") == " Hi\nUs"
+    assert page.is_editable(".reply.last [data-continue] textarea")
+    assert page.is_enabled(".reply.last [data-continue] button[type=submit]")
     assert page.input_value("#message") == ""  # not put in the message box
+
+
+def test_continue_s_box_waits_while_its_reply_is_written(clarity, page):  # noqa: F811
+    """Once the call starts, the box can't be edited or sent again until the reply is in."""
+    _, redirect, backend = clarity
+    replied(page, redirect, backend)
+    page.click(".reply.last [data-action=reply-edit]")
+    page.fill(".reply.last [data-continue] textarea", " Hello")
+    backend.replies, backend.piece_delay = [" one two three four five six."], 0.3
+    page.click(".reply.last [data-continue] button[type=submit]")
+    page.wait_for_selector("#writing:has-text('two')")
+    form = ".reply.last [data-continue]"
+    assert page.is_disabled(f"{form} button[type=submit]")
+    assert page.is_disabled(f"{form} [data-action=reply-edit-cancel]")
+    assert not page.is_editable(f"{form} textarea")
+    page.wait_for_selector(YOU_WROTE)
+    settled(page)
+    assert calls(page) == 2
+
+
+def test_the_edit_box_grows_to_its_text_up_to_half_the_window(clarity, page):  # noqa: F811
+    _, redirect, backend = clarity
+    page.set_viewport_size({"width": 1280, "height": 800})
+    lines = "\n".join(f"Line {n} of a made-up reply." for n in range(1, 9))
+    replied(page, redirect, backend, " " + lines)
+    page.click(".reply.last [data-action=reply-edit]")
+    box = ".reply.last [data-continue] textarea"
+    assert page.eval_on_selector(box, "e => e.scrollHeight <= e.clientHeight")  # all 8 lines
+    page.fill(box, "\n".join(["More"] * 60))
+    height = page.eval_on_selector(box, "e => e.getBoundingClientRect().height")
+    assert 350 < height <= 400.5  # half the window, then it scrolls
 
 
 def test_edit_is_on_the_last_reply_only_and_not_while_one_is_written(clarity, page):  # noqa: F811
@@ -143,6 +187,41 @@ def test_the_settings_row_sets_the_prefill_shows_its_origin_and_goes_back(clarit
     assert not page.is_visible("#starts")
 
 
+def test_the_prefill_row_s_tag_doesn_t_say_default_while_it_sets(clarity, page):  # noqa: F811
+    _, redirect, _ = clarity
+    chat_on(page, redirect)
+    open_settings(page)
+    row = "#panel .srow[data-setting=prefill]"
+    assert page.text_content(f"{row} .tag") == "default"
+    # Sent on leaving the box; the tag is read in the same task, before any answer.
+    tag = page.eval_on_selector(
+        f"{row} textarea",
+        """box => {
+            box.value = " Once";
+            box.dispatchEvent(new Event("change", { bubbles: true }));
+            return box.closest(".srow").querySelector(".tag").textContent;
+        }""",
+    )
+    assert tag == "setting…"
+    until(page, lambda: prefill(page)["value"] == " Once", what="the prefill is set")
+    page.wait_for_selector(f"{row}.changed")
+    assert page.text_content(f"{row} .tag") == "chat"
+
+
+def test_more_settings_stays_as_you_left_it(clarity, page):  # noqa: F811
+    _, redirect, backend = clarity
+    replied(page, redirect, backend)
+    open_settings(page)  # opens More settings
+    page.click("#panel [data-action=panel-close]")
+    page.click(".reply.last [data-action=details]")  # another panel between
+    page.wait_for_selector("#panel:not([hidden]) [data-key=prompt]")
+    page.click("#panel [data-action=panel-close]")
+    assert more_open(page)
+    page.click("#panel details.more summary")
+    page.click("#panel [data-action=panel-close]")
+    assert not more_open(page)
+
+
 def test_a_prefill_s_notice_shows_on_the_page(clarity, page):  # noqa: F811
     """In text mode, a prefill with no leading space joins the last word of the prompt."""
     _, redirect, _ = clarity
@@ -165,6 +244,33 @@ def test_details_draws_the_prefill_as_its_own_piece(clarity, page):  # noqa: F81
     page.wait_for_selector("#panel:not([hidden]) .sec")
     assert page.text_content("#panel [data-pane=text] mark.prefill") == " He said"
     assert page.is_visible("#panel .key .sw.prefill")
+
+
+@pytest.mark.parametrize("pane", ["text", "whitespace"])
+def test_details_scrolls_a_long_prompt_to_the_prefill(clarity, page, pane):  # noqa: F811
+    _, redirect, backend = clarity
+    chat_on(page, redirect)
+    open_settings(page)
+    set_prefill(page, " He said")
+    page.click("#panel [data-action=panel-close]")
+    backend.replies = [" hello."]
+    say(page, "\n".join(f"Line {n} of a long made-up message." for n in range(30)))
+    page.wait_for_selector(".reply.last [data-action=details]")
+    settled(page)
+    page.click(".reply.last [data-action=details]")
+    page.wait_for_selector("#panel:not([hidden]) [data-pane=text] mark.prefill")
+    if pane != "text":
+        page.click(f"#panel [data-key=prompt] .seg [data-pane={pane}]")
+    mark = f"#panel [data-key=prompt] pre[data-pane={pane}] mark.prefill"
+    assert page.eval_on_selector(mark, "m => m.closest('pre').scrollHeight > 400")  # it scrolls
+    shown = page.eval_on_selector(
+        mark,
+        """m => {
+            const box = m.closest("pre").getBoundingClientRect(), at = m.getBoundingClientRect();
+            return at.top >= box.top && at.bottom <= box.bottom;
+        }""",
+    )
+    assert shown
 
 
 def test_the_reasoning_continue_kept_is_shaded(thinking, page):  # noqa: F811
