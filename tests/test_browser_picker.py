@@ -148,13 +148,13 @@ def test_the_filter_narrows_the_profiles(clarity, page, fetched_root):  # noqa: 
     box = f"#{screen}-filter"
     assert page.text_content(f"#{screen} .pk-filter label") == "Filter profiles"
     page.click(box)
-    page.keyboard.type("Text plain")  # every word, each part of a word, in any case
+    page.keyboard.type("Script TRAN")  # every word, each part of a word, in any case
     shown = shown_rows(page, screen)
     assert sorted(shown) == ["long", *(f"plain{n}" for n in range(7)), "text"]  # not chat
     assert page.text_content(f"#{screen} .pk-shown") == "Showing 9 of 10"
     page.keyboard.press("ArrowDown")
     assert focused(page) == shown[0]
-    page.fill(box, "plain long")  # a row needs every word, not one of them
+    page.fill(box, "transcript long")  # a row needs every word, not one of them
     assert shown_rows(page, screen) == ["long"]
     page.fill(box, "llama.cpp")  # a value every profile shares, said once above the list
     assert len(shown_rows(page, screen)) == 10

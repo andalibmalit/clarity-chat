@@ -211,6 +211,7 @@ SETTINGS = {
     "seed": 1,
     "max_tokens": MAX_TOKENS,
     "samplers": ["temperature"],
+    "logprobs": 0,  # a setting with a default: every request reads it
 }
 
 

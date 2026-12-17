@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from clarity_chat import commands
 from tests.test_browser import (  # noqa: F401 - fixtures, used by name
     chat_on,
     clarity,
@@ -123,10 +124,12 @@ def test_continue_s_box_waits_while_its_reply_is_written(clarity, page):  # noqa
     backend.replies, backend.piece_delay = [" one two three four five six."], 0.3
     page.click(".reply.last [data-continue] button[type=submit]")
     page.wait_for_selector("#writing:has-text('two')")
+    # The box waits until the thread is drawn again, which drops it while the reply is written:
+    # either way, nothing in it can be pressed or typed in.
     form = ".reply.last [data-continue]"
-    assert page.is_disabled(f"{form} button[type=submit]")
-    assert page.is_disabled(f"{form} [data-action=reply-edit-cancel]")
-    assert not page.is_editable(f"{form} textarea")
+    assert page.query_selector(f"{form} button:not([disabled])") is None
+    assert page.query_selector(f"{form} textarea:not([readonly])") is None
+    assert page.evaluate("clarity.command('state')")["result"]["running"] is not None
     page.wait_for_selector(YOU_WROTE)
     settled(page)
     assert calls(page) == 2
@@ -151,7 +154,10 @@ def test_edit_is_on_the_last_reply_only_and_not_while_one_is_written(clarity, pa
     backend.replies, backend.piece_delay = [" One two three four five six."], 0.3
     say(page, "Again")
     page.wait_for_selector("#writing:has-text('One')")
+    # The thread drawn again with your message, while the reply is written.
+    page.wait_for_selector("#thread .turn.user:has-text('Again')")
     assert page.query_selector("[data-action=reply-edit]") is None
+    assert page.evaluate("clarity.command('state')")["result"]["running"] is not None
     page.wait_for_selector(".reply.last [data-action=reply-edit]")
     settled(page)
     assert len(page.query_selector_all("[data-action=reply-edit]")) == 1
@@ -228,7 +234,8 @@ def test_a_prefill_s_notice_shows_on_the_page(clarity, page):  # noqa: F811
     chat_on(page, redirect)
     open_settings(page)
     set_prefill(page, "Dear")
-    page.wait_for_selector("#notice p:has-text('leading space')")
+    page.wait_for_selector("#notice p:has-text('start with a space')")
+    assert page.text_content("#notice p") == commands.NO_LEADING_SPACE
 
 
 def test_details_draws_the_prefill_as_its_own_piece(clarity, page):  # noqa: F811

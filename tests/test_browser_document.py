@@ -130,7 +130,10 @@ def test_an_earlier_part_s_actions_by_pointer_and_by_keyboard(clarity, page, fet
     page.click(f"{bar} [data-action=details]")
     page.wait_for_selector("#panel:not([hidden]) [data-pane=text]")
     page.click("#panel [data-action=panel-close]")
+    # Focus goes back to Details, so they stay shown until it leaves.
+    assert page.evaluate(f"document.activeElement.closest('{bar}') !== null")
     page.mouse.move(0, 0)
+    page.focus("#message")
     until(page, lambda: opacity(page, bar) == "0", what="they hide again")
     # By keyboard: Tab reaches the earlier part's actions, and they show while focused.
     page.focus("#message")

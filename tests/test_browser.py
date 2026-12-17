@@ -1940,6 +1940,8 @@ def test_a_toolbar_is_one_tab_stop_with_arrow_keys_inside(clarity, page):
     assert stops.count(0) == 1 and stops[0] == 0
     page.focus(f"{toolbar} button >> nth=0")
     page.keyboard.press("ArrowRight")
+    assert page.evaluate("document.activeElement.dataset.action") == "reply-edit"
+    page.keyboard.press("ArrowRight")
     assert page.evaluate("document.activeElement.dataset.action") == "regen"
     page.keyboard.press("End")
     assert page.evaluate("document.activeElement.dataset.action") == "details"
@@ -1947,6 +1949,7 @@ def test_a_toolbar_is_one_tab_stop_with_arrow_keys_inside(clarity, page):
     assert page.evaluate("document.activeElement.dataset.action") == "copy"
     # Regenerate: focus goes to Stop, then back to Regenerate on the new reply's toolbar.
     backend.replies, backend.piece_delay = [" A longer second reply."], 0.2
+    page.keyboard.press("ArrowRight")  # Edit
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")
     page.wait_for_selector("#stop:not([hidden])")
