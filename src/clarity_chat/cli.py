@@ -1119,7 +1119,7 @@ class ChatLoop:
             # A message goes as typed, like a plain line, and so does /pairs save's text;
             # other commands parse their args.
             return self.command(name, raw if name in ("say", "pairs") else raw.strip())
-        if not line and not self.continuing():  # an empty Enter; spaces get /say's refusal
+        if not line and not self.session.continuing():  # an empty Enter; spaces get /say's refusal
             return True
         return self.command("say", line)
 
@@ -1470,11 +1470,6 @@ class ChatLoop:
             self.show_call({"call": record, "warnings": record["warnings"]})
         elif event["event"] == "record" and event["record"]["type"] == "torn_line":
             self.write(f"\n! {torn_message(event['record'], "this conversation's log")}\n")
-
-    def continuing(self) -> bool:
-        """Whether the chat is in continuation mode, where a bare Enter continues."""
-        conversation = self.session.conversation
-        return conversation is not None and conversation.profile.mode == "continuation"
 
     def edit(self, arg: str) -> bool:
         """/edit with no text prefills your last message to edit, then runs the command;

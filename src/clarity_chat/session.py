@@ -111,7 +111,7 @@ from clarity_chat.profiles import (
     check_chat_setting,
     check_ctx_size,
     check_label_snapshot,
-    check_prefill_mode,
+    check_prefill,
     check_prefill_stop,
     check_samplers,
     check_server_flags,
@@ -2357,8 +2357,9 @@ class Session:
         check_samplers(trial, where)
         steered = conversation.profile.steering is not None
         check_backend_settings(trial, where, steered)
-        check_prefill_mode(trial["prefill"].value, conversation.profile.mode, where)
-        check_prefill_stop(trial["prefill"].value, conversation.profile.stop, where)
+        check_prefill(
+            trial["prefill"].value, conversation.profile.mode, conversation.profile.stop, where
+        )
         return trial
 
     def _set_label_set(self, conversation: Conversation, chat: dict[str, Any]) -> dict[str, Any]:
@@ -3307,8 +3308,7 @@ class Session:
         check_samplers(merged, f"{path}: a setting changed in the chat")
         steered = prepared.profile.steering is not None
         check_backend_settings(merged, f"{path}: a setting changed in the chat", steered)
-        check_prefill_mode(merged["prefill"].value, prepared.profile.mode, where)
-        check_prefill_stop(merged["prefill"].value, prepared.profile.stop, where)
+        check_prefill(merged["prefill"].value, prepared.profile.mode, prepared.profile.stop, where)
         # Everything from the log is built before the model starts, so a log that can't be
         # read leaves the current conversation and its model as they were.
         log = LogFile(path)
@@ -3479,6 +3479,11 @@ class Session:
     def _appended(self, record: dict[str, Any]) -> None:
         if self.on_record:
             self.on_record(record)
+
+    def continuing(self) -> bool:
+        """Whether the chat is in continuation mode, where what you send is sent as it is
+        and an empty send continues the document."""
+        return self.conversation is not None and self.conversation.profile.mode == "continuation"
 
     def _require_conversation(self) -> Conversation:
         if self.conversation is None:

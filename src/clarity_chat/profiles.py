@@ -1325,18 +1325,19 @@ def load_profile(
         profile.priming_text = _text_or_file(
             data.get("priming", ""), "priming", base, root, files, where, logged_files
         )
-    check_prefill_mode(profile.settings["prefill"].value, mode, where)
-    check_prefill_stop(profile.settings["prefill"].value, profile.stop, where)
+    check_prefill(profile.settings["prefill"].value, mode, profile.stop, where)
     return profile
 
 
 NO_PREFILL = "Continuation mode has no prefill: what you send is the start of the model's text."
 
 
-def check_prefill_mode(prefill: str, mode: str, where: str) -> None:
-    """Refuse a prefill in continuation mode, where the whole prompt is the model's text."""
+def check_prefill(prefill: str, mode: str, stop: Sequence[str], where: str) -> None:
+    """Refuse a prefill in continuation mode, where the whole prompt is the model's text, and
+    one that ends with the start of a stop string (`check_prefill_stop`)."""
     if prefill and mode == "continuation":
         raise ConfigError(f"{where}: {NO_PREFILL}")
+    check_prefill_stop(prefill, stop, where)
 
 
 def check_prefill_stop(
