@@ -231,6 +231,40 @@ def test_a_prefill_sweep_with_a_quote_left_open_is_refused(fetched_root, chat_to
     assert len(records(session, "call")) == 1
 
 
+def test_a_prefill_sweep_value_can_hold_an_escaped_double_quote(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, [" fine."])
+    c = Commands(session)
+    said(session, "Hello")
+    result = done(lambda: c.run("sweep", 'prefill "He said \\"no\\"." Well,', quiet))
+    assert [v["value"] for v in result["values"]] == ['He said "no".', "Well,"]
+
+
+def test_a_prefill_sweep_takes_a_multi_line_string_as_set_does(fetched_root, chat_tokenizer):
+    session, _ = chat(fetched_root, chat_tokenizer, [" fine."])
+    c = Commands(session)
+    said(session, "Hello")
+    result = done(lambda: c.run("sweep", "prefill \"\"\"x y\"\"\" '''a 'b' c'''", quiet))
+    assert [v["value"] for v in result["values"]] == ["x y", "a 'b' c"]
+
+
+@pytest.mark.parametrize("glued", ['"Well,"then', "'Well,'then", '"a""b"'])
+def test_a_prefill_sweep_refuses_text_right_after_a_closing_quote(
+    fetched_root, chat_tokenizer, glued
+):
+    """/set refuses more text after a quoted prefill, so /sweep does too, rather than
+    splitting it into two values."""
+    session, _ = chat(fetched_root, chat_tokenizer, [" fine."])
+    c = Commands(session)
+    said(session, "Hello")
+    refused = raised(lambda: c.run("sweep", f"prefill {glued} So", quiet))
+    assert isinstance(refused, ConfigError), refused
+    assert str(refused) == (
+        f"/sweep: {glued} has text right after its closing quote. Put a space between "
+        'values, as in /sweep prefill "Well," "So,".'
+    )
+    assert len(records(session, "call")) == 1
+
+
 def test_a_prefill_too_long_to_fit_stops_the_sweep_before_anything(fetched_root, chat_tokenizer):
     session, backend = chat(fetched_root, chat_tokenizer, [" fine."])
     c = Commands(session)

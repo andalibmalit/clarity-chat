@@ -324,6 +324,25 @@ def test_settings_leaves_out_a_backend_setting_an_old_log_holds(
         session.close()
 
 
+def test_settings_keeps_the_last_call_s_banned_tokens(monkeypatch, fetched_root, chat_tokenizer):
+    """A call on a model file that bans tokens logs them among the backend's settings. A
+    server started since may be on a file with none: /settings still shows what the last
+    call ran with."""
+    from clarity_chat.commands import settings_view
+
+    fake_llama(monkeypatch, fetched_root, {"tiny": startup()}, chat_tokenizer)
+    backend = LlamaCppBackend(load_server_config(fetched_root), fetched_root / "logs")
+    session = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: chat_tokenizer)
+    try:
+        session.new_conversation("chat")
+        record = session.say("Hello there").record
+        banned = {"value": [7], "origin": "model file"}
+        record["backend_settings"]["suppress_tokens"] = banned
+        assert settings_view(session)["backend_settings"].get("suppress_tokens") == banned
+    finally:
+        session.close()
+
+
 def with_entries(tokenizer, n: int):
     """Chunks as llama-server sends them with probabilities: one per token, each with its
     entry and `n` made-up alternatives."""

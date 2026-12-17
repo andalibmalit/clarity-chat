@@ -165,6 +165,26 @@ def test_compare_cards_shade_the_part_you_wrote(chat):
     assert f"{YOU_WROTE}Well,</span> Again." in fragment
 
 
+def test_compare_and_the_replies_show_the_end_of_a_long_prefill(chat):
+    """A group's prefill is cut to its end, where /continue's text differs, as the terminal
+    cuts it; the card still shows the whole reply."""
+    from clarity_chat.profiles import written
+
+    client, _ = chat
+    result(client, "say", "Hi")
+    typed = "Made-up words " * 8 + "and the end"
+    reply = result(client, "continue", typed)["replies"][0]["call"]
+    for view in ("compare", "replies"):
+        response = client.get(
+            f"/view/{view}", params={"call": reply["call_id"]}, headers={**AUTH, **SAME}
+        )
+        fragment = html.unescape(response.text)
+        assert written(typed) not in fragment, view
+        assert 'and the end"' in fragment, view
+        if view == "compare":
+            assert f"{YOU_WROTE}{typed}</span>" in fragment
+
+
 # --- the line above the message box
 
 

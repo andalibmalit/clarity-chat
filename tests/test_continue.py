@@ -156,6 +156,35 @@ def test_continue_checks_only_your_text_for_control_tokens(
     assert found["tokens"], found
 
 
+def test_continue_keeps_the_message_s_own_control_token_entries(fetched_root, tokenizers):  # noqa: F811
+    """Checking only your text in the prefill leaves the rest of the prompt's check alone:
+    a message holding control-token text is still flagged."""
+    tokenizer = tokenizers("single")
+    session, _ = run(fetched_root, tokenizer, [THINK_REPLY, " on."])
+    markers = THINK_REPLY[: THINK_REPLY.index("Made-up answer.")]
+    first, _ = said(session, "Hi " + markers)
+    message = [e for e in first["special_tokens_in_content"] if e["in"] != "prefill"]
+    assert message, first["special_tokens_in_content"]
+    call = continued(session, "He climbs")["replies"][0]["call"]
+    assert [e for e in call["special_tokens_in_content"] if e["in"] != "prefill"] == message
+    assert "special_tokens_in_content" in call["flags"]
+
+
+def test_continue_checks_the_kept_reasoning_for_control_tokens(fetched_root, harmony_tokenizer):
+    """The reasoning /continue keeps goes back in as text, where control-token text would
+    read as a control token: it's checked as your text is. The markers around it aren't."""
+    session, _ = run(fetched_root, harmony_tokenizer, [HARMONY_REPLY, " on."])
+    first, _ = said(session, "Hello")
+    assert session.conversation is not None
+    record = session.conversation.calls[first["call_id"]]
+    [span] = [s for s in record["output_spans"] if s["kind"] == "reasoning"]
+    span["text"] += "<|return|>"  # as text the model spelled out, piece by piece
+    call = continued(session, "He climbs")["replies"][0]["call"]
+    found = [e["tokens"] for e in call["special_tokens_in_content"] if e["in"] == "prefill"]
+    assert found == [["<|return|>"]]
+    assert "special_tokens_in_content" in call["flags"]
+
+
 def test_continue_on_a_prefilled_reply_keeps_the_prefill_and_the_model_s_part(
     fetched_root,
     tokenizers,  # noqa: F811
@@ -286,6 +315,29 @@ def test_resume_refuses_a_continues_that_isn_t_a_sibling_reply(
     def edit(row: dict[str, Any]) -> None:
         if row.get("type") == "turn" and row["turn_id"] == call["turn_id"]:
             row["continues"] = spoil(row)
+
+    rewrite(log_of(session), edit)
+    fresh = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
+    refused = raised(lambda: fresh.resume(log_of(session)))
+    assert isinstance(refused, ConfigError), refused
+    assert "continues isn't one Clarity writes" in str(refused)
+
+
+def test_resume_refuses_a_continues_naming_an_earlier_message_s_reply(
+    make_session,  # noqa: F811
+    fetched_root,
+    tiny_tokenizer,
+):
+    """A reply /continue edited answers the same message: a reply to another isn't one."""
+    session, backend = make_session([" one", " two", " three"])
+    earlier = session.say("Hi").turn.turn_id
+    session.say("Again")
+    call = continued(session, "So")["replies"][0]["call"]
+    session.close()
+
+    def edit(row: dict[str, Any]) -> None:
+        if row.get("type") == "turn" and row["turn_id"] == call["turn_id"]:
+            row["continues"] = earlier
 
     rewrite(log_of(session), edit)
     fresh = Session(fetched_root, backend=backend, tokenizer_loader=lambda r, v: tiny_tokenizer)
