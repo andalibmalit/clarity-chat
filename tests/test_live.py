@@ -1589,6 +1589,51 @@ def test_a_sweep_starts_smollm2_at_each_strength_and_every_reply_replays_outside
         outside.close()
 
 
+# --- a run at two strengths
+# uv run pytest -m live -v -s -k run_at_two_strengths
+
+
+def test_a_run_at_two_strengths_sends_and_logs_each_and_the_replies_differ(tmp_path):
+    """`clarity run --scales 2 6` on smol-chat steered by repeng's vector: one opening, one
+    seed, so two calls. Each call's server started at its strength, the call logs it with
+    the origin "run", key.json's label says it, and the two replies differ."""
+    import shutil
+
+    from clarity_chat import cli
+    from clarity_chat.steering import load
+
+    root = steering_project(tmp_path)
+    shutil.copy(REPENG, root / "local" / "vectors" / "repeng.gguf")
+    repeng = load(REPENG, REPENG_SHA256)
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    profile = Path(
+        steered_profile(folder, "local/vectors/repeng.gguf", repeng.sha256, "4.0", "0.8")
+    )
+    openings = root / "openings.txt"
+    openings.write_text("Tell me about rivers.\n", encoding="utf-8")
+
+    argv = ["--root", str(root), "run", "--openings", str(openings)]
+    assert cli.main([*argv, "--profiles", str(profile), "--seeds", "1", "--scales", "2", "6"]) == 0
+    (run_dir,) = (root / "runs").iterdir()
+    rows = list(read_records(run_dir / "calls.jsonl"))
+    calls = [r for r in rows if r["type"] == "call"]
+    starts = [r for r in rows if r["type"] == "server_start"]
+    assert [s["steering"]["scale"] for s in starts] == [2.0, 6.0]
+    for call, scale in zip(calls, (2.0, 6.0), strict=True):
+        all_checks_ok(call)
+        assert call["checks"]["steering_start"]["ok"]
+        assert call["request"]["steering"]["scale"] == scale
+        assert call["settings"]["steering_scale"] == {"value": scale, "origin": "run"}
+    key = json.loads((run_dir / "key.json").read_text(encoding="utf-8"))
+    (labels,) = [o["labels"] for o in key["openings"]]
+    assert sorted(label["steering_scale"] for label in labels.values()) == [2.0, 6.0]
+    for call in calls:
+        print(f"\n×{call['request']['steering']['scale']}: {call['output_text']!r}")
+    assert calls[0]["settings"]["seed"] == calls[1]["settings"]["seed"]
+    assert calls[0]["output_ids"] != calls[1]["output_ids"], "the two strengths gave one reply"
+
+
 def test_a_prefilled_reply_and_its_continuation_replay_identical(session):
     """The prefill ends the prompt after the generation prompt; the reply is the prefill and
     then the model's part, and the call replays token for token. /continue makes a sibling
