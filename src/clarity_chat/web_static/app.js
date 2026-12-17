@@ -1126,6 +1126,11 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const token = event.target.closest && event.target.closest(TOKENS);
+  if (token && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault(); // the reply's tokens are spans: Enter and Space pick one, as on a button
+    pickToken(token);
+    return;
+  }
   if (token && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
     event.preventDefault();
     const tokens = [...token.parentElement.querySelectorAll(".tok")];
@@ -1177,6 +1182,10 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("input", (event) => {
   if (event.target.closest && event.target.closest(".pk-filter")) filterRows(event.target);
+});
+
+document.addEventListener("input", (event) => {
+  if (event.target.matches?.(".editbox textarea")) fit(event.target);
 });
 
 document.addEventListener("focusin", (event) => {
@@ -1433,8 +1442,11 @@ function editing(item, on) {
     keeps.querySelector(".lead").textContent = keeps.dataset.lead;
     keeps.querySelector(".att:not(.lead)").hidden = false;
   }
-  if (on) item.querySelector("[data-edit] textarea").focus();
-  else item.querySelector('[data-action="edit"]').focus();
+  waiting(item.querySelector("[data-edit]"), false);
+  if (on) {
+    fit(item.querySelector("[data-edit] textarea"));
+    item.querySelector("[data-edit] textarea").focus();
+  } else item.querySelector('[data-action="edit"]').focus();
 }
 
 function continuing(item, on) {
@@ -1445,13 +1457,28 @@ function continuing(item, on) {
   const msg = item.querySelector(":scope > .msg");
   box.hidden = !on;
   if (!on) text.value = text.defaultValue;
+  waiting(box, false);
   msg.hidden = on;
   item.querySelector(":scope > .tb").hidden = on;
   shade(); // a shaded copy of the reply goes while the box is open
   if (on) {
+    fit(text);
     text.focus();
     text.setSelectionRange(text.value.length, text.value.length); // you go on from its end
   } else item.querySelector('[data-action="reply-edit"]').focus();
+}
+
+function waiting(box, on) {
+  // Edit's box once its call starts: read-only, its buttons off, until the thread is drawn
+  // again with the new reply (or the box opens again after a refusal).
+  box.querySelector("textarea").readOnly = on;
+  for (const button of box.querySelectorAll("button")) button.disabled = on;
+}
+
+function fit(text) {
+  // Edit's box grows to its text, up to half the window; then it scrolls.
+  text.style.height = "auto";
+  text.style.height = `${Math.min(text.scrollHeight + 2, window.innerHeight * 0.5)}px`; // + its border
 }
 
 function popBox(pop, which) {
@@ -2029,7 +2056,22 @@ function showPane(pane) {
   for (const pre of section.querySelectorAll("pre[data-pane]")) {
     pre.hidden = pre.dataset.pane !== pane.dataset.pane;
   }
+  toPrefill(section);
 }
+
+function toPrefill(root) {
+  // A long prompt's box opens scrolled to the prefill at its end, with a line above it.
+  for (const pre of root.querySelectorAll("pre[data-pane]:not([hidden])")) {
+    const mark = pre.querySelector("mark.prefill");
+    if (!mark) continue;
+    const top = mark.getBoundingClientRect().top - pre.getBoundingClientRect().top + pre.scrollTop;
+    pre.scrollTop = Math.max(0, top - 24);
+  }
+}
+
+// Settings' sections open or closed as you left them, kept while other panels show or the
+// panel is closed; a redraw of Settings itself keeps them anyway.
+const settingsOpen = new Map();
 
 function showPlain(plain) {
   // The reply labelled, or as one plain block: the same characters, drawn bare.
@@ -2108,8 +2150,11 @@ async function showPanel(name, params, opener) {
   } finally {
     redrawing = false;
   }
+  const left = name === "settings" && panelOf?.name !== "settings" ? settingsOpen : new Map();
   for (const section of $("panel").querySelectorAll("details[data-key]")) {
-    if (sections.has(section.dataset.key)) section.open = sections.get(section.dataset.key); // as left
+    const key = section.dataset.key;
+    if (sections.has(key) && !left.size) section.open = sections.get(key); // as left
+    else if (left.has(key)) section.open = left.get(key);
   }
   for (const [key, pane, plain] of pressed) {
     const section = $("panel").querySelector(`details[data-key="${key}"]`);
@@ -2139,6 +2184,7 @@ async function showPanel(name, params, opener) {
   }
   $("panel").hidden = false;
   if (!same) $("panel").scrollTop = 0; // another view starts at its top
+  if (!same) toPrefill($("panel"));
   $("branches-button").setAttribute("aria-expanded", String(name === "branches"));
   docsLinks($("panel"));
   shade();
@@ -2231,7 +2277,13 @@ async function setting(args, row = null, box = null) {
   // Save's confirm in Compare would write the strength this leaves: it closes, as on Use.
   if (args.startsWith("steering_scale") && $("keep-confirm")) $("keep-confirm").hidden = true;
   const chat = clarity.state && clarity.state.conversation_id;
+  // The row's tag says where its value comes from: while it's set, neither the old place nor
+  // the new one, until the panel is drawn again.
+  const tag = row && row.querySelector(".tag");
+  const was = tag && tag.textContent;
+  if (tag) tag.textContent = "setting…";
   const answer = await command("set", args).catch(unanswered);
+  if (tag && (answer.handled || answer.error)) tag.textContent = was;
   if (answer.handled) return;
   const sentence = answer.error && answer.error.replace(/^\/set: /, ""); // no command line here
   if (await chatLost(answer, chat)) return; // a new size failed and so did the old one
@@ -2337,6 +2389,9 @@ function pickToken(token) {
 
 document.addEventListener("toggle", (event) => {
   if (event.target.matches && event.target.matches('#panel details[data-key="probs"]')) shade();
+  if (panelOf?.name === "settings" && event.target.matches?.("#panel details[data-key]")) {
+    settingsOpen.set(event.target.dataset.key, event.target.open);
+  }
 }, true);
 
 async function replay(call, button) {
@@ -3688,9 +3743,11 @@ document.addEventListener("submit", (event) => {
     const text = form.querySelector("textarea").value;
     const dropped = [...form.querySelectorAll(".keeps .chip[hidden] .x")].flatMap((x) => ["--drop", x.dataset.n]);
     if (text) write("edit", [...dropped, "--", text].join(" "), text); // spaces: the server refuses
+    if (text) waiting(form, true); // until the thread is drawn again
   } else if (form.matches("[data-continue]")) {
     const text = form.querySelector("textarea").value;
     if (text) write("continue", text, text, "reply-edit"); // sent exactly: its spaces count
+    if (text) waiting(form, true);
   } else if (form.matches("[data-more]")) {
     const n = form.querySelector("input").value;
     closeReplies(false);

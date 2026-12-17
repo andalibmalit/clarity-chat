@@ -191,9 +191,12 @@ ol.thread { list-style: none; margin: 0; padding: 0; display: flex; flex-directi
 .editbox { width: 78%; display: flex; flex-direction: column; gap: 8px; background: var(--user); border-radius: var(--r-lg); padding: 10px 12px; }
 .reply .editbox { width: 100%; box-sizing: border-box; }
 .editbox .eh { font-size: 12.5px; font-weight: 500; color: var(--muted); }
-/* The part you wrote, in a reply and its reasoning: the colour of your messages */
-.you-wrote { background: var(--user); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.editbox textarea, .pop textarea { width: 100%; min-height: 64px; resize: vertical; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: 15px/1.5 var(--sans); padding: 8px 10px; box-sizing: border-box; }
+/* The part you wrote (the prefill), in a reply and its reasoning: --you's fill and a dashed
+   line, so it differs by more than colour. Where fills mean something else (the probability
+   shades, the prompt's template marks) it's the line alone. */
+.you-wrote { background: var(--you); text-decoration: underline dashed 1.5px var(--you-line); text-underline-offset: 3px; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.msg.shaded .you-wrote { background: none; text-decoration: underline dashed 1.5px var(--you-line); text-underline-offset: 3px; }
+.editbox textarea, .pop textarea { width: 100%; min-height: 64px; max-height: 50vh; resize: vertical; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: 15px/1.5 var(--sans); padding: 8px 10px; box-sizing: border-box; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row .spacer { flex: 1; }
 .wbtn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: var(--r-sm); font-size: 13px; color: var(--muted); }
@@ -432,8 +435,8 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel .key { display: flex; align-items: center; gap: 6px; }
 #panel .key .sw { flex: none; width: 22px; height: 12px; border-radius: 2px; background: var(--you); }
 #panel .key .sw.added { background: var(--added); border-bottom: 2px solid var(--added-line); }
-#panel .pre mark.prefill { background: var(--user); text-decoration: underline dotted 1px var(--muted); text-underline-offset: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-#panel .key .sw.prefill { background: var(--user); border-bottom: 2px dotted var(--muted); }
+#panel .pre mark.prefill { background: none; text-decoration: underline dashed 1.5px var(--you-line); text-underline-offset: 3px; }
+#panel .key .sw.prefill, .probs-legend .sw.prefill { background: none; border-bottom: 2px dashed var(--you-line); border-radius: 0; }
 #panel .tline { font-size: 13px; color: var(--ink); }
 /* Details' Track bar: its axis is the reading; each side a band with a line at its mean */
 #panel svg.bar { display: block; width: 100%; max-width: 480px; height: auto; overflow: visible; }
@@ -464,7 +467,9 @@ details.more > summary .d2 { font-weight: 400; margin-left: 6px; }
 #panel .result { font-weight: 500; }
 
 /* Probabilities: the reply shaded by token, with the --shade-* tokens */
-.msg.shaded .tok { font: inherit; padding: 0; border-radius: 2px; white-space: pre-wrap; }
+/* Spans, not buttons: a button is drawn inline-block, so a line break in its text broke inside
+   the button and not the line. Enter and Space pick one, as on a button. */
+.msg.shaded .tok { border-radius: 2px; white-space: pre-wrap; cursor: pointer; }
 .msg.shaded .tok.p0, .probs-legend .sw.p0 { background: var(--shade-1); text-decoration: var(--shade-line-1); text-underline-offset: 3px; }
 .msg.shaded .tok.p1, .probs-legend .sw.p1 { background: var(--shade-2); text-decoration: var(--shade-line-2); text-underline-offset: 3px; }
 .msg.shaded .tok.p2, .probs-legend .sw.p2 { background: var(--shade-3); }
@@ -678,7 +683,7 @@ html.scenic .pn { z-index: 1; }
 /* The prefill above the message box: one line, cut at the end, Clear beside it */
 .starts { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; }
 .starts .lbl { flex: none; }
-.starts .txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink); background: var(--user); border-radius: 2px; padding: 0 3px; }
+.starts .txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--ink); background: var(--you); text-decoration: underline dashed 1.5px var(--you-line); text-underline-offset: 3px; border-radius: 2px; padding: 0 3px; }
 .starts .linkbtn { flex: none; font-size: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--hover); font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: min(14ch, 100%); }

@@ -27,6 +27,8 @@ Two headings are Clarity's own, used when they apply:
 - Resuming a chat whose messages had Clarity's old framing line says that new messages go without it, and the `resume` record has `default_framing_logged`. [The `resume` record](docs/reference.md#the-resume-record)
 
 ### Fixed
+- The reply shaded by Probabilities keeps its line breaks: a list's lines used to run together. Enter and Space pick a token there, as arrow keys move between them. In dark schemes the three shades now differ more from the page and from each other.
+- The part of a reply you wrote has a dashed underline as well as its own colour, apart from Probabilities' shades, and Details scrolls a long prompt to it. Edit's box on the last reply grows to its text, up to half the window, and waits while its call runs. The prefill row's tag says "setting…" until the value is set, and Settings' More settings stays open or closed as you left it.
 - The page says when it prepares a document for meaning search, and where it saves it, as the terminal does.
 - One click's search for the profile that makes a vector compares `template_date` too. Two profiles that pin different dates no longer count as reading the same prompt, so a vector made with one isn't taken for the other's, and a copy that differs only in its date isn't a second maker. [`/steer` command](docs/reference.md#steer-command)
 - The warning for settings the Transformers backend can't apply names it Transformers, as the docs do, not `transformers`.
