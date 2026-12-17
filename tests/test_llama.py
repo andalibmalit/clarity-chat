@@ -214,3 +214,33 @@ def test_a_prefill_in_text_mode_follows_the_assistant_name_and_replays(session, 
     assert turn.text.startswith(" Sure,")
     replayed = session.replay_current()
     assert replayed["identical"], replayed
+
+
+def test_profiles_check_gives_llama_s_own_header_and_the_base_model_s_start_token(tmp_path):
+    """/profiles check on the real tokenizers: the Instruct template's own system header,
+    and a continuation on the base model says a start token comes first."""
+    import dataclasses
+
+    from clarity_chat.commands import Commands
+    from clarity_chat.profiles import load_defaults, load_profile
+    from tests.test_profiles_check import first_prompt
+
+    need(INSTRUCT)
+    need(BASE)
+    session = Session(REPO, logs_dir=tmp_path)
+    result = Commands(session).run("profiles", "check llama-3.1-8b-chat", lambda event: None)
+    first = result["first_prompt"]
+    own = HEADER.removesuffix("<|eot_id|>")
+    assert first["template_text"] == own
+    assert first["pieces"][0]["text"] == (
+        "<|begin_of_text|>" + own + "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n"
+    )
+    assert first["pieces"][2]["text"].endswith("<|start_header_id|>assistant<|end_header_id|>\n\n")
+    assert first["bos"] is True
+
+    base = load_profile(REPO, "llama-3.1-8b-base", load_defaults(REPO))
+    document = dataclasses.replace(base, mode="continuation")
+    model = session.models[BASE]
+    tokenizer = session.load_tokenizer(model.tokenizer_repo, model.tokenizer_revision)
+    line = first_prompt(document, tokenizer, tokenizer)["line"]
+    assert line == "The document alone: what you type, after a start token (BOS)."

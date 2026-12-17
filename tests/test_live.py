@@ -1702,3 +1702,20 @@ def test_a_prefilled_reply_and_its_continuation_replay_identical(session):
     assert session.conversation.settings["prefill"].value == "Sure,"
     replayed = session.replay_current()
     assert replayed["identical"], replayed
+
+
+def test_profiles_check_reads_smollm2_s_own_system_message_from_its_tokenizer(tmp_path):
+    """/profiles check on the real tokenizer: the template's own text, what comes before
+    your message and what opens the reply, as the offline copy of its template gives them."""
+    from clarity_chat.commands import Commands
+    from tests.test_profiles_check import FACTS
+
+    c = Commands(Session(REPO, logs_dir=tmp_path))
+    result = c.run("profiles", "check smol-chat", lambda event: None)
+    own, before, opening = FACTS["smol-chat"]
+    first = result["first_prompt"]
+    assert result["chat_template"] is True
+    assert first["template_text"] == own
+    assert [p["kind"] for p in first["pieces"]] == ["template", "message", "template", "reply"]
+    assert first["pieces"][0]["text"].endswith(own + before)
+    assert first["pieces"][2]["text"].endswith(opening)
