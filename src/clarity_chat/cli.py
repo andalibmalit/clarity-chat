@@ -207,7 +207,8 @@ def format_prompt(record: dict[str, Any] | None, as_repr: bool) -> str:
     spans = record.get("message_spans")
     if logged_mode(record.get("profile") or {}) == "continuation" and isinstance(spans, list):
         text = record["prompt_text"]
-        lines += ["--- parts ---", *(part_line(s, text[slice(*s["chars"])]) for s in spans)]
+        parts = [s for s in spans if s.get("kind") != "bos"]  # the header says BOS already
+        lines += ["--- parts ---", *(part_line(s, text[slice(*s["chars"])]) for s in parts)]
     return "\n".join(lines)
 
 
@@ -373,9 +374,10 @@ def format_history(result: dict[str, Any]) -> str:
             answer = turn["text"].strip()
             lines += ["model:", "— reasoning —", reasoning.strip()]
             lines += ["— answer —", answer] if answer else []
+        elif result.get("mode") == "continuation":  # each part as sent, spaces and all
+            lines.append(f"{who}: {repr(turn['text']) if turn['text'] else NOTHING_ADDED}")
         else:
-            empty = who == "you" and not turn["text"]  # only continuation mode sends one
-            lines.append(f"{who}: {NOTHING_ADDED if empty else turn['text'].strip()}")
+            lines.append(f"{who}: {turn['text'].strip()}")
         lines += attached_lines(turn.get("attachments") or [])
         if found := turn.get("found"):
             lines.append(searched_line(found))

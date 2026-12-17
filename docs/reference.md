@@ -548,7 +548,7 @@ Shows the exact prompt text of the current reply's call (or of your last message
 - With a call ID, it shows that call's, failed calls included.
 - `/prompt [CALL_ID] repr` shows the same, with each line shown as a Python string, so spaces, tabs and newlines are visible.
 - In the terminal, control characters show by their code point ([Control characters and quoted labels](#control-characters-and-quoted-labels)).
-- On a continuation-mode call, a list of the document's parts follows: `priming`, `you` and `model`, each with its text, quoted. An empty part shows as "(nothing added)". A model's part that came back as other tokens than it wrote says "(tokenized differently from the tokens the model wrote)". Under `--json`, each model part's `as_written` in `message_spans` says the same ([A call's message spans](#a-calls-message-spans)).
+- On a continuation-mode call, a list of the document's parts follows: `priming`, `you` and `model`, each with its text, quoted. A BOS token isn't listed; the lines above say whether one was added. An empty part shows as "(nothing added)". A model's part that came back as other tokens than it wrote says "(tokenized differently from the tokens the model wrote)". Under `--json`, each model part's `as_written` in `message_spans` says the same ([A call's message spans](#a-calls-message-spans)).
 
 ### `/probs` command
 
@@ -679,7 +679,7 @@ In continuation mode, `/edit` replaces your last part. With no text, your new pa
 - TEXT and the reasoning the reply keeps are checked for control-token text, since both go in as text. The reply's markers before its answer are the model's own, so they don't flag the call `special_tokens_in_content`.
 - A failed or cancelled `/continue` leaves you on the reply you edited.
 
-In continuation mode, `/continue TEXT` is an edit: your new part is your part before the model's, then TEXT, and the model continues the document from there. Your new part has `edit_of`, as `/edit`'s does, and no prefill is set.
+In continuation mode, `/continue TEXT` is an edit: your new part is your part before the model's, then TEXT, and the model continues the document from there. It uses the seed `/regen` would use next, with origin `regen`, as in a chat. What differs: your new part has `edit_of`, as `/edit`'s does; the model's new part has no `continues` or `regen_of`, since it answers your new part; and no prefill is set.
 
 Clarity refuses it, and sends nothing, when:
 
@@ -738,7 +738,7 @@ Goes back past the last exchange. Your next message starts a new branch. Nothing
 
 Shows the conversation so far on the current branch, from its start to where you are, with each reply's marks and notes. A reply's reasoning shows under "— reasoning —" and its answer under "— answer —", as the reply streamed. [Control characters and quoted labels](#control-characters-and-quoted-labels) says how control characters and labels show.
 
-In continuation mode, an empty part shows as "(nothing added)", in `/history` and `/branches`.
+In continuation mode, `/history` shows each part as Python writes a string, in quotes with its spaces and line breaks, since they're part of the document. An empty part shows as "(nothing added)", in `/history` and `/branches`.
 
 In a tracked chat, `/history` first names each tracked vector, as `/settings` does, and gives each reply's reading after its marks ([A reply's reading](#a-replys-reading)).
 
@@ -826,7 +826,7 @@ If that start fails, the conversation stays open with its model stopped (`status
 
 ### `/title` command
 
-Names this conversation in the chat list. Without a title, the list shows the first eight words of its first message. In continuation mode, it's the document's first eight words, your parts and the model's together, along its first branch. Clarity never asks a model for one.
+Names this conversation in the chat list. Without a title, the list shows the first eight words of its first message. In continuation mode, it's the document's first eight words, your parts and the model's together, along its first branch, and none until the document has a word. Clarity never asks a model for one.
 
 ### `/chats` command
 
@@ -1228,7 +1228,7 @@ When the file already says the chat's strength, `before` and `after` are the sam
 
 #### `history` result
 
-`/history` returns `head`, `track` and `turns`. `track` is each tracked vector as `/settings` gives it, or null in a chat that tracks none. Some turns have more fields:
+`/history` returns `head`, `mode`, `track` and `turns`. `mode` is the profile's, `chat`, `text` or `continuation`. `track` is each tracked vector as `/settings` gives it, or null in a chat that tracks none. Some turns have more fields:
 
 - A message sent with attachments has `attachments`, as SUMMARYs (no text).
 - A message searched by words has `found`, with no text: `method` (`words`), `words`, `ignored`, `documents` (names), `matched`, `tokens`, `budget`, `parts`, `left_out` and `considered`. Each of `parts` has `id`, `title`, `page`, `rank`, `title_words`, `words` and `tokens`. `left_out` gives how many matches were left out for each `why`, every one, not only the 50 a turn lists: `budget`, `already in the chat`, `not considered`.
@@ -1816,7 +1816,7 @@ This section comes next. It's closed at first, and gives each setting with its o
 
 #### The Probabilities section
 
-Probabilities comes from `/probs CALL_ID`. While the section is open, the reply is shaded token by token: under 10%, 10–30% and 30–60%, with over 60% unshaded. When the tokens can't be placed in the reply's text, they're listed in the panel, unshaded.
+Probabilities comes from `/probs CALL_ID`. While the section is open, the reply is shaded token by token: under 10%, 10–30% and 30–60%, with over 60% unshaded. The two lowest steps are also underlined, solid and dotted, so they differ by more than colour. When the tokens can't be placed in the reply's text, they're listed in the panel, unshaded.
 
 The probabilities cover the model's part of a prefilled reply. The prefill leads the shaded reply, shaded as the part you wrote, and a line says "The prefill has no probabilities: its tokens were part of the prompt, so the model didn’t choose them."
 
@@ -1848,7 +1848,7 @@ A row sends [`/set NAME VALUE`](#set-command) when a slider is released, or on E
 
 Amounts of 1,000 or more that the page writes itself have separators ("Back to 1,500 (default)"). A box keeps the plain number, and so does an ID, such as a seed or a token ID, so it can be copied.
 
-The seed box takes `random` as well as a number. Without `penalties` in the samplers, the four penalty rows are one line. On Transformers, the logprobs row adds its memory sentence, and every entry in `not_applied` is listed with its reason, the sampler order included.
+The seed box takes `random` as well as a number. A continuation-mode chat has no prefill row, since it has no prefill. Without `penalties` in the samplers, the four penalty rows are one line. On Transformers, the logprobs row adds its memory sentence, and every entry in `not_applied` is listed with its reason, the sampler order included.
 
 #### Steering and Try strengths
 
@@ -2294,7 +2294,7 @@ A continuation-mode prompt is the document, with nothing else:
 
 BOS goes first where the tokenizer adds one, as in text mode. Your part is your text exactly as typed, leading and trailing spaces and line breaks included. The model's part is its `output_text` exactly as returned. The whole text is tokenized again for each call.
 
-A send with no text is a part with no text: the model continues the document so far. A first send with no text is refused when there's nothing to send, with no `priming` and a tokenizer that adds no BOS: "There's nothing to continue yet. Type the start of the document." A document that ends with the start of a stop string the profile sets is refused at the call, as a prefill is ([The `prefill` setting](#the-prefill-setting)), with "document" for "prefill".
+A send with no text is a part with no text: the model continues the document so far. A first send with no text, or an `/edit` of the first part with no text, is refused when there's nothing to send, with no `priming` and a tokenizer that adds no BOS: "There's nothing to continue yet. Type the start of the document." A document that ends with the start of a stop string the profile sets is refused at the call, as a prefill is ([The `prefill` setting](#the-prefill-setting)), with "document" for "prefill".
 
 The reply isn't split into reasoning and answer, as in text mode. `empty_reply` means no characters at all: a reply of only spaces or line breaks is text the next call sends. Attachments, search, one-click steering, `/track` and making pairs need chat mode, and their refusals name the chat's mode.
 

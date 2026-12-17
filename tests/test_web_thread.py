@@ -80,7 +80,7 @@ def test_edit_is_on_your_last_message_only_and_holds_its_text(chat):
     result(client, "say", "Second <b>")
     fragment = thread(client)
     assert fragment.count('data-action="edit"') == 1
-    assert re.search(r"<textarea[^>]*>Second <b></textarea>", fragment)
+    assert re.search(r"<textarea[^>]*>\nSecond <b></textarea>", fragment)  # the box drops the \n
 
 
 def test_the_last_reply_and_an_earlier_one_get_their_toolbars(chat):

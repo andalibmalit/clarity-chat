@@ -32,6 +32,7 @@ from clarity_chat.profiles import (
     SEARCH_METHOD,
     SEED_MAX,
     ConfigError,
+    Profile,
     Setting,
     check_setting,
     joined,
@@ -58,8 +59,9 @@ SPLIT_RULE = (
     "changes the token IDs."
 )
 TRIM_RULE = (
-    "Each opening is str.strip()ped before it is sent. Replies are str.strip()ped in "
-    "blind.md only; calls.jsonl keeps them as generated."
+    "Each opening is str.strip()ped before it is sent, except to a continuation-mode "
+    "profile, which gets it as written, less the line break that ends the file. Openings "
+    "and replies are str.strip()ped in blind.md; calls.jsonl keeps them as sent and generated."
 )
 SHUFFLE_RULE = (
     "random.Random(shuffle_seed).shuffle, applied to each opening's replies in turn; before "
@@ -74,16 +76,20 @@ class RunError(Exception):
     """The run stopped; `key.json` and `blind.md` were not written."""
 
 
-def split_openings(text: str) -> list[str]:
-    """Openings from a file's text, per SPLIT_RULE and TRIM_RULE. An empty one is an error."""
+def split_openings(text: str, strip: bool = True) -> list[str]:
+    """Openings from a file's text, per SPLIT_RULE: stripped, or with `strip` false as
+    written, less the line break that ends the file. An empty one, blank once stripped, is
+    an error."""
     sections: list[list[str]] = [[]]
     for line in text.removeprefix("\ufeff").replace("\r\n", "\n").split("\n"):
         if line == "---":
             sections.append([])
         else:
             sections[-1].append(line)
-    openings = ["\n".join(lines).strip() for lines in sections]
-    empty = [i for i, opening in enumerate(openings, 1) if not opening]
+    written = ["\n".join(lines) for lines in sections]
+    written[-1] = written[-1].removesuffix("\n")
+    openings = [opening.strip() for opening in written] if strip else written
+    empty = [i for i, opening in enumerate(openings, 1) if not opening.strip()]
     if empty:
         one = len(empty) == 1
         raise ConfigError(
@@ -95,12 +101,18 @@ def split_openings(text: str) -> list[str]:
 
 
 def read_openings(path: Path) -> tuple[str, list[str]]:
-    """The openings file's text and its openings."""
+    """The openings file's text and its openings, as written: `as_sent` trims them."""
     try:
         text = read_text(path)
     except (OSError, UnicodeDecodeError) as e:
         raise ConfigError(f"Can't read the openings file {path} as UTF-8 text: {e}") from e
-    return text, split_openings(text)
+    return text, split_openings(text, strip=False)
+
+
+def as_sent(opening: str, profile: Profile) -> str:
+    """An opening as it's sent to `profile`, per TRIM_RULE: in continuation mode its spaces
+    and line breaks are part of the document."""
+    return opening if profile.mode == "continuation" else opening.strip()
 
 
 def label(index: int) -> str:
@@ -172,7 +184,7 @@ def check_run(
             prompt = build_prompt(
                 p.tokenizer,
                 p.profile,
-                [("user", opening)],
+                [("user", as_sent(opening, p.profile))],
                 p.template_tokenizer,
                 prefill=p.profile.settings["prefill"].value,
             )
@@ -184,7 +196,10 @@ def check_run(
         if p.profile.search:  # searched now: a stale document or a control token stops the
             for opening in openings:  # run here, before any model loads
                 _, problem = session.try_documents(
-                    list(p.profile.search), str(p.profile.path), opening, where="run"
+                    list(p.profile.search),
+                    str(p.profile.path),
+                    as_sent(opening, p.profile),
+                    where="run",
                 )
                 if problem is not None:
                     raise SearchRefused([problem], where="run")
@@ -339,7 +354,9 @@ def run_batch(
                     for warning in conversation.warnings:  # e.g. unread template_kwargs
                         warn(warning)
                     if (i, name) not in blocks:
-                        blocks[i, name] = session.block(opening, where="run")
+                        blocks[i, name] = session.block(
+                            as_sent(opening, units[unit].profile), where="run"
+                        )
                         changed = [
                             d["name"]
                             for d in blocks[i, name].get("found", {}).get("documents", [])
@@ -351,7 +368,8 @@ def run_batch(
                                 "so its openings weren't all searched in one build."
                             )
                     block = blocks[i, name]
-                    outcome = session.say(opening, seed=Setting(seed, "run"), block=block)
+                    sent = as_sent(opening, units[unit].profile)
+                    outcome = session.say(sent, seed=Setting(seed, "run"), block=block)
                 except (ContextError, BackendError, ConfigError) as e:
                     # a search refusal in a run's words, its commands
                     is_search = isinstance(e, SearchRefused)
@@ -420,7 +438,7 @@ def run_batch(
             }
             | ({"notice": notices[i]} if i in notices else {})
         )
-        blind.append(f"# Opening {i}\n\n{opening}\n")
+        blind.append(f"# Opening {i}\n\n{opening.strip()}\n")
         for tag, r in labels.items():
             blind.append(f"## {tag}\n\n{r.text.strip()}\n\nRating:\nNote:\n")
     key = {

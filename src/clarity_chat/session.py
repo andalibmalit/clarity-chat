@@ -1330,7 +1330,7 @@ class Session:
         conversation = self._require_conversation()
         self._check_weights()
         if not text and conversation.profile.mode == "continuation":
-            self._check_something_to_continue(conversation)
+            self._check_something_to_continue(conversation, conversation.head)
         if block is None:
             attached, refused = self._block(text, conversation.pending, conversation.head, True)
         else:
@@ -1339,11 +1339,10 @@ class Session:
         conversation.head, conversation.pending = user.turn_id, []
         return self.call(user, seed=seed, on_text=on_text, cancel=cancel, refused=refused)
 
-    def _check_something_to_continue(self, conversation: Conversation) -> None:
-        """Refuse an empty send with nothing before it: no priming, no part and no BOS
-        token. The server would refuse the empty prompt; Clarity says why first."""
+    def _check_something_to_continue(self, conversation: Conversation, head: str | None) -> None:
+        """Refuse an empty part after `head` with nothing before it: no priming, no part and
+        no BOS token. The server would refuse the empty prompt; Clarity says why first."""
         assert self.tokenizer is not None
-        head = conversation.head
         path = conversation.path_to(head) if head else []
         if conversation.profile.priming_text or any(t.text for t in path):
             return
@@ -2111,11 +2110,10 @@ class Session:
         cancel: threading.Event | None = None,
     ) -> CallOutcome:
         """/continue in continuation mode: the current model part replaced by `text`, which
-        joins your part before it as an edit, and the model goes on from there."""
-        conversation = self._require_conversation()
-        reply = conversation.current_reply("continue")
-        assert reply.parent_id is not None
-        return self.edit(conversation.turns[reply.parent_id].text + text, on_text, cancel)
+        joins your part before it as an edit, and the model goes on from there with the next
+        seed, as /regen's."""
+        _reply, original, _first, seed = self._regen_start("continue")
+        return self.edit(original.text + text, on_text, cancel, seed=Setting(seed, "regen"))
 
     def continue_prefill(self, text: str) -> str:
         """/continue's prefill: the current reply's text before its answer, then `text`.
@@ -2144,14 +2142,18 @@ class Session:
         on_text: OnText | None = None,
         cancel: threading.Event | None = None,
         drop: Sequence[int] = (),
+        seed: Setting | None = None,
     ) -> CallOutcome:
         """Replace the current message with `text`, as a new branch, and get a reply. `drop`:
-        the attachments to leave out, by their place in the message, from 1."""
+        the attachments to leave out, by their place in the message, from 1. `seed`
+        replaces the profile's seed for this call, as `say`'s does."""
         conversation = self._require_conversation()
         self._check_weights()
         reply = conversation.current_reply("edit the message of")
         assert reply.parent_id is not None
         original = conversation.turns[reply.parent_id]
+        if not text and conversation.profile.mode == "continuation":
+            self._check_something_to_continue(conversation, original.parent_id)
         n = len(original.attachments)
         for i in drop:
             if not n:
@@ -2170,7 +2172,7 @@ class Session:
         conversation.head = user.turn_id
         # A failed edit leaves you where you were.
         return self.call(
-            user, on_text=on_text, cancel=cancel, back_to=reply.turn_id, refused=refused
+            user, seed=seed, on_text=on_text, cancel=cancel, back_to=reply.turn_id, refused=refused
         )
 
     def undo(self) -> Turn | None:

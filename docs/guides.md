@@ -509,7 +509,7 @@ To see what a chat template contributes, compare a text profile with a chat prof
 
 ## Run and rate a blind test
 
-1. Write the openings to a text file, separated by lines that are exactly `---`. Each opening is stripped of surrounding whitespace.
+1. Write the openings to a text file, separated by lines that are exactly `---`. Each opening is stripped of surrounding whitespace, except for a continuation-mode profile, which gets it as written, less the line break that ends the file.
 2. Run every profile on every opening:
 
    ```

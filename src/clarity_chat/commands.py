@@ -349,10 +349,11 @@ def _continue(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     """The current reply with its answer replaced by your text, which the model goes on
     from: one reply, as a new branch, in /regen's result."""
     text = needs(args, "/continue TEXT")
+    if not continuing(c):
+        c.session.continue_prefill(text)  # refused before the reply starts
+    emit({"event": "reply_start", "k": 1, "n": 1, "seed": c.session.regen_seed("continue")})
     if continuing(c):  # your part before the model's, then your text: an edit
         return {"replies": [c.call(emit, lambda **kw: c.session.continue_document(text, **kw))]}
-    c.session.continue_prefill(text)  # refused before the reply starts
-    emit({"event": "reply_start", "k": 1, "n": 1, "seed": c.session.regen_seed("continue")})
     return {"replies": [c.call(emit, lambda **kw: c.session.continue_reply(text, **kw))]}
 
 
@@ -1343,7 +1344,12 @@ def _history(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     conversation = c.session.conversation
     assert conversation is not None
     turns = c.session.history()
-    return {"head": conversation.head, "track": tracked(conversation.profile), "turns": turns}
+    return {
+        "head": conversation.head,
+        "mode": conversation.profile.mode,
+        "track": tracked(conversation.profile),
+        "turns": turns,
+    }
 
 
 def _branches(c: Commands, args: str, emit: Emit) -> dict[str, Any]:

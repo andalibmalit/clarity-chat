@@ -267,9 +267,10 @@
   --shade-1: light-dark(color-mix(in oklch, var(--accent) 46%, transparent), color-mix(in oklch, var(--accent) 40%, transparent));
   --shade-2: light-dark(color-mix(in oklch, var(--accent) 26%, transparent), color-mix(in oklch, var(--accent) 26%, transparent));
   --shade-3: light-dark(color-mix(in oklch, var(--accent) 11%, transparent), color-mix(in oklch, var(--accent) 15%, transparent));
-  /* A second cue besides the fill, as a text-decoration value. None except in High contrast. */
-  --shade-line-1: none;
-  --shade-line-2: none;
+  /* A second cue besides the fill, as a text-decoration value, so the steps differ by more
+     than colour: solid under the lowest, dotted under the next. */
+  --shade-line-1: underline solid 2px;
+  --shade-line-2: underline dotted 2px;
   /* Motion: only the Sky and Space scenery moves, behind the solid page. Use as animation-play-state. */
   --motion-play: running;
   --motion-visit: 180s;   /* the eagle (Sky) and the shooting star (Space) come back this often */
@@ -284,8 +285,6 @@
   --shade-1: light-dark(color-mix(in oklch, var(--accent) 46%, transparent), color-mix(in oklch, var(--accent) 36%, transparent));
   --shade-2: light-dark(color-mix(in oklch, var(--accent) 26%, transparent), color-mix(in oklch, var(--accent) 25%, transparent));
   --shade-3: light-dark(color-mix(in oklch, var(--accent) 11%, transparent), color-mix(in oklch, var(--accent) 15%, transparent));
-  --shade-line-1: underline solid 2px;
-  --shade-line-2: underline dotted 2px;
 }
 
 /* Details' second highlight, for the framing line and documents Clarity put in your message: a

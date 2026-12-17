@@ -292,8 +292,8 @@ def chat_summary(path: Path) -> dict[str, Any]:
                 last_part, document = record["turn_id"], document + record["text"]
                 words = document.split()
                 first_message = len(words) > TITLE_WORDS  # a word is whole once another follows
-                if not summary["title_set"]:
-                    summary["title"] = " ".join(words[:TITLE_WORDS])
+                if not summary["title_set"]:  # none while the document has no words
+                    summary["title"] = " ".join(words[:TITLE_WORDS]) or None
         elif kind == "turn" and record.get("role") == "user" and not first_message:
             first_message = True
             if not summary["title_set"]:

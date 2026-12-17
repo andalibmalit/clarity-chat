@@ -2038,6 +2038,8 @@ def settings_panel(
     transformers = settings["backend"] == "transformers"
     samplers = values["samplers"]["value"]
     more = ["min_p", "top_k"]
+    # Continuation mode has no prefill: what you send is already the start of the model's text.
+    prefill = [] if settings["profile"]["mode"] == "continuation" else ["prefill"]
     if "penalties" in samplers:
         more += ["repeat_penalty"] if transformers else list(PENALTY_ROWS)
     unused = [{**e, "value": value_words(e["value"], e["name"])} for e in settings["not_applied"]]
@@ -2086,7 +2088,7 @@ def settings_panel(
             for t in settings["track"] or []
         ],
         "logprobs": setting_row("logprobs", values["logprobs"], model),
-        "more": [setting_row(n, values[n], model) for n in [*more, "prefill"]],
+        "more": [setting_row(n, values[n], model) for n in [*more, *prefill]],
         "labels": labels_row(settings["label_set"]),
         "labels_keep": SENTENCES["labels_keep"],
         "penalties_off": "penalties" not in samplers,
