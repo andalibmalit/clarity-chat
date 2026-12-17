@@ -78,7 +78,8 @@ LIMIT_REASONS: dict[str, StopReason] = {"length": "max_tokens", "context_full": 
 
 def export_run(session: Session, run_dir: Path) -> dict[str, Any]:
     """Write a finished run as RUN_DIR/inspect/N-PROFILE.eval, one log per profile in the
-    run's order, replacing any there. Returns each file's path, whether it replaced one and
+    run's order (N-PROFILE-xSCALE.eval, one per profile and strength, in a run with scales),
+    replacing any there. Returns each file's path, whether it replaced one and
     its calls, and whether any call had documents attached or found."""
     write = inspect_writer()
     log = run_dir / "calls.jsonl"
@@ -159,17 +160,21 @@ def inspect_writer() -> Callable[..., object]:  # write_eval_log
 def by_profile(
     run: dict[str, Any], conversations: list[ConversationExport], run_dir: Path
 ) -> list[tuple[str, list[ConversationExport]]]:
-    """The conversations by profile, in the run record's order. key.json names each
-    conversation's profile as --profiles gave it, so two profile files with one name stay
-    apart, and the log's order (by model) doesn't matter. The file's name is the calls'
-    logged `profile.name`, so it must be one Clarity writes."""
+    """The conversations by profile, in the run record's order, or by profile and
+    strength in a run with scales: NAME-xSCALE. key.json names each conversation's profile
+    as --profiles gave it, so two profile files with one name stay apart, and the log's
+    order (by model) doesn't matter. The file's name is the calls' logged `profile.name`,
+    so it must be one Clarity writes."""
     key = json.loads((run_dir / "key.json").read_text(encoding="utf-8"))
     given = {
-        label["conversation_id"]: label["profile"]
+        label["conversation_id"]: (label["profile"], label.get("steering_scale"))
         for opening in key["openings"]
         for label in opening["labels"].values()
     }
-    groups: dict[str, list[ConversationExport]] = {profile: [] for profile in run["profiles"]}
+    scales = run.get("scales", [None])
+    groups: dict[tuple[str, float | None], list[ConversationExport]] = {
+        (profile, scale): [] for profile in run["profiles"] for scale in scales
+    }
     for conversation in conversations:
         conversation_id = conversation.records[0]["conversation_id"]
         if not any(r["type"] == "call" for r in conversation.records):
@@ -180,11 +185,15 @@ def by_profile(
     if given:
         raise ValueError(f"key.json names conversations it doesn't hold: {joined(sorted(given))}")
     named = []
-    for profile, group in groups.items():
+    for (profile, scale), group in groups.items():
         calls = [r for c in group for r in c.records if r["type"] == "call"]
         names = {call["profile"]["name"] for call in calls}
         if len(names) != 1 or len(calls) != sum(len(c.rows) for c in group):
             raise ValueError(f"its calls for profile {profile} don't match key.json's")
+        at = {call["settings"]["steering_scale"]["value"] for call in calls}
+        if scale is not None and at != {scale}:
+            said = joined(sorted(map(str, at)))
+            raise ValueError(f"key.json gives profile {profile} at {scale} calls at {said}")
         [name] = names
         if not isinstance(name, str) or not LOG_NAME.fullmatch(name):
             raise ConfigError(
@@ -196,7 +205,7 @@ def by_profile(
         # whose profiles are swapped wholesale, which the names alone don't catch, is.
         if name not in {PureWindowsPath(p).stem for p in (profile, f"{profile}.toml")}:
             raise ValueError(f"key.json gives profile {profile} the calls of profile {name}")
-        named.append((name, group))
+        named.append((name if scale is None else f"{name}-x{scale}", group))
     return named
 
 

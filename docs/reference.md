@@ -12,7 +12,7 @@ Every command, key and record field a user sees. For task-based instructions, se
 | `clarity chat --json [--profile NAME \| --resume ID]` | Chats from a script or another program: commands in as JSON lines, events out as JSON lines. [`--json`](#--json) |
 | `clarity ui` | Starts the web interface: a page on this computer, at `http://127.0.0.1:8765`. [`clarity ui`](#clarity-ui) |
 | `clarity chats` | Lists your conversations in `logs/`, newest first. [`clarity chats`](#clarity-chats) |
-| `clarity run --openings FILE --profiles A B … [--seeds N]` | Collects replies for a blind test into `runs/RUN_ID/`. [`clarity run`](#clarity-run) |
+| `clarity run --openings FILE --profiles A B … [--seeds N] [--scales S …]` | Collects replies for a blind test into `runs/RUN_ID/`. [`clarity run`](#clarity-run) |
 | `clarity replay LOG CALL_ID [--logged-flags]` | Re-sends a logged call and compares the output. [`clarity replay`](#clarity-replay) |
 | `clarity mark LOG CALL_ID [LABEL] [--remove]` | Labels a logged call's reply while reviewing, in `logs/` or a run's `calls.jsonl`. [`clarity mark`](#clarity-mark) |
 | `clarity note LOG CALL_ID TEXT` | Adds a note to a logged call's reply while reviewing, replacing its note. [`clarity note`](#clarity-note) |
@@ -96,6 +96,16 @@ Collects replies for a blind test into `runs/RUN_ID/`.
 - FILE holds openings separated by lines that are exactly `---`.
 - `--seeds N` (default 1) gives N replies per opening and profile, with seeds 42, 43 and so on.
 - A thinking model's replies are their answers. The reasoning stays in the log.
+- The terminal says how many calls and model starts the run makes before it begins.
+
+#### Strengths: `--scales`
+
+`--scales 0 4 8` runs each profile at each strength on the same openings and seeds, so `--profiles calm --scales 0 4 8` compares one vector at three strengths. Each call's `steering_scale` is the strength, logged with the origin `run`.
+
+- Every profile needs a `[steering]` table. The run refuses one without it, by name, before any model loads, and refuses a strength given twice.
+- On llama.cpp the vector is added when the model starts, so each profile and strength is its own server start. A strength whose product with the vector isn't finite in float32 is refused before any start.
+- `key.json` gives each label its `steering_scale`, and the `run` record and `key.json` keep `scales`. `blind.md` stays blind: it names no profile or strength.
+- The Inspect export writes one log per profile and strength ([A run's logs](#a-runs-logs)).
 
 When a profile searches documents:
 
@@ -2901,10 +2911,10 @@ The embedder writes its own output to `server-ID.log`, as the chat server does (
 | `server-ID.log` | One llama-server's own output, the chat server's or meaning search's embedder's, next to the log it serves: in `logs/` for a chat, in `runs/RUN_ID/` for a batch run. |
 | `runs/RUN_ID/calls.jsonl` | Every call of a batch run, after a first `run` record. |
 | `runs/RUN_ID/blind.md` | Openings and shuffled, labelled replies (a thinking model's answers), for raters. Written only if the whole run succeeds. |
-| `runs/RUN_ID/key.json` | Which label is which profile, seed and call, and the shuffle seed. |
+| `runs/RUN_ID/key.json` | Which label is which profile, strength (with `--scales`), seed and call, and the shuffle seed. |
 | `logs/exports/ID.jsonl` | A conversation exported for a notebook (`clarity export`, `/export`), named by its log file, so a copied log's export doesn't replace the original's. `clarity chats` doesn't list it. [Export](#export) |
 | `logs/exports/ID.eval` | A conversation exported for Inspect (`clarity export ID --format inspect`, `/export inspect`), named by its log file. Readable only by you on Linux and macOS (mode 0600). [Export for Inspect](#export-for-inspect) |
-| `runs/RUN_ID/inspect/N-PROFILE.eval` | A finished batch run exported for Inspect (`clarity export runs/RUN_ID --format inspect`), one log per profile, N its place in the run's `--profiles`. Readable only by you on Linux and macOS (mode 0600). Nothing else in the folder is touched. [Export for Inspect](#export-for-inspect) |
+| `runs/RUN_ID/inspect/N-PROFILE.eval` | A finished batch run exported for Inspect (`clarity export runs/RUN_ID --format inspect`), one log per profile (and strength, with `--scales`), N its place in the run's `--profiles`. Readable only by you on Linux and macOS (mode 0600). Nothing else in the folder is touched. [Export for Inspect](#export-for-inspect) |
 | `local/pairs/NAME.toml` | A pairs file `/pairs save NAME` wrote, exactly as sent ([The pairs file](#the-pairs-file)). Readable only by you on Linux and macOS (mode 0600). A second save with the same name replaces it, through a temporary file, so an interrupted save leaves the old file whole. |
 | `local/vectors/NAME.gguf` | A steering vector `clarity vector make` wrote ([Making a vector](#making-a-vector)). NAME is the pairs file's name without its extension, a hyphen, and the profile's name. Never replaced: a second make with the same names is refused. |
 | `local/vectors/NAME.json` | The vector's record: the pairs file, every prompt as the model read it, the numbers the readout printed, and what a log records about the model and the machine. Readable only by you on Linux and macOS (mode 0600). |
@@ -3310,7 +3320,7 @@ Clarity reads such lines by these rules:
 
 ### The `run` record
 
-The first line of a batch run's `calls.jsonl`. It holds `run_id`, `openings_file`, `openings_sha256`, `profiles`, `seeds`, the split and trim rules, and `documents` (each searched document's build ID) when a profile searches.
+The first line of a batch run's `calls.jsonl`. It holds `run_id`, `openings_file`, `openings_sha256`, `profiles`, `seeds`, `scales` when the run has strengths, the split and trim rules, and `documents` (each searched document's build ID) when a profile searches.
 
 ## Export
 
@@ -3356,7 +3366,7 @@ Then comes one line per call that produced a reply, `"type": "call"`, in log ord
 
 ### A run's logs
 
-`clarity export runs/RUN_ID --format inspect` writes a finished batch run as Inspect logs, one per profile. The files are `runs/RUN_ID/inspect/1-PROFILE.eval`, `2-PROFILE.eval` and so on, in the run's profile order. `key.json` says which profile made each call, so two profile files with one name each get their own log.
+`clarity export runs/RUN_ID --format inspect` writes a finished batch run as Inspect logs, one per profile. The files are `runs/RUN_ID/inspect/1-PROFILE.eval`, `2-PROFILE.eval` and so on, in the run's profile order. `key.json` says which profile made each call, so two profile files with one name each get their own log. A run with `--scales` gets one log per profile and strength, `1-PROFILE-x0.0.eval`, `2-PROFILE-x4.0.eval` and so on, each profile's strengths in the order given. Its model is `clarity/PROFILE-xSCALE`, and a `key.json` whose strengths disagree with the calls is refused.
 
 A folder is a run only if it holds `calls.jsonl`. Clarity doesn't export these runs:
 - A run that stopped before it finished (it has no `key.json`)

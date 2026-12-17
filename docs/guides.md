@@ -559,7 +559,7 @@ Marks and notes work like this:
    uv run clarity export runs/RUN_ID --format inspect
    ```
 
-   It writes one log per profile, `runs/RUN_ID/inspect/1-A.eval`, `2-B.eval` and so on, readable only by you on Linux and macOS. A run that stopped early isn't exported. Exporting again replaces the files, so mark first and export last. What goes where is in [Export for Inspect](reference.md#export-for-inspect).
+   It writes one log per profile, `runs/RUN_ID/inspect/1-A.eval`, `2-B.eval` and so on (one per profile and strength for a run with `--scales`), readable only by you on Linux and macOS. A run that stopped early isn't exported. Exporting again replaces the files, so mark first and export last. What goes where is in [Export for Inspect](reference.md#export-for-inspect).
 
 4. Open the viewer:
 

@@ -238,6 +238,29 @@ def test_the_inspect_export_writes_one_log_per_profile_and_strength(steered_root
         assert held == {(profile, scale)}
 
 
+def test_a_key_json_whose_strengths_disagree_with_the_calls_is_refused(
+    steered_root, tiny_tokenizer
+):
+    """Each label's strength picks its call's log, so a key.json whose strengths were
+    swapped would file calls under the wrong strength: the export refuses it instead."""
+    pytest.importorskip("inspect_ai")
+    from clarity_chat.export_inspect import export_run
+
+    run_dir = steered_root / "runs" / "run-test"
+    session = transformers_session(steered_root, tiny_tokenizer, run_dir)
+    ran, _ = run_at(session, run_dir, ["calm"], [0.0, 6.0])
+    assert ran is None, f"the run stopped: {ran!r}"
+    key = key_of(run_dir)
+    for opening in key["openings"]:  # swapped wholesale: no opening has two at one strength
+        for label in opening["labels"].values():
+            label["steering_scale"] = 6.0 - label["steering_scale"]
+    (run_dir / "key.json").write_text(json.dumps(key), encoding="utf-8")
+    refused = raised(lambda: export_run(session, run_dir))
+    assert isinstance(refused, ConfigError), f"the export went ahead: {refused!r}"
+    assert "key.json gives profile calm at 0.0 calls at 6.0" in str(refused)
+    assert not (run_dir / "inspect").exists()
+
+
 def test_clarity_run_takes_scales(monkeypatch, root):
     got: dict[str, Any] = {}
 

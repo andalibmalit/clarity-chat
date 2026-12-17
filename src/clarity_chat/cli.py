@@ -1583,7 +1583,12 @@ def cmd_chat_json(
 
 
 def cmd_run(
-    root: Path, openings: Path, profiles: list[str], seeds: int, on_server: OnServer
+    root: Path,
+    openings: Path,
+    profiles: list[str],
+    seeds: int,
+    on_server: OnServer,
+    scales: list[float] | None = None,
 ) -> int:
     from clarity_chat.batch import RunError, run_batch
     from clarity_chat.logs import new_id
@@ -1594,7 +1599,7 @@ def cmd_run(
     session = Session(root, logs_dir=run_dir, on_server=on_server)
     atexit.register(session.close)
     try:
-        blind = run_batch(session, run_id, run_dir, openings, profiles, seeds, write_stdout)
+        blind = run_batch(session, run_id, run_dir, openings, profiles, seeds, write_stdout, scales)
     except RunError as e:
         print(visible_controls(f"\nclarity: run stopped. {e}"), file=sys.stderr)  # a server's text
         print(f"No blind.md was written. The calls so far are in {run_dir}.", file=sys.stderr)
@@ -2055,6 +2060,12 @@ def build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         default=1,
         help="replies per opening and profile; their seeds are 42, 43, … (default 1)",
     )
+    run.add_argument(
+        "--scales",
+        nargs="+",
+        type=float,
+        help="run each steered profile at each of these strengths (steering_scale)",
+    )
     replay = commands.add_parser(
         "replay", help="re-send a logged call and compare (exit 1 if the output differs)"
     )
@@ -2203,7 +2214,12 @@ def run_command(args: argparse.Namespace) -> int:
                         session.close()
                 if args.command == "run":
                     return cmd_run(
-                        root, args.openings, args.profiles, args.seeds, held.record_server
+                        root,
+                        args.openings,
+                        args.profiles,
+                        args.seeds,
+                        held.record_server,
+                        args.scales,
                     )
                 return cmd_replay(
                     root, args.log, args.call_id, args.logged_flags, held.record_server

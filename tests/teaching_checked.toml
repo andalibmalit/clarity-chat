@@ -262,7 +262,7 @@ text = "Under the first system pair whose sides differ, {messages} read {differe
 sources = [
     { lines = "src/clarity_chat/track.py:370", quote = "The first system pair whose sides differ, from a make record's pairs text." },
     { lines = "src/clarity_chat/track.py:499", quote = 'd = at[which]["positive"]["mean"] - at[which]["negative"]["mean"]' },
-    { lines = "docs/reference.md:3538", quote = "under each side of the first system pair whose sides differ: the positive setup and the negative" },
+    { lines = "docs/reference.md:3548", quote = "under each side of the first system pair whose sides differ: the positive setup and the negative" },
 ]
 checked = 2026-12-12
 
@@ -273,8 +273,8 @@ sources = [
     { lines = "src/clarity_chat/track.py:500", quote = 'passes = d > spread and d > at[which]["largest_random"]' },
     { lines = "src/clarity_chat/track.py:483", quote = "randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))" },
     { lines = "src/clarity_chat/track.py:291", quote = "N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1" },
-    { lines = "docs/reference.md:3540", quote = "more than the size of the same difference along each of 20 random directions" },
-    { lines = "docs/reference.md:3540", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
+    { lines = "docs/reference.md:3550", quote = "more than the size of the same difference along each of 20 random directions" },
+    { lines = "docs/reference.md:3550", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
 ]
 checked = 2026-12-13
 
@@ -285,8 +285,8 @@ sources = [
     { lines = "src/clarity_chat/track.py:500", quote = 'passes = d > spread and d > at[which]["largest_random"]' },
     { lines = "src/clarity_chat/track.py:483", quote = "randoms = np.abs(positive[:, 1:].mean(0) - negative[:, 1:].mean(0))" },
     { lines = "src/clarity_chat/track.py:291", quote = "N_RANDOM, RANDOM_SEED, RULE_VERSION = 20, 7, 1" },
-    { lines = "docs/reference.md:3540", quote = "more than the size of the same difference along each of 20 random directions" },
-    { lines = "docs/reference.md:3540", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
+    { lines = "docs/reference.md:3550", quote = "more than the size of the same difference along each of 20 random directions" },
+    { lines = "docs/reference.md:3550", quote = "The spread is the larger of the two sides' range, highest minus lowest, over the vector's own prompts." },
 ]
 checked = 2026-12-13
 
@@ -295,6 +295,6 @@ text = "Hollow: the reply's mean, which wasn't tried on new messages."
 sources = [
     { lines = "src/clarity_chat/track.py:451-452", quote = "Each prompt alone, at its last token, with the make's own hook" },
     { lines = "src/clarity_chat/track.py:805", quote = '"reply_mean": None if mean is None else named(mean),' },
-    { lines = "docs/reference.md:3563", quote = "It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts." },
+    { lines = "docs/reference.md:3573", quote = "It isn't placed between the sides, even when the vector passed: the try on new messages reads only where a reply starts." },
 ]
 checked = 2026-12-12

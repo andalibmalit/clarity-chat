@@ -20,7 +20,7 @@ import json
 import random
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +33,7 @@ from clarity_chat.profiles import (
     SEED_MAX,
     ConfigError,
     Setting,
+    check_setting,
     joined,
     shown,
     today,
@@ -48,7 +49,7 @@ from clarity_chat.session import (
     preparing_line,
     room_left,
 )
-from clarity_chat.steering import start_key
+from clarity_chat.steering import check_float32, start_key
 
 FIRST_SEED = 42  # a run's seeds are 42, 43, …, starting from the default seed
 SPLIT_RULE = (
@@ -63,6 +64,9 @@ TRIM_RULE = (
 SHUFFLE_RULE = (
     "random.Random(shuffle_seed).shuffle, applied to each opening's replies in turn; before "
     "shuffling they are in profile order as given, then seed order."
+)
+SCALED_SHUFFLE_RULE = SHUFFLE_RULE.replace(
+    "as given,", "as given, each profile's strengths in the order of scales,"
 )
 
 
@@ -112,10 +116,20 @@ def label(index: int) -> str:
 @dataclass
 class Reply:
     profile: str  # as given on the command line
+    scale: float | None  # its strength, in a run with scales
     seed: int
     call_id: str
     conversation_id: str
     text: str  # untrimmed, as generated
+
+
+def check_scales(scales: list[float]) -> list[float]:
+    """--scales' strengths, each a steering_scale given once."""
+    checked = [check_setting("steering_scale", s, "--scales") for s in scales]
+    for s in checked:
+        if checked.count(s) > 1:
+            raise ConfigError(f"--scales gives {s} twice. Give each strength once.")
+    return checked
 
 
 def check_run(
@@ -220,9 +234,12 @@ def run_batch(
     profile_names: list[str],
     n_seeds: int = 1,
     write: Callable[[str], None] = print,
+    scales: list[float] | None = None,
 ) -> Path:
     """Run every (opening, profile, seed) call, then write key.json and blind.md.
     Returns the path of blind.md. The terminal shows progress and warnings, never replies.
+    With `scales`, each profile runs at each strength: its steering_scale, logged with the
+    origin "run".
 
     Each call uses the profile exactly as checked before the run, even if its file changes
     meanwhile. A server that restarts mid-run (say, after a crash) stops the run."""
@@ -234,8 +251,26 @@ def run_batch(
 
     session.on_building = building  # the pre-check builds before any chat model loads
     session.on_notice = lambda text: write(text + "\n")  # the embedder's changed-time line
+    if scales is not None:
+        scales = check_scales(scales)
     checked = check_run(session, profile_names, openings, n_seeds)
     prepared = dict(zip(profile_names, checked, strict=True))
+    # What runs: each profile, or each profile at each strength.
+    units: dict[tuple[str, float | None], Prepared] = {}
+    for name, p in prepared.items():
+        if scales is None:
+            units[name, None] = p
+            continue
+        if p.profile.steering is None or p.profile.vector is None or p.profile.layers is None:
+            raise ConfigError(
+                f"Profile {shown(name)} has no [steering] vector, so --scales can't set its "
+                "strength. Leave it out, or give it a [steering] table."
+            )
+        for scale in scales:
+            if p.profile.backend == "llama.cpp":  # added in float32 when the model starts
+                check_float32(p.profile.vector, p.profile.layers, scale)
+            settings = {**p.profile.settings, "steering_scale": Setting(scale, "run")}
+            units[name, scale] = replace(p, profile=replace(p.profile, settings=settings))
     # Each searched document's build before the run: the run stops if one changes.
     searched = session.document_builds(
         list(dict.fromkeys(name for p in checked for name in p.profile.search))
@@ -248,6 +283,7 @@ def run_batch(
         "n_openings": len(openings),
         "profiles": profile_names,
         "seeds": seeds,
+        **({"scales": scales} if scales is not None else {}),
         "split_rule": SPLIT_RULE,
         "trim_rule": TRIM_RULE,
         **({"documents": searched} if searched else {}),
@@ -257,17 +293,17 @@ def run_batch(
 
     # Group the calls by backend, model, context size and, on llama.cpp, steering,
     # so each server starts once.
-    def loaded(name: str) -> tuple[str, str | None, str, int, tuple | None]:
-        profile = prepared[name].profile
+    def loaded(unit: tuple[str, float | None]) -> tuple[str, str | None, str, int, tuple | None]:
+        profile = units[unit].profile
         ctx_size = session.ctx_size_for(profile).value
         steer = session.start_steering(profile, profile.settings)
         key = start_key(steer) if profile.backend == "llama.cpp" else None
-        return profile.backend, profile.device, prepared[name].model.name, ctx_size, key
+        return profile.backend, profile.device, units[unit].model.name, ctx_size, key
 
-    groups = list(dict.fromkeys(loaded(name) for name in profile_names))
-    order = sorted(profile_names, key=lambda name: groups.index(loaded(name)))
-    total = len(openings) * len(profile_names) * n_seeds
-    replies: dict[tuple[int, str, int], Reply] = {}
+    groups = list(dict.fromkeys(loaded(unit) for unit in units))
+    order = sorted(units, key=lambda unit: groups.index(loaded(unit)))
+    total = len(openings) * len(units) * n_seeds
+    replies: dict[tuple[int, tuple[str, float | None], int], Reply] = {}
     # Searched once per opening and profile, and the same block sent with every seed.
     blocks: dict[tuple[int, str], dict[str, Any]] = {}
     warned: set[str] = set()
@@ -278,15 +314,18 @@ def run_batch(
             warned.add(message)
             write(f"\n! {message}\n")
 
-    write(f"Run {run_id}: {total} calls.\n")
-    for name in order:
-        model = loaded(name)
+    starts = f"{len(groups)} model start{'s' if len(groups) > 1 else ''}"
+    write(f"Run {run_id}: {total} calls, {starts}.\n")
+    for unit in order:
+        name, scale = unit
+        model = loaded(unit)
+        at = "" if scale is None else f" at strength {scale}"
         for i, opening in enumerate(openings, 1):
             for seed in seeds:
-                where = f"opening {i}, profile {name}, seed {seed}"
+                where = f"opening {i}, profile {name}{at}, seed {seed}"
                 try:
                     conversation = session.new_conversation(
-                        prepared[name], log=log, run={"run_id": run_id, "opening": i}
+                        units[unit], log=log, run={"run_id": run_id, "opening": i}
                     )
                     if conversation.started_server is not None:
                         if model in started:
@@ -337,8 +376,13 @@ def run_batch(
                 for warning in outcome.warnings:
                     warn(warning)
                 assert outcome.turn is not None  # a call that wasn't cancelled has its turn
-                replies[i, name, seed] = Reply(  # the turn's text: a thinking reply's answer
-                    name, seed, call["call_id"], conversation.conversation_id, outcome.turn.text
+                replies[i, unit, seed] = Reply(  # the turn's text: a thinking reply's answer
+                    name,
+                    scale,
+                    seed,
+                    call["call_id"],
+                    conversation.conversation_id,
+                    outcome.turn.text,
                 )
                 write(f"\r{len(replies)}/{total}")
     write("\n")
@@ -357,7 +401,7 @@ def run_batch(
     blind: list[str] = []
     key_openings: list[dict[str, Any]] = []
     for i, opening in enumerate(openings, 1):
-        group = [replies[i, name, seed] for name in profile_names for seed in seeds]
+        group = [replies[i, unit, seed] for unit in units for seed in seeds]
         rng.shuffle(group)
         labels = {label(k): reply for k, reply in enumerate(group)}
         key_openings.append(
@@ -366,6 +410,7 @@ def run_batch(
                 "labels": {
                     tag: {
                         "profile": r.profile,
+                        **({"steering_scale": r.scale} if r.scale is not None else {}),
                         "seed": r.seed,
                         "call_id": r.call_id,
                         "conversation_id": r.conversation_id,
@@ -381,7 +426,7 @@ def run_batch(
     key = {
         **facts,
         "shuffle_seed": shuffle_seed,
-        "shuffle_rule": SHUFFLE_RULE,
+        "shuffle_rule": SHUFFLE_RULE if scales is None else SCALED_SHUFFLE_RULE,
         "calls": "calls.jsonl",
         "openings": key_openings,
     }
