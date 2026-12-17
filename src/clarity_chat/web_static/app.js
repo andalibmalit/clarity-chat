@@ -900,6 +900,13 @@ function fitAbove(menu) {
 }
 window.addEventListener("resize", () => openMenu && fitAbove(openMenu.menu));
 
+// A thread that changes size (the window narrowed, say) keeps the control you're on in view:
+// otherwise a key such as Space acts on a button you can't see.
+new ResizeObserver(() => {
+  const on = document.activeElement;
+  if (on && on !== document.body && $("threadarea").contains(on)) on.scrollIntoView({ block: "nearest" });
+}).observe($("threadarea"));
+
 function showMenu(button, which = "first", focusRow = true) {
   // focusRow false: the menu takes the focus itself, as the picker does when a key was
   // pressed while it read its profiles, so the focus doesn't jump to a row.

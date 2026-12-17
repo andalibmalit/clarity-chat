@@ -27,6 +27,7 @@ Two headings are Clarity's own, used when they apply:
 - Resuming a chat whose messages had Clarity's old framing line says that new messages go without it, and the `resume` record has `default_framing_logged`. [The `resume` record](docs/reference.md#the-resume-record)
 
 ### Fixed
+- When the window narrows, the thread scrolls so the control you're on stays in view. Back from Compare and narrowed to a phone's width, the last reply's Replies button sat under the message box, and Space opened its list unseen.
 - The reply shaded by Probabilities keeps its line breaks: a list's lines used to run together. Enter and Space pick a token there, as arrow keys move between them. In dark schemes the three shades now differ more from the page and from each other.
 - The part of a reply you wrote has a dashed underline as well as its own colour, apart from Probabilities' shades, and Details scrolls a long prompt to it. Edit's box on the last reply grows to its text, up to half the window, and waits while its call runs. The prefill row's tag says "setting…" until the value is set, and Settings' More settings stays open or closed as you left it.
 - The page says when it prepares a document for meaning search, and where it saves it, as the terminal does.
