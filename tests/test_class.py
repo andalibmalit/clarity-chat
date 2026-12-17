@@ -588,6 +588,9 @@ TERMINAL_ONLY = {
     "/profile takes a profile name from profiles/ or local/profiles/, not a path.": (
         "the page sends a name from /profiles"
     ),
+    "/profiles check takes a profile name from profiles/ or local/profiles/, not a path.": (
+        "the page sends a name from /profiles"
+    ),
     "/pairs takes a profile name from profiles/ or local/profiles/, not a path.": (
         "the view sends a profile name it checked, never a path"
     ),

@@ -461,7 +461,7 @@ The programs the install runs get these environments and settings:
 | `/resume ID` | Continues a logged conversation, by its ID from `/chats`. [`/resume` command](#resume-command) |
 | `/title TEXT` | Names this conversation in the chat list. [`/title` command](#title-command) |
 | `/chats` | Lists your conversations in `logs/`, newest first, with their titles. [`/chats` command](#chats-command) |
-| `/profiles` | Lists every profile, grouped by model. [`/profiles` command](#profiles-command) |
+| `/profiles [check NAME]` | Lists every profile, grouped by model. With `check NAME`, shows what one profile sends before your first message. [`/profiles` command](#profiles-command) |
 | `/pairs [NAME [PROFILE]]` | Lists the pairs files in `local/pairs/`, by name, and the profiles a make can use. [`/pairs` command](#pairs-command) |
 | `/pairs save NAME` | Saves the text on the lines after the first as `local/pairs/NAME.toml`. [`/pairs` command](#pairs-command) |
 | `/vector make NAME PROFILE` | Makes a vector from `local/pairs/NAME.toml` with a Transformers chat profile. [`/vector make` command](#vector-make-command) |
@@ -863,6 +863,24 @@ A profile is fetched when two things hold. The lock (`local/models.lock` or `mod
 
 `/profiles` reads the profile's file, its model entry and the weights' file facts only. A refusal that needs the model's tokenizer or the server comes when a conversation starts.
 
+`/profiles check NAME` shows one profile's first prompt: what the model gets for a chat's first message. That is everything before your message, a placeholder for it, and what follows it to open the reply. It runs before any chat and during a reply, and changes nothing. It reads the tokenizer from the Hugging Face cache only, so it never downloads.
+
+Clarity finds the first prompt by rendering with a placeholder message, as it finds a call's parts, never from a list of models. In a chat profile it comes from the chat template: the profile's `template_repo`, else its model's tokenizer. The terminal prints a plain line, then the prompt with "[your first message]" and "[the reply]" in place, then any text the tokenizer reads as a single token. The plain line says whose system message the template writes:
+
+- "Your system message, as the chat template places it."
+- "No system message of yours. The chat template writes its own." Some templates write a system message when the profile sets none.
+- "No system message." The template writes none.
+
+Every chat line ends "The roles are the chat template's." Where the template drops a system message's outer spaces, as Gemma's does, the line says so. A transcript (text mode) and a continuation show at once, since no template runs.
+
+When the first prompt can't be shown, the line says why instead, and the terminal shows the profile's system message as written:
+
+- "The chat template isn't on this computer yet, so Clarity can't show what it writes." Fetch the model to see it.
+- "Clarity can't show this profile's first prompt: REASON." The template changes, leaves out, repeats or reorders the placeholder message, or fails on it.
+- The sentence a start gives when the tokenizer has no chat template, or when the template writes today's date and the profile sets no `template_date`.
+
+A profile that doesn't load shows the loader's sentence. NAME is a name from `profiles/` or `local/profiles/`, not a path.
+
 ### `/pairs` command
 
 Lists the pairs files in `local/pairs/`, by name, and the profiles a make can use. [The pairs file](#the-pairs-file) says what a file holds.
@@ -1074,6 +1092,7 @@ A `notice` event's `text` is a line Clarity says. It comes in these cases:
   - `Stale`, for a document that isn't in your documents (`missing`)
   - `Unreadable`, for a file in a document's folder Clarity can't read, such as a `parts.jsonl` that isn't the one Clarity built
   - `SearchRefused`, for a search refusal. At **Send**, nothing was sent, and the message stays unanswered.
+  - `NotCached`, for a tokenizer that isn't in the Hugging Face cache
   - `NotFetched`, for a command whose model isn't fetched. Meaning search without its embedder is a `SearchRefused`, with the problem `no_embedder`.
 - `ContextError`
 - `BackendError` or `CancelledBeforeReply`
@@ -1125,7 +1144,7 @@ Each command's `result` holds the fields below. Two shapes recur:
 | `replay` | `replay`: the replay record |
 | `export` | `path`, `format`, `replaced`, the call counts, `steered`, `steered_on_transformers`, `attachments`, `found` and `unavailable`. [`export` result](#export-result) |
 | `chats` | `chats`, each with `log_id` (the log file's name: see [Conversation IDs](#conversation-ids)), `openable`, `conversation_id` (the ID inside the log; null if it can't be read), `path`, `profile`, `description` (the profile's), `model`, `started`, `title`, `title_set` and `error`. `openable` says whether `/resume` takes that name: letters, digits, `_`, `-`, and dots after the first character |
-| `profiles` | `profiles`, `families`, `memory_bytes`, `gpu_limit_bytes`, `torch_error` and `not_checked`. [`profiles` result](#profiles-result) |
+| `profiles` | `profiles`, `families`, `memory_bytes`, `gpu_limit_bytes`, `torch_error` and `not_checked`; with `check NAME`, `profile`, `toml`, `problem`, `chat_template` and `first_prompt`. [`profiles` result](#profiles-result) |
 | `pairs` | Without NAME, `files` and `profiles`; with NAME, the file's fields and `problem`; with PROFILE too, its `prompts`; for `save`, `saved` and `replaced`. [`pairs` result](#pairs-result) |
 | `vector` | The files written, the pairs, readout and snippet, and `ended`, the chat the make ended. [`vector` result](#vector-result) |
 | `steer` | `name`, `draft`, `pairs`, the vector's files, the steered profile and chat, and `weights_note`. [`steer` result](#steer-result) |
@@ -1308,6 +1327,24 @@ Each of `profiles` has:
 - `size_bytes`: the official weights' size on Transformers, the GGUF's on llama.cpp. It comes from the lock entry that matches the model's entry, else, for a shipped model, from the shipped lock. Null when it isn't known.
 
 On a row that doesn't load, `family`, `checkpoint`, `weights`, `thinking` and `size_bytes` are null.
+
+`/profiles check NAME` returns these fields instead:
+
+- `profile`: the profile's row, as above
+- `toml`: the profile file's text, null if it can't be read
+- `problem`: null, or why the profile doesn't load. Then `chat_template` and `first_prompt` are null.
+- `chat_template`: whether the template the profile would use has a chat template: true, false, or null when its tokenizer isn't on this computer. It's given in every mode.
+- `first_prompt`, with the fields below
+
+`first_prompt` has:
+
+- `mode`: the profile's mode
+- `line`: the plain line, or null when `unavailable` is set
+- `pieces`: the first prompt in order, each with `text` and `kind`. `kind` is `template` (text the chat template wrote), `profile` (a transcript's names and line ends), `header`, `system`, `priming`, `prefill`, `message` or `reply`. The `message` and `reply` pieces are empty: they mark where yours and the model's go. A system message the template trimmed has `trimmed`, and its text as the template wrote it. When the template isn't here, the pieces are the profile's system message and priming only.
+- `template_text`: the template's own text before the first message, such as a system message it writes itself. Empty when there's none, null in a transcript or continuation, or when Clarity can't tell.
+- `bos`: whether the prompt's token IDs start with the start token (BOS), null without the tokenizer
+- `flags`: the text read as a single token, each with `in` and `tokens`, as a call's `special_tokens_in_content` gives them; null without the tokenizer
+- `unavailable`: null, or why the first prompt can't be shown
 
 #### `pairs` result
 

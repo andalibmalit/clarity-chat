@@ -38,6 +38,10 @@ TOKENIZER_FILES = [
 ]
 
 
+class NotCached(ConfigError):
+    """A tokenizer that isn't in the Hugging Face cache: `clarity fetch` puts it there."""
+
+
 @cache
 def library_versions() -> dict[str, str]:
     """Rendering and tokenization depend on these, so every call logs them."""
@@ -92,7 +96,7 @@ class Tokenizer:
                 repo, revision=revision, allow_patterns=TOKENIZER_FILES, local_files_only=True
             )
         except Exception as e:  # huggingface_hub raises several types for "not cached"
-            raise ConfigError(
+            raise NotCached(
                 f"Tokenizer {repo}@{revision[:12]} isn't in the Hugging Face cache "
                 f"({e}). {run_hint('fetch MODEL')} MODEL is the model that uses it."
             ) from e
@@ -506,6 +510,141 @@ def build_prompt(
     ids, bos = tokenize(tokenizer, text, "chat")
     found = special_in_content(tokenizer, profile, turns, reasoning, prefill)
     return Prompt(text, ids, bos, template_info, found, prefill)
+
+
+# --- what a profile sends before your first message -------------------------------------------
+
+NOT_HERE = "The chat template isn't on this computer yet, so Clarity can't show what it writes."
+CANT_SHOW = "Clarity can't show this profile's first prompt: {}."
+YOURS = "Your system message, as the chat template places it."
+
+
+def first_prompt(
+    profile: Profile, tokenizer: Tokenizer | None, template: Tokenizer | None
+) -> dict[str, Any]:
+    """What `profile` sends for a chat's first message, in pieces: the template's or the
+    profile's own text, your system message, header and priming, then empty `message` and
+    `reply` pieces where yours and the model's go. Found by rendering with a placeholder, as a
+    call's spans are, so never a guess. `line` says it in plain words; `unavailable` says why
+    it can't be shown. With no tokenizer (not in the cache), `bos` and `flags` are null."""
+    prefill = profile.settings["prefill"].value or ""
+    result: dict[str, Any] = {
+        "mode": profile.mode,
+        "line": None,
+        "pieces": [],
+        "template_text": None,
+        "bos": None,
+        "flags": None,
+        "unavailable": None,
+    }
+    if tokenizer is not None:
+        result["flags"] = special_in_content(tokenizer, profile, [], prefill=prefill)
+    if profile.mode == "chat":
+        pieces = _first_chat(profile, template, result)
+    else:
+        parts = (_text_parts if profile.mode == "text" else _continuation_parts)(
+            profile, [("user", "")], ["first"]
+        )
+        pieces = [_piece(info, text) for info, text in parts]
+        if profile.mode == "text":
+            if profile.header:  # your text, not the profile's names and line ends
+                pieces[0]["kind"] = "header"
+            pieces += [{"text": prefill, "kind": "prefill"}] if prefill else []
+            pieces.append({"text": "", "kind": "reply"})
+    result["pieces"] = pieces
+    if tokenizer is not None and result["unavailable"] is None:
+        try:
+            ids, bos = tokenize(tokenizer, "".join(p["text"] for p in pieces), profile.mode)
+        except ConfigError as e:  # the config and the tokenizer disagree on BOS
+            return {**result, "line": None, "pieces": [], "unavailable": str(e)}
+        result["bos"] = bos["bos_token_id"] is not None and ids[:1] == [bos["bos_token_id"]]
+    if profile.mode == "text":
+        result["line"] = (
+            f'A transcript. Your lines start "{profile.user_name}:" and the model\'s start '
+            f'"{profile.assistant_name}:".'
+        )
+    elif profile.mode == "continuation":
+        result["line"] = {
+            None: "The document alone. Whether a start token comes first isn't known until "
+            "the model is fetched.",
+            True: "The document alone: what you type, after a start token (BOS).",
+            False: "The document alone. Nothing is added to what you type.",
+        }[result["bos"]]
+    elif result["unavailable"] is None:
+        result["line"] = _chat_line(profile, pieces, result["template_text"])
+    return result
+
+
+def _first_chat(
+    profile: Profile, template: Tokenizer | None, result: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The chat pieces, with `template_text` and `unavailable` set in `result`."""
+    if template is None:  # what the profile sets still shows
+        result["unavailable"] = NOT_HERE
+        labels = _labels(profile, [], [])
+        texts = [profile.system] if profile.system is not None else []
+        texts += [m["content"] for m in profile.priming_messages]
+        return [
+            _piece({"kind": "message", **label}, text)
+            for label, text in zip(labels, texts, strict=True)
+        ]
+    mark = f"Clarity{secrets.token_hex(6)}Fz"
+    turns = [("user", mark)]
+    try:
+        chat_template_source(template, profile)
+        rendered = render_template(template, profile, chat_messages(profile, turns), True)
+        parts = _chat_parts(template, profile, turns, ["first"], rendered)
+    except ConfigError as e:  # no template, or one that writes the date with none set
+        result["unavailable"] = str(e)
+        return []
+    except Exception as e:  # noqa: BLE001 - a template failing on placeholders
+        result["unavailable"] = CANT_SHOW.format(f"{type(e).__name__}: {e}")
+        return []
+    if isinstance(parts, str):
+        result["unavailable"] = CANT_SHOW.format(parts)
+        return []
+    pieces = [_piece(info, "" if text == mark else text) for info, text in parts]
+    prefill = profile.settings["prefill"].value or ""
+    pieces += [{"text": prefill, "kind": "prefill"}] if prefill else []
+    pieces.append({"text": "", "kind": "reply"})
+    role = chat_messages(profile, turns)[0]["role"]
+    before = parts[0][1] if parts[0][0]["kind"] == "template" else ""
+    try:
+        result["template_text"] = before[template_own_text(template, profile, before, role)]
+    except Exception:  # noqa: BLE001 - a template the probe's three messages don't fit
+        result["template_text"] = None
+    return pieces
+
+
+def _piece(info: dict[str, Any], text: str) -> dict[str, Any]:
+    """A first-prompt piece from a span's part: its text and kind."""
+    if info["kind"] != "message":
+        kind = info["kind"]
+    elif info.get("source") == "system":
+        kind = "system"
+    elif "source" in info:
+        kind = "priming"
+    else:
+        kind = "message"
+    return {"text": text, "kind": kind, **({"trimmed": True} if info.get("trimmed") else {})}
+
+
+def _chat_line(profile: Profile, pieces: list[dict[str, Any]], own: str | None) -> str:
+    """The plain line for a chat: whose system message the template writes, if any."""
+    system = next((p for p in pieces if p["kind"] == "system"), None)
+    if system is None:
+        line = (
+            "No system message of yours. The chat template writes its own."
+            if own
+            else "No system message."
+        )
+    elif system.get("trimmed") and not system["text"]:
+        line = "Your system message is only spaces, and the chat template drops them."
+    elif system.get("trimmed"):
+        line = f"{YOURS} The template drops its outer spaces."
+    else:
+        line = YOURS
+    return line + " The roles are the chat template's."
 
 
 # --- where each message sits in a call's prompt ----------------------------------------------

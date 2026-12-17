@@ -593,6 +593,37 @@ PROFILE_CAVEAT = (
 )
 
 
+SHOWN_PIECE = {"message": "[your first message]", "reply": "[the reply]"}
+
+
+def format_profile_check(result: dict[str, Any]) -> str:
+    """`/profiles check`: the plain line, then the first prompt with your message and the
+    reply as placeholders, then any text read as a single token. When the prompt can't be
+    shown, why, and the system message as you wrote it."""
+    if result["problem"] is not None:
+        return result["problem"]
+    first = result["first_prompt"]
+    pieces = first["pieces"]
+    if first["unavailable"] is not None:
+        lines = [first["unavailable"]]
+        system = [p["text"] for p in pieces if p["kind"] == "system"]
+        lines += ["--- your system message ---", *map(visible_controls, system)] if system else []
+    else:
+        bos = {
+            None: "",
+            True: "; starts with the start token (BOS)",
+            False: "; no start token (BOS)",
+        }
+        text = "".join(SHOWN_PIECE.get(p["kind"], p["text"]) for p in pieces)
+        lines = [first["line"], f"--- first prompt{bos[first['bos']]} ---", visible_controls(text)]
+    for flag in first["flags"] or []:
+        lines.append(
+            f"{FLAG_WARNINGS['special_tokens_in_content']} ({flag['in']}): "
+            + visible_controls(", ".join(flag["tokens"]))
+        )
+    return "\n".join(lines)
+
+
 def format_profiles(result: dict[str, Any]) -> str:
     """Each model with its why line and the values all its profiles share, a heading per
     checkpoint when it has several, then each profile with the values that differ, its size
@@ -1256,6 +1287,8 @@ class ChatLoop:
             self.write(format_compare(result) + "\n")
         elif name == "state":
             self.write(format_state(result) + "\n")
+        elif name == "profiles" and "first_prompt" in result:
+            self.write(format_profile_check(result) + "\n")
         elif name == "profiles":
             self.write(format_profiles(result) + "\n")
         elif name == "pairs":

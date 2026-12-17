@@ -1175,10 +1175,64 @@ def _chats(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
     return {"chats": list_chats(c.session.logs_dir)}
 
 
+PROFILES_USAGE = "Usage: /profiles [check NAME]"
+
+
 def _profiles(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
+    """/profiles: every profile, by model. /profiles check NAME: one profile's row, its file
+    and what it sends before your first message, read from the tokenizer in the Hugging Face
+    cache. Neither changes a chat, a model or a file."""
     from clarity_chat.models import profiles_result
 
-    return profiles_result(c.session.root)
+    words = args.split()
+    if not words:
+        return profiles_result(c.session.root)
+    if words[0] != "check" or len(words) != 2:
+        raise ConfigError(PROFILES_USAGE)
+    return check_profile(c, words[1])
+
+
+def check_profile(c: Commands, name: str) -> dict[str, Any]:
+    from clarity_chat.files import read_text
+    from clarity_chat.models import list_profiles
+    from clarity_chat.profiles import load_profile
+    from clarity_chat.render import NotCached, chat_template_source, first_prompt
+
+    if not is_profile_name(name):
+        raise ConfigError(
+            "/profiles check takes a profile name from profiles/ or local/profiles/, not a path."
+        )
+    session = c.session
+    path = Path(named_profile(c, name))
+    row = next(r for r in list_profiles(session.root) if r["name"] == name)
+    try:
+        toml: str | None = read_text(path)
+    except (OSError, UnicodeDecodeError):
+        toml = None
+    result = {"profile": row, "toml": toml, "problem": row["error"]}
+    if row["error"] is not None:
+        return {**result, "chat_template": None, "first_prompt": None}
+    profile = load_profile(session.root, name, session.defaults)
+    model = session.models[profile.model]
+    repos = [(model.tokenizer_repo, model.tokenizer_revision)]
+    if profile.template_repo and profile.template_revision:  # in every mode, for New profile
+        repos.append((profile.template_repo, profile.template_revision))
+    found: list[Any] = []  # each Tokenizer, or None when it isn't in the cache
+    for repo, revision in repos:
+        try:
+            found.append(session.load_tokenizer(repo, revision))
+        except NotCached:
+            found.append(None)
+    tokenizer, template = found[0], found[-1]
+    has = None
+    if template is not None:  # as a start would find it
+        try:
+            has = bool(chat_template_source(template, profile))
+        except ConfigError:
+            has = False
+    in_chat = template if profile.mode == "chat" else tokenizer
+    first = first_prompt(profile, tokenizer, in_chat)
+    return {**result, "chat_template": has, "first_prompt": first}
 
 
 def _pairs(c: Commands, args: str, emit: Emit) -> dict[str, Any]:
@@ -2156,10 +2210,12 @@ COMMANDS: dict[str, Command] = {
         needs_conversation=False,
     ),
     "profiles": Command(
-        "/profiles",
-        "every profile you can start, its model and backend, and whether the model is fetched",
+        "/profiles [check NAME]",
+        "every profile you can start, its model and backend, and whether the model is fetched. "
+        "With check NAME, what that profile sends before your first message",
         _profiles,
         during_call=True,
+        during_reply=True,  # reads files and a tokenizer; changes no chat state
         needs_conversation=False,
     ),
     "pairs": Command(
