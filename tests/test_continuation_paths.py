@@ -262,10 +262,10 @@ def test_an_inspect_sample_s_input_is_the_document(fetched_root, tiny_tokenizer)
 
     session, _ = started(fetched_root, tiny_tokenizer, [" ab", " cd"])
     send(session, "Once")
-    send(session, " upon")
+    call = send(session, " upon")
     samples = read_eval_log(export_chat(session, log_of(session))["path"]).samples
     assert samples is not None
-    last = samples[-1]
+    last = {s.metadata["call_id"]: s for s in samples}[call["call_id"]]
     assert last.input == "Once ab upon"
     *asked, reply = last.messages
     assert [(m.role, m.text) for m in asked] == [("user", "Once ab upon")]
