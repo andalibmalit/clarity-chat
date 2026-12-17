@@ -19,7 +19,7 @@ Each model says how many profiles it has and their size. A model with one profil
 
 A model's screen lists its profiles under their checkpoints:
 - **Instruct** is tuned to follow instructions in a chat.
-- **Base** is pretrained only: it continues text. Its OLMo 3 and Qwen3 profiles run in continuation mode, and its Llama 3.1 profiles in text mode.
+- **Base** has no chat tuning: it continues text. Its OLMo 3 and Qwen3 profiles run in continuation mode, and its Llama 3.1 profiles in text mode.
 - **Think** reasons before every answer.
 - **Post-trained** (Qwen3 8B) is tuned for chat, with a thinking switch that's on by default.
 
@@ -309,7 +309,7 @@ The prefill goes right after the text the chat template writes to open a reply. 
 | OLMo 3 Think (`olmo-3-7b-think`, `olmo-3-7b-think-llamacpp`) | Starts the reasoning: the template has opened the think block. | It already does. End the reasoning with `</think>` to prefill the answer. |
 | gpt-oss-20b | Isn't placed: a reply starts with a channel header, so the call fails its `prefill_placed` check and the text shows in neither part. | Start with `<|channel|>analysis<|message|>`. For the answer, start with `<|channel|>final<|message|>`. |
 
-A marker you type, such as `<think>` or `<|channel|>`, is the model's control token, so the call is flagged `special_tokens_in_content`. That's expected here: the flag says your text holds one. On OLMo 3 Think and Qwen3, the line breaks right after `</think>` belong to that marker, so an answer you write that starts with a line break, in a prefill or with `/continue`, shows it in the marker, not the answer.
+A marker you type, such as `<|channel|>`, or `<think>` on Qwen3, is one token that the model reads as a marker, so the call is flagged `special_tokens_in_content`. That's expected here. On OLMo 3 Think, `<think>` and `</think>` are plain text, so they aren't flagged. On OLMo 3 Think and Qwen3, the line breaks right after `</think>` belong to that marker, so an answer you write that starts with a line break, in a prefill or with `/continue`, shows it in the marker, not the answer.
 
 **llama-server's own prefill sends another prompt on a reasoning model.** A request whose last message is the assistant's makes llama-server continue it. For a model whose reasoning markers it knows, llama-server writes the think block itself, so on Qwen3 with thinking on, `Sure` goes after an empty think block, and the model is told it has finished reasoning. Transformers' option renders the prefill through the template as a past reply, which on Qwen3 also adds the empty block, and on OLMo 3 Think leaves out the `<think>` the template opens. Clarity puts your text where the template stopped, so the model gets what it would have had if it had written the text itself ([why](design.md#the-prompt)).
 
@@ -319,16 +319,16 @@ The prompt is tokenized as one text, so a prefill's first characters can join th
 
 Which characters join depends on the tokenizer, and often on the word. On the shipped profiles:
 - Gemma 4, Llama 3.1, OLMo 3 Instruct and Qwen3, whose templates end with a line break: a prefill that starts with a line break.
-- SmolLM2 in chat mode: a prefill that starts with a blank line or two spaces. One line break doesn't join.
+- SmolLM2 in chat mode: a prefill that starts with two whitespace characters, such as a blank line or two spaces, or that is one line break or one space and nothing else. One line break before a word doesn't join.
 - OLMo 3 Think, whose prompt ends with `<think>`: a line break, most punctuation, and some words. `Sure` joins and `sure` doesn't.
 - gpt-oss-20b, whose prompt ends with `assistant`: some words, such as `sure`.
-- Text mode, after `Assistant:`: some punctuation everywhere, and on Llama 3.1, OLMo 3 and Qwen3 also a line break and some words.
+- Text mode, after `Assistant:`: some punctuation everywhere, and on Llama 3.1 and OLMo 3 also a line break and some words.
 
-A prefill that starts with one space joins on none of them. To keep the prompt's last token as the model would see it, start with a character that doesn't join, and check `edge_token` in the record.
+A prefill that starts with one space and then a word or punctuation joins on none of them. To keep the prompt's last token as the model would see it, start with a character that doesn't join, and check `edge_token` in the record.
 
 ## Continue a text with a base model
 
-A base model is pretrained only, not tuned to answer turns, so it does best continuing a document. A profile in continuation mode sends it the document and nothing else: your text and the model's, with nothing between them ([A continuation-mode prompt](reference.md#a-continuation-mode-prompt)).
+A base model has no chat tuning, so it does best continuing a document, though OLMo 3's and Qwen3's pretraining includes some instruction-style text. A profile in continuation mode sends it the document and nothing else: your text and the model's, with nothing between them ([A continuation-mode prompt](reference.md#a-continuation-mode-prompt)).
 
 1. Start a chat with a base profile, such as `olmo-3-7b-base` or `qwen3-8b-base`.
 2. Type the start of a text, such as `Once upon a time`, and send it. The model writes on from it.
@@ -337,7 +337,7 @@ A base model is pretrained only, not tuned to answer turns, so it does best cont
 A few things change what the model gets:
 - **A space at the end.** The shipped base models' tokenizers put the space before a word in that word's token. A text that ends with a space ends in a token that is only the space: `Once upon a time ` ends in the tokens for ` time` and ` `. The model's next word then starts without one. End your text without the space unless you mean it.
 - **An empty first send.** Of the shipped base models, only Llama 3.1's tokenizer adds a BOS token. On the others, a first send with no text has nothing to send, so Clarity refuses it.
-- **Where a reply ends.** A base model has no turn to end, so a reply runs until `max_tokens` (256 in the shipped base profiles), one of the model's end tokens, or a stop string you set with `stop`. The two backends' end tokens can differ: llama.cpp also ends on chat tokens it finds by name, such as `<|im_end|>`, and Transformers only on the ones the model's files give. So on OLMo 3 and Qwen3 base, the same document can stop sooner on llama.cpp. [The `server_start` record](reference.md#the-server_start-record) lists each backend's end tokens.
+- **Where a reply ends.** A base model has no turn to end, so a reply runs until `max_tokens` (256 in the OLMo 3 and Qwen3 base profiles), one of the model's end tokens, or a stop string you set with `stop`. The two backends' end tokens can differ: llama.cpp also ends on chat tokens it finds by name, such as `<|im_end|>`, and Transformers only on the ones the model's files give. So on OLMo 3 and Qwen3 base, the same document can stop sooner on llama.cpp. [The `server_start` record](reference.md#the-server_start-record) lists each backend's end tokens.
 
 To send a base model a `User:`/`Assistant:` transcript instead, copy its profile to `local/profiles/` under a new name, set `mode = "text"`, and add `user_name = "User"` and `assistant_name = "Assistant"` ([A text-mode prompt](reference.md#a-text-mode-prompt)).
 

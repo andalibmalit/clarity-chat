@@ -34,6 +34,7 @@ Two headings are Clarity's own, used when they apply:
 - Resuming a chat whose messages had Clarity's old framing line says that new messages go without it, and the `resume` record has `default_framing_logged`. [The `resume` record](docs/reference.md#the-resume-record)
 
 ### Fixed
+- The docs no longer call the base models pretrained only: they have no chat tuning, but OLMo 3's and Qwen3's pretraining includes some instruction-style text.
 - On the page, the Edit box for your message keeps a line break at the start of its text. The box dropped it, so an edit silently lost it.
 - When the window narrows, the thread scrolls so the control you're on stays in view. Back from Compare and narrowed to a phone's width, the last reply's Replies button sat under the message box, and Space opened its list unseen.
 - The reply shaded by Probabilities keeps its line breaks: a list's lines used to run together. Enter and Space pick a token there, as arrow keys move between them. In dark schemes the three shades now differ more from the page and from each other, and in every theme the two lowest are underlined, solid and dotted, so they differ by more than colour.
