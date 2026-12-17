@@ -187,7 +187,7 @@ def test_a_text_read_from_a_file_is_written_inline():
         files={"sys.txt": "Be brief.\n"},
     )
     result = written(profile)
-    assert "file" not in result.text
+    assert tomllib.loads(result.text)["system"] == "Be brief.\n"
     assert 'system = "Be brief.\\u000a"' in result.text.splitlines()
     assert loads(result.text).system == "Be brief.\n"
 
