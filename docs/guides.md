@@ -19,7 +19,7 @@ Each model says how many profiles it has and their size. A model with one profil
 
 A model's screen lists its profiles under their checkpoints:
 - **Instruct** is tuned to follow instructions in a chat.
-- **Base** is pretrained only: it continues text, so its profiles run in text mode.
+- **Base** is pretrained only: it continues text. Its OLMo 3 and Qwen3 profiles run in continuation mode, and its Llama 3.1 profiles in text mode.
 - **Think** reasons before every answer.
 - **Post-trained** (Qwen3 8B) is tuned for chat, with a thinking switch that's on by default.
 
@@ -325,6 +325,21 @@ Which characters join depends on the tokenizer, and often on the word. On the sh
 - Text mode, after `Assistant:`: some punctuation everywhere, and on Llama 3.1, OLMo 3 and Qwen3 also a line break and some words.
 
 A prefill that starts with one space joins on none of them. To keep the prompt's last token as the model would see it, start with a character that doesn't join, and check `edge_token` in the record.
+
+## Continue a text with a base model
+
+A base model is pretrained only, not tuned to answer turns, so it does best continuing a document. A profile in continuation mode sends it the document and nothing else: your text and the model's, with nothing between them ([A continuation-mode prompt](reference.md#a-continuation-mode-prompt)).
+
+1. Start a chat with a base profile, such as `olmo-3-7b-base` or `qwen3-8b-base`.
+2. Type the start of a text, such as `Once upon a time`, and send it. The model writes on from it.
+3. Send nothing to have the model go on from where it stopped, or type more to add to the document first. In the terminal, a bare Enter sends nothing; on the page, **Send** with an empty box does.
+
+A few things change what the model gets:
+- **A space at the end.** The shipped base models' tokenizers put the space before a word in that word's token. A text that ends with a space ends in a token that is only the space: `Once upon a time ` ends in the tokens for ` time` and ` `. The model's next word then starts without one. End your text without the space unless you mean it.
+- **An empty first send.** Of the shipped base models, only Llama 3.1's tokenizer adds a BOS token. On the others, a first send with no text has nothing to send, so Clarity refuses it.
+- **Where a reply ends.** A base model has no turn to end, so a reply runs until `max_tokens` (256 in the shipped base profiles), one of the model's end tokens, or a stop string you set with `stop`. The two backends' end tokens can differ: llama.cpp also ends on chat tokens it finds by name, such as `<|im_end|>`, and Transformers only on the ones the model's files give. So on OLMo 3 and Qwen3 base, the same document can stop sooner on llama.cpp. [The `server_start` record](reference.md#the-server_start-record) lists each backend's end tokens.
+
+To send a base model a `User:`/`Assistant:` transcript instead, copy its profile to `local/profiles/` under a new name, set `mode = "text"`, and add `user_name = "User"` and `assistant_name = "Assistant"` ([A text-mode prompt](reference.md#a-text-mode-prompt)).
 
 ## See a reply's token probabilities
 

@@ -51,7 +51,7 @@ Compare lines up replies by seed, so a change of setting is the only difference 
 
 ## Features
 
-- Chat mode, through the model's chat template, or text mode, where the model continues a plain document ([Write a profile](docs/guides.md#write-a-profile))
+- Chat mode, through the model's chat template; text mode, where the model continues a `User:`/`Assistant:` transcript; or continuation mode, where a base model continues your text with nothing added ([Write a profile](docs/guides.md#write-a-profile))
 - Branches in a chat (`/regen`, `/edit`, `/undo`), and marks and notes on replies, during a chat or afterwards ([Follow branches](docs/guides.md#follow-branches), [Label replies after the fact](docs/guides.md#label-replies-after-the-fact))
 - Blind batch runs for comparing setups ([Run and rate a blind test](docs/guides.md#run-and-rate-a-blind-test))
 - Export of a conversation to a notebook, and of a conversation or a run to Inspect's viewer ([Take a conversation to a notebook](docs/guides.md#take-a-conversation-to-a-notebook), [Browse a run in Inspect's viewer](docs/guides.md#browse-a-run-in-inspects-viewer))

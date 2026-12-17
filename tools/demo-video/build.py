@@ -1929,6 +1929,7 @@ COVERAGE: dict[str, str] = {
     "guides: Sample several replies": "replies/regenerate",
     "guides: Compare replies": "replies/compare",
     "guides: Prefill a reply": NOT_SHOWN + "no chapter shows it yet",
+    "guides: Continue a text with a base model": NOT_SHOWN + "no chapter shows it yet",
     "guides: Edit a reply and let the model go on": NOT_SHOWN + "no chapter shows it yet",
     "guides: Where a plain prefill lands": NOT_SHOWN + "no chapter shows it yet",
     "guides: When the first character joins the prompt": NOT_SHOWN + "no chapter shows it yet",

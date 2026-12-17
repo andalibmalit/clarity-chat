@@ -1,23 +1,21 @@
-# The base model continuing the same plain document as olmo-3-7b-instruct-text.
-description = "Plain text, with no chat template. The base model, not tuned for chat, sees your messages as User: and Assistant: lines, with nothing before them."
+# The base model continuing your text: the prompt is what you typed and what it wrote,
+# with nothing added and no chat template.
+description = "Continues your text. The base model, not tuned for chat, gets exactly what you typed and what it wrote, with nothing added."
 backend = "llama.cpp"
 model = "olmo-3-7b-base"
-mode = "text"
-user_name = "User"
-assistant_name = "Assistant"
-# A reply ends where the model starts a new line with "User:". [] sends no stop string.
-# Change it with user_name, or delete the line to follow user_name.
-stop = ["\nUser:"]
+mode = "continuation"
+# A base model has no turn to end, so a reply runs to max_tokens or the model's end token.
+# A `stop` list ends it sooner.
 
-# The settings the OLMo 3 Instruct and Base profiles share: OLMo 3's generation_config.json
-# values for temperature and top_p, and every other sampler off. The context size (8192) is
-# in server.toml.
+# OLMo 3's generation_config.json values for temperature and top_p, and every other sampler
+# off, as in the Instruct profiles. max_tokens is 256, not their 1024, since a base model
+# writes until it's stopped. The context size (8192) is in server.toml.
 [settings]
 temperature = 0.6
 top_p = 0.95
 top_k = 0
 min_p = 0.0
 repeat_penalty = 1.0
-max_tokens = 1024
+max_tokens = 256
 seed = 42
 samplers = ["top_k", "top_p", "min_p", "temperature"]
