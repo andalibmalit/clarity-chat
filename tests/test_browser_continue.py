@@ -23,6 +23,19 @@ from tests.test_browser_reasoning import REPLY, start, thinking  # noqa: F401
 pytestmark = pytest.mark.browser
 
 YOU_WROTE = ".reply.last .msg .you-wrote"
+# Submits the form and reads it at once: is its box read-only, and how many buttons are on.
+WAITS_AT_SUBMIT = """form => {
+  form.requestSubmit();
+  const on = [...form.querySelectorAll("button")].filter((b) => !b.disabled).length;
+  return { readOnly: form.querySelector("textarea").readOnly, buttonsOn: on };
+}"""
+# Sends a message and lists, at once, the thread's controls that would start another call.
+SEND_AND_READ = """text => {
+  document.getElementById("message").value = text;
+  document.getElementById("composer").requestSubmit();
+  const starts = "[data-action=reply-edit], [data-action=regen], [data-action=edit], [data-switch]";
+  return [...document.getElementById("thread").querySelectorAll(starts)].map((b) => b.outerHTML);
+}"""
 
 
 def calls(page) -> int:
@@ -122,11 +135,12 @@ def test_continue_s_box_waits_while_its_reply_is_written(clarity, page):  # noqa
     page.click(".reply.last [data-action=reply-edit]")
     page.fill(".reply.last [data-continue] textarea", " Hello")
     backend.replies, backend.piece_delay = [" one two three four five six."], 0.3
-    page.click(".reply.last [data-continue] button[type=submit]")
-    page.wait_for_selector("#writing:has-text('two')")
-    # The box waits until the thread is drawn again, which drops it while the reply is written:
-    # either way, nothing in it can be pressed or typed in.
+    # Read in the same task as the submit: before any redraw, the box is already waiting.
     form = ".reply.last [data-continue]"
+    assert page.eval_on_selector(form, WAITS_AT_SUBMIT) == {"readOnly": True, "buttonsOn": 0}
+    page.wait_for_selector("#writing:has-text('two')")
+    # The redraw at the reply's start drops the box, as it drops every control: either way,
+    # nothing in it can be pressed or typed in while the reply is written.
     assert page.query_selector(f"{form} button:not([disabled])") is None
     assert page.query_selector(f"{form} textarea:not([readonly])") is None
     assert page.evaluate("clarity.command('state')")["result"]["running"] is not None
@@ -152,10 +166,10 @@ def test_edit_is_on_the_last_reply_only_and_not_while_one_is_written(clarity, pa
     _, redirect, backend = clarity
     replied(page, redirect, backend)
     backend.replies, backend.piece_delay = [" One two three four five six."], 0.3
-    say(page, "Again")
+    # Read in the same task as Send: the controls that start a call go when it starts, as
+    # Send does, not when the thread is drawn again.
+    assert page.evaluate(SEND_AND_READ, "Again") == []
     page.wait_for_selector("#writing:has-text('One')")
-    # The thread drawn again with your message, while the reply is written.
-    page.wait_for_selector("#thread .turn.user:has-text('Again')")
     assert page.query_selector("[data-action=reply-edit]") is None
     assert page.evaluate("clarity.command('state')")["result"]["running"] is not None
     page.wait_for_selector(".reply.last [data-action=reply-edit]")
