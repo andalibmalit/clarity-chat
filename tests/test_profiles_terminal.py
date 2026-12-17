@@ -70,8 +70,8 @@ def test_a_model_with_several_checkpoints_heads_each_and_tags_what_differs(frame
         row("olmo-3-7b-chat-blank", f"{gguf} · chat · 14.6 GB"),
         row("olmo-3-7b-instruct-text", f"{gguf} · transcript · 14.6 GB"),
         "  Base: pretrained only, not tuned for chat: it continues text",
-        row("olmo-3-7b-base-transformers", f"{hf} · transcript · 14.6 GB", "olmo-3-7b-base"),
-        row("olmo-3-7b-base", f"{gguf} · transcript · 14.6 GB", "olmo-3-7b-base"),
+        row("olmo-3-7b-base-transformers", f"{hf} · continuation · 14.6 GB", "olmo-3-7b-base"),
+        row("olmo-3-7b-base", f"{gguf} · continuation · 14.6 GB", "olmo-3-7b-base"),
         "  Think: tuned to reason before it answers, every time",
         row("olmo-3-7b-think", f"{hf} · chat · thinks, always · 14.6 GB", "olmo-3-7b-think"),
         row(

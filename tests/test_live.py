@@ -1634,6 +1634,44 @@ def test_a_run_at_two_strengths_sends_and_logs_each_and_the_replies_differ(tmp_p
     assert calls[0]["output_ids"] != calls[1]["output_ids"], "the two strengths gave one reply"
 
 
+# --- a continuation chat
+# uv run pytest -m live -v -s -k continuation_chat
+
+
+def continuation_profile(folder: Path, backend: str) -> str:
+    """smol-text in continuation mode on `backend`: its settings, no names and no stop."""
+    text = (REPO / "profiles" / "smol-text.toml").read_text(encoding="utf-8")
+    dropped = ("#", "description", "user_name", "assistant_name", "stop")
+    lines = [line for line in text.splitlines() if not line.startswith(dropped)]
+    text = "\n".join(lines).replace('mode = "text"', 'mode = "continuation"')
+    path = folder / f"smol-continuation-{backend}.toml"
+    text = text.replace('backend = "llama.cpp"', f'backend = "{backend}"')
+    path.write_text(text + "\n", encoding="utf-8")
+    return str(path)
+
+
+def a_continuation_chat_replays(session: Session, name: str) -> None:
+    """Two sends and an empty one: each call's prompt is the document so far, after the BOS
+    token where the tokenizer adds one; every check passes; and the last call replays
+    Identical."""
+    session.new_conversation(name)
+    first = session.say("The lighthouse keeper").record
+    second = session.say(" opened the logbook and").record
+    third = session.say("").record
+    for record in (first, second, third):
+        all_checks_ok(record)
+    document = "The lighthouse keeper" + first["output_text"]
+    assert second["prompt_text"].endswith(document + " opened the logbook and")
+    document += " opened the logbook and" + second["output_text"]
+    assert third["prompt_text"].endswith(document)
+    replayed = session.replay_current()
+    assert replayed["identical"], replayed
+
+
+def test_a_continuation_chat_on_smollm2_sends_the_document_and_replays(session, tmp_path):
+    a_continuation_chat_replays(session, continuation_profile(tmp_path, "llama.cpp"))
+
+
 def test_a_prefilled_reply_and_its_continuation_replay_identical(session):
     """The prefill ends the prompt after the generation prompt; the reply is the prefill and
     then the model's part, and the call replays token for token. /continue makes a sibling

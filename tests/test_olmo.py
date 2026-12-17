@@ -6,6 +6,7 @@ Only one 7B model is loaded at a time: switching profiles stops the old server f
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -92,11 +93,11 @@ def test_replay_after_a_long_call_and_after_a_restart(session):
     assert backend.complete(ids, settings, stop).token_ids == first["output_ids"]
 
 
-@pytest.mark.parametrize("profile", ["olmo-3-7b-instruct-text", "olmo-3-7b-base"])
-def test_raw_text_mode_on_both_models(session, profile):
-    session.new_conversation(profile)
+def test_raw_text_mode_on_the_instruct_model(session):
+    session.new_conversation("olmo-3-7b-instruct-text")
     record = session.say("Hello, who are you?").record
     checks_ok(record)
+    assert record["prompt_text"] == "User: Hello, who are you?\nAssistant:"
     if record["stop_type"] == "word":
         assert "\nUser:" not in record["output_text"]
 
@@ -114,7 +115,7 @@ def on_transformers(folder: Path, base: str, max_tokens: int | None = None) -> s
         pytest.skip(str(e))
     text = text.replace('backend = "llama.cpp"', 'backend = "transformers"')
     if max_tokens is not None:
-        text = text.replace("max_tokens = 1024", f"max_tokens = {max_tokens}")
+        text = re.sub(r"(?m)^max_tokens = \d+$", f"max_tokens = {max_tokens}", text)
     path = folder / f"{base}-transformers.toml"
     path.write_text(text, encoding="utf-8")
     return str(path)
@@ -142,18 +143,32 @@ def test_each_backend_stops_on_its_own_end_tokens(
     assert found == {"llama.cpp": llama_cpp, "transformers": transformers}
 
 
-def test_the_base_model_in_text_mode_on_transformers_replays(session, tmp_path):
-    """The base model's generation_config.json lists no end token, so Transformers takes the
-    tokenizer's. The replay runs after the model is unloaded, so it loads again."""
-    session.new_conversation(on_transformers(tmp_path, "olmo-3-7b-base", max_tokens=64))
-    record = session.say("Hello, who are you?").record
-    checks_ok(record)
+def test_the_base_profiles_send_the_same_document_on_both_backends_and_replay(session):
+    """olmo-3-7b-base and its Transformers twin continue the same text: it's the whole
+    prompt, the same IDs on both backends, and every check passes. The base model's
+    generation_config.json lists no end token, so Transformers takes the tokenizer's. Each
+    call replays after its model is unloaded, so it loads again."""
+    pytest.importorskip("torch")
+    try:
+        source_weights(REPO, lock_entry(REPO, load_models(REPO)[BASE]))
+    except ConfigError as e:
+        pytest.skip(str(e))
+    document = "The lighthouse keeper opened the logbook and wrote"
+    records, logs = {}, {}
+    for name in ("olmo-3-7b-base", "olmo-3-7b-base-transformers"):
+        conversation = session.new_conversation(name)
+        session.set_setting("max_tokens", "64")
+        record = session.say(document).record
+        checks_ok(record)
+        assert record["prompt_text"] == document, name
+        backend = record["backend"]["backend"]
+        records[backend], logs[backend] = record, conversation.log.path
     assert session.backend.server_record["eos_token_id_from"].startswith("tokenizer")
-    assert session.conversation is not None
-    log = session.conversation.log.path
+    assert records["llama.cpp"]["prompt_ids"] == records["transformers"]["prompt_ids"]
     session.backend.close()
-    replayed = session.replay(log, record["call_id"])
-    assert replayed["identical"], replayed
+    for backend, record in records.items():
+        replayed = session.replay(logs[backend], record["call_id"])
+        assert replayed["identical"], (backend, replayed)
 
 
 def test_logprobs_change_no_output_on_transformers(session, tmp_path):

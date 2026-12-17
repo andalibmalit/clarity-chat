@@ -15,12 +15,8 @@ from tests.conftest import REPO
 PLAIN = [
     "llama-3.1-8b-base",
     "llama-3.1-8b-base-transformers",
-    "olmo-3-7b-base",
-    "olmo-3-7b-base-transformers",
     "olmo-3-7b-instruct-text",
     "olmo-3-7b-instruct-text-transformers",
-    "qwen3-8b-base",
-    "qwen3-8b-base-llamacpp",
     "smol-text",
 ]
 

@@ -1388,3 +1388,9 @@ def test_a_prefill_gives_the_same_prompt_ids_on_both_backends_and_each_call_repl
     assert "reply_seam" not in llama["checks"]
     assert hf["checks"]["reply_seam"]["ok"], hf["checks"]["reply_seam"]
     assert llama["message_spans"] == hf["message_spans"]
+
+
+def test_a_continuation_chat_on_smollm2_sends_the_document_and_replays(session, tmp_path):
+    from tests.test_live import a_continuation_chat_replays, continuation_profile
+
+    a_continuation_chat_replays(session, continuation_profile(tmp_path, "transformers"))

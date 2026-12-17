@@ -74,16 +74,18 @@ def test_both_backends_get_the_same_prompt_ids_and_every_check_passes(tmp_path, 
     """Each model's two profiles send the same message: the same prompt IDs on both backends,
     and every check passes, the echo check included. On Instruct, thinking off ends the
     prompt with <think>, newlines, </think> and newlines, and the reply holds no think
-    block."""
+    block. On Base the message is the whole prompt, a document the model continues, and
+    each call replays in a new session."""
     need(model)
     need(model, "transformers")
     session = Session(REPO, logs_dir=tmp_path / "logs")
-    records = {}
+    records, logs = {}, {}
     try:
         for name in PROFILES[model]:
             backend = "transformers" if name == PROFILES[model][0] else "llama.cpp"
-            session.new_conversation(copy(tmp_path, name, backend, max_tokens="64"))
+            conversation = session.new_conversation(copy(tmp_path, name, backend, max_tokens="64"))
             records[backend] = session.say(MESSAGE).record
+            logs[backend] = conversation.log.path
             checks_ok(records[backend])
             printed(session, capsys)
     finally:
@@ -99,6 +101,15 @@ def test_both_backends_get_the_same_prompt_ids_and_every_check_passes(tmp_path, 
         for record in records.values():
             assert THINK not in record["output_ids"] and END_THINK not in record["output_ids"]
             assert "<think>" not in record["output_text"]
+    else:
+        assert llama["prompt_text"] == hf["prompt_text"] == MESSAGE
+        replaying = Session(REPO, logs_dir=tmp_path / "replay")
+        try:
+            for backend, record in records.items():
+                replayed = replaying.replay(logs[backend], record["call_id"])
+                assert replayed["identical"], (backend, replayed)
+        finally:
+            replaying.close()
 
 
 def test_qwen3_on_transformers_repeats_and_replays(tmp_path, capsys):

@@ -51,8 +51,8 @@ def test_each_qwen3_entry_converts_the_official_weights_at_its_pin(name, repo, r
     [
         ("qwen3-8b", "transformers", INSTRUCT, "chat"),
         ("qwen3-8b-llamacpp", "llama.cpp", INSTRUCT, "chat"),
-        ("qwen3-8b-base", "transformers", BASE, "text"),
-        ("qwen3-8b-base-llamacpp", "llama.cpp", BASE, "text"),
+        ("qwen3-8b-base", "transformers", BASE, "continuation"),
+        ("qwen3-8b-base-llamacpp", "llama.cpp", BASE, "continuation"),
     ],
 )
 def test_each_qwen3_profile_writes_the_thinking_off_samplers(name, backend, model, mode):

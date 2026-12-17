@@ -16,10 +16,11 @@ def repo_profile(name):
     return load_profile(REPO, name, load_defaults(REPO))
 
 
-def test_the_four_profiles_share_every_setting():
-    settings = [repo_profile(name).settings for name in FOUR]
+def test_the_four_profiles_share_every_setting_but_base_s_max_tokens():
+    """A base model has no turn to end, so its profile writes up to 256 tokens a call."""
+    settings = [dict(repo_profile(name).settings) for name in FOUR]
+    assert [s.pop("max_tokens").value for s in settings] == [1024, 1024, 1024, 256]
     assert all(s == settings[0] for s in settings)
-    assert settings[0]["max_tokens"].value == 1024
     assert settings[0]["temperature"].value == 0.6
 
 
@@ -27,7 +28,7 @@ def test_the_four_profiles_models_and_modes():
     got = {name: (p.model, p.mode) for name in FOUR for p in [repo_profile(name)]}
     assert got["olmo-3-7b-chat"] == ("olmo-3-7b-instruct", "chat")
     assert got["olmo-3-7b-instruct-text"] == ("olmo-3-7b-instruct", "text")
-    assert got["olmo-3-7b-base"] == ("olmo-3-7b-base", "text")
+    assert got["olmo-3-7b-base"] == ("olmo-3-7b-base", "continuation")
 
 
 @pytest.mark.parametrize(
